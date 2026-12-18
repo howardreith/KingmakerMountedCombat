@@ -9,6 +9,7 @@ using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using TurnBased.Controllers;
 
 namespace KingmakerMountedCombat.Integration
@@ -20,11 +21,13 @@ namespace KingmakerMountedCombat.Integration
     // starting) leaves the allowance spent. So a request waits here, and nothing is spent, until all of this holds:
     //   - the attack it answers is over: its projectile has landed, and its damage, effects, saves and the native life tick have run,
     //     which they have by the end of the engagement tick of a later frame;
-    //   - the actor has no Free command, no queued order, nothing that cannot be interrupted and free hands, so the command it gets
-    //     replaces and erases nothing and acts in the action tick that follows in the same frame;
-    //   - this mod's own command admission would not refuse it.
-    // Then threat and the source's own conditions are read once more and native decides eligibility, spends and runs the attack. One
-    // request per actor is therefore in flight at a time. A request native refuses is dropped; one that finds no such moment within
+    //   - the actor has no Free command, no queued order and free hands, so the command it gets replaces and erases nothing and acts in
+    //     the action tick that follows in the same frame. While a command of its own cannot be interrupted (a full attack, whose swings
+    //     native spreads over six seconds) native queues the command instead and starts it at the end of that same action tick;
+    //   - this mod's own command admission would not refuse it, nor hold it back in that queue.
+    // Then hostility (a charmed foe stays registered as engaged), threat and the source's own conditions are read once more and native
+    // decides eligibility, spends and runs the attack, which leaves the actor's Hold as the player set it. One request per actor is
+    // therefore in flight at a time. A request native refuses is dropped; one that finds no such moment within
     // ExpirySeconds of game time, or whose fight, turn mode, actor or target ends, is dropped unspent. Nothing is saved.
     internal static class CavalierOpportunity
     {
@@ -43,6 +46,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly List<Request> waiting = new List<Request>();
         // Weak, unsaved: the exact native command each accepted request received. A command that never acts takes its source with it.
         private static readonly ConditionalWeakTable<UnitAttackOfOpportunity, object> given = new ConditionalWeakTable<UnitAttackOfOpportunity, object>();
+        // The request native is being asked for, only during that call.
+        private static Request asking;
 
         // source: what gives the attack, returned by SourceOf. cause: the attack roll it answers. still: the source's own conditions (its
         // live mark, its feature), read immediately before native is asked; null when it has none.
@@ -57,6 +62,11 @@ namespace KingmakerMountedCombat.Integration
             return command != null && command.IsRunning && !command.IsActed && ReferenceEquals(command.Target, attack.Target) &&
                 ReferenceEquals(Rulebook.CurrentContext.EventStack.FirstOrDefault(), attack) && given.TryGetValue(command, out var source) ? source : null;
         }
+
+        // Whether native is running a command this service asked for: during that request itself, or when native promotes it from the
+        // queue. Read at the native Run's one write of Hold: a reaction the player did not order does not end his Hold order.
+        internal static bool Delivers(UnitCommand command) => command is UnitAttackOfOpportunity reaction && (given.TryGetValue(reaction, out _) ||
+            asking != null && ReferenceEquals(reaction.Executor, asking.Actor) && ReferenceEquals(reaction.Target, asking.Target));
 
         internal static void Clear() => waiting.Clear();
 
@@ -92,16 +102,18 @@ namespace KingmakerMountedCombat.Integration
             !Game.Instance.ProjectileController.Projectiles.Any(projectile => ReferenceEquals(projectile.AttackRoll, cause) && !projectile.IsHit && !projectile.Cleared);
 
         private static bool Ready(UnitEntityData actor) =>
-            actor.Commands.Free?.IsFinished != false && actor.Commands.Queue.Count == 0 && actor.Commands.GroupCommand == null && !actor.Commands.HasUniterrapitble() &&
+            actor.Commands.Free?.IsFinished != false && actor.Commands.Queue.Count == 0 && actor.Commands.GroupCommand == null &&
             !actor.AreHandsBusyWithAnimation && Game.Instance.HandsEquipmentController?.IsUpdateScheduledFor(actor) != true && MountedPatchController.AdmitsReaction(actor);
 
         private static void Ask(Request request)
         {
             var actor = request.Actor;
-            if (!actor.CombatState.IsEngage(request.Target) || !actor.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
+            if (!actor.IsEnemy(request.Target) || !actor.CombatState.IsEngage(request.Target) || !actor.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
             var before = actor.Commands.Free;
-            if (!actor.CombatState.AttackOfOpportunity(request.Target)) return;
-            var command = actor.Commands.Free as UnitAttackOfOpportunity;
+            asking = request;
+            try { if (!actor.CombatState.AttackOfOpportunity(request.Target)) return; }
+            finally { asking = null; }
+            var command = (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) as UnitAttackOfOpportunity;
             if (command != null && !ReferenceEquals(command, before) && ReferenceEquals(command.Target, request.Target)) given.Add(command, request.Source);
         }
     }

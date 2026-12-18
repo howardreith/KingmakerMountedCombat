@@ -33,6 +33,19 @@ public static class ReplaySubscriberProbe {
  const BindingFlags F=BindingFlags.Instance|BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
  static Assembly native,mod;static MethodInfo subscribe,unsubscribe,capture;static Type rowType,contractType,serialsType;
  static object Blank(Type type){return FormatterServices.GetUninitializedObject(type);}
+ static void Put(object o,string name,object value){
+  for(var t=o.GetType();t!=null;t=t.BaseType){var field=t.GetField("<"+name+">k__BackingField",F)??t.GetField(name,F);if(field!=null){field.SetValue(o,value);return;}}
+  throw new MissingFieldException(o.GetType().FullName,name);
+ }
+ // A component of a fact also subscribes to its own unit's rules, so native asks its fact for that unit: it gets one, as in a world.
+ static object Subscriber(Type type){
+  var subscriber=Blank(type);
+  if(!native.GetType("Kingmaker.Blueprints.GameLogicComponent",true).IsAssignableFrom(type))return subscriber;
+  var unit=Blank(native.GetType("Kingmaker.EntitySystem.Entities.UnitEntityData",true));Put(unit,"UniqueId",type.FullName);
+  var descriptor=Blank(native.GetType("Kingmaker.UnitLogic.UnitDescriptor",true));Put(descriptor,"Unit",unit);
+  var fact=Blank(native.GetType("Kingmaker.UnitLogic.Buffs.Buff",true));Put(fact,"Owner",descriptor);Put(subscriber,"Fact",fact);
+  return subscriber;
+ }
  static object Item(object token,string key){return token.GetType().GetProperty("Item",new[]{typeof(object)}).GetValue(token,new object[]{key});}
  static string Flat(object json){return json.ToString().Replace("\r","").Replace("\n","");}
  // The product's own snapshot of the installed EventBus while the given objects are subscribed.
@@ -82,7 +95,7 @@ public static class ReplaySubscriberProbe {
   var production=mod.GetTypes().Where(type=>type.IsClass&&!type.IsAbstract&&global.IsAssignableFrom(type)&&
    type.Namespace!="KingmakerMountedCombat.Diagnostics").OrderBy(type=>type.FullName,StringComparer.Ordinal).ToArray();
   foreach(var type in production){
-   var alone=Captured(new[]{Blank(type)});
+   var alone=Captured(new[]{Subscriber(type)});
    var rows=((IEnumerable)Item(alone,"entries")).Cast<object>().Select(entry=>Item(entry,"interface").ToString()).OrderBy(name=>name,StringComparer.Ordinal);
    lines.Add("eventbus|"+type.FullName+"|"+string.Join(",",rows));
   }
@@ -101,6 +114,12 @@ public static class ReplaySubscriberProbe {
   var withDivineFact=settled(1);withDivineFact.Add(Blank(mod.GetType("KingmakerMountedCombat.Integration.DivineMountSpellResistance",true)));
   var foreign=Captured(withDivineFact);
   lines.Add("capture.foreign|"+Flat(foreign));lines.Add("producer.foreign|"+(Violation(foreign,1)??"OK"));
+  // Every other fact's component, live beside the settled world.
+  var component=native.GetType("Kingmaker.Blueprints.GameLogicComponent",true);
+  foreach(var type in production.Where(type=>component.IsAssignableFrom(type)&&type!=horseType)){
+   var beside=settled(1);beside.Add(Subscriber(type));
+   lines.Add("producer.fact|"+type.FullName+"|"+(Violation(Captured(beside),1)??"OK"));
+  }
   lines.Add("eventbus.residue|"+((IEnumerable)Item(Captured(new object[0]),"entries")).Cast<object>().Count());
   // Horse owners: the compiled product's own profiles and the mount blueprint each resolves to.
   var profiles=mod.GetType("KingmakerMountedCombat.Integration.SupportedMountedProfiles",true);
@@ -162,10 +181,18 @@ Check 'the compiled Horse fact registers exactly one ISceneHandler row, as produ
  if($horseFact[0]-cne'KingmakerMountedCombat.Integration.HorseCompanionAddPet'-or$horseFact[1]-cne'Kingmaker.PubSubSystem.ISceneHandler'-or$eventBus[$horseFact[0]]-cne$horseFact[1]){throw 'Horse fact registration differs.'}
 }
 # Fact-owned subscribers exist per world, not per process. DivineMountSpellResistance is the Paladin's Divine Mount
-# fact; repeated-world fixtures hold no Paladin, so the contract treats it as foreign (checked below).
-Check 'every compiled production EventBus subscriber type is reviewed: process-owned, the Horse fact or the Divine Mount fact' {
- $reviewed=@($contract.processOwned|ForEach-Object{$_.type})+@($horseFact[0],'KingmakerMountedCombat.Integration.DivineMountSpellResistance')
+# fact; repeated-world fixtures hold no Paladin, so the contract treats it as foreign (checked below). The same holds
+# for the Cavalier's: the Challenge mark (a buff), the combat use of an order's ability and the Order of the Sword's
+# honor. No such fixture holds a Cavalier; one that did would need a revision that counts these facts.
+$factOwned=@('DivineMountSpellResistance','CavalierChallengeMark','CavalierCombatUse','CavalierHonorBonus'|ForEach-Object{'KingmakerMountedCombat.Integration.'+$_})
+Check 'every compiled production EventBus subscriber type is reviewed: process-owned, the Horse fact, the Divine Mount fact or a Cavalier fact' {
+ $reviewed=@($contract.processOwned|ForEach-Object{$_.type})+@($horseFact[0])+$factOwned
  if((Sorted $eventBus.Keys)-cne(Sorted $reviewed)){throw ('Production subscriber types changed without a contract revision: '+(Sorted $eventBus.Keys))}
+}
+Check 'each of those facts is a component of a native fact, and one alive in a repeated world is refused by the producer rule' {
+ $verdicts=@(Fact 'producer.fact'|ForEach-Object{,($_-split'\|')})
+ if((Sorted @($verdicts|ForEach-Object{$_[0]}))-cne(Sorted $factOwned)){throw 'A reviewed fact type is not a fact component.'}
+ foreach($verdict in $verdicts){if($verdict[1]-notmatch'outside the reviewed revision'){throw ('Accepted beside the contract: '+($verdict-join' '))}}
 }
 $exact=(One 'capture.exact')|ConvertFrom-Json
 $entryTotal=(@($contract.processOwned|ForEach-Object{@($_.interfaces).Count})|Measure-Object -Sum).Sum+1

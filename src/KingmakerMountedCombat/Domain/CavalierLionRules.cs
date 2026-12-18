@@ -34,6 +34,9 @@ namespace KingmakerMountedCombat.Domain
         // For the King's use returns when the party's combat ends, and when its owner joins a combat the party was not yet in.
         internal static bool RenewsOnJoin(bool ownerJoined, bool partyAlreadyInCombat) { return ownerJoined && !partyAlreadyInCombat; }
 
+        // Shield bonuses do not stack: what the bonus adds beyond the best other one.
+        internal static int LiegeAdds(int bonus, int bestOther) { return bonus > bestOther ? bonus - (bestOther > 0 ? bestOther : 0) : 0; }
+
         internal static int LiegeBonus(bool sourceConscious, bool self, bool ally, bool adjacent) { return sourceConscious && !self && ally && adjacent ? LiegeShieldBonus : 0; }
     }
 }

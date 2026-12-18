@@ -28,6 +28,7 @@ using Kingmaker.UnitLogic.Alignments;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Parts;
@@ -89,20 +90,15 @@ public static partial class CavalierChassisProbe
         public static readonly Dictionary<UnitEntityData, UnitEntityData> Riding = new Dictionary<UnitEntityData, UnitEntityData>();
         public static UnitEntityData[] Wall = new UnitEntityData[0];
         public static ItemEntityWeapon Held;
-        public static readonly List<RuleAttackRoll> Delivered = new List<RuleAttackRoll>();
-        public static bool Attack(RuleAttackWithWeapon __instance)
-        {
-            if (__instance.AttackRoll != null) return false;
-            var roll = new RuleAttackRoll(__instance.Initiator, __instance.Target, __instance.WeaponStats, 0) { IgnoreConcealment = true, RuleAttackWithWeapon = __instance };
-            ShroudPut(__instance, "AttackRoll", roll); Dice.Enqueue(19); Rulebook.Trigger(roll); Delivered.Add(roll); return false;
-        }
         public static RuleDealDamage Dealt;
+        // A parry, an image or concealment decides natively inside the roll; here the result is set as the roll completes, before any handler hears of it.
+        public static AttackResult? Result;
+        public static void Ends(RuleAttackRoll __instance) { if (Result.HasValue) __instance.SetFake(Result.Value); }
         public static void Reset() { Dice.Clear(); Away.Clear(); CannotAct.Clear(); Party.Clear(); Riding.Clear(); Wall = new UnitEntityData[0]; }
 
         public static bool Skip() { return false; }
         // What the native rulebook and event bus catch and log: any of it fails the probe.
         public static bool Fault(object[] __args) { Check(false, "no fault was caught by the native event bus: " + string.Join(" ", __args.Select(a => a == null ? "" : a.ToString()).ToArray())); return false; }
-        public static bool Named(ref string __result) { __result = "unit"; return false; }
         public static bool False(ref bool __result) { __result = false; return false; }
         public static bool True(ref bool __result) { __result = true; return false; }
         public static bool RootOf(ref BlueprintRoot __result) { __result = Root; return false; }
@@ -321,19 +317,25 @@ public static partial class CavalierChassisProbe
     }
     static AddDamageResistancePhysical ShroudReduction(int value) { var dr = New<AddDamageResistancePhysical>("reduction"); dr.Value = value; return dr; }
 
-    // One resolved attack as the engine reports it: the weapon rule completes with its attack roll's result. A spell's touch attack has
-    // only the attack roll, which runs in full.
+    // One resolved attack roll of this kind with this result.
     static void ShroudHit(ShroudActor attacker, ShroudActor victim, AttackType kind, AttackResult result, bool weaponAttack)
     {
         var stats = ShroudStats(attacker, kind);
-        var roll = new RuleAttackRoll(attacker.Unit, victim.Unit, stats, 0) { IgnoreConcealment = true };
-        if (!weaponAttack) { roll.AutoMiss = result != AttackResult.Hit; if (!roll.AutoMiss) ShroudStubs.Dice.Enqueue(19); Rulebook.Trigger(roll); return; }
-        roll.SetFake(result);
-        Rulebook.Trigger(ShroudAttack(attacker, victim, stats.Weapon, roll, false));
+        var roll = new RuleAttackRoll(attacker.Unit, victim.Unit, stats, 0) { IgnoreConcealment = true, AutoMiss = result == AttackResult.Miss };
+        if (weaponAttack) roll.RuleAttackWithWeapon = ShroudAttack(attacker, victim, stats.Weapon, roll, false);
+        if (!roll.AutoMiss) { ShroudStubs.Dice.Enqueue(result == AttackResult.CriticalHit ? 20 : 19); if (result == AttackResult.CriticalHit) ShroudStubs.Dice.Enqueue(19); }
+        ShroudStubs.Result = result == AttackResult.Hit || result == AttackResult.CriticalHit || result == AttackResult.Miss ? (AttackResult?)null : result;
+        Rulebook.Trigger(roll); ShroudStubs.Result = null;
+        if (roll.Result != result) throw new InvalidOperationException("the attack ended as " + roll.Result);
+    }
+    // The opportunities waiting in the shared service; they are read and dropped here, and delivered in ShroudDelivery.
+    static int ShroudAsked()
+    {
+        Type service = K("KingmakerMountedCombat.Integration.CavalierOpportunity");
+        int count = ((System.Collections.ICollection)service.GetField("waiting", F).GetValue(null)).Count; Invoke(service, "Clear"); return count;
     }
 
-    public static int RunShroud(Assembly product) { return RunShroud(product, false); }
-    public static int RunShroud(Assembly product, bool delivery)
+    public static int RunShroud(Assembly product)
     {
         ShroudStart(product);
         var harmony = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.shroud");
@@ -393,11 +395,7 @@ public static partial class CavalierChassisProbe
             liege.SetValue(null, (Func<UnitEntityData, UnitEntityData>)ShroudStubs.MountOf);
             stub(typeof(Kingmaker.Items.Slots.WeaponSlot).GetMethod("get_MaybeWeapon", F), "HeldWeapon"); stub(typeof(RuleCalculateWeaponStats).GetMethod("OnTrigger", F), "Statistics");
             stub(typeof(RuleDealDamage).GetMethod("OnTrigger", F), "Deal");
-            // The weapon rule's own body is not run. An incoming hit is prepared, and its completion event is what is observed; an attack a
-            // native command starts makes its genuine attack roll.
-            stub(typeof(RuleAttackWithWeapon).GetMethod("OnTrigger", F), "Attack"); stub(typeof(Kingmaker.EntitySystem.EntityDataBase).GetMethod("get_IsInState", F), "True");
-            stub(typeof(RuleSpellResistanceCheck).GetMethod("OnTrigger", F), "Skip"); stub(entity.GetMethod("get_AreHandsBusyWithAnimation", F), "False"); stub(typeof(UnitDescriptor).GetMethod("get_CharacterName", F), "Named"); stub(typeof(Kingmaker.Utility.TargetWrapper).GetMethod("ToString", F, null, Type.EmptyTypes, null), "Named");
-            stub(typeof(Game).GetMethod("get_IsPaused", F), "False"); stub(typeof(UnitAttackOfOpportunity).GetMethod("OnRun", F), "Skip"); stub(typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand).GetMethod("get_IsUnitEnoughClose", F), "True");
+            harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, new Harmony12.HarmonyMethod(typeof(ShroudStubs).GetMethod("Ends", F)), null);
 
             shroudNatives = NativeLibrary();
             shroudGraph = Register(shroudNatives.ById, shroudNatives.All);
@@ -405,8 +403,7 @@ public static partial class CavalierChassisProbe
             var reader = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(shroudGraph.GetType()).Invoke(null, new[] { shroudGraph });
             var session = new object();
             Invoke(service, "Start", new object[] { new Action<string>(Console.WriteLine), reader, new Func<object>(() => session), new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(b => { }) });
-            if (delivery) ShroudDelivery();
-            else { ShroudMorale(); ShroudDeflections(); ShroudReductions(); ShroudWeaponDamage(); ShroudReactions(); ShroudAdjacency(); }
+            ShroudMorale(); ShroudDeflections(); ShroudReductions(); ShroudWeaponDamage(); ShroudReactions(); ShroudAdjacency();
         }
         catch (Exception error) { Check(false, "the probe ran to its end: " + error); }
         finally
@@ -590,69 +587,35 @@ public static partial class CavalierChassisProbe
         Check(ShroudAction(thrown, rider, lich, null) == "0", "C06A-2 the thrown weapon meets 15/magic again once the mark ends");
     }
 
+    // What asks for a reaction. That it is delivered, and only then paid for, is ShroudDelivery.
     static void ShroudReactions()
     {
-        ShroudStubs.Reset(); ShroudClock(3000);
-        var rider = ShroudUnit("stander", 15, false, 10, 15); var lich = ShroudUnit("revenant", 0, true, 10); var brute = ShroudUnit("brute", 0, false, 10); var ally = ShroudUnit("friend", 0, false, 10); var mount = ShroudUnit("horse", 0, false, 10); var stranger = ShroudUnit("stranger", 0, false, 10);
-        foreach (var each in new[] { rider, ally, mount }) ShroudStubs.Party.Add(each.Unit);
-        Action fresh = () =>
-        {
-            rider.Unit.Commands.Raw[0] = null; rider.Unit.Commands.Queue.Clear(); rider.Unit.CombatState.AttackOfOpportunityCount = 1;
-            ShroudStubs.Away.Clear(); ShroudStubs.CannotAct.Clear(); ShroudStubs.Place[ally.Unit] = 2f;
-        };
-        Func<UnitAttackOfOpportunity> command = () => rider.Unit.Commands.Free as UnitAttackOfOpportunity;
-        Func<int> left = () => rider.Unit.CombatState.AttackOfOpportunityCount;
-        Func<ShroudActor, int> reaction = foe => ShroudRoll(rider, foe, AttackType.Melee, true, 19).AttackBonus - 10;
-        Func<bool> nothing = () => command() == null && left() == 1;
+        ShroudStubs.Reset(); ShroudClock(3000); ShroudAsked();
+        var rider = ShroudUnit("stander", 15, false, 10, 15); var lich = ShroudUnit("revenant", 0, true, 10); var brute = ShroudUnit("brute", 0, false, 10); var ally = ShroudUnit("friend", 0, false, 10); var stranger = ShroudUnit("stranger", 0, false, 10);
+        foreach (var each in new[] { rider, ally }) ShroudStubs.Party.Add(each.Unit);
+        ShroudStubs.Place[ally.Unit] = 2f;
         Action<ShroudActor> struck = victim => ShroudHit(lich, victim, AttackType.Melee, AttackResult.Hit, true);
         var engaged = (Dictionary<UnitEntityData, TimeSpan>)typeof(UnitCombatState).GetField("m_EngagedUnits", F).GetValue(rider.Unit.CombatState);
         engaged.Add(lich.Unit, TimeSpan.Zero); engaged.Add(brute.Unit, TimeSpan.Zero);
-        fresh(); struck(rider);
-        Check(nothing(), "C06A-3 an unmarked undead's hit gives nothing");
+        struck(rider); Check(ShroudAsked() == 0, "C06A-3 an unmarked undead's hit gives nothing");
         var mark = ShroudMark(rider, lich);
         foreach (AttackResult hit in new[] { AttackResult.Hit, AttackResult.CriticalHit })
-        {
-            fresh(); ShroudHit(lich, rider, AttackType.Melee, hit, true);
-            Check(command() != null && ReferenceEquals(command().Target, lich.Unit) && left() == 0, "C06A-3 a melee " + hit + " on the rider starts one native attack of opportunity on the marked undead and spends one from the allowance");
-        }
-        int withBonus = reaction(lich), after = reaction(lich);
-        Check(withBonus == 2 && after == 0 && (int)rider.D.Stats.AdditionalAttackBonus == 0, "C06A-3 that attack roll gets +2, the next roll does not");
-        fresh(); rider.Unit.CombatState.AttackOfOpportunity(lich.Unit);
-        Check(command() != null && reaction(lich) == 0, "C06A-3 an attack of opportunity from any other cause gets no bonus");
-        fresh(); struck(rider); int ordinary = ShroudBonus(rider, lich), wrong = reaction(brute);
-        Check(ordinary == 0 && wrong == 0 && reaction(lich) == 2, "C06A-3 the rider's ordinary attack and an attack on another foe in between neither get the bonus nor use it up");
-        fresh(); struck(rider); var strong = rider.D.Stats.AdditionalAttackBonus.AddModifier(4, (Fact)null, null, ModifierDescriptor.Morale);
-        Check(reaction(lich) == 4, "C06A-3 the +2 is morale: the order's own larger Challenge bonus counts alone while it lasts"); strong.Remove();
-
-        // The rider's own action cannot be interrupted yet: the engine queues the reaction and runs it afterwards.
-        fresh(); var busy = (Kingmaker.UnitLogic.Commands.Base.UnitCommand)FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedCombatReactionCommand"));
-        ShroudPut(busy, "Type", Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift); ShroudPut(busy, "IsStarted", true); ShroudPut(busy, "IsActed", true);
-        ShroudPut(busy, "Animation", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Visual.Animation.Kingmaker.UnitAnimationActionHandle)));
-        rider.Unit.Commands.Raw[2] = busy; struck(rider); bool queued = command() == null && rider.Unit.Commands.Queue.Count == 1 && left() == 0;
-        rider.Unit.Commands.Raw[2] = null; rider.Unit.Commands.RemoveFinishedAndUpdateQueue();
-        Check(queued && command() != null && reaction(lich) == 2 && reaction(lich) == 0, "C06A-3 a reaction the engine queues behind the rider's own action keeps its +2 for its one roll");
-
+        { ShroudHit(lich, rider, AttackType.Melee, hit, true); Check(ShroudAsked() == 1 && rider.Unit.CombatState.AttackOfOpportunityCount == 1 && rider.Unit.Commands.Free == null, "C06A-3 a melee " + hit + " on the rider asks for one attack of opportunity; nothing is spent or started yet"); }
+        struck(ally); Check(ShroudAsked() == 1, "C06A-3 a hit on an adjacent ally counts");
         foreach (AttackResult miss in new[] { AttackResult.Miss, AttackResult.Parried, AttackResult.MirrorImage, AttackResult.Concealment })
-        { fresh(); ShroudHit(lich, rider, AttackType.Melee, miss, true); Check(nothing(), "C06A-3 nothing on a " + miss); }
+        { ShroudHit(lich, rider, AttackType.Melee, miss, true); Check(ShroudAsked() == 0, "C06A-3 nothing on a " + miss); }
         foreach (AttackType shot in new[] { AttackType.Ranged, AttackType.RangedTouch })
-        { fresh(); ShroudHit(lich, rider, shot, AttackResult.Hit, true); Check(nothing(), "C06A-3 nothing on a " + shot + " hit"); }
-        fresh(); ShroudHit(lich, rider, AttackType.Touch, AttackResult.Hit, false); bool touched = command() != null; fresh(); ShroudHit(lich, rider, AttackType.Touch, AttackResult.Miss, false);
-        Check(touched && nothing(), "C06A-3 a melee touch attack delivering a spell (no weapon rule) counts, on a hit only");
-        fresh(); ShroudHit(brute, rider, AttackType.Melee, AttackResult.Hit, true); Check(nothing(), "C06A-3 nothing for another attacker's hit");
-
-        fresh(); struck(ally); Check(command() != null, "C06A-3 a hit on an adjacent ally counts");
-        fresh(); struck(stranger); Check(nothing(), "C06A-3 nothing for an adjacent creature that is no ally");
-
-        fresh(); ShroudStubs.Away.Add(lich.Unit); struck(rider); Check(nothing(), "C06A-3 nothing while the undead is out of the rider's reach");
-        fresh(); engaged.Remove(lich.Unit); struck(rider); engaged.Add(lich.Unit, TimeSpan.Zero); Check(nothing(), "C06A-3 nothing before the engine counts the undead as engaged (the native forced queue's own condition)");
-        fresh(); rider.Unit.CombatState.AttackOfOpportunityCount = 0; struck(rider); Check(command() == null && left() == 0, "C06A-3 a spent allowance gives no attack and never goes below zero");
-        rider.Unit.CombatState.AttackOfOpportunityCount = 1; rider.Unit.CombatState.AttackOfOpportunity(lich.Unit);
-        Check(reaction(lich) == 0, "C06A-3 a refused reaction leaves no bonus for a later attack of opportunity");
-        fresh(); ShroudStubs.CannotAct.Add(rider.D.State); struck(rider); Check(nothing(), "C06A-3 nothing while the rider cannot act");
-        fresh(); rider.Unit.CombatState.AttackOfOpportunityCount = 3; struck(rider); int one = left(); ShroudHit(rider, lich, AttackType.Melee, AttackResult.Hit, true);
-        Check(one == 2 && left() == 2, "C06A-3 the rider's own reaction hit starts no further reaction");
-        ShroudEnd(mark); fresh(); struck(rider); Check(nothing(), "C06A-3 nothing once the mark ended");
-        var living = ShroudMark(rider, brute); ShroudHit(brute, rider, AttackType.Melee, AttackResult.Hit, true); Check(nothing(), "C06A-3 nothing for a living mark's hit"); ShroudEnd(living);
+        { ShroudHit(lich, rider, shot, AttackResult.Hit, true); Check(ShroudAsked() == 0, "C06A-3 nothing on a " + shot + " hit"); }
+        ShroudHit(lich, rider, AttackType.Touch, AttackResult.Hit, false); int touched = ShroudAsked(); ShroudHit(lich, rider, AttackType.Touch, AttackResult.Miss, false);
+        Check(touched == 1 && ShroudAsked() == 0, "C06A-3 a melee touch attack delivering a spell (no weapon rule) counts, on a hit only");
+        ShroudHit(brute, rider, AttackType.Melee, AttackResult.Hit, true); Check(ShroudAsked() == 0, "C06A-3 nothing for another attacker's hit");
+        struck(stranger); Check(ShroudAsked() == 0, "C06A-3 nothing for an adjacent creature that is no ally");
+        ShroudStubs.Away.Add(lich.Unit); struck(rider); Check(ShroudAsked() == 0, "C06A-3 nothing while the undead is out of the rider's reach"); ShroudStubs.Away.Clear();
+        engaged.Remove(lich.Unit); struck(rider); engaged.Add(lich.Unit, TimeSpan.Zero); Check(ShroudAsked() == 0, "C06A-3 nothing before the engine counts the undead as engaged (the native forced queue's own condition)");
+        rider.Unit.CombatState.AttackOfOpportunityCount = 0; struck(rider); Check(ShroudAsked() == 0, "C06A-3 nothing with a spent allowance"); rider.Unit.CombatState.AttackOfOpportunityCount = 1;
+        ShroudHit(rider, lich, AttackType.Melee, AttackResult.Hit, true); Check(ShroudAsked() == 0, "C06A-3 the rider's own hit starts no reaction");
+        ShroudEnd(mark); struck(rider); Check(ShroudAsked() == 0, "C06A-3 nothing once the mark ended");
+        var living = ShroudMark(rider, brute); ShroudHit(brute, rider, AttackType.Melee, AttackResult.Hit, true); Check(ShroudAsked() == 0, "C06A-3 nothing for a living mark's hit"); ShroudEnd(living);
     }
 
     // The Order of the Lion's adjacency, on both sides: each rider stands where his mount stands and is as large as it. Bodies 0.5, mounts 1.
@@ -685,74 +648,123 @@ public static partial class CavalierChassisProbe
         Check(apart && own, "C06A-3 the cavalier's own mount is always adjacent while he rides it");
         ShroudEnd(mark);
     }
-    // Whether a melee hit by the foe on the victim gives the cavalier his attack of opportunity.
-    static bool ShroudStand(ShroudActor rider, ShroudActor foe, ShroudActor victim)
-    {
-        rider.Unit.Commands.Raw[0] = null; rider.Unit.Commands.Queue.Clear(); rider.Unit.CombatState.AttackOfOpportunityCount = 1;
-        ShroudHit(foe, victim, AttackType.Melee, AttackResult.Hit, true);
-        return rider.Unit.CombatState.AttackOfOpportunityCount == 0;
-    }
+    // Whether a melee hit by the foe on the victim asks for the cavalier's attack of opportunity.
+    static bool ShroudStand(ShroudActor rider, ShroudActor foe, ShroudActor victim) { ShroudHit(foe, victim, AttackType.Melee, AttackResult.Hit, true); return ShroudAsked() == 1; }
 
-    // ---- Stand Against Darkness from the hit to the attack it buys (review r01, findings 1 and 3) ----
+    // ---- from the hit to the attack it buys (review r01, findings 1 to 3) ----
+    // In the Order of the Cockatrice's fight: the native engagement tick with the product's own hooks, native allowance and command slots,
+    // the native action tick, and each attack's native roll.
+    public static int RunShroudDelivery(Assembly product) { return CockatriceWorld(product, "SHROUD DELIVERY", ShroudDelivery); }
 
-    // One game frame as far as it concerns this rider: the native engagement tick, where the shared opportunity service hands over what
-    // waits, then the native action tick of his command slots (UnitActionController.TickCommand: start if able to act, tick, next in queue).
-    static void ShroudFrame(ShroudActor rider)
-    {
-        Type service = kmc.GetType("KingmakerMountedCombat.Integration.CavalierOpportunity");
-        if (service != null) { Invoke(service, "TickStarting"); Invoke(service, "TickCompleted"); }
-        foreach (var command in rider.Unit.Commands.Raw.Where(c => c != null).ToArray())
-        {
-            if (!command.IsStarted && rider.D.State.CanAct) command.Start();
-            if (command.IsRunning) command.Tick();
-            if (!rider.D.State.CanAct) command.Interrupt();
-        }
-        rider.Unit.Commands.RemoveFinishedAndUpdateQueue();
-    }
     sealed class ShroudParalysis : Kingmaker.UnitLogic.Mechanics.Actions.ContextAction
     {
         public override string GetCaption() { return "paralyzing touch"; }
-        public override void RunAction() { if (!Context.SavingThrow.IsPassed) ShroudStubs.CannotAct.Add(Target.Unit.Descriptor.State); }
+        public override void RunAction() { if (!Context.SavingThrow.IsPassed) Target.Unit.Descriptor.State.AddCondition(UnitCondition.Paralyzed); }
     }
 
-    static void ShroudDelivery()
+    // An attack command between its first blow and the end of its animations.
+    sealed class Swings : UnitCommand
     {
-        ShroudStubs.Reset(); ShroudClock(5000);
-        var rider = ShroudUnit("sentinel", 15, false, 10, 15); var ally = ShroudUnit("charge", 0, false, 10); var lich = ShroudUnit("kulich", 0, true, 10);
-        ShroudStubs.Party.Add(rider.Unit); ShroudStubs.Party.Add(ally.Unit); ShroudStubs.Held = ShroudWeapon(AttackType.Melee);
-        ((Dictionary<UnitEntityData, TimeSpan>)typeof(UnitCombatState).GetField("m_EngagedUnits", F).GetValue(rider.Unit.CombatState)).Add(lich.Unit, TimeSpan.Zero);
-        var mark = ShroudMark(rider, lich);
-        Func<int, Action, string> play = (allowance, happens) =>
+        public bool Allowed;
+        public Swings() : base(CommandType.Standard) { }
+        public override bool CanStart { get { return Allowed; } }
+        public override bool IsInterruptible { get { return !IsActed; } }
+        protected override ResultType OnAction() { return ResultType.None; }
+        protected override void TriggerAnimation() { }
+    }
+
+    static void ShroudDelivery(BlueprintBuff mark, Action<MethodBase, string, string> reroute)
+    {
+        Type stand = K("KingmakerMountedCombat.Integration.CavalierShroudStand");
+        reroute(stand.GetMethod("OnEventAboutToTrigger", F), "AddModifier", "Named");
+        var harmony = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.cockatrice");
+        Action<MethodBase, string> stub = (method, name) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(ShroudStubs).GetMethod(name, F)), null, null);
+        Type entity = typeof(UnitEntityData);
+        stub(entity.GetMethod("DistanceTo", F, null, new[] { entity }, null), "Distance"); stub(entity.GetMethod("get_Corpulence", F), "Corpulence"); stub(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "Sight");
+        stub(typeof(RuleSpellResistanceCheck).GetMethod("OnTrigger", F), "Skip"); harmony.Patch(typeof(Kingmaker.Utility.TargetWrapper).GetMethod("ToString", F, null, Type.EmptyTypes, null), new Harmony12.HarmonyMethod(typeof(CockatriceStubs).GetMethod("Words", F)), null, null);
+        undeadType = New<BlueprintFeature>("UndeadType"); undeadType.Ranks = 1; undeadType.ComponentsArray = new BlueprintComponent[0];
+        object mechanics = FormatterServices.GetUninitializedObject(typeof(SystemMechanicsRoot)); ShroudPut(mechanics, "UndeadType", undeadType); ShroudPut(CockatriceStubs.Root, "SystemMechanics", mechanics);
+        var feature = (BlueprintFeature)ShroudEntries(cockatriceGraph, "Shroud").Single(e => e.Level == 15).Features.Last();
+
+        UnitEntityData rider = null, ally = null, mount = null, lich = null, distant = null; Buff marked = null;
+        Action<int> setup = allowance =>
         {
-            rider.Unit.Commands.Raw[0] = null; rider.Unit.Commands.Queue.Clear(); ShroudStubs.CannotAct.Clear(); ShroudStubs.Delivered.Clear(); rider.Unit.CombatState.AttackOfOpportunityCount = allowance;
-            happens();
-            for (int frame = 0; frame < 4; frame++) ShroudFrame(rider);
-            return string.Join(",", ShroudStubs.Delivered.Select(r => "+" + (r.AttackBonus - 10)).ToArray()) + " left " + rider.Unit.CombatState.AttackOfOpportunityCount;
+            Reset(); ShroudStubs.Reset();
+            rider = Actor("sentinel", true, 15, 10); ally = Actor("charge", true, 0, 10); mount = Actor("horse", true, 0, 10); lich = Actor("kulich", false, 0, 10); distant = Actor("distant foe", false, 0, 10);
+            foreach (var unit in new[] { rider, ally, mount, lich, distant }) { ShroudStubs.Place[unit] = 0f; ShroudStubs.Body[unit] = 0.5f; }
+            rider.Descriptor.Progression.Features.AddFeature(feature); lich.Descriptor.Progression.Features.AddFeature(undeadType);
+            Reaches(rider, lich, true); lich.Descriptor.Stats.AC.BaseValue = 25; CockatriceStubs.Rolling = true; CockatriceStubs.Idle = 15; rider.CombatState.AttackOfOpportunityCount = allowance;
+            marked = lich.Descriptor.AddBuff(mark, new MechanicsContext(rider, rider.Descriptor, mark), null);
         };
-        Action<ShroudActor> hit = victim => ShroudHit(lich, victim, AttackType.Melee, AttackResult.Hit, true);
-        Action<string, string, string> expect = (found, wanted, text) => Check(found == wanted, "C06A-3 " + text + " (" + found + ")");
-        expect(play(2, () => hit(rider)), "+2 left 1", "one hit: one attack delivered with +2, one opportunity spent");
-        expect(play(2, () => { hit(rider); hit(ally); }), "+2,+2 left 0", "a Cleave on the cavalier and his ally before one command tick, two opportunities: two attacks, each with +2");
-        expect(play(1, () => { hit(rider); hit(ally); }), "+2 left 0", "the same with one opportunity: one attack, one spent");
-        expect(play(2, () => { hit(rider); ShroudFrame(rider); ShroudFrame(rider); rider.Unit.CombatState.AttackOfOpportunity(lich.Unit); }), "+2,+0 left 0", "an ordinary opportunity against the same undead afterwards has no bonus");
-        expect(play(1, () => { hit(rider); ShroudStubs.CannotAct.Add(rider.D.State); }), " left 1", "a hit whose damage drops the cavalier spends nothing");
+        Action<UnitEntityData> hit = victim => { if (!Roll(lich, victim, AttackType.Melee, null, 19).IsHit) throw new InvalidOperationException("the undead missed"); };
+        // The rider's attacks of opportunity really rolled in these frames, with the bonus of each roll, and the allowance left.
+        Func<int, string> after = frames =>
+        {
+            Frames(rider, frames);
+            return string.Join(",", CockatriceStubs.Struck.Where(a => a.IsAttackOfOpportunity && ReferenceEquals(a.Initiator, rider)).Select(a => "+" + (a.AttackRoll.AttackBonus - 10)).ToArray()) + " left " + rider.CombatState.AttackOfOpportunityCount;
+        };
+        Action<string, string, string> expect = (found, wanted, text) => Check(found == wanted, "C06A-3 " + text + " (" + found.Trim() + ")");
+
+        setup(3); hit(rider); expect(after(1), "+2 left 2", "one hit: one attack of opportunity with +2 in the next frame, one spent"); expect(after(3), " left 2", "and no more");
+        setup(2); hit(rider); hit(ally); expect(after(1), "+2 left 1", "a Cleave on the cavalier and his ally before one command tick: the first attack alone, the second waits unspent"); expect(after(3), "+2 left 0", "then the second, each with +2");
+        setup(1); hit(rider); hit(ally); expect(after(4), "+2 left 0", "the same with one opportunity: one attack, one spent");
+        setup(3); hit(rider); rider.CombatState.AttackOfOpportunity(lich); expect(after(1), "+0 left 2", "an ordinary opportunity on the same undead that comes first has no bonus"); expect(after(2), "+2 left 1", "and the reaction follows with its own");
+        setup(3); hit(rider); after(1); rider.CombatState.AttackOfOpportunity(lich); expect(after(2), "+0 left 1", "an ordinary opportunity afterwards has no bonus");
+        setup(3); var standing = new Order(UnitCommand.CommandType.Standard); var later = new Order(UnitCommand.CommandType.Standard); later.IgnoreCooldown(); rider.Commands.Run(standing); rider.Commands.AddToQueue(later); hit(rider);
+        string waiting = after(3); bool kept = rider.Commands.Queue.Single() == later && !standing.IsFinished; standing.Allowed = later.Allowed = true;
+        Check(waiting == " left 3" && kept && after(4) == "+2 left 2" && later.Result == UnitCommand.ResultType.Success, "C06A-3 the cavalier's own queued order is not erased: the reaction waits for it, unspent");
+
+        // His own full attack: in real time native spreads its swings over six seconds, and from the first blow on the command cannot be
+        // interrupted while an animation runs. Native itself queues an opportunity then and starts it at the end of the same action tick.
+        foreach (bool native in new[] { true, false })
+        {
+            setup(3); var swings = new Swings { Allowed = true }; rider.Commands.Run(swings); after(1); Check(rider.Commands.HasUniterrapitble() && swings.IsRunning, "C06A-3 control: the cavalier is in the middle of a full attack");
+            if (native) rider.CombatState.AttackOfOpportunity(lich); else hit(rider);
+            expect(after(3), native ? "+0 left 2" : "+2 left 2", native ? "control: a native opportunity is delivered beside it" : "the reaction is delivered beside his own running full attack");
+            Check(swings.IsRunning && ReferenceEquals(rider.Commands.Standard, swings), "C06A-3 and the full attack goes on");
+        }
+
+        // Between the hit and the reaction.
+        setup(3); hit(rider); rider.Descriptor.State.LifeState = UnitLifeState.Unconscious; string fallen = after(2); rider.Descriptor.State.LifeState = UnitLifeState.Conscious; expect(fallen + after(2), " left 3 left 3", "a hit whose damage drops the cavalier spends nothing, then or later");
+        setup(3); hit(ally); Reaches(rider, lich, false); expect(after(3), " left 3", "an undead that leaves his reach is not attacked and nothing is spent");
+        setup(3); hit(ally); marked.Remove(); expect(after(3), " left 3", "a mark that ends before the reaction spends nothing");
+        setup(3); hit(ally); rider.Descriptor.Progression.Features.RemoveFact(feature); expect(after(3), " left 3", "nor does a feature lost before it");
+        setup(3); hit(ally); lich.Descriptor.Progression.Features.RemoveFact(undeadType); expect(after(3), " left 3", "nor a target that is no longer undead");
 
         // A Lich's Paralyzing Touch in the native order: the touch roll, then the saving throw, then the effect.
         var process = typeof(Kingmaker.Controllers.AbilityExecutionProcess).GetMethod("TickDeliveryProcess", F);
-        var touch = New<Kingmaker.UnitLogic.Abilities.Components.AbilityDeliverTouch>("touch"); touch.TouchWeapon = ShroudWeapon(AttackType.Touch).Blueprint;
+        var touch = New<Kingmaker.UnitLogic.Abilities.Components.AbilityDeliverTouch>("touch"); touch.TouchWeapon = Arm(AttackType.Touch).Blueprint;
         var effect = New<Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction>("paralysis"); effect.SavingThrowType = SavingThrowType.Fortitude;
         effect.Actions = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { New<ShroudParalysis>("paralyze") } };
         Action<int> paralyze = save =>
         {
             var ability = (AbilityData)FormatterServices.GetUninitializedObject(typeof(AbilityData)); ShroudPut(ability, "Blueprint", New<BlueprintAbility>("ParalyzingTouchAbility"));
             var context = (AbilityExecutionContext)FormatterServices.GetUninitializedObject(typeof(AbilityExecutionContext)); ShroudPut(context, "Ability", ability);
-            ShroudPut(context, "m_CasterReference", Ref(lich.Unit, lich.Unit.UniqueId)); ShroudPut(context, "m_Params", new AbilityParams { DC = 15 }); context.FxSpawners = new List<Kingmaker.UnitLogic.Abilities.Components.Base.AbilitySpawnFx>();
-            ShroudStubs.Dice.Enqueue(19); ShroudStubs.Dice.Enqueue(save);
-            process.Invoke(null, new object[] { touch.Deliver(context, new Kingmaker.Utility.TargetWrapper(rider.Unit)), context, null, effect });
-            if (ShroudStubs.Dice.Count != 0) throw new InvalidOperationException("the touch or its saving throw was not rolled");
+            ShroudPut(context, "m_CasterReference", Ref(lich, lich.UniqueId)); ShroudPut(context, "m_Params", new AbilityParams { DC = 15 }); context.FxSpawners = new List<Kingmaker.UnitLogic.Abilities.Components.Base.AbilitySpawnFx>();
+            CockatriceStubs.Dice.Enqueue(19); CockatriceStubs.Dice.Enqueue(save);
+            process.Invoke(null, new object[] { touch.Deliver(context, new Kingmaker.Utility.TargetWrapper(rider)), context, null, effect });
+            if (CockatriceStubs.Dice.Count != 0) throw new InvalidOperationException("the touch or its saving throw was not rolled");
         };
-        expect(play(1, () => paralyze(20)), "+2 left 0", "a Paralyzing Touch he resists: one attack with +2");
-        expect(play(1, () => paralyze(1)), " left 1", "a Paralyzing Touch that paralyzes him spends nothing");
-        expect(play(1, () => { hit(ally); ShroudEnd(mark); }), " left 1", "a mark that ends before the reaction can start spends nothing");
+        setup(3); paralyze(20); expect(after(3), "+2 left 2", "a Paralyzing Touch he resists: one attack with +2");
+        setup(3); paralyze(1); bool held = rider.Descriptor.State.HasCondition(UnitCondition.Paralyzed); string frozen = after(3); rider.Descriptor.State.RemoveCondition(UnitCondition.Paralyzed);
+        Check(held && frozen == " left 3" && after(2) == " left 3", "C06A-3 a Paralyzing Touch that paralyzes him spends nothing, then or once he recovers");
+
+        // A mounted charge at a distant foe, admitted but not started, while he still threatens the marked undead.
+        setup(3);
+        Charging(rider, mount, distant, (refuses, started, intact) =>
+        {
+            hit(rider); expect(after(3), " left 3", "while his mounted charge is starting nothing is asked of native");
+            Check(refuses(lich) && intact(), "C06A-3 the charge is untouched, and its gate would have refused the command");
+            started(); var swings = new Swings { Allowed = true }; rider.Commands.Raw[1] = swings; swings.Init(rider); swings.Start(); swings.SetIsActed(true);
+            expect(after(2), " left 3", "nor while the charge attack itself cannot be interrupted, when the charge would hold a queued command back"); rider.Commands.Raw[1] = null;
+            expect(after(1), "+2 left 2", "once the charge attack has started the reaction comes with its +2"); Check(intact(), "C06A-3 and the charge goes on");
+        });
+        setup(3);
+        Charging(rider, mount, distant, (refuses, started, intact) =>
+        {
+            hit(rider); string starting = after(2); Clock(3.1); starting += after(1); started();
+            expect(starting + after(2), " left 3 left 3 left 3", "a reaction the charge holds back for more than three seconds is dropped unspent");
+            rider.CombatState.AttackOfOpportunity(lich); expect(after(2), "+0 left 2", "and leaves no bonus for a later ordinary opportunity");
+        });
     }
 }

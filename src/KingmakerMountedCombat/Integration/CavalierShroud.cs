@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
@@ -16,8 +15,6 @@ using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
-using Kingmaker.UnitLogic.Commands;
-using Kingmaker.UnitLogic.Commands.Base;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -175,47 +172,29 @@ namespace KingmakerMountedCombat.Integration
             (value.HasComponent(AlignmentComponent.Lawful) ? DamageAlignment.Lawful : 0) | (value.HasComponent(AlignmentComponent.Chaotic) ? DamageAlignment.Chaotic : 0);
     }
 
-    // Level 15: one native attack of opportunity per qualifying hit. UnitCombatState.AttackOfOpportunity decides legality and spends
-    // the allowance, as it does for the native forced queue. It is called here, with that queue's own engagement condition, because a
-    // queued pair cannot be told from another source's, and the +2 belongs to this reaction's roll only. It only starts a command.
-    internal sealed class CavalierShroudStand : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleAttackWithWeapon>
+    // Level 15: one native attack of opportunity per qualifying hit, through the shared CavalierOpportunity: asked for when the hit lands,
+    // given only after everything that hit does is done, and paid for only then. The +2 belongs to the roll of that exact command.
+    internal sealed class CavalierShroudStand : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleAttackRoll>
     {
         public BlueprintBuff Mark;
 
-        private static readonly ConditionalWeakTable<UnitCommand, object> granted = new ConditionalWeakTable<UnitCommand, object>();
-
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
-            if (!ReferenceEquals(evt.Initiator, Owner.Unit) || evt.RuleAttackWithWeapon?.IsAttackOfOpportunity != true) return;
-            var command = Owner.Unit.Commands.Free as UnitAttackOfOpportunity;
-            if (command == null || !ReferenceEquals(command.Target, evt.Target) || !granted.Remove(command)) return;
-            evt.AddTemporaryModifier(Owner.Stats.AdditionalAttackBonus.AddModifier(CavalierShroudRules.StandMorale, this, ModifierDescriptor.Morale));
+            if (ReferenceEquals(CavalierOpportunity.SourceOf(evt.RuleAttackWithWeapon), this))
+                evt.AddTemporaryModifier(Owner.Stats.AdditionalAttackBonus.AddModifier(CavalierShroudRules.StandMorale, this, ModifierDescriptor.Morale));
         }
 
-        // A touch attack that delivers a spell has no weapon rule; a weapon attack is answered once its damage is dealt.
+        // Every melee attack roll: a weapon's, and the touch attack that delivers a spell.
         public void OnEventDidTrigger(RuleAttackRoll evt)
         {
-            if (evt.RuleAttackWithWeapon == null) Answer(evt);
-        }
-
-        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { }
-
-        public void OnEventDidTrigger(RuleAttackWithWeapon evt)
-        {
-            if (evt.AttackRoll != null) Answer(evt.AttackRoll);
-        }
-
-        private void Answer(RuleAttackRoll roll)
-        {
             var rider = Owner.Unit;
-            var victim = roll.Target;
-            if (!roll.IsHit || !ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), roll.Initiator)) return;
+            var foe = evt.Initiator;
+            var victim = evt.Target;
+            if (!evt.IsHit || !ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), foe)) return;
             var own = ReferenceEquals(victim, rider);
-            if (!CavalierShroudRules.MayStand(true, true, roll.AttackType.IsMelee(), own, !own && rider.IsAlly(victim), own || CavalierLionLiege.Adjacent(rider, victim)) ||
-                !rider.CombatState.IsEngage(roll.Initiator) || !rider.IsEngage(roll.Initiator) || !rider.CombatState.AttackOfOpportunity(roll.Initiator)) return;
-            // Native Run put the command in its slot, or in the queue it had just emptied while another action cannot be interrupted.
-            var command = rider.Commands.Queue.OfType<UnitAttackOfOpportunity>().LastOrDefault() ?? rider.Commands.Free as UnitAttackOfOpportunity;
-            if (command != null && ReferenceEquals(command.Target, roll.Initiator)) granted.GetOrCreateValue(command);
+            if (!CavalierShroudRules.MayStand(true, true, evt.AttackType.IsMelee(), own, !own && rider.IsAlly(victim), own || CavalierLionLiege.Adjacent(rider, victim)) ||
+                !rider.CombatState.CanAttackOfOpportunity || !rider.CombatState.IsEngage(foe) || !rider.IsEngage(foe)) return;
+            CavalierOpportunity.Offer(this, rider, foe, evt, () => Fact != null && Fact.Active && ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), foe));
         }
     }
 }

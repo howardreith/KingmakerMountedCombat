@@ -233,11 +233,11 @@ namespace KingmakerMountedCombat.Integration
         internal static Func<UnitEntityData, UnitEntityData> MountOf = MountedPatchController.MountOf;
 
         // Threat as Demanding Challenge reads it: hostile, conscious, able to attack and natively engaging the target from where it stands
-        // (its own threatening weapon, reach, body, line of sight and the target's concealment). The native test is physical only: native
-        // asks it of enemies, and registers anyone else only for a unit that has been given leave to threaten its own side.
+        // (its own threatening weapon, reach, body, line of sight and the target's concealment). The native test is physical only, and the
+        // native registration outlives a change of sides (Dominate Person), so hostility is read here.
         internal static bool Threatens(UnitEntityData unit, UnitEntityData target) =>
             unit.IsInGame && !unit.Destroyed && !unit.ShouldBeDestroyed && !ReferenceEquals(unit.View, null) && unit.Descriptor.State.IsConscious &&
-            (unit.IsEnemy(target) || unit.CombatState.IsEngage(target)) && !NativeActorCapability.Read(unit).CanNotAttack && unit.IsEngage(target);
+            unit.IsEnemy(target) && !NativeActorCapability.Read(unit).CanNotAttack && unit.IsEngage(target);
 
         // The rider threatens the target and nobody else in the combat does; only his own current mount is ignored. A pet he is not
         // riding and another rider's mount count, the target's own companions do not threaten it.
@@ -355,26 +355,32 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
 
-        public void OnEventDidTrigger(RuleAttackRoll evt)
+        public void OnEventDidTrigger(RuleAttackRoll evt) => Answers(evt);
+
+        // Whether this strike is, or now becomes, this unit's one guarded response.
+        private bool Answers(RuleAttackRoll evt)
         {
             var self = Owner.Unit;
             var target = evt.Target;
+            if (answered.TryGetValue(evt, out var units) && units.Contains(self)) return true;
             if (!evt.IsCriticalConfirmed || ReferenceEquals(target?.View, null) || !CavalierCockatriceRules.StealsGlory(true, evt.IsHit, ReferenceEquals(evt.Initiator, self),
                     CavalierOpportunity.SourceOf(evt.RuleAttackWithWeapon) is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), self.CombatState.CanAttackOfOpportunity,
-                    CavalierCockatrice.Threatens(self, target)) ||
-                !answered.GetOrCreateValue(evt).Add(self)) return;
+                    CavalierCockatrice.Threatens(self, target))) return false;
+            answered.GetOrCreateValue(evt).Add(self);
             CavalierOpportunity.Offer(this, self, target, evt, () => Fact != null && Fact.Active && CavalierCockatrice.Threatens(self, target));
+            return true;
         }
 
         // Harmony prefix of the native ForceAttackOfOpportunity: native triggers for the same strike (Outflank, Seize the Moment,
-        // Opportunist on its damage) call it one after another, some after this feature, and no event lets a handler see or stop them.
-        // A unit with Steal Glory answers one strike once, whichever of these and the feature itself comes first. A request outside a strike, or from a combat
-        // maneuver, is independent and always passes; every other unit keeps the native queue.
+        // Opportunist on its damage) call it one after another, before or after this feature, and no event lets a handler see or stop them.
+        // A strike that Steal Glory answers is answered once and only through CavalierOpportunity: whichever of them comes first makes
+        // that one request, and none reaches the native queue, which can spend two opportunities and deliver one. Everything else stays
+        // native: a strike Steal Glory does not answer, another target, a combat maneuver, no strike at all, every other unit.
         internal static bool Admits(UnitEntityData attacker, UnitEntityData target)
         {
-            if (attacker?.Descriptor == null || !attacker.Descriptor.Progression.Features.RawFacts.Any(fact => fact.Active && fact.Get<CavalierStealGlory>() != null)) return true;
-            var strike = Strike(Rulebook.CurrentContext.EventStack);
-            return strike == null || !attacker.CombatState.IsEngage(target) || answered.GetOrCreateValue(strike).Add(attacker);
+            var glory = attacker?.Descriptor?.Progression.Features.RawFacts.Where(fact => fact.Active).Select(fact => fact.Get<CavalierStealGlory>()).FirstOrDefault(part => part != null);
+            var strike = glory == null ? null : Strike(Rulebook.CurrentContext.EventStack);
+            return strike == null || !ReferenceEquals(strike.Target, target) || !glory.Answers(strike);
         }
 
         private static RuleAttackRoll Strike(IEnumerable<RulebookEvent> stack)

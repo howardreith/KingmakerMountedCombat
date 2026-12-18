@@ -22,6 +22,7 @@ using Kingmaker.Enums;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UI.SettingsUI;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
@@ -36,6 +37,7 @@ using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Mechanics.Actions;
 using Kingmaker.UnitLogic.Mechanics.Conditions;
+using Kingmaker.UnitLogic.Mechanics.Properties;
 using Kingmaker.Utility;
 using Kingmaker.View;
 using Newtonsoft.Json;
@@ -94,7 +96,7 @@ public static class CavalierLionProbe
     static TimeSpan turnStart;
     public static bool Skip() { return false; }
     public static bool No(ref bool __result) { __result = false; return false; }
-    public static bool Standard(ref Kingmaker.UI.SettingsUI.StatsAdjustmentsType __result) { __result = 0; return false; }
+    public static bool Standard(ref StatsAdjustmentsType __result) { __result = difficulty; return false; }
     public static bool FactName(ref string __result) { __result = "fact"; return false; }
     // The native AddModifier overload that takes a component reads the component's name, an engine call that cannot even be compiled
     // here: in each method that calls it, that one call goes to Named, which runs the native overload that takes the name itself.
@@ -113,6 +115,40 @@ public static class CavalierLionProbe
         }
     }
     static int renamed;
+    // Native ActionList.Run and ConditionsChecker.Check name a failing element with an engine call in their fault handlers, so they cannot
+    // be compiled here: each native method that calls them calls these instead. They run the same elements in the same order; a fault ends the
+    // test. Applying a buff (whose own fault text names a blueprint) goes straight to the native AddBuff; a random choice is the test's.
+    static int chosen;
+    public static void RunList(ActionList list)
+    {
+        MechanicsContext.Data scope = ElementsContext.GetData<MechanicsContext.Data>();
+        foreach (GameAction action in list.Actions)
+        {
+            var apply = action as ContextActionApplyBuff; var random = action as ContextActionRandomize;
+            if (apply != null) (apply.ToCaster ? scope.Context.MaybeCaster : scope.CurrentTarget.Unit).Descriptor.AddBuff(apply.Buff, scope.Context, null);
+            else if (random != null) { object option = ((Array)Field(typeof(ContextActionRandomize), "m_Actions").GetValue(random)).GetValue(chosen); if (option != null) RunList((ActionList)Field(option.GetType(), "Action").GetValue(option)); }
+            else if (action is RandomAction) { foreach (ActionAndWeight option in ((RandomAction)action).Actions) if (CheckAll(option.Conditions, null)) { RunList(option.Action); break; } }
+            else action.RunAction();
+        }
+    }
+    public static bool CheckAll(ConditionsChecker checker, BlueprintScriptableObject ignored)
+    {
+        if (!checker.HasConditions) return true;
+        return checker.Operation == Operation.And ? checker.Conditions.All(c => c.Check(null)) : checker.Conditions.Any(c => c.Check(null));
+    }
+    public static IEnumerable<Harmony12.CodeInstruction> ListCalls(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (Harmony12.CodeInstruction instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo;
+            if (called != null && called.DeclaringType == typeof(ActionList) && called.Name == "Run") { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierLionProbe).GetMethod("RunList", F); }
+            if (called != null && called.DeclaringType == typeof(ConditionsChecker) && called.Name == "Check") { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierLionProbe).GetMethod("CheckAll", F); }
+            yield return instruction;
+        }
+    }
+    public static bool Faction(UnitDescriptor __instance, ref bool __result) { __result = party.Contains(__instance.Unit); return false; }
+    static readonly HashSet<object> party = new HashSet<object>();
+    static StatsAdjustmentsType difficulty = StatsAdjustmentsType.None;
     public static bool Roll(ref int __result) { rolled++; __result = dice.Count > 0 ? dice.Dequeue() : 10; return false; }
     public static bool Flat(RuleCheckTargetFlatFooted __instance) { Set(__instance, "IsFlatFooted", flat); return false; }
     public static bool Ally(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = enemies.Contains(__instance) == enemies.Contains(unit); return false; }
@@ -222,15 +258,33 @@ public static class CavalierLionProbe
         ability.ComponentsArray = new BlueprintComponent[] { run }.Concat(Described(name, descriptor)).ToArray();
         return ability;
     }
-    static RuleSavingThrow Throw(UnitEntityData caster, UnitEntityData target, BlueprintScriptableObject effect, SavingThrowType type, params int[] faces)
+    // Every saving throw the rulebook runs.
+    public sealed class Saves : IGlobalRulebookHandler<RuleSavingThrow> { public readonly List<RuleSavingThrow> All = new List<RuleSavingThrow>(); public void OnEventAboutToTrigger(RuleSavingThrow evt) { } public void OnEventDidTrigger(RuleSavingThrow evt) { All.Add(evt); } }
+    static readonly Saves saves = new Saves();
+    static bool frightenedAfter;
+    // Runs the effect on the target as the game does: an ability through its native run action, any other list in its blueprint's context.
+    // The saves it rolled are in saves.All; whether it left the target frightened in frightenedAfter; then the target is as it was.
+    static void Play(UnitEntityData caster, UnitEntityData target, BlueprintScriptableObject effect, ActionList list, params int[] faces)
     {
         dice.Clear(); foreach (int face in faces) dice.Enqueue(face);
-        rolled = 0;
-        var save = new RuleSavingThrow(target, type, 15);
-        save.Reason = new MechanicsContext(caster, null, effect, null, null);
-        Rulebook.Trigger(save);
-        return save;
+        rolled = 0; saves.All.Clear();
+        var before = target.Descriptor.Buffs.RawFacts.ToList(); SpellDescriptor suffered = target.CombatState.StoryModeBuffImmunity;
+        var wrapper = new TargetWrapper(target); var hard = new AbilityParams { DC = 15 };
+        EventBus.Subscribe(saves);
+        try
+        {
+            if (list == null) ((BlueprintAbility)effect).GetComponent<AbilityEffectRunAction>().Apply(new AbilityExecutionContext(Data(caster, (BlueprintAbility)effect), hard, wrapper, null), wrapper);
+            else { var context = new MechanicsContext(caster, null, effect, null, null); Set(context, "m_Params", hard); using (context.GetDataScope(wrapper)) RunList(list); }
+            frightenedAfter = target.Descriptor.State.HasCondition(UnitCondition.Frightened);
+        }
+        finally
+        {
+            EventBus.Unsubscribe(saves);
+            foreach (Fact added in target.Descriptor.Buffs.RawFacts.Except(before).Reverse().ToArray()) target.Descriptor.Buffs.RemoveFact(added);
+            target.CombatState.StoryModeBuffImmunity = suffered;
+        }
     }
+    static RuleSavingThrow Throw(UnitEntityData caster, UnitEntityData target, BlueprintAbility effect, SavingThrowType type, params int[] faces) { Play(caster, target, effect, null, faces); return saves.All.First(save => save.Type == type); }
 
     public static int Run(Assembly product)
     {
@@ -240,7 +294,7 @@ public static class CavalierLionProbe
         typeof(CavalierChassisProbe).GetField("cachedPtr", F).SetValue(null, unity.GetField("m_CachedPtr", F));
         objectNames = (Dictionary<object, string>)typeof(CavalierChassisProbe).GetField("names", F).GetValue(null);
 
-        var harmony = new HarmonyLib.Harmony("kmc.test.cavalier.lion");
+        var harmony = new HarmonyLib.Harmony("kmc.test.cavalier.lion"); var native = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.lion.actions");
         Action<MethodBase, string> stub = (method, name) =>
         {
             if (method == null) throw new MissingMethodException(name);
@@ -260,21 +314,27 @@ public static class CavalierLionProbe
             Set(game, "TimeController", Blank<TimeController>()); Set(game, "TurnBasedCombatController", Blank<CombatController>());
             current.SetValue(null, game);
             foreach (MethodBase caller in new MethodBase[] { typeof(AddStatBonus).GetMethod("OnTurnOn", F), typeof(AddContextStatBonus).GetMethod("OnTurnOn", F), typeof(ModifiableValueArmorClass).GetMethod("UpdateInternalModifiers", F), typeof(ModifiableValueInitiative).GetMethod("UpdateInternalModifiers", F),
-                K("Integration.CavalierLionDodge").GetMethod("OnEventAboutToTrigger", F), K("Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleSavingThrow) }), K("Integration.CavalierLionLiege").GetMethod("OnEventAboutToTrigger", F) })
+                K("Integration.CavalierLionDodge").GetMethod("OnEventAboutToTrigger", F), K("Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleSavingThrow) }), K("Integration.CavalierLionLiege").GetMethod("Give", F) })
                 harmony.Patch(caller, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("NamedCalls", F)));
             if (renamed < 7) throw new InvalidOperationException("named modifier calls " + renamed);
             stub(typeof(Fact).GetMethod("get_Name", F), "FactName");
             harmony.Patch(typeof(Fact).GetConstructor(F, null, new[] { typeof(BlueprintFact), typeof(Fact) }, null), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("CloneCall", F)));
-            stub(typeof(Buff).GetMethod("Dispose", F), "Skip"); stub(typeof(Feature).GetMethod("Dispose", F), "Skip"); stub(typeof(Buff).GetMethod("SpawnParticleEffect", F), "Skip");
+            stub(typeof(Buff).GetMethod("Dispose", F), "Skip"); stub(typeof(Feature).GetMethod("Dispose", F), "Skip"); stub(typeof(Buff).GetMethod("SpawnParticleEffect", F), "Skip"); stub(typeof(TargetWrapper).GetMethod("ToString", F), "FactName");
             stub(typeof(RulebookEvent.Dice).GetMethod("D", new[] { typeof(DiceFormula) }), "Roll");
             stub(typeof(RuleCheckTargetFlatFooted).GetMethod("OnTrigger", F), "Flat");
             stub(typeof(UnitEntityData).GetMethod("IsAlly", F), "Ally"); stub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "Sight");
             stub(typeof(Kingmaker.Designers.GameHelper).GetMethod("CheckLOS", new[] { typeof(UnityEngine.Vector3), typeof(UnityEngine.Vector3) }), "Line");
             stub(typeof(UnitEntityView).GetMethod("get_Corpulence", F), "Body"); stub(typeof(UnitEntityView).GetMethod("get_IsGetUp", F), "No"); stub(typeof(UnitState).GetMethod("get_IsHelpless", F), "No");
-            stub(typeof(UnitDescriptor).GetMethod("get_IsPlayerFaction", F), "No"); stub(typeof(Player).GetField("Difficulty", F).FieldType.GetMethod("get_StatsAdjustmentsType", F), "Standard");
+            stub(typeof(UnitDescriptor).GetMethod("get_IsPlayerFaction", F), "Faction"); stub(typeof(UnitState).GetMethod("UpdateStatusEffect", F), "Skip"); stub(typeof(Player).GetField("Difficulty", F).FieldType.GetMethod("get_StatsAdjustmentsType", F), "Standard");
             stub(typeof(CombatController).GetMethod("IsInTurnBasedCombat", F), "TurnBased"); stub(typeof(CombatController).GetMethod("get_CurrentUnit", F), "TurnOf"); stub(typeof(CombatController).GetMethod("get_TurnStartTime", F), "TurnStart");
             Type debug = gameType.Assembly.GetReferencedAssemblies().Select(name => Assembly.Load(name).GetType("UberDebug", false)).First(t => t != null);
             foreach (MethodInfo log in debug.GetMethods(F).Where(m => (m.Name == "LogError" || m.Name == "LogException") && !m.IsGenericMethodDefinition)) stub(log, "Log");
+            foreach (MethodInfo log in debug.GetMethods(F).Where(m => m.Name == "Log" && !m.IsGenericMethodDefinition)) stub(log, "Skip");
+            // The product's own transpiler on the two native places that roll a save for a list of actions, beside the stand-in above.
+            var origin = new Harmony12.HarmonyMethod(K("Integration.MountedPatchController+PatchMethods").GetMethod("SaveActionsTranspiler", F)); var lists = new Harmony12.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("ListCalls", F));
+            MethodInfo[] rolls = { typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F) };
+            foreach (MethodInfo method in rolls) native.Patch(method, null, null, origin);
+            foreach (MethodInfo method in rolls.Concat(new[] { typeof(ContextActionConditionalSaved).GetMethod("RunAction", F), typeof(Conditional).GetMethod("RunAction", F), typeof(Buff).GetMethod("RunActionInContext", F) })) native.Patch(method, null, null, lists);
 
             string[] names = { "Lion's Challenge", "Lion's Call", "For the King", "Shield of the Liege" };
             Func<object, int> iconless = made => ((List<string>)Get(made, "Warnings")).Count(w => names.Any(name => w.Contains("no icon to borrow; " + name)));
@@ -306,7 +366,7 @@ public static class CavalierLionProbe
             game.State.Units.All.Clear();
             service.GetMethod("Stop", F).Invoke(null, new object[] { null });
             liege.GetField("MountOf", F).SetValue(null, pairs);
-            harmony.UnpatchAll("kmc.test.cavalier.lion"); current.SetValue(null, prior);
+            native.UnpatchAll("kmc.test.cavalier.lion.actions"); harmony.UnpatchAll("kmc.test.cavalier.lion"); current.SetValue(null, prior);
         }
         Console.WriteLine("  Order of the Lion probe: PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
@@ -403,38 +463,37 @@ public static class CavalierLionProbe
     static Condition Wears(BlueprintBuff buff) { return Asks<ContextConditionHasBuff>(c => c.Buff = buff); }
     static void Level(UnitEntityData unit, int level) { Set(unit.Descriptor.Progression, "CharacterLevel", level); }
     static Buff Wear(UnitEntityData unit, BlueprintBuff buff) { var worn = Blank<Buff>(); Set(worn, "Blueprint", buff); Set(worn, "Owner", unit.Descriptor); Set(worn, "m_Components", new List<GameLogicComponent>()); unit.Descriptor.Buffs.RawFacts.Add(worn); return worn; }
-    // A condition of another mod, and one whose answer counts its own asking.
+    // A condition of another mod, and a custom property, each counting how often it is asked.
     public sealed class ForeignCondition : ContextCondition { public static int Asked; protected override string GetConditionCaption() { return ""; } protected override bool CheckCondition() { Asked++; return true; } }
-    // Every saving throw the rulebook runs.
-    public sealed class Saves : IGlobalRulebookHandler<RuleSavingThrow> { public int Count; public void OnEventAboutToTrigger(RuleSavingThrow evt) { Count++; } public void OnEventDidTrigger(RuleSavingThrow evt) { } }
+    public sealed class Getter : PropertyValueGetter { public static int Asked; public override int GetInt(UnitEntityData unit) { Asked++; return 1; } }
+    static GameAction SavedList(GameAction[] failed, GameAction succeeded) { var a = (ContextActionConditionalSaved)Saved(null, succeeded); a.Failed = Do(failed); return a; }
 
-    // C05B-1, finding 1 and 3 of review r01: the second die only when failing this save could frighten this recipient now; native
-    // conditions are asked, no action runs, and no action graph is followed without end.
+    // C05B-1, reviews r01 and r02: the second die only when failing this very save could frighten this recipient now. Each effect below is
+    // run natively with every die a natural 1, so the native game itself shows whether the recipient ends up frightened.
     static void Fright()
     {
-        SpellDescriptor fearful = SpellDescriptor.MindAffecting | SpellDescriptor.Fear;
-        frightened = Condition("Frightened", UnitCondition.Frightened, fearful | SpellDescriptor.Frightened, false);
-        panicked = Condition("EyebitePanickedBuff", UnitCondition.Frightened, fearful | SpellDescriptor.Frightened, true); shaken = Condition("Shaken", UnitCondition.Shaken, fearful | SpellDescriptor.Shaken, false);
-        BlueprintBuff paralyzed = Condition("Paralyzed", UnitCondition.Paralyzed, SpellDescriptor.Paralysis, false), removeFear = Condition("RemoveFearBuff", UnitCondition.SeeInvisibility, SpellDescriptor.None, false), cooldown = Condition("Cooldown", UnitCondition.SeeInvisibility, SpellDescriptor.None, false);
+        SpellDescriptor fearful = SpellDescriptor.MindAffecting | SpellDescriptor.Fear, gloom = SpellDescriptor.Emotion | SpellDescriptor.NegativeEmotion;
+        frightened = Condition("Frightened", UnitCondition.Frightened, fearful | SpellDescriptor.Emotion | SpellDescriptor.Frightened, false);
+        panicked = Condition("EyebitePanickedBuff", UnitCondition.Frightened, fearful | gloom | SpellDescriptor.Frightened, true); shaken = Condition("Shaken", UnitCondition.Shaken, fearful | SpellDescriptor.Emotion | SpellDescriptor.Shaken, false);
+        BlueprintBuff paralyzed = Condition("Paralyzed", UnitCondition.Paralyzed, SpellDescriptor.Paralysis, false), removeFear = Condition("RemoveFearBuff", UnitCondition.SeeInvisibility, SpellDescriptor.None, false), cooldown = Condition("Cooldown", UnitCondition.SeeInvisibility, SpellDescriptor.None, false),
+            sickened = Condition("Sickened", UnitCondition.Sickened, SpellDescriptor.Sickened, false), laughter = Condition("HideousLaughterBuff", UnitCondition.Prone, SpellDescriptor.Compulsion, false);
         fear = Effect("Fear", fearful, SavingThrowType.Will, Saved(Apply(frightened), Apply(shaken)));
         doom = Effect("Doom", fearful, SavingThrowType.Will, Saved(Apply(shaken), null));
-        moan = Effect("Frightful Moan", SpellDescriptor.None, SavingThrowType.Unknown, Save(SavingThrowType.Will, Saved(Apply(panicked), null)));
+        moan = Effect("Frightful Moan", SpellDescriptor.None, SavingThrowType.Will, Saved(Apply(panicked), null));
         blast = Effect("Banshee Blast", fearful | SpellDescriptor.Sonic, SavingThrowType.Reflex, Saved(Save(SavingThrowType.Will, Saved(Apply(frightened), null)), null));
         fireball = Effect("Fireball", SpellDescriptor.Fire, SavingThrowType.Reflex);
         hold = Effect("Hold Person", SpellDescriptor.MindAffecting | SpellDescriptor.Compulsion | SpellDescriptor.Paralysis, SavingThrowType.Will, Saved(Apply(paralyzed), null));
-        // Shapes and numbers from the native blueprints.
-        BlueprintAbility eyebite = Effect("Eyebite", SpellDescriptor.None, SavingThrowType.Fortitude, Saved(When(UpTo(9), Apply(frightened), null), null), When(UpTo(4), Apply(paralyzed), null)),
+        // Shapes, order, numbers and descriptors from the native blueprints.
+        BlueprintAbility eyebite = Effect("Eyebite", gloom, SavingThrowType.Fortitude, SavedList(new[] { Apply(sickened), When(UpTo(9), Apply(frightened), null), When(UpTo(4), Apply(paralyzed), null) }, null)),
             croak = Effect("Terrifying Croak", fearful, SavingThrowType.Will, Saved(When(Wears(shaken), Apply(frightened), Apply(shaken)), null)),
             causeFear = Effect("Cause Fear", fearful, SavingThrowType.Unknown, When(Asks<ContextConditionHasFact>(c => c.Fact = removeFear), null, When(UpTo(5), Save(SavingThrowType.Will, Saved(Apply(frightened), Apply(shaken))), null))),
             presence = Effect("Frightful Presence", SpellDescriptor.None, SavingThrowType.Unknown, When(Operation.Or, new[] { Wears(cooldown), Wears(frightened), Wears(shaken) }, null,
-                Save(SavingThrowType.Will, Saved(When(UpTo(4), Apply(frightened), Apply(shaken)), Apply(cooldown))))),
-            striking = Effect("Striking Fear", SpellDescriptor.None, SavingThrowType.Unknown, When(Asks<ContextConditionHasFact>(c => c.Fact = shaken), Save(SavingThrowType.Will, Saved(Apply(frightened), null)),
-                When(Asks<ContextConditionHasFact>(c => c.Fact = frightened), Save(SavingThrowType.Will, Saved(Apply(paralyzed), null)), null)));
-        var follows = New<BlueprintBuff>("FrighteningTuneEffectBuff"); var chain = New<Kingmaker.UnitLogic.Mechanics.Components.AddFactContextActions>("$chain");
-        chain.Activated = Do(Apply(frightened)); chain.Deactivated = Do(); chain.NewRound = Do(Apply(follows)); follows.ComponentsArray = new BlueprintComponent[] { chain };
+                Save(SavingThrowType.Will, Saved(When(UpTo(4), Apply(frightened), Apply(shaken)), Apply(cooldown)))));
+        var follows = New<BlueprintBuff>("FrighteningTuneEffectBuff"); follows.Stacking = StackingType.Stack; var chain = New<Kingmaker.UnitLogic.Mechanics.Components.AddFactContextActions>("$chain");
+        chain.Activated = Do(Apply(frightened)); chain.Deactivated = Do(); chain.NewRound = Do(); follows.ComponentsArray = new BlueprintComponent[] { chain };
         BlueprintAbility tune = Effect("Frightening Tune", SpellDescriptor.None, SavingThrowType.Will, Saved(Apply(follows), null));
         var random = New<ContextActionRandomize>("$random"); Type wrapper = typeof(ContextActionRandomize).GetNestedType("ActionWrapper", BindingFlags.NonPublic);
-        object one = Activator.CreateInstance(wrapper, true); Set(one, "Action", Do(Apply(frightened))); Array many = Array.CreateInstance(wrapper, 2); many.SetValue(one, 1); Set(random, "m_Actions", many);
+        Array many = Array.CreateInstance(wrapper, 2); for (int i = 0; i < 2; i++) { object one = Activator.CreateInstance(wrapper, true); Set(one, "Action", Do(Apply(i == 0 ? paralyzed : frightened))); many.SetValue(one, i); } Set(random, "m_Actions", many); chosen = 1;
         BlueprintAbility briar = Effect("Briar (one of several outcomes)", SpellDescriptor.None, SavingThrowType.Will, Saved(random, null));
         var weighted = New<RandomAction>("$weighted"); weighted.Actions = new[] { new ActionAndWeight { Weight = 1, Conditions = new ConditionsChecker { Conditions = new Condition[] { UpTo(6) } }, Action = Do(Apply(frightened)) } };
         BlueprintAbility gaze = Effect("a weighted outcome for up to 6 Hit Dice", SpellDescriptor.None, SavingThrowType.Will, Saved(weighted, null));
@@ -443,13 +502,14 @@ public static class CavalierLionProbe
         UnitEntityData foe = Person("fright-foe", 0, 0, 501f, true), lion = Person("fright-lion", 5, 4, 500f, false), ally = Person("fright-ally", 0, 0, 501f, false);
         Cast(lion, call); Level(ally, 1);
         int held = ally.Descriptor.Buffs.RawFacts.Count;
-        var saves = new Saves(); EventBus.Subscribe(saves);
-        // One save: its typed bonus, its dice, and that it was one save and left the recipient's buffs alone.
-        Func<BlueprintScriptableObject, SavingThrowType, int, int, bool> gets = (effect, type, bonus, count) =>
+        // One failed save of this type: its typed bonus and its dice; two dice exactly when the native run then frightens the recipient.
+        Func<BlueprintScriptableObject, ActionList, SavingThrowType, int, int, bool> played = (effect, list, type, bonus, count) =>
         {
-            saves.Count = 0; int buffs = ally.Descriptor.Buffs.RawFacts.Count; RuleSavingThrow save = Throw(foe, ally, effect, type, 3, 17);
-            return save.StatValue == bonus && rolled == count && saves.Count == 1 && (int)save.D20 == (count == 2 ? 17 : 3) && ally.Descriptor.Buffs.RawFacts.Count == buffs;
+            Play(foe, ally, effect, list, 1, 1, 1, 1, 1, 1);
+            var of = saves.All.Where(save => save.Type == type).ToArray();
+            return of.Length == 1 && of[0].StatValue == bonus && of[0].D20.RollHistory.Count == count && !of[0].IsPassed && (type != saves.All.Last().Type || frightenedAfter == (count == 2)) && ally.Descriptor.Buffs.RawFacts.Count >= held;
         };
+        Func<BlueprintScriptableObject, SavingThrowType, int, int, bool> gets = (effect, type, bonus, count) => played(effect, null, type, bonus, count);
         const SavingThrowType will = SavingThrowType.Will, fortitude = SavingThrowType.Fortitude;
         bool low = true, high = true;
         for (int turn = 0; turn < 2; turn++) { Level(ally, 9); low &= gets(eyebite, fortitude, 4, 2); Level(ally, 10); high &= gets(eyebite, fortitude, 0, 1); }
@@ -459,50 +519,77 @@ public static class CavalierLionProbe
         for (int turn = 0; turn < 2; turn++) { calm &= gets(croak, will, 4, 1); Buff worn = Wear(ally, shaken); nervous &= gets(croak, will, 4, 2); ally.Descriptor.Buffs.RawFacts.Remove(worn); }
         Check(calm, "C05B-1 Terrifying Croak against an unshaken ally: the fear bonus and one die");
         Check(nervous, "C05B-1 and against an already shaken one: the fear bonus and two dice, in alternating order");
-        Level(ally, 5); bool five = gets(causeFear, will, 4, 2); Level(ally, 6); bool six = gets(causeFear, will, 4, 1); Level(ally, 5); Buff safe = Wear(ally, removeFear); bool removed = gets(causeFear, will, 4, 1); ally.Descriptor.Buffs.RawFacts.Remove(safe);
-        Check(five && six && removed, "C05B-1 Cause Fear: its Hit Dice limit and Remove Fear decide on the way to the save too");
+        Level(ally, 5); bool five = gets(causeFear, will, 4, 2); Level(ally, 6); Play(foe, ally, causeFear, null, 1); bool six = saves.All.Count == 0;
+        Check(five && six, "C05B-1 Cause Fear up to 5 Hit Dice: the save inside the effect's conditions; above, the game rolls none");
         Level(ally, 4); bool weak = gets(presence, will, 4, 2); Level(ally, 5); bool strong = gets(presence, will, 0, 1);
         Check(weak && strong, "C05B-1 Frightful Presence frightens up to 4 Hit Dice and only shakes above");
-        Wear(ally, shaken); bool first = gets(striking, will, 4, 2); ally.Descriptor.Buffs.RawFacts.RemoveAt(held); Wear(ally, frightened); bool worse = gets(striking, will, 0, 1); ally.Descriptor.Buffs.RawFacts.RemoveAt(held);
-        Check(first && worse, "C05B-1 of two saves of one type in one effect, the one this recipient is rolling decides (Striking Fear)");
         foreach (BlueprintAbility yes in new[] { fear, moan, tune, briar, blast }) Check(gets(yes, will, 4, 2), "C05B-1 " + objectNames[yes] + ": a failed Will save can frighten");
         foreach (BlueprintAbility no in new[] { doom, hold }) Check(gets(no, will, ReferenceEquals(no, doom) ? 4 : 0, 1), "C05B-1 " + objectNames[no] + " does not frighten");
-        Check(gets(blast, SavingThrowType.Reflex, 4, 1) && gets(fear, fortitude, 4, 1), "C05B-1 another save of the same effect (Banshee Blast's Reflex half) is not one against fright");
+        Check(gets(blast, SavingThrowType.Reflex, 4, 1) && saves.All.Count == 2, "C05B-1 another save of the same effect (Banshee Blast's Reflex half) is not one against fright");
         Level(ally, 6); bool within = gets(gaze, will, 4, 2); Level(ally, 7);
         Check(within && gets(gaze, will, 0, 1), "C05B-1 a weighted outcome counts only while its own condition holds");
 
-        // Immunity: the fear bonus stays, the second die goes.
+        // Review r02: a feature with two attack triggers, whose other one is not running (Striking Fear). Each list is run as its trigger runs it.
+        var deepest = Condition("DeepestFearEffectBuff", UnitCondition.Shaken, fearful, false); var striking = New<BlueprintFeature>("StrikingFearFeature");
+        var sneak = New<Kingmaker.UnitLogic.Mechanics.Components.AddInitiatorAttackWithWeaponTrigger>("$sneak"); sneak.OnlySneakAttack = true; sneak.CriticalHit = true; sneak.Action = Do(When(Asks<ContextConditionHasFact>(c => c.Fact = shaken), Save(will, Saved(Apply(frightened), null)), null));
+        var critical = New<Kingmaker.UnitLogic.Mechanics.Components.AddInitiatorAttackWithWeaponTrigger>("$critical"); critical.CriticalHit = true; critical.Action = Do(Save(will, Saved(Apply(deepest), null)));
+        striking.ComponentsArray = new BlueprintComponent[] { sneak, critical }; Wear(ally, shaken);
+        bool sibling = played(striking, critical.Action, will, 0, 1), escalates = played(striking, sneak.Action, will, 4, 2) && played(striking, critical.Action, will, 0, 1);
+        ally.Descriptor.Buffs.RawFacts.RemoveAt(held);
+        Check(sibling && escalates, "C05B-1 Striking Fear against a shaken ally: the ordinary critical's save has one die, the sneak critical's escalation two, and neither lends its die to the other");
+        var loose = new RuleSavingThrow(ally, will, 15); loose.Reason = new MechanicsContext(foe, null, fear, null, null); dice.Clear(); Rulebook.Trigger(loose);
+        Check(loose.D20.RollHistory.Count == 1 && loose.StatValue == 4, "C05B-1 a save that names no list of its own gets the fear bonus and, safely, no second die");
+
+        // What the native buff rule and its handlers do to the fright itself.
+        Level(ally, 1);
         ally.Descriptor.State.AddConditionImmunity(UnitCondition.Frightened); bool condition = gets(fear, will, 4, 1); ally.Descriptor.State.RemoveConditionImmunity(UnitCondition.Frightened);
         var immunity = New<BuffDescriptorImmunity>("$immune"); immunity.Descriptor = SpellDescriptor.Fear; var brave = New<BlueprintFeature>("Brave"); brave.Ranks = 1; brave.ComponentsArray = new BlueprintComponent[] { immunity };
-        Feature courage = Learn(ally, brave); bool descriptor = gets(fear, will, 4, 1); immunity.IgnoreFeature = null; ally.Descriptor.Progression.Features.RemoveFact(courage);
+        Feature courage = Learn(ally, brave); bool descriptor = gets(fear, will, 4, 1); ally.Descriptor.Progression.Features.RemoveFact(courage);
         var exact = New<SpecificBuffImmunity>("$exact"); exact.Buff = frightened; brave.ComponentsArray = new BlueprintComponent[] { exact }; courage = Learn(ally, brave);
         bool specific = gets(fear, will, 4, 1) && gets(moan, will, 4, 2); ally.Descriptor.Progression.Features.RemoveFact(courage);
         Check(condition && descriptor && specific && gets(fear, will, 4, 2), "C05B-1 a recipient immune to the condition, to fear effects or to that very buff cannot be frightened: one die");
+        var swap = New<BuffSubstitutionOnApply>("$swap"); swap.GainedFact = frightened; swap.SubstituteBuff = laughter; var bracers = New<BlueprintFeature>("HermitKnightBracersFeature"); bracers.Ranks = 1; bracers.ComponentsArray = new BlueprintComponent[] { swap };
+        Feature worn2 = Learn(ally, bracers); bool laughs = gets(fear, will, 4, 1) && gets(moan, will, 4, 2); swap = worn2.Components.OfType<BuffSubstitutionOnApply>().Single(); swap.SubstituteBuff = panicked; bool worse = gets(fear, will, 4, 2);
+        ally.Descriptor.Progression.Features.RemoveFact(worn2);
+        Check(laughs && worse && gets(fear, will, 4, 2), "C05B-1 bracers that turn Frightened into Hideous Laughter: one die against Fear, two against another panic or a substitute that frightens, two once they are off");
+        Level(ally, 9); party.Add(ally); Set(ally.CombatState, "m_InCombat", true); difficulty = StatsAdjustmentsType.ExtraDecline;
+        bool easy = gets(eyebite, fortitude, 0, 1) && gets(fear, will, 4, 2); ally.CombatState.StoryModeBuffImmunity = SpellDescriptor.Fear; bool again = gets(fear, will, 4, 1) && gets(doom, will, 4, 1); ally.CombatState.StoryModeBuffImmunity = SpellDescriptor.None;
+        Set(ally.CombatState, "m_InCombat", false); bool peace = gets(eyebite, fortitude, 4, 2); Set(ally.CombatState, "m_InCombat", true); difficulty = StatsAdjustmentsType.StrongDecline; bool harder = gets(eyebite, fortitude, 4, 2);
+        Set(ally.CombatState, "m_InCombat", false); party.Remove(ally); difficulty = StatsAdjustmentsType.ExtraDecline; bool stranger = gets(eyebite, fortitude, 4, 2); difficulty = StatsAdjustmentsType.None;
+        Check(easy && again && peace && harder && stranger, "C05B-1 on the easiest difficulty, in combat, Eyebite's sickness spares a party member its fright, and a fear already suffered the next one: one die; out of combat, on another difficulty or outside the party two");
 
-        // What cannot be told gives no second die, unless every branch frightens.
-        ForeignCondition.Asked = 0;
-        Condition foreign = New<ForeignCondition>("$foreign"), faulty = Asks<ContextConditionDungeonStage>(null), rule = Asks<ContextConditionIsFlatFooted>(null);
-        bool unknown = new[] { foreign, faulty, rule }.All(c => gets(Effect("unknown", SpellDescriptor.None, will, Saved(When(c, Apply(frightened), null), null)), will, 0, 1) && gets(Effect("both", SpellDescriptor.None, will, Saved(When(c, Apply(frightened), Apply(panicked)), null)), will, 4, 2));
-        bool decided = gets(Effect("or", SpellDescriptor.None, will, Saved(When(Operation.Or, new[] { foreign, UpTo(20) }, Apply(frightened), null), null)), will, 4, 2) && gets(Effect("and", SpellDescriptor.None, will, Saved(When(Operation.And, new[] { foreign, UpTo(1) }, Apply(frightened), null), null)), will, 0, 1);
-        Check(unknown && decided && ForeignCondition.Asked == 0, "C05B-1 a foreign condition (never asked), one that throws and one that runs a rule are unknown: one die unless the rest decides or both branches frighten");
+        // What cannot be told gives no second die, unless every branch frightens. These lists are only read: the save is made as the native action makes it.
+        MethodInfo from = K("Integration.CavalierFright").GetMethod("From", F);
+        Func<GameAction[], int> asked = actions =>
+        {
+            var save = new RuleSavingThrow(ally, will, 15); save.Reason = new MechanicsContext(foe, null, hold, null, null);
+            if (!ReferenceEquals(from.Invoke(null, new object[] { save, Save(will, actions) }), save)) return -1;
+            int buffs = ally.Descriptor.Buffs.RawFacts.Count; saves.All.Clear(); EventBus.Subscribe(saves); dice.Clear(); Rulebook.Trigger(save); EventBus.Unsubscribe(saves);
+            return saves.All.Count == 1 && ally.Descriptor.Buffs.RawFacts.Count == buffs && save.StatValue == (save.D20.RollHistory.Count == 2 ? 4 : 0) ? save.D20.RollHistory.Count : -1;
+        };
+        ForeignCondition.Asked = Getter.Asked = 0;
+        var property = New<BlueprintUnitProperty>("MainWeaponDamageStatBonusProperty"); property.ComponentsArray = new BlueprintComponent[] { New<Getter>("$getter") };
+        Func<ContextValueType, ContextValue> custom = kind => new ContextValue { ValueType = kind, CustomProperty = property };
+        Condition foreign = New<ForeignCondition>("$foreign");
+        Condition[] unknown = { foreign, Asks<ContextConditionDungeonStage>(null), Asks<ContextConditionIsFlatFooted>(null), Asks<ContextConditionCompare>(c => { c.CheckValue = custom(ContextValueType.CasterCustomProperty); c.TargetValue = 1; }),
+            Asks<ContextConditionCompare>(c => { c.CheckValue = 1; c.TargetValue = custom(ContextValueType.TargetCustomProperty); }), Asks<ContextConditionCompareTargetHP>(c => c.Value = custom(ContextValueType.CasterCustomProperty)) };
+        Check(unknown.All(c => asked(new[] { Saved(When(c, Apply(frightened), null), null) }) == 1 && asked(new[] { Saved(When(c, null, Apply(frightened)), null) }) == 1 && asked(new[] { Saved(When(c, Apply(frightened), Apply(panicked)), null) }) == 2) && ForeignCondition.Asked == 0 && Getter.Asked == 0,
+            "C05B-1 a foreign condition, one that throws, one that runs a rule and a comparison with a custom property are unknown and, but for the throwing one, never asked: one die unless both branches frighten");
+        Check(asked(new[] { Saved(When(Asks<ContextConditionCompare>(c => { c.CheckValue = 1; c.TargetValue = 1; }), Apply(frightened), null), null) }) == 2 && asked(new[] { Saved(When(Operation.Or, new[] { foreign, UpTo(20) }, Apply(frightened), null), null) }) == 2 &&
+            asked(new[] { Saved(When(Operation.And, new[] { foreign, UpTo(1) }, Apply(frightened), null), null) }) == 1 && ForeignCondition.Asked == 0, "C05B-1 an ordinary comparison is asked, and a known condition beside an unknown one can decide");
         var toCaster = (ContextActionApplyBuff)Apply(frightened); toCaster.ToCaster = true;
-        Check(gets(Effect("backlash", SpellDescriptor.None, will, Saved(toCaster, null)), will, 0, 1) && gets(Effect("kindness", SpellDescriptor.None, will, Saved(null, Apply(frightened))), will, 0, 1), "C05B-1 a buff for the effect's caster, or only for a successful save, does not count");
-        Check(gets(frightened, will, 4, 2), "C05B-1 a new save the frightened condition itself asks for gets both");
+        Check(asked(new[] { Saved(toCaster, null) }) == 1 && asked(new[] { Saved(null, Apply(frightened)) }) == 1 && asked(new[] { Saved(Save(will, Saved(Apply(frightened), null)), null) }) == 1, "C05B-1 a buff for the effect's caster, only for a successful save, or behind a further save does not count");
 
-        // Finding 3: graphs a foreign mod can build.
-        var loop = (Conditional)When(Operation.And, new Condition[0], null, null); loop.IfFalse = Do(loop);
-        var knot = (Conditional)When(New<ForeignCondition>("$f"), null, null); knot.IfTrue = Do(knot); knot.IfFalse = Do(knot);
-        Check(gets(Effect("loop", SpellDescriptor.None, will, loop, Saved(loop, null)), will, 0, 1) && gets(Effect("loop", SpellDescriptor.None, will, Saved(knot, null), loop, Saved(Apply(frightened), null)), will, 4, 2),
-            "C05B-1 an action that contains itself ends the reading, and a frightening sibling after it still counts");
-        GameAction ladder = Apply(shaken); for (int rung = 0; rung < 40; rung++) ladder = Saved(ladder, ladder);
-        GameAction shared = Apply(frightened); var clock = System.Diagnostics.Stopwatch.StartNew();
-        bool rungs = gets(Effect("ladder", SpellDescriptor.None, will, ladder), will, 0, 1) && gets(Effect("ladder", SpellDescriptor.None, SavingThrowType.Unknown, ladder, shared, Save(will, Saved(shared, shared))), will, 4, 2);
-        Check(rungs && clock.ElapsedMilliseconds < 5000, "C05B-1 a shared graph of 2^40 paths is read once per action, and a shared frightening action still counts");
+        // Graphs a foreign mod can build.
+        var loop = (Conditional)When(Operation.And, new Condition[0], null, null); loop.IfTrue = Do(loop);
+        var knot = (Conditional)When(foreign, null, null); knot.IfTrue = Do(knot); knot.IfFalse = Do(knot);
+        Check(asked(new[] { loop, knot, Saved(loop, null) }) == 1 && asked(new[] { loop, Saved(knot, null), Saved(Apply(frightened), null) }) == 2, "C05B-1 an action that contains itself ends the reading, and a frightening sibling after it still counts");
+        GameAction ladder = Apply(shaken); for (int rung = 0; rung < 40; rung++) ladder = When(foreign, ladder, ladder);
+        GameAction shared = Apply(frightened);
+        Check(asked(new[] { ladder }) == 1 && asked(new[] { ladder, When(foreign, shared, shared) }) == 2, "C05B-1 a shared graph of 2^40 paths is read once per action, and a shared frightening action still counts");
         GameAction deep = Apply(frightened); for (int level = 0; level < 20000; level++) deep = When(Operation.And, new Condition[0], deep, null);
         var wide = Enumerable.Range(0, 5000).Select(i => Saved(Apply(shaken), null)).ToArray();
-        Check(gets(Effect("deep", SpellDescriptor.None, will, Saved(deep, null)), will, 0, 1) && gets(Effect("deep", SpellDescriptor.None, will, Saved(deep, null), Saved(Apply(frightened), null)), will, 4, 2) && gets(Effect("wide", SpellDescriptor.None, will, wide.Concat(new[] { Saved(Apply(frightened), null) }).ToArray()), will, 0, 1),
-            "C05B-1 past 64 levels or 1024 actions nothing more is read: no second die from there");
-        EventBus.Unsubscribe(saves);
+        Check(asked(new[] { deep }) == 1 && asked(new[] { deep, Saved(Apply(frightened), null) }) == 2 && asked(wide.Concat(new[] { Saved(Apply(frightened), null) }).ToArray()) == 1, "C05B-1 past 64 levels or 1024 actions nothing more is read: no second die from there");
     }
 
     static void LionsCall()
@@ -527,13 +614,11 @@ public static class CavalierLionProbe
         Check((int)save.D20 == 3 && rolled == 1 && save.StatValue == 0, "C05B-1 control: without the call one roll and no bonus");
         save = Throw(foe, near, doom, SavingThrowType.Will, 3, 17);
         Check((int)save.D20 == 3 && rolled == 1 && save.StatValue == 4, "C05B-1 a fear save that cannot frighten (Doom) gets +4 and one roll");
-        save = Throw(foe, near, blast, SavingThrowType.Reflex, 3, 17);
+        save = Throw(foe, near, blast, SavingThrowType.Reflex, 17);
         Check(rolled == 1 && save.StatValue == 4, "C05B-1 Banshee Blast's Reflex save (fear descriptor) gets +4 and one roll");
         save = Throw(foe, near, moan, SavingThrowType.Will, 3, 17);
         Check(rolled == 2 && save.StatValue == 4, "C05B-1 a panicking effect without the native fear descriptor (Frightful Moan) gets both");
-        save = Throw(foe, near, frightened, SavingThrowType.Will, 3, 17);
-        Check(rolled == 2 && save.StatValue == 4, "C05B-1 a new save the frightened condition itself asks for gets both");
-        foreach (BlueprintAbility unrelated in new[] { fireball, hold }) { save = Throw(foe, near, unrelated, SavingThrowType.Will, 3, 17); Check(rolled == 1 && save.StatValue == 0, "C05B-1 " + objectNames[unrelated] + ": nothing"); }
+        foreach (BlueprintAbility unrelated in new[] { fireball, hold }) { save = Throw(foe, near, unrelated, ReferenceEquals(unrelated, fireball) ? SavingThrowType.Reflex : SavingThrowType.Will, 3, 17); Check(rolled == 1 && save.StatValue == 0, "C05B-1 " + objectNames[unrelated] + ": nothing"); }
         rolled = 0; Rulebook.Trigger(new RuleRollD20(near));
         Check(rolled == 1, "C05B-1 a d20 that is not a save's is untouched");
 
@@ -659,7 +744,27 @@ public static class CavalierLionProbe
             rule.Target.Stats.AC.GetDisplayModifiers().Where(m => (!rule.IsTargetFlatFooted || ModifiableValueArmorClass.AllowedForFlatFooted(m)) && (!rule.AttackType.IsTouch() || ModifiableValueArmorClass.AllowedForTouch(m))).Sum(m => m.ModValue);
     }
 
-    // Findings 2 and 4 of review r01, with the product's own Mounted Shield service listening on the native bus in both orders.
+    // An effect that takes the target's shield away by adding its raw shield modifiers up, from the target's own handler and so before an
+    // attacker's Brilliant Energy is known (as installed mods do), and the native Brilliant Energy's own place, the attacker's handler.
+    public sealed class RawShieldLoss : ITargetRulebookHandler<RuleCalculateAC>
+    {
+        public UnitEntityData Unit; public bool On;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (On && !evt.AttackType.IsTouch()) evt.AddBonus(-evt.Target.Stats.AC.Modifiers.Where(m => m.ModDescriptor == ModifierDescriptor.Shield).Sum(m => m.ModValue), null); }
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+    }
+    public sealed class Energy : IInitiatorRulebookHandler<RuleCalculateAC>
+    {
+        public UnitEntityData Unit; public bool On; public Fact Source;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (On) evt.BrilliantEnergy = Source; }
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+    }
+    // The rider's shield on its mount changing in the very event phase the Lions answer.
+    static Action settles;
+    public static bool Settle() { if (settles != null) settles(); return false; }
+
+    // Reviews r01 and r02, with the product's own Mounted Shield service listening before or after the Lions on the native bus.
     static void BrilliantEnergyAndLog()
     {
         BlueprintFeature liege = Granted(15);
@@ -667,38 +772,51 @@ public static class CavalierLionProbe
         object shields = FormatterServices.GetUninitializedObject(service);
         var rider = Blank<Feature>(); var feat = New<BlueprintFeature>("MountedShield"); feat.AssetGuid = (string)K("Integration.HorseCompanionBlueprintService").GetField("MountedShieldFeatureGuid", F).GetRawConstantValue();
         Set(rider, "Blueprint", feat); Set(rider, "m_Components", new List<GameLogicComponent>());
-        Fact energy = Blank<Feature>(); Set(energy, "Blueprint", feat);
-        int cases = 0, wrongAc = 0, wrongLog = 0; string example = "";
+        int cases = 0, wrongAc = 0, wrongLoss = 0, wrongLog = 0; string example = "";
+        var settling = new HarmonyLib.Harmony("kmc.test.cavalier.lion.settle"); FieldInfo present = service.GetField("<Current>k__BackingField", F);
         foreach (bool lionsFirst in new[] { true, false })
         {
             UnitEntityData ally = Person("energy-ally-" + lionsFirst, 0, 0, 9002f, false), foe = Person("energy-foe-" + lionsFirst, 0, 0, 9003f, true);
             var lions = new[] { Person("energy-lion-a" + lionsFirst, 15, 0, 9000f, false), Person("energy-lion-b" + lionsFirst, 15, 0, 9004f, false) };
+            var loss = new RawShieldLoss { Unit = ally }; var energy = new Energy { Unit = foe, Source = rider }; EventBus.Subscribe(loss); EventBus.Subscribe(energy);
             if (!lionsFirst) EventBus.Subscribe(shields);
             foreach (UnitEntityData lion in lions) Learn(lion, liege);
             if (lionsFirst) EventBus.Subscribe(shields);
-            foreach (int near in new[] { 0, 1, 2 }) foreach (int equipped in new[] { 0, 2, 5 }) foreach (int mounted in new[] { 0, 2, 4 }) foreach (AttackType type in new[] { AttackType.Melee, AttackType.Touch }) foreach (bool surprised in new[] { false, true }) foreach (bool brilliant in new[] { false, true })
+            foreach (int equipped in new[] { 0, 2, 5 }) foreach (int mounted in new[] { 0, 2, 4 }) foreach (AttackType type in new[] { AttackType.Melee, AttackType.Touch }) foreach (bool surprised in new[] { false, true }) foreach (bool lost in new[] { false, true }) foreach (bool brilliant in new[] { false, true })
             {
-                for (int i = 0; i < 2; i++) Move(lions[i], i < near ? 9000f + 4f * i : 9500f);
+                int control = 0; loss.On = lost; energy.On = brilliant;
                 ModifiableValue.Modifier worn = equipped == 0 ? null : ally.Stats.AC.AddModifier(equipped, (Fact)null, null, ModifierDescriptor.Shield);
                 var feature = mounted == 0 ? null : (ModifiableValue.Modifier)service.GetMethod("AddMountShieldBonus", F).Invoke(null, new object[] { ally.Stats.AC, mounted, rider });
-                flat = surprised;
-                var attack = new RuleCalculateAC(foe, ally, type); if (brilliant) attack.BrilliantEnergy = energy;
-                Rulebook.Trigger(attack);
-                flat = false;
-                // Ordinary: the best shield once. Brilliant Energy: the control without any KMC bonus, whose own shield it ignores.
-                int expected = 10 + (brilliant || type == AttackType.Touch ? 0 : Math.Max(near > 0 ? 3 : 0, Math.Max(equipped, mounted)));
-                if (brilliant && type == AttackType.Touch) expected = 10 - equipped;
-                string named; int listed = Listed(attack, out named);
-                cases++; if (attack.TargetAC != expected) { wrongAc++; example = near + " Lions, shield " + equipped + ", Mounted Shield " + mounted + ", " + type + (brilliant ? " brilliant" : "") + ": " + attack.TargetAC + " not " + expected; }
-                if (listed != attack.TargetAC || attack.BonusSources.Count > 1) { wrongLog++; example = "log " + listed + " [" + named + "] for " + attack.TargetAC + ": " + near + " Lions, shield " + equipped + ", Mounted Shield " + mounted + ", " + type + (brilliant ? " brilliant" : "") + (surprised ? " flat-footed" : ""); }
+                foreach (int near in new[] { 0, 1, 2 })
+                {
+                    for (int i = 0; i < 2; i++) Move(lions[i], i < near ? 9000f + 4f * i : 9500f);
+                    flat = surprised; var attack = Rulebook.Trigger(new RuleCalculateAC(foe, ally, type)); flat = false; cases++;
+                    string named; int listed = Listed(attack, out named); int best = Math.Max(equipped, mounted);
+                    string at = near + " Lions, shield " + equipped + ", Mounted Shield " + mounted + ", " + type + (brilliant ? " brilliant" : "") + (lost ? " shield loss" : "") + ": ";
+                    if (near == 0) control = attack.TargetAC;
+                    // With neither loss the best shield counts once; with one, the Lions change nothing; with both, a shield the Lions do not improve.
+                    if (!lost && !brilliant) { if (attack.TargetAC != 10 + (type == AttackType.Touch ? 0 : Math.Max(near > 0 ? 3 : 0, best))) { wrongAc++; example = at + attack.TargetAC; } }
+                    else if (!(lost && brilliant && best < 3) && attack.TargetAC != control) { wrongLoss++; example = at + attack.TargetAC + " not " + control; }
+                    if (!lost && brilliant && type == AttackType.Melee && attack.TargetAC != 10) { wrongLoss++; example = at + attack.TargetAC + " not 10"; }
+                    if ((!lost || type == AttackType.Touch) && listed != attack.TargetAC || attack.BonusSources.Count(b => b.Source != null) > 1) { wrongLog++; example = "log " + listed + " [" + named + "] for " + attack.TargetAC + ": " + at; }
+                }
                 if (worn != null) worn.Remove(); if (feature != null) feature.Remove();
             }
-            EventBus.Unsubscribe(shields);
+            loss.On = energy.On = false;
+            // The mount's shield appears only when the event itself settles it.
+            for (int i = 0; i < 2; i++) Move(lions[i], 9000f + 4f * i);
+            ModifiableValue.Modifier late = null; settles = () => { if (late == null) late = (ModifiableValue.Modifier)service.GetMethod("AddMountShieldBonus", F).Invoke(null, new object[] { ally.Stats.AC, 2, rider }); };
+            settling.Patch(service.GetMethod("SettleMount", F), new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("Settle", F))); present.SetValue(null, shields);
+            int settled; try { settled = AC(foe, ally); } finally { present.SetValue(null, null); settling.UnpatchAll("kmc.test.cavalier.lion.settle"); settles = null; }
+            Check(settled == 13 && late != null, "C05B-3 a Mounted Shield that appears in the same event phase is counted by the Lions, " + (lionsFirst ? "who are" : "though it is") + " asked first: 13, not 15");
+            if (late != null) late.Remove();
+            EventBus.Unsubscribe(shields); EventBus.Unsubscribe(loss); EventBus.Unsubscribe(energy);
             Check(ally.Stats.AC.ModifiedValue == 10, "C05B-3 no shield modifier is left on the ally");
             foreach (UnitEntityData lion in lions) lion.Descriptor.Progression.Features.RemoveFact(lion.Descriptor.Progression.Features.GetFact(liege));
         }
-        Check(cases == 432 && wrongAc == 0, "C05B-3 with 0, 1 or 2 Lions, no, a weaker or a stronger shield and Mounted Shield beside them: the best shield once, and against Brilliant Energy exactly the armor class without any of KMC's bonuses, whichever handler was first (" + cases + " cases) " + (wrongAc == 0 ? "" : example));
-        Check(wrongLog == 0, "C05B-3 in every one of them the attack log's list adds up to the armor class, the Lions' part named at most once " + (wrongLog == 0 ? "" : example));
+        Check(cases == 864 && wrongAc == 0, "C05B-3 with 0, 1 or 2 Lions, no, a weaker or a stronger shield and Mounted Shield beside them: the best shield once (" + cases + " cases in all) " + (wrongAc == 0 ? "" : example));
+        Check(wrongLoss == 0, "C05B-3 an effect that takes the raw shield modifiers away, before the attacker's side is known, and native Brilliant Energy each leave the armor class it has with no Lion near " + (wrongLoss == 0 ? "" : example));
+        Check(wrongLog == 0, "C05B-3 the attack log's list adds up to the armor class, the Lions' part named at most once " + (wrongLog == 0 ? "" : example));
         UnitEntityData knight = Person("log-lion", 8, 0, 9600f, false), mark = Person("log-mark", 0, 0, 9601f, true), other = Person("log-other", 0, 0, 9601f, true);
         Feature dodge = Learn(knight, Granted(1)); Mark(knight, mark);
         bool adds = true;
@@ -709,7 +827,6 @@ public static class CavalierLionProbe
             adds &= listed == attack.TargetAC && attack.TargetAC == (bonus ? 13 : 10) && named == (bonus ? "3" : "") && attack.BonusSources.All(b => ReferenceEquals(b.Source, dodge));
         }
         Check(adds, "C05B-1 the dodge bonus is listed by name when it counted (the mark's ordinary and touch attacks) and not when it did not (flat-footed, a bystander)");
-        EventBus.Unsubscribe(shields);
     }
 
     static void ShieldOfTheLiege()
