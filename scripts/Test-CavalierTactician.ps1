@@ -7,7 +7,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #     model first reproduces the native AddFacts/AddFactsFromCaster capture (an ally's own feat is removed when a share ends), which
 #     is why the production algorithm never adopts a fact it did not create.
 #  2. The compiled product's registration and variant visibility (scripts/cavalier/CavalierProbe.cs RunTactician) on genuine
-#     Kingmaker blueprint and unit types created without the engine.
+#     Kingmaker blueprint and unit types created without the engine, and the share's persistence (CavalierProbe.cs PersistenceChecks):
+#     the production share component saved and loaded with the game's save settings and the native PreSave, PostLoad and TurnOn order.
 # The live share, recipients, durations, pool, level-up isolation and save behaviour are native scenarios with their own runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest

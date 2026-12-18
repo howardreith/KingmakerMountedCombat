@@ -182,8 +182,8 @@ namespace KingmakerMountedCombat.Integration
         internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat) =>
             CavalierTacticianReconciliation.Reconcile(new ReconcilePort(recipient, feat));
 
-        // Offline probe seam only: replaces the game-state membership test when set; never set in production.
-        internal static Func<UnitEntityData, bool> StatePresence = null;
+        // Offline probe seam only: replaces the game-state membership test when set; private, so only the probe (by reflection) sets it.
+        private static Func<UnitEntityData, bool> StatePresence = null;
 
         internal static bool Present(UnitDescriptor recipient)
         {
@@ -260,11 +260,16 @@ namespace KingmakerMountedCombat.Integration
         [ThreadStatic] internal static bool Mutating;
 
         internal static bool IsSuspended(UnitDescriptor unit) =>
-            unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == UnityEngine.Time.frameCount;
+            unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == Frame();
+
+        // Kept out of line, like ReadName: the engine frame counter is bound only where a suspension is recorded, so the holder code
+        // that asks about a unit with none never binds it (the offline persistence probe compiles that code on the desktop runtime).
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Frame() => UnityEngine.Time.frameCount;
 
         internal static void Repair(UnitDescriptor unit)
         {
-            if (unit == null || !suspended.TryGetValue(unit, out var depth) || depth.Value == 0 || depth.Frame == UnityEngine.Time.frameCount) return;
+            if (unit == null || !suspended.TryGetValue(unit, out var depth) || depth.Value == 0 || depth.Frame == Frame()) return;
             depth.Value = 0;
             Report("repaired a stale level-up suspension on " + unit.Unit?.UniqueId);
             foreach (var holder in Holders(unit, null)) if (holder.IsSuspended) holder.ResumeHolder();
@@ -275,7 +280,7 @@ namespace KingmakerMountedCombat.Integration
             if (unit == null) return;
             Repair(unit);
             var depth = suspended.GetOrCreateValue(unit);
-            depth.Frame = UnityEngine.Time.frameCount;
+            depth.Frame = Frame();
             if (depth.Value++ > 0) return;
             foreach (var holder in Holders(unit, null)) holder.SuspendCarrier();
         }
@@ -381,17 +386,25 @@ namespace KingmakerMountedCombat.Integration
 
         public override void OnFactDeactivate() => CavalierTacticianHolders.Release<Fact>(this, this, Peers);
 
+        // Not saved: PostLoad dropped a carried reference whose fact was gone (it left while this holder was not listening).
+        private bool dropped;
+
         // Backstop: a level-up that threw before its resume (Harmony12 has no finalizer) leaves this holder suspended until the native
-        // Commit turns the unit back on.
+        // Commit turns the unit back on. A load that dropped the carried fact is treated as that fact lost while the share lasts: the
+        // first TurnOn recreates it unless another holder carries one or the recipient holds the feat from another source.
         public override void OnTurnOn()
         {
-            if (m_Suspended && !ReferenceEquals(Feat, null) && !CavalierTacticianService.IsSuspended(Owner)) ResumeHolder();
+            if ((m_Suspended || dropped) && !ReferenceEquals(Feat, null) && !CavalierTacticianService.IsSuspended(Owner))
+            {
+                dropped = false;
+                ResumeHolder();
+            }
         }
 
         public override void PostLoad()
         {
             base.PostLoad();
-            if (m_Created != null && !Owner.Progression.Features.HasFact(m_Created)) m_Created = null;
+            if (m_Created != null && !Owner.Progression.Features.HasFact(m_Created)) { m_Created = null; dropped = true; }
         }
 
         internal bool IsSuspended => m_Suspended;
