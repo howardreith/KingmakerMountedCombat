@@ -233,7 +233,7 @@ namespace KingmakerMountedCombat.Diagnostics
             hired.Add(unit);
         }
 
-        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling)
+        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, params int[] ceilings)
         {
             var service = CavalierClass;
             var classes = BlueprintRoot.Instance.Progression;
@@ -251,11 +251,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 string pick = null;
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < ceilings.Length; i++)
                 {
                     var levels = new JArray();
                     tactician["hire" + i] = levels;
-                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), pick, ceiling, levels, hired);
+                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), pick, ceilings[i], levels, hired);
                     try { while (step.MoveNext()) yield return null; }
                     finally { (step as IDisposable)?.Dispose(); }
                     // The first hire's native pick; the second takes the same feat through its own selection.
@@ -368,7 +368,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var horse = fixtureAdmission.Horse;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
-            var hires = TacticianHires(game, graph, 2, 1);
+            var hires = TacticianHires(game, graph, 1, 1);
             try { while (hires.MoveNext()) yield return null; }
             finally { (hires as IDisposable)?.Dispose(); }
             var a = tacticianHired[0];
@@ -463,7 +463,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var owner = fixtureAdmission.Rider;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
-            var hires = TacticianHires(game, graph, 1, 20);
+            var hires = TacticianHires(game, graph, 20);
             try { while (hires.MoveNext()) yield return null; }
             finally { (hires as IDisposable)?.Dispose(); }
             var a = tacticianHired[0];

@@ -334,7 +334,7 @@ function Get-KmcTacticianVariants($Record) {
 # The mounted-control owners at the finish: the foundation owner and every Tactician hire (each a Cavalier with its own KMC Horse).
 function Get-KmcTacticianControlOwners($Request, $Holder) {
     $t = $Holder.combatFixture.tactician
-    $hires = if ($Request.scenario -ceq 'cavalier-tactician-share') { @($t.hire0[0].id,$t.hire1[0].id) }
+    $hires = if ($Request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-combat')) { @($t.hire0[0].id,$t.hire1[0].id) }
         elseif ($Request.scenario -ceq 'cavalier-tactician-swift') { @($t.hire0[0].id) } else { throw 'Not a Tactician scenario.' }
     $ids = @([string]$Holder.owner.id) + @($hires | ForEach-Object { [string]$_ })
     if ($Holder.owner.id -cne $Holder.combatFixture.rider -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or
