@@ -112,6 +112,20 @@ namespace KingmakerMountedCombat.Integration
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
             (owner.Command != null ? !owner.Command.IsFinished : owner.Shell == null || owner.Shell.Result != UnitCommand.ResultType.Interrupt);
 
+        private static bool ChargeAttackWaiting(ChargeOwner owner, bool mountContainer) =>
+            owner.Command != null ? !owner.Command.IsStarted && !owner.Command.IsFinished : mountContainer;
+
+        // The same decision for a native attack of opportunity that has not been asked for yet: native pays for one even when its Run is
+        // refused. Nothing is changed here. A finished charge that still has to drain answers no until the bounded update drains it.
+        internal bool AdmitsReaction(UnitCommands container)
+        {
+            var current = chargeOwner;
+            if (current == null || !ReferenceEquals(container, current.RiderCommands) && !ReferenceEquals(container, current.MountCommands)) return true;
+            var mountContainer = ReferenceEquals(container, current.MountCommands);
+            return MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, ChargeLive(current), ChargeAttackWaiting(current, mountContainer), mountContainer,
+                false, mountContainer && container.HasUniterrapitble()) == MountedChargeRequestDecision.Pass;
+        }
+
         // Called before any native queue mutation. Reentrant Run/AddToQueue for the same exact
         // shell is lawful; an independent request may not steal or overwrite this owner, and
         // nothing is destroyed here for a live charge: see MountedChargeRequestPolicy.
@@ -125,7 +139,7 @@ namespace KingmakerMountedCombat.Integration
                     current.Command?.OwnsChargeCarrier(command) == true;
                 // The mount is also spoken for from the shell's admission: delivery's carrier would end whatever it was just given.
                 var mountContainer = ReferenceEquals(container, current.MountCommands);
-                var attackWaiting = current.Command != null ? !current.Command.IsStarted && !current.Command.IsFinished : mountContainer;
+                var attackWaiting = ChargeAttackWaiting(current, mountContainer);
                 switch (MountedChargeRequestPolicy.Decide(route, ownedRequest, ChargeLive(current), attackWaiting, mountContainer,
                     command?.AiAction != null, route == MountedChargeRequestRoute.Run && mountContainer && container.HasUniterrapitble()))
                 {

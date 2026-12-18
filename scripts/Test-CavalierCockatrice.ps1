@@ -30,6 +30,9 @@ Check ($wrong.Count -eq 0) 'C05C-2 all 128 combinations of confirmed, hit, own, 
 foreach ($modifier in -3..6) { Check ($R::TriumphBonus($modifier) -eq [Math]::Max(0, $modifier)) "C05C-3 Charisma modifier $modifier gives $($R::TriumphBonus($modifier))" }
 Check ($R::ConfirmsThreat($false) -and -not $R::ConfirmsThreat($true) -and $R::TriumphUsesPerDay -eq 1 -and $R::TriumphRounds -eq 1) 'C05C-3 threats of a rolled attack only; once a day, one round'
 
+$families = @((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json') | ConvertFrom-Json).families | ForEach-Object { $_.id })
+Check ($families -ccontains 'cavalier-cockatrice' -and @($families | Select-Object -Unique).Count -eq $families.Count) 'each workflow impact family is listed once'
+
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierCockatriceProbe.cs
 Check ([CavalierChassisProbe]::RunCockatriceRegistration($kmc) -eq 0) 'the compiled product''s Order of the Cockatrice registration probe passed'
 Check ([CavalierChassisProbe]::RunCockatrice($kmc) -eq 0) 'the compiled product''s Order of the Cockatrice rule probe passed'

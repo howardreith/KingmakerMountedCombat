@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Kingmaker;
+using Kingmaker.Controllers.Combat;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Commands;
+using TurnBased.Controllers;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // Attacks of opportunity an order ability gives, each tied to the ability that gave it.
+    //
+    // UnitCombatState.AttackOfOpportunity spends the allowance at once but only puts a command in the unit's Free slot. A second request
+    // before that command acts replaces it, the native Run clears the unit's queued orders, and a Run this mod refuses (a charge that is
+    // starting) leaves the allowance spent. So a request waits here, and nothing is spent, until all of this holds:
+    //   - the attack it answers is over: its projectile has landed, and its damage, effects, saves and the native life tick have run,
+    //     which they have by the end of the engagement tick of a later frame;
+    //   - the actor has no Free command, no queued order, nothing that cannot be interrupted and free hands, so the command it gets
+    //     replaces and erases nothing and acts in the action tick that follows in the same frame;
+    //   - this mod's own command admission would not refuse it.
+    // Then threat and the source's own conditions are read once more and native decides eligibility, spends and runs the attack. One
+    // request per actor is therefore in flight at a time. A request native refuses is dropped; one that finds no such moment within
+    // ExpirySeconds of game time, or whose fight, turn mode, actor or target ends, is dropped unspent. Nothing is saved.
+    internal static class CavalierOpportunity
+    {
+        internal const double ExpirySeconds = 3;
+
+        private sealed class Request
+        {
+            internal object Source, Session;
+            internal UnitEntityData Actor, Target;
+            internal RuleAttackRoll Cause;
+            internal Func<bool> Still;
+            internal TimeSpan Asked;
+            internal bool TurnBased, Aged, Prevented;
+        }
+
+        private static readonly List<Request> waiting = new List<Request>();
+        // Weak, unsaved: the exact native command each accepted request received. A command that never acts takes its source with it.
+        private static readonly ConditionalWeakTable<UnitAttackOfOpportunity, object> given = new ConditionalWeakTable<UnitAttackOfOpportunity, object>();
+
+        // source: what gives the attack, returned by SourceOf. cause: the attack roll it answers. still: the source's own conditions (its
+        // live mark, its feature), read immediately before native is asked; null when it has none.
+        internal static void Offer(object source, UnitEntityData actor, UnitEntityData target, RuleAttackRoll cause, Func<bool> still) =>
+            waiting.Add(new Request { Source = source, Session = Game.Instance.Player, Actor = actor, Target = target, Cause = cause, Still = still,
+                Asked = Game.Instance.TimeController.GameTime, TurnBased = CombatController.IsInTurnBasedCombat() });
+
+        // What gave this attack, while its own command is acting; otherwise null. An attack nested in it is not the outermost native event.
+        internal static object SourceOf(RuleAttackWithWeapon attack)
+        {
+            var command = attack?.IsAttackOfOpportunity == true ? attack.Initiator.Commands.Free as UnitAttackOfOpportunity : null;
+            return command != null && command.IsRunning && !command.IsActed && ReferenceEquals(command.Target, attack.Target) &&
+                ReferenceEquals(Rulebook.CurrentContext.EventStack.FirstOrDefault(), attack) && given.TryGetValue(command, out var source) ? source : null;
+        }
+
+        internal static void Clear() => waiting.Clear();
+
+        // The start of the native engagement tick. Native clears its one-tick refusals (a teleport) at the end of that tick.
+        internal static void TickStarting()
+        {
+            if (waiting.Count == 0) return;
+            var now = Game.Instance.TimeController.GameTime;
+            waiting.RemoveAll(request => !ReferenceEquals(request.Session, Game.Instance.Player) || now < request.Asked || (now - request.Asked).TotalSeconds > ExpirySeconds ||
+                request.TurnBased != CombatController.IsInTurnBasedCombat() || !Fighting(request.Actor) || !Fighting(request.Target));
+            foreach (var request in waiting)
+            {
+                request.Aged = true;
+                request.Prevented = request.Actor.CombatState.PreventAttacksOfOpporunityNextFrame || request.Target.CombatState.PreventAttacksOfOpporunityNextFrame;
+            }
+        }
+
+        // Its end: engagement is fresh and every native opportunity of this tick has been asked for.
+        internal static void TickCompleted()
+        {
+            if (waiting.Count == 0) return;
+            foreach (var request in waiting.ToArray())
+            {
+                if (!request.Aged || !Settled(request.Cause) || !Ready(request.Actor)) continue;
+                waiting.Remove(request);
+                if (!request.Prevented) Ask(request);
+            }
+        }
+
+        private static bool Fighting(UnitEntityData unit) => unit.IsInState && unit.IsInGame && unit.IsInCombat && unit.Descriptor.State.IsConscious;
+
+        private static bool Settled(RuleAttackRoll cause) =>
+            !Game.Instance.ProjectileController.Projectiles.Any(projectile => ReferenceEquals(projectile.AttackRoll, cause) && !projectile.IsHit && !projectile.Cleared);
+
+        private static bool Ready(UnitEntityData actor) =>
+            actor.Commands.Free?.IsFinished != false && actor.Commands.Queue.Count == 0 && actor.Commands.GroupCommand == null && !actor.Commands.HasUniterrapitble() &&
+            !actor.AreHandsBusyWithAnimation && Game.Instance.HandsEquipmentController?.IsUpdateScheduledFor(actor) != true && MountedPatchController.AdmitsReaction(actor);
+
+        private static void Ask(Request request)
+        {
+            var actor = request.Actor;
+            if (!actor.CombatState.IsEngage(request.Target) || !actor.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
+            var before = actor.Commands.Free;
+            if (!actor.CombatState.AttackOfOpportunity(request.Target)) return;
+            var command = actor.Commands.Free as UnitAttackOfOpportunity;
+            if (command != null && !ReferenceEquals(command, before) && ReferenceEquals(command.Target, request.Target)) given.Add(command, request.Source);
+        }
+    }
+}
