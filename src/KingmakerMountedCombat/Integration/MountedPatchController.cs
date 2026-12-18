@@ -2007,34 +2007,40 @@ namespace KingmakerMountedCombat.Integration
                 PairedActivationTranspilers.AttackRollResolved(
                     PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
 
-            // Both calls stand inside the native body: after every other mod's prefix and before every postfix, whatever their priority or
-            // order, so no other patch ever sees the charge's temporary multiplier, and a prefix that skips the body skips both.
+            // Only the one native call that computes the damage values is wrapped, so no other patch of the method, whatever its kind,
+            // priority or order, runs while the charge's temporary multiplier stands.
             internal static IEnumerable<CodeInstruction> CavalierCalculationTranspiler(IEnumerable<CodeInstruction> instructions)
             {
+                var native = typeof(List<Kingmaker.RuleSystem.Rules.Damage.DamageValue>).GetMethod("InsertRange");
                 var body = instructions.ToList();
-                if (body.Count(instruction => instruction.opcode == OpCodes.Ret) != 1 || body[body.Count - 1].opcode != OpCodes.Ret)
-                    throw new InvalidOperationException("RuleCalculateDamage.OnTrigger no longer ends in its only return.");
-                void Insert(int index, string hook)
-                {
-                    var first = new CodeInstruction(OpCodes.Ldarg_0) { labels = body[index].labels };
-                    body[index].labels = new List<Label>();
-                    body.InsertRange(index, new[] { first, new CodeInstruction(OpCodes.Call, Hook(hook)) });
-                }
-                Insert(body.Count - 1, nameof(CavalierCalculated));
-                Insert(0, nameof(CavalierCalculating));
+                var calls = body.Where(instruction => Equals(instruction.operand, native)).ToList();
+                if (calls.Count != 1) throw new InvalidOperationException("RuleCalculateDamage.OnTrigger no longer computes its values in one InsertRange call (found " + calls.Count + ").");
+                var at = body.IndexOf(calls[0]);
+                var rule = new CodeInstruction(OpCodes.Ldarg_0) { labels = calls[0].labels };
+                calls[0].labels = new List<Label>();
+                calls[0].opcode = OpCodes.Call;
+                calls[0].operand = Hook(nameof(CavalierCalculate));
+                body.Insert(at, rule);
                 return body;
             }
 
-            internal static void CavalierCalculating(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage rule)
+            internal static void CavalierCalculate(List<Kingmaker.RuleSystem.Rules.Damage.DamageValue> values, int index,
+                IEnumerable<Kingmaker.RuleSystem.Rules.Damage.DamageValue> computed, Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage rule)
             {
-                try { CavalierCapstoneCharge.Calculating(rule); }
+                CavalierQualifyingStrike strike = null;
+                var done = false;
+                try { strike = CavalierCapstoneCharge.Calculating(rule); }
                 catch (Exception error) { CavalierChallengeService.Report("The charge multiplier failed: " + error); }
-            }
-
-            internal static void CavalierCalculated(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage rule)
-            {
-                try { CavalierCapstoneCharge.Calculated(rule); }
-                catch (Exception error) { CavalierChallengeService.Report("The charge multiplier was not cleared: " + error); }
+                try
+                {
+                    values.InsertRange(index, computed);
+                    done = true;
+                }
+                finally
+                {
+                    try { if (strike != null) CavalierCapstoneCharge.Calculated(rule, strike, done); }
+                    catch (Exception error) { CavalierChallengeService.Report("The charge multiplier was not cleared: " + error); }
+                }
             }
 
             internal static bool ApplyChargeArmor(Kingmaker.UnitLogic.FactLogic.AddStatBonus __instance) =>
