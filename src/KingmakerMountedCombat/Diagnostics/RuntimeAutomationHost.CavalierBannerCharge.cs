@@ -207,9 +207,12 @@ namespace KingmakerMountedCombat.Diagnostics
             started = elapsedSeconds;
             while (StrikeBuff(ally) != null)
             {
+                // Kept only if the next tick refuses a command: then the evidence names it.
+                RecordChallengeWait("ally-expiry", ally);
                 BannerChargeTick(started, 30, "ordinary charge expiry");
                 yield return null;
             }
+            fixtureEvidence.Remove("waiting");
             into["expiry"] = Time.frameCount;
             into["after"] = BannerChargeActor(graph, ally, source);
         }
@@ -276,11 +279,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var probes = BannerSaveKinds.Select(k => BannerProbe(graph, k.Value)).ToArray();
             try
             {
+                Func<bool> unpaired = () => relationship.World.Registry.FindOwner(rider) == null && relationship.World.Registry.FindOwner(horse) == null;
                 var phase = BannerPhase(game, graph, "dismounted", all, new[] { rider }, main, rider, probes,
-                    BannerBlockers(all, BannerSaveBlockers, false, true).Count == 0, BannerBlockers(all, BannerAttackBlockers, true, true).Count == 0, rows);
+                    BannerBlockers(all, BannerSaveBlockers, false, true).Count == 0, BannerBlockers(all, BannerAttackBlockers, true, true).Count == 0, rows, unpaired);
                 while (phase.MoveNext()) yield return null;
                 var row = (JObject)rows[0];
-                row["unpaired"] = relationship.World.Registry.FindOwner(rider) == null && relationship.World.Registry.FindOwner(horse) == null;
+                row["unpaired"] = unpaired();
             }
             finally { BannerDestroy(probes); }
         }
