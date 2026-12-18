@@ -187,19 +187,27 @@ namespace KingmakerMountedCombat.Integration
 
         // Every fact of the feat native UnitHelper.HasFact sees (the feature collection and Logic) against this unit's share carriers.
         internal static bool HeldIndependently(UnitDescriptor unit, BlueprintFeature feat) =>
-            CavalierTacticianOwnership.HeldIndependently<Fact>(new Kingmaker.Blueprints.FactCollection[] { unit.Progression?.Features, unit.Logic }
-                .Where(c => c != null).SelectMany(c => c.RawFacts).Where(fact => fact != null && ReferenceEquals(fact.Blueprint, feat)).ToArray(), Holders(unit, feat));
+            CavalierTacticianOwnership.HeldIndependently<Fact>(FactsOf(unit, feat), Holders(unit, feat));
+
+        private static Fact[] FactsOf(UnitDescriptor unit, BlueprintFeature feat) =>
+            new Kingmaker.Blueprints.FactCollection[] { unit.Progression?.Features, unit.Logic }
+                .Where(c => c != null).SelectMany(c => c.RawFacts).Where(fact => fact != null && ReferenceEquals(fact.Blueprint, feat)).ToArray();
 
         // F1: native ShareFeaturesWithCompanion.OnTurnOn (a load, an area change, a level-up commit) copies to the pet each listed feature
-        // its owner has, and an owner whose only copy is a share's would make that copy permanent. The feats it must not pass on are read
-        // before the native call; exactly the facts that call then added for them are removed. Null when there are none.
+        // its owner has, and an owner whose only copy is a share's would make that copy permanent. The owner may be a level-up preview
+        // copy (LevelUpController.RequestPreview turns it on before its postfix strips it) whose pet is the real pet, so the pet's own
+        // master decides. The feats it must not pass on are read before the native call; exactly the facts that call then added for them
+        // are removed. Null when there are none.
         internal static List<BlueprintFeature> WithheldFromCompanion(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion source)
         {
             var feats = Graph?.TeamworkFeats;
             var owner = source?.Owner;
-            var pet = owner?.Pet?.Descriptor?.Progression?.Features;
-            if (feats == null || source.Features == null || pet == null || !Holders(owner, null).Any(holder => holder.Carries)) return null;
-            var withheld = source.Features.Where(feat => Array.IndexOf(feats, feat) >= 0 && !pet.HasFact(feat) && owner.HasFact(feat) && !HeldIndependently(owner, feat)).ToList();
+            var companion = owner?.Pet?.Descriptor;
+            var pet = companion?.Progression?.Features;
+            if (feats == null || source.Features == null || pet == null) return null;
+            var master = companion.Master.Value?.Descriptor ?? owner;
+            var withheld = source.Features.Where(feat => Array.IndexOf(feats, feat) >= 0 && CavalierTacticianOwnership.WithholdFromCompanion<Fact>(
+                owner.HasFact(feat), pet.HasFact(feat), FactsOf(master, feat), Holders(master, feat).ToArray<ITacticianHolder<Fact>>())).ToList();
             return withheld.Count == 0 ? null : withheld;
         }
 

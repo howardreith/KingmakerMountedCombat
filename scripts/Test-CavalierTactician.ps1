@@ -38,6 +38,7 @@ namespace TacticianModel
         public readonly List<IIndependentSource> Sources = new List<IIndependentSource>();
         // This unit's native companion, if any (UnitDescriptor.Pet).
         public Unit Pet;
+        public Unit Master;
         public int Removals;
         public bool LevelUp;
         // Alive, not being destroyed or disposed, in the game state (the production Present).
@@ -130,7 +131,8 @@ namespace TacticianModel
         public void TurnOn()
         {
             TurnedOn = true;
-            var withheld = !pet.HasInFeatures(feat) && master.Has(feat) && !master.HeldIndependently(feat);
+            var real = pet.Master ?? master;
+            var withheld = CavalierTacticianOwnership.WithholdFromCompanion<FactObject>(master.Has(feat), pet.HasInFeatures(feat), real.Facts.Where(f => f.Feat == feat), real.Holders.Where(h => h.Feat == feat).Cast<ITacticianHolder<FactObject>>().ToArray());
             if (!pet.HasInFeatures(feat) && master.Has(feat)) { var added = pet.ForeignAdd(feat, "companion"); if (withheld) pet.NativeRemove(added); }
         }
         public void TurnOff() { TurnedOn = false; pet.RemoveByBlueprint(feat); }
@@ -190,7 +192,7 @@ namespace TacticianModel
             public void Retire(Grant grant) { world.Expire(grant); }
         }
     }
-    // The native share buff (AddFacts / AddFactsFromCaster): it records whatever AddFact returned and removes it on deactivation.
+    // Native AddFacts: it records whatever AddFact returned and removes it on deactivation.
     public sealed class NativeCapture
     {
         readonly Unit unit; FactObject applied;
@@ -543,7 +545,7 @@ Check ($u.Count('Outflank') -eq 1 -and $t1.Applied -ne $null -and $t2.Applied -e
 # Sacred Huntsmaster Tactics (e1f437048db80164792155102375b62c), the one 2.1.7b blueprint with ShareFeaturesWithCompanion; it lists
 # exactly the eleven shared feats and stays on throughout.
 function New-CompanionPair([switch]$Off) {
-    $script:w = New-Object TacticianModel.World; $script:m = $w.Add('M'); $script:p = $w.Add('P'); $m.Pet = $p
+    $script:w = New-Object TacticianModel.World; $script:m = $w.Add('M'); $script:p = $w.Add('P'); $m.Pet = $p; $p.Master = $m
     $script:s = New-Object TacticianModel.SharedWithCompanion($m, $p, 'Outflank'); if (-not $Off) { $s.TurnOn() }
 }
 New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $gp = $w.Apply($p, 'A', 'Outflank', 3)
@@ -568,6 +570,15 @@ $w.Expire($gm); Check (-not $p.Has('Outflank')) 'F1 the native source turned on 
 New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $gp = $w.Apply($p, 'A', 'Outflank', 3); $s.TurnOff(); $s.TurnOn()
 Check ($p.Count('Outflank') -eq 1 -and $gp.Holder.Created -ne $null) 'F1 reload during both shares: the pet''s share still carries exactly one fact'
 $w.Expire($gp); $s.TurnOff(); $s.TurnOn(); $w.Expire($gm); Check (-not $p.Has('Outflank')) 'F1 reload after the pet share ended and before the master share ends: nothing permanent'
+# The native level-up preview turns its copy of the master on before the copy is stripped: the copy holds the shared fact, no share, and
+# refers to the real pet.
+New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $copy = $m.CopyForLevelUp()
+$preview = New-Object TacticianModel.SharedWithCompanion($copy, $p, 'Outflank'); $preview.TurnOn()
+Check ($copy.Has('Outflank') -and -not $p.Has('Outflank')) 'F1 a level-up preview of a share-only master gives the real pet nothing'
+$null = $m.StripCopy($copy); $w.Expire($gm); Check (-not $p.Has('Outflank')) 'F1 a cancelled level-up preview leaves nothing on the real pet after the share'
+New-CompanionPair -Off; $null = $m.NativeAdd('Outflank', 'level-up'); $gm = $w.Apply($m, 'B', 'Outflank', 7); $copy = $m.CopyForLevelUp()
+$preview = New-Object TacticianModel.SharedWithCompanion($copy, $p, 'Outflank'); $preview.TurnOn()
+Check ($p.Count('Outflank') -eq 1) 'F1 control, a preview of a trained master keeps the native behaviour'
 # Controls: independent ownership keeps its native effect, and a share never removes it.
 New-CompanionPair -Off; $null = $m.NativeAdd('Outflank', 'level-up'); $s.TurnOn(); $gm = $w.Apply($m, 'B', 'Outflank', 7); $gp = $w.Apply($p, 'A', 'Outflank', 3)
 $w.Expire($gp); $w.Expire($gm); Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion' -and $m.Count('Outflank') -eq 1) 'F1 control, trained master: master and pet keep their independent feats'

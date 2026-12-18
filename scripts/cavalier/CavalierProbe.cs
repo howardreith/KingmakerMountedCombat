@@ -1140,7 +1140,9 @@ public static class CavalierChassisProbe
             Check(!pet.Progression.Features.RawFacts.Contains(copied) && pet.Progression.Features.RawFacts.Contains(bystander), "F1 production: exactly the fact the native call added is removed");
             pet.Progression.Features.RawFacts.Add(copied);
             Check(withheld() == null, "F1 production: a pet that already holds the feat is never touched");
-            pet.Progression.Features.RawFacts.Remove(copied); pet.Progression.Features.RawFacts.Remove(bystander); master.Progression.Features.RawFacts.Remove(temporary1);
+            pet.Progression.Features.RawFacts.Remove(copied);
+            CompanionWiringChecks(master, pet, petUnit, shared, listed, temporary1, carried, masterShare);
+            pet.Progression.Features.RawFacts.Remove(bystander); master.Progression.Features.RawFacts.Remove(temporary1);
         }
         finally { shared.Features = new[] { outflank }; master.Buffs.RawFacts.Remove(masterBuff); }
         typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(otherPet, otherPet.UniqueId));
@@ -1151,6 +1153,45 @@ public static class CavalierChassisProbe
         Check(Kinds(service, master, outflank) == "", "R3 a unit that is no pet has no companion source");
         ReconcileChecks(service, race);
         LiveShareChecks(service, race, outflank, precise);
+    }
+
+    // The genuine native ShareFeaturesWithCompanion.OnTurnOn under the production prefix and postfix: for the master itself and for a
+    // level-up copy of it (its own fact, no buffs, the real pet). The native add and remove are the confined stand-ins for this one feat.
+    static void CompanionWiringChecks(UnitDescriptor master, UnitDescriptor pet, UnitEntityData petUnit, ShareFeaturesWithCompanion source, BlueprintFeature listed, Feature carriedFact, FieldInfo carried, object share)
+    {
+        Type patches = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedTypes(F).First(t => t.GetMethod("TacticianCompanionSharePrefix", F) != null);
+        MethodInfo turnOn = typeof(ShareFeaturesWithCompanion).GetMethod("OnTurnOn", F | BindingFlags.DeclaredOnly);
+        Check(turnOn.MetadataToken == 0x060088DF, "F1 wiring: the patched native method is ShareFeaturesWithCompanion.OnTurnOn (0x060088DF)");
+        UnitDescriptor copy = Unit(null, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(copy, new BuffCollection(copy));
+        Entity(copy, "tactician-f1-preview-copy");
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(copy, Ref(petUnit, petUnit.UniqueId));
+        copy.Progression.Features.RawFacts.Add(Ranked(SourceFact<Feature>(listed, copy)));
+        ShareFeaturesWithCompanion copied = New<ShareFeaturesWithCompanion>("probe-f1-copy-shared");
+        copied.Features = new[] { listed };
+        copy.Progression.Features.RawFacts.Add(SourceFact<Feature>(New<BlueprintFeature>("probe-f1-copy-source"), copy, copied));
+        Func<int> held = () => pet.Progression.Features.RawFacts.Count(f => ReferenceEquals(f.Blueprint, listed));
+        Action clear = () => pet.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, listed));
+        var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.f1wiring");
+        standInFeat = listed;
+        try
+        {
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+            harmony.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("RemoveFactStandIn", F)), null, null);
+            source.OnTurnOn(); int direct = held(); clear();
+            copied.OnTurnOn(); int preview = held(); clear();
+            Check(direct == 1 && preview == 1, "F1 wiring baseline: unpatched, the native source copies the share's feat to the real pet, from the master and from a preview copy (" + direct + ", " + preview + ")");
+            harmony.Patch(turnOn, new Harmony12.HarmonyMethod(patches.GetMethod("TacticianCompanionSharePrefix", F)), new Harmony12.HarmonyMethod(patches.GetMethod("TacticianCompanionSharePostfix", F)), null);
+            source.OnTurnOn(); direct = held(); clear();
+            copied.OnTurnOn(); preview = held(); clear();
+            Check(direct == 0 && preview == 0, "F1 wiring: under the production patch neither the share-only master nor its preview copy leaves the feat on the pet (" + direct + ", " + preview + ")");
+            carried.SetValue(share, null);
+            source.OnTurnOn(); direct = held(); clear();
+            copied.OnTurnOn(); preview = held(); clear();
+            Check(direct == 1 && preview == 1, "F1 wiring: an independent master keeps the native behaviour under the patch (" + direct + ", " + preview + ")");
+            carried.SetValue(share, carriedFact);
+        }
+        finally { harmony.UnpatchAll("probe.cavalier.f1wiring"); standInFeat = null; }
     }
 
     // The production reconciliation (CavalierTacticianService.Reconcile through CavalierTacticianReconciliation) on genuine native

@@ -99,6 +99,14 @@ namespace KingmakerMountedCombat.Domain
             }
             return false;
         }
+
+        // F1: whether native ShareFeaturesWithCompanion, turned on for source, would copy to the pet a feat the pet's real master has only
+        // through a share. source is usually that master; it is a level-up copy of it when the native preview turns its copy on (the
+        // copy holds the share's fact, has no share of its own, and refers to the real pet), so the real master's facts and holders decide.
+        internal static bool WithholdFromCompanion<T>(bool sourceHasFeat, bool petHasFeat, IEnumerable<T> masterFacts, ICollection<ITacticianHolder<T>> masterHolders) where T : class
+        {
+            return sourceHasFeat && !petHasFeat && masterHolders.Count > 0 && !HeldIndependently(masterFacts, masterHolders);
+        }
     }
 
     // The recipient's teamwork fact as the share needs it: whether any source holds the feat (in any of the unit's fact collections),
