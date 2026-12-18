@@ -144,6 +144,7 @@ function Get-WriterModel([string]$LifeSrc, [string]$TacSrc, [string]$FixSrc) {
     $S.FeatSource = Get-AnchorInitKeys (Get-Body $LifeSrc 'TacticianLifeFeatSources') 'Select\(f =>'
     $S.ShareContext = Get-AnchorInitKeys (Get-Body $LifeSrc 'TacticianLifeShareContexts') 'Select\(f =>'
     $S.RespecPet = Get-AnchorInitKeys $respec 'into\["pet"\]\s*='
+    $S.Equipment = Get-AnchorInitKeys (Get-Body $LifeSrc 'TacticianLifeEquipment') 'Select\(i =>'
     $S.Layout = Get-AnchorInitKeys $place 'tactician\["layout"\]\s*='
     $count = [regex]::Match($life.Masked, '\bTacticianHires\(game, graph, (\d+),')
     if (!$count.Success -or $hires.Text -notmatch 'tactician\["hire" \+ i\]') { throw 'The per-hire level records are not written as before.' }
@@ -160,6 +161,7 @@ function Get-WriterModel([string]$LifeSrc, [string]$TacSrc, [string]$FixSrc) {
     $B['Unit.shares'] = Resolve-Writer $facts '\["shares"\]\s*=\s*'
     $B['Every.shares'] = Resolve-Writer (Get-Body $TacSrc 'TacticianEveryShare') '\["shares"\]\s*=\s*'
     foreach ($k in @('before','after','everyBefore','everyAfter','worldBefore','worldAfter','final','everyFinal','featSources','featSourcesAfter','shareContexts')) { $B["respec.$k"] = Resolve-Writer $respec ('\binto\["' + $k + '"\]\s*=\s*') }
+    foreach ($k in @('equipmentBefore','equipmentAfter','equipmentMoved')) { $B["respec.$k"] = Resolve-Writer $respec ('\binto\["' + $k + '"\]\s*=\s*') }
     foreach ($k in @('restA','restB')) { $B["respec.$k"] = Resolve-Writer $fresh ('\binto\["' + $k + '"\]\s*=\s*') }
     foreach ($k in @('castA','castB')) { $B["respec.$k"] = Resolve-Writer $fresh ('\bvar ' + $k + '\s*=\s*') }
     $B['recast.range'] = Resolve-Writer (Get-Body $LifeSrc 'TacticianLifeRecast') '\["range"\]\s*=\s*'
@@ -195,7 +197,7 @@ function Get-WriterModel([string]$LifeSrc, [string]$TacSrc, [string]$FixSrc) {
 $script:WriterKind = @{ TacticianFacts = @('Unit',$false); TacticianLifeUnit = @('LifeUnit',$false); TacticianWorld = @('Unit',$true); TacticianLifeWorld = @('LifeUnit',$true)
     TacticianEveryShare = @('Every',$true); TacticianShares = @('Share',$true); TacticianRange = @('Range',$false); TacticianLifeCmd = @('Cmd',$false)
     TacticianLifeEquipped = @('Equipped',$true); TacticianLifeClock = @('Clock',$false); TacticianLifeRest = @('Rest',$false); TacticianLifeRecast = @('Recast',$false)
-    TacticianLifeFeatSources = @('FeatSource',$true); TacticianLifeShareContexts = @('ShareContext',$true) }
+    TacticianLifeFeatSources = @('FeatSource',$true); TacticianLifeShareContexts = @('ShareContext',$true); TacticianLifeEquipment = @('Equipment',$true) }
 # Fields a writer sets only on a failure path: the valid evidence omits them unless a case supplies them.
 $script:Conditional = @{ Cast = @('runFault','interruptedUnfinished'); Recast = @('runFault','interruptedUnfinished'); Phase = @('skipped'); LevelUp = @('fault')
     LevelRow = @('demanding'); Respec = @('fault','cancelled') }
@@ -223,7 +225,7 @@ $tacSource = Read-Source 'RuntimeAutomationHost.CavalierTactician.cs'
 $fixSource = Read-Source 'RuntimeAutomationHost.CavalierChallengeFixture.cs'
 $model = Get-WriterModel $lifeSource $tacSource $fixSource
 $script:W = $model
-Check ((@($model.S.Keys).Count -eq 26) -and @($model.S.Values | Where-Object { $_.Count -eq 0 }).Count -eq 0) "the writer model extracts 26 record types from the driver source"
+Check ((@($model.S.Keys).Count -eq 27) -and @($model.S.Values | Where-Object { $_.Count -eq 0 }).Count -eq 0) "the writer model extracts 27 record types from the driver source"
 Check ($model.B['expiry.world'].Writer -ceq 'TacticianLifeWorld' -and $model.B['cast.world'].Writer -ceq 'TacticianLifeWorld' -and $model.B['cast.before'].Writer -ceq 'TacticianFacts' -and
     $model.S.LifeUnit -ccontains 'featFacts' -and $model.S.Unit -cnotcontains 'featFacts') 'expiry worlds are written by the life world writer (whose units carry featFacts), cast records by TacticianFacts'
 foreach ($schema in @($script:Conditional.Keys)) { foreach ($k in $script:Conditional[$schema]) { Check ($model.S[$schema] -ccontains $k) "conditional field $schema.$k is a written field" } }
@@ -286,7 +288,7 @@ function Get-Links($Model) {
     Direct 'Tactician' 'phases' 'Phase' $true; Direct 'Tactician' 'expiries' 'Expiry' $true
     foreach ($k in @('before','after','everyBefore','everyAfter')) { Bind 'Cast' $k "cast.$k"; Bind 'Recast' $k "cast.$k"; Bind 'Death' $k "death.$k"; Bind 'LevelUp' $k "levelUp.$k" }
     Bind 'Cast' 'world' 'cast.world'; Bind 'Recast' 'range' 'recast.range'; Bind 'LevelUp' 'world' 'levelUp.world'; Direct 'LevelUp' 'rows' 'LevelRow' $true
-    foreach ($k in @('before','after','everyBefore','everyAfter','worldBefore','worldAfter','final','everyFinal','featSources','featSourcesAfter','shareContexts','restA','restB','castA','castB')) { Bind 'Respec' $k "respec.$k" }
+    foreach ($k in @('before','after','everyBefore','everyAfter','worldBefore','worldAfter','final','everyFinal','featSources','featSourcesAfter','shareContexts','restA','restB','castA','castB','equipmentBefore','equipmentAfter','equipmentMoved')) { Bind 'Respec' $k "respec.$k" }
     Direct 'Respec' 'pet' 'RespecPet' $false; Direct 'Respec' 'expiries' 'RespecExpiry' $true
     Bind 'Expiry' 'world' 'expiry.world'; Bind 'RespecExpiry' 'world' 'respec.expiry.world'
     Bind 'Unit' 'shares' 'Unit.shares'; Bind 'LifeUnit' 'shares' 'Unit.shares'; Bind 'Every' 'shares' 'Every.shares'
@@ -505,13 +507,16 @@ function New-LifeCold {
         castA=(Shape 'respec.castA' $castA2);castB=(Shape 'respec.castB' $castB2)
         unit='hireB';path="Sprint8Build.StartRespec: Player.RespecCompanion 0x06000DE7 and the native builder's commits (no RespecCompanion game action)";respecAllowed=$true;classLevelLimit=0
         nativeCanRespec=$true;moneyBefore=1000;respecsBefore=0;before=(Shape 'respec.before' $w2[4])
-        featSources=(Shape 'respec.featSources' @([ordered]@{identity=950;source=('e'*32 + '/CavalierProgression');sourceKind='Progression';classFeature=$false;item=$false;copyable=$false}))
+        featSources=(Shape 'respec.featSources' @([ordered]@{identity=950;source=('e'*32 + '/CavalierProgression');sourceKind='Progression';classFeature=$true;item=$false;copyable=$false}))
         shareContexts=(Shape 'respec.shareContexts' @([ordered]@{caster='hireA';buff=$CDBuff;parentContext=$true}))
-        everyBefore=(Shape 'respec.everyBefore' (EveryOf $w2));worldBefore=(Shape 'respec.worldBefore' $w2);petBefore='hireBHorse';aiBefore=$true
+        everyBefore=(Shape 'respec.everyBefore' (EveryOf $w2));worldBefore=(Shape 'respec.worldBefore' $w2);petBefore='hireBHorse';aiBefore=$true;spellbooks=0
+        equipmentBefore=(Shape 'respec.equipmentBefore' @([ordered]@{item=('f'*32 + '/77');sharedInventory=$false;equipped=$true}))
+        observes="native respec behaviour only; the product's respec isolation is not exercised (session-only, no save)";admitted=$true
         levels=@(1..9 | ForEach-Object { [ordered]@{mode=$(if ($_ -eq 1) { 'Respec' } else { 'LevelUp' });nextLevel=$_} });started=$true
         after=(Shape 'respec.after' $fighter);classesAfter=@('FighterClass:9');featSourcesAfter=(Shape 'respec.featSourcesAfter' @())
         everyAfter=(Shape 'respec.everyAfter' (EveryOf $w3));worldAfter=(Shape 'respec.worldAfter' $w3)
         pet=(Project 'RespecPet' ([ordered]@{id='hireBHorse';destroyed=$true;inGame=$false;master=$null;ownerPet=$null}));aiAfter=$true;moneyAfter=1000;respecsAfter=0
+        equipmentAfter=(Shape 'respec.equipmentAfter' @());equipmentMoved=(Shape 'respec.equipmentMoved' @([ordered]@{item=('f'*32 + '/77');sharedInventory=$true;equipped=$false}))
         expiries=@(Project 'Expiry' ([ordered]@{frame=1900;gameSeconds=79.0;world=(Shape 'respec.expiry.world' $w4)}));final=(Shape 'respec.final' $w4);everyFinal=(Shape 'respec.everyFinal' @())}
     $lifeT = [ordered]@{
         olderCheckpoint=(Shape 'olderCheckpoint' $older);feat="$CD/CoordinatedDefense"
@@ -534,7 +539,7 @@ $cold = New-LifeCold
 
 # Valid synthetic evidence passes, every check reported.
 $passed = Assert-KmcCavalierTacticianLifeEvidence $req $cold -PassThru
-Check ($passed.Count -eq 43) "valid life evidence passes all $($passed.Count) independent checks"
+Check ($passed.Count -eq 44) "valid life evidence passes all $($passed.Count) independent checks"
 $req.runId = 'cav03-tactician-life-02'; $cold.combatFixture.runId = 'cav03-tactician-life-02'
 Check ($null -eq (Assert-KmcCavalierTacticianLifeEvidence $req $cold)) 'the second declared life run passes and the reader writes nothing to the pipeline'
 $req.runId = 'cav03-tactician-life-01'; $cold.combatFixture.runId = 'cav03-tactician-life-01'
@@ -620,7 +625,7 @@ Refuse { param($t) $e = $t.expiries[0]; $t.expiries = @($e, [pscustomobject]@{fr
 Refuse { param($t) (Unit-Of $t.expiries[0].world 'hireB').shares = @($t.levelUp.after.shares[0]) } @('life expiry recipients') "B keeping A's share at the expiry"
 Refuse { param($t) $u = Unit-Of $t.levelUp.world 'rider'; $u.shares = @(); $u.featFacts = @(); $u.feats = @() } @('life expiry recipients') 'an owner that did not hold the share before the expiry'
 # Retraining (charter C03A): B retrained into Fighter during the fresh shares, every outcome derived from the recorded native inputs.
-$respecChecks = @('life respec start','life respec shares before','life respec build','life respec revoke','life respec own share','life respec facts','life respec pet','life respec expiry')
+$respecChecks = @('life respec start','life respec shares before','life respec build','life respec revoke','life respec own share','life respec facts','life respec session','life respec pet','life respec expiry')
 Refuse { param($t) $t.respec.started = $false; $t.respec | Add-Member fault 'start: InvalidOperationException: The native respec did not open its builder.' } $respecChecks 'a respec that could not start (every retraining check fails)'
 $m = $null; $copy = Copy-Evidence $cold; $copy.combatFixture.tactician.respec.started = $false; $copy.combatFixture.tactician.respec | Add-Member fault 'start: InvalidOperationException: The native respec did not open its builder.'
 try { Assert-KmcCavalierTacticianLifeEvidence $req $copy } catch { $m = $_.Exception.Message }
@@ -635,6 +640,13 @@ Refuse { param($t) $t.respec.after.picks = @("1:$X") } @('life respec build') 'a
 Refuse { param($t) (Unit-Of $t.respec.everyAfter 'rider').shares += [pscustomobject]@{feat=$CD;caster='hireB';buff=$CDBuff;remaining=9.0;carries=$false;carried=0} } @('life respec revoke') 'a share from the retrained B left in place (not revoked)'
 Refuse { param($t) $t.respec.everyAfter = @($t.respec.everyAfter | Where-Object { $_.id -cne 'rider' }) } @('life respec revoke') "the respec ending A's share on another unit"
 Refuse { param($t) $t.respec.after.shares = @([pscustomobject]@{feat=$CD;caster='hireA';buff=$CDBuff;remaining=15.0;carries=$false;carried=0}) } @('life respec own share') "A's share on B kept where the native restore drops a parented buff"
+Refuse { param($t) $t.respec.shareContexts[0].parentContext = $false } @('life respec own share') "A's share on B recorded without the parent context CloneFor sets"
+Refuse { param($t) $t.respec.admitted = $false } @('life respec start') 'a respec run without the fixture and hire admission guards'
+Refuse { param($t) $t.respec.featSources[0].classFeature = $false } @('life respec facts') 'a teamwork feat fact recorded as not a class feature'
+Refuse { param($t) $t.respec.aiAfter = $false } @('life respec session') "B's AI flag not restored by the rebuild"
+Refuse { param($t) $t.respec.respecsAfter = 1 } @('life respec session') 'the direct respec counted as a paid respec'
+Refuse { param($t) $t.respec.moneyAfter = 1500 } @('life respec session') 'money changed without a spellbook to refund'
+Refuse { param($t) $t.respec.equipmentAfter = @($t.respec.equipmentBefore[0]) } @('life respec session') 'an item still equipped after the native rebuild'
 Refuse { param($t) $t.respec.after.featFacts = @(950) } @('life respec facts') 'a fact of the feat kept that the native copy rule does not copy'
 Refuse { param($t) (Unit-Of $t.respec.worldAfter 'rider').featFacts = @(920,921) } @('life respec facts') 'an orphaned carried fact on another unit after the respec'
 Refuse { param($t) $t.respec.pet.destroyed = $false; $t.respec.pet.master = 'hireB' } @('life respec pet') "B's old Horse still bound to B"

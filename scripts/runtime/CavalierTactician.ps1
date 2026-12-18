@@ -828,6 +828,7 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
         $fault = $rec.PSObject.Properties['fault']
         if ($rec.started -isnot [bool] -or !$rec.started) { throw "The native respec could not start: $(if ($null -ne $fault) { $fault.Value } else { 'no reason recorded' })" }
         if ($null -ne $fault) { throw "The native respec started but faulted: $($fault.Value)" }
+        if ($rec.admitted -isnot [bool] -or !$rec.admitted) { throw 'The respec ran without the fixture and hire admission guards.' }
         $limit = Get-KmcTacticianInt $rec.classLevelLimit 'class level limit'
         if ([string]$rec.path -cne $script:KmcTacticianLifeRespecPath -or [string]$rec.unit -cne $b -or $rec.respecAllowed -isnot [bool] -or $rec.nativeCanRespec -isnot [bool] -or
             $rec.nativeCanRespec -ne ((Get-KmcTacticianInt $rec.before.character 'respec level') -gt $limit)) { throw 'The respec path, unit or native CanRespec inputs are not the declared ones.' }
@@ -869,19 +870,32 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     Step 'life respec own share' {
         $null = Get-Ids
         $r = Get-Respec
-        if ($r.shareContexts -isnot [array] -or @($r.shareContexts | Where-Object { $_.parentContext -isnot [bool] }).Count -ne 0) { throw 'The share contexts are not recorded.' }
-        $kept = @($r.shareContexts | Where-Object { [string]$_.caster -ceq $a -and !$_.parentContext }).Count
+        # A share's context is cloned from the cast (MechanicsContext.CloneFor sets the parent), so the native restore, which re-adds
+        # only parentless buffs (with no context, making B the caster), never keeps it.
+        $fromA = @(@($r.shareContexts) | Where-Object { [string]$_.caster -ceq $a })
+        if ($r.shareContexts -isnot [array] -or $fromA.Count -lt 1 -or @($fromA | Where-Object { $_.parentContext -isnot [bool] -or !$_.parentContext }).Count -ne 0) { throw "A's share on B was not recorded with its parent context." }
         $now = @(@($r.after.shares) | Where-Object { [string]$_.caster -ceq $a }).Count
-        if ($now -ne $kept) { throw "B holds $now of A's shares after the respec where the native restore keeps $kept." }
+        if ($now -ne 0 -or @(@($r.after.shares)).Count -ne 0) { throw "B holds $now of A's shares (or another share) after the respec, where the native restore keeps none." }
     }
     Step 'life respec facts' {
         $null = Get-Ids
         $r = Get-Respec
-        if ($r.featSources -isnot [array] -or @($r.featSources | Where-Object { $_.copyable -isnot [bool] }).Count -ne 0) { throw 'The native copy inputs of B''s facts are not recorded.' }
+        # Every native teamwork feat is a class feature (IsClassFeature true in the 2.1.7b dump), which the native copy rule never copies.
+        if ($r.featSources -isnot [array] -or @($r.featSources).Count -lt 1 -or @($r.featSources | Where-Object { $_.copyable -isnot [bool] -or $_.classFeature -isnot [bool] -or !$_.classFeature }).Count -ne 0) { throw 'The native copy inputs of B''s facts are not recorded as a class feature.' }
         $copied = @($r.featSources | Where-Object { $_.copyable }).Count
         if (@($r.after.featFacts).Count -ne $copied -or (Get-KmcTacticianCarriers $r.after) -ne 0) { throw "B holds $(@($r.after.featFacts).Count) facts of the feat where the native copy rule gives $copied, or carries one." }
         $others = @($r.worldAfter | Where-Object { [string]$_.id -cne $b })
         Assert-KmcTacticianLifeHolders $others 'After the respec'
+    }
+    # Session-only (no save) native side effects of Player.RespecCompanion's rebuild: AI as before, no respec counted (only the game
+    # action counts), money changed only by the scroll refund of spellbooks, every equipment slot emptied.
+    Step 'life respec session' {
+        $null = Get-Ids
+        $r = Get-Respec
+        if ($r.aiBefore -isnot [bool] -or $r.aiAfter -isnot [bool] -or $r.aiAfter -ne $r.aiBefore) { throw "B's AI flag was not restored by the rebuild ($($r.aiBefore) to $($r.aiAfter))." }
+        if ((Get-KmcTacticianInt $r.respecsAfter 'respecs after') -ne (Get-KmcTacticianInt $r.respecsBefore 'respecs before')) { throw 'The direct respec counted a paid respec.' }
+        if ((Get-KmcTacticianInt $r.spellbooks 'spellbooks') -eq 0 -and (Get-KmcTacticianInt $r.moneyAfter 'money after') -ne (Get-KmcTacticianInt $r.moneyBefore 'money before')) { throw 'Money changed without a spellbook to refund.' }
+        if ($r.equipmentAfter -isnot [array] -or $r.equipmentAfter.Count -ne 0 -or $r.equipmentMoved -isnot [array] -or @($r.equipmentMoved | Where-Object { $_.equipped -isnot [bool] -or $_.equipped }).Count -ne 0) { throw 'An item stayed equipped through the native rebuild.' }
     }
     Step 'life respec pet' {
         $null = Get-Ids

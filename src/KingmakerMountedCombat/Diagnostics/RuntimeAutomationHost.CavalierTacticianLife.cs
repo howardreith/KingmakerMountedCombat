@@ -272,6 +272,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // allows. The RespecCompanion game action (its day advance and party rest) is never called. Recorded: B's facts of the feat with
         // the native copy rule's inputs, its picks, shares and classes, every share in the area, the Horse's fate and the AI flag. A
         // respec that cannot start or commit is recorded with its native reason and fails the run.
+        // B's equipped items (the native rebuild empties every equipment slot) with where each item now is.
+        private static JArray TacticianLifeEquipment(Game game, IEnumerable<ItemEntity> items, UnitEntityData owner) => new JArray(items.Select(i => (object)new JObject {
+            ["item"] = i.Blueprint.AssetGuid + "/" + RuntimeHelpers.GetHashCode(i), ["sharedInventory"] = ReferenceEquals(i.Collection, game.Player.Inventory),
+            ["equipped"] = owner.Body.EquipmentSlots.Any(slot => slot.HasItem && ReferenceEquals(slot.MaybeItem, i)) }).ToArray());
+
         private IEnumerator TacticianLifeRespec(Game game, CavalierClassGraph graph, BlueprintFeature feat, UnitEntityData b, UnitEntityData bHorse, UnitEntityData[] all, JObject into)
         {
             var limit = b.Blueprint.GetComponent<ClassLevelLimit>()?.LevelLimit ?? 0;
@@ -289,19 +294,34 @@ namespace KingmakerMountedCombat.Diagnostics
             into["worldBefore"] = TacticianLifeWorld(graph, feat, all);
             into["petBefore"] = bHorse.UniqueId;
             into["aiBefore"] = b.IsAIEnabled;
+            into["spellbooks"] = b.Descriptor.Spellbooks.Count();
+            var equipped = b.Body.EquipmentSlots.Where(slot => slot.HasItem).Select(slot => slot.MaybeItem).ToArray();
+            into["equipmentBefore"] = TacticianLifeEquipment(game, equipped, b);
+            // What this run observes: native respec behaviour on a hire that owns the feat permanently. Every native teamwork feat is
+            // a class feature (IsClassFeature true in the 2.1.7b dump), which the native copy rule never copies, and B carries nothing
+            // here, so the product's respec suspension is not exercised (it stays model-tested). Money, respec count, AI and inventory
+            // changes are session-only (no save).
+            into["observes"] = "native respec behaviour only; the product's respec isolation is not exercised (session-only, no save)";
             var build = new Sprint8Build(logger) { Race = b.Descriptor.Progression.Race, Name = b.CharacterName, ClassFor = _ => graph.Fighter,
                 AvoidOption = f => CreateFaultingForeignOption(f) || graph.TeamworkFeats.Contains(f) };
             into["levels"] = build.Levels;
             string fault = null;
+            // The admission guards every other native mutation of a hire uses: the live fixture and B with its own admitted Horse.
+            try { fixtureAdmission.AssertLive(); fixtureAdmission.AssertTacticianHire(b, bHorse); }
+            catch (Exception error) { fault = "admission: " + error.GetType().Name + ": " + error.Message; }
+            into["admitted"] = fault == null;
             var ui = game.UI.CharacterBuildController;
             var auto = SettingsRoot.Instance.AutoLevelup.CurrentValue;
+            var opened = false;
+            var ended = false;
             SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
             try
             {
-                if (ui == null || ui.LevelUpController != null || game.Player.IsInCombat || ReferenceEquals(graph.Fighter, null))
+                if (fault == null && (ui == null || ui.LevelUpController != null || game.Player.IsInCombat || ReferenceEquals(graph.Fighter, null)))
                     fault = "start: the native builder is unavailable or busy, or Fighter is missing";
-                else
+                if (fault == null)
                 {
+                    opened = true;
                     try { build.StartRespec(b.Descriptor); }
                     catch (Exception error) { fault = "start: " + error.GetType().Name + ": " + error.Message; }
                 }
@@ -313,7 +333,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     var more = false;
                     try { more = build.CommitBuilderLevel(); }
                     catch (Exception error) { fault = "commit " + (build.Levels.Count + 1) + ": " + error.GetType().Name + ": " + error.Message; }
-                    if (fault != null || !more) break;
+                    if (fault != null) break;
+                    if (!more) { ended = true; break; }
                     if (++guard > 24) { fault = "the native chain did not end"; break; }
                     yield return null;
                 }
@@ -321,8 +342,9 @@ namespace KingmakerMountedCombat.Diagnostics
             finally
             {
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = auto;
+                // A builder this respec opened is cancelled whenever its chain has not ended (a fault, or an abandoned iterator).
                 var open = game.UI.CharacterBuildController?.LevelUpController;
-                if (fault != null && open != null) { open.Cancel(); into["cancelled"] = true; }
+                if (opened && !ended && open != null) { open.Cancel(); into["cancelled"] = true; }
             }
             var waited = elapsedSeconds;
             while (fault == null && (b.Descriptor.Pet != null || !bHorse.Destroyed && bHorse.IsInGame && ReferenceEquals(bHorse.Descriptor.Master.Value, b)) && elapsedSeconds - waited < 10)
@@ -340,6 +362,8 @@ namespace KingmakerMountedCombat.Diagnostics
             into["pet"] = new JObject { ["id"] = bHorse.UniqueId, ["destroyed"] = bHorse.Destroyed, ["inGame"] = bHorse.IsInGame,
                 ["master"] = bHorse.Descriptor?.Master.Value?.UniqueId, ["ownerPet"] = b.Descriptor.Pet?.UniqueId };
             into["aiAfter"] = b.IsAIEnabled;
+            into["equipmentAfter"] = TacticianLifeEquipment(game, b.Body.EquipmentSlots.Where(slot => slot.HasItem).Select(slot => slot.MaybeItem).ToArray(), b);
+            into["equipmentMoved"] = TacticianLifeEquipment(game, equipped, b);
             into["moneyAfter"] = game.Player.Money;
             into["respecsAfter"] = game.Player.RespecsUsed;
             if (fault != null) { into["fault"] = fault; yield break; }
