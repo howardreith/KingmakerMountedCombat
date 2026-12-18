@@ -136,3 +136,7 @@ Records: the contract map's native column is marked written, not run, with a sta
 ### Native attempts
 
 None. Not run in the game.
+
+## Combined Candidate · 18 December 2026
+
+Source `a2a8b2ae032158d3800b33595e52215661f03614` (main `7ae2de1e` unchanged, so this head is the combined main + 03A + 03B rehearsal; merge base with 03A = H `c075b443`): Windows Candidate **28/28** in 10.58 minutes, ledger `cavalier-sprint03-20261217` row 37, log `analysis-cache/cavalier-sprint03-20261217/candidate-banner-a2a8b2ae-1.log` (SHA-256 `03dde406...d7d`), Release DLL `737fa623...9825`, 10,464,256 bytes (21,504 below 10 MiB). The Candidate on `dc1de302` (row 36) failed `Test-Harness.ps1` (charge-buff references escaped their owned surfaces) and was corrected in `5c81d4e5`. Offline only; no package, WhatIf or game run. Consolidated report: [SPRINT-03-REPORT.md](SPRINT-03-REPORT.md).
