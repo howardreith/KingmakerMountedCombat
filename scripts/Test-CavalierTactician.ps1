@@ -616,6 +616,12 @@ Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $r
 $p.NativeRemove($relay); Check (-not $p.Has('Outflank')) 'R3.1 control, and ends with its own source'
 New-CompanionPair -Off; $v = $m.NativeAddLogic('Outflank', 'Vanguard'); $s.TurnOn(); $copy = $p.Facts[0]; $gp = $w.Apply($p, 'A', 'Outflank', 3); $w.Expire($gp)
 Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $copy)) 'R3.1 control, what a genuine native activation copied from a temporary grant stays native (never ours to remove)'
+# A native activation the pet's share suppressed while the master held only a temporary grant: natively the pet would have kept that copy
+# until the source turned off, with no link to the grant. Nothing of a matching lifetime can be owed, so the pet gets nothing from us and
+# the native source decides again when it is next turned on.
+New-CompanionPair -Off; $v = $m.NativeAddLogic('Outflank', 'Vanguard'); $gp = $w.Apply($p, 'A', 'Outflank', 3); $s.TurnOn(); $w.Expire($gp)
+Check (-not $p.Has('Outflank') -and $m.Has('Outflank')) 'R3.1 limit, an activation suppressed during a temporary-only grant: the pet receives nothing when its share ends'
+$s.TurnOff(); $s.TurnOn(); Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'R3.1 limit, and the native source copies again, natively, at its next activation'
 # A master's own add-if-absent source skipped while the share existed: when the share ends the master holds its temporary grant again.
 # No native companion activation happened, so the pet receives nothing.
 New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $temp = New-Object TacticianModel.TemporaryFeat($m, 'Outflank'); $temp.Activate(); $gp = $w.Apply($p, 'A', 'Outflank', 3)

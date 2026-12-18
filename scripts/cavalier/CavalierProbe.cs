@@ -1122,6 +1122,7 @@ public static class CavalierChassisProbe
         picked.Source = null;
         Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3.1 production: a feature no progression gave (a temporary AddFacts grant) entitles the pet to no lasting feature");
         picked.Source = origin;
+        Check(typeof(Feature).GetProperty("Source", F).GetCustomAttributes(typeof(JsonPropertyAttribute), true).Length == 1, "R3.1 production: the native save keeps Feature.Source, so a pick stays lasting after a load");
         TemporaryMasterChecks(service, master, pet, petUnit, source, single, picked);
         // The native OnTurnOn itself, between the production prefix and postfix: what it copied of a share-only feat is withdrawn, exactly.
         try
