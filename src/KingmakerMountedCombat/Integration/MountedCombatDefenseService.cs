@@ -124,13 +124,42 @@ namespace KingmakerMountedCombat.Integration
             finally { resolving = false; }
         }
 
+        private static bool OwnTurn(UnitEntityData unit, bool turnBased)
+        {
+            var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
+            return turnBased && turn?.Unit == unit && (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing || turn.IsEnding);
+        }
+
+        private static bool CanReact(UnitEntityData unit)
+        {
+            var state = unit.Descriptor.State;
+            return state.IsConscious && state.CanAct && !state.IsHelpless && unit.CombatState.CanActInCombat;
+        }
+
+        // A class reaction's immediate action, on the same native Swift budget and debt as the check below. False spends nothing.
+        internal bool TrySpendImmediate(UnitEntityData unit)
+        {
+            if (!Ready || unit?.Descriptor == null || restorationPending()) return false;
+            ObserveRealTime(unit);
+            var turnBased = CombatController.IsInTurnBasedCombat();
+            var before = ReadState(unit);
+            MountedCombatDefenseCommitment commitment;
+            return MountedCombatDefensePolicy.EvaluateImmediate(CanReact(unit), turnBased, OwnTurn(unit, turnBased), unit.HasSwiftAction(), before, out commitment) ==
+                MountedCombatDefenseRefusal.None && Apply(unit, before, MountedCombatDefensePolicy.CommitImmediate(before, commitment));
+        }
+
+        // The live pair this unit rides or carries in, or null.
+        internal GameMountedRelationshipService Mounted(UnitEntityData unit)
+        {
+            var relationship = world.ForActor(unit)?.Relationship;
+            return relationship != null && relationship.State == RelationshipState.Mounted ? relationship : null;
+        }
+
         private void Resolve(RuleAttackRoll rule, UnitEntityData rider, UnitEntityData mount)
         {
             ObserveRealTime(rider);
             var turnBased = CombatController.IsInTurnBasedCombat();
-            var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
-            var riderTurn = turnBased && turn?.Unit == rider &&
-                (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing || turn.IsEnding);
+            var riderTurn = OwnTurn(rider, turnBased);
             var attackResult = (int)rule.Roll + rule.AttackBonus;
             // AbilityExecutionContext.TriggerRule sets the rule's Reason to the casting context before the roll. Its one producer is
             // the cutscene command CommandUnitCastSpell; AbilityDeliverProjectile then overwrites the result with Hit after this rule.
@@ -142,11 +171,10 @@ namespace KingmakerMountedCombat.Integration
                 AttackResult = attackResult, TargetAc = rule.TargetAC, CriticalBefore = rule.IsCriticalConfirmed, RiderTurn = riderTurn,
                 AttackOfOpportunity = rule.RuleAttackWithWeapon?.IsAttackOfOpportunity == true, SwiftBefore = rider.CombatState.Cooldown.SwiftAction, MountSwiftBefore = mount.CombatState.Cooldown.SwiftAction,
                 Round = Game.Instance.TurnBasedCombatController?.RoundNumber ?? 0, Frame = Time.frameCount, StateBefore = before };
-            var state = rider.Descriptor.State;
             var facts = new MountedCombatDefenseFacts {
                 WouldHit = true, HasNumericAttackResult = !rule.AutoHit && (int)rule.Roll > 0, AttackForcedToHit = record.ForcedHitContext, OwnsFeat = rider.Descriptor.Progression.Features.HasFact(blueprints.MountedCombatFeature),
                 PreferenceOn = PreferenceOn(rider),
-                RiderCanAct = state.IsConscious && state.CanAct && !state.IsHelpless && rider.CombatState.CanActInCombat,
+                RiderCanAct = CanReact(rider),
                 RiderFlatFooted = Rulebook.Trigger(new RuleCheckTargetFlatFooted(rule.Initiator, rider)).IsFlatFooted,
                 TurnBased = turnBased, RiderTurn = riderTurn, SwiftAvailable = rider.HasSwiftAction(), State = before };
             MountedCombatDefenseCommitment commitment;

@@ -300,10 +300,18 @@ public static partial class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
-        foreach (string donor in new[] { "GloriousIconGuid" })
+        foreach (string donor in new[] { "GloriousIconGuid", "RushIconGuid", "BlazeIconGuid", "DemoralizeGuid" })
         {
             BlueprintAbility iconFact = New<BlueprintAbility>(donor); iconFact.ComponentsArray = new BlueprintComponent[0];
             typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFact, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            if (donor == "DemoralizeGuid")
+            {
+                // The native Persuasion ability holds exactly one Demoralize action.
+                var act = New<Kingmaker.UnitLogic.Mechanics.Actions.Demoralize>("$Demoralize"); act.Buff = New<BlueprintBuff>("Shaken"); act.GreaterBuff = New<BlueprintBuff>("Frightened");
+                foreach (BlueprintBuff fear in new[] { act.Buff, act.GreaterBuff }) fear.ComponentsArray = new BlueprintComponent[0];
+                var run = New<AbilityEffectRunAction>("$DemoralizeRun"); run.Actions = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { act } };
+                iconFact.ComponentsArray = new BlueprintComponent[] { run };
+            }
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierFlameBlueprints"), donor), iconFact);
         }
         return n;
@@ -2963,9 +2971,9 @@ public static partial class CavalierChassisProbe
         foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
         {
             LevelEntry[] entries = pair.Value.LevelEntries;
-            // An implemented order adds its Challenge modifier after its mount choice; the mount choice stays first and single.
+            // An implemented order adds its Challenge modifier after its mount choice and its abilities at 2, 8 and 15; the mount choice stays first and single.
             bool implemented = ((System.Collections.IDictionary)Get(graph, "OrderContents")).Contains(Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), pair.Key));
-            Check(entries.Select(e => e.Level).SequenceEqual(new[] { 1 }) && entries[0].Features.Count == (implemented ? 2 : 1) && entries[0].Features[0] == (pair.Key == "Paw" ? pawBond : bond) &&
+            Check(entries.Select(e => e.Level).SequenceEqual(implemented ? new[] { 1, 2, 8, 15 } : new[] { 1 }) && entries[0].Features.Count == (implemented ? 2 : 1) && entries[0].Features[0] == (pair.Key == "Paw" ? pawBond : bond) &&
                 entries.SelectMany(e => e.Features).Count(f => ReferenceEquals(f, bond) || ReferenceEquals(f, pawBond)) == 1 && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
                 "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
         }

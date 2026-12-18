@@ -88,7 +88,7 @@ public static partial class CavalierChassisProbe
         foreach (Harmony12.CodeInstruction instruction in instructions)
         {
             var called = instruction.operand as MethodInfo;
-            string stand = called == null ? null : called.Name == "LeaveCombat" ? "FlameLeave" : called.Name == "OnUnitDeath" ? "FlameDeath" : called.Name == "PlayDamageHit" ? "FlamePlayHit" :
+            string stand = called == null ? null : called.Name == "LeaveCombat" ? "FlameLeave" : called.Name == "OnUnitDeath" ? "FlameDeath" : called.Name == "PlayDamageHit" ? "FlamePlayHit" : called.Name == "SetBuff" ? "BlazeSetBuff" : called.Name == "TriggerRule" ? "BlazeCheck" :
                 called.Name == "InitializeLogicInternal" ? "RebuildComponents" : called.Name == "Dispose" && called.DeclaringType == typeof(Fact) ? "FlameDispose" :
                 called.Name == "AddModifier" && called.GetParameters().Length == 3 && called.GetParameters()[1].ParameterType == typeof(GameLogicComponent) ? "FlameModify" : null;
             if (stand != null) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod(stand, F); flameSeams++; }
@@ -122,7 +122,7 @@ public static partial class CavalierChassisProbe
             FieldInfo field = type.GetField(name, F) ?? type.GetField("<" + name + ">k__BackingField", F);
             if (field != null) { field.SetValue(field.IsStatic ? null : target, value); return; }
         }
-        throw new MissingFieldException(target.ToString(), name);
+        throw new MissingFieldException((target as Type ?? target.GetType()).Name, name);
     }
     static T FlameBlank<T>() { return (T)FormatterServices.GetUninitializedObject(typeof(T)); }
 
@@ -627,6 +627,8 @@ public static partial class CavalierChassisProbe
         FlameScene broken = FlameStart(); FlameKill(broken.Rider, broken.Foe); FlameField(FlamePart(broken.Rider, flameOffer), "Targets", null); FlameReload(broken.Rider); FlameTime(0);
         Check(FlameBuff(broken.Rider, flameOffer) == null, "C07A-4 a saved offer without its targets is discarded");
     }
+    // Observes the world while a slice is written.
+    static Action blazeSaved;
     static void FlamePersistenceSeams()
     {
         Func<string, HarmonyLib.HarmonyMethod> mine = name => new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
@@ -649,6 +651,7 @@ public static partial class CavalierChassisProbe
         BuffCollection held = unit.Descriptor.Buffs;
         foreach (Fact fact in held.RawFacts) NativePreSave(fact);
         held.TurnOff(false);
+        if (blazeSaved != null) blazeSaved();
         JsonSerializer writer = JsonSerializer.Create(GameSaveSettings()); writer.ReferenceResolver = new SliceReferences(unit.Descriptor);
         var text = new System.IO.StringWriter(CultureInfo.InvariantCulture);
         using (var json = new JsonTextWriter(text)) writer.Serialize(json, held);
