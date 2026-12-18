@@ -19,8 +19,14 @@ try {
     if (@($calls|Where-Object {$_ -ceq 'RuleCalculateAttackBonus.AddBonus'}).Count -ne 1 -or
         @($calls|Where-Object {$_ -ceq 'CavalierStrike.Take'}).Count -ne 1 -or
         [array]::IndexOf($calls,'CavalierStrike.Take') -ge [array]::IndexOf($calls,'RuleCalculateAttackBonus.AddBonus') -or
-        @($calls|Where-Object {$_ -cnotin 'Nullable`1..ctor','Nullable`1.GetValueOrDefault','CavalierChargeEffects.Current','CavalierStrike.Take','RuleCalculateAttackBonus.AddBonus' -and $_ -notmatch '\.get_\w+$'}).Count -or
+        @($calls|Where-Object {$_ -cnotin 'Nullable`1..ctor','Nullable`1.GetValueOrDefault','CavalierChargeEffects.Current','CavalierStrike.Take','RuleCalculateAttackBonus.AddBonus','CavalierChargeEffects.Qualify' -and $_ -notmatch '\.get_\w+$'}).Count -or
+        @($calls|Where-Object {$_ -ceq 'CavalierChargeEffects.Qualify'}).Count -ne 1 -or [array]::IndexOf($calls,'CavalierChargeEffects.Qualify') -ne $calls.Count-1 -or
         @($body|Where-Object {$_.OpCode.Name -in 'stfld','stsfld'}).Count){throw 'Unexpected effect in Cavalier strike hook.'}
+    # Sprint 04A: marking the qualifying strike changes only the native doubled-interval flag of that attack's own weapon statistics.
+    $marks=@($type.Methods|Where-Object { $_.Name.String -ceq 'Qualify' })
+    if ($marks.Count -ne 1) {throw 'Missing or ambiguous qualifying strike.'}
+    $setters=@($marks[0].Body.Instructions|Where-Object {$_.OpCode.Name -in 'call','callvirt'}|ForEach-Object { $_.Operand.DeclaringType.Name.String+'.'+$_.Operand.Name.String }|Where-Object {$_ -match '\.set_|\.Add'})
+    if (($setters -join ',') -cne 'ConditionalWeakTable`2.Add,RuleCalculateWeaponStats.set_DoubleCriticalEdge') {throw ('Unexpected effect on the qualifying strike: '+($setters -join ','))}
 } finally { $kmc.Dispose() }
 Add-Type -Path "$checks/CavalierStrikeHooks.cs" -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), (Join-Path $managed 'UnityModManager/0Harmony12.dll'), (Join-Path $managed 'UnityModManager/0Harmony.dll'), 'System.Runtime.Serialization', 'System.Core')
 [CavalierStrikeHooks]::Run($dll)

@@ -1,5 +1,11 @@
 # Cavalier current status · 18 December 2026
 
+## Sprint 03 integrated; weekend assignment for Sprints 04 to 08 started · 18 December 2026
+
+**Sprint 03 is on main.** Pro accepted it and the owner ordered the merge: #99 as `68d37f96`, #100 as `607afd67` (merge commits, branches kept). The integrated tree `df3421d0` equals the reviewed `0dd4a6a9` exactly. This supersedes "nothing is merged" below. The Sprint 03 ledger ends at 313.6 of 420 minutes.
+
+**Sprint 04 is in progress** under the owner's weekend assignment (hard stop 20 December 20:00 UTC; Claude develops, Codex reviews directly, 1,440 validation minutes across Sprints 04 to 08). The review controller works, but the charter's sprint kit was never supplied, so the manual charter workflow applies. Hidden Sprints 04 to 07 may merge to main once accepted; Sprint 08 stays a private candidate. The class stays hidden. [Sprint 04A record](docs/missions/cavalier/SPRINT-04A-MIGHTY.md)
+
 ## Sprint 03 natively validated after Pro's third review · 18 December 2026
 
 **Both drafts are ready for the owner's and Pro's integration decision.** R3.1 to R3.4 are corrected. Each Sprint 03 scenario has a passing native run with exact restoration, on three combined builds named in the packet. 03A draft #99: source `24d28dea`, Candidate 26/26. 03B draft #100, also the combined source: `d4e19e20`, Candidate 29/29, DLL 17,408 bytes below 10 MiB. 313.6 of 420 validation minutes spent. The class stays hidden; nothing is merged or released. This supersedes every older Sprint 03 section below. [Packet](docs/missions/cavalier/SPRINT-03-REPORT.md)
