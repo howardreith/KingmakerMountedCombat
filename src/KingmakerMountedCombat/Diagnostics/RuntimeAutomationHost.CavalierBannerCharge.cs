@@ -77,15 +77,15 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var actor = roll.Initiator;
             var weapon = roll.RuleAttackWithWeapon;
-            var chargeBuff = BlueprintRoot.Instance.SystemMechanics.ChargeBuff;
             var extra = actor.Stats.AdditionalAttackBonus.Modifiers.ToArray();
+            var stockBuff = StrikeBuff(actor); // the native stock charge buff instance (its owned read), compared by identity below
             var sources = roll.AttackBonusRule?.BonusSources;
             return new JObject {
                 ["part"] = part, ["frame"] = Time.frameCount, ["actor"] = actor.UniqueId, ["target"] = roll.Target?.UniqueId,
                 ["roll"] = StrikeId(roll), ["attack"] = StrikeId(weapon), ["charge"] = weapon != null && weapon.IsCharge,
                 ["opportunity"] = weapon != null && weapon.IsAttackOfOpportunity, ["d20"] = (int)roll.Roll, ["hit"] = roll.IsHit,
                 ["attackBonus"] = roll.AttackBonus, ["calculation"] = NativeAttackBonusEvidence.Capture(roll),
-                ["stock"] = new JArray(extra.Where(m => ReferenceEquals(m.Source?.Blueprint, chargeBuff)).Select(m => (object)m.ModValue).ToArray()),
+                ["stock"] = new JArray(extra.Where(m => stockBuff != null && ReferenceEquals(m.Source, stockBuff)).Select(m => (object)m.ModValue).ToArray()),
                 ["cavalier"] = new JArray(sources == null ? new object[0] :
                     sources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Charge)).Select(b => (object)b.Bonus).ToArray()),
                 ["banner"] = new JArray(extra.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.BannerEffect)).Select(m => new JObject {
