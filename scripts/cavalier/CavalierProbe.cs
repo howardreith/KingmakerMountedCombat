@@ -1010,12 +1010,96 @@ public static class CavalierChassisProbe
             typeof(UnitProgressionData).GetField("m_Selections", F).SetValue(plain.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
             UnitEntityData stranger = Entity(plain, "tactician-not-cavalier");
             Check(!sees(stdOutflank, stranger), "C03A-1 a non-Cavalier holding the feat sees no share variant");
+            IndependentGrantChecks(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), n.Human, outflank, precise);
         }
         finally { Invoke(service, "Stop", (BlueprintBuff)Get(graph, "ChallengeMark")); }
         Console.WriteLine("CAVALIER TACTICIAN REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
     static Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType UnitCommandType(BlueprintAbility ability) { return ability.ActionType; }
+
+    // R3: the production reading of the genuine native add-if-absent sources (CavalierTacticianService.Entitlements) on detached units.
+    // The native components are the 2.1.7b types themselves (AddTemporaryFeat, AddFeatureToCompanion, ShareFeaturesWithCompanion);
+    // their native grant and removal order is exercised against the production holder algorithm in Test-CavalierTactician.ps1.
+    static T SourceFact<T>(BlueprintFact blueprint, UnitDescriptor owner, params GameLogicComponent[] components) where T : Fact
+    {
+        T fact = (T)FormatterServices.GetUninitializedObject(typeof(T));
+        typeof(Fact).GetField("Blueprint", F).SetValue(fact, blueprint);
+        typeof(Fact).GetField("m_Components", F).SetValue(fact, components.ToList());
+        foreach (GameLogicComponent component in components)
+        {
+            component.Fact = fact;
+            ((OwnedGameLogicComponent<UnitDescriptor>)component).Owner = owner;
+        }
+        SourceState(fact, true, false, true);
+        return fact;
+    }
+    static void SourceState(Fact fact, bool active, bool deactivating, bool turnedOn)
+    {
+        typeof(Fact).GetField("<Active>k__BackingField", F).SetValue(fact, active);
+        typeof(Fact).GetField("m_Deactivating", F).SetValue(fact, deactivating);
+        typeof(Fact).GetField("m_TurnedOn", F).SetValue(fact, turnedOn);
+    }
+    static string Kinds(Type service, UnitDescriptor recipient, BlueprintFeature feat)
+    {
+        var found = (IEnumerable)Invoke(service, "Entitlements", recipient, feat);
+        return string.Join(",", found.Cast<object>().Select(g => Get(g, "Kind").ToString()).ToArray());
+    }
+    static void IndependentGrantChecks(Type service, BlueprintRace race, BlueprintFeature outflank, BlueprintFeature precise)
+    {
+        Check(Get(service, "TemporaryFeatApplied") != null, "R3 the native AddTemporaryFeat still records its grant in m_AppliedFeat (the reconciliation's contract)");
+        UnitDescriptor recipient = Unit(race, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(recipient, new BuffCollection(recipient));
+        Entity(recipient, "tactician-r3-recipient");
+        AddTemporaryFeat temporary = New<AddTemporaryFeat>("probe-r3-temporary");
+        temporary.Feat = outflank;
+        Buff buff = SourceFact<Buff>(New<BlueprintBuff>("probe-r3-temporary-buff"), recipient, temporary);
+        recipient.Buffs.RawFacts.Add(buff);
+        Check(Kinds(service, recipient, outflank) == "TemporaryFeat", "R3 an active native AddTemporaryFeat buff that skipped its grant entitles its owner (" + Kinds(service, recipient, outflank) + ")");
+        Check(Kinds(service, recipient, precise) == "", "R3 an AddTemporaryFeat naming another feat entitles nothing");
+        Feature held = SourceFact<Feature>(outflank, recipient);
+        recipient.Progression.Features.RawFacts.Add(held);
+        FieldInfo applied = typeof(AddTemporaryFeat).GetField("m_AppliedFeat", F);
+        applied.SetValue(temporary, held);
+        Check(Kinds(service, recipient, outflank) == "", "R3 an AddTemporaryFeat whose own recorded grant is still held needs no reconciliation");
+        recipient.Progression.Features.RawFacts.Remove(held);
+        Check(Kinds(service, recipient, outflank) == "TemporaryFeat", "R3 an AddTemporaryFeat whose recorded grant is gone is entitled again");
+        applied.SetValue(temporary, null);
+        SourceState(buff, false, false, false);
+        Check(Kinds(service, recipient, outflank) == "", "R3 an inactive AddTemporaryFeat buff entitles nothing");
+        SourceState(buff, true, true, true);
+        Check(Kinds(service, recipient, outflank) == "", "R3 an AddTemporaryFeat buff in its own deactivation entitles nothing");
+
+        UnitDescriptor master = Unit(race, false, null, 0, outflank);
+        UnitDescriptor pet = Unit(race, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(master, new BuffCollection(master));
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(pet, new BuffCollection(pet));
+        UnitEntityData masterUnit = Entity(master, "tactician-r3-master"), petUnit = Entity(pet, "tactician-r3-pet");
+        UnitEntityData otherPet = Entity(Unit(race, false, null, 0), "tactician-r3-other-pet");
+        typeof(UnitDescriptor).GetField("Master", F).SetValue(pet, Ref(masterUnit, masterUnit.UniqueId));
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(petUnit, petUnit.UniqueId));
+        ShareFeaturesWithCompanion shared = New<ShareFeaturesWithCompanion>("probe-r3-shared");
+        shared.Features = new[] { outflank };
+        AddFeatureToCompanion single = New<AddFeatureToCompanion>("probe-r3-single");
+        single.Feature = outflank;
+        Feature source = SourceFact<Feature>(New<BlueprintFeature>("probe-r3-companion-source"), master, shared, single);
+        master.Progression.Features.RawFacts.Add(source);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "R3 the master's native AddFeatureToCompanion and ShareFeaturesWithCompanion (turned on, master holding the feat) entitle its current pet (" + Kinds(service, pet, outflank) + ")");
+        Check(Kinds(service, pet, precise) == "", "R3 companion sources entitle only the feats they name");
+        SourceState(source, true, false, false);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3 a turned-off ShareFeaturesWithCompanion entitles nothing; AddFeatureToCompanion grants on activation and still does");
+        SourceState(source, true, false, true);
+        Fact masterOwn = master.Progression.Features.RawFacts.First(f => ReferenceEquals(f.Blueprint, outflank));
+        master.Progression.Features.RawFacts.Remove(masterOwn);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3 ShareFeaturesWithCompanion entitles nothing once the master no longer holds the feat");
+        master.Progression.Features.RawFacts.Add(masterOwn);
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(otherPet, otherPet.UniqueId));
+        Check(Kinds(service, pet, outflank) == "", "R3 a master whose current pet is another unit entitles nothing to this one");
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(petUnit, petUnit.UniqueId));
+        SourceState(source, false, false, false);
+        Check(Kinds(service, pet, outflank) == "", "R3 an inactive companion source entitles nothing");
+        Check(Kinds(service, master, outflank) == "", "R3 a unit that is no pet has no companion source");
+    }
 
     public static int RunChallenge(Assembly product)
     {

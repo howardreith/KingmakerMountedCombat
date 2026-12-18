@@ -67,8 +67,11 @@ namespace KingmakerMountedCombat.Integration
                 state.HasCondition(UnitCondition.Blindness), hidden, sight);
         }
 
-        // Delivery of one paid cast. The recipients are decided first; then the caster's previous share ends (and only then); then each
-        // recipient receives one new buff.
+        // Delivery of one paid cast. The recipients are decided first; then CavalierTacticianDelivery stages one new share per recipient
+        // while the caster's prior shares stay in place, validates every new grant, and only then retires the prior shares; on any
+        // refusal, invalid grant or exception it removes only this cast's new shares and leaves the prior ones exactly as they were.
+        // The engine already spent the action and the use; a failed delivery refunds nothing and is reported as Failed, distinct from
+        // a valid cast that found no eligible recipient (NoRecipients, which still replaces the previous share).
         internal static void Share(MechanicsContext context, UnitEntityData caster, BlueprintFeature feat, BlueprintBuff share)
         {
             if (caster == null || share == null || !MayShare(caster.Descriptor, feat))
@@ -90,17 +93,107 @@ namespace KingmakerMountedCombat.Integration
                 if (why == CavalierTacticianRules.RecipientRefusal.None) chosen.Add(unit);
                 else if (why != CavalierTacticianRules.RecipientRefusal.Hostile && why != CavalierTacticianRules.RecipientRefusal.Caster) refused.Add(unit.UniqueId + ":" + why);
             }
-            var replaced = 0;
-            foreach (var unit in units)
-                foreach (var buff in SharesFrom(unit, caster).ToArray()) { buff.Remove(); replaced++; }
-            var recipients = new List<string>();
-            foreach (var unit in chosen)
+            var port = new CavalierTacticianDeliveryPort(context, caster, feat, share, new Rounds(rounds).Seconds);
+            var result = CavalierTacticianDelivery.Deliver(chosen, port);
+            Report("cast " + feat.name + " by " + caster.UniqueId + " L" + level + " rounds=" + rounds + " " + result.Describe() +
+                " recipients=[" + string.Join(",", port.Recipients) + "] refused=[" + string.Join(",", refused) + "]");
+        }
+
+        // Every share this caster has on any unit in the game state, in any state (the transaction's prior set and stray scan).
+        internal static List<Buff> AllSharesFrom(UnitEntityData caster)
+        {
+            var found = new List<Buff>();
+            if (caster == null || Game.Instance?.State?.Units == null) return found;
+            foreach (var unit in Game.Instance.State.Units.ToArray())
+                if (unit?.Descriptor?.Buffs != null)
+                    foreach (var fact in unit.Descriptor.Buffs.RawFacts.ToArray())
+                        if (fact is Buff buff && buff.SelectComponents<CavalierTacticianShare>().Any() && ReferenceEquals(buff.Context?.MaybeCaster, caster))
+                            found.Add(buff);
+            return found;
+        }
+
+        // A new share is valid when it is an active buff of this caster on that recipient, its holder names the feat, and the recipient
+        // now holds the feat from some source (or the holder waits for a level-up in progress).
+        internal static bool LiveShare(UnitDescriptor recipient, Buff grant, UnitEntityData caster, BlueprintFeature feat)
+        {
+            if (recipient?.Buffs == null || grant == null || !grant.Active || grant.Deactivating || !ReferenceEquals(grant.Owner, recipient) ||
+                !recipient.Buffs.RawFacts.Contains(grant) || !ReferenceEquals(grant.Context?.MaybeCaster, caster)) return false;
+            var holder = grant.SelectComponents<CavalierTacticianShare>().FirstOrDefault();
+            return holder != null && ReferenceEquals(holder.Feat, feat) && (holder.IsSuspended || recipient.HasFact(feat));
+        }
+
+        // R3 independent add-if-absent grants (CavalierTacticianEntitlement). The native sources are read by their own fields and
+        // facts: AddTemporaryFeat on the recipient's buffs, AddFeatureToCompanion and ShareFeaturesWithCompanion on any fact of the
+        // recipient's master whose current pet is the recipient. Without the native m_AppliedFeat field an AddTemporaryFeat is not
+        // reconciled (its later removal could not be tracked).
+        internal static readonly System.Reflection.FieldInfo TemporaryFeatApplied =
+            typeof(Kingmaker.UnitLogic.FactLogic.AddTemporaryFeat).GetField("m_AppliedFeat", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        internal sealed class IndependentGrant
+        {
+            internal TacticianIndependentSource Kind;
+            internal GameLogicComponent Component;
+            internal Fact Source;
+        }
+
+        internal static List<IndependentGrant> Entitlements(UnitDescriptor recipient, BlueprintFeature feat)
+        {
+            var found = new List<IndependentGrant>();
+            if (recipient?.Buffs == null || ReferenceEquals(feat, null)) return found;
+            if (TemporaryFeatApplied != null)
+                foreach (var fact in recipient.Buffs.RawFacts.ToArray())
+                    foreach (var temporary in fact.SelectComponents<Kingmaker.UnitLogic.FactLogic.AddTemporaryFeat>())
+                    {
+                        var applied = TemporaryFeatApplied.GetValue(temporary) as Fact;
+                        if (CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.TemporaryFeat, fact.Active, fact.Deactivating, fact.IsTurnedOn,
+                            ReferenceEquals(temporary.Feat, feat), ReferenceEquals(temporary.Owner, recipient), true, applied != null && recipient.HasFact(applied)))
+                            found.Add(new IndependentGrant { Kind = TacticianIndependentSource.TemporaryFeat, Component = temporary, Source = fact });
+                    }
+            var master = recipient.IsPet ? recipient.Master.Value?.Descriptor : null;
+            if (master == null) return found;
+            foreach (var fact in MasterFacts(master))
             {
-                var applied = unit.Descriptor.AddBuff(share, context, new Rounds(rounds).Seconds);
-                recipients.Add(unit.UniqueId + (applied == null ? "(native refused)" : ""));
+                foreach (var single in fact.SelectComponents<Kingmaker.Designers.Mechanics.Facts.AddFeatureToCompanion>())
+                    if (CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeatureToCompanion, fact.Active, fact.Deactivating, fact.IsTurnedOn,
+                        ReferenceEquals(single.Feature, feat), single.Owner != null && ReferenceEquals(single.Owner.Pet, recipient.Unit), true, false))
+                        found.Add(new IndependentGrant { Kind = TacticianIndependentSource.FeatureToCompanion, Component = single, Source = fact });
+                foreach (var shared in fact.SelectComponents<Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion>())
+                    if (CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, fact.Active, fact.Deactivating, fact.IsTurnedOn,
+                        shared.Features != null && shared.Features.Any(f => ReferenceEquals(f, feat)), shared.Owner != null && ReferenceEquals(shared.Owner.Pet, recipient.Unit),
+                        shared.Owner != null && shared.Owner.HasFact(feat), false))
+                        found.Add(new IndependentGrant { Kind = TacticianIndependentSource.FeaturesSharedWithCompanion, Component = shared, Source = fact });
             }
-            Report("cast " + feat.name + " by " + caster.UniqueId + " L" + level + " rounds=" + rounds + " replaced=" + replaced +
-                " recipients=[" + string.Join(",", recipients) + "] refused=[" + string.Join(",", refused) + "]");
+            return found;
+        }
+
+        private static IEnumerable<Fact> MasterFacts(UnitDescriptor master)
+        {
+            var collections = new Kingmaker.Blueprints.FactCollection[] { master.Progression?.Features, master.Buffs, master.Logic, master.Abilities, master.ActivatableAbilities };
+            return collections.Where(c => c != null).SelectMany(c => c.RawFacts.ToArray()).Where(f => f != null).ToArray();
+        }
+
+        // After a share removed the last fact of its feat: each valid source grants through its own native call while the recipient
+        // lacks the feat (native add-if-absent), so the first grants and the others skip exactly as their activation would have.
+        internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat)
+        {
+            var granted = 0;
+            List<IndependentGrant> sources;
+            try { sources = Entitlements(recipient, feat); }
+            catch (Exception error) { Report("independent grants of " + feat?.name + " on " + recipient?.Unit?.UniqueId + " unreadable: " + error); return 0; }
+            foreach (var source in sources)
+            {
+                if (recipient.HasFact(feat)) break;
+                try
+                {
+                    if (source.Component is Kingmaker.UnitLogic.FactLogic.AddTemporaryFeat temporary)
+                        TemporaryFeatApplied.SetValue(temporary, temporary.Owner.Logic.AddFact(feat, temporary.Context));
+                    else recipient.Progression.Features.AddFact(feat, null);
+                    granted++;
+                    Report("reconciled " + feat.name + " on " + recipient.Unit?.UniqueId + " for its native " + source.Kind + " source " + source.Source?.Blueprint?.name);
+                }
+                catch (Exception error) { Report("reconciliation of " + feat.name + " on " + recipient.Unit?.UniqueId + " failed: " + error); }
+            }
+            return granted;
         }
 
         internal static IEnumerable<Buff> SharesFrom(UnitEntityData unit, UnitEntityData caster)
@@ -186,6 +279,44 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
+    // The game side of one cast's transaction (CavalierTacticianDelivery): native buff application and removal only. The share buff's
+    // own activation runs the holder (CavalierTacticianHolders.Acquire) inside AddBuff, and its removal runs Release inside Remove.
+    internal sealed class CavalierTacticianDeliveryPort : ITacticianDeliveryPort<UnitEntityData, Buff>
+    {
+        private readonly MechanicsContext context;
+        private readonly UnitEntityData caster;
+        private readonly BlueprintFeature feat;
+        private readonly BlueprintBuff share;
+        private readonly TimeSpan duration;
+        internal readonly List<string> Recipients = new List<string>();
+
+        internal CavalierTacticianDeliveryPort(MechanicsContext context, UnitEntityData caster, BlueprintFeature feat, BlueprintBuff share, TimeSpan duration)
+        {
+            this.context = context;
+            this.caster = caster;
+            this.feat = feat;
+            this.share = share;
+            this.duration = duration;
+        }
+
+        public IList<Buff> Existing() => CavalierTacticianService.AllSharesFrom(caster);
+
+        public Buff Grant(UnitEntityData recipient)
+        {
+            Recipients.Add(recipient.UniqueId);
+            var applied = recipient.Descriptor.AddBuff(share, context, duration);
+            if (applied == null) Recipients[Recipients.Count - 1] += "(native refused)";
+            return applied;
+        }
+
+        public bool Valid(UnitEntityData recipient, Buff grant) => CavalierTacticianService.LiveShare(recipient.Descriptor, grant, caster, feat);
+
+        public void Retire(Buff grant)
+        {
+            if (grant?.Owner?.Buffs != null && grant.Owner.Buffs.RawFacts.Contains(grant)) grant.Remove();
+        }
+    }
+
     // One share on one recipient (C03A-3). The buff is one per source (Stacking.Stack). m_Created is the teamwork fact this holder
     // carries when no independent owner held the feat; only the carrier removes it, after handing it to another live holder if one
     // remains (CavalierTacticianHolders). An independent owner (a permanent pick, another mod's grant) is never touched.
@@ -202,8 +333,10 @@ namespace KingmakerMountedCombat.Integration
         internal bool Carries => m_Created != null;
         internal Fact Created => m_Created;
 
-        bool ITacticianFacts<Fact>.HasFeat() => Owner.Progression.Features.HasFact(Feat);
-        bool ITacticianFacts<Fact>.Holds(Fact fact) => fact != null && Owner.Progression.Features.HasFact(fact);
+        // Any collection of the unit (native UnitHelper.HasFact: the feature collection or Logic, where native AddTemporaryFeat adds).
+        bool ITacticianFacts<Fact>.HasFeat() => Owner.HasFact(Feat);
+        bool ITacticianFacts<Fact>.Holds(Fact fact) => fact != null && Owner.HasFact(fact);
+        void ITacticianFacts<Fact>.Reconcile() => CavalierTacticianService.Reconcile(Owner, Feat);
         Fact ITacticianFacts<Fact>.Add() { CavalierTacticianService.Mutating = true; try { return Owner.Progression.Features.AddFact(Feat, Context); } finally { CavalierTacticianService.Mutating = false; } }
         void ITacticianFacts<Fact>.Remove(Fact fact) { CavalierTacticianService.Mutating = true; try { Owner.Progression.Features.RemoveFact(fact); } finally { CavalierTacticianService.Mutating = false; } }
 

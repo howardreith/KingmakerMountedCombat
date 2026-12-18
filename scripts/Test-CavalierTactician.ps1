@@ -23,21 +23,41 @@ namespace TacticianModel
     using System.Collections.Generic;
     using System.Linq;
     using KingmakerMountedCombat.Domain;
-    // One feature object per held feat, as FeatureCollection keeps it.
-    public sealed class FactObject { public string Feat; public string Source; public FactObject(string feat, string source) { Feat = feat; Source = source; } }
+    // One feature object per held feat, as FeatureCollection keeps it; Logic is the unit's UnitLogicCollection (native AddTemporaryFeat).
+    public sealed class FactObject { static int ids; public readonly int Id = ++ids; public string Feat; public string Source; public string Collection = "features"; public FactObject(string feat, string source) { Feat = feat; Source = source; } }
+    public interface IIndependentSource { string Feat { get; } bool Entitled(Unit recipient); void Regrant(Unit recipient); }
     public sealed class Unit
     {
+        public readonly string Name;
+        public Unit() : this("unit") { }
+        public Unit(string name) { Name = name; }
         public readonly List<FactObject> Facts = new List<FactObject>();
         public readonly List<Holder> Holders = new List<Holder>();
+        public readonly List<Grant> Grants = new List<Grant>();
+        public readonly List<IIndependentSource> Sources = new List<IIndependentSource>();
+        public int Removals;
         public bool LevelUp;
         // Native FeatureCollection.AddFact: an existing feature of a rank-1 blueprint is returned unchanged.
-        public FactObject NativeAdd(string feat, string source) { var held = Facts.FirstOrDefault(f => f.Feat == feat); if (held != null) return held; var made = new FactObject(feat, source); Facts.Add(made); return made; }
+        public FactObject NativeAdd(string feat, string source) { var held = Facts.FirstOrDefault(f => f.Feat == feat && f.Collection == "features"); if (held != null) return held; var made = new FactObject(feat, source); Facts.Add(made); return made; }
+        // Native UnitLogicCollection.AddFact (FactCollection.AddFact, no override): always a new fact.
+        public FactObject NativeAddLogic(string feat, string source) { var made = new FactObject(feat, source); made.Collection = "logic"; Facts.Add(made); return made; }
         // Native FeatureCollection.RemoveFact(Fact): a rank-1 feature is removed.
-        public void NativeRemove(FactObject fact) { Facts.Remove(fact); foreach (var h in Holders.ToArray()) h.OnLost(fact); }
+        public void NativeRemove(FactObject fact) { if (!Facts.Remove(fact)) return; Removals++; foreach (var h in Holders.ToArray()) h.OnLost(fact); }
+        // Native FeatureCollection.RemoveFact(blueprint): every fact of that feat in the feature collection.
+        public void RemoveByBlueprint(string feat) { foreach (var fact in Facts.Where(f => f.Feat == feat && f.Collection == "features").ToArray()) NativeRemove(fact); }
+        // Native UnitHelper.HasFact: the feature collection or Logic.
         public bool Has(string feat) { return Facts.Any(f => f.Feat == feat); }
+        public bool HasInFeatures(string feat) { return Facts.Any(f => f.Feat == feat && f.Collection == "features"); }
+        public int Count(string feat) { return Facts.Count(f => f.Feat == feat); }
         // A grant from another source: the native add, then the production AddFact postfix tells each holder of this unit.
         public FactObject ForeignAdd(string feat, string source) { var fact = NativeAdd(feat, source); foreach (var h in Holders.ToArray()) CavalierTacticianHolders.Adopted(h, fact); return fact; }
         public Holder Share(string feat, string source) { var h = new Holder(this, feat, source); Holders.Add(h); h.Activate(); return h; }
+        // Every fact (with identity) and every share (caster, feat, deadline, carried fact): equal strings mean an identical state.
+        public string State()
+        {
+            return Name + "{" + string.Join(",", Facts.Select(f => f.Feat + "#" + f.Id + "@" + f.Collection)) + "|" +
+                string.Join(",", Grants.Select(g => "G" + g.Id + ":" + g.Caster + ":" + g.Feat + ":" + g.EndTime + ":" + (g.Holder.Created == null ? "-" : "#" + g.Holder.Created.Id))) + "}";
+        }
     }
     public sealed class Holder : ITacticianHolder<FactObject>, ITacticianFacts<FactObject>
     {
@@ -57,6 +77,87 @@ namespace TacticianModel
         public void Resume() { CavalierTacticianHolders.Resume(this, this, Peers); }
         public void OnLost(FactObject fact) { if (mutating || !active || fact.Feat != Feat) return; CavalierTacticianHolders.Lost(this, this, Peers, fact, unit.LevelUp); }
         public void Strip() { CavalierTacticianHolders.Suspend(this, this); }
+        // As the production adapter (CavalierTacticianService.Reconcile): each source still entitled grants while the recipient lacks the feat.
+        public int Reconciled;
+        public void Reconcile()
+        {
+            foreach (var source in unit.Sources.Where(s => s.Feat == Feat && s.Entitled(unit)).ToArray()) { if (unit.Has(Feat)) break; source.Regrant(unit); Reconciled++; }
+        }
+    }
+    // Native AddTemporaryFeat (Kingmaker.UnitLogic.FactLogic, a buff on the unit): OnFactActivate adds through Owner.Logic.AddFact only
+    // if Owner.GetFact(Feat) is null and records it in m_AppliedFeat; OnFactDeactivate removes m_AppliedFeat.
+    public sealed class TemporaryFeat : IIndependentSource
+    {
+        readonly Unit unit; readonly string feat; public FactObject Applied; public bool Active;
+        public string Feat { get { return feat; } }
+        public TemporaryFeat(Unit unit, string feat) { this.unit = unit; this.feat = feat; unit.Sources.Add(this); }
+        public void Activate() { Active = true; if (!unit.Has(feat)) Applied = unit.NativeAddLogic(feat, "temporary"); }
+        public void Deactivate() { Active = false; if (Applied != null) unit.NativeRemove(Applied); Applied = null; unit.Sources.Remove(this); }
+        public bool Entitled(Unit recipient) { return CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.TemporaryFeat, Active, false, Active, true, recipient == unit, true, Applied != null && unit.Facts.Contains(Applied)); }
+        public void Regrant(Unit recipient) { Applied = unit.NativeAddLogic(feat, "temporary"); }
+    }
+    // Native ShareFeaturesWithCompanion (Kingmaker.Designers.Mechanics.Facts, a master's fact): OnTurnOn adds each listed feature the
+    // master holds (UnitHelper.HasFact) and the pet's feature collection lacks; OnTurnOff removes it from the pet by blueprint.
+    public sealed class SharedWithCompanion : IIndependentSource
+    {
+        readonly Unit master, pet; readonly string feat; public bool TurnedOn;
+        public string Feat { get { return feat; } }
+        public SharedWithCompanion(Unit master, Unit pet, string feat) { this.master = master; this.pet = pet; this.feat = feat; pet.Sources.Add(this); }
+        public void TurnOn() { TurnedOn = true; if (!pet.HasInFeatures(feat) && master.Has(feat)) pet.ForeignAdd(feat, "companion"); }
+        public void TurnOff() { TurnedOn = false; pet.RemoveByBlueprint(feat); }
+        public bool Entitled(Unit recipient) { return CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, TurnedOn, false, TurnedOn, true, recipient == pet, master.Has(feat), false); }
+        public void Regrant(Unit recipient) { pet.ForeignAdd(feat, "companion"); }
+    }
+    // One share buff (Stacking.Stack): its caster, feat, native deadline and holder component.
+    public sealed class Grant
+    {
+        static int ids; public readonly int Id = ++ids;
+        public Unit Recipient; public string Caster, Feat; public int EndTime; public Holder Holder; public bool Active;
+    }
+    // A model of the game state the production transaction (CavalierTacticianDelivery.Deliver) runs over, with failure injection that
+    // exists only here: per recipient index "null" (native refusal), "throw" (before anything is applied), "insert-throw" (the buff is
+    // inserted and activated, then the call throws: a stray), "inert" (a buff that is not live), "prior" (native returns an existing share).
+    public sealed class World
+    {
+        public readonly List<Unit> Units = new List<Unit>();
+        public int Now;
+        public Unit Add(string name) { var u = new Unit(name); Units.Add(u); return u; }
+        public string State() { return string.Join(" ", Units.Select(u => u.State())); }
+        public Grant Apply(Unit recipient, string caster, string feat, int rounds)
+        {
+            var grant = new Grant { Recipient = recipient, Caster = caster, Feat = feat, EndTime = Now + rounds, Active = true };
+            recipient.Grants.Add(grant);
+            grant.Holder = recipient.Share(feat, caster);
+            return grant;
+        }
+        public void Expire(Grant grant) { if (!grant.Recipient.Grants.Remove(grant)) return; grant.Active = false; grant.Holder.End(); }
+        public TacticianDeliveryResult Cast(string caster, string feat, int rounds, Unit[] recipients, Dictionary<int, string> inject)
+        {
+            return CavalierTacticianDelivery.Deliver<Unit, Grant>(recipients, new Port(this, caster, feat, rounds, inject ?? new Dictionary<int, string>()));
+        }
+        public TacticianDeliveryResult CastWith(string caster, string feat, int rounds, Unit[] recipients, int index, string mode)
+        {
+            var inject = new Dictionary<int, string>(); inject[index] = mode; return Cast(caster, feat, rounds, recipients, inject);
+        }
+        sealed class Port : ITacticianDeliveryPort<Unit, Grant>
+        {
+            readonly World world; readonly string caster, feat; readonly int rounds; readonly Dictionary<int, string> inject; int calls;
+            public Port(World world, string caster, string feat, int rounds, Dictionary<int, string> inject) { this.world = world; this.caster = caster; this.feat = feat; this.rounds = rounds; this.inject = inject; }
+            public IList<Grant> Existing() { return world.Units.SelectMany(u => u.Grants).Where(g => g.Caster == caster).ToList(); }
+            public Grant Grant(Unit recipient)
+            {
+                string mode; var index = calls++;
+                if (!inject.TryGetValue(index, out mode)) return world.Apply(recipient, caster, feat, rounds);
+                if (mode == "null") return null;
+                if (mode == "throw") throw new System.InvalidOperationException("injected before application");
+                if (mode == "insert-throw") { world.Apply(recipient, caster, feat, rounds); throw new System.InvalidOperationException("injected after insertion"); }
+                if (mode == "inert") { var g = new Grant { Recipient = recipient, Caster = caster, Feat = feat, EndTime = world.Now + rounds, Active = false }; g.Holder = new Holder(recipient, feat, caster); recipient.Grants.Add(g); return g; }
+                if (mode == "prior") return Existing().First();
+                throw new System.ArgumentException(mode);
+            }
+            public bool Valid(Unit recipient, Grant grant) { return grant.Active && recipient.Grants.Contains(grant) && grant.Holder.Feat == feat && (grant.Holder.Suspended || recipient.Has(feat)); }
+            public void Retire(Grant grant) { world.Expire(grant); }
+        }
     }
     // The native share buff (AddFacts / AddFactsFromCaster): it records whatever AddFact returned and removes it on deactivation.
     public sealed class NativeCapture
@@ -195,6 +296,183 @@ $h.End()
 $u = New-Object TacticianModel.Unit
 $h = $u.Share('Outflank', 'A'); $h.Strip()
 Check (-not $u.Has('Outflank') -and $h.Suspended) 'level-up preview: the temporary fact is removed from the preview copy'
+
+# R3: one paid cast replaces the caster's previous share as a transaction (CavalierTacticianDelivery, the production algorithm) over
+# the model above. R1 is untrained, R2 holds its own permanent Outflank, R3 is untrained.
+$newWorld = {
+    $w = New-Object TacticianModel.World
+    $r1 = $w.Add('R1'); $r2 = $w.Add('R2'); $r3 = $w.Add('R3')
+    $script:own2 = $r2.NativeAdd('Outflank', 'level-up')
+    $script:r1 = $r1; $script:r2 = $r2; $script:r3 = $r3
+    $w
+}
+$all = { [TacticianModel.Unit[]]@($script:r1, $script:r2, $script:r3) }
+$outcome = { param($result) [string]$result.Outcome }
+
+# Same-feat recast: the carried fact is continuous (never removed and re-added, never duplicated) and passes to the new share.
+$w = & $newWorld
+$first = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+$carried = $r1.Facts[0]
+$w.Now = 2
+$removalsBefore = $r1.Removals
+$again = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+Check ((& $outcome $first) -ceq 'Delivered' -and (& $outcome $again) -ceq 'Delivered' -and $again.Prior -eq 3 -and $again.Staged -eq 3 -and $again.Retired -eq 3 -and $again.Unwound -eq 0) ('R3 same-feat recast: delivered, three prior shares replaced (' + $again.Describe() + ')')
+Check ($r1.Removals -eq $removalsBefore -and $r1.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($r1.Facts[0], $carried) -and $r1.Grants.Count -eq 1 -and [object]::ReferenceEquals($r1.Grants[0].Holder.Created, $carried)) 'R3 same-feat recast: the untrained recipient keeps the same fact without a gap; the new share carries it'
+Check ($r1.Grants[0].EndTime -eq 5 -and $r2.Grants[0].EndTime -eq 5 -and $r3.Grants[0].EndTime -eq 5) 'R3 same-feat recast: every new share has the new deadline (now + rounds)'
+Check ($r2.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($r2.Facts[0], $own2) -and $r2.Grants[0].Holder.Created -eq $null) 'R3 same-feat recast: the pre-trained recipient keeps its own fact, never carried'
+$w.Expire($r1.Grants[0]); $w.Expire($r2.Grants[0])
+Check (-not $r1.Has('Outflank') -and $r2.Facts.Count -eq 1 -and [object]::ReferenceEquals($r2.Facts[0], $own2)) 'R3 same-feat recast: at expiry only the temporary fact ends; the permanent pick survives'
+
+# Different-feat recast: the new feat is created, the prior feat ends with the prior share only.
+$w = & $newWorld
+$null = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+$w.Now = 1
+$diff = $w.Cast('A', 'PreciseStrike', 7, (& $all), $null)
+Check ((& $outcome $diff) -ceq 'Delivered' -and $diff.Retired -eq 3 -and -not $r1.Has('Outflank') -and $r1.Has('PreciseStrike') -and $r1.Grants.Count -eq 1 -and $r1.Grants[0].Feat -ceq 'PreciseStrike' -and $r1.Grants[0].EndTime -eq 8) 'R3 different-feat recast: the new feat arrives with its deadline and the previous share''s feat ends'
+Check ($r2.Has('Outflank') -and [object]::ReferenceEquals(($r2.Facts | Where-Object { $_.Feat -ceq 'Outflank' }), $own2) -and $r2.Has('PreciseStrike')) 'R3 different-feat recast: the pre-trained recipient keeps its own Outflank'
+
+# Failures leave exactly the prior state: same fact objects, same carriers, same deadlines; the new shares are removed.
+$failures = @(
+    @(0, 'null', 'PreciseStrike', 'first-recipient native refusal'),
+    @(1, 'null', 'PreciseStrike', 'a later refusal after an earlier grant (different feat)'),
+    @(2, 'null', 'Outflank', 'a later refusal after two earlier grants (same feat)'),
+    @(1, 'throw', 'PreciseStrike', 'an exception after partial delivery'),
+    @(1, 'insert-throw', 'Outflank', 'an exception after the native application inserted its buff (same feat)'),
+    @(2, 'insert-throw', 'PreciseStrike', 'an exception after the native application inserted its buff (different feat)'),
+    @(1, 'inert', 'PreciseStrike', 'a grant that is not live on its recipient'),
+    @(0, 'prior', 'Outflank', 'the native returning an existing share')
+)
+foreach ($case in $failures) {
+    $w = & $newWorld
+    $null = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+    $w.Now = 1
+    $before = $w.State()
+    $facts = @($w.Units | ForEach-Object { $_.Facts } | ForEach-Object { $_ })
+    $failed = $w.CastWith('A', $case[2], 7, (& $all), $case[0], $case[1])
+    $after = $w.State()
+    $expectUnwound = @{ 'null' = $case[0]; 'throw' = $case[0]; 'insert-throw' = $case[0] + 1; 'inert' = $case[0] + 1; 'prior' = 0 }[$case[1]]
+    Check ((& $outcome $failed) -ceq 'Failed' -and $failed.FailedAt -eq $case[0] -and $failed.Retired -eq 0 -and $failed.Unwound -eq $expectUnwound -and $failed.Faults.Count -eq 0) ('R3 ' + $case[3] + ': the cast fails at recipient ' + $case[0] + ', retires nothing and unwinds ' + $expectUnwound + ' new share(s) (' + $failed.Describe() + ')')
+    $sameObjects = @($w.Units | ForEach-Object { $_.Facts } | ForEach-Object { $_ }).Count -eq $facts.Count -and (@($facts | Where-Object { $f = $_; -not @($w.Units | Where-Object { $_.Facts.Contains($f) }) }).Count -eq 0)
+    Check ($after -ceq $before -and $sameObjects) ('R3 ' + $case[3] + ': every prior share, carried fact and deadline is exactly as before (' + $after + ')')
+}
+
+# A second caster sharing the same feat is never touched by the first caster's recasts, successful or failed.
+$w = & $newWorld
+$b = $w.Cast('B', 'Outflank', 11, [TacticianModel.Unit[]]@($r1), $null)
+$bGrant = $r1.Grants[0]; $bFact = $bGrant.Holder.Created
+$null = $w.Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@($r1, $r3), $null)
+Check ($r1.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($bGrant.Holder.Created, $bFact) -and $r1.Grants.Count -eq 2) 'R3 second caster: B''s share carries the one fact; A''s share of the same feat creates nothing'
+$w.Now = 1
+$null = $w.Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@($r1, $r3), $null)
+Check ($r1.Count('Outflank') -eq 1 -and $r1.Grants.Contains($bGrant) -and $bGrant.EndTime -eq 11 -and [object]::ReferenceEquals($bGrant.Holder.Created, $bFact) -and $r1.Grants.Count -eq 2) 'R3 second caster: A''s same-feat recast leaves B''s share, its deadline and its carried fact'
+$before = $w.State()
+$failed = $w.CastWith('A', 'PreciseStrike', 3, [TacticianModel.Unit[]]@($r1, $r3), 1, 'insert-throw')
+Check ((& $outcome $failed) -ceq 'Failed' -and $w.State() -ceq $before) 'R3 second caster: A''s failed recast restores A''s own shares and leaves B''s untouched'
+$null = $w.Cast('A', 'PreciseStrike', 3, [TacticianModel.Unit[]]@($r1, $r3), $null)
+Check ($r1.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($r1.Facts[0], $bFact) -and $r1.Has('PreciseStrike') -and $bGrant.EndTime -eq 11 -and -not $r3.Has('Outflank') -and $r3.Has('PreciseStrike')) 'R3 second caster: A''s different-feat recast ends only A''s Outflank; B''s Outflank continues'
+$w.Expire($bGrant)
+Check (-not $r1.Has('Outflank') -and $r1.Has('PreciseStrike')) 'R3 second caster: B''s expiry ends its Outflank on time; A''s PreciseStrike stays'
+# The other order: A carries, B shares the same feat, A recasts a different feat: the fact passes to B without a gap.
+$w = & $newWorld
+$null = $w.Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@($r1), $null)
+$aFact = $r1.Facts[0]
+$null = $w.Cast('B', 'Outflank', 11, [TacticianModel.Unit[]]@($r1), $null)
+$bGrant = @($r1.Grants | Where-Object { $_.Caster -ceq 'B' })[0]
+$removalsBefore = $r1.Removals
+$null = $w.Cast('A', 'PreciseStrike', 3, [TacticianModel.Unit[]]@($r1), $null)
+Check ($r1.Removals -eq $removalsBefore -and $r1.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($bGrant.Holder.Created, $aFact) -and $bGrant.EndTime -eq 11) 'R3 second caster: when A''s carrying share is replaced, B''s live share takes the same fact without a gap'
+
+# A valid cast with no eligible recipient is not a failure: it still replaces the caster's previous share.
+$w = & $newWorld
+$null = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+$none = $w.Cast('A', 'PreciseStrike', 3, [TacticianModel.Unit[]]@(), $null)
+Check ((& $outcome $none) -ceq 'NoRecipients' -and $none.Retired -eq 3 -and $none.Staged -eq 0 -and -not $r1.Has('Outflank') -and $r2.Has('Outflank') -and @($w.Units | ForEach-Object { $_.Grants } | ForEach-Object { $_ }).Count -eq 0) 'R3 a valid cast with no eligible recipient: outcome NoRecipients (not Failed); the previous share is replaced'
+$fresh = (New-Object TacticianModel.World).Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@(), $null)
+Check ((& $outcome $fresh) -ceq 'NoRecipients' -and $fresh.Prior -eq 0 -and $fresh.Retired -eq 0) 'R3 a first cast with no eligible recipient: NoRecipients with nothing to replace'
+
+# R3 independent add-if-absent grants with native sources (see the model's TemporaryFeat and SharedWithCompanion), both grant orders
+# and both withdrawal orders. The gap the R3 limit recorded: without reconciliation the last case would leave the source empty.
+foreach ($withdraw in @('share-first', 'source-first')) {
+    # Share first, then the native AddTemporaryFeat (skips: the share's fact is present).
+    $w = New-Object TacticianModel.World; $u = $w.Add('R')
+    $g = $w.Apply($u, 'A', 'Outflank', 3)
+    $temp = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $temp.Activate()
+    Check ($temp.Applied -eq $null -and $u.Count('Outflank') -eq 1) "R3 AddTemporaryFeat after a share ($withdraw): the native source skips its grant while the share's fact exists"
+    if ($withdraw -eq 'share-first') {
+        $w.Expire($g)
+        Check ($u.Count('Outflank') -eq 1 -and $temp.Applied -ne $null -and $u.Facts.Contains($temp.Applied) -and $temp.Applied.Collection -ceq 'logic' -and $g.Holder.Reconciled -eq 1) 'R3 AddTemporaryFeat after a share, share ends first: the source''s own grant is made in Logic and recorded as its m_AppliedFeat'
+        $temp.Deactivate()
+        Check (-not $u.Has('Outflank')) 'R3 AddTemporaryFeat after a share, then the source ends: its recorded grant is removed natively; nothing remains'
+    } else {
+        $temp.Deactivate()
+        Check ($u.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($u.Facts[0], $g.Holder.Created)) 'R3 AddTemporaryFeat after a share, source ends first: the share keeps its own fact'
+        $w.Expire($g)
+        Check (-not $u.Has('Outflank') -and $g.Holder.Reconciled -eq 0) 'R3 AddTemporaryFeat after a share, source ended first: nothing is reconciled for a source that is gone'
+    }
+    # The native AddTemporaryFeat first (its fact in Logic), then the share.
+    $w = New-Object TacticianModel.World; $u = $w.Add('R')
+    $temp = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $temp.Activate()
+    $g = $w.Apply($u, 'A', 'Outflank', 3)
+    Check ($g.Holder.Created -eq $null -and $u.Count('Outflank') -eq 1) "R3 AddTemporaryFeat before a share ($withdraw): the share sees the Logic fact and creates no duplicate"
+    if ($withdraw -eq 'share-first') {
+        $w.Expire($g)
+        Check ($u.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($u.Facts[0], $temp.Applied)) 'R3 AddTemporaryFeat before a share, share ends first: the source''s fact is untouched'
+        $temp.Deactivate(); Check (-not $u.Has('Outflank')) 'R3 AddTemporaryFeat before a share: the source removes its own fact at its end'
+    } else {
+        $temp.Deactivate()
+        Check ($u.Count('Outflank') -eq 1 -and $g.Holder.Created -ne $null) 'R3 AddTemporaryFeat before a share, source ends first: the share recreates its own fact'
+        $w.Expire($g); Check (-not $u.Has('Outflank')) 'R3 AddTemporaryFeat before a share, source ended first: the share''s fact ends on time'
+    }
+    # Native ShareFeaturesWithCompanion: the master holds Outflank, the pet is the share's recipient.
+    $w = New-Object TacticianModel.World; $m = $w.Add('M'); $p = $w.Add('P')
+    $null = $m.NativeAdd('Outflank', 'level-up')
+    $g = $w.Apply($p, 'A', 'Outflank', 3)
+    $companion = New-Object TacticianModel.SharedWithCompanion($m, $p, 'Outflank'); $companion.TurnOn()
+    Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $g.Holder.Created)) "R3 ShareFeaturesWithCompanion after a share ($withdraw): the native source adds nothing to the pet"
+    if ($withdraw -eq 'share-first') {
+        $w.Expire($g)
+        Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion' -and $g.Holder.Reconciled -eq 1) 'R3 ShareFeaturesWithCompanion after a share, share ends first: the source''s grant is made as its OnTurnOn makes it'
+        $companion.TurnOff(); Check (-not $p.Has('Outflank')) 'R3 ShareFeaturesWithCompanion: its OnTurnOff then removes the reconciled grant natively'
+    } else {
+        $companion.TurnOff()
+        Check ($p.Count('Outflank') -eq 1 -and $g.Holder.Created -ne $null -and $p.Facts[0].Source -clike 'share:*') 'R3 ShareFeaturesWithCompanion after a share, source off first: its by-blueprint removal takes the share''s fact and the share recreates it'
+        $w.Expire($g); Check (-not $p.Has('Outflank') -and $g.Holder.Reconciled -eq 0) 'R3 ShareFeaturesWithCompanion after a share, source off first: nothing reconciled at the share''s end'
+    }
+    $w = New-Object TacticianModel.World; $m = $w.Add('M'); $p = $w.Add('P')
+    $null = $m.NativeAdd('Outflank', 'level-up')
+    $companion = New-Object TacticianModel.SharedWithCompanion($m, $p, 'Outflank'); $companion.TurnOn()
+    $g = $w.Apply($p, 'A', 'Outflank', 3)
+    Check ($g.Holder.Created -eq $null -and $p.Count('Outflank') -eq 1) "R3 ShareFeaturesWithCompanion before a share ($withdraw): the share creates nothing"
+    if ($withdraw -eq 'share-first') {
+        $w.Expire($g); Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'R3 ShareFeaturesWithCompanion before a share, share ends first: the source''s fact stays'
+        $companion.TurnOff(); Check (-not $p.Has('Outflank')) 'R3 ShareFeaturesWithCompanion before a share: the source removes its fact at TurnOff'
+    } else {
+        $companion.TurnOff(); Check ($p.Count('Outflank') -eq 1 -and $g.Holder.Created -ne $null) 'R3 ShareFeaturesWithCompanion before a share, source off first: the share recreates its own fact'
+        $w.Expire($g); Check (-not $p.Has('Outflank')) 'R3 ShareFeaturesWithCompanion before a share, source off first: the share''s fact ends on time'
+    }
+}
+# Reconcile only while the source's own native conditions hold.
+$w = New-Object TacticianModel.World; $m = $w.Add('M'); $p = $w.Add('P')
+$mOwn = $m.NativeAdd('Outflank', 'level-up')
+$g = $w.Apply($p, 'A', 'Outflank', 3)
+$companion = New-Object TacticianModel.SharedWithCompanion($m, $p, 'Outflank'); $companion.TurnOn()
+$m.NativeRemove($mOwn)
+$w.Expire($g)
+Check (-not $p.Has('Outflank') -and $g.Holder.Reconciled -eq 0) 'R3 ShareFeaturesWithCompanion whose master no longer holds the feat: nothing is reconciled'
+# Two valid add-if-absent sources: the first grants, the second skips, as their native activation would.
+$w = New-Object TacticianModel.World; $u = $w.Add('R')
+$g = $w.Apply($u, 'A', 'Outflank', 3)
+$t1 = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $t1.Activate(); $t2 = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $t2.Activate()
+$w.Expire($g)
+Check ($u.Count('Outflank') -eq 1 -and $t1.Applied -ne $null -and $t2.Applied -eq $null) 'R3 two valid add-if-absent sources: exactly one grant, by the first'
+# A same-feat recast over a skipped source: no gap and no reconciliation until the last share ends.
+$w = New-Object TacticianModel.World; $u = $w.Add('R')
+$null = $w.Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@($u), $null)
+$temp = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $temp.Activate()
+$null = $w.Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@($u), $null)
+Check ($temp.Applied -eq $null -and $u.Count('Outflank') -eq 1 -and $u.Removals -eq 0) 'R3 a same-feat recast over a skipped AddTemporaryFeat keeps the share''s fact continuous'
+$w.Expire($u.Grants[0])
+Check ($u.Count('Outflank') -eq 1 -and $temp.Applied -ne $null) 'R3 the last share''s end hands the entitlement to the still-active AddTemporaryFeat'
 
 # Negative mutations of the algorithm's decisions.
 $O = [KingmakerMountedCombat.Domain.CavalierTacticianOwnership]

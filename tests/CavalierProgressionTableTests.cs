@@ -15,6 +15,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Cavalier level table matches the charter rows for both paths", LevelTableRows);
             runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order, Challenge and Tactician, combat picks at 6/12/18, Demanding Challenge at 12, Greater and Master Tactician at 9 and 17", BoundGrantsAreTheImplementedOnes);
             runner.Run("Cavalier Tactician rules: picks 1/2/3, pool 1 + L/5, 3 + L/2 rounds, standard to swift at 9, recipients and ownership steps", TacticianRules);
+            runner.Run("Cavalier Tactician recast is a transaction: prior shares retire only after every new grant is valid; a refusal, invalid grant or exception unwinds only the new grants", TacticianDeliveryTransaction);
+            runner.Run("Cavalier Tactician reconciles a native add-if-absent grant only while its own source conditions hold", TacticianIndependentEntitlement);
             runner.Run("Cavalier orders: six, each with its own class skills, Paw halfling only, no pet, one order", OrderRules);
             runner.Run("Cavalier identities are derived, unique and split into active and reserved", IdentitiesAreDerivedAndUnique);
             runner.Run("Cavalier rejects a level outside 1-20", RejectsLevelsOutsideTheTable);
@@ -144,6 +146,80 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(11, CavalierTacticianFeats.Keys.Distinct().Count(), "eleven distinct native teamwork feats");
             TestRunner.True(!CavalierTacticianFeats.Keys.Contains("VolleyFire"), "Volley Fire is not a native teamwork feat (no feature group, in no TeamworkFeat selection)");
             TestRunner.True(CavalierTacticianFeats.AllShareKeys().All(key => CavalierBlueprintIds.Active.Any(identity => identity.Key == key)), "every share key has an active identity");
+        }
+
+        // A recording port: the failure injection exists only here (per call index: "null", "throw", "insert-throw", "inert", "prior").
+        private sealed class RecordingPort : ITacticianDeliveryPort<string, object>
+        {
+            internal readonly List<object> Present = new List<object>();
+            internal readonly List<string> Log = new List<string>();
+            internal readonly Dictionary<int, string> Inject = new Dictionary<int, string>();
+            private int calls;
+            public IList<object> Existing() => Present.ToList();
+            public object Grant(string recipient)
+            {
+                var index = calls++;
+                Inject.TryGetValue(index, out var mode);
+                if (mode == "null") { Log.Add("refuse " + recipient); return null; }
+                if (mode == "throw") throw new InvalidOperationException("injected");
+                if (mode == "prior") return Present[0];
+                var grant = new object();
+                Present.Add(grant);
+                Log.Add("grant " + recipient);
+                if (mode == "insert-throw") throw new InvalidOperationException("injected after insertion");
+                if (mode == "inert") inert.Add(grant);
+                return grant;
+            }
+            private readonly List<object> inert = new List<object>();
+            public bool Valid(string recipient, object grant) => !inert.Contains(grant);
+            public void Retire(object grant) { Log.Add("retire " + (Present.IndexOf(grant))); Present.Remove(grant); }
+        }
+
+        private static void TacticianDeliveryTransaction()
+        {
+            var priorA = new object();
+            var priorB = new object();
+            var port = new RecordingPort();
+            port.Present.Add(priorA); port.Present.Add(priorB);
+            var done = CavalierTacticianDelivery.Deliver(new[] { "r1", "r2" }, port);
+            TestRunner.Equal(TacticianDeliveryOutcome.Delivered, done.Outcome, "a full delivery");
+            TestRunner.True(port.Log.SequenceEqual(new[] { "grant r1", "grant r2", "retire 0", "retire 0" }), "every grant is staged before any prior share retires: " + string.Join(";", port.Log));
+            TestRunner.True(done.Prior == 2 && done.Staged == 2 && done.Retired == 2 && done.Unwound == 0 && done.FailedAt == -1 && !port.Present.Contains(priorA) && !port.Present.Contains(priorB), "both prior shares replaced: " + done.Describe());
+
+            foreach (var mode in new[] { "null", "throw", "insert-throw", "inert", "prior" })
+                for (var at = 0; at < 3; at++)
+                {
+                    port = new RecordingPort();
+                    port.Present.Add(priorA); port.Present.Add(priorB);
+                    port.Inject[at] = mode;
+                    var failed = CavalierTacticianDelivery.Deliver(new[] { "r1", "r2", "r3" }, port);
+                    TestRunner.Equal(TacticianDeliveryOutcome.Failed, failed.Outcome, mode + " at " + at + " fails the cast");
+                    TestRunner.True(failed.FailedAt == at && failed.Retired == 0 && failed.Faults.Count == 0, mode + " at " + at + ": no prior share retired: " + failed.Describe());
+                    TestRunner.True(port.Present.Count == 2 && ReferenceEquals(port.Present[0], priorA) && ReferenceEquals(port.Present[1], priorB), mode + " at " + at + ": exactly the prior shares remain");
+                }
+
+            port = new RecordingPort();
+            port.Present.Add(priorA);
+            var none = CavalierTacticianDelivery.Deliver(new string[0], port);
+            TestRunner.True(none.Outcome == TacticianDeliveryOutcome.NoRecipients && none.Retired == 1 && none.Failure == null && port.Present.Count == 0, "no eligible recipient is a valid cast that replaces the previous share, not a failure: " + none.Describe());
+        }
+
+        private static void TacticianIndependentEntitlement()
+        {
+            var kinds = new[] { TacticianIndependentSource.TemporaryFeat, TacticianIndependentSource.FeatureToCompanion, TacticianIndependentSource.FeaturesSharedWithCompanion };
+            foreach (var kind in kinds)
+            {
+                TestRunner.True(CavalierTacticianEntitlement.Entitles(kind, true, false, true, true, true, true, false), kind + " valid");
+                TestRunner.True(!CavalierTacticianEntitlement.Entitles(kind, false, false, true, true, true, true, false), kind + " inactive");
+                TestRunner.True(!CavalierTacticianEntitlement.Entitles(kind, true, true, true, true, true, true, false), kind + " deactivating");
+                TestRunner.True(!CavalierTacticianEntitlement.Entitles(kind, true, false, true, false, true, true, false), kind + " another feat");
+                TestRunner.True(!CavalierTacticianEntitlement.Entitles(kind, true, false, true, true, false, true, false), kind + " another target");
+                TestRunner.True(!CavalierTacticianEntitlement.Entitles(kind, true, false, true, true, true, true, true), kind + " already holding its own grant");
+            }
+            TestRunner.True(CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.TemporaryFeat, true, false, false, true, true, false, false) &&
+                CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeatureToCompanion, true, false, false, true, true, false, false), "AddTemporaryFeat and AddFeatureToCompanion grant on activation (turn-on and the master's feat are not their conditions)");
+            TestRunner.True(!CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, true, false, false, true, true, true, false) &&
+                !CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, true, false, true, true, true, false, false), "ShareFeaturesWithCompanion grants only while turned on and while the master holds the feat");
         }
 
         private static void OrderRules()
