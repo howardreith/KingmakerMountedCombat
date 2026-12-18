@@ -39,28 +39,8 @@ namespace KingmakerMountedCombat.Integration
         {
             var icon = graph.Fighter.m_Icon;
 
-            var resource = host.Create<BlueprintAbilityResource>("CavalierChallengeResource");
-            resource.AssetGuid = CavalierBlueprintIds.Guid("Challenge.Resource");
-            resource.ComponentsArray = new BlueprintComponent[0];
-            var maxAmount = CavalierClassBlueprints.ResolveField(typeof(BlueprintAbilityResource), "m_MaxAmount", ResourceMaxAmountFieldToken,
-                typeof(BlueprintAbilityResource).GetNestedType("Amount", BindingFlags.NonPublic));
-            var boxed = maxAmount.GetValue(resource);
-            void Set(string name, object value) => boxed.GetType().GetField(name).SetValue(boxed, value);
-            Set("BaseValue", CavalierChallengeRules.ResourceBaseValue);
-            Set("IncreasedByLevel", false);
-            Set("Class", new BlueprintCharacterClass[0]);
-            Set("Archetypes", new BlueprintArchetype[0]);
-            Set("IncreasedByLevelStartPlusDivStep", true);
-            Set("StartingLevel", CavalierChallengeRules.ResourceStartingLevel);
-            Set("StartingIncrease", CavalierChallengeRules.ResourceStartingIncrease);
-            Set("LevelStep", CavalierChallengeRules.ResourceLevelStep);
-            Set("PerStepIncrease", CavalierChallengeRules.ResourcePerStepIncrease);
-            Set("MinClassLevelIncrease", 0);
-            Set("OtherClassesModifier", 0f);
-            Set("ClassDiv", new[] { graph.Class });
-            Set("ArchetypesDiv", new BlueprintArchetype[0]);
-            Set("IncreasedByStat", false);
-            maxAmount.SetValue(resource, boxed);
+            var resource = DailyResource(host, "CavalierChallengeResource", "Challenge.Resource", CavalierChallengeRules.ResourceBaseValue, graph.Class,
+                CavalierChallengeRules.ResourceStartingLevel, CavalierChallengeRules.ResourceStartingIncrease, CavalierChallengeRules.ResourceLevelStep, CavalierChallengeRules.ResourcePerStepIncrease);
 
             var mark = host.Create<BlueprintBuff>("CavalierChallengeBuff");
             mark.AssetGuid = CavalierBlueprintIds.Guid("Challenge.Buff");
@@ -83,31 +63,7 @@ namespace KingmakerMountedCombat.Integration
             mark.ComponentsArray = new BlueprintComponent[] { markHandler };
             CavalierClassBlueprints.Present(mark, "KMC.Cavalier.Challenge", icon, host);
 
-            var ability = host.Create<BlueprintAbility>("CavalierChallengeAbility");
-            ability.AssetGuid = CavalierBlueprintIds.Guid("Challenge.Ability");
-            ability.Type = AbilityType.Extraordinary;
-            ability.Range = AbilityRange.Long;
-            ability.CanTargetPoint = false;
-            ability.CanTargetEnemies = true;
-            ability.CanTargetFriends = false;
-            ability.CanTargetSelf = false;
-            ability.SpellResistance = false;
-            ability.LocalizedDuration = host.Text("KMC.Cavalier.Challenge.Duration");
-            ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Challenge.SavingThrow");
-            ability.ActionType = UnitCommand.CommandType.Swift;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
-            ability.HasFastAnimation = true;
-            ability.ResourceAssetIds = new string[0];
-            CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Challenge", icon, host);
-            var logic = host.Create<CavalierChallengeLogic>("$KMC_Cavalier_Challenge_Logic");
-            logic.Mark = mark;
-            var uses = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Challenge_Uses");
-            uses.RequiredResource = resource;
-            uses.IsSpendResource = true;
-            uses.Amount = 1;
-            uses.CostIsCustom = false;
-            uses.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
-            ability.ComponentsArray = new BlueprintComponent[] { logic, uses };
+            var ability = MarkAbility(host, "CavalierChallengeAbility", "Challenge.Ability", "KMC.Cavalier.Challenge", icon, mark, resource);
 
             var feature = host.Create<BlueprintFeature>("CavalierChallengeFeature");
             CavalierClassBlueprints.InitializeFeature(feature, "Challenge.Feature", "KMC.Cavalier.Challenge", icon, host);
@@ -131,6 +87,66 @@ namespace KingmakerMountedCombat.Integration
             graph.Registered.Add(ability);
             graph.Registered.Add(resource);
             graph.Registered.Add(mark);
+        }
+
+        // A pool that rest restores: a fixed number of uses, or one that also grows with the levels of one class.
+        internal static BlueprintAbilityResource DailyResource(CavalierBlueprintHost host, string name, string key, int uses, BlueprintCharacterClass scaling = null,
+            int startingLevel = 0, int startingIncrease = 0, int levelStep = 0, int perStepIncrease = 0)
+        {
+            var resource = host.Create<BlueprintAbilityResource>(name);
+            resource.AssetGuid = CavalierBlueprintIds.Guid(key);
+            resource.ComponentsArray = new BlueprintComponent[0];
+            var maxAmount = CavalierClassBlueprints.ResolveField(typeof(BlueprintAbilityResource), "m_MaxAmount", ResourceMaxAmountFieldToken,
+                typeof(BlueprintAbilityResource).GetNestedType("Amount", BindingFlags.NonPublic));
+            var boxed = maxAmount.GetValue(resource);
+            void Set(string field, object value) => boxed.GetType().GetField(field).SetValue(boxed, value);
+            Set("BaseValue", uses);
+            Set("IncreasedByLevel", false);
+            Set("Class", new BlueprintCharacterClass[0]);
+            Set("Archetypes", new BlueprintArchetype[0]);
+            Set("IncreasedByLevelStartPlusDivStep", !ReferenceEquals(scaling, null));
+            Set("StartingLevel", startingLevel);
+            Set("StartingIncrease", startingIncrease);
+            Set("LevelStep", levelStep);
+            Set("PerStepIncrease", perStepIncrease);
+            Set("MinClassLevelIncrease", 0);
+            Set("OtherClassesModifier", 0f);
+            Set("ClassDiv", ReferenceEquals(scaling, null) ? new BlueprintCharacterClass[0] : new[] { scaling });
+            Set("ArchetypesDiv", new BlueprintArchetype[0]);
+            Set("IncreasedByStat", false);
+            maxAmount.SetValue(resource, boxed);
+            return resource;
+        }
+
+        // A swift, enemies-only ability that makes the caster's one Challenge mark and spends one use of the given pool.
+        internal static BlueprintAbility MarkAbility(CavalierBlueprintHost host, string name, string key, string textKey, UnityEngine.Sprite icon, BlueprintBuff mark, BlueprintAbilityResource resource)
+        {
+            var ability = host.Create<BlueprintAbility>(name);
+            ability.AssetGuid = CavalierBlueprintIds.Guid(key);
+            ability.Type = AbilityType.Extraordinary;
+            ability.Range = AbilityRange.Long;
+            ability.CanTargetPoint = false;
+            ability.CanTargetEnemies = true;
+            ability.CanTargetFriends = false;
+            ability.CanTargetSelf = false;
+            ability.SpellResistance = false;
+            ability.LocalizedDuration = host.Text("KMC.Cavalier.Challenge.Duration");
+            ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Challenge.SavingThrow");
+            ability.ActionType = UnitCommand.CommandType.Swift;
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+            ability.HasFastAnimation = true;
+            ability.ResourceAssetIds = new string[0];
+            CavalierClassBlueprints.Present(ability, textKey, icon, host);
+            var logic = host.Create<CavalierChallengeLogic>("$KMC_Cavalier_Challenge_Logic");
+            logic.Mark = mark;
+            var uses = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Challenge_Uses");
+            uses.RequiredResource = resource;
+            uses.IsSpendResource = true;
+            uses.Amount = 1;
+            uses.CostIsCustom = false;
+            uses.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
+            ability.ComponentsArray = new BlueprintComponent[] { logic, uses };
+            return ability;
         }
     }
 }

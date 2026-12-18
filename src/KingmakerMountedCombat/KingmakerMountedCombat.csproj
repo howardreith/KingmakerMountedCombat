@@ -508,6 +508,7 @@
     <Compile Include="Domain\CavalierTacticianRules.cs" />
     <Compile Include="Domain\CavalierBannerRules.cs" />
     <Compile Include="Domain\CavalierChargeRules.cs" />
+    <Compile Include="Domain\CavalierPawRules.cs" />
     <Compile Include="Domain\CavalierBondPolicy.cs" />
     <Compile Include="Domain\HorseCompanionScenarioDeadlinePolicy.cs" />
     <Compile Include="Domain\IMountedPairRuntime.cs" />
@@ -679,6 +680,8 @@
     <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierMightyCharge.cs" />
     <Compile Include="Integration\CavalierOrderBlueprints.cs" />
+    <Compile Include="Integration\CavalierOrderBonusFeat.cs" />
+    <Compile Include="Integration\CavalierPaw.cs" />
     <Compile Include="Integration\CavalierCapstones.cs" />
     <Compile Include="Integration\CavalierCombatLog.cs" />
     <Compile Include="Integration\CavalierGendarme.cs" />

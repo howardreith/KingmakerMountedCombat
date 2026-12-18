@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted combat debt is charged once at the next preparation and then renews", DebtAndRenewal);
             runner.Run("mounted combat real time spends one window", RealTime);
             runner.Run("mounted combat mode changes refund nothing", ModeChanges);
+            runner.Run("a class reaction shares the Swift budget and debt, not the feat's use", ClassReaction);
         }
 
         private static MountedCombatDefenseFacts Eligible(bool turnBased, bool riderTurn, bool swift) => new MountedCombatDefenseFacts
@@ -110,6 +111,35 @@ namespace KingmakerMountedCombat.Tests
             var after = MountedCombatDefensePolicy.Commit(default(MountedCombatDefenseState), commitment);
             TestRunner.True(after.ChargeSwift && after.State.Window && after.State.UsageSpent, "It charges the native cooldown and holds the use.");
             TestRunner.True(MountedCombatDefensePolicy.Evaluate(Eligible(false, false, false), out commitment) == MountedCombatDefenseRefusal.SwiftUnavailable, "A running Swift cooldown refuses.");
+        }
+
+        private static void ClassReaction()
+        {
+            MountedCombatDefenseCommitment commitment;
+            var fresh = default(MountedCombatDefenseState);
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(false, true, false, true, fresh, out commitment) == MountedCombatDefenseRefusal.RiderCannotAct && commitment == MountedCombatDefenseCommitment.None, "A unit that cannot act spends nothing.");
+
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, false, false, fresh, out commitment) == MountedCombatDefenseRefusal.None && commitment == MountedCombatDefenseCommitment.BorrowNextSwift, "Off-turn it borrows the next Swift.");
+            var off = MountedCombatDefensePolicy.CommitImmediate(fresh, commitment);
+            TestRunner.True(off.State.Owed && !off.State.Spent && !off.State.Window && !off.ChargeSwift, "The debt is recorded, the feat's own use is not.");
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, false, true, off.State, out commitment) == MountedCombatDefenseRefusal.SwiftOwed, "A second class reaction waits for the debt.");
+            var feat = Eligible(true, false, true); feat.State = off.State;
+            TestRunner.True(MountedCombatDefensePolicy.Evaluate(feat, out commitment) == MountedCombatDefenseRefusal.SwiftOwed, "So does the Mounted Combat check.");
+            var paid = MountedCombatDefensePolicy.RiderTurnPrepared(off.State);
+            TestRunner.True(paid.ChargeSwift && !paid.State.Any, "The next preparation pays it once.");
+            var borrowed = MountedCombatDefensePolicy.Commit(fresh, MountedCombatDefenseCommitment.BorrowNextSwift).State;
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, false, true, borrowed, out commitment) == MountedCombatDefenseRefusal.SwiftOwed, "The check's debt blocks a class reaction too.");
+
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, true, true, fresh, out commitment) == MountedCombatDefenseRefusal.None && commitment == MountedCombatDefenseCommitment.SpendCurrentSwift, "On its own turn it is that turn's Swift.");
+            var own = MountedCombatDefensePolicy.CommitImmediate(fresh, commitment);
+            TestRunner.True(own.ChargeSwift && !own.State.Any && MountedCombatDefensePolicy.EvaluateImmediate(true, true, true, false, own.State, out commitment) == MountedCombatDefenseRefusal.SwiftUnavailable, "It charges now and leaves no debt; a spent Swift refuses.");
+
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, false, false, true, fresh, out commitment) == MountedCombatDefenseRefusal.None && commitment == MountedCombatDefenseCommitment.RealTimeWindow, "In real time it is the six-second Swift.");
+            var window = MountedCombatDefensePolicy.CommitImmediate(fresh, commitment);
+            TestRunner.True(window.ChargeSwift && window.State.Window && !window.State.Owed, "It charges the cooldown and runs the same window.");
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, false, true, window.State, out commitment) == MountedCombatDefenseRefusal.SwiftOwed &&
+                MountedCombatDefensePolicy.RiderTurnPrepared(window.State).ChargeSwift, "Turned turn-based inside the window: no second reaction, and the first turn pays.");
+            TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, false, false, false, fresh, out commitment) == MountedCombatDefenseRefusal.SwiftUnavailable, "A running cooldown refuses.");
         }
 
         private static void ModeChanges()

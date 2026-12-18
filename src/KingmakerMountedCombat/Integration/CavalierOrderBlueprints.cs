@@ -50,9 +50,12 @@ namespace KingmakerMountedCombat.Integration
     // module keeps only its level 1 mount choice.
     internal static class CavalierOrderBlueprints
     {
-        internal static readonly CavalierOrderModule[] Modules = new CavalierOrderModule[0];
+        internal static readonly CavalierOrderModule[] Modules =
+        {
+            new CavalierOrderModule(CavalierOrder.Paw, CavalierPawBlueprints.EnglishText, CavalierPawBlueprints.Build, CavalierPawBlueprints.Shape),
+        };
 
-        internal static IEnumerable<KeyValuePair<string, string>> EnglishText => Modules.SelectMany(module => module.EnglishText);
+        internal static IEnumerable<KeyValuePair<string, string>> EnglishText => Modules.SelectMany(module => module.EnglishText).Concat(CavalierOrderBonusFeat.EnglishText);
 
         // After the bond: the order's first entry already holds its mount choice, which stays first.
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
