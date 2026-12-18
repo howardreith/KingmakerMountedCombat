@@ -412,8 +412,6 @@ namespace KingmakerMountedCombat
             patches.PollOptionalIntegrations();
             horseCompanion.Update();
             cavalierClass.Update();
-            // A guarded automation run takes its own private lease, so every earlier scenario still starts from the native class list.
-            if (CavalierClassService.OfferedInOrdinaryPlay && IsEnabled && (runtimeAutomation == null || runtimeAutomation.IsManualReview)) cavalierClass.Offer();
             persistence.Update();
             // Debt retries precede the ordinary disabled/save/area/restore update gates.
             if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup());
@@ -460,6 +458,8 @@ namespace KingmakerMountedCombat
                 return;
             }
 
+            // A guarded automation run takes its own private lease, so every earlier scenario still starts from the native class list.
+            if (CavalierClassService.OfferedInOrdinaryPlay && (runtimeAutomation == null || runtimeAutomation.IsManualReview)) cavalierClass.Offer();
             if (persistence.SaveSuspended || persistence.AreaTransitionPending || persistence.CombatRestorationPending) return;
             var phaseMeasurement = MountedRuntimeMeasurement.Current;
             var pairStarted = phaseMeasurement?.BeginPhase() ?? 0;

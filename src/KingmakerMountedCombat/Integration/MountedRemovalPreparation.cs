@@ -177,13 +177,17 @@ namespace KingmakerMountedCombat.Integration
             assessment.World = facts;
             assessment.Reasons.AddRange(RemovalReadinessPolicy.WorldReasons(facts));
             if (assessment.PermanentReferences.Count != 0)
-                // One high-level cavalier alone has dozens of them: the box shows the first, the log all.
-                assessment.Reasons.Add("This campaign still uses KMC content (" +
-                    string.Join("; ", assessment.PermanentReferences.Take(ShownReferences)) +
-                    (assessment.PermanentReferences.Count > ShownReferences ? "; and " + (assessment.PermanentReferences.Count - ShownReferences) + " more, listed in the mod log" : "") +
-                    "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.");
+                assessment.Reasons.Add(ReferenceReason(assessment.PermanentReferences));
             LastAssessment = assessment;
             return assessment;
+        }
+
+        // One high-level cavalier alone has dozens of references: the box shows the first of each creature, the log all.
+        internal static string ReferenceReason(List<string> references)
+        {
+            var shown = references.GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First()).Take(ShownReferences).ToArray();
+            return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
+                "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.";
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -301,7 +305,7 @@ namespace KingmakerMountedCombat.Integration
                 State = RemovalPreparationState.Refused;
                 Status = "Not prepared: " + assessment.Summary;
                 logger.Warning("Prepare-to-disable refused: " + assessment.Summary +
-                    (assessment.PermanentReferences.Count > ShownReferences ? " All references: " + string.Join("; ", assessment.PermanentReferences) : ""));
+                    (assessment.PermanentReferences.Count > 1 ? " All references: " + string.Join("; ", assessment.PermanentReferences) : ""));
                 return false;
             }
             if (assessment.Mounted && !cleanup())

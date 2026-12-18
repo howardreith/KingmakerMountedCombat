@@ -430,7 +430,7 @@ public static partial class CavalierChassisProbe
             foreach (var method in addPet.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => m.Name.StartsWith("On") && m.IsVirtual && m.GetParameters().Length == 0)) stub(method, method.Name == "OnFactActivate" ? "CatalogPet" : "StubSkip");
             stub(typeof(UnitProgressionData).GetMethod("ReapplyFeaturesOnLevelUp", F), "StubSkip");
             stub(typeof(UnitDescriptor).GetProperty("IsPlayerFaction", F).GetGetMethod(true), "StubYes");
-            stub(typeof(LevelUpController).GetMethod("RequestPreview", F), "StubPreview"); stub(typeof(UnitEntityData).GetMethod("Dispose", F), "StubSkip");
+            stub(typeof(LevelUpController).GetMethod("RequestPreview", F), "StubPreview"); stub(typeof(UnitEntityData).GetMethod("Dispose", F), "StubSkip"); stub(typeof(Player).GetMethod("UpdateCharacterLists", F), "StubSkip");
             HarmonyLib.Harmony.ReversePatch(typeof(Fact).Assembly.GetType("Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter", true).GetMethod("WriteJson"),
                 new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativeBlueprintWrite", F)), typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
 

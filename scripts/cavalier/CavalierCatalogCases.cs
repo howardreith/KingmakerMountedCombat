@@ -9,6 +9,7 @@ using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
@@ -340,6 +341,14 @@ public static partial class CavalierChassisProbe
             kinds++; if (!Names(CatalogReferences(unit), b)) missed.Add(KeyOf(b));
         }
         Check(kinds > 100 && missed.Count == 0, "C08A-3 each of the " + kinds + " blueprints a creature can hold is found on it alone: a mark, a ward, a share, a banner effect, a lent toggle or a pool" + (missed.Count == 0 ? "" : ", except " + string.Join(", ", missed.ToArray())));
+        // The whole live check, as the player starts it: a benched, unmounted cavalier is found among the cross-scene characters.
+        var benched = CatalogUnit(n.Human, "benched"); for (int i = 0; i < 2; i++) CatalogAdvance(benched, (BlueprintCharacterClass)Get(graph, "Class"), "Order of the Lion");
+        var ally = CatalogUnit(n.Human, "ally"); var lent = Blank<Buff>(); Put(lent, "Blueprint", CatalogGraph(graph).Single(b => b is BlueprintBuff && KeyOf(b) == "Order.Paw.Ward.Will.Buff")); ally.Buffs.RawFacts.Add(lent);
+        var player = Kingmaker.Game.Instance.Player; Put(player, "m_AllCharacters", new List<UnitEntityData> { benched.Unit, CatalogUnit(n.Human, "plain").Unit, ally.Unit });
+        object companions = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
+        var found = (List<string>)K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetMethods(F).Single(m => m.Name == "FindPermanentReferences" && m.IsStatic).Invoke(null, new object[] { Kingmaker.Game.Instance, companions });
+        string reason = (string)Invoke(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "ReferenceReason", found);
+        Check(found.Count > 8 && !found.Any(line => line.Contains("[plain]")) && reason.Contains("[benched] has Cavalier class levels; ") && reason.Contains("[ally] carries the KMC Cavalier effect or ability Order.Paw.Ward.Will.Buff; and " + (found.Count - 2) + " more, listed in the mod log") && reason.Contains("respec"), "C08A-3 removal is refused for a benched cavalier and an ally under his ward, no pair present, with one line for each and what to do: " + reason);
         var victim = CatalogUnit(n.Human, "victim"); var shaken = New<BlueprintBuff>("NativeShaken"); shaken.AssetGuid = "0000000000000000000000000000d001"; var cause = CatalogGraph(graph).OfType<BlueprintAbility>().First(); var afraid = Blank<Buff>();
         Put(afraid, "Blueprint", shaken); Put(afraid, "m_Context", new MechanicsContext(victim.Unit, victim, cause).CloneFor(shaken, victim)); victim.Buffs.RawFacts.Add(afraid);
         Check(CatalogReferences(victim).SequenceEqual(new[] { "carries an effect caused by the KMC Cavalier " + KeyOf(cause) }) && CatalogReferences(CatalogUnit(n.Human, "clean")).Length == 0,
