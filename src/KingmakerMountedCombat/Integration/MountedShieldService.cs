@@ -239,9 +239,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The mount's AC is about to be read by an attack: its rider's contribution is made current first.
-        public void OnEventAboutToTrigger(RuleCalculateAC evt)
+        public void OnEventAboutToTrigger(RuleCalculateAC evt) => SettleMount(evt?.Target);
+
+        internal void SettleMount(UnitEntityData target)
         {
-            var target = evt?.Target;
             if (disposed || !enabled || target == null) return;
             var pair = world.Pairs.FirstOrDefault(value => value.Relationship?.State == RelationshipState.Mounted && ReferenceEquals(value.Relationship.Mount, target));
             if (pair != null) ReconcileRider(pair.Relationship.Rider, "attack AC");
@@ -251,8 +252,8 @@ namespace KingmakerMountedCombat.Integration
         // armor and shield modifier (CalculateArmorAndShieldBonuses), including a Mounted Shield +3 that a stronger Shield bonus
         // kept from raising the AC, and a touch AC that never held it. The part of KMC's raw value that did not raise the AC this
         // calculation used is given back, so the attack sees exactly the AC it would see without the feat. The sheet, the
-        // ordinary AC and the rider's check are untouched. Every KMC shield modifier on the target is corrected together, once: this
-        // feat's and each adjacent Order of the Lion cavalier's (CavalierLionLiege, present until the rule ends).
+        // ordinary AC and the rider's check are untouched. (An Order of the Lion cavalier's shield needs no correction: only what it
+        // adds is ever on the stat, CavalierLionLiege.)
         public void OnEventDidTrigger(RuleCalculateAC evt)
         {
             if (disposed || evt?.Target == null || evt.BrilliantEnergy == null) return;
@@ -264,7 +265,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (evt?.Target == null || evt.BrilliantEnergy == null) return 0;
             var ac = evt.Target.Stats.AC;
-            var owned = IdentityModifiers(ac, HorseCompanionBlueprintService.MountedShieldFeatureGuid).Concat(ac.Modifiers.Where(CavalierLionLiege.Owns)).ToArray();
+            var owned = IdentityModifiers(ac, HorseCompanionBlueprintService.MountedShieldFeatureGuid);
             var correction = BrilliantEnergyCorrection(ac.Modifiers, owned, Kingmaker.RuleSystem.AttackTypeExtension.IsTouch(evt.AttackType));
             if (correction <= 0) return 0;
             RuleSetters.TargetAC(evt, evt.TargetAC + correction);
