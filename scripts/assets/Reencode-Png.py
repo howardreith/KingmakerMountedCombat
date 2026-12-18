@@ -1,5 +1,6 @@
-# repng.py <in.png> <out.png>: lossless PNG re-encode (same IHDR and ancillary chunks), best row filters, proves pixel equality.
-import sys,struct,zlib
+# Reencode-Png.py <in.png> <out.png> [OptimalDeflate.exe]: lossless PNG re-encode (same IHDR and ancillary chunks), best row filters, proves
+# pixel equality. With the third argument (csc -optimize+ -platform:x64 OptimalDeflate.cs) the best streams are packed by that encoder.
+import os,struct,subprocess,sys,tempfile,zlib
 def chunks(b):
     i=8
     while i<len(b):
@@ -32,7 +33,22 @@ def ent(f):
     n=len(f); c=[0]*256
     for v in f: c[v]+=1
     return -sum(k*math.log2(k/n) for k in c if k)
-def main(i,o):
+# Each row's filter by what it adds to a deflate stream that has just seen the rows before it.
+def brute(F,strat):
+    out=b''
+    for f in F:
+        best=None
+        for k in range(5):
+            c=zlib.compressobj(9,zlib.DEFLATED,-15,9,strat,out[-32768:]) if out else zlib.compressobj(9,zlib.DEFLATED,-15,9,strat)
+            r=bytes([k])+f[k]; n=len(c.compress(r)+c.flush())
+            if best is None or n<best[0]: best=(n,r)
+        out+=best[1]
+    return out
+def optimal(exe,d):
+    with tempfile.TemporaryDirectory() as t:
+        open(os.path.join(t,'a'),'wb').write(d); subprocess.run([exe,os.path.join(t,'a'),os.path.join(t,'b'),'8192','30'],check=True); z=open(os.path.join(t,'b'),'rb').read()
+    assert zlib.decompress(z)==d; return z
+def main(i,o,exe=None):
     b=open(i,'rb').read(); cs,rows,bpp=decode(b); prev=bytes(len(rows[0])); F=[]
     for x in rows: F.append(filt(x,prev,bpp)); prev=x
     cand={}
@@ -40,12 +56,19 @@ def main(i,o):
     s=lambda f: sum(v if v<128 else 256-v for v in f)
     m=[min(range(5),key=lambda k:s(f[k])) for f in F]; cand['mad']=b''.join(bytes([k])+f[k] for k,f in zip(m,F))
     m=[min(range(5),key=lambda k:ent(f[k])) for f in F]; cand['ent']=b''.join(bytes([k])+f[k] for k,f in zip(m,F))
-    best=None
+    cand['now']=zlib.decompress(b''.join(d for t,d in cs if t==b'IDAT'))
+    if exe: cand['brute']=brute(F,zlib.Z_DEFAULT_STRATEGY); cand['bruteF']=brute(F,zlib.Z_FILTERED)
+    best=None; sizes={}
     for n,d in cand.items():
         for strat in (zlib.Z_DEFAULT_STRATEGY,zlib.Z_FILTERED,zlib.Z_HUFFMAN_ONLY,zlib.Z_RLE):
             for mem in (8,9):
                 c=zlib.compressobj(9,zlib.DEFLATED,15,mem,strat); z=c.compress(d)+c.flush()
+                sizes[n]=min(sizes.get(n,len(z)),len(z))
                 if best is None or len(z)<len(best[0]): best=(z,n,strat,mem)
+    if exe:
+        for n in sorted(sizes,key=sizes.get)[:4]:
+            z=optimal(exe,cand[n])
+            if len(z)<len(best[0]): best=(z,n,'optimal','parse')
     out=b[:8]; done=False
     for t,d in cs:
         if t==b'IDAT':
@@ -55,4 +78,4 @@ def main(i,o):
     cs2,rows2,_=decode(out); assert rows2==rows and cs2[0]==cs[0] and [c for c in cs2 if c[0]!=b'IDAT']==[c for c in cs if c[0]!=b'IDAT']
     open(o,'wb').write(out); a=set(x[3::4] for x in rows) if bpp==4 else None
     print(i.split('/')[-1],len(b),'->',len(out),best[1:],'opaque' if a and all(set(v)=={255} for v in a) else 'alpha varies')
-main(sys.argv[1],sys.argv[2])
+main(*sys.argv[1:4])
