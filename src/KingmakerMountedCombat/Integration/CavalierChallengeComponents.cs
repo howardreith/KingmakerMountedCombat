@@ -147,8 +147,8 @@ namespace KingmakerMountedCombat.Integration
         internal static bool ShouldInterrupt(UnitUseAbility command)
         {
             if (!Enabled || command == null || command.IsActed || command.Spell == null) return false;
-            var graph = readGraph?.Invoke();
-            if (graph?.ChallengeAbility == null || !ReferenceEquals(command.Spell.Blueprint, graph.ChallengeAbility)) return false;
+            // Any ability that makes a Challenge mark: the Challenge itself and Knight's Challenge.
+            if (!command.Spell.Blueprint.ComponentsArray.OfType<CavalierChallengeLogic>().Any()) return false;
             var caster = command.Executor;
             return caster == null || !ReferenceEquals(command.Spell.Caster?.Unit, caster) ||
                 command.Target?.Unit == null || !command.Spell.CanTarget(command.Target) ||
