@@ -153,7 +153,6 @@ namespace KingmakerMountedCombat.Integration
         // Trip answer it with attacks of opportunity. So an immune target is never attempted.
         private static bool Immune(UnitEntityData target, CombatManeuver kind) =>
             target.Descriptor.State.HasCondition(UnitCondition.ImmuneToCombatManeuvers) ||
-            target.Descriptor.Progression.Features.RawFacts.Concat(target.Descriptor.Buffs.RawFacts).Concat(target.Descriptor.Logic.RawFacts).Any(fact =>
-                fact.Active && fact.SelectComponents<ManeuverImmunity>().Any(immunity => immunity.Type == kind || immunity.Type == CombatManeuver.None));
+            CavalierChargeEffects.Active<ManeuverImmunity>(target).Any(immunity => immunity.Type == kind || immunity.Type == CombatManeuver.None);
     }
 }
