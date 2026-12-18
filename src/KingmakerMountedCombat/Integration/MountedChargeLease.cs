@@ -249,7 +249,7 @@ namespace KingmakerMountedCombat.Integration
             chargingCounterBefore = (int)ChargingCounterField.GetValue(agent);
             speedOverrideBefore = agent.MaxSpeedOverride;
             riderChargingBefore = rider.Descriptor.State.IsCharging;
-            SpeedOverrideApplied = Math.Max(speedOverrideBefore ?? 0f, mount.CombatSpeedMps * 2f);
+            SpeedOverrideApplied = Math.Max(speedOverrideBefore ?? 0f, CavalierBlaze.ChargeSpeedMps(mount) * 2f);
 
             // The five mutations, in order, each with the exact undo of its own field. The rider's charge
             // buff is first because it is the one mandatory step whose failure costs nothing to undo, and

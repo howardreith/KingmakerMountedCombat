@@ -61,11 +61,14 @@ namespace KingmakerMountedCombat.Integration
             if (own && !ReferenceEquals(unit, Owner.Unit)) return;
             switch (CavalierFlameRules.OnTurnStarted(Entered, own, ReferenceEquals(current, turn), turn?.Status == TurnController.TurnStatus.Delayed))
             {
-                case FlameWindowStep.Enter: Entered = true; turn = current; break;
+                case FlameWindowStep.Enter: Entered = true; turn = current; OnEntered(); break;
                 case FlameWindowStep.Rearm: Entered = false; turn = null; break;
                 case FlameWindowStep.Close: Buff.Remove(); break;
             }
         }
+
+        // The owner's next turn has begun.
+        protected virtual void OnEntered() { }
 
         public void HandleTurnBasedModeStateChanged(bool enabled)
         {

@@ -84,6 +84,26 @@ namespace KingmakerMountedCombat.Domain
             return MountedCombatDefenseRefusal.None;
         }
 
+        // Another immediate action of the same unit (a class reaction). It shares the Swift opportunity and its debt with the Mounted
+        // Combat check, and leaves that feat's own once-per-round use alone.
+        internal static MountedCombatDefenseRefusal EvaluateImmediate(bool canAct, bool turnBased, bool ownTurn, bool swiftAvailable, MountedCombatDefenseState state,
+            out MountedCombatDefenseCommitment commitment)
+        {
+            commitment = MountedCombatDefenseCommitment.None;
+            if (!canAct) return MountedCombatDefenseRefusal.RiderCannotAct;
+            if (state.Owed) return MountedCombatDefenseRefusal.SwiftOwed;
+            var borrows = turnBased && !ownTurn;
+            if (!borrows && !swiftAvailable) return MountedCombatDefenseRefusal.SwiftUnavailable;
+            commitment = borrows ? MountedCombatDefenseCommitment.BorrowNextSwift : turnBased ? MountedCombatDefenseCommitment.SpendCurrentSwift : MountedCombatDefenseCommitment.RealTimeWindow;
+            return MountedCombatDefenseRefusal.None;
+        }
+
+        internal static MountedCombatDefenseTransition CommitImmediate(MountedCombatDefenseState state, MountedCombatDefenseCommitment commitment)
+        {
+            if (commitment == MountedCombatDefenseCommitment.BorrowNextSwift) state.Owed = true;
+            return new MountedCombatDefenseTransition { State = state, ChargeSwift = commitment == MountedCombatDefenseCommitment.SpendCurrentSwift || commitment == MountedCombatDefenseCommitment.RealTimeWindow };
+        }
+
         // Strict: equality fails.
         internal static bool Negates(int checkResult, int attackResult) => checkResult > attackResult;
 

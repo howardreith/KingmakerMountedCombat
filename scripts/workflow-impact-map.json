@@ -446,12 +446,21 @@
         "src/KingmakerMountedCombat/Domain/CavalierFlameRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierFlame.cs",
         "src/KingmakerMountedCombat/Integration/CavalierGlorious.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierBlaze.cs",
+        "src/KingmakerMountedCombat/Domain/MountedCombatDefensePolicy.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatDefenseService.cs",
+        "src/KingmakerMountedCombat/Integration/MountedChargeGeometry.cs",
         "scripts/Test-CavalierGlorious.ps1",
+        "scripts/Test-CavalierBlaze.ps1",
+        "scripts/cavalier/CavalierBlazeProbe.cs",
         "scripts/cavalier/CavalierFlameProbe.cs",
         "scripts/cavalier/Load-CavalierProbe.ps1"
       ],
       "focusedTests": [
         "Test-CavalierGlorious.ps1",
+        "Test-CavalierBlaze.ps1",
+        "Test-Sprint7ChargeAdmission.ps1",
+        "Test-ChargeBuffSurface.ps1",
         "Test-CavalierChallenge.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
@@ -459,7 +468,8 @@
         "Test-PairedActivationContracts.ps1"
       ],
       "nativeRoutes": [
-        "a level 5 rider through the third continuation in both modes, with a save while pending and one while active (Sprint 07 milestone)"
+        "a level 5 rider through the third continuation in both modes, with a save while pending and one while active (Sprint 07 milestone)",
+        "levels 2, 8 and 15: initiative 10 and 11, a confirmed critical with the toggle on and off, Blaze of Glory on foot, mounted and in difficult terrain"
       ],
       "neighbors": [
         "the Challenge mark, its ledger and the pre-spend command check (CavalierChallengeService.ShouldInterrupt)",
@@ -467,7 +477,9 @@
       ],
       "safetyChecks": [
         "the engine owns the swift action; a continuation spends no daily use and refunds nothing",
-        "pending changes no damage or Armor Class; a loaded active chain leaves no penalty"
+        "pending changes no damage or Armor Class; a loaded active chain leaves no penalty",
+        "class reactions share the Mounted Combat swift budget and debt; once-per-combat uses come back only when the party leaves combat",
+        "the terrain term undoes only the native halving for a mounted charge; no path, landing or line check is relaxed"
       ]
     },
     {
