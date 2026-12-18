@@ -114,16 +114,38 @@ namespace KingmakerMountedCombat.Diagnostics
         // Each band starts at its own bearing and keeps TacticianClearance from every point already chosen, so no two units touch.
         private const float TacticianClearance = 2f;
 
-        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken)
+        // The navmesh node nearest to the point at this bearing (degrees) and horizontal radius from the origin.
+        private static Pathfinding.NNInfo PlacementNode(Vector3 origin, float bearing, float radius) =>
+            global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, bearing, 0f) * Vector3.forward * radius);
+
+        // The start itself, then the walkable points on each ring around it (16 bearings each).
+        private static List<Vector3> PlacementOrigins(Vector3 start, params float[] rings)
+        {
+            var origins = new List<Vector3> { start };
+            foreach (var ring in rings)
+                for (var i = 0; i < 16; i++)
+                {
+                    var nearest = PlacementNode(start, i * 22.5f, ring);
+                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
+                }
+            return origins;
+        }
+
+        // The positions of every living conscious ally of the unit outside the observed units (optionally only those in the game).
+        private static Vector3[] PlacementBystanders(UnitEntityData unit, UnitEntityData[] observed, bool inGame) =>
+            Game.Instance.State.Units.Where(u => u?.Descriptor != null && (!inGame || u.IsInGame) && !observed.Contains(u) && u.IsAlly(unit) &&
+                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+
+        // The life run also asks for at least awayMin horizontal metres from away.
+        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken, Vector3 away = default(Vector3), float awayMin = 0f)
         {
             foreach (var f in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f })
                 for (var k = 0; k < 48; k++)
                 {
                     var i = (start + k) % 48;
-                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 7.5f, 0f) * Vector3.forward * (min + (max - min) * f));
-                    var delta = nearest.clampedPosition - origin;
-                    delta.y = 0f;
-                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= min && delta.magnitude <= max &&
+                    var nearest = PlacementNode(origin, i * 7.5f, min + (max - min) * f);
+                    var distance = BannerDistance(nearest.clampedPosition, origin);
+                    if (nearest.node != null && nearest.node.Walkable && distance >= min && distance <= max && BannerDistance(nearest.clampedPosition, away) >= awayMin &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance) &&
                         (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition))) return nearest.clampedPosition;
                 }
@@ -152,16 +174,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private Vector3[] TacticianPlace(UnitEntityData caster, float[][] bands, string key, UnitEntityData[] observed)
         {
             var reach = CavalierTacticianRules.ShareRangeFeet.Feet().Meters + 8f;
-            var bystanders = Game.Instance.State.Units.Where(u => u?.Descriptor != null && !observed.Contains(u) && u.IsAlly(caster) &&
-                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+            var bystanders = PlacementBystanders(caster, observed, false);
             var crowded = 0;
-            var origins = new List<Vector3> { caster.Position };
-            foreach (var ring in new[] { 6f, 12f, 18f })
-                for (var i = 0; i < 16; i++)
-                {
-                    var nearest = global::AstarPath.active.GetNearest(caster.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * ring);
-                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
-                }
+            var origins = PlacementOrigins(caster.Position, 6f, 12f, 18f);
             for (var o = 0; o < origins.Count; o++)
             {
                 if (bystanders.Any(p => Vector3.Distance(p, origins[o]) <= reach)) { crowded++; continue; }
@@ -185,10 +200,8 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var extra = 0f; extra <= 12f; extra += 2f)
                 for (var i = 0; i < 16; i++)
                 {
-                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (atLeast + extra));
-                    var delta = nearest.clampedPosition - origin;
-                    delta.y = 0f;
-                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= atLeast &&
+                    var nearest = PlacementNode(origin, i * 22.5f, atLeast + extra);
+                    if (nearest.node != null && nearest.node.Walkable && BannerDistance(nearest.clampedPosition, origin) >= atLeast &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
                 }
             return null;
@@ -201,11 +214,9 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var radius = atLeast; radius <= atLeast + 16f; radius += 1f)
                 for (var i = 0; i < 24; i++)
                 {
-                    var nearest = global::AstarPath.active.GetNearest(first + Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward * radius);
-                    if (nearest.node == null || !nearest.node.Walkable) continue;
-                    var fromFirst = nearest.clampedPosition - first; fromFirst.y = 0f;
-                    var fromSecond = nearest.clampedPosition - second; fromSecond.y = 0f;
-                    if (fromFirst.magnitude >= atLeast && fromSecond.magnitude >= atLeast &&
+                    var nearest = PlacementNode(first, i * 15f, radius);
+                    if (nearest.node != null && nearest.node.Walkable && BannerDistance(nearest.clampedPosition, first) >= atLeast &&
+                        BannerDistance(nearest.clampedPosition, second) >= atLeast &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
                 }
             throw new InvalidOperationException("No walkable point beyond " + atLeast + " m of both casters");
@@ -390,7 +401,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private ScopedDiagnosticAiLease<UnitEntityData> TacticianLease(UnitEntityData[] all)
         {
-            var ai = typeof(UnitEntityData).GetField("m_AiEnabled", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var ai = PartyAi;
             if (ai?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
             var lease = new ScopedDiagnosticAiLease<UnitEntityData>(u => u.UniqueId, u => all.Contains(u) && u.IsInState && u.Group.IsPlayerParty,
                 u => u.Commands.Empty, u => (bool)ai.GetValue(u), u => u.IsAIEnabled, (u, value) => u.IsAIEnabled = value);

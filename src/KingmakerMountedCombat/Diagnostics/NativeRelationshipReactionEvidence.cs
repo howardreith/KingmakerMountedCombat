@@ -17,6 +17,15 @@ namespace KingmakerMountedCombat.Diagnostics
             (int)state["reactions"], (double)state["reactionCooldown"],
             (double)state["initiativeCooldown"], (int)state["initiativeOrder"]);
 
+        // One event or sample on the merged native timeline (events and samples share the allocation sequence).
+        private sealed class NativeTimelineItem
+        {
+            public int Sequence, Rank;
+            public long GameTicks;
+            public bool IsEvent;
+            public JToken Value;
+        }
+
         private JObject EvaluateReactionResources(JArray events, int partnerPreparations,
             string incapacityClearActor = null)
         {
@@ -35,8 +44,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     var stack = new Stack<ReactionBoundary>();
                     // Native event sequence is the ordering authority, including equal-clock samples.
                     var timeline = events.OfType<JObject>().Where(e => (string)e["state"]?["actor"] == actorId)
-                        .Select(e => new { Sequence = (int)e["sequence"], IsEvent = true, Value = e })
-                        .Concat(samples.Select(sample => new { Sequence = (int)sample.Value["allocationSequence"], IsEvent = false, Value = sample.Value }))
+                        .Select(e => new NativeTimelineItem { Sequence = (int)e["sequence"], IsEvent = true, Value = e })
+                        .Concat(samples.Select(sample => new NativeTimelineItem { Sequence = (int)sample.Value["allocationSequence"], IsEvent = false, Value = sample.Value }))
                         .OrderBy(item => item.Sequence).ThenBy(item => item.IsEvent ? 0 : 1);
                     foreach (var item in timeline)
                     {

@@ -1119,9 +1119,6 @@ namespace KingmakerMountedCombat.Integration
                 "; lastObservation=" + LastStockAttackObservation + ".");
         }
 
-        private bool StockIntentOwnMotionLive => stockIntentCommand != null &&
-            (!stockIntentCommand.IsFinished || stockIntentCommand.DelegatedMove != null && !stockIntentCommand.DelegatedMove.IsFinished);
-
         // MMR-03/R1-F6: turn-based participant selection uses the dispatcher's own admission (CaptureContext and the action
         // evaluator: Standard, native capability block, paired addressability, selection and transaction), so an
         // individually ended or prohibited actor is skipped exactly as dispatch would refuse it.

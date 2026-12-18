@@ -193,7 +193,6 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private static void Step(List<KeyValuePair<string, Func<bool>>> steps, string name, Func<bool> body) => steps.Add(new KeyValuePair<string, Func<bool>>(name, body));
-        private string CurrentStep => f5Steps != null && f5Index < f5Steps.Count ? f5Steps[f5Index].Key : null;
 
         private bool Record(string key, JToken value) { f5[key] = value; return true; }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
@@ -235,6 +234,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private TurnController tacticianCombatTurn;
 
+        // Restores the turn-based preference and returns whether the delivery, the persisted value and the raw cache are all as before.
+        private static bool TurnModeRestored(NativeModeTransitionProbe mode)
+        {
+            var prior = mode.OriginalRawCacheHadValue ? (bool?)mode.OriginalValue : null;
+            mode.Dispose();
+            return mode.TemporaryDeliveryAttempted == mode.RestoreDeliveryCompleted &&
+                (mode.TemporaryDeliveryAttempted ? mode.PersistedValueUnchanged : mode.PersistedMatchesOriginal) && prior == mode.CurrentRawCacheValue;
+        }
+
         private IEnumerator TacticianCombat(Game game, CavalierClassGraph graph)
         {
             fixtureEvidence["tactician"] = tactician;
@@ -293,7 +301,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 fixtureAdmission.AssertLive();
                 // The foundation pair under the fixture AI lease (case 1's), every other party member under the target service's lease.
                 fixturePair = new[] { owner, horse };
-                var rawAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
+                var rawAi = PartyAi;
                 if (rawAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
                 fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId,
                     unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == owner.Group && unit.Group.IsPlayerParty,
@@ -380,10 +388,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { autoEnd?.Dispose(); }
                 finally
                 {
-                    var prior = mode.OriginalRawCacheHadValue ? (bool?)mode.OriginalValue : null;
-                    mode.Dispose();
-                    tactician["modeRestored"] = mode.TemporaryDeliveryAttempted == mode.RestoreDeliveryCompleted &&
-                        (mode.TemporaryDeliveryAttempted ? mode.PersistedValueUnchanged : mode.PersistedMatchesOriginal) && prior == mode.CurrentRawCacheValue;
+                    tactician["modeRestored"] = TurnModeRestored(mode);
                     tactician["autoEndRestored"] = autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal;
                 }
             }

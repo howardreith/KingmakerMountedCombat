@@ -445,13 +445,16 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var record = KeepKeyedRecord(stagedStep, "swift");
             record["rod"] = castingRod.Snapshot();
-            foreach (var instrument in new[] { new { Blueprint = Heal, Target = rider }, new { Blueprint = Snowball, Target = target }, new { Blueprint = Entangle, Target = (UnitEntityData)null } })
+            var instruments = new[] { Heal, Snowball, Entangle };
+            var instrumentTargets = new[] { rider, target, null };
+            for (var i = 0; i < instruments.Length; i++)
             {
+                var instrument = instruments[i];
                 var slot = rider.Descriptor.Spellbooks.SelectMany(b => b.GetAllMemorizedSpells())
-                    .FirstOrDefault(s => s.Available && s.Spell.Blueprint.AssetGuid == instrument.Blueprint);
+                    .FirstOrDefault(s => s.Available && s.Spell.Blueprint.AssetGuid == instrument);
                 if (slot == null) continue;
-                record["instrument"] = instrument.Blueprint;
-                IssueStagedCast(slot.Spell, instrument.Target, "swift");
+                record["instrument"] = instrument;
+                IssueStagedCast(slot.Spell, instrumentTargets[i], "swift");
                 castingPrepared = slot;
                 return;
             }
