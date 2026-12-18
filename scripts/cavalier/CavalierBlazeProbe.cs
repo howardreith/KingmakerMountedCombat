@@ -391,7 +391,7 @@ public static partial class CavalierChassisProbe
     {
         ItemEntityWeapon weapon = FlameWeapon(melee);
         var stats = FlameBlank<RuleCalculateWeaponStats>(); FlameField(stats, "Weapon", weapon);
-        var attack = FlameBlank<RuleAttackWithWeapon>(); FlameField(attack, "IsCharge", charge); FlameField(attack, "IsFirstAttack", first); FlameField(attack, "IsAttackOfOpportunity", opportunity);
+        var attack = FlameBlank<RuleAttackWithWeapon>(); FlameField(attack, "IsCharge", charge); FlameField(attack, "IsFirstAttack", first); FlameField(attack, "IsAttackOfOpportunity", opportunity); FlameField(attack, "Initiator", rider); FlameField(attack, "Target", foe);
         var roll = FlameBlank<RuleAttackRoll>(); FlameField(roll, "Initiator", rider); FlameField(roll, "Target", foe); FlameField(roll, "RuleAttackWithWeapon", attack); FlameField(roll, "WeaponStats", stats);
         Type effects = K("KingmakerMountedCombat.Integration.CavalierChargeEffects");
         int bare = rider.Stats.AdditionalAttackBonus.ModifiedValue;
@@ -399,7 +399,7 @@ public static partial class CavalierChassisProbe
         var bonus = FlameBlank<RuleCalculateAttackBonus>(); var inner = FlameBlank<RuleCalculateAttackBonusWithoutTarget>(); FlameField(inner, "Weapon", weapon); FlameField(inner, "BonusSources", new List<BonusSource>());
         FlameField(bonus, "m_InnerRule", inner); FlameField(bonus, "Initiator", rider); FlameField(bonus, "Target", foe);
         // Cavalier's Charge decides between the rule's construction and its trigger; a raised attack carries its identity and its +2.
-        if (raised) { object strikes = Get(effects, "qualifying"); strikes.GetType().GetMethod("Add").Invoke(strikes, new object[] { attack, FormatterServices.GetUninitializedObject(strikes.GetType().GetGenericArguments()[1]) }); bonus.AddBonus(2, null); }
+        if (raised) { object strikes = Get(effects, "qualifying"); strikes.GetType().GetMethod("Add").Invoke(strikes, new object[] { attack, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(strikes.GetType().GetGenericArguments()[1]) }); bonus.AddBonus(2, null); }
         RulebookEventBus.OnEventAboutToTrigger(bonus);
         int total = rider.Stats.AdditionalAttackBonus.ModifiedValue - bare + bonus.BonusSources.Sum(source => source.Bonus);
         RulebookEventBus.OnEventDidTrigger(roll); roll.OnDidTrigger();
