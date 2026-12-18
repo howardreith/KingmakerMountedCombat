@@ -148,7 +148,8 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!Enabled || command == null || command.IsActed || command.Spell == null) return false;
             var graph = readGraph?.Invoke();
-            if (graph?.ChallengeAbility == null || !ReferenceEquals(command.Spell.Blueprint, graph.ChallengeAbility)) return false;
+            if (graph?.ChallengeAbility == null || !ReferenceEquals(command.Spell.Blueprint, graph.ChallengeAbility) &&
+                command.Spell.Blueprint?.ComponentsArray?.OfType<ICavalierGuardedCast>().Any() != true) return false;
             var caster = command.Executor;
             return caster == null || !ReferenceEquals(command.Spell.Caster?.Unit, caster) ||
                 command.Target?.Unit == null || !command.Spell.CanTarget(command.Target) ||
