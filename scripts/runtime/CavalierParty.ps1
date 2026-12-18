@@ -11,6 +11,12 @@
 #   A teamwork fact is one instance per unit (a duplicate grant is a rank); a share that carries names an instance its unit holds; a
 #   permanent owner's shares carry nothing; the untrained ally holds the feat only while a share does.
 #   Buff end times are absolute game time (Buff.m_EndTime, Player.GameTime serialized): equal across the save and the load.
+#   A share ends in the first native tick at or after its end: in real time BuffCollection.Tick reads the game time every frame (the
+#   Tactician reader's one-tick bracket); in turn-based combat it reads the current turn's start time and only on the owner's or the
+#   caster's turn, so never before the end and within one round after it. While any share remains on an untrained recipient exactly
+#   one carries, always the same fact instance (the production handoff); with the last share the fact ends.
+#   Uses: S5 2 -> 1 (level 5), S20 5 -> 4 (level 20), then unchanged through the write, the loads and every expiry.
+# Instance identities (hashes) are compared only within one process; across the save and the load only logical identities are.
 
 $script:KmcPartySaveRuns = @('cav03-party-save-01','cav03-party-save-02')
 $script:KmcPartyColdRuns = @('cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04')
@@ -20,6 +26,9 @@ $script:KmcPartyFoundationSha = 'eb4e83428de0823f0651944251b9f606344b12bf1c23313
 $script:KmcPartyMorale = [ordered]@{ fear = 5; charm = 2; compulsion = 2; fearCompulsion = 5 }
 $script:KmcPartyCharge = 4
 $script:KmcPartyEndTolerance = 0.002
+# The longest a share can outlive its end in turn-based combat: one six-second round until its caster's next turn, plus one tick.
+$script:KmcPartyTurnLate = 6.0 + 1.0 / 12.0 + 0.001
+$script:KmcPartyRecord = [pscustomobject]@{ recordVersion = 2 }
 
 function Get-KmcPartyInt($Value, [string]$What) {
     if ($Value -isnot [long] -and $Value -isnot [int]) { throw "$What is not an integer." }
@@ -42,6 +51,71 @@ function Get-KmcPartyFacts($Row) {
         [pscustomobject]@{ guid = $p[0]; hash = [long]$p[1]; rank = [long]$p[2] } })
 }
 
+# A unit's logical Tactician record: level, exact earned choices and remaining and maximum uses.
+function Get-KmcPartyLogical($Row) {
+    if ($Row.picks -isnot [array]) { throw "The earned choices of $($Row.id) are not an array." }
+    @((Get-KmcPartyInt $Row.cavalier 'level'), (Get-KmcPartyInt $Row.character 'character level'), ('[' + (@($Row.picks) -join ',') + ']'),
+        (Get-KmcPartyInt $Row.pool 'uses'), (Get-KmcPartyInt $Row.poolMax 'maximum uses')) -join '|'
+}
+function Get-KmcPartyShareKey($Share) { [string]$Share.caster + '|' + [string]$Share.feat + '|' + [string]$Share.buff }
+
+# The earned choices of one hire at a level: one native teamwork feat each at 1, 9 and 17 as far as the level allows, all different,
+# the level-1 choice being the shared feat.
+function Assert-KmcPartyPicks($Row, [int]$Level, [string]$Feat, [string]$What) {
+    $picks = @(@($Row.picks) | ForEach-Object { [string]$_ })
+    $at = @(@(1,9,17) | Where-Object { $_ -le $Level })
+    if ((@($picks | ForEach-Object { $_.Split(':')[0] }) -join ',') -cne ($at -join ',') -or $picks[0] -cne ('1:' + $Feat)) { throw "$What does not hold one earned choice at each of $($at -join ', '), the shared feat first." }
+    $feats = @($picks | ForEach-Object { $_.Split(':')[1] })
+    foreach ($one in $feats) { $null = Get-KmcTacticianNativeKey $one }
+    if (@($feats | Select-Object -Unique).Count -ne $feats.Count) { throw "$What repeats an earned choice." }
+}
+
+# The absolute end of each source's shares in a state: every share of one source ends together, S5's before S20's.
+function Get-KmcPartyDeadlines($S, $C, [string]$What) {
+    $t = Get-KmcPartyNumber $S.gameSeconds "$What time"
+    $ends = @{}
+    foreach ($row in @($S.tactician)) {
+        foreach ($x in @($row.shares)) {
+            $end = $t + (Get-KmcPartyNumber $x.remaining "$What remaining")
+            if (!$ends.ContainsKey([string]$x.caster)) { $ends[[string]$x.caster] = $end }
+            elseif ([Math]::Abs($ends[[string]$x.caster] - $end) -gt $script:KmcPartyEndTolerance) { throw "$What holds shares of $($x.caster) with different ends." }
+        }
+    }
+    if ($ends.Count -ne 2 -or !$ends.ContainsKey($C.s5) -or !$ends.ContainsKey($C.s20) -or $ends[$C.s5] -ge $ends[$C.s20]) { throw "$What does not hold both sources' shares, S5's ending first." }
+    $ends
+}
+
+# The full recorded roster (pets and the hostile included) at a game time, against the initial state of the same process: the same
+# units, levels, choices and uses; each initial share present until its own absolute end and gone from then on (Late: how long it may
+# outlive the end in turn-based combat); on a recipient without its own fact the same one fact instance, carried by exactly one share,
+# while any share remains and none after; every other fact (permanent picks) untouched.
+function Assert-KmcPartyRoster($World, $Initial, [double]$At, $C, [string]$What, [double]$Late = 0.0) {
+    $rows = @($World); $before = @($Initial.tactician); $from = Get-KmcPartyNumber $Initial.gameSeconds "$What initial time"
+    if ((@($rows | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($before | ForEach-Object { [string]$_.id } | Sort-Object) -join ',')) { throw "$What does not record the full roster." }
+    foreach ($old in $before) {
+        $id = [string]$old.id
+        $now = Get-KmcPartyRow $rows $id $What
+        if ((Get-KmcPartyLogical $old) -cne (Get-KmcPartyLogical $now)) { throw "$What changes the level, choices or uses of $id." }
+        $shares = @($now.shares); $live = 0
+        foreach ($x in @($old.shares)) {
+            $end = $from + (Get-KmcPartyNumber $x.remaining "$What remaining")
+            $y = @($shares | Where-Object { (Get-KmcPartyShareKey $_) -ceq (Get-KmcPartyShareKey $x) })
+            if ($y.Count -gt 1) { throw "$What repeats a share on $id." }
+            if ($y.Count -eq 0) { if ($At -lt $end - 0.000001) { throw ("$What lost a share on $id {0:0.000} s before its end." -f ($end - $At)) }; continue }
+            $live++
+            if ([Math]::Abs($At + (Get-KmcPartyNumber $y[0].remaining "$What remaining") - $end) -gt $script:KmcPartyEndTolerance) { throw "$What moves a share's end time on $id." }
+            if ($At -ge $end + $Late - 0.000001) { throw ("$What still holds a share on $id {0:0.000} s after its end." -f ($At - $end)) }
+        }
+        if ($shares.Count -ne $live) { throw "$What holds a new share on $id." }
+        $carried = @(@($old.shares) | Where-Object { $_.carries -eq $true } | ForEach-Object { [long]$_.carried })
+        $facts = @(@(Get-KmcPartyFacts $old) | Where-Object { $carried.Count -eq 0 -or $_.hash -ne $carried[0] -or $live -gt 0 } | ForEach-Object { $_.guid + '/' + $_.hash + '/' + $_.rank } | Sort-Object)
+        $held = @(@(Get-KmcPartyFacts $now) | ForEach-Object { $_.guid + '/' + $_.hash + '/' + $_.rank } | Sort-Object)
+        if (($facts -join ',') -cne ($held -join ',')) { throw "$What does not hold exactly the expected teamwork facts on $id." }
+        $carriers = @($shares | Where-Object { $_.carries -eq $true })
+        if ($carriers.Count -ne [int]($carried.Count -gt 0 -and $live -gt 0) -or ($carriers.Count -eq 1 -and [long]$carriers[0].carried -ne $carried[0])) { throw "$What does not hand the carried fact to exactly one remaining share on $id." }
+    }
+}
+
 # The identities every state is read against: the two sources by their recorded levels, the untrained ally (the main character), the
 # foundation owner and its Horse (the pet) and the hostile; the shared feat is S5's level-1 Tactician pick.
 function Get-KmcPartyContext($State, [string]$Main, [string]$Owner, [string]$Pet, [string]$Hostile) {
@@ -58,10 +132,12 @@ function Get-KmcPartyContext($State, [string]$Main, [string]$Owner, [string]$Pet
 
 # One recorded state. Live: both shares active on the untrained ally; Any: shares may be live or ended (turn-based rows); otherwise
 # every share has ended. Each unit's serialized lab lease flags are recorded once.
+# Calm: out of combat, unpaused and with the native combat-memory guard held.
 function Assert-KmcPartyState($S, $C, [string]$What, [switch]$Live, [switch]$Calm, [switch]$Any) {
     foreach ($k in 'frame','gameSeconds') { $null = Get-KmcPartyNumber $S.$k "$What $k" }
     $pair = (@($C.s5,$C.s20) | Sort-Object) -join ','
     if ($S.inCombat -isnot [bool] -or $S.paused -isnot [bool] -or ($Calm -and $S.inCombat)) { throw "$What is in combat or unreadable." }
+    if ($S.peaceful -isnot [bool] -or ($Calm -and ($S.paused -or !$S.peaceful))) { throw "$What is paused or not held out of combat." }
     $ids = @(@($S.banner) | ForEach-Object { [string]$_.id })
     if ((@($ids | Sort-Object) -join ',') -cne (@(@($S.tactician) | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -or @($ids | Select-Object -Unique).Count -ne $ids.Count -or
         @($C.s5,$C.s20,$C.main,$C.owner,$C.pet,$C.hostile | Where-Object { $ids -cnotcontains $_ }).Count) { throw "$What does not observe every party unit and the hostile once." }
@@ -105,6 +181,10 @@ function Assert-KmcPartyState($S, $C, [string]$What, [switch]$Live, [switch]$Cal
         }
         if (@($carriers | Group-Object { [string]$_.feat } | Where-Object { $_.Count -gt 1 }).Count) { throw "$What has two carriers of one feat on $($row.id)." }
         foreach ($sh in @($row.shares)) { if ($sh.carries -ne $true -and [long]$sh.carried -ne 0) { throw "$What has a non-carrying share naming a fact on $($row.id)." } }
+        # The shared feat on every unit without it as an earned choice: exactly one fact carried by exactly one share while it holds a share.
+        $own = @(@($row.picks) | Where-Object { ([string]$_).EndsWith(':' + $C.feat) }).Count -gt 0
+        $needs = [int](!$own -and @($row.shares).Count -gt 0)
+        if (!$own -and ($carriers.Count -ne $needs -or @($facts | Where-Object { $_.guid -ceq $C.feat }).Count -ne $needs)) { throw "$What does not give $($row.id) exactly one shared fact and one carrier while a share lasts." }
     }
     foreach ($one in @($C.s5,$C.s20)) {
         $row = Get-KmcPartyRow $S.tactician $one "$What owner"
@@ -122,11 +202,50 @@ function Assert-KmcPartyState($S, $C, [string]$What, [switch]$Live, [switch]$Cal
             @($shares | Where-Object { $_.carries -eq $true }).Count -ne 1 -or $mainFeat.Count -ne 1) { throw "$What does not show both shares on the untrained ally with one carried fact." }
     }
     elseif (!$Any -and (@($S.everyShare).Count -or $mainFeat.Count)) { throw "$What still holds a share or the untrained ally's carried fact." }
+    $census = { param($Rows) (@(@($Rows) | Where-Object { @($_.shares).Count } | ForEach-Object { [string]$_.id + ':' + (@(@($_.shares) | ForEach-Object { Get-KmcPartyShareKey $_ } | Sort-Object) -join '+') } | Sort-Object) -join ',') }
+    if ((& $census $S.everyShare) -cne (& $census $S.tactician)) { throw "$What's area-wide share census disagrees with the units." }
+}
+
+# Who received each share, from the native facts of the pre-save state (nobody has moved since the casts): every conscious, sighted
+# ally in line of sight of the source within 30 ft plus its footprint, pets included, never the source itself or the hostile. Within
+# half a metre of the boundary either outcome is accepted.
+function Assert-KmcPartyRecipients($S, $C) {
+    foreach ($r in @($S.range)) {
+        $has = @(@((Get-KmcPartyRow $S.tactician ([string]$r.id) 'recipient').shares) | Where-Object { [string]$_.caster -ceq [string]$r.source }).Count
+        $admits = $r.isSource -eq $false -and $r.ally -eq $true -and $r.conscious -eq $true -and $r.blind -eq $false -and $r.los -eq $true
+        $margin = 9.144 + (Get-KmcPartyNumber $r.corpulence 'footprint') - (Get-KmcPartyNumber $r.distance 'distance')
+        if (($has -and (!$admits -or $margin -lt -0.5)) -or (!$has -and $admits -and $margin -gt 0.5)) { throw "The share of $($r.source) on $($r.id) does not follow the native recipient facts." }
+    }
+}
+
+# One paid cast: its caster's level, choices and one-use debit, the earned variant of the shared feat in the expected form, the native
+# command that ran it, and the shares it delivered (feat, buff key and duration in rounds) ending when the pre-save state says.
+function Assert-KmcPartyCast($X, $Saved, $C, [string]$Caster, [int]$Level, [string]$Action, [string]$Parent, [long]$Uses, [int]$Rounds) {
+    Assert-KmcTacticianPaid $script:KmcPartyRecord $X $Caster $Action $Uses
+    Assert-KmcTacticianCommand $script:KmcPartyRecord $X $Caster $Action $C.feat
+    foreach ($row in @($X.before,$X.after)) {
+        if ((Get-KmcPartyInt $row.cavalier 'cast level') -ne $Level -or (Get-KmcPartyInt $row.poolMax 'cast maximum') -ne $Uses) { throw "The caster is not level $Level with $Uses uses." }
+        Assert-KmcPartyPicks $row $Level $C.feat "The caster $Caster"
+    }
+    $null = Assert-KmcTacticianVariantFeats $script:KmcPartyRecord $X.before $Action $Parent
+    if ((Get-KmcPartyLogical $X.after) -cne (Get-KmcPartyLogical (Get-KmcPartyRow $Saved.tactician $Caster 'pre-save caster'))) { throw 'The caster changed between its cast and the save.' }
+    $key = Get-KmcTacticianNativeKey $C.feat
+    if ((Get-KmcTacticianVariantKey ([string]$X.variant) $Action) -cne $key -or (Get-KmcTacticianShareBuffKey $X.everyAfter $Caster $C.feat) -cne $key) { throw 'The cast variant or the delivered buff is not the shared feat''s.' }
+    $of = { param($Rows) @(@($Rows) | Where-Object { @(@($_.shares) | Where-Object { [string]$_.caster -ceq $Caster }).Count } | ForEach-Object { [string]$_.id } | Sort-Object) -join ',' }
+    if ((& $of $X.everyBefore) -cne '' -or (& $of $X.everyAfter) -cne (& $of $Saved.tactician)) { throw 'The cast did not deliver exactly the pre-save shares.' }
+    $t = Get-KmcPartyNumber $X.gameSecondsAfter 'cast time'
+    if ($t -lt (Get-KmcPartyNumber $X.gameSecondsBefore 'cast time') -or $t -gt (Get-KmcPartyNumber $Saved.gameSeconds 'save time')) { throw 'The cast times are out of order.' }
+    $end = (Get-KmcPartyDeadlines $Saved $C 'the pre-save state')[$Caster]
+    foreach ($given in @(@($X.everyAfter) | ForEach-Object { @($_.shares) } | Where-Object { [string]$_.caster -ceq $Caster })) {
+        $left = Get-KmcPartyNumber $given.remaining 'cast remaining'
+        if ($left -gt 6.0 * $Rounds + 0.001 -or $left -lt 6.0 * $Rounds - 3.0 -or [Math]::Abs($t + $left - $end) -gt $script:KmcPartyEndTolerance) { throw "The delivered share does not last $Rounds rounds to its saved end." }
+    }
 }
 
 # Two states of one world (within a run, or across the save and the load): the same areas, effects, listeners, shares with the same
-# absolute end times and carriers, the same teamwork facts and ranks; game time never runs backwards.
-function Assert-KmcPartyContinuity($A, $B, [string]$What) {
+# absolute end times and carriers, the same levels, earned choices and uses, the same teamwork facts and ranks (the same instances
+# within one process); game time never runs backwards.
+function Assert-KmcPartyContinuity($A, $B, [string]$What, [switch]$SameProcess) {
     if ((Get-KmcPartyNumber $B.gameSeconds "$What time") -lt (Get-KmcPartyNumber $A.gameSeconds "$What time")) { throw "$What runs game time backwards." }
     $key = { param($S) (@(@($S.areas) | ForEach-Object { [string]$_.id + '@' + [string]$_.caster + ':' + [string]$_.ended } | Sort-Object) -join ',') }
     if ((& $key $A) -cne (& $key $B)) { throw "$What changes the Banner areas." }
@@ -140,6 +259,8 @@ function Assert-KmcPartyContinuity($A, $B, [string]$What) {
         $other = Get-KmcPartyRow $B.tactician ([string]$row.id) $What
         $f = { param($R) (@(Get-KmcPartyFacts $R | ForEach-Object { $_.guid + '/' + $_.rank } | Sort-Object) -join ',') }
         if ((& $f $row) -cne (& $f $other)) { throw "$What changes the teamwork facts of $($row.id)." }
+        if ((Get-KmcPartyLogical $row) -cne (Get-KmcPartyLogical $other)) { throw "$What changes the level, choices or uses of $($row.id)." }
+        if ($SameProcess -and (@(@($row.featFacts) | Sort-Object) -join ',') -cne (@(@($other.featFacts) | Sort-Object) -join ',')) { throw "$What replaces a teamwork fact instance of $($row.id)." }
         $sa = @($row.shares); $sb = @($other.shares)
         if ($sa.Count -ne $sb.Count) { throw "$What changes the shares of $($row.id)." }
         foreach ($x in $sa) {
@@ -176,7 +297,14 @@ function Assert-KmcPartyProbes($Rows, $C, [string]$What) {
     }
 }
 
-function Assert-KmcPartyExpiries($Rows, $Calm, [string]$What) {
+# The native combat-memory guard (UnitMemoryController.Peaceful): held exactly once (count 0 to 1) and released exactly once (1 to 0).
+function Assert-KmcPartyPeace($Log) {
+    if ((@(@($Log) | ForEach-Object { Get-KmcPartyInt $_ 'guard count' }) -join ',') -cne '0,1,1,0') { throw 'The native combat-memory guard was not held and released exactly once.' }
+}
+
+# Every real-time transition against the initial state: one record per source end, each bracketed by the frame just before it (the
+# Tactician reader's one-tick bracket), each with the full roster that end leaves, and the final state after both.
+function Assert-KmcPartyExpiries($Rows, $Calm, $Initial, $Final, $C, [string]$What) {
     $rows = @($Rows)
     if ($rows.Count -eq 0) { throw "$What recorded no share expiry." }
     if (@($Calm).Count -ne $rows.Count -or @(@($Calm) | Where-Object { $_ -ne $true }).Count) { throw "$What is in combat at an expiry." }
@@ -186,6 +314,17 @@ function Assert-KmcPartyExpiries($Rows, $Calm, [string]$What) {
         if ($t -lt $prev -or (Get-KmcPartyNumber $r.previousGameSeconds "$What expiry time") -gt $t -or $r.world -isnot [array]) { throw "$What expiries are out of order." }
         $prev = $t
     }
+    $ends = Get-KmcPartyDeadlines $Initial $C "$What initial state"
+    if ($rows.Count -ne 2) { throw "$What recorded $($rows.Count) transitions, not one per source." }
+    $order = @($C.s5, $C.s20)
+    foreach ($i in 0, 1) {
+        $label = "$What expiry of $($order[$i])"
+        Assert-KmcPartyRoster $rows[$i].world $Initial ([double]$rows[$i].gameSeconds) $C $label
+        Assert-KmcTacticianLag $rows[$i].gameSeconds $ends[$order[$i]] $label
+        Assert-KmcTacticianBracket $script:KmcPartyRecord $rows[$i] $ends[$order[$i]] $label
+    }
+    if ((Get-KmcPartyNumber $Final.gameSeconds "$What final time") -lt $prev) { throw "$What final state precedes the last expiry." }
+    Assert-KmcPartyRoster $Final.tactician $Initial ([double]$Final.gameSeconds) $C "$What final state"
 }
 
 # The mounted-control owners at the finish: the foundation owner and both hires (each a Cavalier with its own KMC Horse), read from
@@ -214,49 +353,64 @@ function Assert-KmcCavalierPartySaveEvidence($Request, $Cold) {
             $f.dll -cne $Request.dllSha256 -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or $f.sourceRun -cne $src.producerRunId -or $f.sourceSha256 -cne $script:KmcPartyFoundationSha -or
             $f.sourceSha256 -cne $src.manual.sha256 -or $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId -or $p.recordVersion -ne 1) { throw 'Party source, candidate or actor differs.' } }
         { $c = & $ctx; $h0 = @($p.hire0); $h1 = @($p.hire1)
+          foreach ($set in @(@($h0,$c.s5,5),@($h1,$c.s20,20))) {
+            if (@($set[0]).Count -ne $set[2]) { throw "The hire $($set[1]) does not record its $($set[2]) levels." }
+            for ($i = 0; $i -lt $set[2]; $i++) {
+                $row = $set[0][$i]
+                if ([string]$row.id -cne $set[1] -or (Get-KmcPartyInt $row.cavalier 'hire level') -ne $i + 1) { throw "The hire $($set[1]) skips level $($i + 1)." }
+                Assert-KmcPartyPicks $row ($i + 1) $c.feat "The hire $($set[1]) at level $($i + 1)"
+                if ($i -gt 0 -and !(@($row.picks) -join ',').StartsWith(@($set[0][$i - 1].picks) -join ',', [StringComparison]::Ordinal)) { throw "The hire $($set[1]) changes an earned choice at level $($i + 1)." }
+            }
+            if ((@($set[0][-1].picks) -join ',') -cne (@((Get-KmcPartyRow $p.atSave.tactician $set[1] 'saved hire').picks) -join ',')) { throw "The hire $($set[1]) is saved with other choices than it earned." }
+          }
           if ($h0.Count -ne 5 -or $h1.Count -ne 20 -or $h0[-1].id -cne $c.s5 -or $h1[-1].id -cne $c.s20 -or $h0[-1].cavalier -ne 5 -or $h1[-1].cavalier -ne 20 -or
             (@($p.sources) -join ',') -cne ($c.s5 + ',' + $c.s20) -or $p.feat -cne $c.feat -or $p.withdrawnExact -ne $true -or $p.autoLevelRestored -ne $true -or $p.aiRestored -ne $true) { throw 'The hires are not S5 then S20 through every level, withdrawn and restored.' } }
-        { $c = & $ctx; if ((@(@($p.rests) | ForEach-Object { [string]$_.id }) -join ',') -cne ($c.s5 + ',' + $c.s20) -or @(@($p.rests) | Where-Object { (Get-KmcPartyInt $_.poolAfter 'pool') -lt 1 }).Count) { throw 'A hire was not rested to a usable pool.' } }
+        { $c = & $ctx; if ((@(@($p.rests) | ForEach-Object { [string]$_.id }) -join ',') -cne ($c.s5 + ',' + $c.s20) -or
+            (Get-KmcPartyInt $p.rests[0].poolAfter 'pool') -ne 2 -or (Get-KmcPartyInt $p.rests[1].poolAfter 'pool') -ne 5) { throw 'The hires were not rested to 2 and 5 uses.' } }
         { $c = & $ctx
-          foreach ($pair in @(@($p.castS5,$c.s5,'Standard'),@($p.castS20,$c.s20,'Swift'))) {
-            $x = $pair[0]
-            if ($x.acted -ne $true -or $x.finished -ne $true -or $null -ne $x.runFault -or $x.interruptedUnfinished -ne $false -or $x.variantFeat -cne $c.feat -or
-                $x.variantAction -cne $pair[2] -or $x.commandExecutor -cne $pair[1] -or $x.available -ne $true) { throw "The $($pair[2]) share of $($pair[1]) did not act." } } }
+          Assert-KmcPartyCast $p.castS5 $p.atSave $c $c.s5 5 'Standard' $script:KmcTacticianStandardParent 2 5
+          Assert-KmcPartyCast $p.castS20 $p.atSave $c $c.s20 20 'Swift' $script:KmcTacticianSwiftParent 5 13
+          if ((Get-KmcPartyNumber $p.castS20.gameSecondsBefore 'cast time') -lt $p.castS5.gameSecondsAfter) { throw 'The casts are out of order.' }
+          Assert-KmcPartyRecipients $p.atSave $c }
         { $c = & $ctx; if ($f.foe.id -cne $c.hostile -or $f.foe.hostile -ne $true -or (Get-KmcPartyNumber $f.foe.distance 'hostile distance') -lt 7 -or $f.foe.distance -gt 10 -or $p.settle.settle.settled -ne $true) { throw 'The hostile or the settle is not as declared.' } }
         { Assert-KmcPartyProbes $p.probes (& $ctx) 'save-run' }
-        { Assert-KmcPartyState $p.atSave (& $ctx) 'atSave' -Live -Calm; Assert-KmcPartyState $p.committed (& $ctx) 'committed' -Live; Assert-KmcPartyContinuity $p.atSave $p.committed 'the write' }
+        { Assert-KmcPartyState $p.atSave (& $ctx) 'atSave' -Live -Calm; Assert-KmcPartyState $p.committed (& $ctx) 'committed' -Live -Calm; Assert-KmcPartyContinuity $p.atSave $p.committed 'the write' -SameProcess }
         { $cp = $f.checkpoint
           if ($cp.manual.fileName -cne 'Manual_2_KMC_CAV_PARTY.zks' -or $cp.manual.internalName -cne 'KMC_CAV_PARTY' -or $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
             $cp.inputSha256 -cne $script:KmcPartyFoundationSha -or $cp.inCombat -ne $false -or $cp.saveAllowed -ne $true -or $cp.nativeNumber -ne 2 -or
             $cp.loads -ne 1 -or $cp.writes -ne 1 -or $cp.callbacks -ne 1) { throw 'The guarded Manual is not the one declared party checkpoint.' } }
-        { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm 'save-run'; Assert-KmcPartyState $p.final (& $ctx) 'save-run final' }
+        { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm $p.committed $p.final (& $ctx) 'save-run'; Assert-KmcPartyState $p.final (& $ctx) 'save-run final' -Calm }
+        { Assert-KmcPartyPeace $p.peace }
         { $k = $f.cleanup
           if ($k.targetRemoved -ne $true -or $k.groupRemoved -ne $true -or $k.brainReleased -ne $true -or $k.aiRestored -ne $true -or $k.pauseRestored -ne $true -or @($k.errors).Count) { throw 'The hostile or a lease was not released after the save.' } }
-    ) @('identity','hires','rests','casts','hostile','probes','at save','checkpoint','expiries','cleanup')
+    ) @('identity','hires','rests','casts','hostile','probes','at save','checkpoint','expiries','guard','cleanup')
 }
 
-# Turn-based after the load: the preferences set and restored exactly, at least one round passed, every recorded turn turn-based and
-# in order, each state sound, each share's absolute end time unchanged and no share gone more than one round (6 s) before its end.
+# Turn-based after the load: the preferences set and restored exactly, at least one round passed, every recorded turn an observed unit's
+# own turn in actual turn-based combat and in order, each state sound with the full roster its game time allows against every absolute
+# end (the final state too, so a share gone between the last turn and the final sample still answers to its end), and the three
+# intervals shown: both sources, S20 alone on every remaining recipient, and none. A unit has one turn a round. A share ends only on its
+# holder's or its caster's turn (BuffCollection.Tick), so the turn that first shows it gone is one of theirs; only a turn of theirs
+# that no row shows in those rounds (an unsampled turn) may account for another.
 function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     $rows = @($Rows); $m = @($Mode)
     if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
-    $ends = @{}
-    foreach ($row in @($First.tactician)) { foreach ($x in @($row.shares)) { $ends["$($row.id)|$($x.caster)|$($x.feat)"] = [double]$First.gameSeconds + [double]$x.remaining } }
-    $prevRound = -1; $prevT = -1.0; $prevReal = -1.0
+    $null = Get-KmcPartyDeadlines $First $C 'the loaded state'
+    $ids = @(@($First.tactician) | ForEach-Object { [string]$_.id })
+    $prevRound = -1; $prevT = -1.0; $prevReal = -1.0; $prevToken = $null; $both = 0; $alone = 0
     foreach ($r in $rows) {
         $round = Get-KmcPartyInt $r.turn.round 'round'; $t = Get-KmcPartyNumber $r.state.gameSeconds 'turn time'; $real = Get-KmcPartyNumber $r.real 'turn real time'
         if ($r.turn.turnBased -ne $true -or $round -lt $prevRound -or $t -lt $prevT -or $real -lt $prevReal) { throw 'A recorded turn is not turn-based or runs backwards.' }
-        $prevReal = $real
+        if ($r.state.inCombat -ne $true -or $r.state.peaceful -ne $false) { throw "Round $round is recorded out of combat." }
+        $token = Get-KmcPartyInt $r.turn.token 'turn token'
+        if ($ids -cnotcontains [string]$r.turn.unit -or [string]::IsNullOrEmpty([string]$r.turn.status) -or $token -eq 0 -or $token -eq $prevToken) { throw "Round $round records no distinct turn of an observed unit." }
+        $prevReal = $real; $prevToken = $token
         Assert-KmcPartyState $r.state $C "round $round" -Any
-        $held = @{}
-        foreach ($row in @($r.state.tactician)) {
-            foreach ($x in @($row.shares)) {
-                $k = "$($row.id)|$($x.caster)|$($x.feat)"; $held[$k] = 1
-                if (!$ends.ContainsKey($k) -or [Math]::Abs($t + [double]$x.remaining - $ends[$k]) -gt $script:KmcPartyEndTolerance) { throw 'A share end time moved in turn-based combat.' }
-            }
-        }
-        foreach ($k in @($ends.Keys)) { if (!$held.ContainsKey($k) -and $t -lt $ends[$k] - 6.0) { throw 'A share ended before its time in turn-based combat.' } }
+        Assert-KmcPartyRoster $r.state.tactician $First $t $C "round $round" $script:KmcPartyTurnLate
+        $from = @(@($r.state.tactician) | ForEach-Object { @($_.shares) } | ForEach-Object { [string]$_.caster } | Select-Object -Unique)
+        if (@((Get-KmcPartyRow $r.state.tactician $C.main "round $round").shares).Count -eq 2) { $both++ }
+        if ($from.Count -eq 1 -and $from[0] -ceq $C.s20) { $alone++ }
         $prevRound = $round; $prevT = $t
     }
     if ((Get-KmcPartyInt $rows[-1].turn.round 'round') -le (Get-KmcPartyInt $rows[0].turn.round 'round')) { throw 'The turn-based run never passed a round.' }
@@ -264,6 +418,23 @@ function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     # flags): still in combat, within one round of the last turn, with the lease flags as loaded.
     if ($Final.inCombat -ne $true -or (Get-KmcPartyNumber $Final.gameSeconds 'final time') - $prevT -gt 6.0 -or (Get-KmcPartyNumber $Final.gameSeconds 'final time') -lt $prevT -or
         (@($Final.flags) -join ',') -cne (@($First.flags) -join ',')) { throw 'The turn-based final state is not the last turn-based sample with the loaded flags.' }
+    Assert-KmcPartyRoster $Final.tactician $First ([double]$Final.gameSeconds) $C 'the turn-based final state' $script:KmcPartyTurnLate
+    if ($both -eq 0 -or $alone -eq 0) { throw 'The turn-based run does not show both the overlap and the one-source interval.' }
+    $turns = @($rows | ForEach-Object { [string]$_.turn.round + '/' + [string]$_.turn.unit })
+    if (@($turns | Select-Object -Unique).Count -ne $turns.Count) { throw 'A unit has two recorded turns in one round.' }
+    # Initiative as the fullest recorded round shows it; a turn's place is its round times the order's length plus its position.
+    $order = @((@($rows | Group-Object { [string]$_.turn.round } | Sort-Object Count -Descending)[0]).Group | ForEach-Object { [string]$_.turn.unit })
+    $held = { param($S) @(@($S.tactician) | ForEach-Object { $id = [string]$_.id; @($_.shares) | ForEach-Object { $id + '|' + [string]$_.caster } }) }
+    for ($i = 1; $i -le $rows.Count; $i++) {
+        $last = $rows[$i - 1]; $turn = $rows[[Math]::Min($i, $rows.Count - 1)].turn
+        $now = @(& $held $(if ($i -lt $rows.Count) { $rows[$i].state } else { $Final }))
+        $from = [long]$last.turn.round * $order.Count + [array]::IndexOf($order, [string]$last.turn.unit); $to = [long]$turn.round * $order.Count + [array]::IndexOf($order, [string]$turn.unit)
+        foreach ($gone in @(@(& $held $last.state) | Where-Object { $now -cnotcontains $_ })) {
+            $may = $gone.Split('|')
+            $unsampled = @($may | Where-Object { $at = [array]::IndexOf($order, $_); $at -lt 0 -or @(([long]$last.turn.round)..([long]$turn.round) | Where-Object { $place = $_ * $order.Count + $at; $place -gt $from -and $place -lt $to }).Count })
+            if ($may -cnotcontains [string]$turn.unit -and $unsampled.Count -eq 0) { throw "The share $gone ends on the turn of $($turn.unit)." }
+        }
+    }
 }
 
 function Get-KmcPartyColdContext($Request, $Party) {
@@ -279,17 +450,20 @@ function Assert-KmcCavalierPartyColdEvidence($Request, $Cold) {
     Invoke-KmcPartySteps @(
         { if ($Request.scenario -cne 'cavalier-party-cold' -or $Request.runId -cnotin $script:KmcPartyColdRuns -or !(Test-KmcPartyPair $Request.runId $Request.cavalierCold.producerRunId) -or
             $p.hostile -cne $Request.cavalierCold.chargeTargetId -or $null -ne $Cold.PSObject.Properties['combatFixture']) { throw 'Party cold source or run differs.' } }
-        { Assert-KmcPartyState $p.first (& $ctx) 'first frame' -Live -Calm; Assert-KmcPartyState $p.settled (& $ctx) 'settled' -Live -Calm; Assert-KmcPartyState $p.later (& $ctx) 'later' -Live -Calm }
-        { Assert-KmcPartyContinuity $p.first $p.settled 'settling'; Assert-KmcPartyContinuity $p.settled $p.later 'three seconds' }
+        { if ((Get-KmcPartyNumber $p.first.gameSeconds 'load time') -lt (Get-KmcPartyNumber $p.savedGameSeconds 'serialized clock') - 0.000001) { throw 'The first loaded sample precedes the serialized game clock.' }
+          Assert-KmcPartyState $p.first (& $ctx) 'first frame' -Live -Calm; Assert-KmcPartyState $p.settled (& $ctx) 'settled' -Live -Calm; Assert-KmcPartyState $p.later (& $ctx) 'later' -Live -Calm }
+        { Assert-KmcPartyContinuity $p.first $p.settled 'settling' -SameProcess; Assert-KmcPartyContinuity $p.settled $p.later 'three seconds' -SameProcess }
         { Assert-KmcPartyProbes $p.probes (& $ctx) 'cold' }
-        { if ($Request.runId -cin $script:KmcPartyTurnRuns) { Assert-KmcPartyRounds $p.rounds $p.first $p.mode (& $ctx) $p.final } else { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm 'cold' }
-          Assert-KmcPartyState $p.final (& $ctx) 'cold final' }
-    ) @('identity','loaded state','continuity','probes','expiries')
+        { if ($Request.runId -cin $script:KmcPartyTurnRuns) { Assert-KmcPartyRounds $p.rounds $p.first $p.mode (& $ctx) $p.final } else { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm $p.later $p.final (& $ctx) 'cold' }
+          Assert-KmcPartyState $p.final (& $ctx) 'cold final' -Calm:($Request.runId -cnotin $script:KmcPartyTurnRuns) }
+        { Assert-KmcPartyPeace $p.peace }
+    ) @('identity','loaded state','continuity','probes','expiries','guard')
 }
 
 # The final reader: the cold run against its one declared producer's pre-save evidence (the same areas, effects, listeners, shares
-# with the same absolute end times, facts and ranks; the load lands between the pre-save record and the committed write; the same probe
-# values; the same final picture after every expiry).
+# with the same absolute end times, levels, choices, uses, facts and ranks; the serialized game clock, the save header's GameSaveTime,
+# between the pre-save record and the committed write, whatever later moment either process happens to sample; the same probe values;
+# the same final levels, choices, uses and permanent facts after every expiry).
 function Assert-KmcCavalierPartyCold($Request, $Cold, $Producer) {
     $p = $Cold.party; $q = $Producer.party
     Invoke-KmcPartySteps @(
@@ -298,7 +472,13 @@ function Assert-KmcCavalierPartyCold($Request, $Cold, $Producer) {
         { $a = Get-KmcPartyColdContext $Request $p; $b = Get-KmcPartyContext $q.atSave ([string]$Producer.control) ([string]$Producer.rider) ([string]$Producer.horse) ([string]$q.hostile)
           if (($a | ConvertTo-Json -Compress) -cne ($b | ConvertTo-Json -Compress)) { throw 'The reloaded identities differ from the saved ones.' } }
         { Assert-KmcPartyContinuity $q.atSave $p.first 'the save and load'
-          if ((Get-KmcPartyNumber $p.first.gameSeconds 'load time') -gt (Get-KmcPartyNumber $q.committed.gameSeconds 'write time')) { throw 'The load is later than the committed write.' } }
+          $saved = Get-KmcPartyNumber $p.savedGameSeconds 'serialized clock'
+          if ($saved -lt (Get-KmcPartyNumber $q.atSave.gameSeconds 'pre-save time') - 0.000001 -or $saved -gt (Get-KmcPartyNumber $q.committed.gameSeconds 'write time') + 0.000001) { throw 'The serialized game clock is not the producer''s write.' }
+          foreach ($row in @($q.final.tactician)) {
+            $other = Get-KmcPartyRow $p.final.tactician ([string]$row.id) 'loaded final'
+            $f = { param($R) (Get-KmcPartyLogical $R) + '|' + (@(Get-KmcPartyFacts $R | ForEach-Object { $_.guid + '/' + $_.rank } | Sort-Object) -join ',') }
+            if ((& $f $row) -cne (& $f $other)) { throw "The final state of $($row.id) differs after the load." }
+          } }
         { foreach ($u in @([string]$Producer.control, [string]$Producer.horse)) {
             $x = Get-KmcPartyRow $q.probes $u 'saved probes'; $y = Get-KmcPartyRow $p.probes $u 'loaded probes'
             $v = { param($R) $sv = $R.PSObject.Properties['saves']; $av = $R.PSObject.Properties['attacks']

@@ -1152,6 +1152,175 @@ public static class CavalierChassisProbe
         return JsonConvert.SerializeObject(both, settings);
     }
 
+    // The Sprint 03 party pair's evidence as the production Tactician writers make it (RuntimeAutomationHost.CavalierTactician.cs:
+    // TacticianWorld, TacticianEveryShare, TacticianCast and TacticianExpiries, the compiled iterators themselves), serialized with the
+    // driver's own JSON settings. Eight detached units (S5, S20, the untrained main character, the foundation owner, three Horses and
+    // the hostile) hold native facts, buffs, resources and abilities. Stood in, because the engine is absent: the command's native run
+    // (it finishes with Success, spends one use through the native resource collection and delivers one production share per ally), the
+    // frame clock, the cast-availability read, the native buff end (each share ends in the first frame whose game time reaches its end
+    // time; the production holder hands the fact over) and the native fact add and remove the other probes already stand in for.
+    static UnitEntityData[] partyUnits; static int partyFrame; static TimeSpan partyShare; static object partyGraph;
+    static int PartyFrame() { return partyFrame; }
+    static int partyFrameReads;
+    static IEnumerable<HarmonyLib.CodeInstruction> PartyFrames(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        foreach (HarmonyLib.CodeInstruction instruction in instructions)
+        {
+            MethodInfo called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "get_frameCount") { instruction.operand = typeof(CavalierChassisProbe).GetMethod("PartyFrame", F); partyFrameReads++; }
+            yield return instruction;
+        }
+    }
+    static bool PartyRun(UnitCommands __instance, UnitCommand cmd)
+    {
+        var caster = (UnitEntityData)typeof(UnitCommands).GetField("m_Owner", F).GetValue(__instance);
+        var variant = ((UnitUseAbility)cmd).Spell.Blueprint;
+        typeof(UnitCommand).GetProperty("Executor", F).GetSetMethod(true).Invoke(cmd, new object[] { caster });
+        caster.Descriptor.Resources.Spend((BlueprintScriptableObject)Get(partyGraph, "TacticianResource"), 1);
+        foreach (UnitEntityData unit in partyUnits)
+            if (!ReferenceEquals(unit, caster) && unit.UniqueId != "foe")
+                typeof(Buff).GetField("m_EndTime", F).SetValue(BuffOf(PersistShare(unit.Descriptor, caster)), (TimeSpan?)(Kingmaker.Game.Instance.Player.GameTime + partyShare));
+        cmd.SetIsActed(true);
+        typeof(UnitCommand).GetProperty("Result", F).GetSetMethod(true).Invoke(cmd, new object[] { UnitCommand.ResultType.Success });
+        typeof(UnitCommand).GetProperty("IsFinished", F).GetSetMethod(true).Invoke(cmd, new object[] { true });
+        return false;
+    }
+    // Game's static initializer constructs a Game (engine reads); its constructor is skipped and the members the writers read are set.
+    static bool PartyNoGame() { return false; }
+    static void PartyTick(double seconds)
+    {
+        partyFrame++;
+        var player = Kingmaker.Game.Instance.Player;
+        player.GameTime += TimeSpan.FromSeconds(seconds);
+        foreach (UnitEntityData unit in partyUnits)
+            foreach (object holder in HoldersOn(unit.Descriptor))
+                if (BuffOf(holder).EndTime <= player.GameTime) EndShare(holder);
+    }
+    static UnitEntityData PartyUnit(Natives n, object graph, string id, int level, int uses, params BlueprintFeature[] picks)
+    {
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        var selection = (BlueprintFeatureSelection)Get(graph, "TacticianSelection");
+        var own = new List<BlueprintFact>(picks);
+        if (level > 1) own.Add((BlueprintFact)Get(graph, "Tactician"));
+        if (level >= 9) own.Add((BlueprintFact)Get(graph, "GreaterTactician"));
+        if (level >= 17) own.Add((BlueprintFact)Get(graph, "MasterTactician"));
+        UnitDescriptor unit = Unit(n.Human, false, level > 0 ? cls : null, level, own.ToArray());
+        typeof(UnitProgressionData).GetField("m_Selections", F).SetValue(unit.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
+        int[] levels = { 1, 9, 17 };
+        for (int i = 0; i < picks.Length; i++) Picked(unit, selection, levels[i], picks[i]);
+        foreach (Feature feature in unit.Progression.Features.RawFacts.OfType<Feature>())
+        {
+            Ranked(feature);
+            typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(feature, new object[] { unit });
+            SourceState(feature, true, false, true);
+        }
+        typeof(UnitProgressionData).GetProperty("CharacterLevel", F).GetSetMethod(true).Invoke(unit.Progression, new object[] { Math.Max(level, 1) });
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(unit, new BuffCollection(unit));
+        typeof(UnitDescriptor).GetField("State", F).SetValue(unit, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+        typeof(UnitDescriptor).GetField("Abilities", F).SetValue(unit, new AbilityCollection(unit));
+        typeof(UnitDescriptor).GetField("m_Parts", F).SetValue(unit, new UnitPartsManager(unit));
+        typeof(UnitDescriptor).GetField("Resources", F).SetValue(unit, new UnitAbilityResourceCollection(unit));
+        UnitEntityData entity = Entity(unit, id);
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(entity, true);
+        var combat = (UnitCombatState)FormatterServices.GetUninitializedObject(typeof(UnitCombatState));
+        typeof(UnitCombatState).GetField("Cooldown", F).SetValue(combat, new UnitCombatState.Cooldowns());
+        typeof(UnitCombatState).GetField("Unit", F).SetValue(combat, entity);
+        typeof(UnitEntityData).GetProperty("CombatState", F).GetSetMethod(true).Invoke(entity, new object[] { combat });
+        var commands = FormatterServices.GetUninitializedObject(typeof(UnitCommands));
+        typeof(UnitCommands).GetField("m_Owner", F).SetValue(commands, entity);
+        typeof(UnitEntityData).GetProperty("Commands", F).GetSetMethod(true).Invoke(entity, new object[] { commands });
+        if (level <= 1) return entity;
+        var resource = (BlueprintAbilityResource)Get(graph, "TacticianResource");
+        var amount = new UnitAbilityResource(resource);
+        SetMember(amount, "Amount", uses);
+        ((IDictionary)Get(unit.Resources, "m_Resources")).Add(resource, amount);
+        var parent = (BlueprintAbility)Get(graph, level >= 9 ? "TacticianSwiftAbility" : "TacticianAbility");
+        Ability held = SourceFact<Ability>(parent, unit);
+        typeof(Ability).GetField("Data", F).SetValue(held, new AbilityData(parent, unit, held, null));
+        unit.Abilities.RawFacts.Add(held);
+        return entity;
+    }
+    // The reverse-patch target: a copy of the compiled TacticianExpiries iterator's MoveNext with only its frame-clock reads rewritten.
+    static bool PartyExpiryNext(object iterator) { throw new NotImplementedException("probe: TacticianExpiries copy missing"); }
+    public static string PartyWriterRecords(Assembly product, string[] featGuids)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        partyGraph = graph;
+        string[] featKeys = (string[])Get(K("KingmakerMountedCombat.Domain.CavalierTacticianFeats"), "Keys");
+        for (int i = 0; i < featKeys.Length; i++) n.Teamwork[i].AssetGuid = featGuids[i];
+        Type host = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Type service = K("KingmakerMountedCombat.Integration.CavalierTacticianService");
+        var share = ((BlueprintBuff[])Get(graph, "TacticianShares"))[0];
+        var variants = (BlueprintAbility[])Get(graph, "TacticianVariants");
+        persistShare = share; standInFeat = n.Teamwork[0];
+        componentNames[share.ComponentsArray.OfType<GameLogicComponent>().Single()] = "party-share";
+        var challenge = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
+        Invoke(challenge, "Start", new object[] { new Action<string>(text => { }), readGraph, new Func<object>(() => null), new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(b => { }) });
+        FieldInfo presence = service.GetField("StatePresence", F);
+        object present = presence.GetValue(null);
+        FieldInfo gameField = typeof(Kingmaker.Game).GetField("s_Instance", F);
+        object priorGame = null;
+        var harmony = new HarmonyLib.Harmony("probe.cavalier.party");
+        try
+        {
+            Func<string, HarmonyLib.HarmonyMethod> mine = name => new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+            harmony.Patch(typeof(Kingmaker.Game).GetConstructors(F).Single(c => !c.IsStatic), mine("PartyNoGame"));
+            priorGame = gameField.GetValue(null);
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }), mine("AddFactStandIn"));
+            harmony.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), mine("RemoveFactStandIn"));
+            harmony.Patch(typeof(AbilityData).GetProperty("IsAvailableForCast", F).GetGetMethod(true), mine("GuardCastAvailability"));
+            harmony.Patch(typeof(UnitCommands).GetMethod("Run", F, null, new[] { typeof(UnitCommand) }, null), mine("PartyRun"));
+            Type expiries = host.GetNestedTypes(F).Single(t => t.Name.StartsWith("<TacticianExpiries>"));
+            partyFrameReads = 0;
+            HarmonyLib.Harmony.ReversePatch(expiries.GetMethod("MoveNext", F), mine("PartyExpiryNext"), typeof(CavalierChassisProbe).GetMethod("PartyFrames", F));
+            if (partyFrameReads < 4) throw new InvalidOperationException("the production expiry writer no longer reads the frame clock");
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => true));
+            var game = (Kingmaker.Game)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Game));
+            typeof(Kingmaker.Game).GetField("State", F).SetValue(game, FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState)));
+            typeof(Kingmaker.EntitySystem.PersistentState).GetField("Units", F).SetValue(game.State, new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true));
+            SetMember(game, "TimeController", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Controllers.TimeController)));
+            SetMember(game.State, "PlayerState", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Player)));
+            game.Player.GameTime = TimeSpan.FromSeconds(95);
+            gameField.SetValue(null, game);
+            BlueprintFeature feat = n.Teamwork[0], second = n.Teamwork[1], third = n.Teamwork[2];
+            UnitEntityData s5 = PartyUnit(n, graph, "s5", 5, 2, feat), s20 = PartyUnit(n, graph, "s20", 20, 5, feat, second, third);
+            partyUnits = new[] { s5, s20, PartyUnit(n, graph, "main", 0, 0), PartyUnit(n, graph, "rider", 1, 0), PartyUnit(n, graph, "horse", 0, 0),
+                PartyUnit(n, graph, "s5h", 0, 0), PartyUnit(n, graph, "s20h", 0, 0), PartyUnit(n, graph, "foe", 0, 0) };
+            foreach (UnitEntityData unit in partyUnits) game.State.Units.All.Add(unit);
+            partyFrame = 1000;
+            object driver = FormatterServices.GetUninitializedObject(host);
+            JObject castS5 = new JObject(), castS20 = new JObject();
+            partyShare = TimeSpan.FromSeconds(30);
+            for (var step = (IEnumerator)InvokeOn(driver, "TacticianCast", game, s5, variants[0], graph, castS5); step.MoveNext();) PartyTick(0.05);
+            PartyTick(1.0);
+            partyShare = TimeSpan.FromSeconds(78);
+            for (var step = (IEnumerator)InvokeOn(driver, "TacticianCast", game, s20, variants[11], graph, castS20); step.MoveNext();) PartyTick(0.05);
+            PartyTick(1.0);
+            Func<JObject> sample = () => new JObject { { "frame", partyFrame }, { "gameSeconds", game.TimeController.GameTime.TotalSeconds },
+                { "tactician", (JArray)Invoke(host, "TacticianWorld", graph, partyUnits) }, { "everyShare", (JArray)Invoke(host, "TacticianEveryShare") } };
+            JObject initial = sample();
+            var rows = new JArray(); var calm = new JArray();
+            object world = Invoke(host, "PartyWorld", game, graph, calm);
+            for (object step = InvokeOn(driver, "TacticianExpiries", game, graph, partyUnits, rows, world); PartyExpiryNext(step);) PartyTick(0.05);
+            PartyTick(0.05);
+            var both = new JObject { { "castS5", castS5 }, { "castS20", castS20 }, { "initial", initial }, { "expiries", rows }, { "expiryCalm", calm }, { "final", sample() } };
+            return JsonConvert.SerializeObject(both, (JsonSerializerSettings)host.GetField("JsonSettings", F).GetValue(null));
+        }
+        finally
+        {
+            harmony.UnpatchAll("probe.cavalier.party");
+            if (priorGame != null) gameField.SetValue(null, priorGame);
+            presence.SetValue(null, present);
+            Invoke(challenge, "Stop", (BlueprintBuff)Get(graph, "ChallengeMark"));
+        }
+    }
+
     // R3: the production reading of the genuine native add-if-absent sources (CavalierTacticianService.Entitlements) on detached units.
     // The native components are the 2.1.7b types themselves (AddTemporaryFeat, AddFeatureToCompanion, ShareFeaturesWithCompanion);
     // their native grant and removal order is exercised against the production holder algorithm in Test-CavalierTactician.ps1.
