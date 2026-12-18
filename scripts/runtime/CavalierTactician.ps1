@@ -97,9 +97,15 @@ function Get-KmcTacticianVariants($Record) {
 }
 
 # The mounted-control owners at the finish: the foundation owner and every Tactician hire (each a Cavalier with its own KMC Horse).
+# Life: the second hire is retrained into Fighter at the end (its native rebuild releases the Horse), so once the recorded respec has
+# started it owns no Horse and is not a mounted-control owner; the life reader checks the retrained state and the Horse's fate.
 function Get-KmcTacticianControlOwners($Request, $Holder) {
     $t = $Holder.combatFixture.tactician
-    $hires = if ($Request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-life')) { @($t.hire0[0].id,$t.hire1[0].id) }
+    $hires = if ($Request.scenario -ceq 'cavalier-tactician-share') { @($t.hire0[0].id,$t.hire1[0].id) }
+        elseif ($Request.scenario -ceq 'cavalier-tactician-life') {
+            $respec = $t.PSObject.Properties['respec']
+            $retrained = $null -ne $respec -and $null -ne $respec.Value -and $null -ne $respec.Value.PSObject.Properties['started'] -and $respec.Value.started -is [bool] -and $respec.Value.started
+            if ($retrained) { @($t.hire0[0].id) } else { @($t.hire0[0].id,$t.hire1[0].id) } }
         elseif ($Request.scenario -ceq 'cavalier-tactician-swift') { @($t.hire0[0].id) } else { throw 'Not a Tactician scenario.' }
     $ids = @([string]$Holder.owner.id) + @($hires | ForEach-Object { [string]$_ })
     if ($Holder.owner.id -cne $Holder.combatFixture.rider -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or
@@ -433,13 +439,16 @@ $script:KmcTacticianLifeFeat = '992fd59da1783de49b135ad89142c6d7'
 $script:KmcTacticianLifeComponent = 'Kingmaker.Designers.Mechanics.Facts.CoordinatedDefense'
 # The product identities (Domain/CavalierBlueprintIds.cs) of each shared native feat's standard share variant and share buff, keyed by
 # the native feat: the cast must come from the standard variant of the recorded feat.
-$script:KmcTacticianLifeVariants = @{ '992fd59da1783de49b135ad89142c6d7' = @{ standard = '77bb483b8a035460eea2df1f55b65f3a'; buff = '49fa1aaa57e7c0b1364b8950c7e9d09e' } }
-$script:KmcTacticianLifeRespecReason = 'native-respec-needs-chargen-ui-pet-rebind-and-day-advance'
+$script:KmcTacticianLifeVariants = @{ '992fd59da1783de49b135ad89142c6d7' = @{ standard = '77bb483b8a035460eea2df1f55b65f3a'; swift = '86f47a7d1ff686f2802c2fefb48e8812'; buff = '49fa1aaa57e7c0b1364b8950c7e9d09e' } }
+$script:KmcTacticianLifeRespecPath = "Sprint8Build.StartRespec: Player.RespecCompanion 0x06000DE7 and the native builder's commits (no RespecCompanion game action)"
 
 # Game-time tolerance (seconds) from the recorded clock samples. Native granularity (decompiled 2.1.7b): TimeController.Tick adds
 # DeltaTime = min(PlayerTimeScale * DebugTimeScale / 12, Time.deltaTime) to the game time once per frame, and UnitBuffsController calls
 # BuffCollection.Tick every frame, removing a buff on the first tick whose game time reaches its end. A removal is therefore at most one
-# frame step late and the driver observes it at most one frame step later: two of the largest recorded steps, plus 1 ms of rounding.
+# frame step late and the driver observes it at most one frame step later. The tolerance is twice the largest per-frame cap
+# (PlayerTimeScale * DebugTimeScale / 12) computed from the time scales sampled at the five clock points, plus 1 ms of rounding; it is
+# not a measured frame length. A speed change between two samples would go unseen; a higher scale there could make a late removal
+# look on time, a lower one could only fail a check (the samples bracket every timed observation).
 # Every sample must be out of turn-based combat (whose buffs follow the turn start time) in the Default mode, with a step of at most 0.25 s.
 function Get-KmcTacticianLifeTolerance($T) {
     if ($T.clocks -isnot [array] -or $T.clocks.Count -ne 5 -or (@($T.clocks | ForEach-Object { [string]$_.at }) -join ',') -cne 'cast,death,levelUp,expiries,final') { throw 'The five clock samples are not recorded in order.' }
@@ -534,6 +543,25 @@ function Assert-KmcTacticianLifeHolders($World, [string]$Label) {
     }
 }
 
+# One paid share cast by $Caster of the recorded feat in the given form: the native Success, finished, no fault or interruption, before
+# and after records of the caster, exactly one use spent, the form's variant of the feat (derived from the recorded feat) and its share buff.
+function Assert-KmcTacticianLifeCast($C, [string]$Caster, [string]$Feat, [bool]$Swift) {
+    foreach ($prop in @('runFault','interruptedUnfinished')) { if ($null -ne $C.PSObject.Properties[$prop]) { throw "The cast recorded $prop." } }
+    $action = if ($Swift) { 'Swift' } else { 'Standard' }
+    if ($C.available -isnot [bool] -or !$C.available -or [string]$C.commandAction -cne $action -or $C.acted -isnot [bool] -or !$C.acted -or $C.finished -isnot [bool] -or !$C.finished -or
+        [string]$C.result -cne 'Success' -or [string]$C.before.id -cne $Caster -or [string]$C.after.id -cne $Caster) { throw "The paid $action cast by $Caster did not finish with the native Success." }
+    $before = Get-KmcTacticianInt $C.before.pool 'pool before'
+    $after = Get-KmcTacticianInt $C.after.pool 'pool after'
+    if ($before -lt 1 -or $before - $after -ne 1) { throw "The cast spent $($before - $after) uses of $before, not exactly one." }
+    $guid = Get-KmcTacticianFeatGuid $Feat
+    $v = $script:KmcTacticianLifeVariants[$guid]
+    if ($null -eq $v) { throw "No share variant is known for the recorded feat $guid." }
+    $variant = if ($Swift) { $v.swift } else { $v.standard }
+    if ([string]$C.variant -cne $variant -or [string]$C.variantFeat -cne $guid -or $C.variantSwift -isnot [bool] -or $C.variantSwift -ne $Swift -or [string]$C.variantAction -cne $action) { throw "The cast did not use the $action Coordinated Defense variant $variant." }
+    $shares = @(@($C.everyAfter) | ForEach-Object { @($_.shares) } | Where-Object { [string]$_.caster -ceq $Caster })
+    if ($shares.Count -eq 0 -or @($shares | Where-Object { [string]$_.buff -cne $v.buff -or [string]$_.feat -cne $guid }).Count -ne 0) { throw 'A share from the cast is not the Coordinated Defense share buff.' }
+}
+
 function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassThru) {
     $failures = New-Object 'System.Collections.Generic.List[string]'
     $passed = New-Object 'System.Collections.Generic.List[string]'
@@ -574,7 +602,7 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     }
     Step 'restored' {
         if ($t.aiRestored -isnot [bool] -or !$t.aiRestored -or $t.autoLevelRestored -isnot [bool] -or !$t.autoLevelRestored -or $t.leaseRestores -isnot [array] -or
-            $t.leaseRestores.Count -ne 2 -or @($t.leaseRestores | Where-Object { $_ -isnot [bool] -or !$_ }).Count -ne 0) { throw 'AI (both leases) or auto-level was not restored.' }
+            $t.leaseRestores.Count -ne 3 -or @($t.leaseRestores | Where-Object { $_ -isnot [bool] -or !$_ }).Count -ne 0) { throw 'AI (all three leases) or auto-level was not restored.' }
     }
     Step 'withdrawn exact' { if ($t.withdrawnExact -isnot [bool] -or !$t.withdrawnExact) { throw 'The private publication was not withdrawn exactly.' } }
     Step 'older checkpoint' {
@@ -609,18 +637,8 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     Step 'life cast action' {
         $null = Get-Ids
         $c = $t.cast
-        foreach ($prop in @('runFault','interruptedUnfinished')) { if ($null -ne $c.PSObject.Properties[$prop]) { throw "The cast recorded $prop." } }
-        if ($c.available -isnot [bool] -or !$c.available -or $c.commandAction -cne 'Standard' -or $c.acted -isnot [bool] -or !$c.acted -or $c.finished -isnot [bool] -or !$c.finished -or
-            [string]$c.result -cne 'Success' -or $c.before.id -cne $a -or $c.after.id -cne $a) { throw 'The paid standard cast by A did not finish with the native Success.' }
-        $before = Get-KmcTacticianInt $c.before.pool 'pool before'
-        $after = Get-KmcTacticianInt $c.after.pool 'pool after'
-        if ($before -ne 1 -or $before - $after -ne 1) { throw "The cast spent $($before - $after) uses of $before, not exactly its one." }
-        $guid = Get-KmcTacticianFeatGuid ([string]$t.feat)
-        $v = $script:KmcTacticianLifeVariants[$guid]
-        if ($null -eq $v) { throw "No standard share variant is known for the recorded feat $guid." }
-        if ([string]$c.variant -cne $v.standard -or [string]$c.variantFeat -cne $guid -or $c.variantSwift -isnot [bool] -or $c.variantSwift -or [string]$c.variantAction -cne 'Standard') { throw "The cast did not use the standard Coordinated Defense variant $($v.standard)." }
-        $shares = @(@($c.everyAfter) | ForEach-Object { @($_.shares) } | Where-Object { [string]$_.caster -ceq $a })
-        if ($shares.Count -eq 0 -or @($shares | Where-Object { [string]$_.buff -cne $v.buff -or [string]$_.feat -cne $guid }).Count -ne 0) { throw 'A share from the cast is not the Coordinated Defense share buff.' }
+        Assert-KmcTacticianLifeCast $c $a ([string]$t.feat) $false
+        if ((Get-KmcTacticianInt $c.before.pool 'pool before') -ne 1) { throw 'The first cast did not spend the one use of an L1 Tactician.' }
     }
     Step 'life recipients' {
         $null = Get-Ids
@@ -748,7 +766,7 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     }
     Step 'life level-up pick' {
         $null = Get-Ids
-        if ($null -ne $t.levelUp.PSObject.Properties['fault']) { throw "The level-up faulted: $($t.levelUp.fault)" }
+        if ($null -ne $t.levelUp.PSObject.Properties['fault']) { throw "The level-up faulted: $($t.levelUp.PSObject.Properties['fault'].Value)" }
         if ($t.levelUp.rows -isnot [array] -or $t.levelUp.rows.Count -ne 1 -or (Get-KmcTacticianInt $t.levelUp.rows[0].level 'row level') -ne 9 -or (Get-KmcTacticianInt $t.levelUp.rows[0].classLevel 'row class level') -ne 9) { throw 'B did not gain exactly level 9.' }
         $u = $t.levelUp.after
         if ((Get-KmcTacticianInt $u.character 'B level') -ne 9 -or (Get-KmcTacticianInt $u.cavalier 'B Cavalier level') -ne 9 -or $u.greater -isnot [bool] -or !$u.greater -or
@@ -793,16 +811,96 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
         }
         if ((Get-KmcTacticianShareSet $world $a).Count -ne 0) { throw "A share from A remained at the expiry." }
     }
-    Step 'life respec' {
+    # Retraining (charter C03A): B, holding A's fresh share, its own swift share on others and its permanent Coordinated Defense, retrained
+    # into Fighter through the direct native respec. Expectations come from the recorded native inputs: the respec restores only buffs
+    # without a parent context, copies a fact of the feat only when the native copy rule admits it, and the product's RevokeUnearned ends
+    # every share whose caster no longer earns its feat.
+    $rec = $null
+    try { $rec = $t.respec } catch { }
+    function Get-Respec {
+        if ($null -eq $rec) { throw 'No retraining record.' }
+        if ($rec.started -isnot [bool] -or !$rec.started -or $null -ne $rec.PSObject.Properties['fault']) { throw 'The retraining did not complete.' }
+        return $rec
+    }
+    Step 'life respec start' {
         $null = Get-Ids
-        $r = $t.respec
-        if ($null -eq $r) { throw 'No retraining record.' }
-        if ($r.feasible -isnot [bool] -or $r.feasible -or $r.observed -isnot [bool] -or $r.observed -or [string]$r.reason -cne $script:KmcTacticianLifeRespecReason -or
-            [string]$r.path -cne 'Player.RespecCompanion 0x06000DE7' -or [string]$r.unit -cne $b -or $r.shares -isnot [array] -or
-            @($r.shares | Where-Object { [string]$_.caster -ceq $a }).Count -ne 1) { throw 'Retraining is not recorded as the declared not-feasible case for B during the share.' }
-        $limit = Get-KmcTacticianInt $r.classLevelLimit 'class level limit'
-        if ($r.isPet -isnot [bool] -or $r.finallyDead -isnot [bool] -or $r.nativeCanRespec -isnot [bool] -or
-            $r.nativeCanRespec -ne (!$r.finallyDead -and !$r.isPet -and (Get-KmcTacticianInt $r.character 'respec level') -gt $limit)) { throw 'The recorded native CanRespec inputs disagree with its result.' }
+        if ($null -eq $rec) { throw 'No retraining record.' }
+        $fault = $rec.PSObject.Properties['fault']
+        if ($rec.started -isnot [bool] -or !$rec.started) { throw "The native respec could not start: $(if ($null -ne $fault) { $fault.Value } else { 'no reason recorded' })" }
+        if ($null -ne $fault) { throw "The native respec started but faulted: $($fault.Value)" }
+        $limit = Get-KmcTacticianInt $rec.classLevelLimit 'class level limit'
+        if ([string]$rec.path -cne $script:KmcTacticianLifeRespecPath -or [string]$rec.unit -cne $b -or $rec.respecAllowed -isnot [bool] -or $rec.nativeCanRespec -isnot [bool] -or
+            $rec.nativeCanRespec -ne ((Get-KmcTacticianInt $rec.before.character 'respec level') -gt $limit)) { throw 'The respec path, unit or native CanRespec inputs are not the declared ones.' }
+    }
+    Step 'life respec shares before' {
+        $null = Get-Ids
+        $r = Get-Respec
+        foreach ($pair in @(@($r.restA,$a),@($r.restB,$b))) {
+            if ([string]$pair[0].id -cne $pair[1] -or (Get-KmcTacticianInt $pair[0].poolAfter 'rested pool') -lt 1 -or (Get-KmcTacticianInt $pair[0].poolAfter 'rested pool') -gt (Get-KmcTacticianInt $pair[0].poolMax 'pool maximum')) { throw "The recorded rest of $($pair[1]) did not give a use." }
+        }
+        Assert-KmcTacticianLifeCast $r.castA $a ([string]$t.feat) $false
+        Assert-KmcTacticianLifeCast $r.castB $b ([string]$t.feat) $true
+        foreach ($pair in @(@($r.castA,$a),@($r.castB,$b))) {
+            Assert-KmcTacticianRefusals $pair[0].range $pair[1]
+            if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $pair[0].everyAfter $pair[1]) (Get-KmcTacticianDerived $pair[0].range))) { throw "The recipients of $($pair[1])'s fresh share differ from the derived set." }
+        }
+        $u = Get-KmcTacticianUnit $r.worldBefore $b
+        $s = @($u.shares | Where-Object { [string]$_.caster -ceq $a })
+        if ($s.Count -ne 1 -or $s[0].carries -isnot [bool] -or $s[0].carries -or !(Test-KmcTacticianLifeOwns $u) -or @($u.featFacts).Count -ne 1) { throw "B did not hold A's share beside its own permanent Coordinated Defense." }
+        if ((Get-KmcTacticianShareSet $r.everyBefore $b).Count -eq 0) { throw 'No unit held a share from B before the respec.' }
+        Assert-KmcTacticianLifeHolders $r.worldBefore 'Before the respec'
+    }
+    Step 'life respec build' {
+        $null = Get-Ids
+        $r = Get-Respec
+        $level = Get-KmcTacticianInt $r.before.character 'level before'
+        $u = $r.after
+        if ([string]$u.id -cne $b -or (Get-KmcTacticianInt $u.character 'level after') -ne $level -or (Get-KmcTacticianInt $u.cavalier 'Cavalier level after') -ne 0 -or
+            $u.tactician -isnot [bool] -or $u.tactician -or $u.greater -isnot [bool] -or $u.greater -or @($u.picks).Count -ne 0) { throw 'B is not a former Cavalier without Tactician picks at its own level.' }
+        if (@($r.levels).Count -ne $level -or (@($r.classesAfter) -join '|') -cne "FighterClass:$level") { throw "The native builder did not rebuild B as Fighter $level." }
+    }
+    Step 'life respec revoke' {
+        $null = Get-Ids
+        $r = Get-Respec
+        if ((Get-KmcTacticianShareSet $r.everyAfter $b).Count -ne 0) { throw 'A share from B, which no longer earns the feat, remained.' }
+        $want = @((Get-KmcTacticianShareSet $r.everyBefore $a) | Where-Object { $_ -cne $b })
+        if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $r.everyAfter $a) ([string[]]$want))) { throw "The respec changed A's shares on other units." }
+    }
+    Step 'life respec own share' {
+        $null = Get-Ids
+        $r = Get-Respec
+        if ($r.shareContexts -isnot [array] -or @($r.shareContexts | Where-Object { $_.parentContext -isnot [bool] }).Count -ne 0) { throw 'The share contexts are not recorded.' }
+        $kept = @($r.shareContexts | Where-Object { [string]$_.caster -ceq $a -and !$_.parentContext }).Count
+        $now = @(@($r.after.shares) | Where-Object { [string]$_.caster -ceq $a }).Count
+        if ($now -ne $kept) { throw "B holds $now of A's shares after the respec where the native restore keeps $kept." }
+    }
+    Step 'life respec facts' {
+        $null = Get-Ids
+        $r = Get-Respec
+        if ($r.featSources -isnot [array] -or @($r.featSources | Where-Object { $_.copyable -isnot [bool] }).Count -ne 0) { throw 'The native copy inputs of B''s facts are not recorded.' }
+        $copied = @($r.featSources | Where-Object { $_.copyable }).Count
+        if (@($r.after.featFacts).Count -ne $copied -or (Get-KmcTacticianCarriers $r.after) -ne 0) { throw "B holds $(@($r.after.featFacts).Count) facts of the feat where the native copy rule gives $copied, or carries one." }
+        $others = @($r.worldAfter | Where-Object { [string]$_.id -cne $b })
+        Assert-KmcTacticianLifeHolders $others 'After the respec'
+    }
+    Step 'life respec pet' {
+        $null = Get-Ids
+        $r = Get-Respec
+        $p = $r.pet
+        if ([string]$p.id -cne [string]$r.petBefore -or [string]$p.id -cne [string]$t.hires.bHorse -or $p.destroyed -isnot [bool] -or $null -ne $p.ownerPet -or
+            (!$p.destroyed -and $null -ne $p.master)) { throw "B's Horse was not released (destroyed or masterless) by the rebuild." }
+        if ($p.destroyed -and @($r.worldAfter | Where-Object { [string]$_.id -ceq [string]$p.id }).Count -ne 0) { throw 'A destroyed Horse is still observed.' }
+    }
+    Step 'life respec expiry' {
+        $null = Get-Ids
+        $r = Get-Respec
+        $previous = $null
+        foreach ($e in @($r.expiries)) {
+            if (!(Test-KmcTacticianNumber $e.gameSeconds) -or ($null -ne $previous -and [double]$e.gameSeconds -le $previous)) { throw 'Retraining expiries are not strictly ordered by game time.' }
+            $previous = [double]$e.gameSeconds
+            Assert-KmcTacticianLifeHolders @($e.world | Where-Object { [string]$_.id -cne $b }) 'A retraining expiry snapshot'
+        }
+        if ($r.everyFinal -isnot [array] -or $r.everyFinal.Count -ne 0 -or @($r.final | Where-Object { @($_.shares).Count -ne 0 }).Count -ne 0) { throw 'A fresh share remains in the area.' }
     }
     Step 'life expiries' {
         $previous = $null

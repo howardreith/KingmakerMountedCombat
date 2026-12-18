@@ -15,7 +15,10 @@ using Kingmaker.Items;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UI.SettingsUI;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.Utility;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -32,13 +35,14 @@ namespace KingmakerMountedCombat.Diagnostics
     // ends, with every condition input of the native CoordinatedDefense component recorded. A's Horse, a recipient, dies through the
     // native kill flag while the share lasts. B, a recipient, levels 8 to 9 through the real level-up while the share lasts and takes
     // Coordinated Defense permanently at its second Tactician selection. Game time (with the native time scales) is sampled at the cast,
-    // the death, the level-up and around the expiry wait, so the reader can tell removal by death from expiry. Retraining is recorded
-    // as not feasible here (reason below). Nothing here grants, refunds or edits a resource, fact or buff: the death flag and the
-    // level-up are the recorded native actions.
+    // the death, the level-up and around the expiry wait, so the reader can tell removal by death from expiry. After the expiry, one
+    // recorded native rest each, fresh shares by A and B, and B retrained into Fighter through the lab's direct native respec while it
+    // holds A's share and its own Coordinated Defense. Nothing here grants, refunds or edits a resource, fact or buff: the death flag,
+    // the level-up, the two rests and the respec are the recorded native actions.
     internal sealed partial class RuntimeAutomationHost
     {
         private const string TacticianLifeFeatKey = "CoordinatedDefense";
-        private const string TacticianLifeRespecReason = "native-respec-needs-chargen-ui-pet-rebind-and-day-advance";
+        private const string TacticianLifeRespecPath = "Sprint8Build.StartRespec: Player.RespecCompanion 0x06000DE7 and the native builder's commits (no RespecCompanion game action)";
         // Native handlers of RuleCalculateCMD, RuleCalculateBaseCMD and RuleCheckTargetFlatFooted (decompiled 2.1.7b) that only modify
         // the rule. Any other handler on an initiator or target skips every measurement (recorded): it could respond lastingly.
         private static readonly string[] TacticianLifePureHandlers = { "CoordinatedDefense", "CMDBonusAgainstSize", "DefensiveCombatTraining",
@@ -82,7 +86,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // Time.deltaTime) to Player.GameTime once per frame in the Default and Cutscene modes, and UnitBuffsController (registered for
         // Default, Dialog, Rest and GlobalMap, every frame, dead units included) calls BuffCollection.Tick, which removes a buff on the first
         // tick whose GameTime reaches its EndTime. A buff therefore ends at most one frame step (PlayerTimeScale * DebugTimeScale / 12 s)
-        // after its end time, and this driver sees it at most one more frame later. The reader's tolerance is two recorded steps.
+        // after its end time, and this driver sees it at most one more frame later. The reader's tolerance is twice the largest per-frame
+        // cap computed from the time scales sampled here (not a measured frame length); a speed change between samples goes unseen.
         private static JObject TacticianLifeClock(Game game, string at) => new JObject { ["at"] = at, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
             ["playerTimeScale"] = game.TimeController.PlayerTimeScale, ["debugTimeScale"] = game.TimeController.DebugTimeScale,
             ["turnBased"] = TurnBased.Controllers.CombatController.IsInTurnBasedCombat(), ["mode"] = game.CurrentMode.ToString() };
@@ -205,6 +210,146 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             tactician["layout"] = new JObject { ["originsTried"] = origins.Count, ["crowdedOrigins"] = crowded, ["bystanders"] = bystanders.Length, ["fits"] = false };
             throw new InvalidOperationException("No Tactician life layout fits around the caster (" + origins.Count + " origins)");
+        }
+
+        // One recorded native rest (RestController.ApplyRest, as the swift run does) and the Tactician pool around it.
+        private static JObject TacticianLifeRest(UnitEntityData unit, CavalierClassGraph graph)
+        {
+            var before = unit.Descriptor.Resources.GetResourceAmount(graph.TacticianResource);
+            Kingmaker.Controllers.Rest.RestController.ApplyRest(unit.Descriptor);
+            return new JObject { ["id"] = unit.UniqueId, ["poolBefore"] = before, ["poolAfter"] = unit.Descriptor.Resources.GetResourceAmount(graph.TacticianResource),
+                ["poolMax"] = graph.TacticianResource.GetMaxAmount(unit.Descriptor) };
+        }
+
+        // A share cast's variant (with the feat and form its own native-visible component names) and the caster's recipient range.
+        private static JObject TacticianLifeRecast(BlueprintAbility variant, UnitEntityData caster, UnitEntityData[] all)
+        {
+            var earned = variant.GetComponent<CavalierTacticianEarned>();
+            var recast = new JObject { ["variant"] = variant.AssetGuid, ["variantFeat"] = earned?.Feat?.AssetGuid, ["variantSwift"] = earned?.Swift,
+                ["variantAction"] = variant.ActionType.ToString(), ["range"] = new JArray(all.Select(u => (object)TacticianRange(caster, u)).ToArray()) };
+            return recast;
+        }
+
+        // Each fact of the feat with the native Player.RespecCompanion copy rule's inputs: a feature without a source progression, class,
+        // race or item that is not a class feature is copied into the rebuilt unit if the rebuild lacks it.
+        private static JArray TacticianLifeFeatSources(UnitEntityData unit, BlueprintFeature feat) => new JArray(unit.Descriptor.Progression.Features.RawFacts
+            .Where(f => ReferenceEquals(f?.Blueprint, feat)).OfType<Feature>().Select(f => (object)new JObject { ["identity"] = RuntimeHelpers.GetHashCode(f),
+                ["source"] = f.Source == null ? null : f.Source.AssetGuid + "/" + f.Source.name,
+                ["sourceKind"] = f.SourceProgression != null ? "Progression" : f.SourceClass != null ? "Class" : f.SourceRace != null ? "Race" : f.Source != null ? f.Source.GetType().Name : "None",
+                ["classFeature"] = f.Blueprint.IsClassFeature, ["item"] = f.SourceItem != null,
+                ["copyable"] = f.SourceProgression == null && f.SourceClass == null && f.SourceRace == null && !f.Blueprint.IsClassFeature && f.SourceItem == null }).ToArray());
+
+        // Each share buff on the unit with whether its context has a parent (the native respec restores only buffs without one).
+        private static JArray TacticianLifeShareContexts(UnitEntityData unit) => new JArray(unit.Descriptor.Buffs.RawFacts.OfType<Buff>()
+            .Where(f => f.SelectComponents<CavalierTacticianShare>().Any()).Select(f => (object)new JObject { ["caster"] = f.Context?.MaybeCaster?.UniqueId,
+                ["buff"] = f.Blueprint.AssetGuid, ["parentContext"] = f.Context?.ParentContext != null }).ToArray());
+
+        // A fresh share for the retraining: one recorded native rest each (A's one use was spent by the first cast; levelling never fills
+        // B's pool), A's standard share, then B's swift share of the same feat (Greater Tactician at 9), each a real native command.
+        private IEnumerator TacticianLifeFreshShares(Game game, CavalierClassGraph graph, int index, UnitEntityData a, UnitEntityData b, UnitEntityData[] all, JObject into)
+        {
+            into["restA"] = TacticianLifeRest(a, graph);
+            into["restB"] = TacticianLifeRest(b, graph);
+            var settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
+            var variantA = graph.TacticianVariants[index];
+            var castA = TacticianLifeRecast(variantA, a, all);
+            into["castA"] = castA;
+            var step = TacticianCast(game, a, variantA, graph, castA);
+            while (step.MoveNext()) yield return null;
+            settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
+            var variantB = graph.TacticianVariants[graph.TeamworkFeats.Length + index];
+            var castB = TacticianLifeRecast(variantB, b, all);
+            into["castB"] = castB;
+            step = TacticianCast(game, b, variantB, graph, castB);
+            while (step.MoveNext()) yield return null;
+            settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
+        }
+
+        // Retraining B into Fighter (a native class needing no publication; teamwork feats avoided, so the rebuild picks none) through the
+        // lab's direct native respec: Sprint8Build.StartRespec calls Player.RespecCompanion, whose rebuild runs at the native builder's
+        // first commit (every buff of B removed and only those without a parent context restored, the level-0 copy populated into B,
+        // AddPet.TryUpdatePet, a changed pet released and destroyed); the chain then commits each further level the retained experience
+        // allows. The RespecCompanion game action (its day advance and party rest) is never called. Recorded: B's facts of the feat with
+        // the native copy rule's inputs, its picks, shares and classes, every share in the area, the Horse's fate and the AI flag. A
+        // respec that cannot start or commit is recorded with its native reason and fails the run.
+        private IEnumerator TacticianLifeRespec(Game game, CavalierClassGraph graph, BlueprintFeature feat, UnitEntityData b, UnitEntityData bHorse, UnitEntityData[] all, JObject into)
+        {
+            var limit = b.Blueprint.GetComponent<ClassLevelLimit>()?.LevelLimit ?? 0;
+            into["unit"] = b.UniqueId;
+            into["path"] = TacticianLifeRespecPath;
+            into["respecAllowed"] = game.Player.Difficulty.RespecAllowed;
+            into["classLevelLimit"] = limit;
+            into["nativeCanRespec"] = !b.Descriptor.State.IsFinallyDead && !b.Descriptor.IsPet && b.Descriptor.Progression.CharacterLevel > limit;
+            into["moneyBefore"] = game.Player.Money;
+            into["respecsBefore"] = game.Player.RespecsUsed;
+            into["before"] = TacticianLifeUnit(b, graph, feat);
+            into["featSources"] = TacticianLifeFeatSources(b, feat);
+            into["shareContexts"] = TacticianLifeShareContexts(b);
+            into["everyBefore"] = TacticianEveryShare();
+            into["worldBefore"] = TacticianLifeWorld(graph, feat, all);
+            into["petBefore"] = bHorse.UniqueId;
+            into["aiBefore"] = b.IsAIEnabled;
+            var build = new Sprint8Build(logger) { Race = b.Descriptor.Progression.Race, Name = b.CharacterName, ClassFor = _ => graph.Fighter,
+                AvoidOption = f => CreateFaultingForeignOption(f) || graph.TeamworkFeats.Contains(f) };
+            into["levels"] = build.Levels;
+            string fault = null;
+            var ui = game.UI.CharacterBuildController;
+            var auto = SettingsRoot.Instance.AutoLevelup.CurrentValue;
+            SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
+            try
+            {
+                if (ui == null || ui.LevelUpController != null || game.Player.IsInCombat || ReferenceEquals(graph.Fighter, null))
+                    fault = "start: the native builder is unavailable or busy, or Fighter is missing";
+                else
+                {
+                    try { build.StartRespec(b.Descriptor); }
+                    catch (Exception error) { fault = "start: " + error.GetType().Name + ": " + error.Message; }
+                }
+                into["started"] = fault == null;
+                var guard = 0;
+                while (fault == null)
+                {
+                    fixtureStepStarted = elapsedSeconds;
+                    var more = false;
+                    try { more = build.CommitBuilderLevel(); }
+                    catch (Exception error) { fault = "commit " + (build.Levels.Count + 1) + ": " + error.GetType().Name + ": " + error.Message; }
+                    if (fault != null || !more) break;
+                    if (++guard > 24) { fault = "the native chain did not end"; break; }
+                    yield return null;
+                }
+            }
+            finally
+            {
+                SettingsRoot.Instance.AutoLevelup.CurrentValue = auto;
+                var open = game.UI.CharacterBuildController?.LevelUpController;
+                if (fault != null && open != null) { open.Cancel(); into["cancelled"] = true; }
+            }
+            var waited = elapsedSeconds;
+            while (fault == null && (b.Descriptor.Pet != null || !bHorse.Destroyed && bHorse.IsInGame && ReferenceEquals(bHorse.Descriptor.Master.Value, b)) && elapsedSeconds - waited < 10)
+            {
+                fixtureStepStarted = elapsedSeconds;
+                yield return null;
+            }
+            var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
+            into["after"] = TacticianLifeUnit(b, graph, feat);
+            into["classesAfter"] = new JArray(b.Descriptor.Progression.Classes.Select(c => (object)(c.CharacterClass.name + ":" + c.Level)).ToArray());
+            into["featSourcesAfter"] = TacticianLifeFeatSources(b, feat);
+            into["everyAfter"] = TacticianEveryShare();
+            var live = all.Where(u => !u.Destroyed).ToArray();
+            into["worldAfter"] = TacticianLifeWorld(graph, feat, live);
+            into["pet"] = new JObject { ["id"] = bHorse.UniqueId, ["destroyed"] = bHorse.Destroyed, ["inGame"] = bHorse.IsInGame,
+                ["master"] = bHorse.Descriptor?.Master.Value?.UniqueId, ["ownerPet"] = b.Descriptor.Pet?.UniqueId };
+            into["aiAfter"] = b.IsAIEnabled;
+            into["moneyAfter"] = game.Player.Money;
+            into["respecsAfter"] = game.Player.RespecsUsed;
+            if (fault != null) { into["fault"] = fault; yield break; }
+            // The fresh shares that remain end in game time.
+            var expiries = new JArray();
+            into["expiries"] = expiries;
+            var wait = TacticianExpiries(game, graph, live, expiries, units => TacticianLifeWorld(graph, feat, units));
+            while (wait.MoveNext()) yield return null;
+            into["final"] = TacticianLifeWorld(graph, feat, live);
+            into["everyFinal"] = TacticianEveryShare();
         }
 
         private IEnumerator TacticianLife(Game game, CavalierClassGraph graph)
@@ -350,21 +495,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 levelUp["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds;
                 levelUp["world"] = TacticianLifeWorld(graph, feat, all);
 
-                // Charter C03A retraining: not run here, recorded as not feasible. The native path, Player.RespecCompanion (0x06000DE7,
-                // reached from the RespecCompanion game action 0x06008ED5 and the UI character selector), only creates a level-0
-                // vacuum copy and raises ILevelUpInitiateUIHandler.HandleLevelUpStart in Respec mode; the rebuild (onSuccess: every buff
-                // of the unit removed, only buffs without a parent context restored, the copy populated into the unit, AddPet.TryUpdatePet
-                // destroying a changed pet) runs only when the native character-generation UI commits a new level 1, which needs the
-                // class published while the hidden Cavalier is withdrawn after the hires, and replaces B's Horse, which the Tactician hire
-                // admission forbids. The action's FinishRespecialization then advances one game day and rests the whole party, which ends
-                // every share by expiry and refills the pool. The inputs of the native CanRespec predicate are recorded.
-                var respecLimit = b.Blueprint.GetComponent<ClassLevelLimit>()?.LevelLimit ?? 0;
-                tactician["respec"] = new JObject { ["feasible"] = false, ["observed"] = false, ["reason"] = TacticianLifeRespecReason,
-                    ["path"] = "Player.RespecCompanion 0x06000DE7", ["unit"] = b.UniqueId, ["classLevelLimit"] = respecLimit, ["isPet"] = b.Descriptor.IsPet,
-                    ["finallyDead"] = b.Descriptor.State.IsFinallyDead, ["character"] = b.Descriptor.Progression.CharacterLevel,
-                    ["nativeCanRespec"] = !b.Descriptor.State.IsFinallyDead && !b.Descriptor.IsPet && b.Descriptor.Progression.CharacterLevel > respecLimit,
-                    ["shares"] = TacticianShares(b) };
-
                 var expiries = new JArray();
                 tactician["expiries"] = expiries;
                 clocks.Add(TacticianLifeClock(game, "expiries"));
@@ -376,6 +506,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 tactician["final"] = TacticianLifeWorld(graph, feat, all);
                 tactician["everyFinal"] = TacticianEveryShare();
                 if (fault != null) throw new InvalidOperationException("Tactician life level-up faulted: " + fault);
+
+                // Charter C03A retraining during a share, after the expiry observation so no earlier check is disturbed: one recorded
+                // native rest each, a fresh standard share by A and a swift share of the same feat by B, then B (holding A's share and
+                // its own permanent Coordinated Defense) is retrained into Fighter through the lab's direct native respec.
+                var retrain = new JObject();
+                tactician["respec"] = retrain;
+                var fresh = TacticianLifeFreshShares(game, graph, index, a, b, all, retrain);
+                while (fresh.MoveNext()) yield return null;
+                // B and its Horse leave the AI lease first (restored and verified): the native rebuild repopulates B and releases or
+                // destroys the Horse, so neither can be restored afterwards. The others stay leased.
+                lease.Restore(leased);
+                restored.Add(lease.LastRestoreVerified);
+                leased = leased.Where(u => !ReferenceEquals(u, b) && !ReferenceEquals(u, bHorse)).ToArray();
+                lease = TacticianLease(leased);
+                var respec = TacticianLifeRespec(game, graph, feat, b, bHorse, all, retrain);
+                while (respec.MoveNext()) yield return null;
+                if (retrain["fault"] != null) throw new InvalidOperationException("Tactician life retraining failed: " + (string)retrain["fault"]);
             }
             finally
             {
