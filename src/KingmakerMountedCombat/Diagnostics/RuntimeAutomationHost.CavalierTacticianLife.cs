@@ -131,7 +131,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var rule = new RuleCalculateCMD(initiator, target, CombatManeuver.None);
             Rulebook.Trigger(rule);
             row["triggered"] = rule.IsTriggererd;
-            row["result"] = rule.Result;
+            // The native total, which already includes the additional bonus. rule.Result is not used: the installed ProperFlanking2 mod
+            // postfixes it with cover from any living unit between the two, which would change when a bystander dies.
+            row["result"] = rule.Base.Result;
             row["additional"] = rule.Base.AdditionalBonus;
             row["flatFooted"] = rule.IsTargetFlatFooted;
             row["sources"] = new JArray(rule.Base.BonusSources.Select(s => (object)new JObject { ["bonus"] = s.Bonus, ["fact"] = s.Source?.Blueprint?.AssetGuid,
@@ -177,7 +179,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // from the caster (adjacent under either reading of the native radius) and B and A's Horse fit inside the share range but clear
         // of the owner's native radius by 1.2 m (so no other unit is a partner of the owner); origins near a conscious ally outside the
         // observed units are skipped. Fails before any cast when none fits; the choice is recorded.
-        private Vector3[] TacticianLifePlace(UnitEntityData a, UnitEntityData b, UnitEntityData aHorse, UnitEntityData[] observed, float nativeRadius)
+        private Vector3[] TacticianLifePlace(UnitEntityData a, UnitEntityData b, UnitEntityData aHorse, UnitEntityData[] observed, float nativeRadius, UnitEntityData[] far)
         {
             var limit = CavalierTacticianRules.ShareRangeFeet.Feet().Meters;
             var reach = limit + 8f;
@@ -203,7 +205,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 taken.Add(bAt.Value);
                 var horseAt = TacticianLifeBand(origin, 7.0f, limit + aHorse.View.Corpulence - 0.8f, ownerAt.Value, nativeRadius + aHorse.View.Corpulence + 1.2f, 21, taken);
                 if (horseAt == null) continue;
-                var points = new[] { origin, ownerAt.Value, bAt.Value, horseAt.Value };
+                // The units that must simply be out of A's range: the nearest walkable points 1 m beyond their footprint limit, part of the
+                // same layout, so an origin without ground for them is skipped instead of ending the run.
+                taken.Add(horseAt.Value);
+                var outside = new List<Vector3>();
+                foreach (var unit in far)
+                {
+                    var at = TacticianFindFarPoint(origin, limit + unit.View.Corpulence + 1f, taken.ToArray());
+                    if (at == null) break;
+                    outside.Add(at.Value);
+                    taken.Add(at.Value);
+                }
+                if (outside.Count != far.Length) continue;
+                var points = new[] { origin, ownerAt.Value, bAt.Value, horseAt.Value }.Concat(outside).ToArray();
                 tactician["layout"] = new JObject { ["originsTried"] = o + 1, ["crowdedOrigins"] = crowded, ["bystanders"] = bystanders.Length, ["origin"] = new JArray(origin.x, origin.y, origin.z),
                     ["distances"] = new JArray(points.Skip(1).Select(pt => { var d = pt - origin; d.y = 0f; return (object)d.magnitude; }).ToArray()) };
                 return points;
@@ -424,18 +438,13 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 var limit = CavalierTacticianRules.ShareRangeFeet.Feet().Meters;
-                var place = TacticianLifePlace(a, b, aHorse, all, component.Radius);
+                var outsiders = new[] { horse, bHorse, main };
+                var place = TacticianLifePlace(a, b, aHorse, all, component.Radius, outsiders);
                 a.Position = place[0];
                 owner.Position = place[1];
                 b.Position = place[2];
                 aHorse.Position = place[3];
-                var far = new List<Vector3>(place);
-                foreach (var unit in new[] { horse, bHorse, main })
-                {
-                    var point = TacticianFarPoint(place[0], limit + unit.View.Corpulence + 4f, far.ToArray());
-                    unit.Position = point;
-                    far.Add(point);
-                }
+                for (var i = 0; i < outsiders.Length; i++) outsiders[i].Position = place[4 + i];
                 var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
                 var targets = new[] { owner, a };
                 var initiators = new[] { main, horse };
@@ -461,11 +470,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
                 phases.Add(TacticianLifePhase(game, "share", targets, initiators, feat, partner));
 
-                // Death of a recipient while the share lasts: the native kill flag (as ContextActionKillTarget sets it); the native
+                // Death of a recipient while the share lasts: the native final kill (UnitState.ForceKill, as GameHelper.KillUnit sets it).
+                // MarkedForDeath alone is not final for a pet of the player's faction: under Death's Door the native
+                // UnitReturnToConsciousController revives it in the same tick, out of combat, so no frame ever shows it dead. The native
                 // UnitLifeController then applies lethal damage and the Dead life state, and BuffCollection.Tick removes every buff whose
                 // blueprint is not StayOnDeath. The dying unit leaves the AI lease first (restored and verified), so its native life
                 // change cannot fail the restoration of the others.
-                var death = new JObject { ["unit"] = aHorse.UniqueId, ["path"] = "UnitState.MarkedForDeath (ContextActionKillTarget)" };
+                var death = new JObject { ["unit"] = aHorse.UniqueId, ["path"] = "UnitState.ForceKill (GameHelper.KillUnit)" };
                 tactician["death"] = death;
                 death["before"] = TacticianLifeWorld(graph, feat, all);
                 death["everyBefore"] = TacticianEveryShare();
@@ -475,7 +486,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 restored.Add(lease.LastRestoreVerified);
                 leased = all.Where(u => !ReferenceEquals(u, aHorse)).ToArray();
                 lease = TacticianLease(leased);
-                aHorse.Descriptor.State.MarkedForDeath = true;
+                aHorse.Descriptor.State.ForceKill = true;
                 var started = elapsedSeconds;
                 var deadAt = -1;
                 var goneAt = -1;
@@ -493,6 +504,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 death["frames"] = frames;
                 death["deadAtFrame"] = deadAt;
+                death["finallyDead"] = aHorse.Descriptor.State.IsFinallyDead;
                 death["shareGoneFrame"] = goneAt;
                 death["gameSecondsGone"] = goneSeconds;
                 death["after"] = TacticianLifeWorld(graph, feat, all);

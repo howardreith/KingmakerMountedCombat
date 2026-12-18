@@ -493,8 +493,8 @@ function New-LifeCold {
         everyBefore=(Shape 'cast.everyBefore' @());gameSecondsBefore=40.0;commandAction='Standard';acted=$true;finished=$true;result='Success';gameSecondsAfter=41.0
         commandSpell=$CDStandard;commandExecutor='hireA';runFault=$null;interruptedUnfinished=$false
         after=(Shape 'cast.after' (LUnit 'hireA' $aOwn @(111) @() @("1:$CD") 1 0));everyAfter=(Shape 'cast.everyAfter' (EveryOf $cast));world=(Shape 'cast.world' $cast)}
-    $death = [ordered]@{unit='hireAHorse';path='UnitState.MarkedForDeath (ContextActionKillTarget)';before=(Shape 'death.before' $dying);everyBefore=(Shape 'death.everyBefore' (EveryOf $dying))
-        gameSecondsBefore=42.0;frames=12;deadAtFrame=2;shareGoneFrame=2;gameSecondsGone=42.3;after=(Shape 'death.after' $dead);everyAfter=(Shape 'death.everyAfter' (EveryOf $dead));gameSecondsAfter=43.0}
+    $death = [ordered]@{unit='hireAHorse';path='UnitState.ForceKill (GameHelper.KillUnit)';before=(Shape 'death.before' $dying);everyBefore=(Shape 'death.everyBefore' (EveryOf $dying))
+        gameSecondsBefore=42.0;frames=12;deadAtFrame=2;finallyDead=$true;shareGoneFrame=2;gameSecondsGone=42.3;after=(Shape 'death.after' $dead);everyAfter=(Shape 'death.everyAfter' (EveryOf $dead));gameSecondsAfter=43.0}
     $levelRow = Project 'LevelRow' ([ordered]@{level=9;xpBefore=1;threshold=2;rate=100;xpAfter=2;builder=@{};classLevel=9;challenge=@{}})
     $levelUp = [ordered]@{before=(Shape 'levelUp.before' $dead[4]);everyBefore=(Shape 'levelUp.everyBefore' (EveryOf $dead));gameSecondsBefore=43.0;rows=@($levelRow);petLevels=@()
         after=(Shape 'levelUp.after' $levelled[4]);everyAfter=(Shape 'levelUp.everyAfter' (EveryOf $levelled));gameSecondsAfter=44.0;world=(Shape 'levelUp.world' $levelled)}
@@ -558,7 +558,7 @@ function New-LifeCold {
         hire0=(Shape 'hire' @($hireA));hire1=(Shape 'hire' @($hireB));withdrawnExact=$true;autoLevelRestored=$true
         hires=(Project 'Hires' ([ordered]@{a='hireA';b='hireB';aHorse='hireAHorse';bHorse='hireBHorse'}))
         leaseRestores=@($true,$true,$true);aiRestored=$true
-        layout=(Project 'Layout' ([ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0,0,0);distances=@(1.2,7.6,7.9)}))
+        layout=(Project 'Layout' ([ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0,0,0);distances=@(1.2,7.6,7.9,11.1,11.4,10.8)}))
         beforeShare=(Shape 'beforeShare' $clean)
         range=(Shape 'range' @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'hireA' $true 'Caster' $true),(Row 'hireAHorse' $true 'None'),(Row 'hireB' $true 'None'),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange')))
         phases=@((Phase 'none' $false $false),(Phase 'share' $true $false),(Phase 'after' $false $true))
@@ -642,6 +642,15 @@ Refuse { param($t) foreach ($r in $t.hire1) { $r.picks = @("1:$CD") } } @('life 
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').shares = @($leak) } @('life death buff rule') 'a share without StayOnDeath kept by the dead Horse'
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').featFacts = @("$CD/903/1") } @('life death buff rule','life death no leak') 'a carried fact left on the dead Horse without its share'
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').dead = $false; (Unit-Of $t.death.after 'hireAHorse').lifeState = 'Conscious' } @('life death native') 'a recipient that never died'
+Refuse { param($t) $t.layout.distances = @(1.2,7.6,7.9) } @('life layout') 'a layout without the three units that must stand out of range'
+Refuse { param($t) $t.layout.distances[5] = 8.0 } @('life layout') 'a main character placed within range'
+# The record's length follows the driver: four searched points and the outside units, less the caster's own.
+$outsiders = [regex]::Match($lifeSource, 'var outsiders = new\[\] \{ ([^}]*) \};').Groups[1].Value.Split(',').Count
+$near = [regex]::Match($lifeSource, 'var points = new\[\] \{ ([^}]*) \}\.Concat\(outside\)').Groups[1].Value.Split(',').Count
+Check ($near + $outsiders - 1 -eq 6 -and $lifeSource.Contains('new JArray(points.Skip(1)')) 'the synthetic layout has exactly the points the driver records'
+# The fixture's difficulty has Death's Door: a death that is not final is undone in the same native tick, out of combat.
+Refuse { param($t) $t.death.finallyDead = $false; $t.death.deadAtFrame = -1; $h = (Unit-Of $t.death.after 'hireAHorse'); $h.dead = $false; $h.lifeState = 'Conscious' } @('life death native') "a Horse revived at Death's Door"
+Refuse { param($t) $t.death.finallyDead = $false } @('life death native') 'a death that is not final'
 Refuse { param($t) $t.death.everyAfter = @($t.death.everyAfter | Where-Object { $_.id -cne 'rider' }) } @('life death no leak') "a death that ended another recipient's share"
 Refuse { param($t) (Unit-Of $t.death.after 'hireA').feats = @("$CD/112") } @('life death caster') "the caster's own feat replaced at the death"
 Refuse { param($t) (Unit-Of $t.death.before 'hireAHorse').shares[0].remaining = 0.3 } @('life death before expiry') 'a Horse share that ran out by itself rather than by the death'

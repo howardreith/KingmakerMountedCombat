@@ -283,13 +283,16 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianLife.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianCombat.cs",
         "scripts/runtime/CavalierTacticianCombat.ps1",
-        "scripts/Test-CavalierTacticianCombatReader.ps1"
+        "scripts/Test-CavalierTacticianCombatReader.ps1",
+        "scripts/Test-CavalierTacticianCombatLease.ps1",
+        "scripts/cavalier/CavalierTacticianCombatLeaseProbe.cs"
       ],
       "focusedTests": [
         "Test-CavalierTactician.ps1",
         "Test-CavalierTacticianReader.ps1",
         "Test-CavalierTacticianLifeReader.ps1",
         "Test-CavalierTacticianCombatReader.ps1",
+        "Test-CavalierTacticianCombatLease.ps1",
         "Test-CavalierChassis.ps1",
         "Test-PairedActivationContracts.ps1",
         "Test-PersistenceContracts.ps1"

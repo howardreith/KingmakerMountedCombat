@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Integration
 {
     // Cavalier Sprint 03A: Tactician, Greater Tactician and Master Tactician (base path only; the Gendarme removes the three tier
     // features and their selections as one chain). The eleven native teamwork feats are read from the native Vanguard Tactician's
-    // variants, whose visibility component names each feat; nothing else of the Vanguard is used (its AddFactsFromCaster buff adopts
+    // variants, whose visibility component names each feat; nothing else of the Vanguard is used (its AddFactsFromCaster buff adds a second, Logic fact and lasts its own duration; native AddFacts adopts
     // and later removes an ally's own rank-1 feat, and its visibility accepts a feat from any source). The native Vanguard also lists
     // a twelfth variant, Volley Fire (53f4d8597163db24f8309462aadc4348), whose VolleyFireFeature has no feature group, carries an aura
     // and is in no feat selection: it is not a teamwork feat, so it is neither read nor offered nor shared.

@@ -177,7 +177,10 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Any walkable point at least the given horizontal distance away (for a unit that must simply be out of range).
-        private static Vector3 TacticianFarPoint(Vector3 origin, float atLeast, params Vector3[] taken)
+        private static Vector3 TacticianFarPoint(Vector3 origin, float atLeast, params Vector3[] taken) =>
+            TacticianFindFarPoint(origin, atLeast, taken) ?? throw new InvalidOperationException("No walkable point beyond " + atLeast + " m");
+
+        private static Vector3? TacticianFindFarPoint(Vector3 origin, float atLeast, params Vector3[] taken)
         {
             for (var extra = 0f; extra <= 12f; extra += 2f)
                 for (var i = 0; i < 16; i++)
@@ -188,7 +191,24 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= atLeast &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
                 }
-            throw new InvalidOperationException("No walkable point beyond " + atLeast + " m");
+            return null;
+        }
+
+        // The nearest walkable point at least the given horizontal distance from both casters (the known receipts show the hub's ground
+        // ending about 14 m from the hires, so a fixed margin measured from one caster alone could ask for ground that is not there).
+        private static Vector3 TacticianClearPoint(Vector3 first, Vector3 second, float atLeast, params Vector3[] taken)
+        {
+            for (var radius = atLeast; radius <= atLeast + 16f; radius += 1f)
+                for (var i = 0; i < 24; i++)
+                {
+                    var nearest = global::AstarPath.active.GetNearest(first + Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward * radius);
+                    if (nearest.node == null || !nearest.node.Walkable) continue;
+                    var fromFirst = nearest.clampedPosition - first; fromFirst.y = 0f;
+                    var fromSecond = nearest.clampedPosition - second; fromSecond.y = 0f;
+                    if (fromFirst.magnitude >= atLeast && fromSecond.magnitude >= atLeast &&
+                        taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
+                }
+            throw new InvalidOperationException("No walkable point beyond " + atLeast + " m of both casters");
         }
 
         private IEnumerator TacticianFrames(int frames)
@@ -210,6 +230,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var hire = CommitFixtureHire(game, build);
             try { while (hire.MoveNext()) yield return null; }
             finally { (hire as IDisposable)?.Dispose(); }
+            // The pick is the level-1 choice only; the same selection returns at 9 and 17 for a different feat.
+            BuilderFallbackChoice.ConsumeFirstLevelPin(build.Choices, graph.TacticianSelection.AssetGuid);
             var unit = build.Hired.Unit;
             Sprint8Build.BringToField(unit, game.Player.MainCharacter.Value.Position);
             var waited = elapsedSeconds;
