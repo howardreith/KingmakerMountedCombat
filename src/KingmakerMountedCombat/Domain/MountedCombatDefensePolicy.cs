@@ -41,7 +41,7 @@ namespace KingmakerMountedCombat.Domain
     {
         // Used since the rider's last turn-based preparation.
         internal bool Spent;
-        // A Swift action borrowed off-turn and not yet paid.
+        // A Swift action borrowed off-turn, or one whose window opened outside combat, and not yet paid.
         internal bool Owed;
         // A running real-time use. Its end is the native duration, not a value kept here.
         internal bool Window;
@@ -126,11 +126,27 @@ namespace KingmakerMountedCombat.Domain
         internal static MountedCombatDefenseTransition RiderTurnPrepared(MountedCombatDefenseState state) =>
             new MountedCombatDefenseTransition { State = default(MountedCombatDefenseState), ChargeSwift = state.Owed || state.Window };
 
+        // A window that still owes its Swift action: it became due outside combat, where the engine keeps no cooldown. The debt runs
+        // beside the window and ends with it. A window without one was charged when it began, as every window of an older save was.
+        internal static MountedCombatDefenseTransition HoldDebt(MountedCombatDefenseState state)
+        {
+            state.Owed = true;
+            return new MountedCombatDefenseTransition { State = state };
+        }
+
+        // A real-time fight was prepared, which cleared every cooldown: only an unpaid window is charged, once, and keeps its end.
+        internal static MountedCombatDefenseTransition FightBegan(MountedCombatDefenseState state)
+        {
+            var owes = state.Window && state.Owed;
+            if (owes) state.Owed = false;
+            return new MountedCombatDefenseTransition { State = state, ChargeSwift = owes };
+        }
+
         // Turn-based state observed in real time: the mode changed, or a save made in the other mode was loaded. Nothing
-        // is refunded: the debt is charged and the use runs a whole real-time window.
+        // is refunded: the debt is charged and the use runs a whole real-time window. An unpaid window is already that.
         internal static MountedCombatDefenseTransition RealTimeObserved(MountedCombatDefenseState state)
         {
-            if (!state.Spent && !state.Owed) return new MountedCombatDefenseTransition { State = state };
+            if (!state.Spent && !state.Owed || state.Window && state.Owed) return new MountedCombatDefenseTransition { State = state };
             return new MountedCombatDefenseTransition { State = new MountedCombatDefenseState { Window = true }, ChargeSwift = state.Owed };
         }
     }

@@ -691,7 +691,6 @@
     <Compile Include="Integration\CavalierCapstones.cs" />
     <Compile Include="Integration\CavalierCombatLog.cs" />
     <Compile Include="Integration\CavalierGendarme.cs" />
-    <Compile Include="Integration\CavalierOrderBonusFeat.cs" />
     <Compile Include="Integration\CavalierSword.cs" />
     <Compile Include="Integration\CavalierLion.cs" />
     <Compile Include="Integration\CavalierCockatrice.cs" />

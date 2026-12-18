@@ -10,7 +10,7 @@ Branch `codex/kmc-cav-06-paw`, on the Sprint 06 stack. Corrected after Codex rev
   - Level 8: Canine Ferocity and the shared bonus mounted feat.
   - Level 15: Giant Slayer.
 - **Shared reaction budget.** `MountedCombatDefensePolicy.EvaluateImmediate` and `CommitImmediate`, and `MountedCombatDefenseService.TrySpendImmediate(unit)`, let a class reaction spend the Swift action the Mounted Combat check spends.
-- **One native patch:** a transpiler of `RuleSavingThrow.OnTrigger` (`PatchMethods.CavalierSaveTranspiler`). It wraps the rule's one read of `Dice.D20`, to know that die's own event, and adds one call after the rule sets `StatValue`.
+- **One native patch:** a transpiler of `RuleSavingThrow.OnTrigger` (`PatchMethods.CavalierSaveTranspiler`). It wraps the rule's one read of `Dice.D20`, to know that die's own event, and adds one call after the rule sets `StatValue`. If another mod changed that body so that the two places do not stand there once and in this order, it is left alone with one warning: the mod starts, and Danger Ward rerolls no save.
 - **Copied unchanged from the Sword draft `7b876a4b`:** `CavalierOrderBonusFeat.cs`, `CavalierChallengeBlueprints.cs` (its `DailyResource` builder), `MountedPatchController.MountOf`, the `CavalierClassGraph.BonusMountedFeat` field, the `Order.BonusMountedFeatSelection` identity, the bonus feat's text row and the two `CanSelect` calls in `Sprint8PaladinScenario.cs`. The Sword order itself is not here.
 
 ## Contract map
@@ -36,15 +36,17 @@ So the charter's fallback applies: the +4 is for trip, and the text says trip. *
 
 - **The dodge works against every attacker.** The order table says "+B dodge AC for ridden dog threatening mark", and C06B-1 names only conditions on the dog. Lion's row, by contrast, says "against mark".
 - **Recipients include the cavalier**, as the shared rules say for party buffs, and pets and the ridden dog. They need not be conscious at the cast; an unconscious unit cannot react.
-- **The toggle belongs to the ward.** A recipient the player controls gets it with the first ward, off, and loses it with the last. The choice is kept in the cavalier's own feature and returns with his next ward, so it is made once per companion. Retraining forgets it.
+- **The toggle belongs to the ward.** A recipient the player controls gets it with the first ward, off, and loses it with the last. The choice is kept in the cavalier's own feature and returns with his next ward, so it is made once per companion. Valid wards of two cavaliers share it. Retraining forgets it: a ward that outlives its grant writes no choice back and lends none to a newer ward beside it.
 - **An ally the player does not control reacts by itself**, since nobody could opt in for it. The faction decides, not the moment: a companion who is panicked, held by a cutscene or in the capital is still the player's, gets the toggle, and keeps its setting through such times.
 - **The ward shares the Swift action, not the feat's once-per-round use.** An immediate action on one's own turn and the feat's check later in the round remain possible, as the rules allow. A real-time reaction carried into turn-based combat is paid by the first prepared turn, as the feat's is.
-- **Outside combat a ward can answer** (a trap); in combat not before the unit's initiative. The engine counts no cooldown outside combat and clears them all when a fight is prepared. So the six-second window is the only budget there, and a fight that begins inside a window pays with its Swift action (real time) or its first prepared turn.
+- **Outside combat a ward can answer** (a trap); in combat not before the unit's initiative. The engine counts no cooldown outside combat and clears them all when a fight is prepared. So a Swift action that falls due there stays owed: the `Owed` buff runs beside the six-second window and ends with it. A real-time fight that begins inside the window charges that debt once and the window keeps its end; a turn-based one settles it at the first prepared turn, as it always did.
 - **The mount's share of the pair's turn is its turn**, from its native preparation until the turn ends, though the native current unit is the rider. A turn that pays a debt therefore gives the dog no reaction.
 - **A ward is bound to its grant.** It is void when its cavalier is gone from the world or lost Danger Ward, also after he learns it again. A fallen cavalier's wards last their minute. A void ward's buff stays visible until it expires.
-- **The save log.** The engine's own line and floating text show the final save, with both dice and the ward's name. The ward adds one line of its own. The engine's tooltip lists the bonuses that stand on the unit, so the +4 is in its total but not in its list.
+- **The save log.** The save keeps both dice in its native roll history. The engine's combat log line therefore shows both, with the ward's name, and the ward adds one line of its own. The engine's floating text is simpler: in real time it names the effect and the result only, in turn-based combat (where the game option is on) also the final die against the DC. The engine's log tooltip lists the bonuses that stand on the unit, so the +4 is in its total but not in its list.
 - **An imposed die is not a roll.** A test that forces a save's die through `RuleRollD20.Override` will see the ward stay silent; force a high difficulty class instead.
 - **Another mod's reroll after the save is its own.** An effect that replaces a finished save's die while the result is announced acts after the ward.
+- **Lion's Call beside a ward:** its better-of-two die is already a reroll, so the ward leaves that save alone. A fear save that rolls one die (Doom) may be answered.
+- **An engine fault.** At the save's own die nothing is spent. After the payment, action and ward are spent together, the save keeps its first result and the fault is reported.
 
 ## Review r01 (Codex, 10 findings, all accepted)
 
@@ -61,8 +63,18 @@ So the charter's fallback applies: the +4 is for trip, and the text says trip. *
 | F9 bonuses visible to nested rules | Event-local damage; the +4 is on the unit only while its statistic is read. |
 | F10 selection text | It names the dog's threat. |
 
-**F3 and F4 touch the accepted Mounted Combat feat too.** A rider who left a fight owing a Swift action was charged a native cooldown outside combat, which the engine never counted down and then cleared when the next fight was prepared: the charge its record promises was never paid. It now pays when a fight begins inside the six seconds. F4 changes nothing for a party rider. F5 does not concern the feat: its rider is the pair's native current unit.
+## Review r02 (Codex: C06B-1 and C06B-4 accepted; 3 findings, all accepted)
+
+| Finding | Correction |
+| --- | --- |
+| P2 a paid reaction charged again by the next fight | The window carries whether it is still owed (above). |
+| P2 a void ward restored consent to a new grant | Only a ward of a valid grant writes or shares a choice. |
+| P3 floating text overstated | The save log decision above. |
+
+**These touch the accepted Mounted Combat feat too.** Before this sprint a rider who left a fight owing a Swift action was charged a native cooldown outside combat, which the engine never counted down and cleared when the next fight was prepared: the charge its record promises was never paid. Now that debt waits beside the window and is paid once if a fight begins inside it. A check already paid, in real time or on its own turn, is never charged again by a real-time fight. The feat's turn-based rule is unchanged: a window carried into turn-based combat spends the first prepared turn's Swift action, because that preparation has just cleared the cooldown it had paid with.
+
+**Older saves.** A window without a debt counts as paid. Until this change every window opened in the same moment as its native charge, or after one (an own-turn check), so that is what such a save means. The three buff identities are unchanged.
 
 ## Deliberate breaks
 
-Thirteen, one or more for each of F1 to F9, each rebuilt and restored; each failed its named check. The draft's own six are covered by the same checks.
+Round 1: thirteen, one or more for each of F1 to F9. Round 2: ten (a paid window charged again; a window's debt not kept, kept without an end, or observed again; a void ward that writes or lends a choice; a valid second source ignored; reversed native places accepted; a ward left after a paid fault; a doubled die answered). Each was rebuilt and restored, and each failed its named check.
