@@ -35,7 +35,10 @@ public static class MountedAttackStallProbe {
  static void Set(object o,string n,object v){Field(o.GetType(),n).SetValue(o,v);}
  static object Get(object o,string n){return Field(o.GetType(),n).GetValue(o);}
  static object Call(object o,string n,params object[] args){
-  try{return o.GetType().GetMethod(n,F).Invoke(o,args);}
+  // A parameter this build added with a default of its own takes that default, as in the product's own calls that omit it.
+  var method=o.GetType().GetMethod(n,F);
+  var added=method.GetParameters().Skip(args.Length).TakeWhile(p=>p.IsOptional).Select(p=>p.DefaultValue);
+  try{return method.Invoke(o,args.Concat(added).ToArray());}
   catch(TargetInvocationException e){System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();throw;}
  }
  // Sets a property only where this build has it, so the same probe judges a build from before the repair.
@@ -248,7 +251,13 @@ public static class MountedAttackStallProbe {
   internal object Caused(string recorded,string snapshot){
    var outcome=Ended("Interrupt","Action actor cannot attack: "+recorded,0,snapshot,"ActorCapability");Offer(outcome,"EndCauseCapabilityBlock",recorded);return outcome;
   }
-  internal void Terminal(object command,object outcome){Call(Controller,"HandleCommandTerminal",command,outcome);}
+  // The handler now asks native for the mode. The detached process has no game to ask, so it is told the mode of the
+  // order under test (an order of a turn is turn-based) for this one call; everywhere else native is really asked.
+  internal void Terminal(object command,object outcome){InMode(()=>Call(Controller,"HandleCommandTerminal",command,outcome));}
+  internal void InMode(Action terminal){
+   var mode=ProbeEngine().GetField("TurnBased");mode.SetValue(null,(bool?)(Call(Intent,"get_Turn")!=null));
+   try{terminal();}finally{mode.SetValue(null,null);}
+  }
   // Update() ends in TryDriveStockAttackIntent, the only dispatcher of a retained order. With no order it returns at
   // its first guard; with one it goes on to read the live combat mode, which this detached process does not have.
   internal void LaterUpdates(int count){for(var i=0;i<count;i++)Call(Controller,"TryDriveStockAttackIntent");}
@@ -266,18 +275,22 @@ public static class MountedAttackStallProbe {
   var ids=Delegate.CreateDelegate(typeof(Func<,>).MakeGenericType(unitType,typeof(string)),
    typeof(MountedAttackStallProbe).GetMethod("ActorId",F).MakeGenericMethod(unitType));
   var registry=Activator.CreateInstance(registryType,F,null,new object[]{ids},null);
-  var service=Activator.CreateInstance(serviceType,F,null,new[]{logger,
-   Activator.CreateInstance(mod.GetTypes().Single(t=>t.Name=="DiagnosticSettings")),registry},null);
+  var settings=Activator.CreateInstance(mod.GetTypes().Single(t=>t.Name=="DiagnosticSettings"));
+  var service=Activator.CreateInstance(serviceType,F,null,new[]{logger,settings,registry},null);
   fixture.Rider=Actor();fixture.Mount=Actor();fixture.Target=Actor();
   fixture.Turn=Blank(native.GetType("TurnBased.Controllers.TurnController",true));
   var runtime=Get(service,"runtime");Set(runtime,"rider",fixture.Rider);Set(runtime,"mount",fixture.Mount);
   var controllerType=mod.GetType("KingmakerMountedCombat.Integration.MountedCombatController",true);
   var controller=Blank(controllerType);
-  Set(controller,"logger",logger);Set(controller,"relationship",service);
+  Set(controller,"logger",logger);Set(controller,"relationship",service);Set(controller,"settings",settings);
   Set(controller,"pairedCommandScheduler",Blank(mod.GetType("KingmakerMountedCombat.Integration.MountedPairCommandScheduler",true)));
   fixture.Intent=Activator.CreateInstance(Field(controllerType,"stockIntent").FieldType);
   Set(controller,"stockIntent",fixture.Intent);
   Set(controller,"automaticRuns",Activator.CreateInstance(Field(controllerType,"automaticRuns").FieldType));
+  // The domain ledgers and collections this build's controller creates with itself (its constructor is not run here), whichever it has.
+  foreach(var own in controllerType.GetFields(F).Where(x=>x.IsInitOnly&&!x.IsStatic&&(x.FieldType.Namespace=="KingmakerMountedCombat.Domain"||x.FieldType.Namespace=="System.Collections.Generic")&&
+   x.FieldType.IsClass&&x.FieldType.GetConstructor(Type.EmptyTypes)!=null&&x.GetValue(controller)==null))
+   own.SetValue(controller,Activator.CreateInstance(own.FieldType));
   Set(controller,"<LastRejectionCodes>k__BackingField",
    Array.CreateInstance(mod.GetType("KingmakerMountedCombat.Domain.MountedCombatRejectionCode",true),0));
   Set(controller,"<LastFeedback>k__BackingField","Mounted combat is idle.");
@@ -523,7 +536,7 @@ public static class MountedAttackStallProbe {
    Set(command,"terminal",Delegate.CreateDelegate(terminalField.FieldType,f.Controller,f.Controller.GetType().GetMethod("HandleCommandTerminal",F)));
    Set(f.Controller,"<LastOutcome>k__BackingField",null);
    f.Log.Throws=true;
-   try{f.CommandType.GetMethod(phase,F).Invoke(command,null);}catch(Exception){}
+   f.InMode(()=>{try{f.CommandType.GetMethod(phase,F).Invoke(command,null);}catch(Exception){}});
    f.Log.Throws=false;
    var outcome=Get(f.Controller,"<LastOutcome>k__BackingField");
    Check(outcome!=null,phase+": a fault with a throwing logger and an unreadable actor still delivers the terminal");
@@ -1249,8 +1262,10 @@ public static class MountedAttackStallProbe {
   var terminal=calls("HandleCommandTerminal");
   Check(terminal.Contains("Resolve")&&terminal.Contains("CausalCapability")&&terminal.Contains("RecordsAutomaticApproachFailure")&&terminal.Contains("EndedInsideReplacingRun"),
    "A02/A04: the terminal resolves its cause before it reads the capability snapshot or records an unreachable target");
-  Check(calls("Cancel").Contains("InterruptOwnedCommand")&&calls("TryRetireStockIntent").Contains("InterruptOwnedCommand")&&
-   calls("SweepOrphanedAutomaticCommand").Contains("InterruptOwnedCommand")&&CalledMembers(controller.GetMethod("InterruptOwnedCommand",F)).Contains("RecordEndCause"),
+  // Directly, or through the body of every cancellation, its order part and the one path every retirement takes, where this build has them.
+  Func<string,bool> records=null;
+  records=n=>{var made=calls(n);return made.Contains("InterruptOwnedCommand")||new[]{"CancelCore","RetireOrderForCancel","RetireOrderWrapper"}.Any(one=>one!=n&&made.Contains(one)&&records(one));};
+  Check(records("Cancel")&&records("TryRetireStockIntent")&&records("SweepOrphanedAutomaticCommand")&&CalledMembers(controller.GetMethod("InterruptOwnedCommand",F)).Contains("RecordEndCause"),
    "A02: the controller's own ends record their cause before native Interrupt");
   var command=mod.GetType("KingmakerMountedCombat.Integration.MountedPairAttackCommand",true);
   Check(CalledMembers(command.GetMethod("TerminateIfActionActorBlocked",F)).Contains("RecordEndCause"),"A02: the execution boundary records the capability cause");
@@ -1282,6 +1297,10 @@ public static class MountedAttackStallProbe {
   native.GetType("Kingmaker.PubSubSystem.EventBus",true).GetMethod("Subscribe",F,null,new[]{typeof(object)},null)
    .Invoke(null,new[]{WarningSubscriber(native.GetType("Kingmaker.PubSubSystem.IWarningNotificationUIHandler",true))});
   ProbeNativeContracts(native);
+  var harmony12=Assembly.LoadFrom(Path.Combine(managed,"UnityModManager/0Harmony12.dll"));
+  var boundary=harmony12.GetType("Harmony12.HarmonyInstance",true).GetMethod("Create").Invoke(null,new object[]{"KingmakerMountedCombat.StallProbe.Mode"});
+  boundary.GetType().GetMethod("Patch").Invoke(boundary,new object[]{native.GetType("TurnBased.Controllers.CombatController",true).GetMethod("IsInTurnBasedCombat",F),
+   Activator.CreateInstance(harmony12.GetType("Harmony12.HarmonyMethod",true),new object[]{ProbeEngine().GetMethod("Mode")}),null,null});
   // The central regression runs first so that a build without the repair fails on it.
   ProbeUnexecutedTerminal(mod,native,warnings);
   ProbeHealthyAndNeighbouringTerminals(mod,native,warnings);
@@ -1319,6 +1338,9 @@ using System.Collections.Generic;
 using System.Reflection.Emit;
 public static class MountedAttackStallProbeEngine {
  public static bool RefreshThrows;
+ // The combat mode while the terminal handler runs; null: the native method itself.
+ public static bool? TurnBased;
+ public static bool Mode(ref bool __result){if(TurnBased==null)return true;__result=TurnBased.Value;return false;}
  public static int Substituted;
  public static void Refresh(object scheduler){Substituted++;if(RefreshThrows)throw new InvalidOperationException("observation failure");}
  public static IEnumerable<Harmony12.CodeInstruction> WithoutRefresh(IEnumerable<Harmony12.CodeInstruction> original){

@@ -77,3 +77,14 @@ The product DLL was 17,408 bytes below its 10 MiB limit. The six embedded runtim
 | `HorseIcon.png` | 128x128 | 47230 | `b088d4b29de3cdfc536c254cf47abbe52af4000aa8f25ac742c3d0612a253f02` | 35883 | `28509f26fb78d8fa743e1c263e8a7f1a32b659959ae46f36c11789782ddf7364` |
 | `MountSaddleIcon.png` | 96x96 | 18460 | `b23c2c07ad1fdc29e5e11fcd1aea3f3845abfb513c4f1e240639a9bfd78c1ec6` | 15179 | `95b10c942cb0125afb4d729b5500ea4562accdffa661f6d77e2a739b299c0193` |
 | `DismountSaddleIcon.png` | 96x96 | 19072 | `5d8ea8f711d388721edbddf649630660e6674c98a6a215c260a6a03c29580447` | 15840 | `d79d82249295900a58be81bec82ef17e8462c03d1376d95717c65a931568d011` |
+
+Second pass, same day, for the Cavalier Sprint 04 candidate: the same tool with `scripts/assets/OptimalDeflate.cs` (an optimal-parse DEFLATE encoder) and a per-row filter choice. 76,156 bytes smaller, the same proof inside the tool, and `System.Drawing` decodes both versions of every file to the same 32-bit pixels. The small feature icons keep their reviewed bytes.
+
+| File | Bytes after | SHA-256 after |
+|---|---:|---|
+| `HorsePortraitLarge.png` | 1089666 | `61f8d0a78b9a8810dfd1891eb6f8d0aa1c684633c3d483d04430b42a64a646b5` |
+| `HorsePortraitMedium.png` | 261527 | `a5a0fa81854b7c829485da82ffe73143cc57e944ef5e8f72f63b1b8d0b086777` |
+| `HorsePortraitSmall.png` | 97307 | `2cc8c7c30dd1fd475e9dac036217ae7f801acd4bc4ed43a1a6fdf0089520452e` |
+| `HorseIcon.png` | 34749 | `ad063913fe90eab42794dd6d4c8009c1fece068cf8147124369fb5d635e61bd9` |
+| `MountSaddleIcon.png` | 14875 | `00456d777f5bd3bbecfdb98f6d28beb26d92d5fc2c55ca687b62d047248b0691` |
+| `DismountSaddleIcon.png` | 15503 | `29739062fc5231f575fd2d22eff29ff9caaa3efcc6b0be3c572821527b2da10d` |

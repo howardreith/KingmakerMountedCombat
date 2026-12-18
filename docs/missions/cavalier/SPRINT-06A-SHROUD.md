@@ -36,38 +36,74 @@ and a new Challenge; a second cavalier on the same target; a stronger morale bon
 Neutral riders: each non-neutral part of the alignment counts. Lawful neutral is lawful only, neutral good is good only, true neutral
 adds nothing (the engine has no neutral damage alignment). All of them still ignore the marked undead's reduction.
 
-"His own weapon attack" means the damage bundle holds the weapon of a `RuleAttackWithWeapon` whose initiator is the rider. Spells
-(also when a weapon attack delivers them), the mount and allies are excluded.
+"His own weapon damage" is damage the engine built from the weapon: its bundle has a native `DamageBundle.WeaponDamage` packet, which only
+the weapon constructor fills (`RuleAttackWithWeapon.CreateDamage`, `ContextActionDealWeaponDamage`), and the rider is the rule's initiator.
+So a weapon thrown without an attack rule (Hand of the Apprentice) counts. An effect that only copies the attack's weapon and roll into its
+own damage (`ContextActionDealDamage`: Hodag Hide's armor damage, a spell delivered by a weapon attack) does not. Every physical packet in
+the bundle is covered: precision damage and the extra dice Transfixing Charge adds before this handler. The mount and allies are excluded.
 
 Offline: the native damage rule with the genuine reduction part, alignment, material and plain reduction, fire resistance and the
-incorporeal divisor; five alignments; ally of the same order, dog, spell, other undead, ended mark, living mark.
+incorporeal divisor; five alignments; ally of the same order, dog, spell, other undead, ended mark, living mark. The bundles of the native
+melee and ranged attack, `ContextActionDealWeaponDamage` and `ContextActionDealDamage` with a copied weapon, with good and neutral riders.
 
 ## C06A-3 - Stand Against Darkness
 
 | Behavior | Native contract |
 |---|---|
-| A melee hit by the marked undead on the rider, or on an ally adjacent to him, starts one attack of opportunity | `RuleAttackWithWeapon` did trigger (a spell's touch attack: `RuleAttackRoll`), then `UnitCombatState.AttackOfOpportunity`, which checks legality and spends the allowance |
-| +2 morale on that attack roll only | The started `UnitAttackOfOpportunity` command is remembered and used up by its first attack roll |
+| A melee hit by the marked undead on the rider, or on an ally adjacent to him, asks for one attack of opportunity | `RuleAttackRoll` did trigger (a weapon's roll, or the touch attack of a spell), then the shared `CavalierOpportunity` (SPRINT-05C): delivered after the hit's damage, saves and effects, and only then spent through native `UnitCombatState.AttackOfOpportunity` |
+| +2 morale on that attack roll only | `CavalierOpportunity.SourceOf`: the roll of the exact native command the request received |
 | +C deflection on confirmation rolls against the rider | `RuleCalculateAC.IsCritical`, `Deflection` modifier |
 
-- Not through `ForceAttackOfOpportunity`: its queue holds only attacker and target, so a pair from Seize the Moment, Outflank or a
-  disengagement could not be told from this one, and the +2 might go to the wrong attack. The direct call is the same native method that
-  queue calls, with the queue's own engagement condition and a fresh reach check. It only starts a command, so nothing recurses.
+- At the hit: the live undead mark, the rider's native allowance and his native threat. At the delivery, read again: the feature, the same live
+  undead mark and, by the service, threat, consciousness and native eligibility. Otherwise nothing is spent.
+- One request per qualifying hit. Two hits before one command tick give two attacks, one after the other, as far as the allowance goes.
+- Not the native forced queue: it holds attacker and target only, so the +2 could go to another source's attack, and two pairs in one tick
+  spend two and deliver one.
 - "Once": both deflection sources use the same descriptor, so the engine counts C once on a confirmation roll, never 2C. With
   Spiritual Shield active the level 15 part changes nothing; it matters only if Spiritual Shield is absent.
 - The +2 is morale, as the charter says. During the first minute the rider's own +4 or more morale counts instead.
-- Adjacent: `CombatMountDismountPolicy.IsAdjacent` (native distance within both bodies plus 1.5 m, inclusive). A mounted rider also counts what
-  is adjacent to his mount, and the mount itself is an adjacent ally.
+- Adjacent: the Order of the Lion's own rule (`CavalierLionLiege.Adjacent`): distance within both bodies plus 1.5 m, inclusive, in line of
+  sight, each rider measured as his mount on either side. The cavalier's own mount is always adjacent while he rides it.
 - One reaction per hit, so a rider with several attacks of opportunity may answer several hits.
 
+### A mounted cavalier attacking automatically in real time
+
+What the code says about whether the reaction finds its moment within the service's three seconds:
+
+- His own automatic attacks never fill his queue. The native brain proposes nothing while a started command runs
+  (`AiBrainController.CanInterrupt`), and the pair's next dispatch waits until its command has ended (`HasActiveCommand`).
+- Native spreads a full attack over six seconds (`UnitAttack.m_AnimationsDuration`) and speeds the swings up to fill them when there are
+  many. From the first blow on, the command cannot be interrupted while a swing's animation runs, so a full attack with many swings can leave
+  no free moment for about five seconds. The service asked for such a moment, so a hit early in the routine lost its reaction. Native does not
+  ask for it: it queues the attack of opportunity and starts it at the end of the same action tick. The service now does the same (below).
+- What can still hold it back: an order the player queued during a running command, until it starts (native would erase that order); hands
+  drawing or changing weapons; a mounted charge, until its attack has started and can be interrupted. After three seconds it is dropped unspent.
+
+Service change made here (`CavalierOpportunity.Ready` and `Ask`, `MountedCombatController.AdmitsReaction`): a command that cannot be interrupted
+no longer delays a request. The request's command is then found in the native queue, and a live charge, which holds queued commands back, is
+asked about that route.
+
 Offline: hit, critical, miss, parried, mirror image, concealment, ranged, ranged touch, spell touch; other attacker, unmarked, living and
-ended mark; adjacency boundary, mount, non-ally; out of reach, not engaged, spent allowance, rider unable to act; the queued command;
-confirmation with the shield, without it, with a ring, against another undead and for an ally.
+ended mark; adjacency at and just beyond the boundary on foot, with either or both mounted, own mount, blocked sight, non-ally; out of reach,
+not engaged, spent allowance; confirmation with the shield, without it, with a ring, against another undead and for an ally. Delivery on the
+native engagement and action ticks: one and two hits with one to three opportunities, ordinary opportunities before and after, a queued order,
+a running full attack (and the native control), a hit that drops him, reach, mark, type or feature lost before it, the native Paralyzing Touch
+order with a passed and a failed save, a starting and a started charge, expiry.
+
+## Review round 1
+
+| Finding | State |
+|---|---|
+| 1 (P1): two spent, one delivered; queued order erased | Corrected through the shared service. The erased order is a property of every native attack of opportunity (`UnitCommands.Run`); the service waits for an empty queue |
+| 2 (P2): a starting charge refuses the command after payment | Corrected: the charge's own gate is asked first, with the real charge owner in the gate's cases |
+| 3 (P2): bought before a touch's effect | Corrected: delivered in a later tick, after the save and its effect |
+| 4 (P2): weapon damage identity | Corrected, above |
+| 5 (P2): adjacency | Corrected, above |
 
 ## What only the game can show
 
-1. The reaction actually runs (animation, command slot, damage) on foot and mounted, in turn-based and real time, and during the
-   rider's own full attack; a mounted rider is engaged with the foe he threatens.
+1. The reaction actually runs (animation, damage) on foot and mounted, in turn-based and real time, and during the rider's own automatic
+   full attack with three or more swings; a mounted rider is engaged with the foe he threatens.
 2. Real undead: their type fact, damage reduction, incorporeal defense, and the numbers and labels in the combat log.
 3. The end of the minute in turn-based play (the cavalier's eleventh turn should be without the bonus).
 4. Level-up, respec and character sheet presentation of the four features and their borrowed icons.

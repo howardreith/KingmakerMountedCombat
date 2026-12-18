@@ -108,6 +108,9 @@ public static partial class CavalierChassisProbe
         blazeDefense = FormatterServicesBlank(defense);
         FlameField(blazeDefense, "blueprints", blueprints);
         FlameField(blazeDefense, "restorationPending", new Func<bool>(() => false)); FlameField(blazeDefense, "logger", Recorder()); FlameField(blazeDefense, "Enabled", true);
+        // Its world: no pair takes part in a turn.
+        Type turnType = K("KingmakerMountedCombat.Integration.UnifiedMountedTurnCoordinator"); object turns = FormatterServicesBlank(turnType), world = FormatterServicesBlank(K("KingmakerMountedCombat.Integration.MountedWorldService"));
+        FlameField(turns, "participants", Activator.CreateInstance(turnType.GetField("participants", F).FieldType)); FlameField(world, "UnifiedTurn", turns); FlameField(blazeDefense, "world", world);
         FlameField(defense, "Current", blazeDefense);
         FlameSeam(defense.GetMethod("Apply", F), 3);
 

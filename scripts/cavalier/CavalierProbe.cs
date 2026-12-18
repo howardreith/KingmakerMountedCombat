@@ -381,6 +381,15 @@ public static partial class CavalierChassisProbe
             }
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierFlameBlueprints"), donor), iconFact);
         }
+        // Sprint 06B: the Paw's icon donors that no order before it brought.
+        Type pawOrder = K("KingmakerMountedCombat.Integration.CavalierPawBlueprints");
+        foreach (string donor in new[] { "ChallengeIconGuid", "WardIconGuid", "FerocityIconGuid", "SlayerIconGuid" }.Select(x => (string)Get(pawOrder, x)).Concat((string[])Get(pawOrder, "SaveIconGuids")))
+        {
+            if (n.ById.ContainsKey(donor)) continue;
+            BlueprintFeature iconFeature = New<BlueprintFeature>("IconDonor" + donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFeature, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add(donor, iconFeature);
+        }
         return n;
     }
 
@@ -446,6 +455,8 @@ public static partial class CavalierChassisProbe
         object inputs = K("KingmakerMountedCombat.Integration.CavalierBondInputs").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[0]);
         SetMember(inputs, "HorseUnit", n.HorseUnit); SetMember(inputs, "HorseUpgrade", n.HorseUpgrade); SetMember(inputs, "RidingDogUnit", n.DogUnit);
         SetMember(inputs, "RidingDogUpgrade", n.DogUpgrade); SetMember(inputs, "LevelRank", n.LevelRank); SetMember(inputs, "StockSelection", n.StockSelection);
+        string[] mounted = { "MountedCombat", "MountedArchery", "MountedShield" };
+        for (int i = 0; i < mounted.Length; i++) SetMember(inputs, mounted[i], n.MountedFeats[i]);
         SetMember(inputs, "HorseReapplyOnLevelUp", true); SetMember(inputs, "RidingDogReapplyOnLevelUp", false);
         return inputs;
     }

@@ -5,6 +5,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #  2. The compiled product's registration on genuine Kingmaker blueprint types.
 #  3. The compiled product's components on the genuine native rulebook, event bus, typed stats, attack, armor class and damage rules,
 #     damage reduction, attack of opportunity allowance and command slots (scripts/cavalier/CavalierShroudProbe.cs names every stub).
+#  4. Stand Against Darkness from the hit to the attack it buys, on the native engagement and action ticks with the product's own hooks
+#     (the fight of scripts/cavalier/CavalierCockatriceProbe.cs, shared).
 # Positions, reach, real dice, real undead and the executed attack of opportunity are the native scenarios' own runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -30,8 +32,9 @@ $wrong = @(foreach ($case in 0..63) {
 })
 Check ($wrong.Count -eq 0) "C06A-3 all 64 combinations of marked undead, hit, melee, rider, ally and adjacent (wrong: $($wrong -join ','))"
 
-. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierShroudProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierCockatriceProbe.cs, CavalierShroudProbe.cs
 Check ([CavalierChassisProbe]::RunShroudRegistration($kmc) -eq 0) 'the compiled product''s Order of the Shroud registration probe passed'
 Check ([CavalierChassisProbe]::RunShroud($kmc) -eq 0) 'the compiled product''s Order of the Shroud rule probe passed'
+Check ([CavalierChassisProbe]::RunShroudDelivery($kmc) -eq 0) 'the compiled product''s Stand Against Darkness delivery probe passed'
 Write-Output ("  Cavalier Order of the Shroud: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration and native rule behaviour, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

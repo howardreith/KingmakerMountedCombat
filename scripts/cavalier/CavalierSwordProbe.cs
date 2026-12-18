@@ -8,6 +8,7 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Selection;
+using Kingmaker.Blueprints.Classes.Spells;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Items.Weapons;
 using Kingmaker.Controllers.Combat;
@@ -35,6 +36,7 @@ using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.UnitLogic.Mechanics.Actions;
 
 // Cavalier Sprint 05A (Order of the Sword) on the compiled product. The registered components run on live facts subscribed to the genuine
 // event bus; the genuine rulebook triggers genuine attack, weapon, damage-preparation, damage and saving throw rules on genuine character
@@ -69,8 +71,19 @@ public static partial class CavalierChassisProbe
     public static bool StubYes(ref bool __result) { __result = true; return false; }
     public static bool StubNo(ref bool __result) { __result = false; return false; }
     public static bool StubConcealment(ref Concealment __result) { __result = Concealment.None; return false; }
-    // The dice: scripted d20 results in order; no other die is rolled (all attacks here are maximized).
-    public static bool StubDie(DiceFormula formula, ref int __result) { if (formula.Dice != DiceType.D20) throw new InvalidOperationException("unexpected " + formula); __result = swordRolls.Dequeue(); return false; }
+    // The dice: scripted d20 results in order. Every weapon attack here is maximized; only a weapon's damage dealt without an attack rolls, always 5.
+    public static bool StubDie(DiceFormula formula, ref int __result)
+    {
+        if (formula.Dice == DiceType.D20) __result = swordRolls.Dequeue(); else if (formula.Dice == DiceType.One) __result = formula.Rolls; else if (swordThrown) __result = 5; else throw new InvalidOperationException("unexpected " + formula);
+        return false;
+    }
+    static bool swordThrown;
+    // The weapon in hand, which the native action reads from the caster's body.
+    static ItemEntityWeapon swordHand;
+    public static bool StubHand(ref Kingmaker.Items.Slots.WeaponSlot __result) { __result = Blank<Kingmaker.Items.Slots.WeaponSlot>(); return false; }
+    public static bool StubHeld(ref ItemEntityWeapon __result) { __result = swordHand; return false; }
+    static readonly List<RuleDealDamage> swordDeals = new List<RuleDealDamage>();
+    static readonly List<string> swordLog = new List<string>();
     // The player's difficulty setting (the settings screens hold it). Replaced at its calls: the getter is small enough to be compiled into them.
     public static Kingmaker.UI.SettingsUI.CriticalHitPower StubCrits(GameDifficulty difficulty) { return Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; }
     public static bool StubArmor(RuleCalculateAC __instance) { Put(__instance, "TargetAC", swordArmor); return false; }
@@ -78,6 +91,7 @@ public static partial class CavalierChassisProbe
     public static bool StubDeal(RuleDealDamage __instance)
     {
         Rulebook.Trigger(new RulePrepareDamage(__instance));
+        swordDeals.Add(__instance);
         var calculate = new RuleCalculateDamage(__instance);
         Put(__instance, "Calculate", calculate);
         Rulebook.Trigger(calculate);
@@ -95,20 +109,6 @@ public static partial class CavalierChassisProbe
         throw new MissingFieldException(target.GetType().Name, member);
     }
     static T Blank<T>() where T : class { return (T)FormatterServices.GetUninitializedObject(typeof(T)); }
-
-    // Stands for a level 20 capstone: the published rule (M + K - 1 on the weapon chunk), set while the damage is calculated.
-    sealed class Capstone : IInitiatorRulebookHandler<RuleCalculateDamage>
-    {
-        public UnitEntityData Unit; public int Multiplier;
-        public UnitEntityData GetSubscribingUnit() { return Unit; }
-        public void OnEventAboutToTrigger(RuleCalculateDamage evt)
-        {
-            var attack = evt.ParentRule.AttackRoll == null ? null : evt.ParentRule.AttackRoll.RuleAttackWithWeapon;
-            if (attack == null || !(bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierChargeEffects"), "IsQualifying", attack, Unit)) return;
-            evt.DamageBundle.WeaponDamage.CriticalModifier = Multiplier + (evt.DamageBundle.WeaponDamage.CriticalModifier ?? 1) - 1;
-        }
-        public void OnEventDidTrigger(RuleCalculateDamage evt) { }
-    }
 
     static UnitEntityData SwordUnit(Natives n, object graph, string id, int level)
     {
@@ -206,35 +206,44 @@ public static partial class CavalierChassisProbe
         return weapon;
     }
 
-    sealed class Blow { public int Attack, Confirm, Bonus, Damage; public bool Hit, Critical; public RuleAttackWithWeapon Rule; }
-    // One genuine RuleAttackWithWeapon. With a charge mount it is delivered through the product's own strike scope and its transpiled call
-    // site, as the first strike of a mounted charge.
-    static Blow Swing(UnitEntityData attacker, UnitEntityData target, ItemEntityWeapon weapon, UnitEntityData chargeMount, int armor, params int[] rolls)
+    sealed class Blow { public int Attack, Confirm, Bonus, Damage; public bool Hit, Critical; public string Dice; public RuleAttackWithWeapon Rule; }
+    static int Final(RuleDealDamage deal) { return deal.Calculate.CalculatedDamage.Sum(d => d.FinalValue); }
+    // One genuine RuleAttackWithWeapon, delivered by the given charge command or on its own.
+    static Blow Swing(UnitEntityData attacker, UnitEntityData target, ItemEntityWeapon weapon, ChargeCommand charge, int armor, params int[] rolls)
     {
         swordRolls.Clear(); foreach (int roll in rolls) swordRolls.Enqueue(roll);
         swordArmor = armor;
         var rule = new RuleAttackWithWeapon(attacker, target, weapon, 0) { Maximized = true };
-        Type effects = K("KingmakerMountedCombat.Integration.CavalierChargeEffects");
-        if (chargeMount != null)
-        {
-            rule.IsCharge = true;
-            var command = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"));
-            Put(command, "Executor", attacker); Put(command, "Target", new Kingmaker.Utility.TargetWrapper(target)); Put(command, "LastAttackRule", rule);
-            var source = (Fact)effects.GetMethod("Source", F).Invoke(null, new object[] { attacker, null });
-            if (source == null) throw new InvalidOperationException("no charge feature");
-            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true) }, null);
-            var root = Blank<Buff>(); Put(root, "Owner", attacker.Descriptor); SourceState(root, true, false, true);
-            effects.GetMethod("Capture", F).Invoke(scope, new object[] { root });
-            effects.GetField("Delivering", F).SetValue(null, scope);
-        }
+        FieldInfo delivering = K("KingmakerMountedCombat.Integration.CavalierChargeEffects").GetField("Delivering", F);
+        if (charge != null) { rule.IsCharge = true; Put(charge.Command, "LastAttackRule", rule); delivering.SetValue(null, charge.Scope); }
         try { Rulebook.Trigger(rule); }
-        finally { effects.GetField("Delivering", F).SetValue(null, null); }
+        finally { delivering.SetValue(null, null); }
         if (reported.Count > 0) throw new InvalidOperationException(reported[0]);
-        if (chargeMount != null && !(bool)effects.GetMethod("IsQualifying", F).Invoke(null, new object[] { rule, attacker })) throw new InvalidOperationException("the charge strike did not qualify");
-        var deal = rule.MeleeDamage;
+        if (charge != null && Qualifies(rule, attacker) != (charge.Swings++ == 0)) throw new InvalidOperationException("only the first strike of the charge qualifies");
+        var deal = rule.MeleeDamage; bool dealt = deal != null && deal.Calculate != null;
         return new Blow { Rule = rule, Attack = rule.AttackRoll.AttackBonus, Confirm = rule.AttackRoll.CriticalConfirmationBonus, Hit = rule.AttackRoll.IsHit, Critical = rule.AttackRoll.IsCriticalConfirmed,
-            Bonus = deal == null ? 0 : deal.DamageBundle.WeaponDamage.Bonus, Damage = deal == null || deal.Calculate == null ? 0 : deal.Calculate.CalculatedDamage.Sum(d => d.FinalValue) };
+            Bonus = deal == null ? 0 : deal.DamageBundle.WeaponDamage.Bonus, Damage = dealt ? Final(deal) : 0,
+            Dice = dealt ? string.Join("+", deal.Calculate.CalculatedDamage.Select(d => d.FinalValue.ToString()).ToArray()) : "" };
     }
+    static bool Qualifies(RuleAttackWithWeapon rule, UnitEntityData attacker) { return (bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierChargeEffects"), "IsQualifying", rule, attacker); }
+
+    // A mounted charge command with the product's own strike scope. Its first swing is the charge strike; another one is a Pounce's.
+    sealed class ChargeCommand
+    {
+        public object Command, Scope; public int Swings;
+        public ChargeCommand(UnitEntityData rider, UnitEntityData mount, UnitEntityData target)
+        {
+            Type effects = K("KingmakerMountedCombat.Integration.CavalierChargeEffects");
+            Command = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"));
+            Put(Command, "Executor", rider); Put(Command, "Target", new Kingmaker.Utility.TargetWrapper(target));
+            var source = (Fact)effects.GetMethod("Source", F).Invoke(null, new object[] { rider, null });
+            if (source == null) throw new InvalidOperationException("no charge feature");
+            Scope = Activator.CreateInstance(effects, F, null, new object[] { Command, rider, mount, target, 1L, source, (Func<bool>)(() => true) }, null);
+            var root = Blank<Buff>(); Put(root, "Owner", rider.Descriptor); SourceState(root, true, false, true);
+            effects.GetMethod("Capture", F).Invoke(Scope, new object[] { root });
+        }
+    }
+    static Blow Charge(UnitEntityData rider, UnitEntityData target, ItemEntityWeapon weapon, UnitEntityData mount, int armor, params int[] rolls) { return Swing(rider, target, weapon, new ChargeCommand(rider, mount, target), armor, rolls); }
     static bool Clean(UnitEntityData unit) { return !unit.Stats.AdditionalAttackBonus.Modifiers.Any() && !unit.Stats.AdditionalDamage.Modifiers.Any() && swordRolls.Count == 0; }
 
     public static int RunSword(Assembly product)
@@ -258,16 +267,18 @@ public static partial class CavalierChassisProbe
         try
         {
             var game = Blank<Game>(); Put(game, "Rulebook", new Rulebook());
-            var player = Blank<Player>(); Put(player, "Difficulty", FormatterServices.GetUninitializedObject(typeof(Player).GetField("Difficulty", F).FieldType));
+            Put(game, "TimeController", Blank<Kingmaker.Controllers.TimeController>()); var player = Blank<Player>(); Put(player, "Difficulty", FormatterServices.GetUninitializedObject(typeof(Player).GetField("Difficulty", F).FieldType));
             var state = FormatterServices.GetUninitializedObject(typeof(Game).GetField("State", F).FieldType);
-            Put(state, "PlayerState", player); Put(game, "State", state);
+            Put(state, "PlayerState", player); Put(state, "Units", new EntityPool<UnitEntityData>()); Put(game, "State", state);
             instance.SetValue(null, game);
             foreach (var method in LogType().GetMethods(F).Where(m => m.Name == "LogException")) stub(method, "StubFault");
+            // A dropped choice is only logged by the native replay.
+            foreach (var method in LogType().GetMethods(F).Where(m => m.Name == "Log")) stub(method, "StubSkip");
             swordSeams = 0;
             foreach (var method in new[] { "CavalierSwordChallenge", "CavalierHonorBonus", "CavalierKnightsChallenge", "CavalierChallengeBonus" }.SelectMany(type => K("KingmakerMountedCombat.Integration." + type).GetMethods(F | BindingFlags.DeclaredOnly))
                 .Where(m => m.Name == "OnEventAboutToTrigger" || m.Name == "OnTurnOn"))
                 harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("StubCalls", F)));
-            Check(swordSeams == 5, "every modifier the Order of the Sword and the Challenge add names its own component (" + swordSeams + ")");
+            Check(swordSeams == 4, "every modifier the Order of the Sword and the Challenge add names its own component (" + swordSeams + ")");
             foreach (var method in typeof(ModifiableValue).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(ModifiableValue))).Select(t => t.GetMethod("UpdateInternalModifiers", F | BindingFlags.DeclaredOnly)).Where(m => m != null))
                 harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("StubCalls", F)));
             stub(typeof(RulebookEvent.Dice).GetMethods(F).Single(m => m.Name == "D" && m.GetParameters().Length == 1), "StubDie");
@@ -286,10 +297,24 @@ public static partial class CavalierChassisProbe
             stub(typeof(UnitState).GetProperty("IsDead", F).GetGetMethod(true), "StubNo");
             stub(typeof(UnitCombatState).GetProperty("IsFlanked", F).GetGetMethod(true), "StubNo");
             stub(typeof(UnitDescriptor).GetProperty("IsImmuneToVisualEffects", F).GetGetMethod(true), "StubYes");
+            stub(typeof(Game).Assembly.GetTypes().SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly)).Single(m => m.Name == "GetThreatHand"), "StubHand");
+            stub(typeof(Kingmaker.Items.Slots.WeaponSlot).GetProperty("MaybeWeapon", F).GetGetMethod(), "StubHeld");
+            // The level-up controller's preview: a fresh copy of the character, which the game makes by serializing it on another thread.
+            stub(typeof(LevelUpController).GetMethod("RequestPreview", F), "StubPreview"); stub(typeof(UnitEntityData).GetMethod("Dispose", F), "StubSkip");
+            stub(typeof(BlueprintParametrizedFeature).GetProperty("Items", F).GetGetMethod(), "StubItems");
+            stub(typeof(FeatureCollection).GetMethod("CreateFact", F), "StubFeature");
+            stub(typeof(UnitProgressionData).GetMethod("ReapplyFeaturesOnLevelUp", F), "StubSkip");
             // The product's own transpiler, at the native call it patches in the game.
             harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(
                 K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("MountedCombatDefenseTranspiler", F)));
             harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("StubCalls", F)));
+            // The level 20 multiplier and the second step of a bonus feat, as the product installs them.
+            Type hooks = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F), log = K("KingmakerMountedCombat.Integration.CavalierCombatLog");
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculationTranspiler", F)));
+            harmony.Patch(typeof(SelectFeature).GetMethod("Check", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatCheck", F)), null);
+            harmony.Patch(typeof(FeatureSelectionState).GetMethod("CanSelectAnything", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatUnfinished", F)), null);
+            log.GetField("Write", F).SetValue(null, (Action<string>)(line => swordLog.Add(line)));
+            log.GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(text => "{0}"));
             object session = new object();
             Invoke(service, "Start", (Action<string>)(text => reported.Add(text)), typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }),
                 (Func<object>)(() => session), (Func<IEnumerable<UnitEntityData>>)(() => new UnitEntityData[0]), (Action<Buff>)(buff => { }));
@@ -339,11 +364,12 @@ public static partial class CavalierChassisProbe
         Check(ability.ActionType == UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends && !ability.CanTargetSelf && !ability.CanTargetPoint &&
             ability.ComponentsArray.Length == 2 && !ReferenceEquals(ability, Get(graph, "ChallengeAbility")), "C05A-3 Knight's Challenge is its own swift, enemies-only ability");
 
-        Natives none = NativeLibrary(); foreach (var feat in none.MountedFeats) none.ById.Remove(feat.AssetGuid);
+        Natives none = NativeLibrary(); var held = none.MountedFeats; none.MountedFeats = new BlueprintFeature[3];
+        // The companion service registered none of them, yet other objects carry their identities in the library (another mod's, say).
         object plain = Register(none.ById, none.All);
-        var bonus = (BlueprintFeatureSelection)Get(plain, "BonusMountedFeat");
-        Check(((List<string>)Get(plain, "Warnings")).Count(w => w.Contains("is not registered; the level 8 bonus feat does not offer it")) == 3 && bonus.AllFeatures.Length == 1 && ReferenceEquals(bonus.AllFeatures[0], none.CombatPick),
-            "C05A-2 missing mounted feats are reported, never stop registration and leave the ordinary combat pick");
+        var bonus = (BlueprintFeature[])Get(Get(plain, "BonusMountedFeat"), "Mounted");
+        Check(((List<string>)Get(plain, "Warnings")).Count(w => w.Contains("is not registered; the level 8 bonus feat does not offer it")) == 3 && bonus.Length == 0 &&
+            held.All(feat => ReferenceEquals(none.ById[feat.AssetGuid], feat)), "C05A-2 feats the companion service did not register are reported, never adopted by identity, left untouched, and do not stop registration");
     }
 
     // C05A-1, By My Honor, on the genuine saving throw statistics, alignment and saving throw rule.
@@ -424,46 +450,56 @@ public static partial class CavalierChassisProbe
 
         UnitEntityData cavalier = SwordUnit(n, graph, "master", 8), horse = SwordUnit(n, graph, "horse", 0), target = SwordUnit(n, graph, "target", 0);
         LiveFact(cavalier, (BlueprintFeature)Get(graph, "Charge")); Ride(cavalier, horse, "Mounted"); horse.Stats.Strength.BaseValue = 18;
-        Blow before = Swing(cavalier, target, blade, horse, 15, 15);
+        Blow before = Charge(cavalier, target, blade, horse, 15, 15);
         Check(before.Hit && before.Attack == 2 && before.Bonus == 0 && before.Damage == 8, "C05A-2 without Mounted Mastery (L7) the qualifying charge deals its own 8");
         Feature learned = LiveFact(cavalier, mastery);
-        Blow hit = Swing(cavalier, target, blade, horse, 15, 15);
+        Blow hit = Charge(cavalier, target, blade, horse, 15, 15);
         Check(hit.Hit && hit.Bonus == 4 && hit.Damage == 12, "C05A-2 the qualifying charge adds the mount's Strength modifier (+4) once: 8 + 4 = " + hit.Damage);
-        Blow critical = Swing(cavalier, target, blade, horse, 10, 20, 20);
+        Blow critical = Charge(cavalier, target, blade, horse, 10, 20, 20);
         Check(critical.Critical && critical.Damage == 24, "C05A-2 a confirmed critical multiplies it with the weapon damage: (8 + 4) x 2 = " + critical.Damage);
-        Blow miss = Swing(cavalier, target, blade, horse, 15, 2);
+        Blow miss = Charge(cavalier, target, blade, horse, 15, 2);
         Check(!miss.Hit && miss.Rule.MeleeDamage.Calculate == null && miss.Bonus == 0, "C05A-2 a miss prepares no damage");
         Check(Swing(cavalier, target, blade, null, 15, 15).Damage == 8, "C05A-2 an ordinary attack, or a Pounce follow-up that received no charge bonus, gets nothing");
         var extra = hit.Rule.CreateRuleDealDamage(true); Rulebook.Trigger(extra);
         Check(extra.DamageBundle.WeaponDamage.Bonus == 0, "C05A-2 another damage rule of the same attack never adds it again");
         horse.Stats.Strength.BaseValue = 24;
-        Check(Swing(cavalier, target, blade, horse, 15, 15).Damage == 15, "C05A-2 the mount's Strength is read when the attack resolves (24: +7)");
+        Check(Charge(cavalier, target, blade, horse, 15, 15).Damage == 15, "C05A-2 the mount's Strength is read when the attack resolves (24: +7)");
         horse.Stats.Strength.BaseValue = 6;
-        Check(Swing(cavalier, target, blade, horse, 15, 15).Damage == 6, "C05A-2 a weakened mount's negative modifier counts as it is (6: -2)");
+        Check(Charge(cavalier, target, blade, horse, 15, 15).Damage == 6, "C05A-2 a weakened mount's negative modifier counts as it is (6: -2)");
         horse.Stats.Strength.BaseValue = 18; PairState("Unmounted");
-        Check(Swing(cavalier, target, blade, horse, 15, 15).Damage == 8, "C05A-2 dismounted before the damage resolves: no modifier");
+        Check(Charge(cavalier, target, blade, horse, 15, 15).Damage == 8, "C05A-2 dismounted before the damage resolves: no modifier");
         PairState("Mounted");
-        foreach (int m in new[] { 2, 3 })
-        {
-            var capstone = new Capstone { Unit = cavalier, Multiplier = m }; EventBus.Subscribe(capstone);
-            int plain = Swing(cavalier, target, blade, horse, 15, 15).Damage, crit = Swing(cavalier, target, blade, horse, 10, 20, 20).Damage;
-            EventBus.Unsubscribe(capstone);
-            Check(plain == 12 * m && crit == 12 * (m + 1), "C05A-2 a charge multiplier of " + m + " set while the damage is calculated includes it once: " + plain + " on a hit, " + crit + " on a critical");
-        }
         EndFact(cavalier, learned);
-        Check(Swing(cavalier, target, blade, horse, 15, 15).Damage == 8 && Clean(cavalier), "C05A-2 losing Mounted Mastery ends it");
+        Check(Charge(cavalier, target, blade, horse, 15, 15).Damage == 8 && Clean(cavalier), "C05A-2 losing Mounted Mastery ends it");
 
-        // Everything together at level 20: a mounted charge against a Knight's mark, with a charge multiplier of 2.
-        var knights = Granted(graph, 15, 0);
-        UnitEntityData paragon = SwordUnit(n, graph, "paragon", 20); paragon.Stats.Charisma.BaseValue = 16; Ride(paragon, horse, "Mounted");
-        foreach (var feature in new[] { (BlueprintFeature)Get(graph, "Charge"), (BlueprintFeature)Get(graph, "Challenge"), modifier, mastery, knights }) LiveFact(paragon, feature);
-        Buff last = MarkBy(graph, paragon, target, (BlueprintAbility)knights.ComponentsArray.OfType<AddFacts>().Single().Facts.Single());
-        var supreme = new Capstone { Unit = paragon, Multiplier = 2 }; EventBus.Subscribe(supreme);
-        Blow all = Swing(paragon, target, blade, horse, 15, 15), best = Swing(paragon, target, blade, horse, 15, 20, 10);
-        EventBus.Unsubscribe(supreme);
-        Check(all.Attack == 11 && all.Damage == 70 && best.Critical && best.Damage == 105 && Clean(paragon), "C05A L20 all together: attack +2 charge +6 morale +3 Charisma = " + all.Attack +
-            "; damage (8 + 20 Challenge + 3 Charisma + 4 mount) x 2 = " + all.Damage + ", x 3 on a critical = " + best.Damage);
-        Unmark(last);
+        // Level 20 with each registered capstone, its native seam installed: Mounted Mastery joins the multiplied weapon damage once, Transfixing
+        // Charge's extra die is never multiplied, and a Pounce's second swing is an ordinary attack.
+        foreach (string capstone in new[] { "SupremeCharge", "TransfixingCharge" })
+        {
+            bool transfixing = capstone == "TransfixingCharge"; int m = transfixing ? 3 : 2;
+            UnitEntityData lancer = SwordUnit(n, graph, "lancer-" + capstone, 20); Ride(lancer, horse, "Mounted");
+            foreach (var feature in new[] { (BlueprintFeature)Get(graph, "Charge"), mastery, (BlueprintFeature)Get(graph, capstone) }) LiveFact(lancer, feature);
+            swordLog.Clear();
+            Blow plain = Charge(lancer, target, blade, horse, 15, 15), crit = Charge(lancer, target, blade, horse, 10, 20, 20);
+            string expected = 12 * (m + 1) + (transfixing ? "+8" : "");
+            Check(plain.Dice == "" + 12 * m && crit.Critical && crit.Dice == expected && swordLog.Count == 2, "C05A-2 L20 " + capstone + ": (8 + 4) x " + m + " = " + plain.Dice + " on a hit, (8 + 4) x " + (m + 1) +
+                (transfixing ? " and one unmultiplied die" : "") + " = " + crit.Dice + " on a critical");
+            horse.Stats.Strength.BaseValue = 6;
+            Check(Charge(lancer, target, blade, horse, 10, 20, 20).Dice == 6 * (m + 1) + (transfixing ? "+8" : ""), "C05A-2 L20 " + capstone + " multiplies a negative modifier too: (8 - 2) x " + (m + 1));
+            horse.Stats.Strength.BaseValue = 18;
+            var pounce = new ChargeCommand(lancer, horse, target);
+            Blow first = Swing(lancer, target, blade, pounce, 10, 20, 20), second = Swing(lancer, target, blade, pounce, 10, 20, 20);
+            Check(first.Dice == expected && second.Critical && second.Dice == "16" && second.Bonus == 0, "C05A-2 L20 " + capstone + ": the second confirmed swing of the same charge is an ordinary critical without the mount's Strength: " + second.Dice);
+
+            // Everything together, against a Knight's mark.
+            var knights = Granted(graph, 15, 0); lancer.Stats.Charisma.BaseValue = 16;
+            foreach (var feature in new[] { (BlueprintFeature)Get(graph, "Challenge"), modifier, knights }) LiveFact(lancer, feature);
+            Buff last = MarkBy(graph, lancer, target, (BlueprintAbility)knights.ComponentsArray.OfType<AddFacts>().Single().Facts.Single());
+            Blow all = Charge(lancer, target, blade, horse, 15, 15), best = Charge(lancer, target, blade, horse, 15, 20, 10);
+            Check(all.Attack == 11 && all.Dice == "" + 35 * m && best.Critical && best.Dice == 35 * (m + 1) + (transfixing ? "+8" : "") && Clean(lancer), "C05A L20 " + capstone + " all together: attack +2 charge +6 morale +3 Charisma = " + all.Attack +
+                "; damage (8 + 20 Challenge + 3 Charisma + 4 mount) x " + m + " = " + all.Dice + ", on a critical " + best.Dice);
+            Unmark(last);
+        }
         Ride(null, null, null);
     }
 
@@ -500,6 +536,20 @@ public static partial class CavalierChassisProbe
         Check(!Swing(cavalier, foe, blade, null, 14, 10).Hit, "C05A-3 the +4 is not on the attack roll itself (10 + 3 misses AC 14)");
         Check(Swing(cavalier, foe, blade, null, 22, 20, 15).Critical && !Swing(cavalier, foe, blade, null, 22, 20, 14).Critical, "C05A-3 a confirmation roll gets both: 15 + 3 + 4 confirms AC 22, 14 + 3 + 4 does not");
         Check(Swing(cavalier, foe, blade, null, 10, 20, 20).Damage == 22, "C05A-3 a critical hit multiplies the Charisma damage with the weapon: (8 + 3) x 2");
+        // Hand of the Apprentice and Hand of the Acolyte: the native ability rolls the attack by itself, then the native action deals the damage.
+        Func<UnitEntityData, UnitEntityData, int> thrown = (caster, victim) =>
+        {
+            swordRolls.Clear(); swordRolls.Enqueue(10); swordArmor = 5; swordHand = blade; swordThrown = true; swordDeals.Clear();
+            int attack = Rulebook.Trigger(new RuleAttackRoll(caster, victim, blade, 0)).AttackBonus;
+            using (new MechanicsContext(caster, caster.Descriptor, New<BlueprintAbility>("HandOfTheApprentice")).GetDataScope(new Kingmaker.Utility.TargetWrapper(victim))) ((ContextActionDealWeaponDamage)NewNative(typeof(ContextActionDealWeaponDamage), "$Deal")).RunAction();
+            swordThrown = false; if (reported.Count > 0) throw new InvalidOperationException(reported[0]);
+            return 100 * attack + Final(swordDeals.Single());
+        };
+        Check(thrown(cavalier, foe) == 308, "C05A-3 a thrown weapon that rolls its attack and deals its weapon damage as two separate rules has both bonuses once: +3 and 5 + 3");
+        Check(thrown(cavalier, second) == 5 && thrown(rival, foe) == 5, "C05A-3 the same throw at another foe, or by another cavalier, has neither");
+        Check(Swing(cavalier, foe, SwordWeapon(true), null, 13, 10).Damage == 11, "C05A-3 a bow's damage has it once as well (8 + 3)");
+        swordDeals.Clear(); Rulebook.Trigger(new RuleDealDamage(cavalier, foe, new EnergyDamage(new DiceFormula(7, DiceType.One), Kingmaker.Enums.Damage.DamageEnergyType.Fire)));
+        Check(Final(swordDeals.Single()) == 7, "C05A-3 a spell's own damage has no weapon and gets nothing");
         Blow bystander = Swing(cavalier, second, blade, null, 5, 10), stranger = Swing(rival, foe, blade, null, 5, 10);
         Check(bystander.Attack == 0 && bystander.Confirm == 0 && bystander.Damage == 8 && stranger.Attack == 0 && stranger.Confirm == 0 && stranger.Damage == 8, "C05A-3 nothing against another foe, and nothing for another cavalier with the feature");
         cavalier.Stats.Charisma.BaseValue = 6;
@@ -512,7 +562,7 @@ public static partial class CavalierChassisProbe
         Check(ended.Attack == 0 && ended.Confirm == 0 && ended.Damage == 8, "C05A-3 every bonus ends with the mark");
         mark = MarkBy(graph, cavalier, foe, ordinary);
         Blow plain = Swing(cavalier, foe, blade, null, 8, 10);
-        Check(plain.Attack == 0 && plain.Confirm == 0 && plain.Damage == 8, "C05A-3 an ordinary Challenge after it never has the Knight's bonuses");
+        Check(plain.Attack == 0 && plain.Confirm == 0 && plain.Damage == 8 && thrown(cavalier, foe) == 5, "C05A-3 an ordinary Challenge after it never has the Knight's bonuses, on a thrown weapon either");
         Check(!may(knights, second), "C05A-3 nor can a Knight's Challenge start beside an ordinary mark");
         Unmark(mark);
         mark = MarkBy(graph, cavalier, foe, knights); EndFact(cavalier, learned);
@@ -520,48 +570,160 @@ public static partial class CavalierChassisProbe
         Unmark(mark);
     }
 
-    // C05A-2, the shared level 8 selection, asked by the genuine level-up state and SelectFeature action.
+    // ---- C05A-2, the shared level 8 selection through the genuine LevelUpController: its actions, order, replay and commit.
+    static Func<UnitDescriptor> swordPreview;
+    public static bool StubPreview(ref UnitDescriptor __result) { __result = swordPreview(); return false; }
+    // A learned feature without its component instances, which only the engine can copy. None of these feats has a component of its own.
+    public static bool StubFeature(FeatureCollection __instance, BlueprintFact blueprint, ref Fact __result)
+    {
+        var made = PetFact((BlueprintFeature)blueprint); Put(made, "Owner", __instance.Owner);
+        var param = Kingmaker.ElementsSystem.ElementsContext.GetData<Feature.ParamContextData>(); Put(made, "Param", (param == null ? null : param.Param) ?? new FeatureParam());
+        __result = Ranked(made);
+        return false;
+    }
+    // The list of weapons a parametrized feat already built; building it reads the engine.
+    public static bool StubItems(BlueprintParametrizedFeature __instance, ref IEnumerable<IFeatureSelectionItem> __result) { __result = (FeatureUIData[])Get(__instance, "m_CachedItems"); return false; }
+    // Stands for the class level that opens the slots; it precedes every choice, as the native ApplyClassMechanics does.
+    sealed class OpenSlots : ILevelUpAction
+    {
+        public BlueprintScriptableObject Source; public BlueprintFeatureSelection[] Slots;
+        public LevelUpActionPriority Priority { get { return LevelUpActionPriority.ApplyClass; } }
+        public bool Check(LevelUpState state, UnitDescriptor unit) { return true; }
+        public void Apply(LevelUpState state, UnitDescriptor unit) { foreach (var slot in Slots) state.AddSelection(null, Source, slot, 8); }
+        public void PostLoad() { }
+    }
+    // One character at the level-up screen: the bonus slot and an ordinary feat.
+    sealed class LevelUp
+    {
+        public LevelUpController Controller; public UnitDescriptor Unit; public BlueprintFeatureSelection Slot; public int Mobility;
+        public FeatureSelectionState Open(BlueprintFeatureSelection selection) { return Controller.State.Selections.Single(value => ReferenceEquals(value.Selection, selection)); }
+        public bool Take(BlueprintFeatureSelection selection, IFeatureSelectionItem item) { return Controller.SelectFeature(Open(selection), item); }
+        public bool Second(IFeatureSelectionItem item) { return Controller.SelectFeature(Open(Slot).Next, item); }
+        public void Back(BlueprintFeatureSelection selection) { Controller.UnselectFeature(Open(selection)); }
+        public bool Complete { get { return Controller.State.RemainingSelections() == 0; } }
+        public string Feats { get { return Known(Controller.Preview); } }
+        public static string Known(UnitDescriptor unit) { return string.Join("+", unit.Progression.Features.RawFacts.Where(f => !(f.Blueprint is BlueprintRace)).Select(f => names[f.Blueprint]).ToArray()); }
+        public string Offers { get { var slot = Open(Slot); return string.Join("+", slot.Selection.Items.Where(i => slot.Selection.CanSelect(Controller.Preview, Controller.State, slot, i)).Select(i => names[i.Feature]).ToArray()); } }
+        public string Commit() { typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(Controller, new object[] { Unit }); return Known(Unit); }
+    }
+
     static void SwordBonusFeat(Natives n, object graph)
     {
-        var selection = (BlueprintFeatureSelection)Get(graph, "BonusMountedFeat"); var order = (BlueprintProgression)((IDictionary)Get(graph, "Orders"))[SwordOrder()];
+        var slot = (BlueprintFeatureSelection)Get(graph, "BonusMountedFeat"); var order = (BlueprintProgression)((IDictionary)Get(graph, "Orders"))[SwordOrder()];
         BlueprintFeature combat = n.MountedFeats[0], archery = n.MountedFeats[1], shield = n.MountedFeats[2], power = n.CombatPick.AllFeatures[0]; power.Ranks = 1;
-        Check(selection.AllFeatures.SequenceEqual(new[] { combat, archery, shield, (BlueprintFeature)n.CombatPick }), "C05A-2 the three mounted feats, then the ordinary combat pick");
-        int units = 0;
-        Func<int, BlueprintFeature[], string> offers = (mobility, known) =>
-        {
-            UnitEntityData unit = SwordUnit(n, graph, "level-" + units++, 7);
-            unit.Stats.SkillMobility.BaseValue = mobility;
-            foreach (var feat in known) unit.Descriptor.Progression.Features.RawFacts.Add(Ranked(PetFact(feat)));
-            var state = new LevelUpState(unit.Descriptor, LevelUpState.CharBuildMode.LevelUp);
-            var choice = state.AddSelection(null, order, selection, 8);
-            string open = string.Join("+", selection.AllFeatures.Where(f => new SelectFeature(choice, f).Check(state, unit.Descriptor)).Select(f => names[f]).ToArray());
-            return open + (choice.CanSelectAnything(state, unit.Descriptor) ? "" : " DEAD END");
-        };
-        Action<string, int, BlueprintFeature[], string> case_ = (expected, mobility, known, text) => { string got = offers(mobility, known); Check(got == expected, "C05A-2 " + text + " (" + got + ")"); };
-        case_("MountedCombatFeature", 1, new BlueprintFeature[0], "with a Mobility rank: Mounted Combat only, its dependents need it");
-        case_("MountedArcheryFeature", 1, new[] { combat }, "with Mounted Combat: Mounted Archery; Mounted Shield still needs Shield Focus");
-        case_("MountedArcheryFeature+MountedShieldFeature", 1, new[] { combat, n.ShieldFocus }, "with Shield Focus too: both, never a learned feat again and no ordinary pick");
-        case_("FighterFeatSelection", 1, new[] { combat, archery }, "when the only one left cannot be taken now: the ordinary combat pick");
-        case_("FighterFeatSelection", 1, new[] { combat, archery, shield, n.ShieldFocus }, "when every mounted feat is known: the ordinary combat pick");
-        case_("FighterFeatSelection", 0, new BlueprintFeature[0], "without a Mobility rank no mounted feat can be taken: the ordinary combat pick");
+        var greater = New<BlueprintFeature>("GreaterShieldFocus"); greater.Ranks = 1; greater.Groups = power.Groups;
+        var needs = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteFeature>("$Needs"); needs.Feature = n.ShieldFocus; greater.ComponentsArray = new BlueprintComponent[] { needs };
+        // A feat with its own second list, as Weapon Focus has one weapon per entry.
+        var focus = New<BlueprintParametrizedFeature>("WeaponFocus"); focus.Ranks = 1; focus.Groups = power.Groups; focus.ParameterType = FeatureParameterType.WeaponCategory; focus.RequireProficiency = true;
+        Func<BlueprintFeature, WeaponCategory, FeatureUIData> weapon = (feat, category) => { var item = Blank<FeatureUIData>(); Put(item, "Feature", feat); Put(item, "Param", new FeatureParam(category)); return item; };
+        FeatureUIData sword = weapon(focus, WeaponCategory.Longsword), axe = weapon(focus, WeaponCategory.Greataxe), rapier = weapon(focus, WeaponCategory.Rapier); Put(focus, "m_CachedItems", new[] { sword, axe, rapier });
+        // Fencing Grace with its native prerequisites: Dexterity 13, Weapon Finesse, a Weapon Focus in a one-handed piercing weapon, and for
+        // each weapon its own Weapon Focus and proficiency. Dagger is such a weapon too, without a focus here.
+        var grace = New<BlueprintParametrizedFeature>("FencingGrace"); grace.Ranks = 1; grace.Groups = power.Groups; grace.ParameterType = FeatureParameterType.WeaponCategory; grace.Prerequisite = focus; grace.RequireProficiency = true; grace.WeaponSubCategory = WeaponSubCategory.OneHandedPiercing;
+        var finesse = New<BlueprintFeature>("WeaponFinesse"); finesse.Ranks = 1; finesse.Groups = power.Groups;
+        var finessed = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteFeature>("$Finesse"); finessed.Feature = finesse;
+        var dexterity = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteStatValue>("$Dexterity"); dexterity.Stat = StatType.Dexterity; dexterity.Value = 13;
+        var pierce = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteParametrizedWeaponSubcategory>("$Pierce"); pierce.Feature = focus; pierce.SubCategory = WeaponSubCategory.OneHandedPiercing;
+        grace.ComponentsArray = new BlueprintComponent[] { dexterity, finessed, pierce };
+        FeatureUIData rapierGrace = weapon(grace, WeaponCategory.Rapier), daggerGrace = weapon(grace, WeaponCategory.Dagger); Put(grace, "m_CachedItems", new[] { daggerGrace, rapierGrace });
         var published = n.CombatPick.AllFeatures;
-        n.CombatPick.AllFeatures = published.Where(f => !ReferenceEquals(f, archery)).ToArray();
-        case_("FighterFeatSelection", 1, new[] { combat }, "a mounted feat withdrawn from the fighter's list is not offered here either");
-        n.CombatPick.AllFeatures = published;
+        n.CombatPick.AllFeatures = new[] { power, n.ShieldFocus, greater, focus, grace, combat, archery, shield };
+        var ordinary = New<BlueprintFeatureSelection>("BasicFeatSelection"); ordinary.AllFeatures = n.CombatPick.AllFeatures; ordinary.Mode = SelectionMode.Default;
+        int units = 0; var proficient = new List<WeaponCategory> { WeaponCategory.Longsword, WeaponCategory.Greataxe, WeaponCategory.Rapier, WeaponCategory.Dagger };
+        Func<int, IFeatureSelectionItem[], LevelUp> start = (mobility, known) =>
+        {
+            var level = new LevelUp { Slot = slot, Mobility = mobility };
+            Func<UnitDescriptor> make = () =>
+            {
+                UnitDescriptor unit = SwordUnit(n, graph, "level-" + units++, 7).Descriptor; unit.Stats.SkillMobility.BaseValue = level.Mobility; unit.Stats.Dexterity.BaseValue = 14;
+                Put(unit, "m_Spellbooks", new Dictionary<BlueprintSpellbook, Spellbook>());
+                Put(unit, "Proficiencies", new UnitProficiency()); foreach (var category in proficient) unit.Proficiencies.Add(category);
+                foreach (var feat in known) { var fact = Ranked(PetFact(feat.Feature)); Put(fact, "Param", feat.Param ?? new FeatureParam()); unit.Progression.Features.RawFacts.Add(fact); }
+                return unit;
+            };
+            swordPreview = make; level.Unit = make();
+            var controller = Blank<LevelUpController>();
+            Put(controller, "Unit", level.Unit); Put(controller, "Preview", make()); Put(controller, "LevelUpActions", new List<ILevelUpAction>()); Put(controller, "m_ApplyingPlan", new Kingmaker.Utility.CountingGuard());
+            FieldInfo late = typeof(LevelUpController).GetField("<UpdateCommandOnLateUpdate>k__BackingField", F); late.SetValue(controller, Activator.CreateInstance(late.FieldType, true));
+            controller.State = new LevelUpState(controller.Preview, LevelUpState.CharBuildMode.LevelUp); level.Controller = controller;
+            typeof(LevelUpController).GetMethod("AddAction", F).Invoke(controller, new object[] { new OpenSlots { Source = order, Slots = new[] { slot, ordinary } }, false });
+            return level;
+        };
+        Action<string, int, BlueprintFeature[], string> offers = (expected, mobility, known, text) => { string got = start(mobility, known).Offers; Check(got == expected, "C05A-2 " + text + " (" + got + ")"); };
+        offers("MountedCombatFeature", 1, new BlueprintFeature[0], "with a Mobility rank: Mounted Combat only, its dependents need it");
+        offers("MountedArcheryFeature", 1, new[] { combat }, "with Mounted Combat: Mounted Archery; Mounted Shield still needs Shield Focus");
+        offers("MountedArcheryFeature+MountedShieldFeature", 1, new[] { combat, n.ShieldFocus }, "with Shield Focus too: both, never a learned feat again and no other combat feat");
+        offers("PowerAttackFeature+ShieldFocus+WeaponFocus", 1, new[] { combat, archery }, "when the only one left cannot be taken now: the fighter's combat feats he qualifies for");
+        offers("PowerAttackFeature+GreaterShieldFocus+WeaponFocus", 1, new[] { combat, archery, shield, n.ShieldFocus }, "when every mounted feat is known: the same");
+        offers("PowerAttackFeature+ShieldFocus+WeaponFocus", 0, new BlueprintFeature[0], "without a Mobility rank no mounted feat can be taken: the same");
+        var all = n.CombatPick.AllFeatures;
+        n.CombatPick.AllFeatures = all.Where(f => !ReferenceEquals(f, archery)).ToArray();
+        offers("PowerAttackFeature+ShieldFocus+WeaponFocus", 1, new[] { combat }, "a mounted feat withdrawn from the fighter's list is not offered here either");
+        n.CombatPick.AllFeatures = new BlueprintFeature[0];
+        LevelUp nothing = start(1, new[] { combat }); Check(!nothing.Open(slot).CanSelectAnything(nothing.Controller.State, nothing.Controller.Preview), "C05A-2 a slot with nothing at all to take never blocks the level-up");
+        n.CombatPick.AllFeatures = all;
 
-        // Backtracking: the rebuilt preview asks the saved choice again.
-        UnitEntityData candidate = SwordUnit(n, graph, "backtrack", 7);
-        var fresh = new LevelUpState(candidate.Descriptor, LevelUpState.CharBuildMode.LevelUp);
-        var slot = fresh.AddSelection(null, order, selection, 8);
-        var saved = new SelectFeature(slot, n.CombatPick);
-        bool first = saved.Check(fresh, candidate.Descriptor);
-        candidate.Stats.SkillMobility.BaseValue = 1;
-        var rebuilt = new LevelUpState(candidate.Descriptor, LevelUpState.CharBuildMode.LevelUp); rebuilt.AddSelection(null, order, selection, 8);
-        Check(first && !saved.Check(rebuilt, candidate.Descriptor) && new SelectFeature(slot, combat).Check(rebuilt, candidate.Descriptor) && rebuilt.RemainingSelections() == 1,
-            "C05A-2 a combat pick made before a Mobility rank opened Mounted Combat is dropped when the preview is rebuilt, and the slot is open again");
-        candidate.Stats.SkillMobility.BaseValue = 0;
-        rebuilt.Selections[0].Select(n.CombatPick, rebuilt.AddSelection(rebuilt.Selections[0], order, n.CombatPick, 8));
-        Check(rebuilt.Selections.Count == 2 && new SelectFeature(rebuilt.Selections[1], power).Check(rebuilt, candidate.Descriptor) && !saved.Check(rebuilt, candidate.Descriptor),
-            "C05A-2 the ordinary pick opens the native combat feat list itself, and the filled slot takes no second choice");
+        // Shield Focus, learned with the ordinary feat of the same level, opens Mounted Shield and Greater Shield Focus together.
+        var known2 = new[] { combat, archery };
+        LevelUp one = start(1, known2);
+        Check(one.Take(ordinary, n.ShieldFocus) && !one.Take(slot, greater) && !one.Take(slot, power) && one.Offers == "MountedShieldFeature" && !one.Complete,
+            "C05A-2 Shield Focus learned first: the slot then takes neither Greater Shield Focus nor any other feat, only Mounted Shield");
+        Check(one.Take(slot, shield) && one.Complete && one.Feats.EndsWith("ShieldFocus+MountedShieldFeature") && one.Commit() == one.Feats, "C05A-2 Mounted Shield is taken and the commit on the character replays the same choices: " + one.Feats);
+        LevelUp dropped = start(1, known2); string own = LevelUp.Known(dropped.Unit); dropped.Take(slot, power);
+        bool shownOnly = dropped.Feats.EndsWith("PowerAttackFeature") && LevelUp.Known(dropped.Unit) == own; dropped.Controller.Cancel();
+        Check(shownOnly && own == "MountedCombatFeature+MountedArcheryFeature" && LevelUp.Known(dropped.Unit) == own, "C05A-2 a chosen feat is on the preview only; the character itself is unchanged before the commit and after the native cancel");
+        LevelUp back = start(1, known2); back.Take(ordinary, n.ShieldFocus); back.Take(slot, shield); back.Back(ordinary);
+        Check(back.Feats.EndsWith("MountedArcheryFeature") && !back.Open(slot).Selected && !back.Complete && back.Take(slot, power) && back.Take(ordinary, n.ShieldFocus) && back.Complete,
+            "C05A-2 Back on Shield Focus drops Mounted Shield with it; the open slot takes Power Attack, and Shield Focus learned afterwards leaves that legal earlier choice alone");
+        Check(back.Commit() == back.Feats && back.Feats.EndsWith("PowerAttackFeature+ShieldFocus"), "C05A-2 committed in that order too");
+        back = start(1, known2); back.Take(slot, power); back.Take(ordinary, n.ShieldFocus); back.Back(slot);
+        Check(!back.Take(slot, power) && !back.Take(slot, greater) && back.Take(slot, shield), "C05A-2 Back on the slot judges it anew: now only Mounted Shield");
+
+        // The same between the two steps of a feat with its own list.
+        LevelUp two = start(1, known2);
+        bool opened = two.Take(slot, focus); string before = two.Feats;
+        Check(opened && before.EndsWith("MountedArcheryFeature") && !two.Complete && two.Take(ordinary, n.ShieldFocus) && !two.Second(sword) && !two.Second(axe) && !two.Complete,
+            "C05A-2 Weapon Focus opened, then Shield Focus learned: no weapon can be taken while Mounted Shield can, and the level-up stays incomplete, never ending without a feat");
+        two.Back(slot);
+        Check(two.Take(slot, shield) && two.Complete && two.Commit().EndsWith("ShieldFocus+MountedShieldFeature"), "C05A-2 one step Back and the slot takes Mounted Shield");
+        two = start(1, known2); two.Take(slot, focus); two.Take(ordinary, n.ShieldFocus); two.Back(ordinary);
+        Check(two.Second(sword) && two.Take(ordinary, n.ShieldFocus) && two.Complete && two.Commit() == two.Feats && two.Feats.EndsWith("WeaponFocus+ShieldFocus"),
+            "C05A-2 or Back on Shield Focus: the weapon is taken, then Shield Focus, replayed and committed alike");
+        var free = start(1, known2); free.Take(ordinary, focus); free.Take(slot, n.ShieldFocus);
+        Check(free.Controller.SelectFeature(free.Open(ordinary).Next, axe) && free.Complete, "C05A-2 the ordinary feat's own second step is never restricted by the slot");
+
+        // Fencing Grace: a feat whose own list can be used up. No mounted feat can be taken here (no Mobility rank).
+        var used = new IFeatureSelectionItem[] { finesse, rapier, rapierGrace }; var able = new IFeatureSelectionItem[] { finesse, rapier };
+        bool clumsy = !start(0, new IFeatureSelectionItem[] { rapier }).Offers.Contains("FencingGrace"); proficient.Remove(WeaponCategory.Rapier);
+        Check(clumsy && !start(0, able).Offers.Contains("FencingGrace"), "C05A-2 Fencing Grace is not offered without Weapon Finesse, or without proficiency in the one weapon of its Weapon Focus"); proficient.Add(WeaponCategory.Rapier);
+        LevelUp spent = start(0, used); string had = spent.Feats;
+        Check(spent.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus" && !spent.Take(slot, grace) && !spent.Complete && spent.Take(slot, power) && spent.Take(ordinary, n.ShieldFocus) && spent.Complete &&
+            spent.Commit() == had + "+PowerAttackFeature+ShieldFocus", "C05A-2 Fencing Grace with no weapon left is not offered; another combat feat is, and exactly that feat is learned");
+        LevelUp elegant = start(0, able); had = elegant.Feats;
+        Check(elegant.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus+FencingGrace" && elegant.Take(slot, grace) && !elegant.Complete && !elegant.Second(daggerGrace) && elegant.Second(rapierGrace) && elegant.Take(ordinary, power) &&
+            elegant.Complete && elegant.Commit() == had + "+FencingGrace+PowerAttackFeature", "C05A-2 with a Weapon Focus it fits, Fencing Grace is offered and learned with that weapon only");
+        LevelUp raced = start(0, able); had = raced.Feats; raced.Take(slot, grace); raced.Take(ordinary, grace);
+        bool last = raced.Controller.SelectFeature(raced.Open(ordinary).Next, rapierGrace);
+        Check(last && !raced.Second(rapierGrace) && !raced.Second(daggerGrace) && !raced.Complete, "C05A-2 the ordinary feat takes the last weapon while the slot's Fencing Grace is open: the level-up stays incomplete instead of ending without the bonus feat");
+        raced.Back(slot);
+        // The native replay numbers the two open lists again, so the ordinary feat's weapon is asked once more.
+        if (!raced.Open(ordinary).Next.Selected) raced.Controller.SelectFeature(raced.Open(ordinary).Next, rapierGrace);
+        Check(!raced.Offers.Contains("FencingGrace") && !raced.Take(slot, grace) && raced.Take(slot, power) && raced.Complete && raced.Commit() == raced.Feats && raced.Feats.StartsWith(had + "+") &&
+            raced.Feats.Split('+').Length == had.Split('+').Length + 2, "C05A-2 Back on the slot: Fencing Grace is closed, another feat is taken and both feats of the level are learned: " + raced.Feats);
+        // The same exhaustion on the ordinary feat's side is the engine's own business: the bonus feat's rule does not hold it up.
+        LevelUp unrelated = start(0, able); unrelated.Take(ordinary, grace); bool waits = !unrelated.Complete; unrelated.Take(slot, grace);
+        bool filled = unrelated.Second(rapierGrace); FeatureSelectionState child = unrelated.Open(ordinary).Next;
+        Check(waits && filled && child != null && !child.Selected && !child.CanSelectAnything(unrelated.Controller.State, unrelated.Controller.Preview) && unrelated.Complete,
+            "C05A-2 an ordinary feat's Fencing Grace left without a weapon stays as the engine judges it, nothing to select: the bonus feat's rule never holds the level-up up for another list");
+        n.CombatPick.AllFeatures = new BlueprintFeature[] { grace };
+        LevelUp empty = start(0, used); empty.Take(ordinary, power);
+        Check(empty.Offers == "" && empty.Complete, "C05A-2 when the whole list holds only such a feat there is nothing to take, and the level-up completes");
+        n.CombatPick.AllFeatures = all;
+
+        // A Mobility rank is replayed before every feat, so a combat feat taken without one is judged again.
+        LevelUp rank = start(0, new BlueprintFeature[0]); bool first = rank.Take(slot, power);
+        rank.Mobility = 1; rank.Take(ordinary, n.ShieldFocus); rank.Back(ordinary);
+        Check(first && !rank.Open(slot).Selected && !rank.Complete && rank.Offers == "MountedCombatFeature", "C05A-2 a combat feat taken before a Mobility rank opened Mounted Combat is dropped when the preview is rebuilt, and the slot is open again");
+        n.CombatPick.AllFeatures = published;
     }
 }
