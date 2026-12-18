@@ -27,8 +27,28 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private readonly JObject party = new JObject();
         private IEnumerator partyCold;
+        private bool partyPeaceHeld;
         private bool PartyReload => request.Scenario == RuntimeRequest.PartyCold;
         private static readonly FieldInfo PartyAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        // The hostile stands inside the party's native vision, so UnitMemoryController.Tick would fill both groups' memory and
+        // UnitCombatJoinController start combat by itself. Its own process-static counting guard (Peaceful, as native PeacefulZone
+        // holds it) stops exactly that tick; areas, buffs, commands and factions never read it. Held once from before the spawn or
+        // the load, released once: when turn-based mode is current, else at the finish after the hostile is gone. Each change logs
+        // the guard's count before and after.
+        private void PartyPeace(bool hold)
+        {
+            if (hold == partyPeaceHeld) return;
+            var guard = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful;
+            var before = guard.GuardCount;
+            guard.Value = partyPeaceHeld = hold;
+            var log = PartyReload ? party : tactician;
+            if (hold) log["peace"] = new JArray();
+            ((JArray)log["peace"]).Add(before);
+            ((JArray)log["peace"]).Add(guard.GuardCount);
+            // A loaded hostile outlives the release: the finish then leaves the game paused, never live combat.
+            if (!hold && party["first"] != null) coldPause = true;
+        }
 
         // Every party character, their pets, then the hostile (by id); the observed set of both runs.
         private static UnitEntityData[] PartyUnits(Game game, string hostile)
@@ -46,7 +66,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (PartyAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
             var sources = all.Where(u => u.Descriptor.Progression.Features.HasFact(graph.Banner)).ToArray();
             return new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
-                ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused, ["tactician"] = TacticianWorld(graph, all),
+                ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused, ["peaceful"] = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value, ["tactician"] = TacticianWorld(graph, all),
                 ["banner"] = new JArray(all.Select(u => BannerFacts(u, graph))), ["range"] = new JArray(sources.SelectMany(s => all.Select(u => BannerRange(graph, s, u)))),
                 ["areas"] = BannerAreas(graph), ["census"] = BannerCensus(graph), ["everyShare"] = TacticianEveryShare(),
                 // The serialized lab lease flags (UnitEntityData m_AiEnabled, IsBrainActive, Sleepless): id/ai/brain/sleepless.
@@ -61,6 +81,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PartyCustody(Game game)
         {
             var a = coldIsolation.Authority;
+            // Only an ended turn may pause (the native End input); a paused real-time wait would never finish.
+            if (game.IsPaused && party["rounds"] == null) throw new InvalidOperationException("Party paused");
             if (game.CutsceneLock || !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(a) || !NativePersistenceIsolation.IsExactAuthority(a) ||
                 !a.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName, request.CavalierCold.Manual.Sha256, game.Player.GameId) ||
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Party cold custody");
@@ -124,6 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     new[] { 2f, 4.5f, 1f }, new[] { 2f, 4.5f, 1f } }, "layout", all);
                 var placed = new[] { s5, s20, main, owner, fixtureAdmission.Horse, s5.Descriptor.Pet, s20.Descriptor.Pet };
                 for (var i = 0; i < placed.Length; i++) placed[i].Position = place[i];
+                PartyPeace(true);
                 fixtureTargets = new DiagnosticCombatTargetService(logger, false);
                 var target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(s5, s20));
                 fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid, ["group"] = fixtureTargets.CreatedRuntimeGroupId,
@@ -177,12 +200,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PartyColdFirst(Game game, CavalierClassGraph graph)
         {
             if (!PartyReload || party["first"] != null) return;
-            coldEvidence["party"] = party;
             party["hostile"] = request.CavalierCold.ChargeTargetId;
             // The serialized game clock (the save header's native GameSaveTime), the anchor of the load time.
             party["savedGameSeconds"] = coldIsolation.Source.GameSaveTime.TotalSeconds;
             party["first"] = PartyState(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId));
-            // The loaded pause is recorded and restored at the finish (FinishCavalierIsolatedCold); the run itself is unpaused.
+            // The loaded pause is recorded (first.paused); the run itself is unpaused and its finish paused (PartyPeace).
             coldPause = game.IsPaused;
             game.IsPaused = false;
         }
@@ -238,6 +260,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (elapsedSeconds > deadline || !foe.IsInState || !foe.IsEnemy(owner)) throw new InvalidOperationException("Party turns");
                     yield return null;
                     if (!mode.TemporaryValueIsCurrent) continue;
+                    PartyPeace(false);
                     // The hostile as saved: sleepless, brain inactive; both sides awake (as the target service's memory lease does).
                     if (!foe.Sleepless || foe.IsBrainActive) throw new InvalidOperationException("Saved hostile state");
                     if (!foe.IsAwake) foe.Wake();

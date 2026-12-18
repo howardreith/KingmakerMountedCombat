@@ -167,6 +167,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             chargeCold["watchFrom"] = UnityEngine.Time.frameCount;
                             coldEvidence["chargeCold"] = chargeCold;
                         }
+                        if (PartyReload) { coldEvidence["party"] = party; PartyPeace(true); }
                         game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -291,6 +292,7 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
+            PartyPeace(false);
             if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();

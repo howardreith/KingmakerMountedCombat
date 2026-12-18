@@ -1569,6 +1569,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 return;
             }
 
+            PartyPeace(false);
             if (IsManualReview)
             {
                 FailManualReviewAndQuit(errors == null || errors.Count == 0
