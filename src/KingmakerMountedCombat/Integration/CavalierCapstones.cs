@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Spells;
 using Kingmaker.Blueprints.Facts;
-using Kingmaker.Blueprints.Root.Strings.GameLog;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Enums;
@@ -14,7 +12,6 @@ using Kingmaker.Localization;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
-using Kingmaker.UI.Log;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Mechanics;
@@ -34,6 +31,9 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.SupremeCharge.Name", "Supreme Charge" },
             { "KMC.Cavalier.SupremeCharge.Description", "At 20th level, when charging while mounted, the cavalier deals double weapon damage with the first melee attack against the charge target, or triple damage with a longspear. Additional dice and precision damage are not multiplied. On a critical hit, this multiplier is combined with that of the weapon. If he confirms a critical hit with this attack, the target is stunned for 1d4 rounds. A Will save reduces this to staggered for 1d4 rounds. The DC is equal to 10 + the cavalier's base attack bonus." },
             { "KMC.Cavalier.SupremeCharge.Log", "Supreme Charge: weapon damage x{0}" },
+            { "KMC.Cavalier.SupremeCharge.Stunned", "Supreme Charge: {0} is stunned for {1} round(s)" },
+            { "KMC.Cavalier.SupremeCharge.Staggered", "Supreme Charge: {0} is staggered for {1} round(s)" },
+            { "KMC.Cavalier.SupremeCharge.Resisted", "Supreme Charge: {0} is not affected" },
         };
 
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
@@ -51,6 +51,9 @@ namespace KingmakerMountedCombat.Integration
             var damage = host.Create<CavalierCapstoneCharge>("$KMC_Cavalier_" + key + "_Damage");
             damage.CavalierClass = graph.Class;
             damage.Log = host.Text("KMC.Cavalier." + key + ".Log");
+            damage.Stunned = host.Text("KMC.Cavalier.SupremeCharge.Stunned");
+            damage.Staggered = host.Text("KMC.Cavalier.SupremeCharge.Staggered");
+            damage.Resisted = host.Text("KMC.Cavalier.SupremeCharge.Resisted");
             feature.ComponentsArray = new BlueprintComponent[] { damage };
             graph.Registered.Add(feature);
             return feature;
@@ -70,7 +73,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class CavalierCapstoneCharge : RuleInitiatorLogicComponent<RuleCalculateDamage>
     {
         public BlueprintCharacterClass CavalierClass;
-        public LocalizedString Log;
+        public LocalizedString Log, Stunned, Staggered, Resisted;
 
         public override void OnEventAboutToTrigger(RuleCalculateDamage evt)
         {
@@ -80,8 +83,17 @@ namespace KingmakerMountedCombat.Integration
             var weapon = evt.DamageBundle.WeaponDamage;
             if (strike == null || strike.Calculation != null || weapon == null || !ReferenceEquals(attack.MeleeDamage, deal) || !ReferenceEquals(evt.Target, attack.Target) ||
                 !CavalierChargeRules.HasCapstone(Owner.Progression.GetClassLevel(CavalierClass), true)) return;
+            // K is the native one: the weapon's own multiplier on a confirmed critical, unless the target's immunity cleared it.
+            var confirmed = attack.AttackRoll.IsCriticalConfirmed ? attack.WeaponStats.CriticalMultiplier : 1;
+            var written = weapon.CriticalModifier;
+            strike.Critical = written.HasValue ? confirmed : 1;
+            if (written.HasValue && written.Value != confirmed)
+            {
+                // Another effect multiplies this weapon damage itself. Its result stands; the two are never folded together.
+                CavalierChallengeService.Report("The charge multiplier was not applied: another effect set this strike's weapon damage to x" + written.Value + " (native x" + confirmed + ").");
+                return;
+            }
             strike.Calculation = evt;
-            strike.Critical = weapon.CriticalModifier ?? 1;
             weapon.CriticalModifier = CavalierChargeRules.CombinedMultiplier(
                 CavalierChargeRules.ChargeMultiplier(false, attack.Weapon.Blueprint.Category == WeaponCategory.Longspear), strike.Critical);
         }
@@ -94,8 +106,7 @@ namespace KingmakerMountedCombat.Integration
             var multiplier = weapon.CriticalModifier ?? 1;
             // The game announces any hit that still carries a critical modifier as a critical hit.
             if (strike.Critical == 1) weapon.CriticalModifier = null;
-            try { Game.Instance.UI?.BattleLogManager?.LogView?.AddLogEntry(string.Format((string)Log, multiplier), GameLogStrings.Instance.DefaultColor, LogChannel.Combat); }
-            catch (Exception error) { CavalierChallengeService.Report("The charge damage line was not logged: " + error.Message); }
+            CavalierCombatLog.Post(Log, multiplier);
         }
 
         // The rider's own active Supreme Charge, or null.
@@ -117,7 +128,12 @@ namespace KingmakerMountedCombat.Integration
             resisting.AddSpellDescriptor(SpellDescriptor.Stun);
             var save = Rulebook.Trigger(new RuleSavingThrow(target, SavingThrowType.Will, CavalierChargeRules.SupremeDifficultyClass(rider.Stats.BaseAttackBonus.ModifiedValue)) { Reason = resisting });
             int rounds = Rulebook.Trigger(new RuleRollDice(rider, new DiceFormula(1, DiceType.D4)) { Reason = Context() }).Result;
-            target.Descriptor.AddBuff(save.IsPassed ? graph.Staggered : graph.Stunned, Context(), rounds.Rounds().Seconds);
+            var buff = target.Descriptor.AddBuff(save.IsPassed ? graph.Staggered : graph.Stunned, Context(), rounds.Rounds().Seconds);
+            // The game reports the save and an immunity, not a condition that took hold; a target can also be immune to the condition alone.
+            var text = graph.SupremeCharge.ComponentsArray.OfType<CavalierCapstoneCharge>().Single();
+            if (buff != null && target.Descriptor.State.HasCondition(save.IsPassed ? UnitCondition.Staggered : UnitCondition.Stunned))
+                CavalierCombatLog.Post(save.IsPassed ? text.Staggered : text.Stunned, target.CharacterName, rounds);
+            else CavalierCombatLog.Post(text.Resisted, target.CharacterName);
         }
     }
 }

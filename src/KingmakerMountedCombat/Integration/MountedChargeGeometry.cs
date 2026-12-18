@@ -43,6 +43,12 @@ namespace KingmakerMountedCombat.Integration
             mount?.View != null && target?.View != null && rider?.GetFirstWeapon() != null &&
             GeometryUtils.MechanicsDistance(mount.Position, target.Position) <= ReachRadius(mount, rider, target);
 
+        // The reach a delivered strike of this weapon had: from the mount's body, as it was admitted, with a clear line.
+        internal static bool WithinStrikeReach(UnitEntityData mount, UnitEntityData target, Kingmaker.Items.ItemEntityWeapon weapon) =>
+            mount?.View != null && target?.View != null && weapon != null &&
+            MountedCombatSpatialPolicy.DeliveredAttackWithinReach(GeometryUtils.MechanicsDistance(mount.Position, target.Position),
+                mount.View.Corpulence + target.View.Corpulence, weapon.Blueprint.AttackRange.Meters) && mount.HasLOS(target);
+
         // The native line is the centre of a body, and the mount's body is what travels: the same rule at admission and before
         // every forced line after it, from the mount's exact current place to the target's. See MountedChargeLane.
         internal static bool FootprintClear(UnitEntityData mount, UnitEntityData rider, UnitEntityData target)
