@@ -705,11 +705,11 @@ foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeRes
     Check ($life.Count -eq 1 -and $life[0].Contains("elseif (`$request.scenario -ceq 'cavalier-tactician-life')")) "$rel dispatches the life run to its own reader only"
 }
 $launcher = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')))
-Check ($launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
-    ([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-life','cavalier-strike-low'")).Count -eq 13) 'the launcher authorizes the life hires and lists the life run wherever the Tactician runs are'
+Check ($launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
+    ([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-strike-low'")).Count -eq 13) 'the launcher authorizes the life hires and lists the life run wherever the Tactician runs are'
 $protocol = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs')))
 Check ($protocol.Contains('if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";') -and
-    $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario;')) 'the protocol declares exactly the two life runs as a Tactician scenario'
+    $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;')) 'the protocol declares exactly the two life runs as a Tactician scenario'
 # Review fix 6: the life hires are admitted by hire order (A to 1, B to 9), never either ceiling for either hire.
 $admission = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $diagDir 'CavalierCombatFixtureAdmission.cs')))
 Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20') -and

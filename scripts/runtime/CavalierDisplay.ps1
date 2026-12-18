@@ -64,6 +64,7 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) { return 'cavalier-tactician-share' }
     if ($RunId -cin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) { return 'cavalier-tactician-swift' }
     if ($RunId -cin @('cav03-tactician-life-01','cav03-tactician-life-02')) { return 'cavalier-tactician-life' }
+    if ($RunId -cin @('cav03-tactician-combat-01','cav03-tactician-combat-02')) { return 'cavalier-tactician-combat' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
     if ($RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) { return 'cavalier-challenge-spent' }
     if ($RunId -cin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) { return 'cavalier-challenge-rules' }
@@ -100,7 +101,7 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
     $declared = Get-KmcCavalierPlannedScenario $Request.runId

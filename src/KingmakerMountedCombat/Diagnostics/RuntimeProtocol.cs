@@ -80,7 +80,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierTacticianShareScenario = "cavalier-tactician-share";
         public const string CavalierTacticianSwiftScenario = "cavalier-tactician-swift";
         public const string CavalierTacticianLifeScenario = "cavalier-tactician-life";
-        internal static bool IsCavalierTactician(string scenario) => scenario == CavalierTacticianShareScenario || scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario;
+        // Sprint 03A combat action economy (review R4.4, C03A-2): the native standard and swift debits of the Tactician share in turn-based combat.
+        public const string CavalierTacticianCombatScenario = "cavalier-tactician-combat";
+        internal static bool IsCavalierTactician(string scenario) => scenario == CavalierTacticianShareScenario || scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -93,6 +95,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02" || run == "cav03-tactician-share-03" || run == "cav03-tactician-share-04";
             if (scenario == CavalierTacticianSwiftScenario) return run == "cav03-tactician-swift-01" || run == "cav03-tactician-swift-02";
             if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";
+            if (scenario == CavalierTacticianCombatScenario) return run == "cav03-tactician-combat-01" || run == "cav03-tactician-combat-02";
             if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";
             if (scenario == "cavalier-strike-base") return run == "cav02-strike-base-01";
             if (scenario == "cavalier-strike-high") return run == "cav02-strike-high-01";

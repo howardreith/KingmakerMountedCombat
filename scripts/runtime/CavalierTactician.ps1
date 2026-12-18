@@ -337,7 +337,7 @@ function Get-KmcTacticianVariants($Record) {
 # started it owns no Horse and is not a mounted-control owner; the life reader checks the retrained state and the Horse's fate.
 function Get-KmcTacticianControlOwners($Request, $Holder) {
     $t = $Holder.combatFixture.tactician
-    $hires = if ($Request.scenario -ceq 'cavalier-tactician-share') { @($t.hire0[0].id,$t.hire1[0].id) }
+    $hires = if ($Request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-combat')) { @($t.hire0[0].id,$t.hire1[0].id) }
         elseif ($Request.scenario -ceq 'cavalier-tactician-life') {
             $respec = $t.PSObject.Properties['respec']
             $retrained = $null -ne $respec -and $null -ne $respec.Value -and $null -ne $respec.Value.PSObject.Properties['started'] -and $respec.Value.started -is [bool] -and $respec.Value.started
