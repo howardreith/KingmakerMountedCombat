@@ -36,11 +36,15 @@ and a new Challenge; a second cavalier on the same target; a stronger morale bon
 Neutral riders: each non-neutral part of the alignment counts. Lawful neutral is lawful only, neutral good is good only, true neutral
 adds nothing (the engine has no neutral damage alignment). All of them still ignore the marked undead's reduction.
 
-"His own weapon attack" means the damage bundle holds the weapon of a `RuleAttackWithWeapon` whose initiator is the rider. Spells
-(also when a weapon attack delivers them), the mount and allies are excluded.
+"His own weapon damage" is damage the engine built from the weapon: its bundle has a native `DamageBundle.WeaponDamage` packet, which only
+the weapon constructor fills (`RuleAttackWithWeapon.CreateDamage`, `ContextActionDealWeaponDamage`), and the rider is the rule's initiator.
+So a weapon thrown without an attack rule (Hand of the Apprentice) counts. An effect that only copies the attack's weapon and roll into its
+own damage (`ContextActionDealDamage`: Hodag Hide's armor damage, a spell delivered by a weapon attack) does not. Every physical packet in
+the bundle is covered: precision damage and the extra dice Transfixing Charge adds before this handler. The mount and allies are excluded.
 
 Offline: the native damage rule with the genuine reduction part, alignment, material and plain reduction, fire resistance and the
-incorporeal divisor; five alignments; ally of the same order, dog, spell, other undead, ended mark, living mark.
+incorporeal divisor; five alignments; ally of the same order, dog, spell, other undead, ended mark, living mark. The bundles of the native
+melee and ranged attack, `ContextActionDealWeaponDamage` and `ContextActionDealDamage` with a copied weapon, with good and neutral riders.
 
 ## C06A-3 - Stand Against Darkness
 
@@ -56,13 +60,21 @@ incorporeal divisor; five alignments; ally of the same order, dog, spell, other 
 - "Once": both deflection sources use the same descriptor, so the engine counts C once on a confirmation roll, never 2C. With
   Spiritual Shield active the level 15 part changes nothing; it matters only if Spiritual Shield is absent.
 - The +2 is morale, as the charter says. During the first minute the rider's own +4 or more morale counts instead.
-- Adjacent: `CombatMountDismountPolicy.IsAdjacent` (native distance within both bodies plus 1.5 m, inclusive). A mounted rider also counts what
-  is adjacent to his mount, and the mount itself is an adjacent ally.
+- Adjacent: the Order of the Lion's own rule (`CavalierLionLiege.Adjacent`): distance within both bodies plus 1.5 m, inclusive, in line of
+  sight, each rider measured as his mount on either side. The cavalier's own mount is always adjacent while he rides it.
 - One reaction per hit, so a rider with several attacks of opportunity may answer several hits.
 
 Offline: hit, critical, miss, parried, mirror image, concealment, ranged, ranged touch, spell touch; other attacker, unmarked, living and
-ended mark; adjacency boundary, mount, non-ally; out of reach, not engaged, spent allowance, rider unable to act; the queued command;
+ended mark; adjacency at and just beyond the boundary on foot, with either or both mounted, own mount, blocked sight, non-ally; out of reach, not engaged, spent allowance, rider unable to act; the queued command;
 confirmation with the shield, without it, with a ring, against another undead and for an ally.
+
+## Review round 1
+
+| Finding | State |
+|---|---|
+| 1, 2, 3 (P1, P2, P2): reactions spent but not delivered, refused by a waiting charge, or bought before a touch's effect | Open. Reproduced offline for 1 and 3: `Test-CavalierShroud.ps1 -Delivery` runs two hits before one command tick, the native touch order with a failed and a passed save, and a hit that drops the cavalier. Four of its eight cases fail. To be corrected by calling the shared opportunity service of 05C; until then C06A-3 is not ready |
+| 4 (P2): weapon damage identity | Corrected, above |
+| 5 (P2): adjacency | Corrected, above |
 
 ## What only the game can show
 

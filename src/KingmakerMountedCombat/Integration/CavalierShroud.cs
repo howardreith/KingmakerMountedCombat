@@ -99,15 +99,6 @@ namespace KingmakerMountedCombat.Integration
             var target = CavalierChallengeService.LiveMarkOf(caster.Unit, mark);
             return target != null && target.Descriptor.IsUndead ? target : null;
         }
-
-        // The adjacency Mounted Combat uses everywhere: the native distance within both footprints plus 5 feet, inclusive. A mounted
-        // rider also occupies his mount's space, so what is adjacent to the mount, and the mount itself, is adjacent to him.
-        internal static bool Adjacent(UnitEntityData rider, UnitEntityData other)
-        {
-            bool Near(UnitEntityData unit) => CombatMountDismountPolicy.IsAdjacent(unit.DistanceTo(other), unit.Corpulence, other.Corpulence);
-            var mount = MountedPatchController.MountOf(rider);
-            return ReferenceEquals(other, mount) || Near(rider) || mount != null && Near(mount);
-        }
     }
 
     // Level 1: the Challenge modifier. The minute is game time from the application of the exact mark buff. A restored mark ends at
@@ -157,17 +148,16 @@ namespace KingmakerMountedCombat.Integration
         public override void OnEventDidTrigger(RuleCalculateAC evt) { }
     }
 
-    // Level 8, on the physical packets of the rider's own weapon attack, after native preparation added every packet and before the
-    // target's reduction is read. Energy packets keep their resistance; immunity and incorporeal halving are other packet properties.
+    // Level 8, on the physical packets of the rider's own weapon damage, after native preparation added every packet and before the
+    // target's reduction is read. Only damage the engine built from the weapon itself has a native WeaponDamage packet (an attack, or a
+    // thrown weapon without an attack rule); an effect that merely copies the attack's weapon and roll, such as armor spikes, has none. Energy packets keep their resistance; immunity and incorporeal halving are other packet properties.
     internal sealed class CavalierShroudDestroyer : RuleInitiatorLogicComponent<RuleCalculateDamage>
     {
         public BlueprintBuff Mark;
 
         public override void OnEventAboutToTrigger(RuleCalculateDamage evt)
         {
-            var attack = evt.ParentRule.AttackRoll?.RuleAttackWithWeapon;
-            if (attack == null || evt.DamageBundle.Weapon == null || !ReferenceEquals(attack.Weapon, evt.DamageBundle.Weapon) ||
-                !ReferenceEquals(attack.Initiator, Owner.Unit) || !evt.Target.Descriptor.IsUndead) return;
+            if (evt.DamageBundle.Weapon == null || evt.DamageBundle.WeaponDamage == null || !evt.Target.Descriptor.IsUndead) return;
             var marked = ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), evt.Target);
             var alignment = OwnAlignment(Owner.Alignment.Value);
             foreach (var damage in evt.DamageBundle.OfType<PhysicalDamage>())
@@ -221,7 +211,7 @@ namespace KingmakerMountedCombat.Integration
             var victim = roll.Target;
             if (!roll.IsHit || !ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), roll.Initiator)) return;
             var own = ReferenceEquals(victim, rider);
-            if (!CavalierShroudRules.MayStand(true, true, roll.AttackType.IsMelee(), own, !own && rider.IsAlly(victim), own || CavalierShroud.Adjacent(rider, victim)) ||
+            if (!CavalierShroudRules.MayStand(true, true, roll.AttackType.IsMelee(), own, !own && rider.IsAlly(victim), own || CavalierLionLiege.Adjacent(rider, victim)) ||
                 !rider.CombatState.IsEngage(roll.Initiator) || !rider.IsEngage(roll.Initiator) || !rider.CombatState.AttackOfOpportunity(roll.Initiator)) return;
             // Native Run put the command in its slot, or in the queue it had just emptied while another action cannot be interrupted.
             var command = rider.Commands.Queue.OfType<UnitAttackOfOpportunity>().LastOrDefault() ?? rider.Commands.Free as UnitAttackOfOpportunity;
