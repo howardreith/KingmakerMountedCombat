@@ -4,7 +4,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #  1. The exact production rules and share-holder algorithm (src/KingmakerMountedCombat/Domain/CavalierTacticianRules.cs), compiled
 #     from source and driven against a model of the native Kingmaker 2.1.7b feature collection: AddFact of a feat the unit already
 #     holds returns that same fact without a rank (teamwork feats have one rank), and RemoveFact of a rank-1 fact removes it. The
-#     model first reproduces the native AddFacts/AddFactsFromCaster capture (an ally's own feat is removed when a share ends), which
+#     model first reproduces the native AddFacts capture (an ally's own feat is removed when a share ends), which
 #     is why the production algorithm never adopts a fact it did not create.
 #  2. The compiled product's registration and variant visibility (scripts/cavalier/CavalierProbe.cs RunTactician) on genuine
 #     Kingmaker blueprint and unit types created without the engine, and the share's persistence (CavalierProbe.cs PersistenceChecks):
