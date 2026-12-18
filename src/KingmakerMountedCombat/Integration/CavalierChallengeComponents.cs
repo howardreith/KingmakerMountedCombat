@@ -148,8 +148,8 @@ namespace KingmakerMountedCombat.Integration
         internal static bool ShouldInterrupt(UnitUseAbility command)
         {
             if (!Enabled || command == null || command.IsActed || command.Spell == null) return false;
-            // Any ability that makes a Challenge mark: the Challenge itself and Knight's Challenge.
-            if (!command.Spell.Blueprint.ComponentsArray.OfType<CavalierChallengeLogic>().Any()) return false;
+            // Any ability that makes a Challenge mark: the Challenge itself, Knight's Challenge and a Glorious continuation.
+            if (!command.Spell.Blueprint.ComponentsArray.Any(part => part is CavalierChallengeLogic || part is ICavalierGuardedCast)) return false;
             var caster = command.Executor;
             return caster == null || !ReferenceEquals(command.Spell.Caster?.Unit, caster) ||
                 command.Target?.Unit == null || !command.Spell.CanTarget(command.Target) ||

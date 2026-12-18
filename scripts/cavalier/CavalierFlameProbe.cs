@@ -1,0 +1,663 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using Newtonsoft.Json;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Blueprints.Items.Weapons;
+using Kingmaker.Controllers.Combat;
+using Kingmaker.EntitySystem;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Items;
+using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.Utility;
+using TurnBased.Controllers;
+
+// Cavalier Sprint 07, Order of the Flame, on the compiled product. The genuine rulebook, event bus, damage rule, life controller, buff
+// collection, stats, fact save and load and the product's own components run here. What needs a loaded world is stubbed, each stub
+// named below: the settings screens, hostility, visibility, concealment, faction, the turn-based flag, the engine's component clone and destroy,
+// hit effects and the native death presentation. Offline evidence only.
+public static partial class CavalierChassisProbe
+{
+    // ---- stubs ----
+    static bool flameTurnBased, flameConcealed;
+    static readonly HashSet<object> flameHidden = new HashSet<object>(), flameFoes = new HashSet<object>();
+    static readonly List<string> flameFaults = new List<string>();
+    static BlueprintItemWeapon flameBow;
+    public static bool FlameSkip() { return false; }
+    public static bool FlameYes(ref bool __result) { __result = true; return false; }
+    public static bool FlameNoAdjustment(ref Kingmaker.UI.SettingsUI.StatsAdjustmentsType __result) { __result = Kingmaker.UI.SettingsUI.StatsAdjustmentsType.None; return false; }
+    public static bool FlameNormalCrits(ref Kingmaker.UI.SettingsUI.CriticalHitPower __result) { __result = Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; return false; }
+    public static bool FlameFull(ref float __result) { __result = 1f; return false; }
+    public static bool FlameHostile(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = flameFoes.Contains(__instance) != flameFoes.Contains(unit); return false; }
+    public static bool FlameParty(UnitEntityData __instance, ref bool __result) { __result = !flameFoes.Contains(__instance); return false; }
+    public static bool FlameOwnParty(UnitDescriptor __instance, ref bool __result) { __result = !flameFoes.Contains(__instance.Unit); return false; }
+    public static bool FlameLabel(UnitDescriptor __instance, ref string __result) { __result = __instance.Unit.UniqueId; return false; }
+    public static bool FlameFoe(UnitEntityData __instance, ref bool __result) { __result = flameFoes.Contains(__instance); return false; }
+    public static bool FlameVisible(EntityDataBase __instance, ref bool __result) { __result = !flameHidden.Contains(__instance); return false; }
+    public static bool FlameConceal(ref Kingmaker.Enums.Concealment __result) { __result = flameConcealed ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None; return false; }
+    public static bool FlameMode(ref bool __result) { __result = flameTurnBased; return false; }
+    public static bool FlameMelee(BlueprintItemWeapon __instance, ref bool __result) { __result = !ReferenceEquals(__instance, flameBow); return false; }
+    // Native methods that run as they are except for their calls into the loaded world: leaving combat, the death presentation, the
+    // hit effect, and the engine's clone and destruction of a fact's components (RebuildComponents is the probe's own clone).
+    // The native overload reads the component's engine name; the same modifier is added through its sibling with the probe's name.
+    static ModifiableValue.Modifier FlameModify(ModifiableValue stat, int value, GameLogicComponent source, Kingmaker.Enums.ModifierDescriptor descriptor)
+    {
+        return stat.AddModifier(value, (object)source == null ? null : source.Fact, (object)source == null ? null : source.GetType().Name, descriptor);
+    }
+    static void FlameDispose(Fact fact)
+    {
+        if (fact.Active) fact.Deactivate();
+        foreach (GameLogicComponent component in fact.Components) component.StopListenEvents();
+        fact.Components.Clear();
+        FlameField(fact, "IsDisposed", true); FlameField(fact, "Active", false);
+    }
+    static void FlamePlayHit(RuleDealDamage rule) { }
+    static void FlameLeave(UnitEntityData unit) { FlameField(unit.CombatState, "m_InCombat", false); }
+    static void FlameDeath(UnitEntityData unit, bool alreadyDead) { }
+    static int flameSeams;
+    static void FlameSeam(MethodBase method, int expected)
+    {
+        flameSeams = 0;
+        try { flamePatches.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("FlameSeams", F))); }
+        catch (Exception error) { throw new InvalidOperationException("cannot adapt " + method.DeclaringType.Name + "." + method.Name, error); }
+        if (expected >= 0 && flameSeams != expected) throw new InvalidOperationException("native " + method.Name + " differs: " + flameSeams);
+    }
+    static IEnumerable<Harmony12.CodeInstruction> FlameSeams(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (Harmony12.CodeInstruction instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo;
+            string stand = called == null ? null : called.Name == "LeaveCombat" ? "FlameLeave" : called.Name == "OnUnitDeath" ? "FlameDeath" : called.Name == "PlayDamageHit" ? "FlamePlayHit" :
+                called.Name == "InitializeLogicInternal" ? "RebuildComponents" : called.Name == "Dispose" && called.DeclaringType == typeof(Fact) ? "FlameDispose" :
+                called.Name == "AddModifier" && called.GetParameters().Length == 3 && called.GetParameters()[1].ParameterType == typeof(GameLogicComponent) ? "FlameModify" : null;
+            if (stand != null) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod(stand, F); flameSeams++; }
+            yield return instruction;
+        }
+    }
+    public static bool FlameFault(Exception __0) { flameFaults.Add(__0.GetType().Name + ": " + __0.Message + "\n" + __0.StackTrace); return false; }
+
+    static Harmony12.HarmonyInstance flamePatches;
+    static void FlameStub(MethodBase method, string stub)
+    {
+        if (method == null) throw new MissingMethodException(stub);
+        try { flamePatches.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(stub, F)), null, null); }
+        catch (Exception error) { throw new InvalidOperationException("cannot stub " + method.DeclaringType.Name + "." + method.Name, error); }
+    }
+
+    // ---- world ----
+    static Natives flameNatives;
+    static object flameGraph, flameContent;
+    static Game flameGame;
+    static Type flameService;
+    static BlueprintCharacterClass flameClass;
+    static BlueprintBuff flameMark, flameOffer, flameSpree;
+    static BlueprintFeature flameGlorious;
+    static BlueprintAbility flameContinue;
+
+    static void FlameField(object target, string name, object value)
+    {
+        for (Type type = target as Type ?? target.GetType(); type != null; type = type.BaseType)
+        {
+            FieldInfo field = type.GetField(name, F) ?? type.GetField("<" + name + ">k__BackingField", F);
+            if (field != null) { field.SetValue(field.IsStatic ? null : target, value); return; }
+        }
+        throw new MissingFieldException(target.ToString(), name);
+    }
+    static T FlameBlank<T>() { return (T)FormatterServices.GetUninitializedObject(typeof(T)); }
+
+    static void FlameOpen(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear(); flameFaults.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        flamePatches = Harmony12.HarmonyInstance.Create("probe.cavalier.flame");
+        // Game's static construction reaches the engine: its constructor body is skipped, then a prepared instance is installed.
+        FlameStub(typeof(Rulebook).Assembly.GetType("Kingmaker.Game", true).GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), "FlameSkip");
+        FlameWorld();
+
+        FlameStub(typeof(GameDifficulty).GetProperty("StatsAdjustmentsType").GetGetMethod(), "FlameNoAdjustment");
+        FlameStub(typeof(GameDifficulty).GetProperty("CritsOnParty").GetGetMethod(), "FlameNormalCrits");
+        FlameStub(typeof(GameDifficulty).GetProperty("TrueDeath").GetGetMethod(), "FlameYes");
+        FlameStub(typeof(GameDifficulty).GetProperty("DamageToParty").GetGetMethod(), "FlameFull");
+        FlameStub(typeof(UnitEntityData).GetMethod("IsEnemy", new[] { typeof(UnitEntityData) }), "FlameHostile");
+        FlameStub(typeof(UnitEntityData).GetMethod("CanAttack", new[] { typeof(UnitEntityData) }), "FlameHostile");
+        FlameStub(typeof(UnitEntityData).GetProperty("IsPlayerFaction").GetGetMethod(), "FlameParty");
+        FlameStub(typeof(UnitDescriptor).GetProperty("IsPlayerFaction").GetGetMethod(), "FlameOwnParty");
+        FlameStub(typeof(UnitDescriptor).GetMethod("ToString"), "FlameLabel");
+        FlameStub(typeof(UnitEntityData).GetProperty("IsPlayersEnemy").GetGetMethod(), "FlameFoe");
+        FlameStub(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).GetGetMethod(true), "FlameVisible");
+        FlameStub(typeof(CombatController).GetMethod("IsInTurnBasedCombat", F), "FlameMode");
+        FlameStub(typeof(BlueprintItemWeapon).GetMethod("get_IsMelee", F), "FlameMelee");
+        FlameStub(typeof(Kingmaker.UnitLogic.Parts.UnitPartConcealment).GetMethod("Calculate", F), "FlameConceal");
+        Type uber = Assembly.Load("Assembly-CSharp-firstpass").GetType("UberDebug", true);
+        foreach (MethodInfo log in uber.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => !m.IsGenericMethodDefinition))
+        {
+            if (log.Name == "LogException") FlameStub(log, "FlameFault");
+            else if (log.ReturnType == typeof(void) && log.Name.StartsWith("Log", StringComparison.Ordinal)) FlameStub(log, "FlameSkip");
+        }
+        FlameSeam(typeof(Kingmaker.Controllers.Units.UnitLifeController).GetMethod("SetLifeState", F), 2);
+        FlameSeam(typeof(RuleDealDamage).GetMethod("OnTrigger", F), 1);
+        foreach (Type stat in typeof(ModifiableValue).Assembly.GetTypes().Where(t => typeof(ModifiableValue).IsAssignableFrom(t) && t.Namespace == "Kingmaker.EntitySystem.Stats"))
+        {
+            MethodInfo update = stat.GetMethod("UpdateInternalModifiers", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (update != null && !update.IsAbstract && stat != typeof(ModifiableValue)) FlameSeam(update, -1);
+        }
+        foreach (string source in new[] { "CavalierChallengeBonus", "CavalierGloriousSpree" })
+            FlameSeam(K("KingmakerMountedCombat.Integration." + source).GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleAttackWithWeapon) }), 1);
+        FlameSeam(typeof(Fact).GetConstructor(F & ~BindingFlags.Static, null, new[] { typeof(BlueprintFact), typeof(Fact) }, null), 1);
+        FlameSeam(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), 1);
+        flameNatives = NativeLibrary();
+        flameGraph = Register(flameNatives.ById, flameNatives.All);
+        foreach (var pair in names.Where(p => p.Key is BlueprintComponent).ToArray()) componentNames[pair.Key] = pair.Value;
+        flameClass = (BlueprintCharacterClass)Get(flameGraph, "Class");
+        flameMark = (BlueprintBuff)Get(flameGraph, "ChallengeMark");
+        flameContent = ((IDictionary)Get(flameGraph, "OrderContents"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Flame")];
+        flameGlorious = (BlueprintFeature)Get(flameContent, "Challenge");
+        flameContinue = (BlueprintAbility)flameGlorious.ComponentsArray.OfType<AddFacts>().Single().Facts.Single();
+        object logic = flameContinue.ComponentsArray.Single();
+        flameOffer = (BlueprintBuff)Get(logic, "Offer"); flameSpree = (BlueprintBuff)Get(logic, "Spree");
+        flameBow = New<BlueprintItemWeapon>("Longbow");
+
+        flameService = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        object readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(flameGraph.GetType()).Invoke(null, new[] { flameGraph });
+        // The production deferral of a mark's removal is the next native buff tick; here it is immediate.
+        Invoke(flameService, "Start", new Action<string>(text => flameFaults.Add("REPORTED " + text)), readGraph, new Func<object>(() => flameGame.Player),
+            new Func<IEnumerable<UnitEntityData>>(() => flameGame.State.Units.All), new Action<Buff>(buff => buff.Remove()));
+    }
+    static void FlameWorld()
+    {
+        flameGame = FlameBlank<Game>();
+        FlameField(flameGame, "Rulebook", new Rulebook());
+        var state = FlameBlank<PersistentState>();
+        FlameField(state, "Units", new EntityPool<UnitEntityData>(true));
+        var player = FlameBlank<Player>();
+        FlameField(player, "Difficulty", FlameBlank<GameDifficulty>());
+        FlameField(state, "PlayerState", player);
+        FlameField(flameGame, "State", state);
+        FlameField(flameGame, "TimeController", FlameBlank<Kingmaker.Controllers.TimeController>());
+        FlameField(flameGame, "TurnBasedCombatController", FlameBlank<CombatController>());
+        FlameField(typeof(Game), "s_Instance", flameGame);
+        player.GameTime = TimeSpan.FromSeconds(1000);
+    }
+    static void FlameClose()
+    {
+        if (flameMark != null) Invoke(flameService, "Stop", flameMark);
+        flamePatches.UnpatchAll("probe.cavalier.flame");
+    }
+
+    static UnitEntityData FlameUnit(string id, bool foe, int level, int hitPoints, float feetAway)
+    {
+        UnitDescriptor unit = Unit(flameNatives.Human, false, level > 0 ? flameClass : null, level);
+        FlameField(unit.Progression, "CharacterLevel", Math.Max(level, 1));
+        UnitEntityData entity = Entity(unit, id);
+        FlameField(unit, "State", new UnitState(unit));
+        FlameField(unit, "m_Parts", new UnitPartsManager(unit));
+        FlameField(unit, "Stats", new CharacterStats(unit));
+        FlameField(unit, "Buffs", new BuffCollection(unit));
+        FlameField(unit, "Abilities", new AbilityCollection(unit));
+        FlameField(unit, "Resources", new UnitAbilityResourceCollection(unit));
+        FlameField(unit, "ActivatableAbilities", new Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityCollection(unit));
+        foreach (var stat in new[] { StatType.Strength, StatType.Dexterity, StatType.Constitution, StatType.Intelligence, StatType.Wisdom, StatType.Charisma }) unit.Stats.GetStat(stat).BaseValue = 10;
+        unit.Stats.HitPoints.BaseValue = hitPoints;
+        unit.Stats.Speed.BaseValue = 30;
+        unit.State.LifeState = UnitLifeState.Conscious;
+        FlameField(entity, "CombatState", new UnitCombatState(entity));
+        FlameField(entity.CombatState, "m_InCombat", true);
+        FlameField(entity, "Commands", new UnitCommands(entity));
+        FlameField(entity, "m_IsInGame", true);
+        FlameMove(entity, feetAway);
+        if (foe) flameFoes.Add(entity);
+        // Its own native group, whose memory knows every unit already here; they know it too.
+        var group = new Kingmaker.UnitLogic.Groups.UnitGroup(id); FlameField(entity, "m_Group", group);
+        foreach (UnitEntityData other in flameGame.State.Units.All) { group.Memory.Add(other); other.Memory.Add(entity); }
+        flameGame.State.Units.All.Add(entity);
+        return entity;
+    }
+    static void FlameMove(UnitEntityData unit, float feet) { FlameField(unit, "m_Position", new UnityEngine.Vector3(feet * 0.3048f, 0, 0)); }
+    // A live feature as the native collection holds it: its components cloned from the blueprint, owned, turned on and subscribed.
+    static Feature FlameFeature(UnitEntityData unit, BlueprintFeature blueprint)
+    {
+        Feature feature = Ranked(SourceFact<Feature>(blueprint, unit.Descriptor));
+        FlameField(feature, "m_Context", new MechanicsContext(unit, unit.Descriptor, blueprint));
+        SourceState(feature, false, false, false);
+        RebuildComponents(feature, false);
+        foreach (AddFacts grant in feature.Components.OfType<AddFacts>()) FlameField(grant, "m_AppliedFacts", new List<Fact>());
+        unit.Descriptor.Progression.Features.RawFacts.Add(feature);
+        feature.TurnOn();
+        SourceState(feature, true, false, true);
+        return feature;
+    }
+    static void FlameLose(UnitEntityData unit, BlueprintFeature blueprint)
+    {
+        Fact fact = unit.Descriptor.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, blueprint));
+        unit.Descriptor.Progression.Features.RawFacts.Remove(fact);
+        fact.Deactivate();
+    }
+    static void FlameReset()
+    {
+        foreach (UnitEntityData unit in flameGame.State.Units.All.ToArray())
+        {
+            foreach (Fact fact in unit.Descriptor.Progression.Features.RawFacts.Where(f => f.IsTurnedOn).ToArray()) fact.TurnOff(false);
+            foreach (Buff buff in unit.Descriptor.Buffs.Enumerable.ToArray()) buff.Remove();
+        }
+        flameGame.State.Units.All.Clear(); flameFoes.Clear(); flameHidden.Clear();
+        flameTurnBased = flameConcealed = false; FlameField(flameGame.TurnBasedCombatController, "m_CurrentTurn", null);
+        InvokeOn(Get(flameService, "Ledger"), "Reset");
+    }
+    static void FlameClock(double seconds) { flameGame.Player.GameTime += TimeSpan.FromSeconds(seconds); }
+    static void FlameTime(double seconds)
+    {
+        FlameClock(seconds);
+        foreach (UnitEntityData unit in flameGame.State.Units.All.ToArray()) unit.Descriptor.Buffs.Tick();
+    }
+    static TurnController FlameTurn(UnitEntityData unit)
+    {
+        var turn = FlameBlank<TurnController>();
+        FlameField(turn, "Unit", unit); FlameField(turn, "Status", TurnController.TurnStatus.Acting);
+        FlameField(flameGame.TurnBasedCombatController, "m_CurrentTurn", turn);
+        FlameField(flameGame.TurnBasedCombatController, "TurnStartTime", flameGame.Player.GameTime);
+        FlameTime(0);
+        EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(unit));
+        return turn;
+    }
+    static void FlameFinish(TurnController turn, TurnController.TurnStatus status) { FlameField(turn, "Status", status); }
+    static void FlameModeSwitch(bool turnBased)
+    {
+        flameTurnBased = turnBased;
+        if (!turnBased) FlameField(flameGame.TurnBasedCombatController, "m_CurrentTurn", null);
+        EventBus.RaiseEvent<ITurnBasedModeEnabledHandler>(h => h.HandleTurnBasedModeStateChanged(turnBased));
+    }
+
+    static ItemEntityWeapon FlameWeapon(bool melee)
+    {
+        var weapon = FlameBlank<ItemEntityWeapon>();
+        FlameField(weapon, "m_Blueprint", melee ? flameNatives.Longsword : flameBow);
+        return weapon;
+    }
+    // A genuine damage rule with a fixed value through the genuine rulebook, as a weapon strike's resolution makes it.
+    static RuleDealDamage FlameHit(UnitEntityData attacker, UnitEntityData target, int damage, bool attackRoll = true, Action<RuleDealDamage> shape = null)
+    {
+        var fixedDamage = new DirectDamage(new DiceFormula(damage, DiceType.One), 0); fixedDamage.Maximized = true;
+        var rule = new RuleDealDamage(attacker, target, new DamageBundle(fixedDamage));
+        if (attackRoll)
+        {
+            var roll = FlameBlank<RuleAttackRoll>();
+            FlameField(roll, "Initiator", attacker); FlameField(roll, "Target", target);
+            rule.AttackRoll = roll;
+        }
+        if (shape != null) shape(rule);
+        return Rulebook.Trigger(rule);
+    }
+    static void FlameLife(UnitEntityData unit)
+    {
+        typeof(Kingmaker.Controllers.Units.UnitLifeController).GetMethod("TickOnUnit", F).Invoke(FlameBlank<Kingmaker.Controllers.Units.UnitLifeController>(), new object[] { unit });
+    }
+    static void FlameKill(UnitEntityData attacker, UnitEntityData target, int damage = 30) { FlameHit(attacker, target, damage); FlameLife(target); }
+    static int FlameStrikeBonus(UnitEntityData attacker, UnitEntityData target, bool melee = true)
+    {
+        var rule = FlameBlank<RuleAttackWithWeapon>();
+        FlameField(rule, "Initiator", attacker); FlameField(rule, "Target", target); FlameField(rule, "Weapon", FlameWeapon(melee));
+        int bare = attacker.Stats.AdditionalDamage.ModifiedValue;
+        RulebookEventBus.OnEventAboutToTrigger(rule);
+        int value = attacker.Stats.AdditionalDamage.ModifiedValue - bare;
+        rule.OnDidTrigger();
+        if (attacker.Stats.AdditionalDamage.ModifiedValue != bare) throw new InvalidOperationException("a damage bonus outlived its attack");
+        return value;
+    }
+    static int FlameArmor(UnitEntityData defender, UnitEntityData attacker)
+    {
+        return Rulebook.Trigger(new RuleCalculateAC(attacker, defender, AttackType.Melee)).BonusSources.Sum(source => source.Bonus);
+    }
+    // A cavalier with the ordinary Challenge feature's own bonus component and the order's level 1 feature.
+    static UnitEntityData FlameCavalier(string id)
+    {
+        UnitEntityData rider = FlameUnit(id, false, 5, 100, 0);
+        FlameFeature(rider, (BlueprintFeature)Get(flameGraph, "Challenge"));
+        FlameFeature(rider, flameGlorious);
+        return rider;
+    }
+    static void FlameOpener(UnitEntityData rider, UnitEntityData foe)
+    {
+        var context = new MechanicsContext(rider, rider.Descriptor, (BlueprintAbility)Get(flameGraph, "ChallengeAbility"));
+        if (!(bool)Invoke(flameService, "Begin", rider, foe, flameMark, context)) throw new InvalidOperationException("a paid challenge did not start");
+    }
+    static AbilityData FlameCast(UnitEntityData rider, BlueprintAbility ability) { return new AbilityData(ability, rider.Descriptor); }
+    static bool FlameOffered(UnitEntityData rider)
+    {
+        AbilityData cast = FlameCast(rider, flameContinue);
+        bool available = flameContinue.ComponentsArray.OfType<IAbilityAvailabilityProvider>().All(p => p.IsAvailableFor(cast));
+        if (available != flameContinue.ComponentsArray.OfType<IAbilityVisibilityProvider>().All(p => p.IsAbilityVisible(cast))) throw new InvalidOperationException("visible and available differ");
+        return available;
+    }
+    static bool FlameMayTake(UnitEntityData rider, UnitEntityData foe)
+    {
+        return flameContinue.ComponentsArray.OfType<IAbilityTargetChecker>().Single().CanTarget(rider, new TargetWrapper(foe));
+    }
+    static bool FlameDeliver(UnitEntityData rider, BlueprintAbility ability, UnitEntityData target)
+    {
+        var context = FlameBlank<AbilityExecutionContext>();
+        var like = new MechanicsContext(rider, rider.Descriptor, ability);
+        foreach (FieldInfo field in typeof(MechanicsContext).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) field.SetValue(context, field.GetValue(like));
+        bool delivered = false;
+        for (var step = ability.ComponentsArray.OfType<AbilityCustomLogic>().Single().Deliver(context, new TargetWrapper(target)); step.MoveNext();) delivered |= step.Current != null;
+        return delivered;
+    }
+    static Buff FlameBuff(UnitEntityData unit, BlueprintBuff blueprint) { return unit.Descriptor.Buffs.GetBuff(blueprint); }
+    static object FlamePart(UnitEntityData unit, BlueprintBuff blueprint)
+    {
+        Buff buff = FlameBuff(unit, blueprint);
+        return buff == null ? null : buff.Components.Single();
+    }
+    static string FlameTargets(UnitEntityData rider)
+    {
+        object offer = FlamePart(rider, flameOffer);
+        return offer == null ? "" : string.Join(",", ((string)Get(offer, "Targets")).Split('|').OrderBy(id => id, StringComparer.Ordinal).ToArray());
+    }
+    static int FlameCount(UnitEntityData rider) { return (int)Get(FlamePart(rider, flameOffer), "Count"); }
+
+    sealed class FlameScene { public UnitEntityData Rider, Foe, Near, Other; }
+    // A level 5 cavalier with a live paid mark on a foe with 10 hit points, and two more foes 10 feet away.
+    static FlameScene FlameStart(bool turnBased = false)
+    {
+        FlameReset();
+        var s = new FlameScene { Rider = FlameCavalier("rider"), Foe = FlameUnit("foe", true, 0, 10, 5), Near = FlameUnit("near", true, 0, 10, 10), Other = FlameUnit("other", true, 0, 10, 10) };
+        if (turnBased) { FlameModeSwitch(true); FlameTurn(s.Rider); }
+        FlameOpener(s.Rider, s.Foe);
+        return s;
+    }
+    // The same after the given number of continuations; Foe is the current mark.
+    static FlameScene FlameChain(int length, bool turnBased = false)
+    {
+        FlameScene s = FlameStart(turnBased);
+        for (int i = 0; i < length; i++)
+        {
+            UnitEntityData next = FlameUnit("chain" + i, true, 0, 10, 5);
+            FlameKill(s.Rider, s.Foe);
+            if (!FlameDeliver(s.Rider, flameContinue, next)) throw new InvalidOperationException("the chain did not continue");
+            s.Foe = next;
+        }
+        return s;
+    }
+
+    public static int RunGlorious(Assembly product)
+    {
+        FlameOpen(product);
+        try
+        {
+            GloriousShape();
+            GloriousDrop();
+            GloriousWindow();
+            GloriousCount();
+            GloriousCleanup();
+            GloriousPersistence();
+        }
+        catch (Exception) { foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
+        finally { FlameClose(); }
+        foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault);
+        Check(flameFaults.Count == 0, "no native rule, event or component faulted in the whole run");
+        Console.WriteLine("  Glorious Challenge probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    static void FlamePresented(params BlueprintUnitFact[] facts)
+    {
+        var text = (IReadOnlyDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierFlameBlueprints"), "EnglishText");
+        FieldInfo key = typeof(Kingmaker.Localization.LocalizedString).GetField("m_Key", F);
+        Func<BlueprintUnitFact, string, object> read = (fact, field) => typeof(BlueprintUnitFact).GetField(field, F).GetValue(fact);
+        foreach (BlueprintUnitFact fact in facts)
+        {
+            string name = (string)key.GetValue(read(fact, "m_DisplayName"));
+            Check(text.ContainsKey(name) && text.ContainsKey((string)key.GetValue(read(fact, "m_Description"))) && !ReferenceEquals(read(fact, "m_Icon"), null), name + ": named, described and shown with an icon");
+        }
+    }
+
+    static void GloriousShape()
+    {
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Func<string, string> id = key => (string)Invoke(ids, "Guid", key);
+        var progression = (BlueprintProgression)((IDictionary)Get(flameGraph, "Orders"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Flame")];
+        Check(progression.LevelEntries[0].Level == 1 && progression.LevelEntries[0].Features.Count == 2 && ReferenceEquals(progression.LevelEntries[0].Features[1], flameGlorious), "C07A-2 the Flame progression grants Glorious Challenge at level 1, after the mount choice");
+        Check(flameGlorious.AssetGuid == id("Order.Flame.Challenge") && flameContinue.AssetGuid == id("Order.Flame.ContinueAbility") && flameOffer.AssetGuid == id("Order.Flame.OfferBuff") && flameSpree.AssetGuid == id("Order.Flame.GloriousBuff"), "every blueprint carries its own stable identity");
+        Check(flameContinue.ActionType == UnitCommand.CommandType.Swift && flameContinue.ComponentsArray.Length == 1 && !flameContinue.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Any() &&
+            flameContinue.CanTargetEnemies && !flameContinue.CanTargetFriends && !flameContinue.CanTargetSelf, "C07A-2 the continuation is a native swift ability against one enemy, with no daily resource");
+        FlamePresented(flameGlorious, flameContinue, flameOffer, flameSpree);
+    }
+
+    static void GloriousDrop()
+    {
+        // C07A-1: what is captured, and when.
+        FlameScene s = FlameStart();
+        UnitEntityData hidden = FlameUnit("hidden", true, 0, 10, 10); flameHidden.Add(hidden);
+        FlameUnit("ally", false, 0, 10, 10);
+        UnitEntityData edge = FlameUnit("edge", true, 0, 10, 15);
+        FlameUnit("beyond", true, 0, 10, 15.1f);
+        FlameField(FlameUnit("idle", true, 0, 10, 10).CombatState, "m_InCombat", false);
+        FlameHit(s.Rider, s.Foe, 10);
+        Check(!FlameOffered(s.Rider) && s.Foe.HPLeft == 0, "C07A-1 the damage alone offers nothing until the foe has fallen");
+        FlameLife(s.Foe); FlameLife(s.Foe);
+        Check(FlameTargets(s.Rider) == "edge,near,other", "C07A-1 exactly the visible hostile foes of this fight within 15 feet inclusive, the fallen one excluded: " + FlameTargets(s.Rider));
+        Check(FlameOffered(s.Rider) && FlameCount(s.Rider) == 0 && s.Rider.Descriptor.Buffs.Enumerable.Count() == 1, "C07A-1 one offer with prior count 0 after a paid opener, whatever repeats the life event");
+        Check(FlameStrikeBonus(s.Rider, s.Near) == 0 && FlameArmor(s.Rider, s.Near) == 0 && FlameBuff(s.Foe, flameMark) == null, "C07A-3 pending changes no damage or Armor Class, and the old mark is gone");
+        UnitEntityData late = FlameUnit("late", true, 0, 10, 5); flameHidden.Remove(hidden);
+        Check(FlameMayTake(s.Rider, s.Near) && !FlameMayTake(s.Rider, late) && !FlameMayTake(s.Rider, hidden), "C07A-1 a foe outside the captured set (a newcomer, or one unseen at the drop) is never eligible");
+        FlameMove(s.Near, 16); flameHidden.Add(s.Other);
+        Check(!FlameMayTake(s.Rider, s.Near) && !FlameMayTake(s.Rider, s.Other) && FlameMayTake(s.Rider, edge), "C07A-1 a captured foe must still be within 15 feet and visible at the cast");
+        FlameKill(s.Rider, edge);
+        Check(!FlameMayTake(s.Rider, edge), "C07A-1 a captured foe that has fallen is not eligible");
+
+        // Who and what qualifies.
+        s = FlameStart(); s.Foe.Descriptor.State.AllowDyingCondition.Retain();
+        FlameKill(s.Rider, s.Foe, 12);
+        Check(s.Foe.Descriptor.State.IsUnconscious && FlameOffered(s.Rider), "C07A-1 a foe brought down unconscious, not dead, gives the offer");
+        s = FlameStart(); FlameKill(s.Rider, s.Foe, 4); FlameKill(s.Rider, s.Foe, 6);
+        Check(FlameOffered(s.Rider), "C07A-1 the blow that takes it from positive hit points to 0 counts; earlier wounds do not matter");
+        s = FlameStart(); UnitEntityData mount = FlameUnit("mount", false, 0, 30, 0); FlameKill(mount, s.Foe);
+        Check(!FlameOffered(s.Rider) && !s.Rider.Descriptor.Buffs.Enumerable.Any(), "C07A-3 a kill by the mount or an ally offers nothing");
+        s = FlameStart(); UnitEntityData second = FlameCavalier("second"); FlameOpener(second, s.Near); FlameKill(second, s.Foe);
+        Check(!FlameOffered(s.Rider) && !FlameOffered(second), "C07A-3 a kill by another cavalier whose own mark is elsewhere offers nothing to either");
+        s = FlameStart(); UnitEntityData assist = FlameUnit("assist", false, 0, 30, 0); FlameHit(s.Rider, s.Foe, 5); FlameHit(assist, s.Foe, 9); FlameHit(s.Rider, s.Foe, 9); FlameLife(s.Foe);
+        Check(!FlameOffered(s.Rider), "C07A-3 striking a foe an ally already brought to 0 offers nothing");
+        s = FlameStart(); assist = FlameUnit("assist", false, 0, 30, 0); FlameHit(s.Rider, s.Foe, 12); FlameHit(assist, s.Foe, 3); FlameLife(s.Foe);
+        Check(!FlameOffered(s.Rider), "C07A-3 damage by someone else before the fall makes the kill ambiguous: no offer");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 12); FlameHit(s.Rider, s.Foe, 3, false); FlameLife(s.Foe);
+        Check(FlameOffered(s.Rider), "C07A-1 the cavalier's own extra damage after the same blow does not lose the offer");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 12); s.Foe.Descriptor.Damage = 0; FlameHit(s.Rider, s.Foe, 30, false); FlameLife(s.Foe);
+        Check(!FlameOffered(s.Rider), "C07A-3 a foe healed above 0 in between is judged by the damage that really brought it down");
+        s = FlameStart(); FlameKill(s.Rider, s.Near);
+        Check(!FlameOffered(s.Rider) && FlameBuff(s.Foe, flameMark) != null, "C07A-3 killing a foe that is not his mark offers nothing and leaves the mark");
+        s = FlameStart(); FlameKill(s.Rider, s.Foe); // control of the three shapes below
+        Check(FlameOffered(s.Rider), "C07A-3 control: his own attack");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 30, false); FlameLife(s.Foe);
+        Check(s.Foe.Descriptor.State.IsDead && !FlameOffered(s.Rider), "C07A-3 damage without his attack roll (an area, a lingering effect) is not his personal blow");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 30, true, rule => rule.Reason = new MechanicsContext(s.Rider, s.Rider.Descriptor, flameSpree)); FlameLife(s.Foe);
+        Check(s.Foe.Descriptor.State.IsDead && !FlameOffered(s.Rider), "C07A-3 damage over time is not his personal blow");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 30, true, rule => rule.IsFake = true); s.Foe.Descriptor.State.MarkedForDeath = true; FlameLife(s.Foe);
+        Check(s.Foe.Descriptor.State.IsDead && !FlameOffered(s.Rider), "C07A-3 a scripted or environmental death offers nothing");
+        s = FlameStart(); FlameMove(s.Near, 90); FlameMove(s.Other, 90); FlameKill(s.Rider, s.Foe);
+        Check(!FlameOffered(s.Rider) && FlameBuff(s.Rider, flameOffer) == null, "C07A-3 no alternative within 15 feet: no offer at all");
+        s = FlameStart(); UnitEntityData rival = FlameCavalier("rival"); FlameOpener(rival, s.Foe); FlameKill(s.Rider, s.Foe); FlameTime(0);
+        Check(FlameOffered(s.Rider) && !FlameOffered(rival) && !s.Foe.Descriptor.Buffs.Enumerable.Any(), "C07A-3 on a shared mark only the cavalier who struck it down is offered the next foe");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 30); s.Rider.Descriptor.State.LifeState = UnitLifeState.Unconscious; FlameLife(s.Foe);
+        Check(!FlameOffered(s.Rider), "C07A-3 an unconscious cavalier is offered nothing");
+    }
+
+    static void GloriousWindow()
+    {
+        // Real time: six seconds of game time, which a pause does not advance.
+        FlameScene s = FlameStart(); FlameKill(s.Rider, s.Foe); FlameTime(0); FlameTime(5.9);
+        Check(FlameOffered(s.Rider) && FlameMayTake(s.Rider, s.Near), "C07A-1 real time: still offered after 5.9 seconds of game time; a pause (no game time) spends nothing");
+        FlameModeSwitch(true); FlameTurn(s.Near); FlameClock(0.2);
+        Check(!FlameOffered(s.Rider), "C07A-1 real time: switching to turn-based play does not renew it; 6.1 seconds after the drop it is over");
+        FlameTurn(s.Rider); Check(FlameBuff(s.Rider, flameOffer) == null, "C07A-1 real time: the native expiry then removes it at the cavalier's turn");
+        s = FlameStart(); FlameKill(s.Rider, s.Foe); FlameTime(6);
+        Check(!FlameOffered(s.Rider) && FlameBuff(s.Rider, flameOffer) == null, "C07A-1 real time: gone after six seconds");
+        s = FlameStart(); FlameKill(s.Rider, s.Foe); FlameTime(3); FlameModeSwitch(false); FlameTime(2.9); bool open = FlameOffered(s.Rider); FlameTime(0.1);
+        Check(open && !FlameOffered(s.Rider), "C07A-1 real time: a repeated mode event neither shortens nor adds time");
+
+        // Turn-based: through the end of the next turn, from a kill on his own turn.
+        s = FlameStart(true); FlameKill(s.Rider, s.Foe); open = FlameOffered(s.Rider); FlameTurn(s.Near);
+        Check(open && FlameOffered(s.Rider), "C07A-1 turn-based: offered for the rest of the turn of the kill and through the others' turns");
+        FlameClock(6); TurnController next = FlameTurn(s.Rider); UnitEntityData horse = FlameUnit("horse", false, 0, 30, 0);
+        Check(FlameOffered(s.Rider) && FlameMayTake(s.Rider, s.Near), "C07A-1 turn-based: still offered during his whole next turn, six seconds later");
+        EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(horse));
+        Check(FlameOffered(s.Rider), "C07A-1 turn-based: his mount being prepared inside his own turn is not the end of it");
+        FlameFinish(next, TurnController.TurnStatus.Ended); FlameTurn(s.Near);
+        Check(!FlameOffered(s.Rider) && FlameBuff(s.Rider, flameOffer) == null, "C07A-1 turn-based: removed when that turn has ended");
+        // From a kill off his turn (an attack of opportunity), with a delayed turn.
+        s = FlameStart(true); FlameTurn(s.Near); FlameKill(s.Rider, s.Foe); FlameTurn(s.Other); FlameClock(3); next = FlameTurn(s.Rider);
+        Check(FlameOffered(s.Rider), "C07A-4 turn-based: a kill during another unit's turn lasts through his next turn");
+        FlameFinish(next, TurnController.TurnStatus.Delayed); FlameTurn(s.Near); open = FlameOffered(s.Rider); next = FlameTurn(s.Rider);
+        Check(open && FlameOffered(s.Rider), "C07A-1 turn-based: a turn he delays has not ended");
+        FlameFinish(next, TurnController.TurnStatus.Ended); FlameTurn(s.Other);
+        Check(!FlameOffered(s.Rider), "C07A-1 turn-based: it ends with the resumed turn");
+        // Leaving turn-based play restores the six-second deadline from the drop.
+        s = FlameStart(true); FlameKill(s.Rider, s.Foe); FlameTurn(s.Near); FlameClock(4); FlameModeSwitch(false); open = FlameOffered(s.Rider); FlameTime(1.9); bool kept = FlameOffered(s.Rider); FlameTime(0.2);
+        Check(open && kept && !FlameOffered(s.Rider), "C07A-1 leaving turn-based play 4 seconds after the drop keeps it for the remaining 2 seconds only");
+        s = FlameStart(true); FlameKill(s.Rider, s.Foe); FlameTurn(s.Near); FlameClock(4); FlameModeSwitch(false); FlameModeSwitch(true); FlameClock(2.1); FlameTurn(s.Rider);
+        Check(!FlameOffered(s.Rider), "C07A-1 and switching back does not turn it into a turn-based window again");
+    }
+
+    static void GloriousCount()
+    {
+        // C07A-2: the whole chain, with the ordinary Challenge's own bonus on the same rider.
+        FlameScene s = FlameStart();
+        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40);
+        for (int n = 0; n <= 5; n++)
+        {
+            Check(FlameStrikeBonus(s.Rider, marked) == 5 + 2 * n && FlameArmor(s.Rider, marked) == -2 * n && FlameArmor(s.Rider, bystander) == -2 - 2 * n,
+                "C07A-2 level 5, n = " + n + ": +" + (5 + 2 * n) + " melee damage against the mark, " + (-2 * n) + " Armor Class against it and " + (-2 - 2 * n) + " against others");
+            if (n == 3)
+            {
+                Check(FlameStrikeBonus(s.Rider, bystander) == 0 && FlameStrikeBonus(s.Rider, marked, false) == 0, "C07A-2 nothing against another foe or with a ranged weapon");
+                var other = s.Rider.Stats.AdditionalDamage.AddModifier(3, (Fact)null, "other", Kingmaker.Enums.ModifierDescriptor.Morale);
+                int beside = FlameStrikeBonus(s.Rider, marked); other.Remove();
+                Check(beside == 8, "C07A-2 the +6 is a morale bonus: beside another +3 morale bonus only the higher counts");
+            }
+            if (n == 5) break;
+            UnitEntityData following = FlameUnit("next" + n, true, 0, 10, 5);
+            FlameKill(s.Rider, marked);
+            Check(FlameOffered(s.Rider) && FlameCount(s.Rider) == n && FlameBuff(s.Rider, flameSpree) == null && FlameStrikeBonus(s.Rider, following) == 0 && FlameArmor(s.Rider, bystander) == 0,
+                "C07A-3 n = " + n + " pending: the count is kept, every adjustment is gone");
+            Check(FlameDeliver(s.Rider, flameContinue, following) && FlameBuff(s.Rider, flameOffer) == null && !FlameOffered(s.Rider), "C07A-2 the continuation marks the next foe and uses up the one offer");
+            marked = following;
+        }
+        // What the engine spends: the command check of the product with the native cooldown predicate.
+        s = FlameStart(); FlameKill(s.Rider, s.Foe);
+        var command = FlameBlank<UnitUseAbility>();
+        FlameField(command, "Spell", FlameCast(s.Rider, flameContinue)); FlameField(command, "Executor", s.Rider); FlameField(command, "Type", UnitCommand.CommandType.Swift); FlameField(command, "Target", new TargetWrapper(s.Near));
+        flamePatches.Patch(typeof(AbilityData).GetProperty("IsAvailableForCast", F).GetGetMethod(true), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("GuardCastAvailability", F)), null, null);
+        Check(!(bool)Invoke(flameService, "ShouldInterrupt", command), "C07A-3 a legal continuation command is not interrupted");
+        s.Rider.CombatState.Cooldown.SwiftAction = 2f;
+        Check((bool)Invoke(flameService, "ShouldInterrupt", command) && s.Rider.CombatState.HasCooldownForCommand(UnitCommand.CommandType.Swift), "C07A-1 a swift action already spent (the opener, or a borrowed reaction) stays spent: the continuation waits for the next one");
+        s.Rider.CombatState.Cooldown.SwiftAction = 0f; FlameMove(s.Near, 60);
+        Check((bool)Invoke(flameService, "ShouldInterrupt", command), "C07A-3 a target lost before the act ends the command before the engine spends its swift action");
+        TimeSpan end = FlameBuff(s.Rider, flameOffer).EndTime;
+        Check(!FlameDeliver(s.Rider, flameContinue, s.Near) && FlameBuff(s.Near, flameMark) == null && FlameBuff(s.Rider, flameOffer).EndTime == end && FlameOffered(s.Rider), "C07A-3 a failed cast creates no mark and leaves the offer's own deadline unchanged");
+    }
+
+    static void GloriousCleanup()
+    {
+        // C07A-3: every other way out.
+        FlameScene s = FlameChain(2); FlameKill(FlameUnit("ally", false, 0, 30, 0), s.Foe); FlameTime(0);
+        Check(!FlameOffered(s.Rider) && FlameArmor(s.Rider, s.Near) == 0 && FlameBuff(s.Rider, flameSpree) == null, "C07A-3 another's kill of a chained mark ends the chain with its penalty");
+        FlameOpener(s.Rider, s.Near);
+        Check(FlameStrikeBonus(s.Rider, s.Near) == 5 && FlameArmor(s.Rider, s.Near) == 0, "C07A-3 a new paid challenge starts at zero");
+        s = FlameChain(2); FlameKill(s.Rider, s.Foe); FlameOpener(s.Rider, s.Near);
+        Check(!FlameOffered(s.Rider) && FlameBuff(s.Rider, flameOffer) == null && FlameStrikeBonus(s.Rider, s.Near) == 5, "C07A-3 a paid challenge while an offer stands discards the offer and the count");
+        FlameKill(s.Rider, s.Near); Check(FlameCount(s.Rider) == 0, "C07A-3 and the next offer counts from that opener");
+        s = FlameChain(2); FlameKill(s.Rider, s.Foe); FlameTime(6); FlameOpener(s.Rider, s.Near);
+        Check(FlameArmor(s.Rider, s.Near) == 0 && FlameStrikeBonus(s.Rider, s.Near) == 5, "C07A-3 a declined, expired offer leaves nothing behind");
+        foreach (string end in new[] { "combat end", "area change", "respec" })
+            foreach (bool pending in new[] { false, true })
+            {
+                s = FlameChain(2); if (pending) FlameKill(s.Rider, s.Foe);
+                bool held = s.Rider.Descriptor.Buffs.Enumerable.Any();
+                if (end == "combat end") EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false));
+                else if (end == "area change") EventBus.RaiseEvent<ISceneHandler>(h => h.OnAreaBeginUnloading());
+                else { FlameLose(s.Rider, flameGlorious); FlameLose(s.Rider, (BlueprintFeature)Get(flameGraph, "Challenge")); }
+                Check(held && !s.Rider.Descriptor.Buffs.Enumerable.Any() && FlameArmor(s.Rider, s.Near) == 0 && !FlameOffered(s.Rider), "C07A-3 " + end + " while " + (pending ? "pending" : "active") + " clears the chain");
+            }
+        s = FlameChain(1); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(true));
+        Check(FlameStrikeBonus(s.Rider, s.Foe) == 7, "C07A-4 the party-entered-combat event (raised again for a loaded fight) clears nothing");
+    }
+
+    static void GloriousPersistence()
+    {
+        FlamePersistenceSeams();
+        foreach (bool turnBased in new[] { false, true })
+        {
+            string mode = turnBased ? "turn-based" : "real time";
+            FlameScene s = FlameChain(1, turnBased); FlameKill(s.Rider, s.Foe);
+            if (turnBased) { FlameTurn(s.Near); FlameClock(6); FlameTurn(s.Rider); } else FlameTime(2);
+            string before = FlameTargets(s.Rider); TimeSpan end = FlameBuff(s.Rider, flameOffer).EndTime;
+            FlameReload(s.Rider);
+            object offer = FlamePart(s.Rider, flameOffer);
+            Check(offer != null && FlameCount(s.Rider) == 1 && FlameTargets(s.Rider) == before && before.Length > 0 && FlameBuff(s.Rider, flameOffer).EndTime == end && (bool)Get(offer, "TurnBased") == turnBased && (bool)Get(offer, "Entered") == turnBased,
+                "C07A-4 " + mode + ": a pending offer survives the game's own save settings and load order with its count, targets, mode, turn and deadline");
+            Check(FlameOffered(s.Rider) && FlameMayTake(s.Rider, s.Near), "C07A-4 " + mode + ": and stands for the same captured foe");
+            if (turnBased) { FlameTurn(s.Near); Check(!FlameOffered(s.Rider), "C07A-4 turn-based: the loaded window still ends with that same turn"); }
+            else { FlameTime(3.9); bool open = FlameOffered(s.Rider); FlameTime(0.2); Check(open && !FlameOffered(s.Rider), "C07A-4 real time: the loaded window ends after the remaining four seconds"); }
+        }
+        FlameScene active = FlameChain(1);
+        Check(FlameArmor(active.Rider, active.Near) == -4, "C07A-4 control: active before the save");
+        FlameReload(active.Rider); int loaded = FlameArmor(active.Rider, active.Near); FlameTime(0);
+        Check(loaded == 0 && FlameBuff(active.Rider, flameSpree) == null && FlameArmor(active.Rider, active.Near) == 0, "C07A-4 a loaded active chain is invalidated like its mark: no count, bonus or penalty is left");
+        FlameScene broken = FlameStart(); FlameKill(broken.Rider, broken.Foe); FlameField(FlamePart(broken.Rider, flameOffer), "Targets", null); FlameReload(broken.Rider); FlameTime(0);
+        Check(FlameBuff(broken.Rider, flameOffer) == null, "C07A-4 a saved offer without its targets is discarded");
+    }
+    static void FlamePersistenceSeams()
+    {
+        Func<string, HarmonyLib.HarmonyMethod> mine = name => new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+        MethodInfo namesRead = typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F);
+        HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("PreSave", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly), mine("NativePreSave"), namesRead);
+        HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("ActivateNewComponents"), mine("NativeActivateNewComponents"), namesRead);
+        HarmonyLib.Harmony.ReversePatch(typeof(Fact).Assembly.GetType("Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter", true).GetMethod("WriteJson"), mine("NativeBlueprintWrite"), namesRead);
+        var harmony = new HarmonyLib.Harmony("probe.cavalier.flame.persistence");
+        harmony.Patch(typeof(Fact).GetMethod("PostLoad", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly), null, null, mine("PostLoadSeams"));
+        harmony.Patch(typeof(ResourcesLibrary).GetMethods(BindingFlags.Static | BindingFlags.Public).Single(m => m.Name == "TryGetBlueprint" && !m.IsGenericMethodDefinition), mine("BlueprintStandIn"));
+        harmony.Patch(typeof(FactCollection).GetMethod("TurnOn"), null, null, mine("TurnOnSeams"));
+        harmony.Patch(typeof(Fact).GetMethod("TurnOn"), null, null, mine("TurnOnSeams"));
+        persistLibrary = new Dictionary<string, BlueprintScriptableObject>(flameNatives.ById);
+    }
+    // One unit's buffs through the game's own save settings and back onto it in the native order: saved, turned off, written, read,
+    // PostLoad, turned on (see PersistenceChecks). The marks on other units belong to those units and are not in this slice; the new
+    // session's challenge ledger is empty.
+    static void FlameReload(UnitEntityData unit)
+    {
+        BuffCollection held = unit.Descriptor.Buffs;
+        foreach (Fact fact in held.RawFacts) NativePreSave(fact);
+        held.TurnOff(false);
+        JsonSerializer writer = JsonSerializer.Create(GameSaveSettings()); writer.ReferenceResolver = new SliceReferences(unit.Descriptor);
+        var text = new System.IO.StringWriter(CultureInfo.InvariantCulture);
+        using (var json = new JsonTextWriter(text)) writer.Serialize(json, held);
+        JsonSerializer reader = JsonSerializer.Create(GameSaveSettings()); reader.ReferenceResolver = new SliceReferences(unit.Descriptor);
+        BuffCollection loaded;
+        using (var json = new JsonTextReader(new System.IO.StringReader(text.ToString()))) loaded = reader.Deserialize<BuffCollection>(json);
+        FlameField(unit.Descriptor, "Buffs", loaded);
+        InvokeOn(Get(flameService, "Ledger"), "Reset");
+        loaded.PostLoad(unit.Descriptor);
+        loaded.TurnOn();
+    }
+}
