@@ -170,7 +170,7 @@ function EndState([string]$Name, [int]$Frame) {
         }
         $row })
     $areas = @(if ($Name -cne 'removed') { [ordered]@{ id=$(if ($Name -ceq 'rejoined') { 'area-s20-new' } else { 'area-s20' }); caster='s20'; ended=$false; units=@('s5Horse','s20','s20Horse') } })
-    [ordered]@{ settle=(Settle); frame=$Frame; world=$world; inGame=@($units | Where-Object { $Name -cne 'removed' -or $_ -cnotin @('s20','s20Horse') }); areas=$areas
+    [ordered]@{ settle=(Settle); frame=$Frame; world=$world; inGame=@($units | Where-Object { $Name -cne 'removed' -or $_ -cnotin @('s20','s20Horse') }); finallyDead=@('s5'); areas=$areas
         census=@($world | Where-Object { $_.effects.Count } | ForEach-Object { [ordered]@{ id=$_.id; effects=$_.effects } }) }
 }
 $banner.ends = [ordered]@{ death=(EndState 'death' 5000); removed=(EndState 'removed' 5100); rejoined=(EndState 'rejoined' 5200) }
@@ -649,6 +649,11 @@ Expect-ChargeFailure 'dismounted' 'the rider''s lost fear bonus' { param($c) $c.
 Expect-ChargeFailure 'dismounted' 'the main character''s lost charge term' { param($c) $c.dismounted[0].units[2].attacks.charge.value = $c.dismounted[0].units[2].attacks.nonCharge.value }
 Expect-ChargeFailure 'dismounted' 'a probe skipped by a guard' { param($c) $c.dismounted[0].units[0] | Add-Member NoteProperty savesSkipped 'guard' }
 # The ends of a source.
+# Death's Door (the fixture save has it): a MarkedForDeath companion is not finally dead and natively comes back in the same tick.
+Expect-Failure 'source death' 'an S5 revived at Death''s Door' { param($b) $d = $b.ends.death; $w = UnitOf $d.world 's5'; $w.lifeState = 'Conscious'; $w.conscious = $true; $w.aura = $true; $d.finallyDead = @(); $d.settle.settled = $false }
+Expect-Failure 'source death' 'an S5 dead but not finally' { param($b) $b.ends.death.finallyDead = @() }
+Expect-Failure 'source dismissed' 'an S5 back after its death' { param($b) $b.ends.rejoined.finallyDead = @() }
+Expect-Failure 'source dismissed' 'a new area that reaches only its source' { param($b) foreach ($id in 's5Horse','s20Horse') { $w = UnitOf $b.ends.rejoined.world $id; $w.effects = @($w.effects | Where-Object { $_.area -cne 'area-s20-new' }); $w.listeners.save = $w.effects.Count; $w.listeners.attack = $w.effects.Count; foreach ($c in @($b.ends.rejoined.census | Where-Object { $_.id -ceq $id })) { $c.effects = $w.effects } }; $b.ends.rejoined.census = @($b.ends.rejoined.census | Where-Object { @($_.effects).Count }) }
 Expect-Failure 'source death' 'a living S5' { param($b) (UnitOf $b.ends.death.world 's5').lifeState = 'Conscious' }
 Expect-Failure 'source death' 'an aura left on the dead source' { param($b) (UnitOf $b.ends.death.world 's5').aura = $true }
 Expect-Failure 'source death' 'a stale area of the dead source' { param($b) $b.ends.death.areas = @($b.ends.death.areas) + @([pscustomobject]@{ id='area-s5'; caster='s5'; ended=$false; units=@() }) }

@@ -586,6 +586,7 @@ namespace KingmakerMountedCombat.Diagnostics
             into["frame"] = Time.frameCount;
             into["world"] = new JArray(units.Select(u => BannerFacts(u, graph)));
             into["inGame"] = new JArray(units.Where(u => u.IsInGame).Select(u => u.UniqueId));
+            into["finallyDead"] = new JArray(units.Where(u => u.Descriptor.State.IsFinallyDead).Select(u => u.UniqueId));
             into["areas"] = BannerAreas(graph);
             into["census"] = BannerCensus(graph);
             return into;
@@ -721,13 +722,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     final["party"] = new JArray(game.Player.PartyCharacters.Select(u => u.Value?.UniqueId));
 
                     // The ends of a source, on the disposable hires standing in each other's Banner (nothing is saved). The AI lease is
-                    // restored and verified first. S5 dies through the native kill flag (UnitState.MarkedForDeath, as ContextActionKillTarget
-                    // sets it) and stays dead; S20 is dismissed (Player.RemoveCompanion: out of the game with its Horse) and rejoins.
+                    // restored and verified first. S5 dies finally through UnitState.ForceKill, as GameHelper.KillUnit sets it: with Death's Door
+                    // a MarkedForDeath companion is not finally dead, and out of combat UnitReturnToConsciousController, which ticks after
+                    // UnitLifeController, revives it in the same tick (GameModesFactory 144-146). S20 is dismissed (Player.RemoveCompanion: out of the game with its Horse) and rejoins.
                     lease.Restore(all);
                     var ends = new JObject();
                     banner["ends"] = ends;
-                    s5.Descriptor.State.MarkedForDeath = true;
-                    step = BannerEnd(game, graph, ends, "death", all, () => s5.Descriptor.State.IsDead); while (step.MoveNext()) yield return null;
+                    s5.Descriptor.State.ForceKill = true;
+                    step = BannerEnd(game, graph, ends, "death", all, () => s5.Descriptor.State.IsFinallyDead); while (step.MoveNext()) yield return null;
                     game.Player.RemoveCompanion(s20);
                     step = BannerEnd(game, graph, ends, "removed", all, () => !s20.IsInGame); while (step.MoveNext()) yield return null;
                     game.Player.AddCompanion(s20);

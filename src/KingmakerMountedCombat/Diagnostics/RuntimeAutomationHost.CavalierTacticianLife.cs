@@ -354,6 +354,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return null;
             }
             var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
+            // B's Banner area ends on its next native tick: wait for it, bounded (the reader refuses one that stays).
+            waited = elapsedSeconds;
+            while (fault == null && BannerLiveAreas(graph).Any(area => ReferenceEquals(area.Context?.MaybeCaster, b)) && elapsedSeconds - waited < 10)
+            {
+                fixtureStepStarted = elapsedSeconds;
+                yield return null;
+            }
             into["after"] = TacticianLifeUnit(b, graph, feat);
             into["classesAfter"] = new JArray(b.Descriptor.Progression.Classes.Select(c => (object)(c.CharacterClass.name + ":" + c.Level)).ToArray());
             into["featSourcesAfter"] = TacticianLifeFeatSources(b, feat);

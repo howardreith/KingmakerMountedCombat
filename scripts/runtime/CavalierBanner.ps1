@@ -702,18 +702,21 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         if (!(Get-KmcBannerBool $d.settle.settled 'death settled') -or @($d.inGame).Count -ne $units.Count) { throw 'The death state did not settle with every unit in the game.' }
         $null = Assert-KmcBannerState $d @($s20) $units 'Death'
         $u = Get-KmcBannerById $d.world $s5 'Death world'
-        if ([string]$u.lifeState -cne 'Dead' -or !(Get-KmcBannerBool $u.banner 'dead source feature') -or (Get-KmcBannerBool $u.aura 'dead source aura') -or $u.effects.Count -ne 0) { throw 'S5 is not a dead Banner source without its aura.' }
+        if ([string]$u.lifeState -cne 'Dead' -or (@($d.finallyDead) -join ',') -cne $s5) { throw 'S5 did not die finally (revived, or only at Death''s Door).' }
+        if (!(Get-KmcBannerBool $u.banner 'dead source feature') -or (Get-KmcBannerBool $u.aura 'dead source aura') -or $u.effects.Count -ne 0) { throw 'S5 is not a dead Banner source without its aura.' }
         if (@($d.world | Where-Object { [string]$_.id -cne $s20 -and $_.effects.Count -eq 1 }).Count -eq 0) { throw 'The living source''s Banner did not survive the other source''s death.' }
     }
     Step 'source dismissed' {
         $units = Get-Observed; $left = @($s20, $s20Horse); $old = (Assert-KmcBannerState $b.ends.death @($s20) $units 'Death')[$s20]
         $r = $b.ends.removed
         if (!(Get-KmcBannerBool $r.settle.settled 'dismissal settled') -or (@($r.inGame | Sort-Object) -join ',') -cne (@($units | Where-Object { $_ -cnotin $left } | Sort-Object) -join ',')) { throw 'S20 and its Horse were not the units that left the game.' }
+        foreach ($x in @($r, $b.ends.rejoined)) { if ((@($x.finallyDead) -join ',') -cne $s5) { throw 'S5 did not stay finally dead.' } }
         $null = Assert-KmcBannerState $r @() $units 'Dismissed' $left $old
         $j = $b.ends.rejoined
         if (!(Get-KmcBannerBool $j.settle.settled 'rejoin settled') -or @($j.inGame).Count -ne $units.Count) { throw 'The rejoined state did not settle with every unit in the game.' }
         $new = (Assert-KmcBannerState $j @($s20) $units 'Rejoined' $left $old)[$s20]
         if ($new -ceq $old -or @((Get-KmcBannerById $j.world $s20 'Rejoined world').effects | Where-Object { [string]$_.area -ceq $new }).Count -ne 1) { throw 'The rejoined source does not project one new area.' }
+        if (@($j.world | Where-Object { [string]$_.id -cin @($s5Horse, $s20Horse) -and @($_.effects | Where-Object { [string]$_.area -ceq $new }).Count -eq 1 }).Count -eq 0) { throw 'No Horse beside the rejoined source holds its new Banner.' }
         if (!((Get-KmcBannerInt $b.ends.death.frame 'death frame') -lt (Get-KmcBannerInt $r.frame 'dismissal frame') -and (Get-KmcBannerInt $r.frame 'dismissal frame') -lt (Get-KmcBannerInt $j.frame 'rejoin frame'))) { throw 'The ends are out of order.' }
     }
 
