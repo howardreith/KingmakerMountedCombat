@@ -119,8 +119,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Expected one read-only load, no save");
         }
 
-        // visible: the point must also be in native line of sight of apartFrom (a caster whose ability needs it).
-        private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null, bool visible = false)
+        // visible: the point must also be in native line of sight of apartFrom (a caster whose ability needs it) and 3 m clear of every given unit.
+        private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null, bool visible = false, params UnitEntityData[] clear)
         {
             var path = global::AstarPath.active;
             if (path == null) throw new InvalidOperationException("The native navigation graph is unavailable.");
@@ -131,7 +131,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 delta.y = 0f;
                 if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - 8f) <= 1f &&
                     (apartFrom == null || Vector3.Distance(nearest.clampedPosition, apartFrom.Position) >= 6f) &&
-                    (!visible || Kingmaker.Designers.GameHelper.CheckLOS(apartFrom.Position, nearest.clampedPosition))) return nearest.clampedPosition;
+                    clear.All(unit => Vector3.Distance(nearest.clampedPosition, unit.Position) >= 3f) && (!visible || Kingmaker.Designers.GameHelper.CheckLOS(apartFrom.Position, nearest.clampedPosition))) return nearest.clampedPosition;
             }
             throw new InvalidOperationException("No walkable target at 7-9 m");
         }

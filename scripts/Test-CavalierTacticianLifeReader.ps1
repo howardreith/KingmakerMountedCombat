@@ -544,7 +544,7 @@ function New-LifeCold {
         hire0=(Shape 'hire' @($hireA));hire1=(Shape 'hire' @($hireB));withdrawnExact=$true;autoLevelRestored=$true
         hires=(Project 'Hires' ([ordered]@{a='hireA';b='hireB';aHorse='hireAHorse';bHorse='hireBHorse'}))
         leaseRestores=@($true,$true,$true);aiRestored=$true
-        layout=(Project 'Layout' ([ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0,0,0);distances=@(1.2,7.6,7.9)}))
+        layout=(Project 'Layout' ([ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0,0,0);distances=@(1.2,7.6,7.9,11.1,11.4,10.8)}))
         beforeShare=(Shape 'beforeShare' $clean)
         range=(Shape 'range' @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'hireA' $true 'Caster' $true),(Row 'hireAHorse' $true 'None'),(Row 'hireB' $true 'None'),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange')))
         phases=@((Phase 'none' $false $false),(Phase 'share' $true $false),(Phase 'after' $false $true))
@@ -628,6 +628,12 @@ Refuse { param($t) foreach ($r in $t.hire1) { $r.picks = @("1:$CD") } } @('life 
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').shares = @($leak) } @('life death buff rule') 'a share without StayOnDeath kept by the dead Horse'
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').featFacts = @("$CD/903/1") } @('life death buff rule','life death no leak') 'a carried fact left on the dead Horse without its share'
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').dead = $false; (Unit-Of $t.death.after 'hireAHorse').lifeState = 'Conscious' } @('life death native') 'a recipient that never died'
+Refuse { param($t) $t.layout.distances = @(1.2,7.6,7.9) } @('life layout') 'a layout without the three units that must stand out of range'
+Refuse { param($t) $t.layout.distances[5] = 8.0 } @('life layout') 'a main character placed within range'
+# The record's length follows the driver: four searched points and the outside units, less the caster's own.
+$outsiders = [regex]::Match($lifeSource, 'var outsiders = new\[\] \{ ([^}]*) \};').Groups[1].Value.Split(',').Count
+$near = [regex]::Match($lifeSource, 'var points = new\[\] \{ ([^}]*) \}\.Concat\(outside\)').Groups[1].Value.Split(',').Count
+Check ($near + $outsiders - 1 -eq 6 -and $lifeSource.Contains('new JArray(points.Skip(1)')) 'the synthetic layout has exactly the points the driver records'
 # The fixture's difficulty has Death's Door: a death that is not final is undone in the same native tick, out of combat.
 Refuse { param($t) $t.death.finallyDead = $false; $t.death.deadAtFrame = -1; $h = (Unit-Of $t.death.after 'hireAHorse'); $h.dead = $false; $h.lifeState = 'Conscious' } @('life death native') "a Horse revived at Death's Door"
 Refuse { param($t) $t.death.finallyDead = $false } @('life death native') 'a death that is not final'

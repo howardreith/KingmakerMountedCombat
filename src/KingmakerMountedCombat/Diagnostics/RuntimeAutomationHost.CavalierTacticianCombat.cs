@@ -302,7 +302,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var leased = new[] { a, a.Descriptor.Pet, b, b.Descriptor.Pet, main };
                 var originalAi = leased.Select(unit => (bool)rawAi.GetValue(unit)).ToArray();
                 fixtureTargets = new DiagnosticCombatTargetService(logger, false);
-                var target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(owner, a, true));
+                var target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(owner, a, true, main, b));
                 tactician["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid, ["group"] = fixtureTargets.CreatedRuntimeGroupId,
                     ["noLoot"] = fixtureTargets.TargetHasNoLoot, ["noXp"] = fixtureTargets.NoExperienceReward, ["hostile"] = fixtureTargets.BidirectionalHostilityVerified,
                     ["distanceA"] = Vector3.Distance(a.Position, target.Position), ["distanceB"] = Vector3.Distance(b.Position, target.Position) };

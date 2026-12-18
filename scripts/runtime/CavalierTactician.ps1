@@ -1179,7 +1179,13 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
         if (@($ids | Select-Object -Unique).Count -ne 7 -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Hire identities are not distinct.' }
     }
     Step 'life layout' {
-        if ($null -ne $t.layout.PSObject.Properties['fits'] -or $t.layout.distances -isnot [array] -or $t.layout.distances.Count -ne 3) { throw 'The layout did not fit.' }
+        if ($null -ne $t.layout.PSObject.Properties['fits'] -or $t.layout.distances -isnot [array] -or $t.layout.distances.Count -ne 6) { throw 'The layout did not fit.' }
+        # The owner, B and A's Horse stand within A's range; the owner's Horse, B's Horse and the main character beyond 30 ft (9.144 m).
+        for ($i = 0; $i -lt 6; $i++) {
+            $d = $t.layout.distances[$i]
+            if ($d -isnot [double] -and $d -isnot [decimal] -and $d -isnot [int] -and $d -isnot [long]) { throw "Layout point $i has no distance." }
+            if ($(if ($i -lt 3) { $d -gt 10.1 } else { $d -le 9.144 })) { throw "Layout point $i stands at $d m." }
+        }
     }
     Step 'life cast action' {
         $null = Get-Ids
