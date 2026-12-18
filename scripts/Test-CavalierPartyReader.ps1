@@ -69,6 +69,7 @@ $save = Get-Region $partyText 'private IEnumerator PartySave(' '// The first eli
 $cold = Get-Region $partyText 'private void PartyColdFirst(' ''
 $measure = Get-Region $bannerText 'private static JObject BannerMeasureUnit(' '// One phase:'
 $peace = Get-Region $partyText 'private void PartyPeace(' '// Every party character'
+$guarded = Get-Region $partyText 'private static JArray PartyProbes(' 'private IEnumerator PartySave('
 $schemas = [ordered]@{
     Unit = Get-WriterKeys $facts.Substring($facts.IndexOf('return new JObject', [StringComparison]::Ordinal))
     Share = Get-WriterKeys (Get-Region $tacticianText 'private static JArray TacticianShares(' 'private static JArray TacticianEveryShare')
@@ -89,8 +90,9 @@ $schemas = [ordered]@{
     Layout = Get-WriterKeys (Get-Region $tacticianText 'tactician[key] = new JObject { ["originsTried"]' 'return new[] { origin }')
     Settle = Get-WriterKeys (Get-Region $bannerText '["frames"] = frames' 'yield break;')
     Foe = Get-WriterKeys (Get-Region $save '["id"] = target.UniqueId' 'tactician["hostile"]')
-    Party = [string[]]@((Get-WriterKeys $save 'tactician') + (Get-WriterKeys $hires 'into') + (Get-WriterKeys $peace 'log') + @('hire0','hire1','layout') | Sort-Object -Unique)
-    Cold = [string[]]@((Get-WriterKeys $cold 'party') + (Get-WriterKeys $peace 'log'))
+    Party = [string[]]@((Get-WriterKeys $save 'tactician') + (Get-WriterKeys $hires 'into') + (Get-WriterKeys $peace 'log') + (Get-WriterKeys $guarded 'into') + @('hire0','hire1','layout') | Sort-Object -Unique)
+    Cold = [string[]]@((Get-WriterKeys $cold 'party') + (Get-WriterKeys $peace 'log') + (Get-WriterKeys $guarded 'into'))
+    Guard = Get-WriterKeys (Get-Region $partyText '["probeGuard"] = new JObject' '};').Substring(16)
     Round = Get-WriterKeys (Get-Region $partyText 'rounds.Add(new JObject' '});')
     Turn = Get-WriterKeys (Get-Region ([IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.CavalierTacticianCombat.cs'))) 'private static JObject TacticianTurn(' '// Wait for the actor')
     Checkpoint = [string[]]@((Get-WriterKeys (Get-Region $fixtureText '["before"] = observed, ["saveAllowed"]' 'if (!fixtureAdmission.Checkpoint)')) +
@@ -100,7 +102,7 @@ $schemas = [ordered]@{
 }
 # The probe row: the measure writer's own top-level fields (its nested morale, save and attack kinds are separate records).
 $schemas['Probe'] = [string[]]@((Get-WriterKeys $measure) | Where-Object { $_ -cnotin @('attack','nonCharge','charge','opportunityOnly','opportunity') })
-Check (@($schemas.Keys | Where-Object { @($schemas[$_]).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 27) "the writer model extracts 27 record types from the driver sources"
+Check (@($schemas.Keys | Where-Object { @($schemas[$_]).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 28) "the writer model extracts 28 record types from the driver sources"
 
 # The world: S5 and S20, the untrained main character, the foundation owner (no Tactician pick before Sprint 03) and its Horse, the
 # hires' Horses and the hostile; the shared feat F; one area per source. S5's share (five rounds) ends at 125 s, S20's (thirteen) at
@@ -165,7 +167,7 @@ $saveRequest = [ordered]@{runId='cav03-party-save-01';scenario='cavalier-party-s
 $party = [ordered]@{recordVersion=1;teamwork=@();hire0=@(Hire $written.castS5.before 5);hire1=@(Hire $written.castS20.before 20);withdrawnExact=$true;autoLevelRestored=$true;feat=$F;sources=@('s5','s20')
     rests=@([ordered]@{id='s5';poolBefore=1;poolAfter=2},[ordered]@{id='s20';poolBefore=1;poolAfter=5});layout=[ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0.0,0.0,0.0);distances=@(2.5)}
     hostile='foe';castS5=$written.castS5;castS20=$written.castS20;settle=[ordered]@{settle=[ordered]@{frames=20;realSeconds=0.5;gameSeconds=0.6;settled=$true}}
-    probes=@($allies | ForEach-Object { Probe $_ });atSave=(State 97.0 'both');committed=(State 97.5 'both');expiries=@(Expiries);expiryCalm=@($written.expiryCalm);final=(State $written.final.gameSeconds 'none');aiRestored=$true;peace=@(0,1,1,0)}
+    probes=@($allies | ForEach-Object { Probe $_ });probeGuard=[ordered]@{save=@();attack=@()};atSave=(State 97.0 'both');committed=(State 97.5 'both');expiries=@(Expiries);expiryCalm=@($written.expiryCalm);final=(State $written.final.gameSeconds 'none');aiRestored=$true;peace=@(0,1,1,0)}
 $manual = [ordered]@{fileName='Manual_2_KMC_CAV_PARTY.zks';internalName='KMC_CAV_PARTY';gameId=[guid]::NewGuid().ToString();gameName='KMC';area=('9' * 32);sha256=('c' * 64);length=4096}
 $checkpoint = [ordered]@{before=@{};saveAllowed=$true;inCombat=$false;nativeNumber=2;inputSha256=$script:KmcPartyFoundationSha;requestedFrame=10;owner=@{};pet=@{};benefits=@()
     after=@{};manual=$manual;callbacks=1;loads=1;writes=1;completedFrame=12}
@@ -176,7 +178,7 @@ $saveCase = Copy-Evidence ([ordered]@{request=$saveRequest;cold=[ordered]@{comba
 $coldSrc = [ordered]@{producerRunId='cav03-party-save-01';ownerId='rider';petId='horse';mainId='main';chargeTargetId='foe';manual=[ordered]@{sha256=('c' * 64)}}
 $coldRequest = [ordered]@{runId='cav03-party-cold-01';scenario='cavalier-party-cold';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$coldSrc}
 # Another process: every fact instance has another hash. The serialized clock lies inside the write; the first sample follows it.
-$coldParty = [ordered]@{hostile='foe';savedGameSeconds=97.2;first=(State 97.3 'both' 5000);settled=(State 97.8 'both' 5000);later=(State 100.8 'both' 5000);probes=@($allies | ForEach-Object { Probe $_ })
+$coldParty = [ordered]@{hostile='foe';savedGameSeconds=97.2;first=(State 97.3 'both' 5000);settled=(State 97.8 'both' 5000);later=(State 100.8 'both' 5000);probes=@($allies | ForEach-Object { Probe $_ });probeGuard=[ordered]@{save=@();attack=@()}
     expiries=@(Expiries 5000);expiryCalm=@($true,$true);final=(State 174.1 'none' 5000);peace=@(0,1,1,0)}
 $coldCase = Copy-Evidence ([ordered]@{request=$coldRequest;cold=[ordered]@{party=$coldParty;owner=[ordered]@{id='rider'}};producer=$fixture})
 # The turn-based cold run (cold-03 reads save-01). Natively (BuffCollection.Tick) a share ends only on its owner's or caster's turn
@@ -198,7 +200,7 @@ function TurnRow([int]$Round, [string]$Unit) {
     [ordered]@{turn=[ordered]@{turnBased=$true;round=$Round;unit=$Unit;status='Preparing';token=($Round * 100 + $at + 1);acting=$false};real=(20.0 + $Round * 8 + $at);state=$state}
 }
 $turnRows = @((TurnRow 1 's5')) + @($initiative | ForEach-Object { TurnRow 4 $_ }) + @('s5','main' | ForEach-Object { TurnRow 5 $_ }) + @('horse','s5h','s20h' | ForEach-Object { TurnRow 12 $_ }) + @('s5','main','s20' | ForEach-Object { TurnRow 13 $_ })
-$turnParty = [ordered]@{hostile='foe';savedGameSeconds=97.2;first=(State 97.3 'both' 7000);settled=(State 97.8 'both' 7000);later=(State 100.8 'both' 7000);probes=@($allies | ForEach-Object { Probe $_ })
+$turnParty = [ordered]@{hostile='foe';savedGameSeconds=97.2;first=(State 97.3 'both' 7000);settled=(State 97.8 'both' 7000);later=(State 100.8 'both' 7000);probes=@($allies | ForEach-Object { Probe $_ });probeGuard=[ordered]@{save=@();attack=@()}
     rounds=$turnRows;mode=@($false,$true,$true,$true);final=(Copy-Evidence $turnRows[-1].state);peace=@(0,1,1,0)}
 $turnRequest = Copy-Evidence $coldRequest; $turnRequest.runId = 'cav03-party-cold-03'
 $turnCase = Copy-Evidence ([ordered]@{request=$turnRequest;cold=[ordered]@{party=$turnParty;owner=[ordered]@{id='rider'}};producer=$fixture})
@@ -209,9 +211,9 @@ $memberTypes = { param($O) (@($O.PSObject.Properties | ForEach-Object { $_.Name 
 $samples = [ordered]@{ Unit=$st.tactician[2]; Share=$st.tactician[2].shares[0]; Every=$st.everyShare[0]; Banner=$st.banner[0]; Effect=$st.banner[0].effects[0]; Listeners=$st.banner[0].listeners
     Range=$st.range[0]; Area=$st.areas[0]; Census=$st.census[0]; State=$st; Save=$s.probes[0].saves.fear; Attack=$s.probes[0].attacks.charge; Side=$s.probes[0].before
     Expiry=$s.expiries[0]; Cast=$s.castS5; Rest=$s.rests[0]; Layout=$s.layout; Settle=$s.settle.settle; Foe=$saveCase.cold.combatFixture.foe; Party=$s; Round=$turnCase.cold.party.rounds[0]; Turn=$turnCase.cold.party.rounds[0].turn
-    Cold=[pscustomobject]@{savedGameSeconds=1;peace=1;expiries=1;expiryCalm=1;rounds=1;mode=1;hostile=1;first=1;settled=1;later=1;probes=1;final=1}
+    Cold=[pscustomobject]@{savedGameSeconds=1;peace=1;expiries=1;expiryCalm=1;rounds=1;mode=1;hostile=1;first=1;settled=1;later=1;probes=1;probeGuard=1;final=1}
     Checkpoint=$saveCase.cold.combatFixture.checkpoint; Manual=$saveCase.cold.combatFixture.checkpoint.manual; Cleanup=$saveCase.cold.combatFixture.cleanup
-    Probe=$null }
+    Probe=$null; Guard=$s.probeGuard }
 $probeSample = Probe 'x'; $probeSample['savesSkipped'] = 'guard'; $probeSample['attackSkipped'] = 'guard'; $samples['Probe'] = Copy-Evidence $probeSample
 # The passing evidence is the compiled output: the same serialized casts, the same member order and JSON types in every unit record.
 $json = { param($V) (ConvertTo-Json -InputObject $V -Depth 20 -Compress) -replace '(\d)\.0(?=[,}\]])', '$1' }
@@ -253,6 +255,22 @@ function Rename-Area($S, [string]$From, [string]$To) {
     foreach ($r in @($S.banner) + @($S.census) + @($S.range)) { foreach ($e in @($r.effects)) { if ($e.area -ceq $From) { $e.area = $To } } }
 }
 $sv = 'saveRead'
+# The Horse's shares of another state put back into this one, every absolute end, carrier and the census kept consistent.
+function Return-Share($S, $From) {
+    $back = Copy-Evidence (Row $From.tactician 'horse')
+    foreach ($x in @($back.shares)) { $x.remaining = $ends[[string]$x.caster] - $S.gameSeconds }
+    $S.tactician = @(@($S.tactician) | ForEach-Object { if ($_.id -ceq 'horse') { $back } else { $_ } })
+    $S.everyShare = @(@($S.everyShare | Where-Object { $_.id -cne 'horse' }) + @([pscustomobject]@{id='horse';shares=$back.shares}))
+}
+# R3.3: the Horse loses S5's share on its own turn (125.5 s), holds it again on the next two turns (126.2 and 126.9 s) and loses it
+# finally on S5's turn (128 s).
+$returned = { param($e) $r = $e.cold.party.rounds; foreach ($i in 7,8) { Return-Share $r[$i].state $r[5].state } }
+# One category skipped by the driver's guard on every unit, with the recorded reasons.
+$blocker = 'rider:' + ('e' * 32) + ':SaveSuccessIfBonus'
+function Skip-Probes($Party, [string]$Category, [string[]]$Reasons) {
+    foreach ($r in @($Party.probes)) { $r.PSObject.Properties.Remove($Category); $r | Add-Member NoteProperty $(if ($Category -ceq 'saves') { 'savesSkipped' } else { 'attackSkipped' }) 'guard' }
+    $Party.probeGuard.$(if ($Category -ceq 'saves') { 'save' } else { 'attack' }) = @($Reasons)
+}
 $cases = @(
     @('an undeclared save run', 'identity', $saveReader, $saveCase, { param($e) $e.request.runId = 'cav03-party-save-03' }),
     @('a source with another level', 'unreadable', $saveReader, $saveCase, { param($e) (Row $e.cold.combatFixture.party.atSave.banner 's20').cavalier = 19 }),
@@ -380,9 +398,57 @@ $cases += @(
     @('a loaded state without the combat-memory guard', 'not held out of combat', $coldReader, $coldCase, { param($e) $e.cold.party.first.peaceful = $false }),
     @('a guard still held in a turn', 'out of combat', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[1].state.peaceful = $true }),
     @('a guard never released', 'held and released exactly once', $saveReader, $saveCase, { param($e) $e.cold.combatFixture.party.peace = @(0,1) }),
-    @('a guard held twice', 'held and released exactly once', $coldReader, $turnCase, { param($e) $e.cold.party.peace = @(0,1,1,0,0,1,1,0) })
+    @('a guard held twice', 'held and released exactly once', $coldReader, $turnCase, { param($e) $e.cold.party.peace = @(0,1,1,0,0,1,1,0) }),
+    # No cast after the save: a share that has gone never returns, whatever the turn-based delay would still allow.
+    @('an expired share back on the Horse for two turns', 'returned without a cast', $coldReader, $turnCase, $returned),
+    @('a share back on the last turn before its caster''s', 'returned without a cast', $coldReader, $turnCase, { param($e) Return-Share $e.cold.party.rounds[8].state $e.cold.party.rounds[5].state }),
+    @('a share back in the turn-based final state', 'final state holds the share horse|s20', $coldReader, $turnCase, { param($e) $p = $e.cold.party; Return-Share $p.final $p.rounds[11].state }),
+    @('a share back at the second real-time transition', 'after its end', $coldReader, $coldCase, { param($e) $x = $e.cold.party.expiries[1]; $n = [pscustomobject]@{gameSeconds=$x.gameSeconds;tactician=$x.world;everyShare=@()}; Return-Share $n $e.cold.party.later; $x.world = $n.tactician }),
+    # A guard skip is evidence of nothing: it needs its recorded reason, for the whole party, and never stands for a measured value.
+    @('a guard skip without a recorded reason in the save run', 'recorded guard reasons', $saveReader, $saveCase, { param($e) Skip-Probes $e.cold.combatFixture.party 'saves' @() }),
+    @('a guard skip without a recorded reason in the cold run', 'recorded guard reasons', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'attacks' @() }),
+    @('two matching skips without a recorded reason', 'recorded guard reasons', $crossReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @(); Skip-Probes $e.producer.party 'saves' @() }),
+    @('a run without its guard record', 'probeGuard', $coldReader, $coldCase, { param($e) $e.cold.party.PSObject.Properties.Remove('probeGuard') }),
+    @('a guard record that is no list', 'does not record the handlers', $saveReader, $saveCase, { param($e) $e.cold.combatFixture.party.probeGuard.attack = 'none' }),
+    @('a reason without its component', 'without a usable reason', $saveReader, $saveCase, { param($e) Skip-Probes $e.cold.combatFixture.party 'saves' @('rider:' + $G) }),
+    @('a reason naming an unobserved unit', 'without a usable reason', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @('stranger:' + $G + ':SaveSuccessIfBonus') }),
+    @('a reason recorded for the other category', 'recorded guard reasons', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @($blocker); $g = $e.cold.party.probeGuard; $g.attack = $g.save; $g.save = @() }),
+    @('values measured past a recorded handler', 'recorded guard reasons', $coldReader, $coldCase, { param($e) $e.cold.party.probeGuard.save = @($blocker) }),
+    @('a guard skip of one unit only', 'recorded guard reasons', $saveReader, $saveCase, { param($e) $p = $e.cold.combatFixture.party; $keep = (Row $p.probes 's5h').saves; Skip-Probes $p 'saves' @($blocker); $r = Row $p.probes 's5h'; $r.PSObject.Properties.Remove('savesSkipped'); $r | Add-Member NoteProperty saves $keep }),
+    @('a probe both measured and skipped', 'recorded guard reasons', $saveReader, $saveCase, { param($e) (Row $e.cold.combatFixture.party.probes 'main') | Add-Member NoteProperty attackSkipped 'no weapon' }),
+    @('saves measured before the save and skipped after the load', 'one side of the load only', $crossReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @($blocker) }),
+    @('attacks skipped before the save and measured after the load', 'one side of the load only', $crossReader, $coldCase, { param($e) Skip-Probes $e.producer.party 'attacks' @($blocker) }),
+    @('a save value changed beside a matching attack skip', 'probe values of main differ after the load (saves, fear)', $crossReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'attacks' @($blocker); Skip-Probes $e.producer.party 'attacks' @($blocker); (Row $e.cold.party.probes 'main').saves.fear.value = 7 })
 )
 foreach ($c in $cases) { Refuse $c[0] $c[1] $c[2] $c[3] $c[4] }
+
+# The probe report: the reload passes with matching skips, but each category says whether its values were measured on both sides.
+function Get-ProbeReport($Reader, $E) { @(& $Reader (Copy-Evidence $E) 6>&1 | ForEach-Object { [string]$_ }) }
+$credited = { param($Category) "PARTY PROBES across the load ${Category}: CREDITED, measured before the save and after the load with equal values" }
+$uncredited = { param($Category, $Why) "PARTY PROBES across the load ${Category}: NOT CREDITED, skipped before the save ($Why) and after the load ($Why)" }
+$single = { param($What, $Category, $Why) if ($Why) { "PARTY PROBES $What ${Category}: SKIPPED, nothing measured or credited ($Why)" } else { "PARTY PROBES $What ${Category}: measured in this run (no persisted value credited by one run)" } }
+foreach ($case in @($coldCase, $turnCase)) {
+    $got = Get-ProbeReport $crossReader $case
+    Check (($got -join '/') -ceq ((& $credited 'saves') + '/' + (& $credited 'attacks'))) "both categories measured on both sides are credited ($($case.request.runId))"
+}
+Check (((Get-ProbeReport $saveReader $saveCase) -join '/') -ceq ((& $single 'save-run' 'saves') + '/' + (& $single 'save-run' 'attacks')) -and
+    ((Get-ProbeReport $coldReader $coldCase) -join '/') -ceq ((& $single 'cold' 'saves') + '/' + (& $single 'cold' 'attacks'))) 'one run alone reports its measurements and credits no persisted value'
+$skippedCases = @()
+foreach ($skipped in @(@('saves','attacks',$blocker), @('attacks','saves',('horse:UnitPartMirrorImage')))) {
+    foreach ($base in @($coldCase, $turnCase)) {
+        $e = Copy-Evidence $base
+        Skip-Probes $e.cold.party $skipped[0] @($skipped[2]); Skip-Probes $e.producer.party $skipped[0] @($skipped[2]); $skippedCases += $e
+        $why = 'guard: ' + $skipped[2]
+        $got = Get-ProbeReport $crossReader $e; $alone = Get-ProbeReport $coldReader $e
+        Check ($got.Count -eq 2 -and $got -ccontains (& $uncredited $skipped[0] $why) -and $got -ccontains (& $credited $skipped[1]) -and $alone.Count -eq 2 -and
+            $alone -ccontains (& $single 'cold' $skipped[0] $why) -and $alone -ccontains (& $single 'cold' $skipped[1])) "matching $($skipped[0]) skips pass uncredited, with the category and its reason, beside credited $($skipped[1]) ($($e.request.runId))"
+    }
+}
+$skippedSave = Copy-Evidence $saveCase; Skip-Probes $skippedSave.cold.combatFixture.party 'saves' @($blocker)
+Check (@(Get-ProbeReport $saveReader $skippedSave) -ccontains (& $single 'save-run' 'saves' ('guard: ' + $blocker))) 'a save run with skipped saves passes and reports the skip with its reason'
+$unarmed = Copy-Evidence $coldCase
+foreach ($r in @((Row $unarmed.cold.party.probes 'horse'), (Row $unarmed.producer.party.probes 'horse'))) { $r.PSObject.Properties.Remove('attacks'); $r | Add-Member NoteProperty attackSkipped 'no weapon' }
+Check (@(Get-ProbeReport $crossReader $unarmed) -ccontains (& $uncredited 'attacks' 'no weapon on horse') -and @(Get-ProbeReport $crossReader $unarmed) -ccontains (& $credited 'saves')) 'a unit without a weapon on both sides leaves the attacks uncredited'
 
 # A slow consumer after a fast producer: the first sample long after the committed write still passes, every absolute end unchanged.
 $slow = Copy-Evidence $coldCase
@@ -417,7 +483,9 @@ foreach ($case in @(
         param($e) foreach ($x in @($e.cold.combatFixture.party.castS5, $e.cold.combatFixture.party.castS20)) { $x.before = Old-Unit $x.commandExecutor 5; $x.after = Old-Unit $x.commandExecutor 5 } }),
     @('a level-20 hire with a single earned choice', 'earned choice', $oldSave, $saveReader, $saveCase, { param($e) foreach ($r in @($e.cold.combatFixture.party.hire1)) { $r.picks = @("1:$F") } }),
     @('turns recorded out of combat', 'out of combat', $oldCold, $coldReader, $turnCase, { param($e) foreach ($r in @($e.cold.party.rounds)) { $r.state.inCombat = $false } }),
-    @('a share gone between the last turn and the final sample, before its end', 'before its end', $oldCold, $coldReader, $turnCase, { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 12); $p.final.gameSeconds = 173.8 }))) {
+    @('a share gone between the last turn and the final sample, before its end', 'before its end', $oldCold, $coldReader, $turnCase, { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 12); $p.final.gameSeconds = 173.8 }),
+    @('a share returned on the Horse for two turns without a cast', 'returned without a cast', $oldCold, $coldReader, $turnCase, $returned),
+    @('matching guard skips without a reason, taken as equal values', 'recorded guard reasons', $oldCross, $crossReader, $coldCase, { param($e) foreach ($x in 'saves','attacks') { Skip-Probes $e.cold.party $x @(); Skip-Probes $e.producer.party $x @() } }))) {
     $broken = Copy-Evidence $case[4]
     & $case[5] $broken
     $before = Invoke-OldReader $case[2] $broken
@@ -453,6 +521,11 @@ function Get-Routes($Reader) { if ([object]::ReferenceEquals($Reader, $saveReade
 foreach ($valid in @(@($saveReader,$saveCase),@($coldReader,$coldCase),@($coldReader,$turnCase),@($crossReader,$coldCase),@($crossReader,$turnCase),@($coldReader,$slow),@($crossReader,$slow))) {
     foreach ($route in @(Get-Routes $valid[0])) { $got = Invoke-Dispatch $route (Copy-Evidence $valid[1]); if ($got -cne 'PASS') { throw "FAIL $route refuses valid evidence: $got" } }
 }
+foreach ($e in $skippedCases) {
+    $lines = @(Invoke-Dispatch 'cross' (Copy-Evidence $e) 6>&1 | ForEach-Object { [string]$_ }); $first = @(Invoke-Dispatch 'Test-RuntimeResult.ps1/cold' (Copy-Evidence $e) 6>&1 | ForEach-Object { [string]$_ })
+    if ($lines[-1] -cne 'PASS' -or $first[-1] -cne 'PASS' -or @($lines | Where-Object { $_.Contains('NOT CREDITED, skipped') }).Count -ne 1 -or @($first | Where-Object { $_.Contains('SKIPPED, nothing measured') }).Count -ne 1) { throw "FAIL the launcher's final reader does not show the skip: $($lines -join ' / ')" }
+}
+Check ($skippedCases.Count -eq 4) "the launcher's final reader passes matching skips and prints each as NOT CREDITED with its reason"
 $refused = 0
 foreach ($c in $cases) {
     $broken = Copy-Evidence $c[3]

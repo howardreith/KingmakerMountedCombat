@@ -16,6 +16,10 @@
 #   caster's turn, so never before the end and within one round after it. While any share remains on an untrained recipient exactly
 #   one carries, always the same fact instance (the production handoff); with the last share the fact ends.
 #   Uses: S5 2 -> 1 (level 5), S20 5 -> 4 (level 20), then unchanged through the write, the loads and every expiry.
+#   No route casts after the save, so a share that has gone never comes back (real time: each roster is fixed by its time; turn-based:
+#   each recorded state, the final one included, holds no share the one before it lacks).
+#   Save and charge values are a claim of their own, per category: credited only when measured before the save and after the load and
+#   equal. A category the driver's guard skipped is reported with its recorded reason and credits nothing (Get-KmcPartyProbeCredit).
 # Instance identities (hashes) are compared only within one process; across the save and the load only logical identities are.
 
 $script:KmcPartySaveRuns = @('cav03-party-save-01','cav03-party-save-02')
@@ -114,6 +118,14 @@ function Assert-KmcPartyRoster($World, $Initial, [double]$At, $C, [string]$What,
         $carriers = @($shares | Where-Object { $_.carries -eq $true })
         if ($carriers.Count -ne [int]($carried.Count -gt 0 -and $live -gt 0) -or ($carriers.Count -eq 1 -and [long]$carriers[0].carried -ne $carried[0])) { throw "$What does not hand the carried fact to exactly one remaining share on $id." }
     }
+}
+
+# Two consecutive rosters of a route without a cast: every share (recipient, caster, feat, buff) of the later one is in the earlier one.
+# The roster check alone lets a share return inside the turn-based delay after its end.
+function Assert-KmcPartyNoReturn($Before, $After, [string]$What) {
+    $held = { param($Rows) @(@($Rows) | ForEach-Object { $id = [string]$_.id; @($_.shares) | ForEach-Object { $id + '|' + (Get-KmcPartyShareKey $_) } }) }
+    $had = @(& $held $Before)
+    foreach ($share in @(& $held $After)) { if ($had -cnotcontains $share) { throw "$What holds the share $share, returned without a cast." } }
 }
 
 # The identities every state is read against: the two sources by their recorded levels, the untrained ally (the main character), the
@@ -273,8 +285,41 @@ function Assert-KmcPartyContinuity($A, $B, [string]$What, [switch]$SameProcess) 
     }
 }
 
+# One probe category (saves or attacks) of one run: measured on both units, or not, with the recorded reason. The driver's guard skips a
+# category for the whole party exactly when it recorded a handler that could change the world (unit:fact:component, or a unit's mirror
+# images); a skip without such a record, a record without the skip and a partial skip are refused. Only an attack can lack a weapon.
+function Get-KmcPartyProbeStatus($Rows, $Guard, [string[]]$Units, [string]$Category, [string]$What) {
+    $skip = if ($Category -ceq 'saves') { 'savesSkipped' } else { 'attackSkipped' }
+    $blockers = $null
+    if ($null -ne $Guard) { if ($Category -ceq 'saves') { $blockers = $Guard.save } else { $blockers = $Guard.attack } }
+    if ($blockers -isnot [array]) { throw "$What does not record the handlers guarding its $Category probes." }
+    $ids = @(@($Rows) | ForEach-Object { [string]$_.id })
+    foreach ($one in $blockers) {
+        $m = [regex]::Match([string]$one, '^([^:\s]+):(?:[^:\s]+:\w+|UnitPartMirrorImage)$')
+        if (!$m.Success -or $ids -cnotcontains $m.Groups[1].Value) { throw "$What skips its $Category probes without a usable reason ('$one')." }
+    }
+    $none = @(); $allowed = @('','guard') + @(if ($Category -ceq 'attacks') { 'no weapon' })
+    foreach ($r in @($Rows)) {
+        $has = $null -ne $r.PSObject.Properties[$Category]
+        $why = if ($null -ne $r.PSObject.Properties[$skip]) { [string]$r.$skip } else { '' }
+        if ($has -eq ($why -cne '') -or $allowed -cnotcontains $why -or ($why -ceq 'guard') -ne ($blockers.Count -gt 0)) { throw "$What $Category probe of $($r.id) ('$why') does not follow its $($blockers.Count) recorded guard reasons." }
+        if (!$has -and $why -cne 'guard' -and $Units -ccontains [string]$r.id) { $none += $why + ' on ' + [string]$r.id }
+    }
+    $reason = if ($blockers.Count) { 'guard: ' + (@($blockers | Sort-Object -Unique) -join ', ') } else { $none -join ', ' }
+    [pscustomobject]@{ category = $Category; measured = ($reason -ceq ''); reason = $reason }
+}
+
+# What one run's probes show, for its caller. One run alone never credits a persisted value.
+function Write-KmcPartyProbeStatus($Rows, $Guard, $C, [string]$What) {
+    foreach ($category in 'saves','attacks') {
+        $one = Get-KmcPartyProbeStatus $Rows $Guard @($C.main,$C.pet) $category $What
+        if ($one.measured) { Write-Host "PARTY PROBES $What ${category}: measured in this run (no persisted value credited by one run)" }
+        else { Write-Host "PARTY PROBES $What ${category}: SKIPPED, nothing measured or credited ($($one.reason))" }
+    }
+}
+
 # The native rule probes on the untrained ally and the pet: the single strongest Banner morale over the existing morale.
-function Assert-KmcPartyProbes($Rows, $C, [string]$What) {
+function Assert-KmcPartyProbes($Rows, $C, [string]$What, $Guard) {
     foreach ($u in @($C.main,$C.pet)) {
         $r = Get-KmcPartyRow $Rows $u "$What probes"
         if ($null -ne $r.PSObject.Properties['saves']) {
@@ -294,6 +339,27 @@ function Assert-KmcPartyProbes($Rows, $C, [string]$What) {
                 (Get-KmcPartyNumber $a.opportunity.value "$What AoO") -ne (Get-KmcPartyNumber $a.opportunityOnly.value "$What AoO")) { throw "$What charge roll of $u is not the strongest Banner's, or an attack of opportunity gains." }
         }
         elseif ($r.attackSkipped -cnotin @('guard','no weapon')) { throw "$What has no attack probe for $u." }
+    }
+    foreach ($category in 'saves','attacks') { $null = Get-KmcPartyProbeStatus $Rows $Guard @($C.main,$C.pet) $category $What }
+}
+
+# The persisted save and charge values, per category: credited only when both units were measured before the save and after the load with
+# equal values. Skipped on both sides passes uncredited, with each side's reason; measured on one side only is refused, as any other
+# difference is.
+function Get-KmcPartyProbeCredit($Saved, $SavedGuard, $Loaded, $LoadedGuard, [string[]]$Units) {
+    $kinds = @{ saves = @('none','fear','charm','compulsion','fearCompulsion'); attacks = @('nonCharge','charge','opportunityOnly','opportunity') }
+    foreach ($category in 'saves','attacks') {
+        $a = Get-KmcPartyProbeStatus $Saved $SavedGuard $Units $category 'save-run'
+        $b = Get-KmcPartyProbeStatus $Loaded $LoadedGuard $Units $category 'cold'
+        foreach ($u in $Units) {
+            $x = (Get-KmcPartyRow $Saved $u 'saved probes').PSObject.Properties[$category]; $y = (Get-KmcPartyRow $Loaded $u 'loaded probes').PSObject.Properties[$category]
+            if (($null -eq $x) -ne ($null -eq $y)) { throw "The probe values of $u ($category) were measured on one side of the load only." }
+            if ($null -eq $x) { continue }
+            foreach ($k in $kinds[$category]) {
+                if ((Get-KmcPartyNumber $x.Value.$k.value "saved $category $k") -ne (Get-KmcPartyNumber $y.Value.$k.value "loaded $category $k")) { throw "The probe values of $u differ after the load ($category, $k)." }
+            }
+        }
+        [pscustomobject]@{ category = $category; credited = ($a.measured -and $b.measured); savedReason = $a.reason; loadedReason = $b.reason }
     }
 }
 
@@ -373,7 +439,7 @@ function Assert-KmcCavalierPartySaveEvidence($Request, $Cold) {
           if ((Get-KmcPartyNumber $p.castS20.gameSecondsBefore 'cast time') -lt $p.castS5.gameSecondsAfter) { throw 'The casts are out of order.' }
           Assert-KmcPartyRecipients $p.atSave $c }
         { $c = & $ctx; if ($f.foe.id -cne $c.hostile -or $f.foe.hostile -ne $true -or (Get-KmcPartyNumber $f.foe.distance 'hostile distance') -lt 7 -or $f.foe.distance -gt 10 -or $p.settle.settle.settled -ne $true) { throw 'The hostile or the settle is not as declared.' } }
-        { Assert-KmcPartyProbes $p.probes (& $ctx) 'save-run' }
+        { Assert-KmcPartyProbes $p.probes (& $ctx) 'save-run' $p.probeGuard }
         { Assert-KmcPartyState $p.atSave (& $ctx) 'atSave' -Live -Calm; Assert-KmcPartyState $p.committed (& $ctx) 'committed' -Live -Calm; Assert-KmcPartyContinuity $p.atSave $p.committed 'the write' -SameProcess }
         { $cp = $f.checkpoint
           if ($cp.manual.fileName -cne 'Manual_2_KMC_CAV_PARTY.zks' -or $cp.manual.internalName -cne 'KMC_CAV_PARTY' -or $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
@@ -384,21 +450,23 @@ function Assert-KmcCavalierPartySaveEvidence($Request, $Cold) {
         { $k = $f.cleanup
           if ($k.targetRemoved -ne $true -or $k.groupRemoved -ne $true -or $k.brainReleased -ne $true -or $k.aiRestored -ne $true -or $k.pauseRestored -ne $true -or @($k.errors).Count) { throw 'The hostile or a lease was not released after the save.' } }
     ) @('identity','hires','rests','casts','hostile','probes','at save','checkpoint','expiries','guard','cleanup')
+    Write-KmcPartyProbeStatus $p.probes $p.probeGuard $C 'save-run'
 }
 
 # Turn-based after the load: the preferences set and restored exactly, at least one round passed, every recorded turn an observed unit's
 # own turn in actual turn-based combat and in order, each state sound with the full roster its game time allows against every absolute
-# end (the final state too, so a share gone between the last turn and the final sample still answers to its end), and the three
-# intervals shown: both sources, S20 alone on every remaining recipient, and none. A unit has one turn a round. A share ends only on its
-# holder's or its caster's turn (BuffCollection.Tick), so the turn that first shows it gone is one of theirs. Every holder and caster is
-# directly controllable, automatic End is off, and the driver records each new turn before it ends one or stops: none goes unrecorded.
+# end (the final state too, so a share gone between the last turn and the final sample still answers to its end) and no share the state
+# before it lacks, from the loaded state to the final one, and the three intervals shown: both sources, S20 alone on every remaining
+# recipient, and none. A unit has one turn a round. A share ends only on its holder's or its caster's turn (BuffCollection.Tick), so
+# the turn that first shows it gone is one of theirs. Every holder and caster is directly controllable, automatic End is off, and the
+# driver records each new turn before it ends one or stops: none goes unrecorded.
 function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     $rows = @($Rows); $m = @($Mode)
     if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
     $null = Get-KmcPartyDeadlines $First $C 'the loaded state'
     $ids = @(@($First.tactician) | ForEach-Object { [string]$_.id })
-    $prevRound = -1; $prevT = -1.0; $prevReal = -1.0; $prevToken = $null; $both = 0; $alone = 0
+    $prevRound = -1; $prevT = -1.0; $prevReal = -1.0; $prevToken = $null; $both = 0; $alone = 0; $world = $First.tactician
     foreach ($r in $rows) {
         $round = Get-KmcPartyInt $r.turn.round 'round'; $t = Get-KmcPartyNumber $r.state.gameSeconds 'turn time'; $real = Get-KmcPartyNumber $r.real 'turn real time'
         if ($r.turn.turnBased -ne $true -or $round -lt $prevRound -or $t -lt $prevT -or $real -lt $prevReal) { throw 'A recorded turn is not turn-based or runs backwards.' }
@@ -408,6 +476,7 @@ function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
         $prevReal = $real; $prevToken = $token
         Assert-KmcPartyState $r.state $C "round $round" -Any
         Assert-KmcPartyRoster $r.state.tactician $First $t $C "round $round" $script:KmcPartyTurnLate
+        Assert-KmcPartyNoReturn $world $r.state.tactician "round $round"; $world = $r.state.tactician
         $from = @(@($r.state.tactician) | ForEach-Object { @($_.shares) } | ForEach-Object { [string]$_.caster } | Select-Object -Unique)
         if (@((Get-KmcPartyRow $r.state.tactician $C.main "round $round").shares).Count -eq 2) { $both++ }
         if ($from.Count -eq 1 -and $from[0] -ceq $C.s20) { $alone++ }
@@ -419,6 +488,7 @@ function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     if ($Final.inCombat -ne $true -or (Get-KmcPartyNumber $Final.gameSeconds 'final time') - $prevT -gt 6.0 -or (Get-KmcPartyNumber $Final.gameSeconds 'final time') -lt $prevT -or
         (@($Final.flags) -join ',') -cne (@($First.flags) -join ',')) { throw 'The turn-based final state is not the last turn-based sample with the loaded flags.' }
     Assert-KmcPartyRoster $Final.tactician $First ([double]$Final.gameSeconds) $C 'the turn-based final state' $script:KmcPartyTurnLate
+    Assert-KmcPartyNoReturn $world $Final.tactician 'the turn-based final state'
     if ($both -eq 0 -or $alone -eq 0) { throw 'The turn-based run does not show both the overlap and the one-source interval.' }
     $turns = @($rows | ForEach-Object { [string]$_.turn.round + '/' + [string]$_.turn.unit })
     if (@($turns | Select-Object -Unique).Count -ne $turns.Count) { throw 'A unit has two recorded turns in one round.' }
@@ -449,19 +519,22 @@ function Assert-KmcCavalierPartyColdEvidence($Request, $Cold) {
         { if ((Get-KmcPartyNumber $p.first.gameSeconds 'load time') -lt (Get-KmcPartyNumber $p.savedGameSeconds 'serialized clock') - 0.000001) { throw 'The first loaded sample precedes the serialized game clock.' }
           Assert-KmcPartyState $p.first (& $ctx) 'first frame' -Live -Calm; Assert-KmcPartyState $p.settled (& $ctx) 'settled' -Live -Calm; Assert-KmcPartyState $p.later (& $ctx) 'later' -Live -Calm }
         { Assert-KmcPartyContinuity $p.first $p.settled 'settling' -SameProcess; Assert-KmcPartyContinuity $p.settled $p.later 'three seconds' -SameProcess }
-        { Assert-KmcPartyProbes $p.probes (& $ctx) 'cold' }
+        { Assert-KmcPartyProbes $p.probes (& $ctx) 'cold' $p.probeGuard }
         { if ($Request.runId -cin $script:KmcPartyTurnRuns) { Assert-KmcPartyRounds $p.rounds $p.first $p.mode (& $ctx) $p.final } else { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm $p.later $p.final (& $ctx) 'cold' }
           Assert-KmcPartyState $p.final (& $ctx) 'cold final' -Calm:($Request.runId -cnotin $script:KmcPartyTurnRuns) }
         { Assert-KmcPartyPeace $p.peace }
     ) @('identity','loaded state','continuity','probes','expiries','guard')
+    Write-KmcPartyProbeStatus $p.probes $p.probeGuard $C 'cold'
 }
 
 # The final reader: the cold run against its one declared producer's pre-save evidence (the same areas, effects, listeners, shares
 # with the same absolute end times, levels, choices, uses, facts and ranks; the serialized game clock, the save header's GameSaveTime,
-# between the pre-save record and the committed write, whatever later moment either process happens to sample; the same probe values;
-# the same final levels, choices, uses and permanent facts after every expiry).
+# between the pre-save record and the committed write, whatever later moment either process happens to sample; the same
+# final levels, choices, uses and permanent facts after every expiry). The save and charge values are reported apart from all that, per
+# category: credited, or skipped on both sides with the recorded reasons and not credited.
 function Assert-KmcCavalierPartyCold($Request, $Cold, $Producer) {
     $p = $Cold.party; $q = $Producer.party
+    $credit = { Get-KmcPartyProbeCredit $q.probes $q.probeGuard $p.probes $p.probeGuard @([string]$Producer.control, [string]$Producer.horse) }
     Invoke-KmcPartySteps @(
         { if (!(Test-KmcPartyPair $Request.runId $Request.cavalierCold.producerRunId) -or $Producer.runId -cne $Request.cavalierCold.producerRunId -or
             $q.hostile -cne $p.hostile -or $Producer.foe.id -cne $p.hostile) { throw 'The cold run does not read its own producer.' } }
@@ -475,11 +548,10 @@ function Assert-KmcCavalierPartyCold($Request, $Cold, $Producer) {
             $f = { param($R) (Get-KmcPartyLogical $R) + '|' + (@(Get-KmcPartyFacts $R | ForEach-Object { $_.guid + '/' + $_.rank } | Sort-Object) -join ',') }
             if ((& $f $row) -cne (& $f $other)) { throw "The final state of $($row.id) differs after the load." }
           } }
-        { foreach ($u in @([string]$Producer.control, [string]$Producer.horse)) {
-            $x = Get-KmcPartyRow $q.probes $u 'saved probes'; $y = Get-KmcPartyRow $p.probes $u 'loaded probes'
-            $v = { param($R) $sv = $R.PSObject.Properties['saves']; $av = $R.PSObject.Properties['attacks']
-                (@(if ($sv) { 'none','fear','charm','compulsion','fearCompulsion' | ForEach-Object { $sv.Value.$_.value } } else { 'skipped' }) +
-                 @(if ($av) { 'nonCharge','charge','opportunityOnly','opportunity' | ForEach-Object { $av.Value.$_.value } } else { 'skipped' })) -join ',' }
-            if ((& $v $x) -cne (& $v $y)) { throw "The probe values of $u differ after the load." } } }
+        $credit
     ) @('lineage','identities','persistence','probes')
+    foreach ($one in @(& $credit)) {
+        if ($one.credited) { Write-Host "PARTY PROBES across the load $($one.category): CREDITED, measured before the save and after the load with equal values" }
+        else { Write-Host "PARTY PROBES across the load $($one.category): NOT CREDITED, skipped before the save ($($one.savedReason)) and after the load ($($one.loadedReason))" }
+    }
 }

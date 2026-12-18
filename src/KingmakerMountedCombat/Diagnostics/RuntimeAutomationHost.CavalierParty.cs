@@ -88,15 +88,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Party cold custody");
         }
 
-        // Native Will saves (Banner probe contexts) and attack rolls (an ally target, never the hostile) for every party unit.
-        private static JArray PartyProbes(CavalierClassGraph graph, UnitEntityData[] all, UnitEntityData main, UnitEntityData other, string hostile)
+        // Native Will saves (Banner probe contexts) and attack rolls (an ally target, never the hostile) for every party unit. A handler
+        // with a lasting response skips its category for the whole party; into["probeGuard"] names each (unit:fact:component).
+        private static JArray PartyProbes(CavalierClassGraph graph, UnitEntityData[] all, UnitEntityData main, UnitEntityData other, string hostile, JObject into)
         {
             var units = all.Where(u => u.UniqueId != hostile).ToArray();
             var probes = BannerSaveKinds.Select(k => BannerProbe(graph, k.Value)).ToArray();
             try
             {
-                var saves = BannerBlockers(units, BannerSaveBlockers, false, true).Count == 0;
-                var attacks = BannerBlockers(units, BannerAttackBlockers, true, true).Count == 0;
+                var save = BannerBlockers(units, BannerSaveBlockers, false, true);
+                var attack = BannerBlockers(units, BannerAttackBlockers, true, true);
+                into["probeGuard"] = new JObject { ["save"] = save, ["attack"] = attack };
+                var saves = save.Count == 0;
+                var attacks = attack.Count == 0;
                 return new JArray(units.Select(u => BannerMeasureUnit(graph, u, ReferenceEquals(u, main) ? other : main, probes, saves, attacks)));
             }
             finally { BannerDestroy(probes); }
@@ -165,7 +169,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 tactician["settle"] = settle;
                 step = BannerSettle(game, graph, all, settle);
                 while (step.MoveNext()) yield return null;
-                tactician["probes"] = PartyProbes(graph, all, main, owner, target.UniqueId);
+                tactician["probes"] = PartyProbes(graph, all, main, owner, target.UniqueId, tactician);
                 fixtureAdmission.AssertLive();
                 if (game.Player.IsInCombat || !game.SaveManager.IsSaveAllowed() || NativePersistenceIsolation.HasPendingWrites)
                     throw new InvalidOperationException("Party save admission");
@@ -213,7 +217,7 @@ namespace KingmakerMountedCombat.Diagnostics
             PartyCustody(game);
             party["later"] = PartyState(game, graph, all);
             var main = game.Player.MainCharacter.Value;
-            party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId);
+            party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId, party);
             var wait = RuntimeRequest.PartyTurns(request.RunId) ? PartyTurns(game, graph, all) : null;
             if (wait == null)
             {
