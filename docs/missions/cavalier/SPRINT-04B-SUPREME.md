@@ -16,7 +16,7 @@ Branch `codex/kmc-cav-04-supreme`, from the reviewed Mighty Charge source. Devel
 
 ## Decisions
 
-- **The multiplier stands only while the native rule computes.** A prefix and a postfix of `RuleCalculateDamage.OnTrigger` apply it and take it away (the one Harmony patch of this child). No event comes after all of the rule's handlers, and any handler could run after one of ours: round 2 of the review showed two such orders.
+- **The multiplier stands only while the native rule computes.** A prefix and a postfix of `RuleCalculateDamage.OnTrigger` apply it and take it away (the one Harmony patch of this child). No event comes after all of the rule's handlers, and any handler could run after one of ours: round 2 of the review showed two such orders. The prefix runs after and the postfix before other mods' patches of the same method, and the modifier is taken away and logged only while it is still ours.
 - **An immune target still takes the charge multiplier** and nothing critical.
 - **Not shown as a critical.** The game announces any weapon chunk that carries a critical modifier as a critical hit, so an ordinary hit gives the modifier back, and the combat log gets its own line with the multiplier.
 - **Stun and stagger immunity stay separate.** The save carries the stun descriptor, so bonuses against stunning count. The applied condition uses its own native descriptor only. A target immune to stunning that fails its save is not staggered instead.
