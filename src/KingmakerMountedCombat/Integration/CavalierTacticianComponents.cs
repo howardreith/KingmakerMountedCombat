@@ -302,12 +302,23 @@ namespace KingmakerMountedCombat.Integration
         internal static void StripPreview(UnitDescriptor unit, UnitDescriptor copy)
         {
             if (unit == null || copy?.Progression?.Features == null || ReferenceEquals(unit, copy) || strippedCopies.TryGetValue(copy, out _)) return;
+            // Marked first so a re-entrant request skips the copy; a strip that throws clears the mark so a later request of the same
+            // (cached plan) copy retries it.
             strippedCopies.Add(copy, new object());
-            foreach (var holder in Holders(copy, null)) holder.Strip();
-            var features = copy.Progression.Features;
-            var removed = CavalierTacticianHolders.StripCopy<Fact>(Holders(unit, null),
-                carried => features.RawFacts.FirstOrDefault(fact => ReferenceEquals(fact.Blueprint, carried.Blueprint)),
-                fact => { Mutating = true; try { features.RemoveFact(fact); } finally { Mutating = false; } });
+            int removed;
+            try
+            {
+                foreach (var holder in Holders(copy, null)) holder.Strip();
+                var features = copy.Progression.Features;
+                removed = CavalierTacticianHolders.StripCopy<Fact>(Holders(unit, null),
+                    carried => features.RawFacts.FirstOrDefault(fact => ReferenceEquals(fact.Blueprint, carried.Blueprint)),
+                    fact => { Mutating = true; try { features.RemoveFact(fact); } finally { Mutating = false; } });
+            }
+            catch
+            {
+                strippedCopies.Remove(copy);
+                throw;
+            }
             if (removed > 0) Report("removed " + removed + " temporary fact(s) from a level-up copy of " + unit.Unit?.UniqueId);
         }
 
