@@ -506,5 +506,11 @@ $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-King
 Check ($launcher.Contains("'cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-strike-low'") -and
     !$launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-share'")) 'the launcher registers every Tactician scenario once beside the typed Challenge'
 
+# F3: the hire helper consumes its level-1 pick after the committed hire and before any later level.
+$driver = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs'))
+$hireAt = $driver.IndexOf('CommitFixtureHire(game, build)'); $consumeAt = $driver.IndexOf('BuilderFallbackChoice.ConsumeFirstLevelPin(build.Choices, graph.TacticianSelection.AssetGuid);')
+$levelAt = $driver.IndexOf('CommitChallengeFixtureLevel(game, graph, unit, build')
+Check ($hireAt -gt 0 -and $consumeAt -gt $hireAt -and $levelAt -gt $consumeAt -and [regex]::Matches($driver, 'ConsumeFirstLevelPin').Count -eq 1) 'the level-1 Tactician pick is consumed once, after the hire commits and before the next level'
+
 if ($checks -eq 0) { throw 'No Tactician reader check ran.' }
 Write-Host "PASS Cavalier Tactician reader checks $checks"

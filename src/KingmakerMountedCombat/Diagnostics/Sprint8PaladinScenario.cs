@@ -203,11 +203,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var selection = (BlueprintScriptableObject)pending.Selection;
             OnSelection?.Invoke(controller, pending, record);
             var items = pending.Selection.Items.ToArray();
-            string wanted;
             IFeatureSelectionItem chosen;
-            if (Choices.TryGetValue(selection.AssetGuid, out wanted))
+            if (BuilderFallbackChoice.Pinned(Choices, selection.AssetGuid, items, item => item.Feature?.AssetGuid, out chosen))
             {
-                chosen = items.Single(item => item.Feature?.AssetGuid == wanted);
                 var refusals = new JArray();
                 record[selection.name + "IllegalAttempts"] = refusals;
                 foreach (var illegal in items.Where(item => !((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item)))

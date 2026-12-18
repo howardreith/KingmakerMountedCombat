@@ -17,5 +17,18 @@ namespace KingmakerMountedCombat.Diagnostics
             return items.Where(item => present(item) && eligible(item) && !skipped.Contains(item) && legal(item))
                 .OrderBy(key, StringComparer.Ordinal).FirstOrDefault(select);
         }
+
+        // A pinned selection takes exactly the pinned option, wherever it stands; the native controller then accepts or refuses it.
+        internal static bool Pinned<T>(IDictionary<string, string> pins, string selection, IList<T> items, Func<T, string> key, out T chosen) where T : class
+        {
+            string wanted;
+            var pinned = pins.TryGetValue(selection, out wanted);
+            chosen = pinned ? items.Single(item => key(item) == wanted) : null;
+            return pinned;
+        }
+
+        // F3: a pin meant for the first level only. A selection that returns at later levels (Tactician at 9 and 17) with rank-one options
+        // would otherwise ask for the same option again and be refused; from here it takes the first legal option.
+        internal static void ConsumeFirstLevelPin(IDictionary<string, string> pins, string selection) => pins.Remove(selection);
     }
 }
