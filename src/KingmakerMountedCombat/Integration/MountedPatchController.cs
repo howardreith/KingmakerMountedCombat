@@ -774,6 +774,12 @@ namespace KingmakerMountedCombat.Integration
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) ? pair.Mount : null;
         }
 
+        // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
+        // ChargeAdmissionPrefix); asked before native is, and without side effects.
+        internal static bool AdmitsReaction(UnitEntityData actor) =>
+            !PointerController.SimulatingClick && PatchBridge.Persistence?.CombatRestorationPending != true && PatchBridge.Persistence?.ActiveSaveWorkerRunning != true &&
+            PatchBridge.CombatFor(actor.Commands)?.AdmitsReaction(actor.Commands) != false;
+
         // A native loading process that failed and is not an owned save being
         // retired. Observation only: the exception is rethrown unchanged.
         internal static void ReportFailedNativeLoading(Exception exception) =>
@@ -1761,6 +1767,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void NativeAbilityActionPostfix(UnitUseAbility __instance)
             {
                 PatchBridge.NativeControls?.BindNativeRelationshipProcess(__instance);
+                CavalierCostlessAction.Acted(__instance);
             }
 
             internal static Action<bool> BeginNativeChargeAction(UnitUseAbility __instance) =>
@@ -2730,11 +2737,14 @@ namespace KingmakerMountedCombat.Integration
             internal static void EngagementTickPrefix(UnitCombatEngagementController __instance)
             {
                 PatchBridge.RangedProvocation?.NativeTickStarting(__instance);
+                CavalierOpportunity.TickStarting();
             }
 
             internal static void EngagementTickPostfix(UnitCombatEngagementController __instance)
             {
                 PatchBridge.RangedProvocation?.NativeTickCompleted(__instance);
+                try { CavalierOpportunity.TickCompleted(); }
+                catch (Exception error) { CavalierChallengeService.Report("An order's attack of opportunity failed: " + error); }
             }
 
             internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)

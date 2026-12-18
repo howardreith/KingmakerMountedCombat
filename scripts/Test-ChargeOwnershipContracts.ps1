@@ -447,12 +447,14 @@ public static class ChargeOwnershipProbe {
    (int)queue.GetType().GetProperty("Count").GetValue(queue,null)==1,"exact native removal leaves unrelated slot and queue intact");
   Check(!(bool)commandType.GetProperty("IsActed").GetValue(command,null)&&!(bool)commandType.GetProperty("IsStarted").GetValue(foreign,null),"cleanup neither commits the attack nor starts foreign queued work");
   Check(!(bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign,runRoute),"retained debt blocks new exact-rider commands");
+  Check(!(bool)Call(controller,"AdmitsReaction",riderCommands)&&!(bool)Call(controller,"AdmitsReaction",mountCommands)&&(bool)Call(controller,"AdmitsReaction",foreignCommands)&&Object.ReferenceEquals(Get(controller,"chargeOwner"),owner),"a reaction is told of the same refusal beforehand, and asking changes nothing");
   Check((bool)Call(controller,"AdmitChargeCommand",foreignCommands,foreign,runRoute),"retained debt leaves unrelated actor admission alone");
   // Native terminal completion is an external observation in this detached probe.
   Set(command,"<IsFinished>k__BackingField",true);
   Check((bool)Call(controller,"TryDrainChargeOwnership","native terminal observed"),"second observed-terminal attempt drains retained original container: "+Call(controller,"get_ChargeCleanupStatus"));
   Check(Get(controller,"chargeOwner")==null&&Get(controller,"activeCommand")==null,"only a fully drained owner is released");
   Check((bool)Call(controller,"AdmitChargeCommand",riderCommands,foreign,runRoute),"ordinary action admission resumes after debt drains");
+  Check((bool)Call(controller,"AdmitsReaction",riderCommands),"and so do reactions");
   var inAction=Call(controller,"CreateChargeOwner",null,null,null,riderCommands,mountCommands,shell,17L,0);
   Set(controller,"chargeOwner",inAction);
   var actionScope=(Action<bool>)Call(controller,"BeginChargeNativeAction",shell);

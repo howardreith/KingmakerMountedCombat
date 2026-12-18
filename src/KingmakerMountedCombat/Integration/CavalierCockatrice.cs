@@ -24,6 +24,7 @@ using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs.Components;
+using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
@@ -126,7 +127,7 @@ namespace KingmakerMountedCombat.Integration
             uses.IsSpendResource = true;
             uses.Amount = 1;
             uses.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
-            declare.ComponentsArray = new BlueprintComponent[] { run, uses };
+            declare.ComponentsArray = new BlueprintComponent[] { run, uses, host.Create<CavalierCostlessAction>("$KMC_Cavalier_Triumph_Costless") };
             var grant = host.Create<AddFacts>("$KMC_Cavalier_Triumph_Ability");
             grant.Facts = new BlueprintUnitFact[] { declare };
             var restore = host.Create<AddAbilityResources>("$KMC_Cavalier_Triumph_Resource");
@@ -219,7 +220,7 @@ namespace KingmakerMountedCombat.Integration
             if (triumph.ComponentsArray.Length != 2 || ReferenceEquals(declare, null) || ReferenceEquals(restore, null)) return false;
             var apply = One<AbilityEffectRunAction>(declare, 0)?.Actions.Actions.SingleOrDefault() as ContextActionApplyBuff;
             var uses = One<AbilityResourceLogic>(declare, 1);
-            return declare.ActionType == UnitCommand.CommandType.Free && declare.Range == AbilityRange.Personal && restore.RestoreAmount &&
+            return declare.ComponentsArray.Length == 3 && !ReferenceEquals(One<CavalierCostlessAction>(declare, 2), null) && declare.ActionType == UnitCommand.CommandType.Free && declare.Range == AbilityRange.Personal && restore.RestoreAmount &&
                 !ReferenceEquals(uses, null) && uses.IsSpendResource && uses.Amount == 1 && ReferenceEquals(uses.RequiredResource, restore.Resource) &&
                 !ReferenceEquals(apply, null) && !apply.Permanent && !apply.ToCaster && apply.DurationValue.Rate == DurationRate.Rounds &&
                 apply.DurationValue.BonusValue.Value == CavalierCockatriceRules.TriumphRounds && apply.Buff.ComponentsArray.Length == 1 && apply.Buff.ComponentsArray[0] is CavalierTriumphBonus;
@@ -231,37 +232,40 @@ namespace KingmakerMountedCombat.Integration
         // The mount this unit is riding now, or null; replaced only by the detached gate, which has no pairs.
         internal static Func<UnitEntityData, UnitEntityData> MountOf = MountedPatchController.MountOf;
 
-        // Threat as Demanding Challenge reads it: conscious, able to attack and natively engaging the target from where it stands
-        // (its own threatening weapon, reach, body, line of sight and the target's concealment).
+        // Threat as Demanding Challenge reads it: hostile, conscious, able to attack and natively engaging the target from where it stands
+        // (its own threatening weapon, reach, body, line of sight and the target's concealment). The native test is physical only: native
+        // asks it of enemies, and registers anyone else only for a unit that has been given leave to threaten its own side.
         internal static bool Threatens(UnitEntityData unit, UnitEntityData target) =>
-            unit.IsInGame && !unit.Destroyed && !unit.ShouldBeDestroyed && unit.View != null && unit.Descriptor.State.IsConscious &&
-            !NativeActorCapability.Read(unit).CanNotAttack && unit.IsEngage(target);
+            unit.IsInGame && !unit.Destroyed && !unit.ShouldBeDestroyed && !ReferenceEquals(unit.View, null) && unit.Descriptor.State.IsConscious &&
+            (unit.IsEnemy(target) || unit.CombatState.IsEngage(target)) && !NativeActorCapability.Read(unit).CanNotAttack && unit.IsEngage(target);
 
-        // The rider threatens the target and nobody else in the combat does, whatever side it is on; only his own current mount is
-        // ignored. A pet he is not riding and another rider's mount count.
+        // The rider threatens the target and nobody else in the combat does; only his own current mount is ignored. A pet he is not
+        // riding and another rider's mount count, the target's own companions do not threaten it.
         internal static bool IsSoleThreat(UnitEntityData rider, UnitEntityData target)
         {
-            if (target.View == null || !Threatens(rider, target)) return false;
+            if (ReferenceEquals(target.View, null) || !Threatens(rider, target)) return false;
             var mount = MountOf(rider);
-            return !CavalierChallengeService.Units.Any(unit => unit != null && !ReferenceEquals(unit, rider) && !ReferenceEquals(unit, target) &&
+            return !CavalierChallengeService.Units.Any(unit => !ReferenceEquals(unit, null) && !ReferenceEquals(unit, rider) && !ReferenceEquals(unit, target) &&
                 !ReferenceEquals(unit, mount) && unit.IsInCombat && Threatens(unit, target));
         }
     }
 
-    // Level 1: the Challenge modifier. Weapon damage, so a critical hit multiplies it; the native stat applies the highest morale bonus.
-    internal sealed class CavalierSoleThreatDamage : RuleInitiatorLogicComponent<RuleAttackWithWeapon>
+    // Level 1: the Challenge modifier, inside the weapon statistics of the one attack on the mark, so no attack nested in it has the bonus.
+    // Weapon damage, so a critical hit multiplies it; the native stat applies the highest morale bonus.
+    internal sealed class CavalierSoleThreatDamage : RuleInitiatorLogicComponent<RuleCalculateWeaponStats>
     {
         public BlueprintBuff Mark;
         public BlueprintCharacterClass CavalierClass;
 
-        public override void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
+        public override void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
         {
-            if (evt.Target == null || !evt.Weapon.Blueprint.IsMelee || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), evt.Target)) return;
-            var value = CavalierCockatriceRules.ChallengeDamage(Owner.Progression.GetClassLevel(CavalierClass), true, CavalierCockatrice.IsSoleThreat(Owner.Unit, evt.Target));
+            var target = evt.AttackWithWeapon?.Target;
+            if (target == null || !evt.Weapon.Blueprint.IsMelee || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), target)) return;
+            var value = CavalierCockatriceRules.ChallengeDamage(Owner.Progression.GetClassLevel(CavalierClass), true, CavalierCockatrice.IsSoleThreat(Owner.Unit, target));
             if (value > 0) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalDamage.AddModifier(value, this, ModifierDescriptor.Morale));
         }
 
-        public override void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+        public override void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
     }
 
     // Supplies a rank 1 feat while the unit has it from nowhere else. Native AddFacts cannot: on a unit that already has the feat it
@@ -299,7 +303,7 @@ namespace KingmakerMountedCombat.Integration
             fact.Active && !fact.Deactivating && fact.SelectComponents<AddFacts>().Any(grant => Array.IndexOf(grant.Facts, Feat) >= 0));
     }
 
-    // Level 2: +2 morale on melee attack rolls against a demoralized creature. The native Shaken buff cannot tell a demoralization from
+    // Level 2: +2 morale on melee attack rolls against a demoralized foe. The native Shaken buff cannot tell a demoralization from
     // a spell or aura that applies the same buff, and one only lengthens the other, so each successful native Demoralize action leaves
     // a record on its target for its own rounds; the native Shaken buff owns the record and takes it along when it ends.
     internal sealed class CavalierBraggartBonus : RuleInitiatorLogicComponent<RuleAttackRoll>, IGlobalRulebookHandler<RuleSkillCheck>, IGlobalRulebookHandler<RuleApplyBuff>
@@ -311,8 +315,8 @@ namespace KingmakerMountedCombat.Integration
 
         public override void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
-            var target = evt.Target?.Descriptor;
-            if (target == null) return;
+            if (evt.Target == null || !Owner.Unit.IsEnemy(evt.Target)) return;
+            var target = evt.Target.Descriptor;
             var value = CavalierCockatriceRules.BraggartAttack(evt.Weapon.Blueprint.IsMelee, target.Buffs.HasFact(Demoralized), target.State.HasCondition(UnitCondition.Shaken));
             if (value > 0) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(value, this, ModifierDescriptor.Morale));
         }
@@ -343,42 +347,28 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
-    // Level 8. The response goes through the native forced attack of opportunity queue, as Outflank and Seize the Moment do: the native
-    // tick asks UnitCombatState.AttackOfOpportunity, which owns eligibility, the allowance and the attack.
+    // Level 8. The response is native's own attack of opportunity, delivered through CavalierOpportunity.
     internal sealed class CavalierStealGlory : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleAttackRoll>
     {
-        // Weak, unsaved: who has answered a strike, and the attacks Steal Glory gave.
+        // Weak, unsaved: who has answered a strike.
         private static readonly ConditionalWeakTable<RuleAttackRoll, HashSet<UnitEntityData>> answered = new ConditionalWeakTable<RuleAttackRoll, HashSet<UnitEntityData>>();
-        private static readonly ConditionalWeakTable<RuleAttackRoll, object> given = new ConditionalWeakTable<RuleAttackRoll, object>();
 
-        [NonSerialized] private UnitEntityData answering;
-        [NonSerialized] private TimeSpan answerBy;
-
-        public void OnEventAboutToTrigger(RuleAttackRoll evt)
-        {
-            if (answering == null || !ReferenceEquals(evt.Initiator, Owner.Unit) || !ReferenceEquals(evt.Target, answering) || evt.RuleAttackWithWeapon?.IsAttackOfOpportunity != true) return;
-            if (Game.Instance.TimeController.GameTime <= answerBy) given.Add(evt, this);
-            answering = null;
-        }
+        public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
 
         public void OnEventDidTrigger(RuleAttackRoll evt)
         {
             var self = Owner.Unit;
             var target = evt.Target;
-            if (!evt.IsCriticalConfirmed || target?.View == null || HasAnswered(evt, self) ||
-                !CavalierCockatriceRules.StealsGlory(true, evt.IsHit, ReferenceEquals(evt.Initiator, self), given.TryGetValue(evt, out _),
-                    !target.Descriptor.State.IsDead && self.IsEnemy(target), self.CombatState.CanAttackOfOpportunity, CavalierCockatrice.Threatens(self, target))) return;
-            Game.Instance.CombatEngagementController?.ForceAttackOfOpportunity(self, target);
-            if (!HasAnswered(evt, self)) return;
-            answering = target;
-            answerBy = Game.Instance.TimeController.GameTime + new Rounds(1).Seconds;
+            if (!evt.IsCriticalConfirmed || ReferenceEquals(target?.View, null) || !CavalierCockatriceRules.StealsGlory(true, evt.IsHit, ReferenceEquals(evt.Initiator, self),
+                    CavalierOpportunity.SourceOf(evt.RuleAttackWithWeapon) is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), self.CombatState.CanAttackOfOpportunity,
+                    CavalierCockatrice.Threatens(self, target)) ||
+                !answered.GetOrCreateValue(evt).Add(self)) return;
+            CavalierOpportunity.Offer(this, self, target, evt, () => Fact != null && Fact.Active && CavalierCockatrice.Threatens(self, target));
         }
-
-        private static bool HasAnswered(RuleAttackRoll strike, UnitEntityData unit) => answered.TryGetValue(strike, out var units) && units.Contains(unit);
 
         // Harmony prefix of the native ForceAttackOfOpportunity: native triggers for the same strike (Outflank, Seize the Moment,
         // Opportunist on its damage) call it one after another, some after this feature, and no event lets a handler see or stop them.
-        // For a unit with Steal Glory only the first request for one strike is queued. A request outside a strike, or from a combat
+        // A unit with Steal Glory answers one strike once, whichever of these and the feature itself comes first. A request outside a strike, or from a combat
         // maneuver, is independent and always passes; every other unit keeps the native queue.
         internal static bool Admits(UnitEntityData attacker, UnitEntityData target)
         {
@@ -399,6 +389,17 @@ namespace KingmakerMountedCombat.Integration
                     case RuleCombatManeuver _: return null;
                 }
             return null;
+        }
+    }
+
+    // On a free action ability: in real time native charges the Free slot the same three seconds of movement as a move action. The native
+    // exemption is set once the command has acted, before native charges it, so its start keeps every native condition and nothing
+    // already spent changes.
+    internal sealed class CavalierCostlessAction : BlueprintComponent
+    {
+        internal static void Acted(UnitUseAbility command)
+        {
+            if (command.Type == UnitCommand.CommandType.Free && !ReferenceEquals(command.Spell?.Blueprint?.GetComponent<CavalierCostlessAction>(), null)) command.IgnoreCooldown();
         }
     }
 

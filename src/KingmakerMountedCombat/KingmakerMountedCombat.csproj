@@ -256,6 +256,7 @@
     <Compile Include="Diagnostics\ModLoadSmokeObservation.cs" />
     <Compile Include="Diagnostics\DiagnosticCombatTargetService.cs" />
     <Compile Include="Diagnostics\CavalierChallengeDebitObservation.cs" />
+    <Compile Include="Diagnostics\CavalierDamageTerms.cs" />
     <Compile Include="Diagnostics\CavalierCombatFixtureAdmission.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeFixture.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierChallengeMounted.cs" />
@@ -689,6 +690,7 @@
     <Compile Include="Integration\CavalierSword.cs" />
     <Compile Include="Integration\CavalierLion.cs" />
     <Compile Include="Integration\CavalierCockatrice.cs" />
+    <Compile Include="Integration\CavalierOpportunity.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />
