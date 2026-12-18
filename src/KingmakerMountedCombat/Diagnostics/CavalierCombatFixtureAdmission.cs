@@ -128,7 +128,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Sprint 03A: at most two Cavaliers hired by the Tactician selections through the native one-level hire, each with its own
-        // native Horse; each may be levelled only to its declared ceiling.
+        // native Horse; each may be levelled only to its declared ceiling (life: the first hire 1, the second 9, by hire order).
         private readonly System.Collections.Generic.Dictionary<UnitEntityData, int> tacticianHires = new System.Collections.Generic.Dictionary<UnitEntityData, int>();
         internal int TacticianCeiling(UnitEntityData unit) => tacticianHires.TryGetValue(unit, out var ceiling) ? ceiling : 0;
         internal void AdmitTacticianHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling)
@@ -139,7 +139,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
                 unit.Descriptor.Progression.CharacterLevel != 1 || !unit.Descriptor.Progression.Features.HasFact(graph.BondHorse) || pet == null ||
                 pet.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit) ||
-                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 : ceiling != 20))
+                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :
+                request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20))
                 throw new InvalidOperationException("Tactician hire admission");
             tacticianHires.Add(unit, ceiling);
         }
