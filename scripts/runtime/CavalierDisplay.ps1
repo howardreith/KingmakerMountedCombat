@@ -116,13 +116,14 @@ function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs,
     throw ("Unsupported Cavalier display at preflight or launch (mode {0}, logical {1}, remote {2})." -f $Display.pixels,$Display.logicalPixels,$Display.remote)
 }
 
-# The final overnight Charge experiments and every Sprint 03 run. Refuse a session transition less than 5 minutes old (owner
-# instruction of 17 December 2026, lowering the original 45 minutes),
-# missing event history and noninteractive sessions before staging. Re-read
-# under the lock. The start wrapper compares the two receipts byte for byte.
+# The session identity stamp of the final overnight Charge experiments and every Sprint 03 run: the interactive session and the
+# newest Terminal Services session event. There is no minimum session age: the owner's presence on DATA (a login, reconnect or
+# disconnect, even just now) is not an impediment to testing (owner, 17 December 2026; the 45-minute wait Pro set for Sprint 02
+# was first lowered to 5 minutes and then removed). Refused: a noninteractive session, a missing event history and an event
+# dated after the reading. Re-read under the lock; a stale preflight is refused and refreshed at once (below).
 function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed,[datetime]$Now) {
-    if ($Session -le 0 -or $Record -le 0 -or $Changed -le [datetime]::MinValue -or ($Now-$Changed).TotalMinutes -lt 5) {
-        throw 'The session has not been stable for 5 minutes.'
+    if ($Session -le 0 -or $Record -le 0 -or $Changed -le [datetime]::MinValue -or $Changed -gt $Now) {
+        throw 'The session record is missing, noninteractive or dated in the future.'
     }
     return "$Session/$Record/$($Changed.Ticks)"
 }
@@ -177,6 +178,22 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
     $receiptHash = Get-KmcSha256 $receipt
     & $StartGame
     return $receiptHash
+}
+
+# A session transition between the preflight and the launch is not an impediment: the stale preflight is still refused by
+# Invoke-KmcCavalierDisplayStart, the readings are refreshed at once, and the launch proceeds on the fresh preflight when nothing
+# but the session stamp changed. Any other change (display, plan, prefs, snapshot, request) is refused as before.
+function Invoke-KmcCavalierDisplayStartRefreshed($Preflight, $Lock, $Snapshot, [string]$SnapshotPath, [string]$RequestPath,
+    [string]$RequestHash, [scriptblock]$StartGame) {
+    try { return (Invoke-KmcCavalierDisplayStart $Preflight $Lock $Snapshot $SnapshotPath $RequestPath $RequestHash $StartGame) }
+    catch { if ($_.Exception.Message -cne 'Cavalier display preflight changed before launch.') { throw } }
+    $request = Read-KmcJson $RequestPath
+    $fresh = New-KmcCavalierDisplayPreflight $Lock $request $Snapshot $SnapshotPath $Preflight.planHash
+    if (-not $Preflight.Contains('sessionStamp') -or -not $fresh.Contains('sessionStamp')) { throw 'Cavalier display preflight changed before launch.' }
+    $before = [ordered]@{}; foreach ($key in @($Preflight.Keys)) { if ($key -cne 'sessionStamp') { $before[$key] = $Preflight[$key] } }
+    $after = [ordered]@{}; foreach ($key in @($fresh.Keys)) { if ($key -cne 'sessionStamp') { $after[$key] = $fresh[$key] } }
+    if (($before | ConvertTo-Json -Compress) -cne ($after | ConvertTo-Json -Compress)) { throw 'Cavalier display preflight changed before launch.' }
+    return (Invoke-KmcCavalierDisplayStart $fresh $Lock $Snapshot $SnapshotPath $RequestPath $RequestHash $StartGame)
 }
 
 # Settlement and recovery verify the launch receipt and both original inputs before admitting either typed change.

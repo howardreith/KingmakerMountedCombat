@@ -956,7 +956,8 @@ try{
         if ($isCavalierDisplay) {
             $cavalierDisplay.snapshotPath = Join-Path $runtimeBackups ('profile-' + $actualRunId + '/snapshot.json')
             $cavalierDisplay.preflight = New-KmcCavalierDisplayPreflight $lock $request $profileSnapshot $cavalierDisplay.snapshotPath $CavalierDisplayPlanSha256
-            if ($strikeSession -and $cavalierDisplay.preflight.sessionStamp -cne $strikeSession) { throw 'Charge session changed during staging.' }
+            # A session transition during staging is not an impediment: the reading taken under the lock replaces the earlier one.
+            if ($strikeSession -and $cavalierDisplay.preflight.sessionStamp -cne $strikeSession) { $strikeSession = $cavalierDisplay.preflight.sessionStamp }
         }
         if($areasIsolationSelected){
             [void](Enter-KmcPersistenceAreasIsolation -Lock $lock -Snapshot $profileSnapshot -BackupRoot $runtimeBackups)
@@ -1362,7 +1363,7 @@ try{
     $startSteam = { [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru) }
     Invoke-KmcFinalizeF1GameStart -RepoRoot $repoRoot -Admission $workflowAdmission -StartGame {
         if ($isCavalierDisplay) {
-            $cavalierDisplay.receiptHash = Invoke-KmcCavalierDisplayStart $cavalierDisplay.preflight $lock $profileSnapshot $cavalierDisplay.snapshotPath $requestPath $requestHash $startSteam
+            $cavalierDisplay.receiptHash = Invoke-KmcCavalierDisplayStartRefreshed $cavalierDisplay.preflight $lock $profileSnapshot $cavalierDisplay.snapshotPath $requestPath $requestHash $startSteam
         } else { & $startSteam }
     }
     $launchIssued=$true

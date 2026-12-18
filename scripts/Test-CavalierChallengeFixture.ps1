@@ -887,7 +887,8 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 $stampTime=[datetime]'2026-12-16T22:56:13Z'
-$stableAt=$stampTime.AddMinutes(5)
+# No minimum session age (owner, 17 December 2026): a transition at the moment of reading is accepted.
+$stableAt=$stampTime
 $stamp=Get-KmcStrikeStableStamp 2 17440 $stampTime $stableAt
 if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stableAt) -or
     $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
@@ -896,7 +897,10 @@ if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stable
     ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-share-03,cav03-tactician-share-04,cav03-tactician-swift-01,cav03-tactician-swift-02' -or
     (Get-KmcStrikeSession 'cav03-tactician-share-05') -or (Get-KmcStrikeSession 'CAV03-TACTICIAN-SHARE-01')) {throw 'Session identity mapping'}
 $checks++
-MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stableAt.AddSeconds(-1)) } 'recent session switch'
+if ((Get-KmcStrikeStableStamp 2 17440 $stampTime $stampTime) -cne $stamp -or (Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddMilliseconds(1))) -cne $stamp) {
+    throw 'A session transition at or just before the reading must pass immediately.'
+}
+$checks++
 MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddSeconds(-1)) } 'future session switch'
 MustRefuse { Get-KmcStrikeStableStamp 2 0 $stampTime $stableAt } 'absent history'
 MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninteractive session'
@@ -924,6 +928,8 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
                 function New-KmcCavalierDisplayPreflight {return [ordered]@{planHash='plan';sessionStamp=(Get-KmcStrikeSession $attempt)}}
                 $probe=[ordered]@{planHash='plan';sessionStamp=$initial}
                 $marker=@{started=$false}
+                function Write-KmcJsonCreateNewDurable {}
+                function Get-KmcCavalierPlannedScenario {return 'planned'}
                 foreach ($stale in 'changed','missing') {
                     if ($stale -eq 'missing') {$probe.Remove('sessionStamp')}
                     try { Invoke-KmcCavalierDisplayStart $probe $null $null '' 'request' 'test' {$marker.started=$true} }
@@ -934,12 +940,38 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
                     }
                     throw "Accepted $stale launch session for $attempt"
                 }
+                # The launcher refreshes a preflight whose session stamp alone went stale and starts at once, exactly once.
+                $probe=[ordered]@{planHash='plan';sessionStamp=$initial}
+                $marker.started=$false; $starts=@{n=0}
+                [void](Invoke-KmcCavalierDisplayStartRefreshed $probe $null $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true; $starts.n++})
+                if (!$marker.started -or $starts.n -ne 1) {throw "Refreshed launch did not start once for $attempt"}
+                $script:checks++
+                # A preflight without a stamp, or one whose other readings changed, is still refused and never starts.
+                foreach ($bad in 'missing','display') {
+                    $probe=if ($bad -eq 'missing') {[ordered]@{planHash='plan'}} else {[ordered]@{planHash='other';sessionStamp=$initial}}
+                    $marker.started=$false
+                    try { [void](Invoke-KmcCavalierDisplayStartRefreshed $probe $null $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true}) }
+                    catch {
+                        if ($marker.started -or $_.Exception.Message -cne 'Cavalier display preflight changed before launch.') {throw}
+                        $script:checks++
+                        continue
+                    }
+                    throw "Refreshed launch accepted a $bad preflight for $attempt"
+                }
             }
         }
     }
+    # A session event just now (the owner logging in or reconnecting) passes immediately; an event dated in the future does not.
     $eventStub.TimeCreated=[datetime]::Now
     foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) {
-        MustRefuse { Get-KmcStrikeSession $attempt } "session change after display preflight $attempt"
+        if ([Diagnostics.Process]::GetCurrentProcess().SessionId -gt 0) {
+            if (!(Get-KmcStrikeSession $attempt)) {throw "Fresh session event refused for $attempt"}
+            $script:checks++
+        }
+    }
+    $eventStub.TimeCreated=[datetime]::Now.AddMinutes(10)
+    foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) {
+        MustRefuse { Get-KmcStrikeSession $attempt } "future session event $attempt"
     }
     $eventStub=$null
     foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) { MustRefuse { Get-KmcStrikeSession $attempt } "missing session event $attempt" }
