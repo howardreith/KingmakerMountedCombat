@@ -13,12 +13,15 @@ namespace KingmakerMountedCombat.Integration
 {
     internal enum CavalierClassState { Pending, Registered, Faulted, Disposed }
 
-    // Sprint 01 chassis: registers the Cavalier graph once the native library and localization exist, and owns the only
-    // route that can put the class into the native class list: a private, exact lease used by the isolated test registration.
-    // Ordinary play never takes it, so an intermediate build offers no unfinished class. The registered blueprints stay in
-    // the library while the process lives, so a save that names them still loads (charter safety rule 4).
+    // Registers the Cavalier graph once the native library and localization exist, and owns the only route that can put the class into the
+    // native class list, which character creation, mercenaries, level-up and respec all read: an exact lease, taken by the isolated test
+    // registration or, behind the one switch below, by Offer. The registered blueprints stay in the library while the process lives, so a
+    // save that names them still loads whether or not the class is offered (charter safety rule 4).
     internal sealed class CavalierClassService : IDisposable
     {
+        // THE PUBLIC SWITCH (charter 08A): true offers the class in ordinary play once the whole graph validates.
+        internal static readonly bool OfferedInOrdinaryPlay = false;
+
         private const int LocalizedStringKeyFieldToken = 0x04004C56;
         private static readonly FieldInfo LocalizedStringKeyField = ResolveKeyField();
 
@@ -51,7 +54,8 @@ namespace KingmakerMountedCombat.Integration
         private DateTime failedAtUtc;
         private const double RetrySeconds = 30;
         private bool waitingReported;
-        private string reportedFailure;
+        private string reportedFailure, reportedRefusal;
+        private DateTime nextOfferUtc;
 
         internal void Update()
         {
@@ -159,9 +163,9 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 EnsureLocalization();
-                logger.Info("Registered the unpublished Cavalier class graph (" + Graph.Registered.Count + " blueprints); native inputs: " + string.Join("; ", Graph.NativeInputs) +
+                logger.Info("Registered the Cavalier class graph (" + Graph.Registered.Count + " blueprints); native inputs: " + string.Join("; ", Graph.NativeInputs) +
                     (Graph.Warnings.Count == 0 ? "" : "; warnings: " + string.Join("; ", Graph.Warnings)) +
-                    (Graph.DonorWarnings.Count == 0 ? "" : "; cannot be offered: " + string.Join("; ", Graph.DonorWarnings)) + ". Not offered in ordinary play.");
+                    (Graph.DonorWarnings.Count == 0 ? "" : "; cannot be offered: " + string.Join("; ", Graph.DonorWarnings)) + "." + (OfferedInOrdinaryPlay ? "" : " Not offered in ordinary play."));
             }
             catch (Exception exception)
             {
@@ -254,6 +258,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool WithdrawPrivatePublication(out string error)
         {
             WithdrawCalls++;
+            nextOfferUtc = default(DateTime);
             error = null;
             if (publication == null) return true;
             var current = readClasses();
@@ -265,6 +270,31 @@ namespace KingmakerMountedCombat.Integration
             }
             publication = null; readClasses = null; writeClasses = null; publishedTarget = null;
             return error == null;
+        }
+
+        // Ordinary play, every frame while the services run: offered once everything about the class validates, and kept in the list the game
+        // reads now (a reload can replace it, another mod can rewrite it). A refusal leaves the list as it was, is logged once per reason,
+        // and is tried again at most every RetrySeconds.
+        internal void Offer()
+        {
+            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
+            if (State != CavalierClassState.Registered || root?.CharacterClasses == null) return;
+            if (publication != null && ReferenceEquals(root, publishedTarget) && Array.IndexOf(root.CharacterClasses, Graph.Class) >= 0 || DateTime.UtcNow < nextOfferUtc) return;
+            string problem;
+            try
+            {
+                WithdrawPrivatePublication(out _);
+                problem = CavalierOrderBlueprints.Unfinished() is string unfinished ? "The Cavalier class is not offered: " + unfinished + "." : PublishPrivately(out var refusal) ? null : refusal;
+            }
+            catch (Exception exception) { problem = "The Cavalier class is not offered: " + exception.GetType().Name + ": " + exception.Message; }
+            nextOfferUtc = DateTime.UtcNow.AddSeconds(RetrySeconds);
+            try
+            {
+                if (problem == null) logger.Info("The Cavalier class is offered in character creation, mercenary hiring, level-up and retraining.");
+                else if (!string.Equals(problem, reportedRefusal, StringComparison.Ordinal)) logger.Warning(problem);
+                reportedRefusal = problem;
+            }
+            catch { }
         }
 
         public void Dispose()
@@ -282,11 +312,15 @@ namespace KingmakerMountedCombat.Integration
             if (error != null) try { logger.Info(error); } catch { }
         }
 
+        internal static IEnumerable<KeyValuePair<string, string>> EnglishText => CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText).Concat(CavalierChallengeBlueprints.EnglishText)
+            .Concat(CavalierTacticianBlueprints.EnglishText).Concat(CavalierBannerBlueprints.EnglishText).Concat(CavalierMightyBlueprints.EnglishText).Concat(CavalierCapstoneBlueprints.EnglishText)
+            .Concat(CavalierGendarmeBlueprints.EnglishText).Concat(CavalierOrderBlueprints.EnglishText);
+
         private bool EnsureLocalization()
         {
             var pack = LocalizationManager.CurrentPack;
             if (pack == null || pack.Strings == null) return false;
-            foreach (var entry in CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText).Concat(CavalierChallengeBlueprints.EnglishText).Concat(CavalierTacticianBlueprints.EnglishText).Concat(CavalierBannerBlueprints.EnglishText).Concat(CavalierMightyBlueprints.EnglishText).Concat(CavalierCapstoneBlueprints.EnglishText).Concat(CavalierGendarmeBlueprints.EnglishText).Concat(CavalierOrderBlueprints.EnglishText))
+            foreach (var entry in EnglishText)
             {
                 if (pack.Strings.TryGetValue(entry.Key, out var current))
                 {

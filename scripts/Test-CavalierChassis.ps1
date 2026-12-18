@@ -60,6 +60,9 @@ if (Test-Path -LiteralPath $scenarioFile) {
     if ($rootText -notmatch 'if \(runtimeAutomation != null\) runtimeAutomation\.CavalierClass = cavalierClass;') { $publicationCallers += 'MISSING: the class service is bound to the runtime host outside a runtime request' }
     if ($protocolText -notmatch 'ValidateLegacyNoSaveRequest[\s\S]*!IsCavalierPublicationScenario\(Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(Scenario\) && !IsCavalierIsolatedColdScenario\(Scenario\)\)') { $publicationCallers += 'MISSING: the Cavalier publication scenarios are not admitted only as schema-v1 no-save requests' }
 }
+# The public offer (08A): one caller, behind the one switch, only while the services run and never in a guarded automation run.
+if ([regex]::Matches($rootText, 'cavalierClass\.Offer\(').Count -ne 1 -or $rootText -notmatch 'if \(CavalierClassService\.OfferedInOrdinaryPlay && IsEnabled && \(runtimeAutomation == null \|\| runtimeAutomation\.IsManualReview\)\) cavalierClass\.Offer\(\);' -or
+    @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CompositionRoot.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'avalierClass\.Offer\(|service\.Offer\(' }).Count -ne 0) { $publicationCallers += 'MISSING: the public offer is made other than once, behind its switch, with the services on and outside a guarded run' }
 # The second diagnostic caller (Cavalier native milestone): the isolated-create scenario, dispatched once from the same schema-v1
 # no-save branch for its own scenario name, and publishing only inside its guarded builder operation.
 $createFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs'

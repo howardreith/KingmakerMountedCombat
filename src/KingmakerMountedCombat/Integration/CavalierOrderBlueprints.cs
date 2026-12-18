@@ -76,6 +76,13 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The orders without a module, or null: the class is never offered in ordinary play with one of them.
+        internal static string Unfinished()
+        {
+            var missing = CavalierProgressionTable.Orders.Except(Modules.Select(module => module.Order)).ToArray();
+            return missing.Length == 0 ? null : "no abilities yet for Order of the " + string.Join(", ", missing);
+        }
+
         internal static void Validate(CavalierClassGraph graph, List<string> problems)
         {
             foreach (var order in CavalierProgressionTable.Orders)
