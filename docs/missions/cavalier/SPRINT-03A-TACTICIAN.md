@@ -277,3 +277,18 @@ Reopened for one product finding. Confirmed, and wider than the example: when a 
 - **Assertions changed on purpose.** "F1 deferred source" expected the pet to receive a feat from the master's `AddTemporaryFeat`; the native control without a share gives nothing. Two probe checks counted a Logic fact, and a fact adopted without a level-up, as entitling the pet; they now expect the opposite.
 - **Bounded limits.** (1) If the companion source turns on while the master holds only a temporary grant and the pet is shared, the pet gets nothing when its share ends and waits for the next native activation (a load, an area change or a level-up). (2) The same wait applies to a lasting feat added outside level-up, by a cheat or another mod's plain `AddFact`.
 - Independent review: ACCEPT WITH FINDINGS (no product change asked; test and record findings closed here).
+
+## Third freeze and native results · 18 December 2026
+
+Frozen source `24d28deaa0380904838dc02a5b04577bf7350fe4`, superseding `c9a78484`. Windows Candidate 26/26 in 7.09 minutes, ledger `cavalier-sprint03-20261217` row 66, log `analysis-cache/cavalier-sprint03-20261217/candidate-24d28dea-1.log` (SHA-256 `137917072e1d1cf074fae71a668856dabf5aa9927e73b371109d66349288f5e0`), Release DLL `c036bcaf1c667925cfc83c2b8135874c9a75e5175bb901cb972b4ef8095d88c3`, 10,415,104 bytes (70,656 below 10 MiB).
+
+This source has not run in the game by itself. It ran inside the combined 03B packages, as Pro asked, so that the lifecycle covers the Banner's retraining:
+
+| Run | Combined package | Row | Verdict | Evidence SHA-256 |
+| --- | --- | --- | --- | --- |
+| `cav03-tactician-life-01` | `afcfd8c6` | 42 | **FAIL**, one check, the Banner's missing icon (03B) | `2efe6e13d6ac12c6137d6d3b624b493a86cde70e79c0aa996a625af8f1fc0910` |
+| `cav03-tactician-combat-01` | `afcfd8c6` | 44 | **PASS** | `de2b05e3e0bcff196b8154ea14ef8383218ed3d079235588e3f035e130560a76` |
+| `cav03-tactician-life-02` | `39f73a46` | 48 | **PASS** | `e3ca8a442113bc9ac3a135b14f973a38a5e296554f9ce53a21792d940178e8f3` |
+| `cav03-tactician-swift-02` | `39f73a46` | 50 | **PASS** | `c9f195b88ae9376a61c98886f13d5ad1dd0b7a10cfc190876a5c5caeb677e176` |
+
+Saved and reloaded shares passed in real time and turn-based (`cav03-party-cold-02`, `-04`, on `d4e19e20`). R3.1 and the rest of F1 remain offline evidence. The Tactician's parent abilities take the Fighter class's icon, which is empty in 2.1.7b; not changed here. Packet: `SPRINT-03-REPORT.md` on the 03B branch.
