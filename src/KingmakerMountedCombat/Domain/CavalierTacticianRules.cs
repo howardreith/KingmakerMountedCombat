@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace KingmakerMountedCombat.Domain
@@ -84,14 +85,20 @@ namespace KingmakerMountedCombat.Domain
         internal static bool RecreateWhenMissing(bool holderActive, bool recipientHasFact, bool suspended) { return holderActive && !suspended && !recipientHasFact; }
     }
 
-    // The recipient's teamwork fact as the share needs it: whether any source holds the feat, whether a given fact is still held,
-    // and the native add and remove. The game adapter wraps the unit's feature collection; tests wrap a model of it.
+    // The recipient's teamwork fact as the share needs it: whether any source holds the feat (in any of the unit's fact collections),
+    // whether a given fact is still held, the native add and remove, and the reconciliation of independent add-if-absent grants. The
+    // game adapter wraps the unit's fact collections; tests wrap a model of them.
     internal interface ITacticianFacts<TFact> where TFact : class
     {
         bool HasFeat();
         bool Holds(TFact fact);
         TFact Add();
         void Remove(TFact fact);
+        // Called only after the share removed the last fact of its feat from the recipient. A native source that adds the feat only
+        // when the unit lacks it (CavalierTacticianEntitlement) skipped its own grant while the share's fact existed; each such source
+        // whose own conditions still hold now makes its grant through its own native call, the first one while the recipient lacks the
+        // feat, exactly as its activation would have done without the share. A source that is gone or no longer valid grants nothing.
+        void Reconcile();
     }
 
     // One share holder's persistent state (the buff component serializes both fields).
@@ -121,7 +128,8 @@ namespace KingmakerMountedCombat.Domain
             switch (CavalierTacticianOwnership.OnRelease(created != null, created != null && facts.Holds(created), next != null))
             {
                 case CavalierTacticianOwnership.Release.Transfer: next.Created = created; break;
-                case CavalierTacticianOwnership.Release.Remove: facts.Remove(created); break;
+                // Removal first, then reconciliation: a native add-if-absent source can only grant once the feat is absent.
+                case CavalierTacticianOwnership.Release.Remove: facts.Remove(created); facts.Reconcile(); break;
             }
         }
 
@@ -158,6 +166,219 @@ namespace KingmakerMountedCombat.Domain
             if (ReferenceEquals(lost, self.Created)) self.Created = null;
             foreach (var peer in peers) if (peer.Created != null) return;
             if (CavalierTacticianOwnership.RecreateWhenMissing(true, facts.HasFeat(), levelUpSuspended)) self.Created = facts.Add();
+        }
+    }
+
+    // Independent add-if-absent grants (R3). Three native 2.1.7b components add a feat only when the unit lacks it and keep no claim
+    // when they skip: AddTemporaryFeat (a buff on the unit; OnFactActivate adds through Owner.Logic.AddFact only if Owner.GetFact is
+    // null and records that fact in m_AppliedFeat, which OnFactDeactivate removes), AddFeatureToCompanion (a master's fact; OnFactActivate
+    // and OnTurnOn add the feature to the pet's feature collection if the pet lacks it; OnFactDeactivate removes it by blueprint) and
+    // ShareFeaturesWithCompanion (a master's fact; OnTurnOn adds each listed feature the master holds and the pet lacks; OnTurnOff
+    // removes them by blueprint). While a share's fact exists such a source grants nothing, so when the share's fact is removed the
+    // source's entitlement must be re-granted, and only while the source itself is still valid by its own native conditions.
+    internal enum TacticianIndependentSource { TemporaryFeat, FeatureToCompanion, FeaturesSharedWithCompanion }
+
+    internal static class CavalierTacticianEntitlement
+    {
+        // factActive / factDeactivating / factTurnedOn: the state of the native fact that carries the component. namesFeat: the
+        // component names this feat. grantsToRecipient: the component's target is the recipient (the buff's own owner, or the master's
+        // current pet). masterHoldsFeat: ShareFeaturesWithCompanion's own condition. holdsOwnGrant: an AddTemporaryFeat whose recorded
+        // fact is still held already has its grant.
+        internal static bool Entitles(TacticianIndependentSource source, bool factActive, bool factDeactivating, bool factTurnedOn, bool namesFeat,
+            bool grantsToRecipient, bool masterHoldsFeat, bool holdsOwnGrant)
+        {
+            if (!factActive || factDeactivating || !namesFeat || !grantsToRecipient || holdsOwnGrant) return false;
+            switch (source)
+            {
+                case TacticianIndependentSource.TemporaryFeat: return true;
+                case TacticianIndependentSource.FeatureToCompanion: return true;
+                case TacticianIndependentSource.FeaturesSharedWithCompanion: return factTurnedOn && masterHoldsFeat;
+                default: return false;
+            }
+        }
+    }
+
+    // The game side of one reconciliation: whether the recipient may still receive a grant (alive, not being destroyed or disposed,
+    // in the game state), the sources whose own native conditions hold (in order), whether the recipient holds the feat, and each
+    // source's own native grant.
+    internal interface ITacticianReconcilePort<TSource> where TSource : class
+    {
+        bool RecipientPresent();
+        IList<TSource> Entitled();
+        bool HasFeat();
+        void Grant(TSource source);
+        void Fault(TSource source, Exception error);
+    }
+
+    internal static class CavalierTacticianReconciliation
+    {
+        // Native add-if-absent: while the recipient lacks the feat the next valid source grants; once it holds the feat the rest skip,
+        // as their own activation would. Returns the number of grants made.
+        internal static int Reconcile<TSource>(ITacticianReconcilePort<TSource> port) where TSource : class
+        {
+            if (!port.RecipientPresent()) return 0;
+            IList<TSource> sources;
+            try { sources = port.Entitled(); }
+            catch (Exception error) { Fault(port, null, error); return 0; }
+            var granted = 0;
+            if (sources == null) return 0;
+            foreach (var source in sources)
+            {
+                if (port.HasFeat()) break;
+                try { port.Grant(source); granted++; }
+                catch (Exception error) { Fault(port, source, error); }
+            }
+            return granted;
+        }
+
+        private static void Fault<TSource>(ITacticianReconcilePort<TSource> port, TSource source, Exception error) where TSource : class
+        {
+            try { port.Fault(source, error); } catch { }
+        }
+    }
+
+    // One paid cast's delivery as a transaction (R3). The engine has already spent the action and one use; nothing here refunds,
+    // replays or grants either. The order is:
+    //   1. Capture every share this caster has on any unit (prior), before anything changes.
+    //   2. Stage: apply one new share per decided recipient. Each prior share stays in place, so a recipient that already carries the
+    //      same feat from this caster's prior share (or from anyone) keeps that one fact: the new holder sees the feat and creates
+    //      nothing, and no recipient loses the feat for an instant. A different feat is created by the new holder.
+    //   3. Validate each new grant at once. A clean native refusal (null with nothing of this caster inserted) skips that recipient
+    //      and the others still receive the share, as native ContextActionApplyBuff skips a null AddBuff (BuffCollection.AddBuff
+    //      returns null only for a disabled collection, a dead owner or a RuleApplyBuff refusal, and then inserts nothing). A null
+    //      that left a share of this caster inserted, an existing share returned again, a grant that is not live on its recipient,
+    //      or any exception fails the transaction.
+    //   4a. Failure: remove only this cast's new shares (the staged ones in reverse order, then any share of this caster that is in
+    //      neither the prior nor the staged set: a native application that threw after inserting its buff). Prior shares were never
+    //      touched, so their facts, carriers and remaining durations are exactly as before. Releasing a new holder that carries
+    //      nothing removes nothing; one that created a different feat removes only that fact.
+    //   4b. Success: only now retire every prior share. Releasing a prior carrier of the same feat hands its fact to the new live holder
+    //      (CavalierTacticianHolders.Release: Transfer), so the fact is continuous and never duplicated; a recipient no longer chosen
+    //      loses the prior share's fact unless another holder or an independent owner keeps it.
+    // A valid cast that staged no share (no eligible recipient, or every one cleanly refused natively) still replaces (retires) the
+    // caster's previous share: outcome NoRecipients, distinct from Failed.
+    internal enum TacticianDeliveryOutcome { Delivered, NoRecipients, Failed }
+
+    internal interface ITacticianDeliveryPort<TUnit, TGrant> where TGrant : class
+    {
+        // Every share of this caster present now, on any unit, in any state.
+        IList<TGrant> Existing();
+        // One native application to one recipient: null is a native refusal; it may throw.
+        TGrant Grant(TUnit recipient);
+        // The grant is live on that recipient and the recipient holds the feat (or the holder waits for a level-up to finish).
+        bool Valid(TUnit recipient, TGrant grant);
+        // Native removal of one share.
+        void Retire(TGrant grant);
+    }
+
+    internal sealed class TacticianDeliveryResult
+    {
+        internal TacticianDeliveryOutcome Outcome;
+        internal int Prior;
+        internal int Staged;
+        internal int Retired;
+        internal int Unwound;
+        internal int FailedAt = -1;
+        internal readonly List<int> NativeRefused = new List<int>();
+        internal string Failure;
+        internal readonly List<string> Faults = new List<string>();
+
+        internal string Describe()
+        {
+            return "outcome=" + Outcome + " prior=" + Prior + " staged=" + Staged + " replaced=" + Retired + " unwound=" + Unwound +
+                (NativeRefused.Count > 0 ? " nativeRefused=" + NativeRefused.Count : "") +
+                (FailedAt >= 0 ? " failedAt=" + FailedAt : "") + (Failure != null ? " failure=" + Failure : "") +
+                (Faults.Count > 0 ? " faults=[" + string.Join(";", Faults.ToArray()) + "]" : "");
+        }
+    }
+
+    internal static class CavalierTacticianDelivery
+    {
+        internal static TacticianDeliveryResult Deliver<TUnit, TGrant>(IList<TUnit> recipients, ITacticianDeliveryPort<TUnit, TGrant> port) where TGrant : class
+        {
+            var result = new TacticianDeliveryResult();
+            List<TGrant> prior;
+            try { prior = Copy(port.Existing()); }
+            catch (Exception error)
+            {
+                // Nothing staged and nothing retired.
+                result.Outcome = TacticianDeliveryOutcome.Failed;
+                result.Failure = "prior shares unreadable (" + error.GetType().Name + ": " + error.Message + ")";
+                return result;
+            }
+            result.Prior = prior.Count;
+            var staged = new List<TGrant>();
+            for (var i = 0; i < recipients.Count && result.Failure == null; i++)
+            {
+                try
+                {
+                    var grant = port.Grant(recipients[i]);
+                    if (grant == null)
+                    {
+                        if (HasStray(port, prior, staged)) result.Failure = "native refused after inserting a share";
+                        else result.NativeRefused.Add(i);
+                    }
+                    else if (Contains(prior, grant) || Contains(staged, grant)) result.Failure = "native returned an existing share";
+                    else
+                    {
+                        staged.Add(grant);
+                        if (!port.Valid(recipients[i], grant)) result.Failure = "grant not live on its recipient";
+                    }
+                }
+                catch (Exception error) { result.Failure = "exception (" + error.GetType().Name + ": " + error.Message + ")"; }
+                if (result.Failure != null) result.FailedAt = i;
+            }
+            result.Staged = staged.Count;
+            if (result.Failure != null)
+            {
+                Unwind(port, prior, staged, result);
+                result.Outcome = TacticianDeliveryOutcome.Failed;
+                return result;
+            }
+            foreach (var old in prior)
+            {
+                try { port.Retire(old); result.Retired++; }
+                catch (Exception error) { result.Faults.Add("retire (" + error.GetType().Name + ": " + error.Message + ")"); }
+            }
+            result.Outcome = staged.Count == 0 ? TacticianDeliveryOutcome.NoRecipients : TacticianDeliveryOutcome.Delivered;
+            return result;
+        }
+
+        private static bool HasStray<TUnit, TGrant>(ITacticianDeliveryPort<TUnit, TGrant> port, List<TGrant> prior, List<TGrant> staged) where TGrant : class
+        {
+            foreach (var present in port.Existing())
+                if (present != null && !Contains(prior, present) && !Contains(staged, present)) return true;
+            return false;
+        }
+
+        private static void Unwind<TUnit, TGrant>(ITacticianDeliveryPort<TUnit, TGrant> port, List<TGrant> prior, List<TGrant> staged, TacticianDeliveryResult result) where TGrant : class
+        {
+            var undo = new List<TGrant>(staged);
+            undo.Reverse();
+            try
+            {
+                foreach (var present in port.Existing())
+                    if (present != null && !Contains(prior, present) && !Contains(staged, present)) undo.Add(present);
+            }
+            catch (Exception error) { result.Faults.Add("stray scan (" + error.GetType().Name + ": " + error.Message + ")"); }
+            foreach (var grant in undo)
+            {
+                try { port.Retire(grant); result.Unwound++; }
+                catch (Exception error) { result.Faults.Add("unwind (" + error.GetType().Name + ": " + error.Message + ")"); }
+            }
+        }
+
+        private static List<TGrant> Copy<TGrant>(IList<TGrant> items) where TGrant : class
+        {
+            var copy = new List<TGrant>();
+            if (items != null) foreach (var item in items) if (item != null && !Contains(copy, item)) copy.Add(item);
+            return copy;
+        }
+
+        private static bool Contains<TGrant>(List<TGrant> items, TGrant item) where TGrant : class
+        {
+            foreach (var other in items) if (ReferenceEquals(other, item)) return true;
+            return false;
         }
     }
 

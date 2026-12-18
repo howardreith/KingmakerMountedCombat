@@ -180,6 +180,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
+                        PartyColdFirst(game, service.Graph);
                         if (ChargeReload && !observeClock && !coldPause.HasValue)
                         {
                             coldPause = game.IsPaused;
@@ -200,6 +201,12 @@ namespace KingmakerMountedCombat.Diagnostics
                             StartChargeCold(game, service.Graph);
                             return;
                         }
+                        if (PartyReload && coldFailures.Count == 0 && coldPasses == 7)
+                        {
+                            partyCold = PartyColdRun(game, service.Graph);
+                            coldStage = 6;
+                            return;
+                        }
                         if (RuntimeRequest.IsCavalierCombatScenario(request.Scenario) && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             StartChallengeFixture(game, service.Graph);
@@ -209,6 +216,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 5:
                         AdvanceChargeCold(game, service.Graph);
+                        return;
+                    case 6:
+                        if (partyCold.MoveNext()) return;
+                        FinishCavalierIsolatedCold();
                         return;
                     case 4:
                         UpdateChallengeFixture(game, service.Graph);

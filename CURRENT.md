@@ -1,4 +1,18 @@
-# Cavalier current status · 17 December 2026
+# Cavalier current status · 18 December 2026
+
+## Sprint 03 review corrections (03A) · 18 December 2026
+
+Pro reviewed #99 at `662f0763` and the Banner branch at `8a37f976`: **changes requested**, continued development supported. The owner withdrew any minimum session wait and kept the declined Banner package, WhatIf and live step paused; since then no package, WhatIf or game run has been made. All corrections below are offline (source, readers, model and compiled-probe tests) and were independently reviewed.
+
+- **R1** `3d6b8110`: no minimum session age; invalid, noninteractive and future session records still refused; a stale launch preflight is refused and refreshed at once.
+- **R3** merged at `557cb1ee` (branch `codex/kmc-cav-03-tactician-r3`, `bf8fdbb4`): the recast is a transaction (stage and validate new shares, unwind only them on failure, retire the old ones on success); a clean native refusal skips that recipient as native `ContextActionApplyBuff` does; add-if-absent sources (`AddTemporaryFeat`, `AddFeatureToCompanion`, `ShareFeaturesWithCompanion`) are reconciled while their source stays valid.
+- **R4** merged at `06e4f74c` (branch `-r4`, `82e83949`): the Tactician reader proves each claim (paid command, variant and native feat binding, continuity, named recipient through each expiry, native tick clock with a one-frame bracket); driver record version 2. Replay of the intact receipts (original verdicts kept: share-04 PASS, swift-01 PASS): share-04 31/37 and swift-01 45/51 under the stronger reader, every failure "not recorded by this driver version".
+- **Lifecycle scenario** `cavalier-tactician-life` merged at `d09442a3` (branch `-life`; as written `3e037a71` REJECTED, corrected `f7a876e3`, `c4aefa2a`, `1196569a`): Coordinated Defense CMD effect through native `RuleCalculateCMD`, a recipient's death, a level-up and a retraining (native direct respec into Fighter) during a share.
+- **Combat scenario** `cavalier-tactician-combat` merged at `114e6ad0` (branch `-combat`, `ec1c0c11`): native standard and swift debits in turn-based combat and swift contention with Challenge in both orders.
+- Older hidden checkpoint: what was observed at load is recorded; its level 9/17 outcome is not observed.
+- 03A source `114e6ad0222c57ecc98283d6584a0d30c38b24c5`: Windows Candidate 24/24 in 7.9 minutes (ledger `cavalier-sprint03-20261217` row 32; focused selections incl. the three Tactician readers and Challenge), Release DLL `057dd71f...`, 10,403,328 bytes (82,432 below 10 MiB). Validation spent 133.13 of 420 minutes.
+
+Unobserved in game until the owner resumes live runs: every correction above, the lifecycle and combat scenarios, persistence, and the whole of 03B. [Sprint 03A record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
 
 ## Sprint 02 integrated; Sprint 03 in progress · 17 December 2026
 

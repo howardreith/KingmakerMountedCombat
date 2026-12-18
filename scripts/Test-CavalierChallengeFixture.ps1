@@ -887,28 +887,32 @@ $mf.mounted.controlEvents = @(foreach ($i in 0..3) {
 })
 $serializedMounted=ConvertTo-Json -Depth 14 $mountedSample
 $stampTime=[datetime]'2026-12-16T22:56:13Z'
-$stableAt=$stampTime.AddMinutes(5)
+# No minimum session age (owner, 17 December 2026): a transition at the moment of reading is accepted.
+$stableAt=$stampTime
 $stamp=Get-KmcStrikeStableStamp 2 17440 $stampTime $stableAt
 if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stableAt) -or
     $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
     (Get-KmcStrikeSession 'cav02-strike-save-03') -or
     ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06' -or
-    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-share-03,cav03-tactician-share-04,cav03-tactician-swift-01,cav03-tactician-swift-02,cav03-banner-aura-01,cav03-banner-aura-02,cav03-banner-charge-01,cav03-banner-charge-02' -or
+    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-share-03,cav03-tactician-share-04,cav03-tactician-swift-01,cav03-tactician-swift-02,cav03-tactician-life-01,cav03-tactician-life-02,cav03-tactician-combat-01,cav03-tactician-combat-02,cav03-banner-aura-01,cav03-banner-aura-02,cav03-banner-charge-01,cav03-banner-charge-02,cav03-party-save-01,cav03-party-save-02,cav03-party-cold-01,cav03-party-cold-02' -or
     (Get-KmcStrikeSession 'cav03-tactician-share-05') -or (Get-KmcStrikeSession 'CAV03-TACTICIAN-SHARE-01') -or
     (Get-KmcStrikeSession 'cav03-banner-aura-03') -or (Get-KmcStrikeSession 'CAV03-BANNER-AURA-01')) {throw 'Session identity mapping'}
 $checks++
-# Coverage: every run ID the display plan maps to a Sprint 03 Tactician or Banner scenario carries the stable-session guard, and
+# Coverage: every run ID the display plan maps to a Sprint 03 Tactician, Banner or party scenario carries the stable-session guard, and
 # every guarded ID is such a planned run. The candidate IDs are every literal run ID in the plan function and its attempt groups.
 $planText = (Get-Command Get-KmcCavalierPlannedScenario).ScriptBlock.ToString() + (Get-Command Get-KmcStrikeAttempts).ScriptBlock.ToString()
 $planIds = @([regex]::Matches($planText, "'(cav\d\d-[a-z0-9-]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-$sprint03Planned = @($planIds | Where-Object { (Get-KmcCavalierPlannedScenario $_) -cmatch '^cavalier-(tactician|banner)-' })
+$sprint03Planned = @($planIds | Where-Object { (Get-KmcCavalierPlannedScenario $_) -cmatch '^cavalier-(tactician|banner|party)-' })
 $uncovered = @($sprint03Planned | Where-Object { $_ -cnotin @(Get-KmcSprint03StableAttempts) })
-$unplanned = @(Get-KmcSprint03StableAttempts | Where-Object { (Get-KmcCavalierPlannedScenario $_) -cnotmatch '^cavalier-(tactician|banner)-' })
+$unplanned = @(Get-KmcSprint03StableAttempts | Where-Object { (Get-KmcCavalierPlannedScenario $_) -cnotmatch '^cavalier-(tactician|banner|party)-' })
 if ($planIds.Count -lt 20 -or $sprint03Planned.Count -lt 6 -or $uncovered.Count -ne 0 -or $unplanned.Count -ne 0) {
     throw ('Sprint 03 stable-session coverage: uncovered ' + ($uncovered -join ',') + '; unplanned ' + ($unplanned -join ','))
 }
 $checks++
-MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stableAt.AddSeconds(-1)) } 'recent session switch'
+if ((Get-KmcStrikeStableStamp 2 17440 $stampTime $stampTime) -cne $stamp -or (Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddMilliseconds(1))) -cne $stamp) {
+    throw 'A session transition at or just before the reading must pass immediately.'
+}
+$checks++
 MustRefuse { Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddSeconds(-1)) } 'future session switch'
 MustRefuse { Get-KmcStrikeStableStamp 2 0 $stampTime $stableAt } 'absent history'
 MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninteractive session'
@@ -936,6 +940,8 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
                 function New-KmcCavalierDisplayPreflight {return [ordered]@{planHash='plan';sessionStamp=(Get-KmcStrikeSession $attempt)}}
                 $probe=[ordered]@{planHash='plan';sessionStamp=$initial}
                 $marker=@{started=$false}
+                function Write-KmcJsonCreateNewDurable {}
+                function Get-KmcCavalierPlannedScenario {return 'planned'}
                 foreach ($stale in 'changed','missing') {
                     if ($stale -eq 'missing') {$probe.Remove('sessionStamp')}
                     try { Invoke-KmcCavalierDisplayStart $probe $null $null '' 'request' 'test' {$marker.started=$true} }
@@ -946,12 +952,38 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
                     }
                     throw "Accepted $stale launch session for $attempt"
                 }
+                # The launcher refreshes a preflight whose session stamp alone went stale and starts at once, exactly once.
+                $probe=[ordered]@{planHash='plan';sessionStamp=$initial}
+                $marker.started=$false; $starts=@{n=0}
+                [void](Invoke-KmcCavalierDisplayStartRefreshed $probe $null $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true; $starts.n++})
+                if (!$marker.started -or $starts.n -ne 1) {throw "Refreshed launch did not start once for $attempt"}
+                $script:checks++
+                # A preflight without a stamp, or one whose other readings changed, is still refused and never starts.
+                foreach ($bad in 'missing','display') {
+                    $probe=if ($bad -eq 'missing') {[ordered]@{planHash='plan'}} else {[ordered]@{planHash='other';sessionStamp=$initial}}
+                    $marker.started=$false
+                    try { [void](Invoke-KmcCavalierDisplayStartRefreshed $probe $null $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true}) }
+                    catch {
+                        if ($marker.started -or $_.Exception.Message -cne 'Cavalier display preflight changed before launch.') {throw}
+                        $script:checks++
+                        continue
+                    }
+                    throw "Refreshed launch accepted a $bad preflight for $attempt"
+                }
             }
         }
     }
+    # A session event just now (the owner logging in or reconnecting) passes immediately; an event dated in the future does not.
     $eventStub.TimeCreated=[datetime]::Now
     foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) {
-        MustRefuse { Get-KmcStrikeSession $attempt } "session change after display preflight $attempt"
+        if ([Diagnostics.Process]::GetCurrentProcess().SessionId -gt 0) {
+            if (!(Get-KmcStrikeSession $attempt)) {throw "Fresh session event refused for $attempt"}
+            $script:checks++
+        }
+    }
+    $eventStub.TimeCreated=[datetime]::Now.AddMinutes(10)
+    foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) {
+        MustRefuse { Get-KmcStrikeSession $attempt } "future session event $attempt"
     }
     $eventStub=$null
     foreach ($attempt in @(Get-KmcStrikeAttempts Stable) + @(Get-KmcSprint03StableAttempts)) { MustRefuse { Get-KmcStrikeSession $attempt } "missing session event $attempt" }

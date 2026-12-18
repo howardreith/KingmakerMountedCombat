@@ -22,10 +22,16 @@ function Get-KmcStrikeAttempts([string]$Kind) {
     }
 }
 
-# Cavalier Sprint 03: every declared live run carries the stable-session protection (5 minutes since 17 December 2026; owner instruction of
+# Cavalier Sprint 03: every declared live run carries the session identity stamp (no minimum session age since 17 December 2026; owner instruction of
 # 17 December 2026). Explicit, case-sensitive IDs; an undeclared or renamed run is never admitted by RuntimeProtocol.
 function Get-KmcSprint03StableAttempts {
-    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04','cav03-tactician-swift-01','cav03-tactician-swift-02','cav03-banner-aura-01','cav03-banner-aura-02','cav03-banner-charge-01','cav03-banner-charge-02')
+    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04','cav03-tactician-swift-01','cav03-tactician-swift-02','cav03-tactician-life-01','cav03-tactician-life-02','cav03-tactician-combat-01','cav03-tactician-combat-02','cav03-banner-aura-01','cav03-banner-aura-02','cav03-banner-charge-01','cav03-banner-charge-02','cav03-party-save-01','cav03-party-save-02','cav03-party-cold-01','cav03-party-cold-02')
+}
+
+# Cavalier Sprint 03 combined party and persistence: each cold run consumes the Manual of exactly its one declared save run.
+function Test-KmcPartyPair([string]$Consumer,[string]$Producer) {
+    $index=[array]::IndexOf(@('cav03-party-cold-01','cav03-party-cold-02'),$Consumer)
+    return $index -ge 0 -and $Producer -ceq @('cav03-party-save-01','cav03-party-save-02')[$index]
 }
 
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {
