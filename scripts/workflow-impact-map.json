@@ -249,6 +249,7 @@
       "paths": [
         "src/KingmakerMountedCombat/Diagnostics/MovementTelemetryWriter.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeMovementScenarioEngine.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.cs",
         "scripts/Test-DiagnosticRecordShapes.ps1"
       ],
       "focusedTests": [
@@ -263,7 +264,9 @@
       ],
       "safetyChecks": [
         "the 222- and 212-member records keep the fe2da726 member names and order",
-        "object fields serialize exactly as the former typed anonymous members under the writers' settings"
+        "object fields serialize exactly as the former typed anonymous members under the writers' settings",
+        "the door-traversal-readiness, navigation-path-replacement, path-probe and manual-visual-review-failure records keep the c26f4d08 member names and order",
+        "each of those records serializes byte-for-byte like its original typed anonymous shape under the product's EvidenceJsonSettings or host JsonSettings"
       ]
     },
     {
