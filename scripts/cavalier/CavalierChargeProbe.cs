@@ -71,6 +71,8 @@ public static class CavalierChargeProbe
     static BlueprintActivatableAbility tripToggle, pushToggle;
     static string preference = "Off";
     static bool hasMighty = true, sight = true;
+    // Reach the wielder's equipment adds to his weapons, as the native ReachRange counts it.
+    static int addedReach;
     static readonly HashSet<object> unconscious = new HashSet<object>(), cannotFall = new HashSet<object>(), friends = new HashSet<object>(), gone = new HashSet<object>(), unhandled = new HashSet<object>();
     static readonly Dictionary<object, int> values = new Dictionary<object, int>();
     static readonly Dictionary<object, float> bodies = new Dictionary<object, float>();
@@ -106,9 +108,9 @@ public static class CavalierChargeProbe
         object progression = Blank(typeof(UnitDescriptor).GetField("Progression", F).FieldType); Set(progression, "CharacterLevel", 20); Set(descriptor, "Progression", progression);
         Set(progression, "Features", Collection(typeof(FeatureCollection))); Set(descriptor, "Buffs", Collection(typeof(BuffCollection))); Set(descriptor, "Logic", Collection(typeof(UnitDescriptor).GetField("Logic", F).FieldType));
         var parts = Blank<UnitPartsManager>(); Set(parts, "m_Parts", new Dictionary<Type, UnitPart>()); Set(descriptor, "m_Parts", parts);
-        var stats = Blank<CharacterStats>(); Set(stats, "HitPoints", Blank<ModifiableValueHitPoints>()); Set(stats, "DamageNonLethal", Blank<ModifiableValue>()); Set(stats, "BaseAttackBonus", Blank<ModifiableValue>());
+        var stats = Blank<CharacterStats>(); Set(stats, "HitPoints", Blank<ModifiableValueHitPoints>()); Set(stats, "DamageNonLethal", Blank<ModifiableValue>()); Set(stats, "BaseAttackBonus", Blank<ModifiableValue>()); Set(stats, "Reach", Blank<ModifiableValue>());
         Set(stats, "Constitution", Blank<ModifiableValueAttributeStat>()); Set(descriptor, "Stats", stats);
-        values[stats.HitPoints] = 20; values[stats.Constitution] = 14; values[stats.BaseAttackBonus] = 20;
+        values[stats.HitPoints] = 20; values[stats.Constitution] = 14; values[stats.BaseAttackBonus] = 20; values[stats.Reach] = 5;
         return actor;
     }
     static void Harm(UnitEntityData unit, int damage) { Set(unit.Descriptor, "m_Damage", damage); }
@@ -139,8 +141,8 @@ public static class CavalierChargeProbe
         // admission (1.4 m of bodies), outside the rider's own footprint (1.0 m).
         public Strike()
         {
-            float reach = Reach;
-            Rider = Unit("rider", 0.5f, 0f); Mount = Unit("mount", 0.9f, 0f); Target = Unit("target", 0.5f, reach + 1.3f);
+            Rider = Unit("rider", 0.5f, 0f); Mount = Unit("mount", 0.9f, 0f); Target = Unit("target", 0.5f, Reach + addedReach.Feet().Meters + 1.3f);
+            values[Rider.Stats.Reach] = 5 + addedReach;
             Type pair = K("Integration.MountedPairAttackCommand");
             Command = (UnitAttack)Blank(pair);
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", Target);
@@ -168,7 +170,7 @@ public static class CavalierChargeProbe
         {
             var weapon = Weapon(edge, WeaponReachFeet);
             var blow = new Blow { Stats = Blank<RuleCalculateWeaponStats>(), Attack = Blank<RuleAttackWithWeapon>(), Roll = Blank<RuleAttackRoll>(), Bonus = Blank<RuleCalculateAttackBonus>() };
-            Set(blow.Stats, "Weapon", weapon); blow.Stats.DoubleCriticalEdge = keen;
+            Set(weapon, "Wielder", Rider.Descriptor); Set(blow.Stats, "Weapon", weapon); blow.Stats.DoubleCriticalEdge = keen;
             Set(blow.Attack, "Weapon", weapon); Set(blow.Attack, "WeaponStats", blow.Stats); Set(blow.Attack, "IsCharge", isCharge); Set(blow.Attack, "IsAttackOfOpportunity", opportunity);
             Set(blow.Roll, "WeaponStats", blow.Stats); Set(blow.Roll, "RuleAttackWithWeapon", blow.Attack); Set(blow.Attack, "AttackRoll", blow.Roll);
             var inner = Blank<RuleCalculateAttackBonusWithoutTarget>(); Set(inner, "Weapon", weapon); Set(inner, "BonusSources", new List<BonusSource>()); Set(blow.Bonus, "m_InnerRule", inner);
@@ -189,7 +191,7 @@ public static class CavalierChargeProbe
     static void Reset(string choice)
     {
         foreach (var set in new[] { unconscious, cannotFall, friends, gone, unhandled }) set.Clear();
-        maneuvers.Clear(); during = null; preference = choice; hasMighty = true; sight = true; cavalierLevel = 11;
+        maneuvers.Clear(); during = null; preference = choice; hasMighty = true; sight = true; cavalierLevel = 11; addedReach = 0;
     }
     // The charge strike and then a second swing of the same command, both hitting; returns every maneuver either of them caused.
     static List<RuleCombatManeuver> Run(string choice, AttackResult result, Action<Strike> outcome, Action before = null)
@@ -289,6 +291,8 @@ public static class CavalierChargeProbe
                 expect("on an unconscious target", 0, s => unconscious.Add(s.Target.Descriptor.State));
                 expect("on a target that left the game", 0, s => gone.Add(s.Target));
                 expect("once either has moved out of the strike's mounted reach", 0, s => Set(s.Target, "m_Position", new UnityEngine.Vector3(Reach + 1.6f, 0f, 0f)));
+                Check(Run(kind, AttackResult.Hit, null, () => addedReach = 5).Count == 1, "C04A-2 " + kind + " uses the whole reach of the strike, what the rider's equipment adds to the weapon included");
+                Check(Run(kind, AttackResult.Hit, s => Set(s.Target, "m_Position", new UnityEngine.Vector3(Reach + 5.Feet().Meters + 1.6f, 0f, 0f)), () => addedReach = 5).Count == 0, "C04A-2 " + kind + " never beyond that added reach");
                 expect("without a clear line", 0, s => sight = false);
                 expect("by a rider whose own weapon dropped it this instant", 0, s => Harm(s.Rider, 20));
                 expect("by a rider already fallen", 0, s => unconscious.Add(s.Rider.Descriptor.State));
