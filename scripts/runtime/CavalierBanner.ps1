@@ -651,22 +651,35 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     if ($PassThru) { return ,($passed.ToArray()) }
 }
 
-# The Banner term of a Sprint 02 strike roll (Assert-KmcCavalierCombatFixtureEvidence calls this for every strike roll). Since the
-# Sprint 03B Banner the driver records the attacker's Banner effects with their sources' Cavalier levels (bannerEffects), its blindness
-# and the Banner's morale modifiers on the roll (banner); the expectation is derived from them: on a charge roll that is not an attack
-# of opportunity by a sighted attacker, one morale modifier per effect, valued at the Banner table for its source's level; nothing on
-# any other roll. Receipts recorded before the Banner carry none of the three fields and read exactly as before (term 0). Returns the
-# applied Banner value (the highest, morale not stacking).
+# The Banner term of a Sprint 02 strike roll (Assert-KmcCavalierCombatFixtureEvidence calls this for every strike roll). A row written
+# since the Banner carries recordVersion 2 and must carry its Banner evidence: the attacker's Banner effects with each source's Cavalier
+# level and the conditions the Banner rules read (conscious, sleeping, unconscious, invisible, the attacker being the source or its
+# ally), the attacker's blindness and See Invisibility, and the Banner's morale modifiers on the roll. The expectation is derived from
+# them: on a charge roll that is not an attack of opportunity, one morale modifier per effect whose source is conscious and awake, an
+# ally (or the attacker itself) the attacker can see (not blinded; an invisible source only by itself or with See Invisibility), valued
+# at the Banner table for the source's level; nothing otherwise. A row without recordVersion predates the Banner: it must carry none of
+# these fields and reads exactly as before (term 0). This checks the presence of the Banner term, not that it was the morale value
+# applied: a stronger morale modifier can hide it (accepted for Sprint 02 rows; the Banner charge reader enforces the strictly highest).
+# Returns the highest Banner value on the roll.
 function Assert-KmcStrikeBannerTerm($Row, [string]$Label) {
-    $fields = @(foreach ($name in @('bannerEffects','bannerBlind','banner')) { if (Test-KmcBannerHas $Row $name) { $name } })
-    if ($fields.Count -eq 0) { return 0L }
-    if ($fields.Count -ne 3) { throw "$Label records only part of its Banner evidence (" + ($fields -join ',') + ')' }
+    $names = @('bannerEffects','bannerBlind','bannerSeeInvisibility','banner')
+    $fields = @(foreach ($name in $names) { if (Test-KmcBannerHas $Row $name) { $name } })
+    if (!(Test-KmcBannerHas $Row 'recordVersion')) {
+        if ($fields.Count -ne 0) { throw "$Label carries Banner evidence (" + ($fields -join ',') + ') without its record version.' }
+        return 0L
+    }
+    if ((Get-KmcBannerInt $Row.recordVersion "$Label record version") -ne 2) { throw "$Label has an unknown record version." }
+    if ($fields.Count -ne $names.Count) { throw "$Label (record version 2) lacks Banner evidence (has " + ($fields -join ',') + ')' }
     if ($Row.bannerEffects -isnot [array] -or $Row.banner -isnot [array]) { throw "$Label Banner evidence is not a list." }
-    $qualifies = (Get-KmcBannerBool $Row.charge "$Label charge") -and !(Get-KmcBannerBool $Row.opportunity "$Label opportunity") -and !(Get-KmcBannerBool $Row.bannerBlind "$Label blind")
+    $roll = (Get-KmcBannerBool $Row.charge "$Label charge") -and !(Get-KmcBannerBool $Row.opportunity "$Label opportunity") -and !(Get-KmcBannerBool $Row.bannerBlind "$Label blind")
+    $seeInvisible = Get-KmcBannerBool $Row.bannerSeeInvisibility "$Label See Invisibility"
     $expected = @(foreach ($e in @($Row.bannerEffects)) {
         if ($e.caster -isnot [string] -or [string]::IsNullOrWhiteSpace($e.caster)) { throw "$Label holds a Banner effect without a caster." }
         $value = Get-KmcBannerChargeValue (Get-KmcBannerInt $e.level "$Label Banner source level")
-        if ($qualifies -and $value -gt 0) { "$($e.caster):$value" }
+        $awake = (Get-KmcBannerBool $e.conscious "$Label source conscious") -and !(Get-KmcBannerBool $e.sleeping "$Label source sleeping") -and !(Get-KmcBannerBool $e.unconscious "$Label source unconscious")
+        $self = Get-KmcBannerBool $e.self "$Label source is the attacker"
+        $seen = $self -or !(Get-KmcBannerBool $e.invisible "$Label source invisible") -or $seeInvisible
+        if ($roll -and $awake -and (Get-KmcBannerBool $e.ally "$Label source ally") -and $seen -and $value -gt 0) { "$($e.caster):$value" }
     }) | Sort-Object
     $actual = @(foreach ($m in @($Row.banner)) {
         if ([string]$m.descriptor -cne 'Morale') { throw "$Label holds a Banner modifier that is not morale." }

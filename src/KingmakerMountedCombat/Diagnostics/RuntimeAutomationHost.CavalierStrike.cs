@@ -648,7 +648,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         // blindness, and the Banner's roll-scoped morale modifiers, so the reader attributes the Banner term.
                         ["bannerEffects"] = StrikeBannerEffects(roll.Initiator, graph),
                         ["bannerBlind"] = roll.Initiator.Descriptor.State.HasCondition(UnitCondition.Blindness),
-                        ["banner"] = StrikeBannerModifiers(roll.Initiator, graph)
+                        ["bannerSeeInvisibility"] = roll.Initiator.Descriptor.State.HasCondition(UnitCondition.SeeInvisibility),
+                        ["banner"] = StrikeBannerModifiers(roll.Initiator, graph),
+                        // Row shape version: 2 = the Banner fields above are written (a row without it predates the Banner).
+                        ["recordVersion"] = 2
                     };
                     if (host.fixtureAdmission.Multi)
                     {
@@ -678,9 +681,18 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // Each Banner effect's source at the roll: its Cavalier level, the conditions the Banner rules read (consciousness, sleep,
+        // unconsciousness, invisibility) and whether the attacker is the source itself or its ally.
         private static JArray StrikeBannerEffects(UnitEntityData actor, CavalierClassGraph graph) => new JArray(actor.Descriptor.Buffs.Enumerable
-            .Where(b => ReferenceEquals(b.Blueprint, graph.BannerEffect)).Select(b => new JObject { ["caster"] = b.Context?.MaybeCaster?.UniqueId,
-                ["level"] = b.Context?.MaybeCaster?.Descriptor.Progression.GetClassLevel(graph.Class) ?? 0 }));
+            .Where(b => ReferenceEquals(b.Blueprint, graph.BannerEffect)).Select(b =>
+            {
+                var source = b.Context?.MaybeCaster;
+                var state = source?.Descriptor.State;
+                return new JObject { ["caster"] = source?.UniqueId, ["level"] = source?.Descriptor.Progression.GetClassLevel(graph.Class) ?? 0,
+                    ["conscious"] = state != null && state.IsConscious, ["sleeping"] = state != null && state.HasCondition(UnitCondition.Sleeping),
+                    ["unconscious"] = state != null && state.HasCondition(UnitCondition.Unconscious), ["invisible"] = state != null && state.HasCondition(UnitCondition.Invisible),
+                    ["self"] = ReferenceEquals(source, actor), ["ally"] = source != null && (ReferenceEquals(source, actor) || actor.IsAlly(source)) };
+            }));
 
         private static JArray StrikeBannerModifiers(UnitEntityData actor, CavalierClassGraph graph) => new JArray(actor.Stats.AdditionalAttackBonus.Modifiers
             .Where(m => ReferenceEquals(m.Source?.Blueprint, graph.BannerEffect)).Select(m => new JObject { ["value"] = m.ModValue,

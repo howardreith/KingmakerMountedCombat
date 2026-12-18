@@ -187,9 +187,10 @@ function ChargePart {
         before=(ChargeActor 'main' 1 0 0 $true); click=4000; shell=41; acts=@(); terminal=4100; result='Success'; acted=$true; travel=6.6
         rolls=@(31); handed=77; terminalAC=-2; expiry=4300; after=(ChargeActor 'main' 1 0 0 $true) }
 }
+function StrikeSource([string]$Caster, [int]$Level, [bool]$Self) { [ordered]@{ caster=$Caster; level=$Level; conscious=$true; sleeping=$false; unconscious=$false; invisible=$false; self=$Self; ally=$true } }
 function StrikeRow([int]$Roll, [bool]$Charge) {
-    [ordered]@{ roll=$Roll; charge=$Charge; opportunity=$false; bannerEffects=@([ordered]@{ caster='rider'; level=6 }); bannerBlind=$false
-        banner=@(if ($Charge) { [ordered]@{ value=1; descriptor='Morale'; caster='rider' } }) }
+    [ordered]@{ roll=$Roll; charge=$Charge; opportunity=$false; bannerEffects=@((StrikeSource 'rider' 6 $true)); bannerBlind=$false; bannerSeeInvisibility=$false
+        banner=@(if ($Charge) { [ordered]@{ value=1; descriptor='Morale'; caster='rider' } }); recordVersion=2 }
 }
 $chargeAreas = @([ordered]@{ id='area-rider'; caster='rider'; ended=$false; units=@('rider','horse','main') })
 $bannerCharge = [ordered]@{
@@ -520,17 +521,42 @@ $r = StrikeRow 1 $true; $r.opportunity = $true
 Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term on a charged attack of opportunity is refused'
 $r = StrikeRow 1 $true; $r.bannerBlind = $true
 Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term for a blinded attacker is refused'
-$r = StrikeRow 1 $true; $r.bannerEffects = @([ordered]@{ caster='rider'; level=12 }); $r.banner = @([ordered]@{ value=2; descriptor='Morale'; caster='rider' })
+$r = StrikeRow 1 $true; $r.bannerEffects = @((StrikeSource 'rider' 12 $true)); $r.banner = @([ordered]@{ value=2; descriptor='Morale'; caster='rider' })
 Check ((StrikeTerm $r) -ceq '2') 'a level 12 owner (strike-high, strike-dual): +2 morale'
-$r = StrikeRow 1 $true; $r.bannerEffects = @([ordered]@{ caster='rider'; level=12 },[ordered]@{ caster='second'; level=12 })
+$r = StrikeRow 1 $true; $r.bannerEffects = @((StrikeSource 'rider' 12 $true),(StrikeSource 'second' 12 $false))
 $r.banner = @([ordered]@{ value=2; descriptor='Morale'; caster='rider' },[ordered]@{ value=2; descriptor='Morale'; caster='second' })
 Check ((StrikeTerm $r) -ceq '2') 'two Banners (strike-dual): one modifier from each, applied once (+2)'
 $r = StrikeRow 1 $true; $r.bannerEffects = @(); $r.banner = @([ordered]@{ value=1; descriptor='Morale'; caster='rider' })
 Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term without a Banner effect is refused'
-$r = StrikeRow 1 $true; $r.bannerEffects = @([ordered]@{ caster='rider'; level=3 }); $r.banner = @()
+$r = StrikeRow 1 $true; $r.bannerEffects = @((StrikeSource 'rider' 3 $true)); $r.banner = @()
 Check ((StrikeTerm $r) -ceq '0') 'an effect from a source below 5 gives nothing'
 $r = StrikeRow 1 $true; $r.Remove('bannerBlind')
 Check ((StrikeTerm $r) -ceq 'refused') 'a roll with only part of its Banner evidence is refused'
+$r = StrikeRow 1 $true; foreach ($k in 'bannerEffects','bannerBlind','bannerSeeInvisibility','banner') { $r.Remove($k) }
+Check ((StrikeTerm $r) -ceq 'refused') 'a record-version 2 row without its Banner fields is refused (never read as pre-Banner)'
+$r = StrikeRow 1 $true; $r.Remove('recordVersion')
+Check ((StrikeTerm $r) -ceq 'refused') 'Banner fields without the record version are refused'
+$r = StrikeRow 1 $true; $r.recordVersion = 3
+Check ((StrikeTerm $r) -ceq 'refused') 'an unknown record version is refused'
+# The production rules withhold the Banner: each case expects no term, so a recorded +1 is refused and an absent term accepted.
+$withheld = [ordered]@{
+    'a sleeping source' = { param($r) $r.bannerEffects[0].sleeping = $true }
+    'an unconscious source' = { param($r) $r.bannerEffects[0].unconscious = $true; $r.bannerEffects[0].conscious = $false }
+    'a source that is not conscious' = { param($r) $r.bannerEffects[0].conscious = $false }
+    'an invisible source unseen by an attacker without See Invisibility' = { param($r) $r.bannerEffects = @((StrikeSource 'second' 6 $false)); $r.bannerEffects[0].invisible = $true; $r.banner[0].caster = 'second' }
+    'a source the attacker is no longer allied with' = { param($r) $r.bannerEffects = @((StrikeSource 'second' 6 $false)); $r.bannerEffects[0].ally = $false; $r.banner[0].caster = 'second' }
+    'a blind attacker' = { param($r) $r.bannerBlind = $true }
+}
+foreach ($case in $withheld.Keys) {
+    $r = StrikeRow 1 $true; & $withheld[$case] $r
+    $withTerm = StrikeTerm $r
+    $r.banner = @()
+    Check ($withTerm -ceq 'refused' -and (StrikeTerm $r) -ceq '0') "the Banner is withheld for $case`: a recorded term is refused, none expected"
+}
+$r = StrikeRow 1 $true; $r.bannerEffects = @((StrikeSource 'second' 6 $false)); $r.bannerEffects[0].invisible = $true; $r.bannerSeeInvisibility = $true; $r.banner[0].caster = 'second'
+Check ((StrikeTerm $r) -ceq '1') 'an invisible source seen with See Invisibility still gives its Banner'
+$r = StrikeRow 1 $true; $r.bannerEffects[0].invisible = $true
+Check ((StrikeTerm $r) -ceq '1') 'an invisible source still benefits from its own Banner'
 $strikeReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1'))
 Check ($strikeReader.Contains("        Assert-StrikeTotal `$r`r`n        `$null = Assert-KmcStrikeBannerTerm `$r `"Strike roll `$k`"")) 'the strike reader attributes the Banner term on every strike roll'
 Expect-ChargeFailure 'cleanup' 'a residual charge buff' { param($c) $c.cleanup[2].chargeBuff = 5 }
