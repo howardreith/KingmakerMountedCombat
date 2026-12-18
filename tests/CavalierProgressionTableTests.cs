@@ -15,8 +15,10 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Cavalier level table matches the charter rows for both paths", LevelTableRows);
             runner.Run("Cavalier binds only the implemented grants: L1 proficiencies, order, Challenge and Tactician, combat picks at 6/12/18, Demanding Challenge at 12, Greater and Master Tactician at 9 and 17", BoundGrantsAreTheImplementedOnes);
             runner.Run("Cavalier Tactician rules: picks 1/2/3, pool 1 + L/5, 3 + L/2 rounds, standard to swift at 9, recipients and ownership steps", TacticianRules);
-            runner.Run("Cavalier Tactician recast is a transaction: prior shares retire only after every new grant is valid; a refusal, invalid grant or exception unwinds only the new grants", TacticianDeliveryTransaction);
+            runner.Run("Cavalier Tactician recast is a transaction: prior shares retire only after every new grant is valid; an invalid grant, a stray or an exception unwinds only the new grants", TacticianDeliveryTransaction);
+            runner.Run("Cavalier Tactician skips a recipient the native buff rules cleanly refuse, as native ContextActionApplyBuff does; all refused is NoRecipients", TacticianNativeRefusalSkipsRecipient);
             runner.Run("Cavalier Tactician reconciles a native add-if-absent grant only while its own source conditions hold", TacticianIndependentEntitlement);
+            runner.Run("Cavalier Tactician reconciliation: the first valid source grants while the feat is absent, only for a present recipient", TacticianReconciliationLoop);
             runner.Run("Cavalier orders: six, each with its own class skills, Paw halfling only, no pet, one order", OrderRules);
             runner.Run("Cavalier identities are derived, unique and split into active and reserved", IdentitiesAreDerivedAndUnique);
             runner.Run("Cavalier rejects a level outside 1-20", RejectsLevelsOutsideTheTable);
@@ -148,7 +150,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(CavalierTacticianFeats.AllShareKeys().All(key => CavalierBlueprintIds.Active.Any(identity => identity.Key == key)), "every share key has an active identity");
         }
 
-        // A recording port: the failure injection exists only here (per call index: "null", "throw", "insert-throw", "inert", "prior").
+        // A recording port: the failure injection exists only here (per call index: "null", "null-insert", "throw", "insert-throw", "inert", "prior").
         private sealed class RecordingPort : ITacticianDeliveryPort<string, object>
         {
             internal readonly List<object> Present = new List<object>();
@@ -161,6 +163,7 @@ namespace KingmakerMountedCombat.Tests
                 var index = calls++;
                 Inject.TryGetValue(index, out var mode);
                 if (mode == "null") { Log.Add("refuse " + recipient); return null; }
+                if (mode == "null-insert") { Present.Add(new object()); Log.Add("refuse " + recipient + " after insertion"); return null; }
                 if (mode == "throw") throw new InvalidOperationException("injected");
                 if (mode == "prior") return Present[0];
                 var grant = new object();
@@ -186,7 +189,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(port.Log.SequenceEqual(new[] { "grant r1", "grant r2", "retire 0", "retire 0" }), "every grant is staged before any prior share retires: " + string.Join(";", port.Log));
             TestRunner.True(done.Prior == 2 && done.Staged == 2 && done.Retired == 2 && done.Unwound == 0 && done.FailedAt == -1 && !port.Present.Contains(priorA) && !port.Present.Contains(priorB), "both prior shares replaced: " + done.Describe());
 
-            foreach (var mode in new[] { "null", "throw", "insert-throw", "inert", "prior" })
+            foreach (var mode in new[] { "null-insert", "throw", "insert-throw", "inert", "prior" })
                 for (var at = 0; at < 3; at++)
                 {
                     port = new RecordingPort();
@@ -202,6 +205,26 @@ namespace KingmakerMountedCombat.Tests
             port.Present.Add(priorA);
             var none = CavalierTacticianDelivery.Deliver(new string[0], port);
             TestRunner.True(none.Outcome == TacticianDeliveryOutcome.NoRecipients && none.Retired == 1 && none.Failure == null && port.Present.Count == 0, "no eligible recipient is a valid cast that replaces the previous share, not a failure: " + none.Describe());
+        }
+
+        private static void TacticianNativeRefusalSkipsRecipient()
+        {
+            var prior = new object();
+            for (var at = 0; at < 3; at++)
+            {
+                var port = new RecordingPort();
+                port.Present.Add(prior);
+                port.Inject[at] = "null";
+                var result = CavalierTacticianDelivery.Deliver(new[] { "r1", "r2", "r3" }, port);
+                TestRunner.True(result.Outcome == TacticianDeliveryOutcome.Delivered && result.NativeRefused.SequenceEqual(new[] { at }) && result.Staged == 2 && result.Retired == 1 &&
+                    result.Unwound == 0 && result.Failure == null && port.Present.Count == 2 && !port.Present.Contains(prior), "a clean refusal at " + at + " skips only that recipient: " + result.Describe());
+            }
+            var none = new RecordingPort();
+            none.Present.Add(prior);
+            for (var at = 0; at < 3; at++) none.Inject[at] = "null";
+            var all = CavalierTacticianDelivery.Deliver(new[] { "r1", "r2", "r3" }, none);
+            TestRunner.True(all.Outcome == TacticianDeliveryOutcome.NoRecipients && all.NativeRefused.Count == 3 && all.Staged == 0 && all.Retired == 1 && none.Present.Count == 0,
+                "every recipient refused natively is NoRecipients and replaces the previous share: " + all.Describe());
         }
 
         private static void TacticianIndependentEntitlement()
@@ -220,6 +243,31 @@ namespace KingmakerMountedCombat.Tests
                 CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeatureToCompanion, true, false, false, true, true, false, false), "AddTemporaryFeat and AddFeatureToCompanion grant on activation (turn-on and the master's feat are not their conditions)");
             TestRunner.True(!CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, true, false, false, true, true, true, false) &&
                 !CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, true, false, true, true, true, false, false), "ShareFeaturesWithCompanion grants only while turned on and while the master holds the feat");
+        }
+
+        private sealed class ReconcileRecorder : ITacticianReconcilePort<string>
+        {
+            internal bool Present = true, Held;
+            internal readonly List<string> Sources = new List<string>();
+            internal readonly List<string> Granted = new List<string>();
+            public bool RecipientPresent() => Present;
+            public IList<string> Entitled() => Sources;
+            public bool HasFeat() => Held;
+            public void Grant(string source) { if (source == "throws") throw new InvalidOperationException("grant"); Granted.Add(source); Held = true; }
+            public void Fault(string source, Exception error) { Granted.Add("fault:" + source); }
+        }
+
+        private static void TacticianReconciliationLoop()
+        {
+            var port = new ReconcileRecorder();
+            port.Sources.AddRange(new[] { "first", "second" });
+            TestRunner.True(CavalierTacticianReconciliation.Reconcile(port) == 1 && port.Granted.SequenceEqual(new[] { "first" }), "the first valid source grants; the second skips");
+            port = new ReconcileRecorder(); port.Sources.AddRange(new[] { "throws", "second" });
+            TestRunner.True(CavalierTacticianReconciliation.Reconcile(port) == 1 && port.Granted.SequenceEqual(new[] { "fault:throws", "second" }), "a failing source grant is reported and the next valid source still grants");
+            port = new ReconcileRecorder { Present = false }; port.Sources.Add("first");
+            TestRunner.True(CavalierTacticianReconciliation.Reconcile(port) == 0 && port.Granted.Count == 0, "nothing for a recipient no longer present");
+            port = new ReconcileRecorder { Held = true }; port.Sources.Add("first");
+            TestRunner.True(CavalierTacticianReconciliation.Reconcile(port) == 0, "nothing while the recipient holds the feat");
         }
 
         private static void OrderRules()

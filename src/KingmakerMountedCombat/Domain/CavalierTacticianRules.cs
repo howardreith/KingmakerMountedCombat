@@ -198,14 +198,56 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // The game side of one reconciliation: whether the recipient may still receive a grant (alive, not being destroyed or disposed,
+    // in the game state), the sources whose own native conditions hold (in order), whether the recipient holds the feat, and each
+    // source's own native grant.
+    internal interface ITacticianReconcilePort<TSource> where TSource : class
+    {
+        bool RecipientPresent();
+        IList<TSource> Entitled();
+        bool HasFeat();
+        void Grant(TSource source);
+        void Fault(TSource source, Exception error);
+    }
+
+    internal static class CavalierTacticianReconciliation
+    {
+        // Native add-if-absent: while the recipient lacks the feat the next valid source grants; once it holds the feat the rest skip,
+        // as their own activation would. Returns the number of grants made.
+        internal static int Reconcile<TSource>(ITacticianReconcilePort<TSource> port) where TSource : class
+        {
+            if (!port.RecipientPresent()) return 0;
+            IList<TSource> sources;
+            try { sources = port.Entitled(); }
+            catch (Exception error) { Fault(port, null, error); return 0; }
+            var granted = 0;
+            if (sources == null) return 0;
+            foreach (var source in sources)
+            {
+                if (port.HasFeat()) break;
+                try { port.Grant(source); granted++; }
+                catch (Exception error) { Fault(port, source, error); }
+            }
+            return granted;
+        }
+
+        private static void Fault<TSource>(ITacticianReconcilePort<TSource> port, TSource source, Exception error) where TSource : class
+        {
+            try { port.Fault(source, error); } catch { }
+        }
+    }
+
     // One paid cast's delivery as a transaction (R3). The engine has already spent the action and one use; nothing here refunds,
     // replays or grants either. The order is:
     //   1. Capture every share this caster has on any unit (prior), before anything changes.
     //   2. Stage: apply one new share per decided recipient. Each prior share stays in place, so a recipient that already carries the
     //      same feat from this caster's prior share (or from anyone) keeps that one fact: the new holder sees the feat and creates
     //      nothing, and no recipient loses the feat for an instant. A different feat is created by the new holder.
-    //   3. Validate each new grant at once: a native refusal (null), an existing share returned again, a grant that is not live on its
-    //      recipient, or any exception fails the transaction.
+    //   3. Validate each new grant at once. A clean native refusal (null with nothing of this caster inserted) skips that recipient
+    //      and the others still receive the share, as native ContextActionApplyBuff skips a null AddBuff (BuffCollection.AddBuff
+    //      returns null only for a disabled collection, a dead owner or a RuleApplyBuff refusal, and then inserts nothing). A null
+    //      that left a share of this caster inserted, an existing share returned again, a grant that is not live on its recipient,
+    //      or any exception fails the transaction.
     //   4a. Failure: remove only this cast's new shares (the staged ones in reverse order, then any share of this caster that is in
     //      neither the prior nor the staged set: a native application that threw after inserting its buff). Prior shares were never
     //      touched, so their facts, carriers and remaining durations are exactly as before. Releasing a new holder that carries
@@ -213,8 +255,8 @@ namespace KingmakerMountedCombat.Domain
     //   4b. Success: only now retire every prior share. Releasing a prior carrier of the same feat hands its fact to the new live holder
     //      (CavalierTacticianHolders.Release: Transfer), so the fact is continuous and never duplicated; a recipient no longer chosen
     //      loses the prior share's fact unless another holder or an independent owner keeps it.
-    // A valid cast with no eligible recipients stages nothing and still replaces (retires) the caster's previous share: outcome
-    // NoRecipients, distinct from Failed.
+    // A valid cast that staged no share (no eligible recipient, or every one cleanly refused natively) still replaces (retires) the
+    // caster's previous share: outcome NoRecipients, distinct from Failed.
     internal enum TacticianDeliveryOutcome { Delivered, NoRecipients, Failed }
 
     internal interface ITacticianDeliveryPort<TUnit, TGrant> where TGrant : class
@@ -237,12 +279,14 @@ namespace KingmakerMountedCombat.Domain
         internal int Retired;
         internal int Unwound;
         internal int FailedAt = -1;
+        internal readonly List<int> NativeRefused = new List<int>();
         internal string Failure;
         internal readonly List<string> Faults = new List<string>();
 
         internal string Describe()
         {
             return "outcome=" + Outcome + " prior=" + Prior + " staged=" + Staged + " replaced=" + Retired + " unwound=" + Unwound +
+                (NativeRefused.Count > 0 ? " nativeRefused=" + NativeRefused.Count : "") +
                 (FailedAt >= 0 ? " failedAt=" + FailedAt : "") + (Failure != null ? " failure=" + Failure : "") +
                 (Faults.Count > 0 ? " faults=[" + string.Join(";", Faults.ToArray()) + "]" : "");
         }
@@ -269,7 +313,11 @@ namespace KingmakerMountedCombat.Domain
                 try
                 {
                     var grant = port.Grant(recipients[i]);
-                    if (grant == null) result.Failure = "native refused";
+                    if (grant == null)
+                    {
+                        if (HasStray(port, prior, staged)) result.Failure = "native refused after inserting a share";
+                        else result.NativeRefused.Add(i);
+                    }
                     else if (Contains(prior, grant) || Contains(staged, grant)) result.Failure = "native returned an existing share";
                     else
                     {
@@ -292,8 +340,15 @@ namespace KingmakerMountedCombat.Domain
                 try { port.Retire(old); result.Retired++; }
                 catch (Exception error) { result.Faults.Add("retire (" + error.GetType().Name + ": " + error.Message + ")"); }
             }
-            result.Outcome = recipients.Count == 0 ? TacticianDeliveryOutcome.NoRecipients : TacticianDeliveryOutcome.Delivered;
+            result.Outcome = staged.Count == 0 ? TacticianDeliveryOutcome.NoRecipients : TacticianDeliveryOutcome.Delivered;
             return result;
+        }
+
+        private static bool HasStray<TUnit, TGrant>(ITacticianDeliveryPort<TUnit, TGrant> port, List<TGrant> prior, List<TGrant> staged) where TGrant : class
+        {
+            foreach (var present in port.Existing())
+                if (present != null && !Contains(prior, present) && !Contains(staged, present)) return true;
+            return false;
         }
 
         private static void Unwind<TUnit, TGrant>(ITacticianDeliveryPort<TUnit, TGrant> port, List<TGrant> prior, List<TGrant> staged, TacticianDeliveryResult result) where TGrant : class

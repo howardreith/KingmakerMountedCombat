@@ -100,11 +100,14 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Every share this caster has on any unit in the game state, in any state (the transaction's prior set and stray scan).
-        internal static List<Buff> AllSharesFrom(UnitEntityData caster)
+        internal static List<Buff> AllSharesFrom(UnitEntityData caster) =>
+            Game.Instance?.State?.Units == null ? new List<Buff>() : AllSharesFrom(caster, Game.Instance.State.Units.ToArray());
+
+        internal static List<Buff> AllSharesFrom(UnitEntityData caster, IEnumerable<UnitEntityData> units)
         {
             var found = new List<Buff>();
-            if (caster == null || Game.Instance?.State?.Units == null) return found;
-            foreach (var unit in Game.Instance.State.Units.ToArray())
+            if (caster == null || units == null) return found;
+            foreach (var unit in units)
                 if (unit?.Descriptor?.Buffs != null)
                     foreach (var fact in unit.Descriptor.Buffs.RawFacts.ToArray())
                         if (fact is Buff buff && buff.SelectComponents<CavalierTacticianShare>().Any() && ReferenceEquals(buff.Context?.MaybeCaster, caster))
@@ -172,29 +175,57 @@ namespace KingmakerMountedCombat.Integration
             return collections.Where(c => c != null).SelectMany(c => c.RawFacts.ToArray()).Where(f => f != null).ToArray();
         }
 
-        // After a share removed the last fact of its feat: each valid source grants through its own native call while the recipient
-        // lacks the feat (native add-if-absent), so the first grants and the others skip exactly as their activation would have.
-        internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat)
+        // After a share removed the last fact of its feat: CavalierTacticianReconciliation lets each valid source grant through its own
+        // native call while the recipient lacks the feat (native add-if-absent), so the first grants and the others skip exactly as
+        // their activation would have. Nothing is granted to a recipient that is dead, being destroyed or disposed (UnitEntityData.
+        // Dispose sets Destroyed before UnitDescriptor.Dispose disposes Logic and then Buffs) or no longer in the game state.
+        internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat) =>
+            CavalierTacticianReconciliation.Reconcile(new ReconcilePort(recipient, feat));
+
+        // Offline probe seam only: replaces the game-state membership test when set; never set in production.
+        internal static Func<UnitEntityData, bool> StatePresence = null;
+
+        internal static bool Present(UnitDescriptor recipient)
         {
-            var granted = 0;
-            List<IndependentGrant> sources;
-            try { sources = Entitlements(recipient, feat); }
-            catch (Exception error) { Report("independent grants of " + feat?.name + " on " + recipient?.Unit?.UniqueId + " unreadable: " + error); return 0; }
-            foreach (var source in sources)
-            {
-                if (recipient.HasFact(feat)) break;
-                try
-                {
-                    if (source.Component is Kingmaker.UnitLogic.FactLogic.AddTemporaryFeat temporary)
-                        TemporaryFeatApplied.SetValue(temporary, temporary.Owner.Logic.AddFact(feat, temporary.Context));
-                    else recipient.Progression.Features.AddFact(feat, null);
-                    granted++;
-                    Report("reconciled " + feat.name + " on " + recipient.Unit?.UniqueId + " for its native " + source.Kind + " source " + source.Source?.Blueprint?.name);
-                }
-                catch (Exception error) { Report("reconciliation of " + feat.name + " on " + recipient.Unit?.UniqueId + " failed: " + error); }
-            }
-            return granted;
+            var unit = recipient?.Unit;
+            if (unit == null || unit.Destroyed || unit.ShouldBeDestroyed || recipient.State == null || recipient.State.IsDead) return false;
+            if (StatePresence != null) return StatePresence(unit);
+            var units = Game.Instance?.State?.Units;
+            if (units == null) return false;
+            foreach (var other in units) if (ReferenceEquals(other, unit)) return true;
+            return false;
         }
+
+        private sealed class ReconcilePort : ITacticianReconcilePort<IndependentGrant>
+        {
+            private readonly UnitDescriptor recipient;
+            private readonly BlueprintFeature feat;
+            internal ReconcilePort(UnitDescriptor recipient, BlueprintFeature feat) { this.recipient = recipient; this.feat = feat; }
+            public bool RecipientPresent() => recipient != null && !ReferenceEquals(feat, null) && Present(recipient);
+            public IList<IndependentGrant> Entitled() => Entitlements(recipient, feat);
+            public bool HasFeat() => recipient.HasFact(feat);
+            public void Grant(IndependentGrant source)
+            {
+                if (source.Component is Kingmaker.UnitLogic.FactLogic.AddTemporaryFeat temporary)
+                    TemporaryFeatApplied.SetValue(temporary, temporary.Owner.Logic.AddFact(feat, temporary.Context));
+                else recipient.Progression.Features.AddFact(feat, null);
+                Report("reconciled " + Name(feat) + " on " + recipient.Unit?.UniqueId + " for its native " + source.Kind + " source " + Name(source.Source?.Blueprint));
+            }
+            public void Fault(IndependentGrant source, Exception error) =>
+                Report("reconciliation of " + Name(feat) + " on " + recipient?.Unit?.UniqueId + (source == null ? " (sources unreadable)" : " for " + source.Kind) + " failed: " + error);
+        }
+
+        // A blueprint's name for a report line; never throws (the asset id, or ?, when the engine cannot read the name).
+        private static string Name(BlueprintScriptableObject blueprint)
+        {
+            if (ReferenceEquals(blueprint, null)) return "null";
+            try { return ReadName(blueprint); }
+            catch { try { return blueprint.AssetGuid; } catch { return "?"; } }
+        }
+
+        // Kept out of line so that an engine read failing to bind (offline) is raised inside Name's try.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string ReadName(BlueprintScriptableObject blueprint) => blueprint.name;
 
         internal static IEnumerable<Buff> SharesFrom(UnitEntityData unit, UnitEntityData caster)
         {

@@ -1026,6 +1026,7 @@ public static class CavalierChassisProbe
         T fact = (T)FormatterServices.GetUninitializedObject(typeof(T));
         typeof(Fact).GetField("Blueprint", F).SetValue(fact, blueprint);
         typeof(Fact).GetField("m_Components", F).SetValue(fact, components.ToList());
+        if (fact is OwnedFact<UnitDescriptor>) typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(fact, new object[] { owner });
         foreach (GameLogicComponent component in components)
         {
             component.Fact = fact;
@@ -1099,6 +1100,109 @@ public static class CavalierChassisProbe
         SourceState(source, false, false, false);
         Check(Kinds(service, pet, outflank) == "", "R3 an inactive companion source entitles nothing");
         Check(Kinds(service, master, outflank) == "", "R3 a unit that is no pet has no companion source");
+        ReconcileChecks(service, race);
+        LiveShareChecks(service, race, outflank, precise);
+    }
+
+    // The production reconciliation (CavalierTacticianService.Reconcile through CavalierTacticianReconciliation) on genuine native
+    // AddTemporaryFeat components and the native UnitLogicCollection. The game-state membership is the probe seam StatePresence.
+    // Offline, the native fact constructor needs the engine (Unity internal calls) and FactCollection.AddFact reads Game.Instance, so
+    // for this probe's own feat only, a Harmony prefix stands in for the base FactCollection.AddFact: it inserts one detached, active
+    // feature into the collection the production code called and returns it, as the native add does (the native OwnedFactCollection
+    // override and its gain event still run).
+    static BlueprintFeature standInFeat;
+    static bool AddFactStandIn(FactCollection __instance, BlueprintFact blueprint, ref Fact __result)
+    {
+        if (blueprint == null || !ReferenceEquals(blueprint, standInFeat)) return true;
+        Feature made = SourceFact<Feature>(blueprint, (UnitDescriptor)typeof(OwnedFactCollection<UnitDescriptor>).GetProperty("Owner", F).GetValue(__instance, null));
+        __instance.RawFacts.Add(made);
+        __result = made;
+        return false;
+    }
+    static void ReconcileChecks(Type service, BlueprintRace race)
+    {
+        BlueprintFeature feat = New<BlueprintFeature>("probe-r3-reconciled-feat");
+        feat.ComponentsArray = new BlueprintComponent[0];
+        feat.Ranks = 1;
+        UnitDescriptor recipient = Unit(race, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(recipient, new BuffCollection(recipient));
+        typeof(UnitDescriptor).GetField("State", F).SetValue(recipient, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+        UnitEntityData unit = Entity(recipient, "tactician-r3-reconcile");
+        FieldInfo applied = typeof(AddTemporaryFeat).GetField("m_AppliedFeat", F);
+        AddTemporaryFeat first = New<AddTemporaryFeat>("probe-r3-first"), second = New<AddTemporaryFeat>("probe-r3-second");
+        first.Feat = feat; second.Feat = feat;
+        recipient.Buffs.RawFacts.Add(SourceFact<Buff>(New<BlueprintBuff>("probe-r3-first-buff"), recipient, first));
+        recipient.Buffs.RawFacts.Add(SourceFact<Buff>(New<BlueprintBuff>("probe-r3-second-buff"), recipient, second));
+        Invoke(service, "Start", new Action<string>(Console.WriteLine));
+        FieldInfo presence = service.GetField("StatePresence", F);
+        Func<int> reconcile = () => (int)Invoke(service, "Reconcile", recipient, feat);
+        var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.r3reconcile");
+        standInFeat = feat;
+        harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }),
+            new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+        Action reset = () => { recipient.Logic.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, feat)); applied.SetValue(first, null); applied.SetValue(second, null); };
+        try
+        {
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, unit)));
+            int granted = reconcile();
+            Fact made = applied.GetValue(first) as Fact;
+            Check(granted == 1 && made != null && recipient.Logic.RawFacts.Contains(made) && ReferenceEquals(made.Blueprint, feat) && recipient.Logic.RawFacts.Count(f => ReferenceEquals(f.Blueprint, feat)) == 1 &&
+                !recipient.Progression.Features.HasFact(feat), "R3 production reconciliation: the first native AddTemporaryFeat grants in Logic through its own call and records it in m_AppliedFeat (granted " + granted + ")");
+            Check(applied.GetValue(second) == null, "R3 production reconciliation: the second valid AddTemporaryFeat skips, as its native activation would");
+            Check(reconcile() == 0 && recipient.Logic.RawFacts.Count(f => ReferenceEquals(f.Blueprint, feat)) == 1, "R3 production reconciliation: nothing more while the recipient holds the feat");
+            reset();
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => false));
+            Check(reconcile() == 0 && applied.GetValue(first) == null && !recipient.Logic.HasFact(feat), "R3 production reconciliation: nothing for a recipient outside the game state");
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, unit)));
+            recipient.State.LifeState = UnitLifeState.Dead;
+            Check(reconcile() == 0 && applied.GetValue(first) == null && !recipient.Logic.HasFact(feat), "R3 production reconciliation: nothing for a dead recipient");
+            recipient.State.LifeState = UnitLifeState.Conscious;
+            unit.Destroyed = true;
+            Check(reconcile() == 0 && applied.GetValue(first) == null && !recipient.Logic.HasFact(feat), "R3 production reconciliation: nothing for a recipient being destroyed or disposed (Destroyed is set before its descriptor disposes Logic and Buffs)");
+            unit.Destroyed = false;
+            Check(reconcile() == 1 && applied.GetValue(first) != null, "R3 production reconciliation: the same recipient present and alive is reconciled again");
+        }
+        finally { presence.SetValue(null, null); harmony.UnpatchAll("probe.cavalier.r3reconcile"); standInFeat = null; }
+    }
+
+    // The production validation of a staged share (CavalierTacticianService.LiveShare) and the prior-set scan (AllSharesFrom) on
+    // genuine native buffs carrying the product's share component.
+    static void LiveShareChecks(Type service, BlueprintRace race, BlueprintFeature outflank, BlueprintFeature precise)
+    {
+        UnitDescriptor recipient = Unit(race, false, null, 0, outflank);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(recipient, new BuffCollection(recipient));
+        UnitEntityData recipientUnit = Entity(recipient, "tactician-r3-live-recipient");
+        UnitEntityData caster = Entity(Unit(race, false, null, 0), "tactician-r3-live-caster"), other = Entity(Unit(race, false, null, 0), "tactician-r3-live-other");
+        GameLogicComponent holder = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-r3-holder");
+        holder.GetType().GetField("Feat", F).SetValue(holder, outflank);
+        Buff grant = SourceFact<Buff>(New<BlueprintBuff>("probe-r3-share-buff"), recipient, holder);
+        MechanicsContext context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
+        typeof(MechanicsContext).GetField("m_CasterReference", F).SetValue(context, Ref(caster, caster.UniqueId));
+        typeof(Buff).GetField("m_Context", F).SetValue(grant, context);
+        recipient.Buffs.RawFacts.Add(grant);
+        Func<UnitEntityData, BlueprintFeature, bool> live = (who, feat) => (bool)Invoke(service, "LiveShare", recipient, grant, who, feat);
+        Check(live(caster, outflank), "R3 LiveShare: an active share of this caster naming the feat the recipient holds is valid");
+        Check(!live(other, outflank), "R3 LiveShare: a share of another caster is not this cast's grant");
+        Check(!live(caster, precise), "R3 LiveShare: a share naming another feat is invalid");
+        SourceState(grant, false, false, false);
+        Check(!live(caster, outflank), "R3 LiveShare: an inactive share is invalid");
+        SourceState(grant, true, true, true);
+        Check(!live(caster, outflank), "R3 LiveShare: a share in its own deactivation is invalid");
+        SourceState(grant, true, false, true);
+        Fact own = recipient.Progression.Features.RawFacts.First(f => ReferenceEquals(f.Blueprint, outflank));
+        recipient.Progression.Features.RawFacts.Remove(own);
+        Check(!live(caster, outflank), "R3 LiveShare: a recipient that does not hold the feat (and waits for no level-up) is invalid");
+        recipient.Progression.Features.RawFacts.Add(own);
+        recipient.Buffs.RawFacts.Remove(grant);
+        Check(!live(caster, outflank), "R3 LiveShare: a share no longer in the recipient's buffs is invalid");
+        recipient.Buffs.RawFacts.Add(grant);
+        var units = new[] { recipientUnit, caster, other };
+        var mine = (IList)Invoke(service, "AllSharesFrom", caster, units);
+        var theirs = (IList)Invoke(service, "AllSharesFrom", other, units);
+        SourceState(grant, false, false, false);
+        var inactive = (IList)Invoke(service, "AllSharesFrom", caster, units);
+        Check(mine.Count == 1 && ReferenceEquals(mine[0], grant) && theirs.Count == 0 && inactive.Count == 1,
+            "R3 AllSharesFrom: the prior set holds exactly this caster's shares, in any state, never another caster's");
     }
 
     public static int RunChallenge(Assembly product)

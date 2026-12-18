@@ -37,6 +37,8 @@ namespace TacticianModel
         public readonly List<IIndependentSource> Sources = new List<IIndependentSource>();
         public int Removals;
         public bool LevelUp;
+        // Alive, not being destroyed or disposed, in the game state (the production Present).
+        public bool Present = true;
         // Native FeatureCollection.AddFact: an existing feature of a rank-1 blueprint is returned unchanged.
         public FactObject NativeAdd(string feat, string source) { var held = Facts.FirstOrDefault(f => f.Feat == feat && f.Collection == "features"); if (held != null) return held; var made = new FactObject(feat, source); Facts.Add(made); return made; }
         // Native UnitLogicCollection.AddFact (FactCollection.AddFact, no override): always a new fact.
@@ -77,12 +79,19 @@ namespace TacticianModel
         public void Resume() { CavalierTacticianHolders.Resume(this, this, Peers); }
         public void OnLost(FactObject fact) { if (mutating || !active || fact.Feat != Feat) return; CavalierTacticianHolders.Lost(this, this, Peers, fact, unit.LevelUp); }
         public void Strip() { CavalierTacticianHolders.Suspend(this, this); }
-        // As the production adapter (CavalierTacticianService.Reconcile): each source still entitled grants while the recipient lacks the feat.
+        // The production loop (CavalierTacticianReconciliation.Reconcile) over a model port, as CavalierTacticianService.Reconcile runs it.
         public int Reconciled;
-        public void Reconcile()
-        {
-            foreach (var source in unit.Sources.Where(s => s.Feat == Feat && s.Entitled(unit)).ToArray()) { if (unit.Has(Feat)) break; source.Regrant(unit); Reconciled++; }
-        }
+        public void Reconcile() { Reconciled += CavalierTacticianReconciliation.Reconcile<IIndependentSource>(new ReconcilePort(unit, Feat)); }
+    }
+    public sealed class ReconcilePort : ITacticianReconcilePort<IIndependentSource>
+    {
+        readonly Unit unit; readonly string feat; public readonly List<string> Faults = new List<string>();
+        public ReconcilePort(Unit unit, string feat) { this.unit = unit; this.feat = feat; }
+        public bool RecipientPresent() { return unit.Present; }
+        public IList<IIndependentSource> Entitled() { return unit.Sources.Where(s => s.Feat == feat && s.Entitled(unit)).ToList(); }
+        public bool HasFeat() { return unit.Has(feat); }
+        public void Grant(IIndependentSource source) { source.Regrant(unit); }
+        public void Fault(IIndependentSource source, System.Exception error) { Faults.Add(error.Message); }
     }
     // Native AddTemporaryFeat (Kingmaker.UnitLogic.FactLogic, a buff on the unit): OnFactActivate adds through Owner.Logic.AddFact only
     // if Owner.GetFact(Feat) is null and records it in m_AppliedFeat; OnFactDeactivate removes m_AppliedFeat.
@@ -115,8 +124,9 @@ namespace TacticianModel
         public Unit Recipient; public string Caster, Feat; public int EndTime; public Holder Holder; public bool Active;
     }
     // A model of the game state the production transaction (CavalierTacticianDelivery.Deliver) runs over, with failure injection that
-    // exists only here: per recipient index "null" (native refusal), "throw" (before anything is applied), "insert-throw" (the buff is
-    // inserted and activated, then the call throws: a stray), "inert" (a buff that is not live), "prior" (native returns an existing share).
+    // exists only here: per recipient index "null" (a clean native refusal: nothing inserted), "null-insert" (null although a buff was
+    // inserted: a stray), "throw" (before anything is applied), "insert-throw" (the buff is inserted and activated, then the call
+    // throws: a stray), "inert" (a buff that is not live), "prior" (native returns an existing share).
     public sealed class World
     {
         public readonly List<Unit> Units = new List<Unit>();
@@ -149,6 +159,7 @@ namespace TacticianModel
                 string mode; var index = calls++;
                 if (!inject.TryGetValue(index, out mode)) return world.Apply(recipient, caster, feat, rounds);
                 if (mode == "null") return null;
+                if (mode == "null-insert") { world.Apply(recipient, caster, feat, rounds); return null; }
                 if (mode == "throw") throw new System.InvalidOperationException("injected before application");
                 if (mode == "insert-throw") { world.Apply(recipient, caster, feat, rounds); throw new System.InvalidOperationException("injected after insertion"); }
                 if (mode == "inert") { var g = new Grant { Recipient = recipient, Caster = caster, Feat = feat, EndTime = world.Now + rounds, Active = false }; g.Holder = new Holder(recipient, feat, caster); recipient.Grants.Add(g); return g; }
@@ -333,9 +344,8 @@ Check ($r2.Has('Outflank') -and [object]::ReferenceEquals(($r2.Facts | Where-Obj
 
 # Failures leave exactly the prior state: same fact objects, same carriers, same deadlines; the new shares are removed.
 $failures = @(
-    @(0, 'null', 'PreciseStrike', 'first-recipient native refusal'),
-    @(1, 'null', 'PreciseStrike', 'a later refusal after an earlier grant (different feat)'),
-    @(2, 'null', 'Outflank', 'a later refusal after two earlier grants (same feat)'),
+    @(0, 'null-insert', 'PreciseStrike', 'a first-recipient null that left a share inserted'),
+    @(2, 'null-insert', 'Outflank', 'a later null that left a share inserted after two earlier grants (same feat)'),
     @(1, 'throw', 'PreciseStrike', 'an exception after partial delivery'),
     @(1, 'insert-throw', 'Outflank', 'an exception after the native application inserted its buff (same feat)'),
     @(2, 'insert-throw', 'PreciseStrike', 'an exception after the native application inserted its buff (different feat)'),
@@ -350,11 +360,31 @@ foreach ($case in $failures) {
     $facts = @($w.Units | ForEach-Object { $_.Facts } | ForEach-Object { $_ })
     $failed = $w.CastWith('A', $case[2], 7, (& $all), $case[0], $case[1])
     $after = $w.State()
-    $expectUnwound = @{ 'null' = $case[0]; 'throw' = $case[0]; 'insert-throw' = $case[0] + 1; 'inert' = $case[0] + 1; 'prior' = 0 }[$case[1]]
+    $expectUnwound = @{ 'null-insert' = $case[0] + 1; 'throw' = $case[0]; 'insert-throw' = $case[0] + 1; 'inert' = $case[0] + 1; 'prior' = 0 }[$case[1]]
     Check ((& $outcome $failed) -ceq 'Failed' -and $failed.FailedAt -eq $case[0] -and $failed.Retired -eq 0 -and $failed.Unwound -eq $expectUnwound -and $failed.Faults.Count -eq 0) ('R3 ' + $case[3] + ': the cast fails at recipient ' + $case[0] + ', retires nothing and unwinds ' + $expectUnwound + ' new share(s) (' + $failed.Describe() + ')')
     $sameObjects = @($w.Units | ForEach-Object { $_.Facts } | ForEach-Object { $_ }).Count -eq $facts.Count -and (@($facts | Where-Object { $f = $_; -not @($w.Units | Where-Object { $_.Facts.Contains($f) }) }).Count -eq 0)
     Check ($after -ceq $before -and $sameObjects) ('R3 ' + $case[3] + ': every prior share, carried fact and deadline is exactly as before (' + $after + ')')
 }
+
+# A clean native refusal (null, nothing inserted) skips only that recipient, as native ContextActionApplyBuff does; the others
+# still receive the share and the previous share is replaced.
+$w = & $newWorld
+$null = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+$w.Now = 1
+$skipFirst = $w.CastWith('A', 'PreciseStrike', 7, (& $all), 0, 'null')
+Check ((& $outcome $skipFirst) -ceq 'Delivered' -and $skipFirst.NativeRefused.Count -eq 1 -and $skipFirst.NativeRefused[0] -eq 0 -and $skipFirst.Staged -eq 2 -and $skipFirst.Retired -eq 3 -and $skipFirst.Unwound -eq 0) ('R3 first-recipient native refusal: that recipient is skipped and the cast is delivered to the others (' + $skipFirst.Describe() + ')')
+Check ($r1.Grants.Count -eq 0 -and $r1.Facts.Count -eq 0 -and $r2.Grants.Count -eq 1 -and $r2.Grants[0].Feat -ceq 'PreciseStrike' -and $r2.Grants[0].EndTime -eq 8 -and $r3.Grants.Count -eq 1 -and $r3.Has('PreciseStrike') -and -not $r3.Has('Outflank')) 'R3 first-recipient native refusal: the refused recipient keeps no share of this caster; the others hold the new feat with the new deadline'
+$w = & $newWorld
+$null = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+$carried3 = $r3.Facts[0]
+$skipLater = $w.CastWith('A', 'Outflank', 3, (& $all), 1, 'null')
+Check ((& $outcome $skipLater) -ceq 'Delivered' -and $skipLater.NativeRefused.Count -eq 1 -and $skipLater.NativeRefused[0] -eq 1 -and $skipLater.Staged -eq 2) ('R3 a later native refusal after an earlier grant: only that recipient is skipped (' + $skipLater.Describe() + ')')
+Check ($r1.Count('Outflank') -eq 1 -and $r2.Grants.Count -eq 0 -and [object]::ReferenceEquals($r2.Facts[0], $own2) -and [object]::ReferenceEquals($r3.Facts[0], $carried3)) 'R3 a later native refusal: the refused recipient keeps its own pick; the others keep the same fact without a gap'
+$w = & $newWorld
+$null = $w.Cast('A', 'Outflank', 3, (& $all), $null)
+$inject = New-Object 'System.Collections.Generic.Dictionary[int,string]'; 0..2 | ForEach-Object { $inject[$_] = 'null' }
+$allRefused = $w.Cast('A', 'PreciseStrike', 3, (& $all), $inject)
+Check ((& $outcome $allRefused) -ceq 'NoRecipients' -and $allRefused.NativeRefused.Count -eq 3 -and $allRefused.Staged -eq 0 -and $allRefused.Retired -eq 3 -and $allRefused.Failure -eq $null -and -not $r1.Has('Outflank') -and -not $r3.Has('Outflank') -and $r2.Facts.Count -eq 1) ('R3 every recipient refused natively: NoRecipients, and the previous share is replaced as for no eligible recipient (' + $allRefused.Describe() + ')')
 
 # A second caster sharing the same feat is never touched by the first caster's recasts, successful or failed.
 $w = & $newWorld
@@ -465,6 +495,13 @@ $g = $w.Apply($u, 'A', 'Outflank', 3)
 $t1 = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $t1.Activate(); $t2 = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $t2.Activate()
 $w.Expire($g)
 Check ($u.Count('Outflank') -eq 1 -and $t1.Applied -ne $null -and $t2.Applied -eq $null) 'R3 two valid add-if-absent sources: exactly one grant, by the first'
+# A recipient that is dead, being destroyed or out of the game state receives no reconciled grant.
+$w = New-Object TacticianModel.World; $u = $w.Add('R')
+$g = $w.Apply($u, 'A', 'Outflank', 3)
+$temp = New-Object TacticianModel.TemporaryFeat($u, 'Outflank'); $temp.Activate()
+$u.Present = $false
+$w.Expire($g)
+Check (-not $u.Has('Outflank') -and $temp.Applied -eq $null -and $g.Holder.Reconciled -eq 0) 'R3 a recipient that is no longer present (dead, destroyed or disposed, or outside the game state) is not reconciled'
 # A same-feat recast over a skipped source: no gap and no reconciliation until the last share ends.
 $w = New-Object TacticianModel.World; $u = $w.Add('R')
 $null = $w.Cast('A', 'Outflank', 3, [TacticianModel.Unit[]]@($u), $null)
