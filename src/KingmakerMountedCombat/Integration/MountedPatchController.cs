@@ -764,6 +764,9 @@ namespace KingmakerMountedCombat.Integration
         internal static void ReportFailedNativeLoading(Exception exception) =>
             PatchBridge.Persistence?.ObserveNativeLoadFailure(exception);
 
+        // The mount this unit is riding now, or null.
+        internal static UnitEntityData RiddenMount(UnitEntityData rider) => MountedFamiliarFollowAdapter.RiddenMount(rider, PatchBridge.Owner);
+
         private static class PatchBridge
         {
             internal static MountedChargeSafetyService ChargeSafety;

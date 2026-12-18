@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Order.Cockatrice.Name", "Order of the Cockatrice" },
             { "KMC.Cavalier.Order.Cockatrice.Description", "Cavaliers of the cockatrice seek personal glory above all. This order grants no additional class skill. The order's abilities are added in a later version." },
             { "KMC.Cavalier.Order.Shroud.Name", "Order of the Shroud" },
-            { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). Order abilities: Spiritual Shield at 2nd level, Destroyer of the Undead at 8th level and Stand Against Darkness at 15th level." },
             { "KMC.Cavalier.Order.Paw.Name", "Order of the Paw" },
             { "KMC.Cavalier.Order.Paw.Description", "Halfling cavaliers of the paw ride war dogs to defend their communities. Only a halfling can join this order. Class skill: Lore (Nature). The order's abilities are added in a later version." },
             { "KMC.Cavalier.Order.Flame.Name", "Order of the Flame" },

@@ -314,6 +314,35 @@
       ]
     },
     {
+      "id": "cavalier-shroud",
+      "title": "Cavalier Order of the Shroud (Sprint 06A)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierShroudRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierShroud.cs",
+        "scripts/Test-CavalierShroud.ps1",
+        "scripts/cavalier/CavalierShroudProbe.cs"
+      ],
+      "focusedTests": [
+        "Test-CavalierShroud.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-PairedActivationContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "a level 15 Shroud cavalier, on foot and mounted, against a marked undead with damage reduction, an unmarked undead and a living control: attack, damage, confirmation and reaction records (Sprint 06 milestone)"
+      ],
+      "neighbors": [
+        "the Sprint 02A live mark (CavalierChallengeService.LiveMarkOf) and its invalidation",
+        "native UnitCombatState.AttackOfOpportunity, its mounted guard (MountedPatchController) and the rider's native command slots",
+        "native UnitPartDamageReduction and RuleCalculateDamage"
+      ],
+      "safetyChecks": [
+        "the native allowance owns every attack of opportunity: nothing is refunded, replayed or synthesized",
+        "no target blueprint, fact or damage reduction is changed"
+      ]
+    },
+    {
       "id": "cavalier-banner",
       "title": "Cavalier Banner and Greater Banner (Sprint 03B)",
       "paths": [
