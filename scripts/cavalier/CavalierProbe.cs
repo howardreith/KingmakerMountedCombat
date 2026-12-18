@@ -4026,6 +4026,7 @@ public static partial class CavalierChassisProbe
         return new LoggerProxy(logger, throwOnInfo).GetTransparentProxy();
     }
 
+    static readonly List<string> logged = new List<string>();
     sealed class LoggerProxy : System.Runtime.Remoting.Proxies.RealProxy
     {
         readonly bool throwOnInfo;
@@ -4033,7 +4034,8 @@ public static partial class CavalierChassisProbe
         public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
         {
             System.Runtime.Remoting.Messaging.IMethodCallMessage call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message;
-            Console.WriteLine("LOG " + call.MethodName + ": " + string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray()));
+            string line = call.MethodName + ": " + string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray());
+            logged.Add(line); Console.WriteLine("LOG " + line);
             if (throwOnInfo && call.MethodName == "Info") { loggerThrew = true; return new System.Runtime.Remoting.Messaging.ReturnMessage(new InvalidOperationException("injected report fault"), call); }
             return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
         }

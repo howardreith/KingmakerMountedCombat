@@ -459,16 +459,16 @@ namespace KingmakerMountedCombat.Integration
 
         private static UIGroup Row(params BlueprintFeatureBase[] features) => new UIGroup { Features = features.ToList() };
 
-        // A pool is shown as the ability that spends it.
+        // A pool is named as the ability that spends it or, without one, as the feature that holds it.
         private static void PresentPools(CavalierClassGraph graph)
         {
             var icon = typeof(BlueprintAbilityResource).GetField("m_Icon", BindingFlags.Instance | BindingFlags.NonPublic);
-            foreach (var ability in graph.Registered.OfType<BlueprintAbility>())
-                foreach (var pool in ability.ComponentsArray.OfType<AbilityResourceLogic>().Select(uses => uses.RequiredResource).Where(pool => pool.LocalizedName == null))
+            foreach (var fact in graph.Registered.OfType<BlueprintAbility>().Concat<BlueprintUnitFact>(graph.Registered.OfType<BlueprintFeature>()))
+                foreach (var pool in fact.ComponentsArray.Select(part => (part as AbilityResourceLogic)?.RequiredResource ?? (part as AddAbilityResources)?.Resource).Where(pool => !ReferenceEquals(pool, null) && pool.LocalizedName == null))
                 {
-                    pool.LocalizedName = (LocalizedString)DisplayNameField.GetValue(ability);
-                    pool.LocalizedDescription = (LocalizedString)DescriptionField.GetValue(ability);
-                    icon.SetValue(pool, ability.Icon);
+                    pool.LocalizedName = (LocalizedString)DisplayNameField.GetValue(fact);
+                    pool.LocalizedDescription = (LocalizedString)DescriptionField.GetValue(fact);
+                    icon.SetValue(pool, fact.Icon);
                 }
         }
 

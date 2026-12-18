@@ -1,0 +1,22 @@
+[CmdletBinding()]
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+# Cavalier Sprint 08A focused gate (charter C08A-1 to C08A-3). Offline only; not native evidence.
+# The compiled product registers the class in a library of genuine Kingmaker objects and offers it in the genuine class list. The genuine
+# LevelUpController takes all twelve class and order paths from level 1 to 20, and every level is compared with a table transcribed from
+# the charter (scripts/cavalier/CavalierCatalogProbe.cs). The cases around it (CavalierCatalogCases.cs) cover the offer and its refusals,
+# the level-up screen with choices taken back, the character sheet, saving and the removal check.
+# An order without its abilities is reported as INCOMPLETE, apart from failures, and the gate then exits with 3: it never passes without all six.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+# The identities of main at the start of Sprint 04: a save or another mod can name any of them.
+$prior = [string[]][IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'cavalier\fixtures\prior-identities-607afd67.txt'))
+# The lab's read-only dump of the native blueprints, where the icon donors are looked up when it is present.
+$dump = [IO.Path]::GetFullPath((Join-Path $repoRoot '..\..\..\KingmakerBuffPlannerLab\native-blueprints-2.1.7b\extracted'))
+$service = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierClassService.cs'))
+$switch = [regex]::Matches($service, 'internal static readonly bool OfferedInOrdinaryPlay = (true|false);')
+if ($switch.Count -ne 1) { throw 'The public switch is not the one line it must be.' }
+Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs
+try { exit ([CavalierChassisProbe]::RunCatalog($kmc, $dump, $prior)) }
+catch { Write-Output $_.Exception.ToString(); exit 1 }
