@@ -118,6 +118,8 @@ namespace KingmakerMountedCombat.Integration
                 // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
+                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
@@ -2016,6 +2018,11 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> MountedCombatDefenseTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 PairedActivationTranspilers.AttackRollResolved(
                     PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
+
+            internal static void CavalierBonusFeatUnfinished(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState __instance, ref bool __result)
+            {
+                if (!__result) __result = CavalierMountedFeatSelection.Unfinished(__instance);
+            }
 
             internal static void CavalierBonusFeatCheck(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature __instance, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state,
                 Kingmaker.UnitLogic.UnitDescriptor unit, ref bool __result)

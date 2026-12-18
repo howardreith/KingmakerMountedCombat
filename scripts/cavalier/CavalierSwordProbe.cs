@@ -312,6 +312,7 @@ public static partial class CavalierChassisProbe
             Type hooks = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F), log = K("KingmakerMountedCombat.Integration.CavalierCombatLog");
             harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculating", F)), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculated", F)), null);
             harmony.Patch(typeof(SelectFeature).GetMethod("Check", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatCheck", F)), null);
+            harmony.Patch(typeof(FeatureSelectionState).GetMethod("CanSelectAnything", F), null, new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierBonusFeatUnfinished", F)), null);
             log.GetField("Write", F).SetValue(null, (Action<string>)(line => swordLog.Add(line)));
             log.GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(text => "{0}"));
             object session = new object();
@@ -614,20 +615,26 @@ public static partial class CavalierChassisProbe
         var needs = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteFeature>("$Needs"); needs.Feature = n.ShieldFocus; greater.ComponentsArray = new BlueprintComponent[] { needs };
         // A feat with its own second list, as Weapon Focus has one weapon per entry.
         var focus = New<BlueprintParametrizedFeature>("WeaponFocus"); focus.Ranks = 1; focus.Groups = power.Groups; focus.ParameterType = FeatureParameterType.WeaponCategory;
-        Func<WeaponCategory, FeatureUIData> weapon = category => { var item = Blank<FeatureUIData>(); Put(item, "Feature", focus); Put(item, "Param", new FeatureParam(category)); return item; };
-        FeatureUIData sword = weapon(WeaponCategory.Longsword), axe = weapon(WeaponCategory.Greataxe); Put(focus, "m_CachedItems", new[] { sword, axe });
+        Func<BlueprintFeature, WeaponCategory, FeatureUIData> weapon = (feat, category) => { var item = Blank<FeatureUIData>(); Put(item, "Feature", feat); Put(item, "Param", new FeatureParam(category)); return item; };
+        FeatureUIData sword = weapon(focus, WeaponCategory.Longsword), axe = weapon(focus, WeaponCategory.Greataxe), rapier = weapon(focus, WeaponCategory.Rapier); Put(focus, "m_CachedItems", new[] { sword, axe, rapier });
+        // Fencing Grace with its native prerequisites: Dexterity 13, a Weapon Focus in such a weapon, and for each weapon its own Weapon Focus.
+        var grace = New<BlueprintParametrizedFeature>("FencingGrace"); grace.Ranks = 1; grace.Groups = power.Groups; grace.ParameterType = FeatureParameterType.WeaponCategory; grace.Prerequisite = focus;
+        var dexterity = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteStatValue>("$Dexterity"); dexterity.Stat = StatType.Dexterity; dexterity.Value = 13;
+        var pierce = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteParametrizedWeaponSubcategory>("$Pierce"); pierce.Feature = focus; pierce.SubCategory = WeaponSubCategory.OneHandedPiercing;
+        grace.ComponentsArray = new BlueprintComponent[] { dexterity, pierce };
+        FeatureUIData rapierGrace = weapon(grace, WeaponCategory.Rapier), swordGrace = weapon(grace, WeaponCategory.Shortsword); Put(grace, "m_CachedItems", new[] { swordGrace, rapierGrace });
         var published = n.CombatPick.AllFeatures;
-        n.CombatPick.AllFeatures = new[] { power, n.ShieldFocus, greater, focus, combat, archery, shield };
+        n.CombatPick.AllFeatures = new[] { power, n.ShieldFocus, greater, focus, grace, combat, archery, shield };
         var ordinary = New<BlueprintFeatureSelection>("BasicFeatSelection"); ordinary.AllFeatures = n.CombatPick.AllFeatures; ordinary.Mode = SelectionMode.Default;
         int units = 0;
-        Func<int, BlueprintFeature[], LevelUp> start = (mobility, known) =>
+        Func<int, IFeatureSelectionItem[], LevelUp> start = (mobility, known) =>
         {
             var level = new LevelUp { Slot = slot, Mobility = mobility };
             Func<UnitDescriptor> make = () =>
             {
-                UnitDescriptor unit = SwordUnit(n, graph, "level-" + units++, 7).Descriptor; unit.Stats.SkillMobility.BaseValue = level.Mobility;
+                UnitDescriptor unit = SwordUnit(n, graph, "level-" + units++, 7).Descriptor; unit.Stats.SkillMobility.BaseValue = level.Mobility; unit.Stats.Dexterity.BaseValue = 14;
                 Put(unit, "m_Spellbooks", new Dictionary<BlueprintSpellbook, Spellbook>());
-                foreach (var feat in known) unit.Progression.Features.RawFacts.Add(Ranked(PetFact(feat)));
+                foreach (var feat in known) { var fact = Ranked(PetFact(feat.Feature)); Put(fact, "Param", feat.Param ?? new FeatureParam()); unit.Progression.Features.RawFacts.Add(fact); }
                 return unit;
             };
             swordPreview = make; level.Unit = make();
@@ -658,10 +665,13 @@ public static partial class CavalierChassisProbe
         Check(one.Take(ordinary, n.ShieldFocus) && !one.Take(slot, greater) && !one.Take(slot, power) && one.Offers == "MountedShieldFeature" && !one.Complete,
             "C05A-2 Shield Focus learned first: the slot then takes neither Greater Shield Focus nor any other feat, only Mounted Shield");
         Check(one.Take(slot, shield) && one.Complete && one.Feats.EndsWith("ShieldFocus+MountedShieldFeature") && one.Commit() == one.Feats, "C05A-2 Mounted Shield is taken and the commit on the character replays the same choices: " + one.Feats);
+        LevelUp dropped = start(1, known2); string own = LevelUp.Known(dropped.Unit); dropped.Take(slot, power);
+        bool shownOnly = dropped.Feats.EndsWith("PowerAttackFeature") && LevelUp.Known(dropped.Unit) == own; dropped.Controller.Cancel();
+        Check(shownOnly && own == "MountedCombatFeature+MountedArcheryFeature" && LevelUp.Known(dropped.Unit) == own, "C05A-2 a chosen feat is on the preview only; the character itself is unchanged before the commit and after the native cancel");
         LevelUp back = start(1, known2); back.Take(ordinary, n.ShieldFocus); back.Take(slot, shield); back.Back(ordinary);
         Check(back.Feats.EndsWith("MountedArcheryFeature") && !back.Open(slot).Selected && !back.Complete && back.Take(slot, power) && back.Take(ordinary, n.ShieldFocus) && back.Complete,
             "C05A-2 Back on Shield Focus drops Mounted Shield with it; the open slot takes Power Attack, and Shield Focus learned afterwards leaves that legal earlier choice alone");
-        Check(back.Commit() == back.Feats && back.Feats.EndsWith("PowerAttackFeature+ShieldFocus") && !LevelUp.Known(start(1, known2).Unit).Contains("PowerAttack"), "C05A-2 committed in that order too; a level-up that is not committed changes nothing on the character");
+        Check(back.Commit() == back.Feats && back.Feats.EndsWith("PowerAttackFeature+ShieldFocus"), "C05A-2 committed in that order too");
         back = start(1, known2); back.Take(slot, power); back.Take(ordinary, n.ShieldFocus); back.Back(slot);
         Check(!back.Take(slot, power) && !back.Take(slot, greater) && back.Take(slot, shield), "C05A-2 Back on the slot judges it anew: now only Mounted Shield");
 
@@ -677,6 +687,27 @@ public static partial class CavalierChassisProbe
             "C05A-2 or Back on Shield Focus: the weapon is taken, then Shield Focus, replayed and committed alike");
         var free = start(1, known2); free.Take(ordinary, focus); free.Take(slot, n.ShieldFocus);
         Check(free.Controller.SelectFeature(free.Open(ordinary).Next, axe) && free.Complete, "C05A-2 the ordinary feat's own second step is never restricted by the slot");
+
+        // Fencing Grace: a feat whose own list can be used up. No mounted feat can be taken here (no Mobility rank).
+        var used = new IFeatureSelectionItem[] { rapier, rapierGrace }; var able = new IFeatureSelectionItem[] { rapier };
+        LevelUp spent = start(0, used); string had = spent.Feats;
+        Check(spent.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus" && !spent.Take(slot, grace) && !spent.Complete && spent.Take(slot, power) && spent.Take(ordinary, n.ShieldFocus) && spent.Complete &&
+            spent.Commit() == had + "+PowerAttackFeature+ShieldFocus", "C05A-2 Fencing Grace with no weapon left is not offered; another combat feat is, and exactly that feat is learned");
+        LevelUp elegant = start(0, able); had = elegant.Feats;
+        Check(elegant.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus+FencingGrace" && elegant.Take(slot, grace) && !elegant.Complete && !elegant.Second(swordGrace) && elegant.Second(rapierGrace) && elegant.Take(ordinary, power) &&
+            elegant.Complete && elegant.Commit() == had + "+FencingGrace+PowerAttackFeature", "C05A-2 with a Weapon Focus it fits, Fencing Grace is offered and learned with that weapon only");
+        LevelUp raced = start(0, able); had = raced.Feats; raced.Take(slot, grace); raced.Take(ordinary, grace);
+        bool last = raced.Controller.SelectFeature(raced.Open(ordinary).Next, rapierGrace);
+        Check(last && !raced.Second(rapierGrace) && !raced.Second(swordGrace) && !raced.Complete, "C05A-2 the ordinary feat takes the last weapon while the slot's Fencing Grace is open: the level-up stays incomplete instead of ending without the bonus feat");
+        raced.Back(slot);
+        // The native replay numbers the two open lists again, so the ordinary feat's weapon is asked once more.
+        if (!raced.Open(ordinary).Next.Selected) raced.Controller.SelectFeature(raced.Open(ordinary).Next, rapierGrace);
+        Check(!raced.Offers.Contains("FencingGrace") && !raced.Take(slot, grace) && raced.Take(slot, power) && raced.Complete && raced.Commit() == raced.Feats && raced.Feats.StartsWith(had + "+") &&
+            raced.Feats.Split('+').Length == had.Split('+').Length + 2, "C05A-2 Back on the slot: Fencing Grace is closed, another feat is taken and both feats of the level are learned: " + raced.Feats);
+        n.CombatPick.AllFeatures = new BlueprintFeature[] { grace };
+        LevelUp empty = start(0, used); empty.Take(ordinary, power);
+        Check(empty.Offers == "" && empty.Complete, "C05A-2 when the whole list holds only such a feat there is nothing to take, and the level-up completes");
+        n.CombatPick.AllFeatures = all;
 
         // A Mobility rank is replayed before every feat, so a combat feat taken without one is judged again.
         LevelUp rank = start(0, new BlueprintFeature[0]); bool first = rank.Take(slot, power);
