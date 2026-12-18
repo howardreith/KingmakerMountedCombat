@@ -64,3 +64,16 @@ OpenAI ImageGen edited only the project-owned `HorsePortraitOriginalMaster.png`;
 | `HorseIcon.png` | 128x128 | `b088d4b29de3cdfc536c254cf47abbe52af4000aa8f25ac742c3d0612a253f02` | unchanged Horse identity icon |
 
 The close-up is an original KMC-distributed derivative of KMC's original source. Runtime party/tracker rendering and final aesthetic judgment remain focused human gates.
+
+## Lossless re-encoding - 2026-12-18
+
+The product DLL was 17,408 bytes below its 10 MiB limit. The six embedded runtime images above 10 KB were re-encoded with `scripts/assets/Reencode-Png.py`: same dimensions, colour type and ancillary chunks, better row filters and DEFLATE. The tool decodes its own output and refuses to write unless every pixel row, alpha included, is byte-identical to the input. Masters are unchanged.
+
+| File | Dimensions | Bytes before | SHA-256 before | Bytes after | SHA-256 after |
+|---|---:|---:|---|---:|---|
+| `HorsePortraitLarge.png` | 692x1024 | 1197418 | `07a86203bed11697dcf6ec30d6ad2e54bc3c0fc9ffca14ce3053fbfacc5733de` | 1146896 | `7a71b0544a6958c4de937efc7f5bea8b9b9a8aac5566a3ac771f34bb0a7b5bc4` |
+| `HorsePortraitMedium.png` | 330x432 | 386308 | `890327ecc9e9b092b4343140fd9eb839800bb1044d8e4aeafeaaa1476a44ba61` | 274999 | `e73f31e1351890d31b03fc50c77bf9ccc01c78500ef8a1f3a519f30ee429ca95` |
+| `HorsePortraitSmall.png` | 185x242 | 127640 | `5154944913525ff6596aab2bc6cbd623a08557c595b63a1b63eb880f203a99c1` | 100986 | `723006b7fe53adfbc4217336e19bff9e8673701b30708e88bd8dd5a77bf53f15` |
+| `HorseIcon.png` | 128x128 | 47230 | `b088d4b29de3cdfc536c254cf47abbe52af4000aa8f25ac742c3d0612a253f02` | 35883 | `28509f26fb78d8fa743e1c263e8a7f1a32b659959ae46f36c11789782ddf7364` |
+| `MountSaddleIcon.png` | 96x96 | 18460 | `b23c2c07ad1fdc29e5e11fcd1aea3f3845abfb513c4f1e240639a9bfd78c1ec6` | 15179 | `95b10c942cb0125afb4d729b5500ea4562accdffa661f6d77e2a739b299c0193` |
+| `DismountSaddleIcon.png` | 96x96 | 19072 | `5d8ea8f711d388721edbddf649630660e6674c98a6a215c260a6a03c29580447` | 15840 | `d79d82249295900a58be81bec82ef17e8462c03d1376d95717c65a931568d011` |
