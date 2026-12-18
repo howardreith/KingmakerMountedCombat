@@ -31,7 +31,10 @@ that roll a save for a list of actions (see below); everything else is component
 - What native `RuleApplyBuff` does to the buff is followed: `BuffSubstitutionOnApply` (the Forest Knight's bracers give Hideous Laughter
   instead), `BuffDescriptorImmunity`, `SpecificBuffImmunity`, the condition's own immunity, and the easiest difficulty (`ExtraDecline`),
   where a fighting party member suffers each kind of negative effect once: kinds already suffered, and those that earlier buffs of the same
-  failure add (Eyebite's sickness before its fright).
+  failure add (Eyebite's sickness before its fright). Last, a buff that native `SuppressBuffs` holds down by descriptor, school or name
+  (Unbreakable Heart) does nothing and does not count.
+- Only the save's original die gets the second one. The native rule stores its die at once (`RuleSavingThrow.D20`), so a die asked for under a
+  save that already shows one is a replacement, such as Gunslinger's Slinger's Luck or Call of the Wild's Persistent Spell, and stays single.
 - From the 2.1.7b dump, what depends on the recipient: Eyebite (9 Hit Dice), Terrifying Croak and Striking Fear (already shaken), both
   dragon Frightful Presence areas (4 Hit Dice, else shaken), Cause Fear and Scare (5 Hit Dice, Remove Fear), Wild Gaze (creature type).
   Always, for any recipient that saves: Fear, Banshee Blast (Will, not its Reflex half), Trollhound Howl, Frightful Moan, Frightening Tune,
@@ -47,7 +50,8 @@ that roll a save for a list of actions (see below); everything else is component
 - action types other than the native conditional, saved, apply buff and the two random actions, and whatever a further save decides;
 - anything past 64 nested levels or 1024 actions. Each action is read once, so a graph that contains itself or shares parts ends;
 - on the easiest difficulty, a fright that follows one of several possible outcomes of the same failure, if any of them adds its kind.
-Other mods' own rules for buffs are not followed, and conditions are asked before the roll, so a change an earlier action of the same failure
+Other mods' own rules for buffs are not followed (Call of the Wild replaces Unbreakable Heart's suppression with its own component, so there a
+second die can still be given under it), and conditions are asked before the roll, so a change an earlier action of the same failure
 makes to them is not seen; no native frightening effect in the dump depends on one.
 
 **Native contracts**
@@ -64,7 +68,7 @@ makes to them is not seen; no native frightening effect in the dump depends on o
 expiry, zero and negative Charisma, both orders against another effect's reroll. The effects above are run by the native actions with every die a
 natural 1, through the product's transpiler: the save has two dice exactly when the native game then leaves the recipient frightened. Both
 sides of each limit in alternating order, both Striking Fear triggers, bracers on, off and with another substitute, the complete Eyebite
-list on and off the easiest difficulty, in and out of combat and the party. Unknown conditions and cyclic, shared (2^40 paths), very deep
+list on and off the easiest difficulty, in and out of combat and the party, suppression by descriptor, school and name, and a replacement die. Unknown conditions and cyclic, shared (2^40 paths), very deep
 and very wide graphs are read only.
 
 **Only the game can show**: the cast, its action and its area display; companions and summons as recipients; real Fear, Cause Fear and
@@ -130,8 +134,9 @@ itself is counted once, whichever is asked first.
 
 ## Gates
 Review r01 (Codex): four findings. Review r02: three P2 (an inactive sibling trigger, substitution and the easiest difficulty, raw shield
-penalties) and one P3 (custom properties). Each was confirmed in the native code, and the mod's in its decompiled source, before the change.
-`Test-CavalierLion` 50/0, with 110/0 in its probe. Eleven deliberate product faults each fail the gate (removing the read-once rule makes it run without end).
+penalties) and one P3 (custom properties). Review r03: two P2 (a replacement die, native suppression) and one
+P3 test gap (the recipient outside the party is now in combat). Each was confirmed in the native code, and a mod's in its source, first.
+`Test-CavalierLion` 50/0, with 112/0 in its probe. Fifteen deliberate product faults each fail the gate (removing the read-once rule makes it run without end).
 `Test-CavalierChassis`, `-Bond`, `-Banner`, `-Sword`, `-Challenge`, `Test-MountedShieldNativeContract`, `Test-PairedActivationContracts` and
 the component runner pass.
 

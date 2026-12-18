@@ -29,7 +29,8 @@ namespace KingmakerMountedCombat.Domain
         internal static int FearSaveBonus(int charisma, bool fear, bool frightens) { return fear || frightens ? Charisma(charisma) : 0; }
 
         // One extra roll at most: a roll another effect already rerolls is left as it is.
-        internal static bool RollsTwice(bool frightens, int rerolls) { return frightens && rerolls == 0; }
+        // And only the save's original die, never one that replaces it.
+        internal static bool MayRollTwice(bool original, int rerolls) { return original && rerolls == 0; }
 
         // For the King's use returns when the party's combat ends, and when its owner joins a combat the party was not yet in.
         internal static bool RenewsOnJoin(bool ownerJoined, bool partyAlreadyInCombat) { return ownerJoined && !partyAlreadyInCombat; }
