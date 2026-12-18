@@ -34,9 +34,22 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.BannerEffect.Description", "Morale bonus on saving throws against fear (and, from a greater banner, against charm and compulsion) and on charge attack rolls, while the cavalier's banner is in view." },
         };
 
+        // The native Aura of Courage effect (a permanent ally aura against fear): its icon is shown for the Banner and its members. No
+        // native class has an icon, so the Fighter's, which the first live run showed to be empty, cannot be borrowed.
+        internal const string IconDonorGuid = "1044ac71f6200f84bbfbcfa2bcb3bd66";
+
+        // A missing donor leaves the Banner without an icon and is reported; never a registration refusal.
+        private static UnityEngine.Sprite BorrowedIcon(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            byId.TryGetValue(IconDonorGuid, out var donor);
+            var icon = (donor as BlueprintUnitFact)?.Icon;
+            if (ReferenceEquals(icon, null)) graph.Warnings.Add("the native aura " + IconDonorGuid + " has no icon to borrow; the Banner shows none");
+            return icon;
+        }
+
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
-            var icon = graph.Fighter.m_Icon;
+            var icon = BorrowedIcon(graph, byId);
             var effect = host.Create<BlueprintBuff>("CavalierBannerEffectBuff");
             effect.AssetGuid = CavalierBlueprintIds.Guid("Banner.EffectBuff");
             effect.Stacking = StackingType.Stack;

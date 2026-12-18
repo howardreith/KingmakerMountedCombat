@@ -139,7 +139,7 @@ public static class CavalierChassisProbe
         // Sprint 03A: the native Vanguard Tactician as 2.1.7b has it: twelve variants, eleven naming one rank-1 teamwork feat each and
         // the twelfth (Volley Fire) naming VolleyFireFeature, which has no feature group, carries an aura and is in no feat selection.
         // The native TeamworkFeat selection lists exactly the eleven.
-        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
+        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff IconDonor;
         public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
@@ -223,6 +223,10 @@ public static class CavalierChassisProbe
         Natives n = new Natives();
         current = n;
         n.Fighter = New<BlueprintCharacterClass>("FighterClass"); n.Fighter.StartingGold = 411; n.Fighter.PrimaryColor = 7; n.Fighter.SecondaryColor = 9;
+        // As in 2.1.7b: no class has an icon; the Aura of Courage effect has one.
+        n.IconDonor = New<BlueprintBuff>("AuraOfCourageEffectBuff");
+        typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(n.IconDonor, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+        n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints"), "IconDonorGuid"), n.IconDonor);
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
@@ -1103,6 +1107,16 @@ public static class CavalierChassisProbe
         // Native dispels of magic take only buffs from spells (m_BuffType FromSpells); neither Banner buff nor any Tactician share is one.
         Check(!effect.IsFromSpell && !aura.IsFromSpell && ((IEnumerable<BlueprintBuff>)Get(graph, "TacticianShares")).All(b => !b.IsFromSpell),
             "C03B-3 offline: the Banner buffs and the Tactician shares are not from spells (no native targeted dispel takes them)");
+        Func<BlueprintUnitFact, object> iconOf = fact => typeof(BlueprintUnitFact).GetField("m_Icon", F).GetValue(fact);
+        object nativeIcon = iconOf(n.IconDonor);
+        Check(nativeIcon != null && new BlueprintUnitFact[] { feature, greater, aura, effect }.All(fact => ReferenceEquals(iconOf(fact), nativeIcon)) &&
+            typeof(BlueprintCharacterClass).GetField("m_Icon", F).GetValue(n.Fighter) == null && !effect.IsHiddenInUI,
+            "life-01: the Banner, its aura and its member effect carry the native Aura of Courage icon (a native class has none to borrow)");
+        Natives bare = NativeLibrary();
+        bare.ById.Remove((string)Get(banner, "IconDonorGuid")); bare.All.Remove(bare.IconDonor);
+        object without = Register(bare.ById, bare.All);
+        Check(iconOf((BlueprintBuff)Get(without, "BannerEffect")) == null && ((List<string>)Get(without, "Warnings")).Any(w => w.Contains((string)Get(banner, "IconDonorGuid"))),
+            "a missing icon donor is reported and never refuses the class");
         BannerAreaChecks(n, cls, area, effect, rules);
         Console.WriteLine("CAVALIER BANNER REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
