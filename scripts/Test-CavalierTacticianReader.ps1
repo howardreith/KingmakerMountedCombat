@@ -33,9 +33,9 @@ function New-Fixture([string]$Run, $Tactician) {
             sleeplessReleased=$null;aiRestored=$null;pairAiRestored=$null;pauseRestored=$true;errors=@()}
         tactician=$Tactician}
 }
-# TacticianFacts, field for field (featFacts lists every fact instance; here one per held feat unless a case adds one).
+# TacticianFacts, field for field (featFacts lists every fact instance as guid/hash/rank; here one rank-1 instance per held feat).
 function Unit([string]$Id, [string[]]$Feats, [object[]]$Shares, [int]$Pool = 0, [int]$PoolMax = 1) {
-    [ordered]@{id=$Id;cavalier=0;character=1;tactician=$false;greater=$false;master=$false;pool=$Pool;poolMax=$PoolMax;picks=@();feats=@($Feats);featFacts=@($Feats)
+    [ordered]@{id=$Id;cavalier=0;character=1;tactician=$false;greater=$false;master=$false;pool=$Pool;poolMax=$PoolMax;picks=@();feats=@($Feats);featFacts=@($Feats | ForEach-Object { "$_/1" })
         shares=@($Shares);visible=@();variantFeats=@();standard=0.0;swift=0.0;conscious=$true;position=@(-24.0,7.3,13.2)}
 }
 # TacticianShares, field for field: the carried token is the carried fact's identity hash (0 when not carrying).
@@ -72,19 +72,23 @@ function SecondWorld {
     foreach ($u in $w) {
         if ($u.id -cin @('rider','hireAHorse')) { $u.shares = @($u.shares) + @(Share 'hireB' 18.0 $false) }
         if ($u.id -ceq 'hireA') { $u.shares = @(Share 'hireB' 18.0 $false) }
-        if ($u.id -ceq 'hireBHorse') { $u.shares = @(Share 'hireB' 18.0 $true 905); $u.feats = @("$TT/905"); $u.featFacts = @("$TT/905") }
+        if ($u.id -ceq 'hireBHorse') { $u.shares = @(Share 'hireB' 18.0 $true 905); $u.feats = @("$TT/905"); $u.featFacts = @("$TT/905/1") }
     }
     $w
 }
 # The first expiry (A's end): B's shares stay and each fact A carried passes, as the same instance, to B's share on that unit.
 $firstExpiry = Clean 0 0
 foreach ($u in $firstExpiry) {
-    if ($u.id -ceq 'rider') { $u.shares = @(Share 'hireB' 0.375 $true 901); $u.feats = @("$TT/901"); $u.featFacts = @("$TT/901") }
+    if ($u.id -ceq 'rider') { $u.shares = @(Share 'hireB' 0.375 $true 901); $u.feats = @("$TT/901"); $u.featFacts = @("$TT/901/1") }
     if ($u.id -ceq 'hireA') { $u.shares = @(Share 'hireB' 0.375 $false) }
-    if ($u.id -ceq 'hireAHorse') { $u.shares = @(Share 'hireB' 0.375 $true 903); $u.feats = @("$TT/903"); $u.featFacts = @("$TT/903") }
-    if ($u.id -ceq 'hireBHorse') { $u.shares = @(Share 'hireB' 0.375 $true 905); $u.feats = @("$TT/905"); $u.featFacts = @("$TT/905") }
+    if ($u.id -ceq 'hireAHorse') { $u.shares = @(Share 'hireB' 0.375 $true 903); $u.feats = @("$TT/903"); $u.featFacts = @("$TT/903/1") }
+    if ($u.id -ceq 'hireBHorse') { $u.shares = @(Share 'hireB' 0.375 $true 905); $u.feats = @("$TT/905"); $u.featFacts = @("$TT/905/1") }
 }
 $older = Unit 'rider' @() @(); $older.cavalier = 1
+# TacticianTeamwork: product key = native feat guid/name for the eleven keys (the receipts' three natives; the rest placeholders).
+$teamwork = @(@($script:KmcTacticianIdentities | ForEach-Object { $_.Split('|')[0] }) | ForEach-Object -Begin { $n = 0 } -Process {
+    $guid = switch ($_) { 'Outflank' { $OF } 'TandemTrip' { $TT } 'CoordinatedDefense' { $CD } default { ('c' * 30) + ('{0:x2}' -f $n) } }
+    $n++; "$_=$guid/$_" })
 # TacticianCast, field for field (record version 2).
 function Cast([string]$Caster, [int]$Hash, [int]$Pool, [bool]$Available, [string]$Result, [double]$Before, [double]$After, $EveryBefore, $EveryAfter) {
     $spent = if ($Result -ceq 'Success') { $Pool - 1 } else { $Pool }
@@ -101,7 +105,7 @@ $second = [ordered]@{range=@((Row 'rider' $true 'None'),(Row 'horse' $false 'Out
 foreach ($p in (Cast 'hireB' 222 1 $true 'Success' 43201.651 43201.665 (EveryOf (World 17.627)) (EveryOf (SecondWorld))).GetEnumerator()) { $second[$p.Key] = $p.Value }
 $second.world = SecondWorld
 $shareT = [ordered]@{
-    recordVersion=2;olderCheckpoint=$older;hire0=@(Hire 'hireA' 111);hire1=@(Hire 'hireB' 222);withdrawnExact=$true;autoLevelRestored=$true;feat="$TT/TandemTrip";layout=(Layout)
+    recordVersion=2;teamwork=$teamwork;olderCheckpoint=$older;hire0=@(Hire 'hireA' 111);hire1=@(Hire 'hireB' 222);withdrawnExact=$true;autoLevelRestored=$true;feat="$TT/TandemTrip";layout=(Layout)
     beforeShare=(Clean)
     range=@((Row 'rider' $true 'None'),(Row 'horse' $true 'None'),(Row 'hireA' $true 'Caster' $true),(Row 'hireAHorse' $true 'None'),(Row 'hireB' $true 'None'),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange'))
     cast=$shareCast
@@ -110,7 +114,7 @@ $shareT = [ordered]@{
     pause=[ordered]@{before=(World 17.64);after=(World 17.64);held=$true;gameSecondsBefore=43201.638;gameSecondsAfter=43201.638}
     refused=$refused
     second=$second
-    expiries=@([ordered]@{frame=2180;gameSeconds=43219.29;world=$firstExpiry},[ordered]@{frame=2207;gameSeconds=43219.666;world=(Clean 0 0)})
+    expiries=@([ordered]@{frame=2180;previousGameSeconds=43219.274;gameSeconds=43219.29;world=$firstExpiry},[ordered]@{frame=2207;previousGameSeconds=43219.652;gameSeconds=43219.666;world=(Clean 0 0)})
     final=(Clean 0 0);everyFinal=@();aiRestored=$true
 }
 $shareReq = New-Request 'cavalier-tactician-share' 'cav03-tactician-share-01'
@@ -126,7 +130,7 @@ function Level([int]$L, [int]$Pool = 1) {
     $r.picks = $picks
     # feats and variants follow the native teamwork order (Outflank, Tandem Trip, Coordinated Defense).
     $held = @(@($OF,$TT,$CD) | Where-Object { $picks -contains ('1:' + $_) -or $picks -contains ('9:' + $_) -or $picks -contains ('17:' + $_) })
-    $r.feats = @($held | ForEach-Object { "$_/$($ownHash[$_])" }); $r.featFacts = @($r.feats)
+    $r.feats = @($held | ForEach-Object { "$_/$($ownHash[$_])" }); $r.featFacts = @($r.feats | ForEach-Object { "$_/1" })
     $state = if ($Pool -gt 0) { 'castable' } else { 'unavailable' }
     if ($L -lt 9) { $r.visible = @("${std}:shown", "${ttStd}:$state"); $r.variantFeats = @(VariantFeat $ttStd $std $TT 'Standard' $state) }
     else {
@@ -144,14 +148,14 @@ function SwiftWorld([double]$Remaining) {
 }
 function SwiftClean([int]$Pool) { @((Unit 'rider' @() @()), (Unit 'horse' @() @()), (Level 20 $Pool), (Unit 'hireAHorse' @() @()), (Unit 'main' @() @())) }
 $swiftCastWorld = SwiftWorld 78.0
-$swiftT = [ordered]@{recordVersion=2;olderCheckpoint=$older;hire0=@($levels);withdrawnExact=$true;autoLevelRestored=$true
+$swiftT = [ordered]@{recordVersion=2;teamwork=$teamwork;olderCheckpoint=$older;hire0=@($levels);withdrawnExact=$true;autoLevelRestored=$true
     rest=[ordered]@{id='hireA';poolBefore=1;poolMax=5;poolAfter=5};layout=(Layout)
     range=@((Row 'rider' $true 'None'),(Row 'horse' $true 'None'),(Row 'hireA' $true 'Caster' $true),(Row 'hireAHorse' $true 'None'),(Row 'main' $false 'OutOfRange'))
     beforeShare=(SwiftClean 5)
     cast=[ordered]@{available=$true;visible=$true;before=(Level 20 5);everyBefore=@();gameSecondsBefore=43202.897;commandAction='Swift'
         variant=$cdSwift;variantFeat=$CD;variantAction='Swift';runFault=$null;interruptedUnfinished=$false;acted=$true;finished=$true;result='Success'
         commandSpell=$cdSwift;commandExecutor='hireA';gameSecondsAfter=43202.929;after=(Level 20 4);everyAfter=(EveryOf $swiftCastWorld);recipient=$swiftCastWorld[0];world=$swiftCastWorld}
-    expiries=@([ordered]@{frame=3054;gameSeconds=43280.954;world=(SwiftClean 4)});final=(SwiftClean 4);everyFinal=@();aiRestored=$true}
+    expiries=@([ordered]@{frame=3054;previousGameSeconds=43280.928;gameSeconds=43280.954;world=(SwiftClean 4)});final=(SwiftClean 4);everyFinal=@();aiRestored=$true}
 $swiftReq = New-Request 'cavalier-tactician-swift' 'cav03-tactician-swift-01'
 $swiftCold = Copy-Evidence ([ordered]@{owner=@{id='rider'};combatFixture=(New-Fixture 'cav03-tactician-swift-01' $swiftT)})
 
@@ -221,14 +225,14 @@ Check ((($table) -join ';') -ceq ((@($script:KmcTacticianIdentities | Sort-Objec
 
 # ---- valid synthetic evidence passes, every check reported ----
 $sharePassed = Assert-KmcCavalierTacticianEvidence $shareReq $shareCold -PassThru
-Check ($sharePassed.Count -eq 33) "valid share evidence passes all $($sharePassed.Count) independent checks"
+Check ($sharePassed.Count -eq 36) "valid share evidence passes all $($sharePassed.Count) independent checks"
 $swiftPassed = Assert-KmcCavalierTacticianEvidence $swiftReq $swiftCold -PassThru
-Check ($swiftPassed.Count -eq 48) "valid swift evidence passes all $($swiftPassed.Count) independent checks"
+Check ($swiftPassed.Count -eq 50) "valid swift evidence passes all $($swiftPassed.Count) independent checks"
 foreach ($name in @('swift pool 4->5','swift pool 9->10','swift pool 14->15','swift pool 19->20','swift form 8->9','swift rest (pool before 1)','swift continuity','swift rest actor',
-        'swift variant form','swift third pick binding','swift variant feats','swift cast command','swift expiry','swift expiry timing','swift fact instances')) {
+        'swift variant form','swift third pick binding','swift variant feats','swift cast command','swift expiry','swift expiry timing','swift fact instances','swift expiry bracket','swift feat keys')) {
     Check ($swiftPassed -ccontains $name) "the swift reader reports $name on its own"
 }
-foreach ($name in @('share cast command','share variant binding','share continuity','share second command','share shared recipient','share recipient expiries','share expiry timing','share fact instances')) {
+foreach ($name in @('share cast command','share variant binding','share continuity','share second command','share shared recipient','share recipient expiries','share expiry timing','share fact instances','share variant feats','share feat keys','share expiry bracket')) {
     Check ($sharePassed -ccontains $name) "the share reader reports $name on its own"
 }
 $swiftReq.runId = 'cav03-tactician-swift-02'; $swiftCold.combatFixture.runId = 'cav03-tactician-swift-02'
@@ -320,7 +324,7 @@ Refuse $shareReq $shareCold { param($t) (Unit-Of $t.second.world 'rider').shares
 # Variant binding (review R4).
 Refuse $shareReq $shareCold { param($t) $t.hire0[0].visible = @("${std}:shown", "${ofStd}:castable") } @('share variant binding') "a hire showing another feat's variant than its share"
 Refuse $shareReq $shareCold { param($t) $t.hire1[0].visible = @("${std}:shown", "${ttSwift}:castable") } @('share variant binding') 'an L1 hire showing the swift form'
-Refuse $shareReq $shareCold { param($t) $t.hire0[0].variantFeats[0].feat = $OF } @('share variant binding') 'a visible variant naming a feat that is not the pick'
+Refuse $shareReq $shareCold { param($t) $t.hire0[0].variantFeats[0].feat = $OF } @('share variant feats') 'a visible variant naming a feat that is not the pick'
 Refuse $shareReq $shareCold { param($t) foreach ($u in @($t.cast.everyAfter)) { foreach ($s in @($u.shares)) { $s.buff = $ofBuff } } } @('share variant binding') "a cast delivering another feat's share buff"
 # Continuity (review R4).
 Refuse $shareReq $shareCold { param($t) (Unit-Of $t.final 'hireA').pool = 1 } @('share continuity') 'a pool refunded after the cast'
@@ -352,10 +356,10 @@ Refuse $shareReq $shareCold { param($t) $t.expiries[0].gameSeconds = 43219.278 -
 Refuse $shareReq $shareCold { param($t) $t.expiries[1].gameSeconds = 43219.665 + 0.09 } @('share expiry timing') 'a second expiry one tick late'
 Refuse $shareReq $shareCold { param($t) (Unit-Of $t.cast.everyAfter 'rider').shares[0].remaining = 17.0 } @('share expiry timing') 'a recorded remaining time the expiry contradicts'
 # Fact instances (record version 2).
-Refuse $shareReq $shareCold { param($t) (Unit-Of $t.second.world 'rider').featFacts = @("$TT/901","$TT/904") } @('share fact instances') 'two facts of the feat from two sources'
-Refuse $shareReq $shareCold { param($t) (Unit-Of $t.cast.world 'hireB').featFacts = @("$TT/222","$TT/907") } @('share fact instances') 'a permanent owner given a second fact'
-Refuse $shareReq $shareCold { param($t) (Unit-Of $t.expiries[0].world 'hireAHorse').featFacts = @("$TT/908") } @('share fact instances') 'an instance that is not the carried one'
-Refuse $shareReq $shareCold { param($t) (Unit-Of $t.final 'rider').featFacts = @("$TT/901") } @('share fact instances') 'a fact instance left after the shares ended'
+Refuse $shareReq $shareCold { param($t) (Unit-Of $t.second.world 'rider').featFacts = @("$TT/901/1","$TT/904/1") } @('share fact instances') 'two facts of the feat from two sources'
+Refuse $shareReq $shareCold { param($t) (Unit-Of $t.cast.world 'hireB').featFacts = @("$TT/222/1","$TT/907/1") } @('share fact instances') 'a permanent owner given a second fact'
+Refuse $shareReq $shareCold { param($t) (Unit-Of $t.expiries[0].world 'hireAHorse').featFacts = @("$TT/908/1") } @('share fact instances') 'an instance that is not the carried one'
+Refuse $shareReq $shareCold { param($t) (Unit-Of $t.final 'rider').featFacts = @("$TT/901/1") } @('share fact instances') 'a fact instance left after the shares ended'
 # Pause, movement and restoration.
 Refuse $shareReq $shareCold { param($t) $t.pause.gameSecondsAfter = 43201.7 } @('share pause') 'a pause with game time passing'
 Refuse $shareReq $shareCold { param($t) $t.pause.held = $false } @('share pause') 'a pause that was not held'
@@ -413,12 +417,34 @@ Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].world = @($t.expiries[0].
 Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.expiries[0].world 'rider').shares = @($t.cast.recipient.shares[0]) } @('swift expiry') 'a share remaining at the expiry'
 Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].gameSeconds = 43280.929 + 0.2 } @('swift expiry timing') 'a late swift expiry'
 Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].gameSeconds = 43280.929 - 0.01 } @('swift expiry timing') 'a swift expiry before its recorded end'
-Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.cast.world 'rider').featFacts = @("$CD/-345073664","$CD/5") } @('swift fact instances') 'a recipient holding two facts of the feat'
-Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.cast.world 'hireA').featFacts = @("$OF/$($ownHash[$OF])","$TT/$($ownHash[$TT])") } @('swift fact instances') 'a caster missing its third pick fact'
+Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.cast.world 'rider').featFacts = @("$CD/-345073664/1","$CD/5/1") } @('swift fact instances') 'a recipient holding two facts of the feat'
+Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.cast.world 'hireA').featFacts = @("$OF/$($ownHash[$OF])/1","$TT/$($ownHash[$TT])/1") } @('swift fact instances') 'a caster missing its third pick fact'
 Refuse $swiftReq $swiftCold { param($t) $g = $t.hire0[19].picks[2].Split(':')[1]; foreach ($u in @($t.final)) { if ($u.id -ceq 'horse') { $u.feats = @("$g/9") } } } @('swift final') 'a temporary recipient (the Horse) that kept the feat'
 Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.final 'rider').feats = @("$CD/-345073664") } @('swift final') 'the untrained recipient keeping the feat'
 Refuse $swiftReq $swiftCold { param($t) $t.everyFinal = @([pscustomobject]@{id='rider';shares=@($leak)}) } @('swift final') 'a swift share left in the area'
 Refuse $swiftReq $swiftCold { param($t) $t.aiRestored = $false } @('restored') 'swift AI not restored'
+
+# Review R4 follow-up: the share variant feats are required on their own; each key tied to its native feat; ranks; the bracket.
+Refuse $shareReq $shareCold { param($t) $t.hire1[0].variantFeats[0].feat = $OF } @('share variant feats') "the second hire's variant naming a feat that is not its pick"
+Refuse $shareReq $shareCold { param($t) $t.hire1[0].variantFeats = @() } @('share variant feats') "the second hire's variant feats empty"
+function Swap-Teamwork($T, [string]$X, [string]$Y) {
+    $gx = @($T.teamwork | Where-Object { $_.StartsWith("$X=") })[0].Split('=')[1]; $gy = @($T.teamwork | Where-Object { $_.StartsWith("$Y=") })[0].Split('=')[1]
+    $T.teamwork = @($T.teamwork | ForEach-Object { if ($_.StartsWith("$X=")) { "$X=$gy" } elseif ($_.StartsWith("$Y=")) { "$Y=$gx" } else { $_ } })
+}
+Refuse $shareReq $shareCold { param($t) Swap-Teamwork $t 'TandemTrip' 'Outflank' } @('share feat keys') 'the Tandem Trip key wired to the Outflank feat'
+Refuse $shareReq $shareCold { param($t) foreach ($u in @($t.second.everyAfter)) { foreach ($s in @($u.shares)) { if ($s.caster -ceq 'hireB') { $s.buff = $ofBuff } } } } @('share feat keys') 'an Outflank share buff carrying the Tandem Trip feat'
+Refuse $shareReq $shareCold { param($t) $t.second.variant = $ofStd; $t.second.commandSpell = $ofStd } @('share feat keys') 'an Outflank cast variant naming the Tandem Trip feat'
+Refuse $shareReq $shareCold { param($t) $t.teamwork = @($t.teamwork | Select-Object -Skip 1) } @('share feat keys') 'a teamwork map missing a key'
+Refuse $shareReq $shareCold { param($t) $t.teamwork = @($t.teamwork | ForEach-Object { if ($_.StartsWith('ShieldWall=')) { "ShieldWall=$TT/TandemTrip" } else { $_ } }) } @('share feat keys') 'a teamwork map naming one feat twice'
+Refuse $swiftReq $swiftCold { param($t) Swap-Teamwork $t 'CoordinatedDefense' 'Outflank' } @('swift feat keys') 'the Coordinated Defense key wired to the Outflank feat'
+Refuse $swiftReq $swiftCold { param($t) $t.hire0[3].variantFeats[0].variant = $ofStd } @('swift feat keys') 'a level-4 Outflank variant recorded for the Tandem Trip feat'
+Refuse $shareReq $shareCold { param($t) (Unit-Of $t.cast.world 'rider').featFacts = @("$TT/901/2") } @('share fact instances') 'a recipient whose fact gained a second rank'
+Refuse $shareReq $shareCold { param($t) (Unit-Of $t.cast.world 'hireB').featFacts = @("$TT/222/2") } @('share fact instances') 'a permanent owner whose own fact gained a rank from the share'
+Refuse $swiftReq $swiftCold { param($t) (Unit-Of $t.cast.world 'hireA').featFacts = @("$OF/$($ownHash[$OF])/1","$TT/$($ownHash[$TT])/1","$CD/$($ownHash[$CD])/2") } @('swift fact instances') 'a caster whose third pick fact gained a rank'
+Refuse $shareReq $shareCold { param($t) $t.expiries[0].previousGameSeconds = 43219.28 } @('share expiry bracket') 'a first expiry whose previous unchanged sample is after its end'
+Refuse $shareReq $shareCold { param($t) $t.expiries[1].previousGameSeconds = 43219.665 } @('share expiry bracket') 'a second expiry whose previous unchanged sample is at its end'
+Refuse $shareReq $shareCold { param($t) $t.expiries[1].PSObject.Properties.Remove('previousGameSeconds') } @('share expiry bracket') 'a version 2 expiry without its previous sample'
+Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].previousGameSeconds = 43280.93 } @('swift expiry bracket') 'a swift expiry whose previous unchanged sample is after its end'
 
 # Independence: an action, an effect and a cleanup failure are all reported together.
 Refuse $shareReq $shareCold { param($t,$f) $t.cast.after.pool = 1; (Unit-Of $t.final 'rider').shares = @($leak); $f.cleanup.pauseRestored = $false } @('share cast action','share final','cleanup') 'three independent failures at once'
@@ -428,10 +454,10 @@ Refuse $shareReq $shareCold { param($t,$f) $t.cast.after.pool = 1; (Unit-Of $t.f
 function Remove-V2Fields($Value) {
     if ($Value -is [array]) { foreach ($item in $Value) { Remove-V2Fields $item }; return }
     if ($Value -isnot [System.Management.Automation.PSCustomObject]) { return }
-    foreach ($name in @('recordVersion','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished')) { $Value.PSObject.Properties.Remove($name) }
+    foreach ($name in @('recordVersion','teamwork','previousGameSeconds','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished')) { $Value.PSObject.Properties.Remove($name) }
     foreach ($p in @($Value.PSObject.Properties)) { Remove-V2Fields $p.Value }
 }
-foreach ($case in @(@($shareReq,$shareCold,@('share cast command','share second command','share fact instances')), @($swiftReq,$swiftCold,@('swift cast command','swift rest actor','swift variant feats','swift fact instances')))) {
+foreach ($case in @(@($shareReq,$shareCold,@('share cast command','share second command','share fact instances','share variant feats','share feat keys','share expiry bracket')), @($swiftReq,$swiftCold,@('swift cast command','swift rest actor','swift variant feats','swift fact instances','swift expiry bracket','swift feat keys')))) {
     $old = Copy-Evidence $case[1]
     Remove-V2Fields $old.combatFixture.tactician
     if ($null -ne $old.combatFixture.tactician.PSObject.Properties['rest']) { $old.combatFixture.tactician.rest.PSObject.Properties.Remove('id'); $old.combatFixture.tactician.rest.PSObject.Properties.Remove('poolMax') }

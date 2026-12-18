@@ -38,17 +38,19 @@ foreach ($line in $script:KmcTacticianIdentities) {
     $script:KmcTacticianBuffKey[$parts[3]] = $parts[0]
 }
 
-# Review R4 expiry clock. Native 2.1.7b: Runner.Update calls Game.Tick once per frame; TimeController.Tick (registered first
-# for the Default mode in GameModesFactory) advances Player.GameTime by DeltaTime = Min(PlayerTimeScale * DebugTimeScale / 12,
-# Time.deltaTime) through TimeSpan.FromSeconds (millisecond rounding); UnitBuffsController, registered after it, runs
-# BuffCollection.Tick, which removes a buff in the first tick whose GameTime >= Buff.EndTime. A share therefore ends no earlier
-# than its record time plus its recorded remaining time and at most one tick later: 1/12 s at time scale 1, plus 1 ms rounding.
-# A larger time scale only lengthens the tick, so this bound can falsely fail and never falsely pass.
+# Review R4 expiry clock. Native 2.1.7b: Runner.Update calls Game.Tick once per frame; TimeController.Tick advances
+# Player.GameTime by DeltaTime = Min(PlayerTimeScale * DebugTimeScale / 12, Time.deltaTime) through TimeSpan.FromSeconds
+# (millisecond rounding); UnitBuffsController runs BuffCollection.Tick, which removes a buff in the first tick whose
+# GameTime >= Buff.EndTime. GameModesFactory registers the TimeController third and UnitBuffsController much later; only that
+# order matters (the clock advances before the buffs tick in the same Game.Tick). A share therefore ends no earlier than its
+# record time plus its recorded remaining time and at most one tick later: 1/12 s at time scale 1, plus 1 ms rounding. Every
+# other clock (a Cutscene, turn-based combat, a time scale above 1, AdvanceGameTime) only lengthens the step, so this bound can
+# falsely fail and never falsely pass. Record version 2 also writes each expiry's previous unchanged sample (previous < end).
 $script:KmcTacticianTickSeconds = 1.0 / 12.0
 $script:KmcTacticianClockSlack = 0.001
 $script:KmcTacticianNotRecorded = 'not recorded by this driver version'
 # The fields record version 2 adds (the self-test checks that the driver writes each one).
-$script:KmcTacticianV2Fields = @('recordVersion','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished','id','poolMax')
+$script:KmcTacticianV2Fields = @('recordVersion','teamwork','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished','id','poolMax','previousGameSeconds')
 
 function Test-KmcTacticianHas($Object, [string]$Name) { return $null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name] }
 
@@ -151,10 +153,44 @@ function Assert-KmcTacticianVariantFeats($T, $Record, [string]$Form, [string]$Pa
 function Get-KmcTacticianFactHash($Unit, [string]$Guid) { return (Get-KmcTacticianFeatEntry $Unit $Guid).Split('/')[1] }
 
 # Record version 2: the recorded fact instances of one feat on one unit (feats is one lookup per blueprint and cannot show two).
+# Each entry is guid/hash/rank; a native duplicate grant raises the rank of the held instance (FeatureCollection.AddFact calls
+# Feature.AddRank), so every instance must be rank 1. Returned as guid/hash, comparable with a feats entry.
 function Get-KmcTacticianInstances($T, $Unit, [string]$Guid) {
     $facts = Get-KmcTacticianRecorded $T $Unit 'featFacts' "Fact instances of $($Unit.id)"
     if ($facts -isnot [array]) { throw "Fact instances of $($Unit.id) are not an array." }
-    return ,([string[]]@($facts | Where-Object { (Get-KmcTacticianFeatGuid ([string]$_)) -ceq $Guid }))
+    $found = foreach ($fact in @($facts | Where-Object { (Get-KmcTacticianFeatGuid ([string]$_)) -ceq $Guid })) {
+        $parts = ([string]$fact).Split('/')
+        if ($parts.Count -ne 3 -or $parts[2] -cne '1') { throw "Fact $fact of $($Unit.id) is not one instance of rank 1." }
+        $parts[0] + '/' + $parts[1]
+    }
+    return ,([string[]]@($found))
+}
+
+# Record version 2: the derived teamwork map, product key -> native feat guid, for exactly the eleven product keys.
+function Get-KmcTacticianTeamwork($T) {
+    $entries = Get-KmcTacticianRecorded $T $T 'teamwork' 'The teamwork map'
+    $map = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+    foreach ($entry in @($entries)) {
+        $key = ([string]$entry).Split('=')[0]; $feat = (([string]$entry) + '=').Split('=')[1].Split('/')[0]
+        if ($map.ContainsKey($key) -or $feat -cnotmatch '^[0-9a-f]{32}$') { throw "Teamwork entry $entry is repeated or names no native feat." }
+        $map[$key] = $feat
+    }
+    $expected = @($script:KmcTacticianIdentities | ForEach-Object { $_.Split('|')[0] } | Sort-Object)
+    if ((@($map.Keys | Sort-Object) -join ',') -cne ($expected -join ',') -or @($map.Values | Select-Object -Unique).Count -ne $map.Count) { throw 'The teamwork map does not name eleven distinct feats for the eleven keys.' }
+    return ,$map
+}
+
+# The key of a variant or share buff names its native feat: a variant or buff of key X wired to feat Y fails.
+function Assert-KmcTacticianKeyFeat($Map, [string]$Key, [string]$Feat, [string]$Label) {
+    if (!$Map.ContainsKey($Key) -or $Map[$Key] -cne $Feat) { throw "$Label is the $Key identity but names feat $Feat." }
+}
+
+# Record version 2: the previous unchanged sample precedes the recorded end, which precedes or equals the observation.
+function Assert-KmcTacticianBracket($T, $Record, [double]$End, [string]$Label) {
+    $previous = Get-KmcTacticianRecorded $T $Record 'previousGameSeconds' "$Label's previous sample"
+    if (!(Test-KmcTacticianNumber $previous) -or !(Test-KmcTacticianNumber $Record.gameSeconds)) { throw "$Label has no sample times." }
+    if ([double]$previous -ge $End) { throw ("$Label's previous unchanged sample ({0:0.000}) is not before the recorded end ({1:0.000})." -f [double]$previous, $End) }
+    if ($End -gt [double]$Record.gameSeconds + 0.000001) { throw "$Label was observed before the recorded end." }
 }
 
 # Each unit of a snapshot holds the feat as at most one fact instance: the given owners exactly one (the same instance as their
@@ -376,7 +412,31 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
                 if ([string]::IsNullOrEmpty($guid) -or ([string]$r.picks[0]).Split(':')[1] -cne $guid) { throw "$($side.record) did not pick the shared feat." }
                 $shared = Get-KmcTacticianShareBuffKey $side.every $side.caster $guid
                 if ($shared -cne $key) { throw "$($side.record) shows the $key variant but its cast delivered the $shared share." }
-                if (Test-KmcTacticianV2 $t) { $null = Assert-KmcTacticianVariantFeats $t $r 'Standard' $script:KmcTacticianStandardParent }
+            }
+        }
+        # Record version 2 (required, never skipped): each hire's visible variant names its earned pick in the standard form.
+        Step 'share variant feats' {
+            foreach ($name in @('hire0','hire1')) { $null = Assert-KmcTacticianVariantFeats $t (@($t.$name)[0]) 'Standard' $script:KmcTacticianStandardParent }
+        }
+        # Record version 2: every variant's and share buff's product key names the native feat the derived teamwork map gives it.
+        Step 'share feat keys' {
+            $map = Get-KmcTacticianTeamwork $t
+            if (([string]$t.feat).Split('/')[0] -cne $guid -or @($map.Values) -cnotcontains $guid) { throw 'The shared feat is not in the teamwork map.' }
+            foreach ($name in @('hire0','hire1')) {
+                foreach ($e in @((Get-KmcTacticianRecorded $t (@($t.$name)[0]) 'variantFeats' "Variant feats of $name"))) {
+                    Assert-KmcTacticianKeyFeat $map $script:KmcTacticianVariantKey[[string]$e.variant] ([string]$e.feat) "Variant $($e.variant)"
+                }
+            }
+            foreach ($c in @($t.cast, $t.second)) {
+                $variant = [string](Get-KmcTacticianRecorded $t $c 'variant' 'The cast variant')
+                if (!$script:KmcTacticianVariantKey.ContainsKey($variant)) { throw "Cast variant $variant is not a Tactician variant." }
+                Assert-KmcTacticianKeyFeat $map $script:KmcTacticianVariantKey[$variant] ([string](Get-KmcTacticianRecorded $t $c 'variantFeat' "The cast variant's feat")) "Cast variant $variant"
+            }
+            foreach ($every in @($t.cast.everyAfter, $t.second.everyAfter)) {
+                foreach ($s in @(@($every) | ForEach-Object { @($_.shares) })) {
+                    if (!$script:KmcTacticianBuffKey.ContainsKey([string]$s.buff)) { throw "Share buff $($s.buff) is not a Tactician buff." }
+                    Assert-KmcTacticianKeyFeat $map $script:KmcTacticianBuffKey[[string]$s.buff] ([string]$s.feat) "Share buff $($s.buff)"
+                }
             }
         }
         # One continuous caster and pool from each hire's level record through its casts to the final snapshot.
@@ -569,6 +629,13 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             $endB = [double]$t.second.gameSecondsAfter + (Get-KmcTacticianRemaining $t.second.everyAfter $recipient $b)
             Assert-KmcTacticianLag $records[0].gameSeconds $endA 'The first expiry'
             Assert-KmcTacticianLag $records[1].gameSeconds $endB 'The second expiry'
+        }
+        # Record version 2: each expiry's previous unchanged sample lies before its recorded end (previous < end <= observed).
+        Step 'share expiry bracket' {
+            $records = @($t.expiries)
+            if ($records.Count -ne 2) { throw 'Not exactly two expiry records to bracket.' }
+            Assert-KmcTacticianBracket $t $records[0] ([double]$t.cast.gameSecondsAfter + (Get-KmcTacticianRemaining $t.cast.everyAfter $recipient $a)) 'The first expiry'
+            Assert-KmcTacticianBracket $t $records[1] ([double]$t.second.gameSecondsAfter + (Get-KmcTacticianRemaining $t.second.everyAfter $recipient $b)) 'The second expiry'
         }
         # Record version 2: actual fact instances in every snapshot. The hires hold their own pick as one instance; any other unit
         # holds the feat exactly as often as it has a carrying share (never two facts from two sources).
@@ -768,6 +835,27 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if (!(Test-KmcTacticianNumber $t.cast.gameSecondsAfter)) { throw 'The cast has no recorded game time.' }
             $end = [double]$t.cast.gameSecondsAfter + (Get-KmcTacticianRemaining $t.cast.everyAfter $recipient $a)
             Assert-KmcTacticianLag $records[0].gameSeconds $end 'The swift expiry'
+        }
+        Step 'swift expiry bracket' {
+            $records = @($t.expiries)
+            if ($records.Count -ne 1) { throw 'Not exactly one expiry record to bracket.' }
+            Assert-KmcTacticianBracket $t $records[0] ([double]$t.cast.gameSecondsAfter + (Get-KmcTacticianRemaining $t.cast.everyAfter $recipient $a)) 'The swift expiry'
+        }
+        # Record version 2: every variant's and share buff's product key names the native feat the derived teamwork map gives it.
+        Step 'swift feat keys' {
+            $map = Get-KmcTacticianTeamwork $t
+            for ($i = 0; $i -lt 20; $i++) {
+                foreach ($e in @((Get-KmcTacticianRecorded $t $records[$i] 'variantFeats' "Variant feats at level $($i + 1)"))) {
+                    Assert-KmcTacticianKeyFeat $map $script:KmcTacticianVariantKey[[string]$e.variant] ([string]$e.feat) "Variant $($e.variant) at level $($i + 1)"
+                }
+            }
+            $variant = [string](Get-KmcTacticianRecorded $t $t.cast 'variant' 'The cast variant')
+            if (!$script:KmcTacticianVariantKey.ContainsKey($variant)) { throw "Cast variant $variant is not a Tactician variant." }
+            Assert-KmcTacticianKeyFeat $map $script:KmcTacticianVariantKey[$variant] ([string](Get-KmcTacticianRecorded $t $t.cast 'variantFeat' "The cast variant's feat")) "Cast variant $variant"
+            foreach ($s in @(@($t.cast.everyAfter) | ForEach-Object { @($_.shares) })) {
+                if (!$script:KmcTacticianBuffKey.ContainsKey([string]$s.buff)) { throw "Share buff $($s.buff) is not a Tactician buff." }
+                Assert-KmcTacticianKeyFeat $map $script:KmcTacticianBuffKey[[string]$s.buff] ([string]$s.feat) "Share buff $($s.buff)"
+            }
         }
         # Record version 2: actual fact instances. The caster holds each of its three picks as one instance; any other unit holds
         # the shared feat exactly as often as it has a carrying share.

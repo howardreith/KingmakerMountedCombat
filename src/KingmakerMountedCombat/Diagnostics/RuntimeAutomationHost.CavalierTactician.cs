@@ -33,7 +33,8 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         private readonly JObject tactician = new JObject();
-        // 2 (review R4): fact instances, variant feats, the cast variant and command, the rest actor, fault and interruption always written.
+        // 2 (review R4): fact instances with ranks, variant feats, the cast variant and command, the rest actor, fault and interruption
+        // always written, the derived teamwork map and each expiry's previous unchanged sample.
         private const int TacticianRecordVersion = 2;
         private bool tacticianHoldPause;
         private UnitEntityData[] tacticianHired;
@@ -49,8 +50,9 @@ namespace KingmakerMountedCombat.Diagnostics
             // Record version 2 (review R4): every teamwork fact instance (feats above is one lookup per blueprint, so it can never
             // show a duplicate), and each visible variant with the feat its earned-visibility component names and its native action.
             var teamwork = new HashSet<BlueprintFeature>(graph.TeamworkFeats.Where(f => !ReferenceEquals(f, null)));
+            // A native duplicate grant is a rank (FeatureCollection.AddFact calls AddRank on the held instance), so each instance's rank is written.
             var featFacts = new JArray(d.Progression.Features.RawFacts.Where(fact => fact?.Blueprint is BlueprintFeature bf && teamwork.Contains(bf))
-                .Select(fact => fact.Blueprint.AssetGuid + "/" + RuntimeHelpers.GetHashCode(fact)));
+                .Select(fact => fact.Blueprint.AssetGuid + "/" + RuntimeHelpers.GetHashCode(fact) + "/" + ((fact as Feature)?.Rank ?? 0)));
             var visible = new JArray();
             var variantFeats = new JArray();
             foreach (var parent in new[] { graph.TacticianAbility, graph.TacticianSwiftAbility })
@@ -75,6 +77,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["visible"] = visible, ["variantFeats"] = variantFeats, ["standard"] = unit.CombatState.Cooldown.StandardAction, ["swift"] = unit.CombatState.Cooldown.SwiftAction,
                 ["conscious"] = d.State.IsConscious, ["position"] = new JArray(unit.Position.x, unit.Position.y, unit.Position.z) };
         }
+
+        // Record version 2: the derived teamwork map (product key = native feat guid/name, in the graph's order), so each variant's and
+        // share buff's key can be tied to its native feat.
+        private static JArray TacticianTeamwork(CavalierClassGraph graph) => new JArray(Enumerable.Range(0, Math.Min(graph.TeamworkFeats.Length, CavalierTacticianFeats.Keys.Length))
+            .Select(i => CavalierTacticianFeats.Keys[i] + "=" + (ReferenceEquals(graph.TeamworkFeats[i], null) ? "" : graph.TeamworkFeats[i].AssetGuid + "/" + graph.TeamworkFeats[i].name)));
 
         private static JArray TacticianShares(UnitEntityData unit)
         {
@@ -323,14 +330,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
             var started = elapsedSeconds;
             var seen = TacticianSignature(all, graph);
+            // Record version 2: the game time of the last sample before each change that still showed the earlier picture.
+            var previous = game.TimeController.GameTime.TotalSeconds;
             while (game.TimeController.GameTime.TotalSeconds < end && elapsedSeconds - started < 150)
             {
                 fixtureStepStarted = elapsedSeconds;
                 yield return null;
                 var now = TacticianSignature(all, graph);
-                if (now == seen) continue;
+                if (now == seen) { previous = game.TimeController.GameTime.TotalSeconds; continue; }
                 seen = now;
-                into.Add(new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = TacticianWorld(graph, all) });
+                into.Add(new JObject { ["frame"] = Time.frameCount, ["previousGameSeconds"] = previous, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
+                    ["world"] = TacticianWorld(graph, all) });
+                previous = game.TimeController.GameTime.TotalSeconds;
                 if (TacticianEveryShare().Count == 0) break;
             }
         }
@@ -349,6 +360,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             fixtureEvidence["tactician"] = tactician;
             tactician["recordVersion"] = TacticianRecordVersion;
+            tactician["teamwork"] = TacticianTeamwork(graph);
             var owner = fixtureAdmission.Rider;
             var horse = fixtureAdmission.Horse;
             var main = game.Player.MainCharacter.Value;
@@ -444,6 +456,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             fixtureEvidence["tactician"] = tactician;
             tactician["recordVersion"] = TacticianRecordVersion;
+            tactician["teamwork"] = TacticianTeamwork(graph);
             var owner = fixtureAdmission.Rider;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
