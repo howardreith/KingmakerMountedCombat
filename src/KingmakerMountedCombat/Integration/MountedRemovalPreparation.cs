@@ -1,10 +1,14 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
@@ -42,6 +46,7 @@ namespace KingmakerMountedCombat.Integration
     {
         internal const string CleanupSaveName = "KMC_CLEANUP";
         private const double SaveTimeoutSeconds = 120;
+        private const int ShownReferences = 8;
         private readonly GameMountedRelationshipService relationship;
         private readonly MountedPersistenceService persistence;
         private readonly MountedCombatController combat;
@@ -172,9 +177,11 @@ namespace KingmakerMountedCombat.Integration
             assessment.World = facts;
             assessment.Reasons.AddRange(RemovalReadinessPolicy.WorldReasons(facts));
             if (assessment.PermanentReferences.Count != 0)
-                assessment.Reasons.Add("This campaign still references a KMC companion (" +
-                    string.Join("; ", assessment.PermanentReferences) + "). A save with it cannot be opened without KMC: " +
-                    "remove or respec that companion first, or keep KMC installed for this campaign.");
+                // One high-level cavalier alone has dozens of them: the box shows the first, the log all.
+                assessment.Reasons.Add("This campaign still uses KMC content (" +
+                    string.Join("; ", assessment.PermanentReferences.Take(ShownReferences)) +
+                    (assessment.PermanentReferences.Count > ShownReferences ? "; and " + (assessment.PermanentReferences.Count - ShownReferences) + " more, listed in the mod log" : "") +
+                    "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.");
             LastAssessment = assessment;
             return assessment;
         }
@@ -184,17 +191,12 @@ namespace KingmakerMountedCombat.Integration
         internal static List<string> FindPermanentReferences(Game game, HorseCompanionBlueprintService horseCompanion)
         {
             var references = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var units = new List<UnitEntityData>();
             // No catch here: an enumeration failure surfaces to Assess, which
             // records it as a failed inspection rather than a clean world.
-            units.AddRange(game.State.Units.Where(u => u != null));
-            units.AddRange(game.Player.AllCharacters.Where(u => u != null));
             var feature = horseCompanion.HorseFeature;
             var upgrade = horseCompanion.HorseUpgrade;
-            foreach (var unit in units)
+            foreach (var unit in LoadedUnits(game))
             {
-                if (!seen.Add(unit.UniqueId)) continue;
                 var guid = unit.Blueprint?.AssetGuid;
                 if (string.Equals(guid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal))
                     references.Add("unit " + unit.CharacterName + " [" + unit.UniqueId + "] is the KMC Horse");
@@ -232,6 +234,27 @@ namespace KingmakerMountedCombat.Integration
             return references;
         }
 
+        // The loaded world and the cross-scene characters (benched ones too), each once.
+        private static IEnumerable<UnitEntityData> LoadedUnits(Game game)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            return game.State.Units.Concat(game.Player.AllCharacters).Where(unit => unit != null && seen.Add(unit.UniqueId)).ToArray();
+        }
+
+        private static readonly FieldInfo[] AutoPlaced = new[] { "m_AlreadyAutomaniclyAdded", "m_ActivatableAbilityAlreadyAutomaniclyAdded" }
+            .Select(name => typeof(UnitUISettings).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)).Where(field => field != null).ToArray();
+
+        // The native action bar saves the name of every ability it ever placed by itself, and keeps it through a respec or after a lent
+        // toggle is gone. What the unit no longer has is forgotten, or no save of this campaign could ever be opened without KMC.
+        internal static void ForgetLostAbilities(UnitDescriptor descriptor)
+        {
+            if (descriptor?.UISettings == null) return;
+            var own = new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal);
+            foreach (var placed in AutoPlaced.Select(field => field.GetValue(descriptor.UISettings)).OfType<IList>())
+                for (var index = placed.Count - 1; index >= 0; index--)
+                    if (placed[index] is BlueprintUnitFact ability && own.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null) placed.RemoveAt(index);
+        }
+
         internal static IEnumerable<string> CavalierReferences(UnitDescriptor descriptor)
         {
             var progression = descriptor?.Progression;
@@ -248,6 +271,17 @@ namespace KingmakerMountedCombat.Integration
                 var source = fact?.Source?.AssetGuid;
                 if (source != null && active.TryGetValue(source, out var sourceKey)) yield return "has a fact granted by the KMC Cavalier " + sourceKey;
             }
+            // What a Cavalier leaves on anyone, himself included: a mark, share, ward or banner effect, a lent toggle, a native condition one of
+            // his abilities caused, and his pools.
+            foreach (var fact in new FactCollection[] { descriptor.Buffs, descriptor.Abilities, descriptor.ActivatableAbilities }.Where(facts => facts != null).SelectMany(facts => facts.Enumerable))
+            {
+                if (active.TryGetValue(fact?.Blueprint?.AssetGuid ?? "", out var key)) { yield return "carries the KMC Cavalier effect or ability " + key; continue; }
+                for (var context = fact?.MaybeContext; context != null; context = context.ParentContext)
+                    if (active.TryGetValue(context.AssociatedBlueprint?.AssetGuid ?? "", out var cause)) { yield return "carries an effect caused by the KMC Cavalier " + cause; break; }
+            }
+            if (descriptor.Resources == null) yield break;
+            foreach (var pool in descriptor.Resources)
+                if (active.TryGetValue(pool?.AssetGuid ?? "", out var key)) yield return "has the KMC Cavalier pool " + key;
         }
 
         // The user's button. Refuses with the assessment's reasons; otherwise
@@ -266,7 +300,8 @@ namespace KingmakerMountedCombat.Integration
                 RefusalCount++;
                 State = RemovalPreparationState.Refused;
                 Status = "Not prepared: " + assessment.Summary;
-                logger.Warning("Prepare-to-disable refused: " + assessment.Summary);
+                logger.Warning("Prepare-to-disable refused: " + assessment.Summary +
+                    (assessment.PermanentReferences.Count > ShownReferences ? " All references: " + string.Join("; ", assessment.PermanentReferences) : ""));
                 return false;
             }
             if (assessment.Mounted && !cleanup())
@@ -283,6 +318,7 @@ namespace KingmakerMountedCombat.Integration
                 logger.Error(Status);
                 return false;
             }
+            foreach (var unit in LoadedUnits(Game.Instance)) ForgetLostAbilities(unit.Descriptor);
             // Exploration repair: a removal save never carries retained mounted intent (its pairs are already dismounted).
             persistence.DropRetainedIntent("removal preparation started");
             var game = Game.Instance;
