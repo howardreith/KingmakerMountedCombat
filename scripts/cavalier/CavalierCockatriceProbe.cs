@@ -418,6 +418,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new Harmony12.HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ScriptedChecks", F)));
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new Harmony12.HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new Harmony12.HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new Harmony12.HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
+            harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new Harmony12.HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
             harmony.Patch(typeof(UnitUseAbility).GetMethod("OnAction", F), new Harmony12.HarmonyMethod(typeof(CockatriceStubs).GetMethod("Cast", F)), new Harmony12.HarmonyMethod(patches.GetMethod("NativeAbilityActionPostfix", F)), null);
             var blade = Arm(AttackType.Melee); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);
 
@@ -682,7 +683,7 @@ public static partial class CavalierChassisProbe
         object controller = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedCombatController")), service = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.GameMountedRelationshipService"));
         object charge = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand")), run = Enum.Parse(K("KingmakerMountedCombat.Domain.MountedChargeRequestRoute"), "Run");
         object owner = InvokeOn(controller, "CreateChargeOwner", rider, mount, target, rider.Commands, mount.Commands, null, 17L, 0);
-        Field(owner, "Command", charge); Field(controller, "chargeOwner", owner); SetMember(service, "CombatOwner", controller);
+        Field(owner, "Command", charge); Field(controller, "chargeOwner", owner); SetMember(service, "CombatOwner", controller); Claim(service, rider, mount);
         FieldInfo bound = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchBridge").GetField("Service", F); object previous = bound.GetValue(null);
         bound.SetValue(null, service);
         try
@@ -922,6 +923,19 @@ public static partial class CavalierChassisProbe
                     if (!held || amid) continue;   // natively a movement order waits behind a full attack
                     rider.Commands.Run(new UnitMoveTo(new UnityEngine.Vector3(5, 0, 0), 0)); Check(!rider.HoldState && !restricted(), where + "his next movement order ends the Hold as native ends it");
                 }
+                // Paid for and still unstarted behind the swings, when the target is lost.
+                foreach (string lost in new[] { "changes sides", "leaves reach" }) foreach (bool asked in new[] { true, false })
+                {
+                    setup(); bound.SetValue(null, null); if (mounted) Riding(bound, cavalier(), horse()); UnitEntityData rider = cavalier(), foe = enemy(); var swings = new FullAttack(); rider.Commands.Run(swings); Act(); rider.HoldState = true;
+                    if (asked) strike(); else cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, foe);
+                    int early = Frames(rider, 1); var reaction = rider.Commands.Free as UnitAttackOfOpportunity; bool waits = early == 0 && rider.CombatState.AttackOfOpportunityCount == 2 && reaction != null && !reaction.IsStarted;
+                    if (lost == "changes sides") CockatriceStubs.Side[foe] = CockatriceStubs.Side[rider]; else Reaches(rider, foe, false);
+                    int made = Frames(rider, 3); bool running = swings.IsRunning && ReferenceEquals(rider.Commands.Standard, swings) && rider.Commands.Free == null && rider.CombatState.AttackOfOpportunityCount == 2;
+                    if (!asked) { Check(waits && made == 1 && running, where + "control: a native opportunity waiting behind his full attack strikes a foe that " + lost); continue; }
+                    Check(waits && made == 0 && running && reaction.Result == UnitCommand.ResultType.Interrupt && rider.HoldState, where + "a foe that " + lost + " while the paid response waits behind his full attack is not attacked: the response is interrupted, its opportunity stays spent, the swings and the Hold go on");
+                    CockatriceStubs.Side[foe] = 2; Reaches(rider, foe, true); strike();
+                    Check(Frames(rider, 3) == 1 && rider.CombatState.AttackOfOpportunityCount == 1 && rider.HoldState && swings.IsRunning, where + "and the next critical hit on that foe, hostile and in reach again, is answered once");
+                }
                 setup(); bound.SetValue(null, null); if (mounted) Riding(bound, cavalier(), horse());
                 cavalier().HoldState = true; cavalier().CombatState.AttackOfOpportunity(enemy()); Check(!cavalier().HoldState, where + "control: an ordinary native opportunity ends it");
                 setup(); cavalier().HoldState = true; strike(); Invoke(opportunity, "TickStarting"); failing = true; bool thrown = false;
@@ -931,6 +945,16 @@ public static partial class CavalierChassisProbe
         }
         finally { bound.SetValue(null, previous); harmony.UnpatchAll("kmc.test.cavalier.cockatrice.hold"); }
     }
+    // The pair's claim on both actors, through which the product's patches find its service.
+    static void Claim(object service, UnitEntityData rider, UnitEntityData mount)
+    {
+        Type serviceType = service.GetType(), registryType = serviceType.GetProperty("Ownership", F) != null ? serviceType.GetProperty("Ownership", F).PropertyType : serviceType.GetField("Ownership", F).FieldType;
+        object registry = Activator.CreateInstance(registryType, F, null, new object[] { new Func<UnitEntityData, string>(unit => unit.UniqueId) }, null);
+        Func<bool> ready = () => true; var claim = new object[] { cockatriceGame.Player, "campaign", rider, mount, 1L, service, ready, ready, ready, null, null, 6, null };
+        if (!(bool)registryType.GetMethod("TryReserve", F).Invoke(registry, claim)) throw new InvalidOperationException("the pair was refused: " + claim[10]);
+        registryType.GetMethod("Commit", F).Invoke(registry, new[] { claim[9] });
+        if (serviceType.GetProperty("Ownership", F) != null) Field(service, "<Ownership>k__BackingField", registry); else Field(service, "Ownership", registry);
+    }
     // A mounted pair as the Hold decision reads it: the real ownership registry, pair service, combat controller and its ledgers.
     static object Riding(FieldInfo bound, UnitEntityData rider, UnitEntityData mount)
     {
@@ -938,12 +962,7 @@ public static partial class CavalierChassisProbe
         object controller = FormatterServices.GetUninitializedObject(controllerType), service = FormatterServices.GetUninitializedObject(serviceType);
         FieldInfo runtimeField = serviceType.GetField("runtime", F); object runtime = FormatterServices.GetUninitializedObject(runtimeField.FieldType);
         Field(runtime, "rider", rider); Field(runtime, "mount", mount); runtimeField.SetValue(service, runtime);
-        Type registryType = serviceType.GetProperty("Ownership", F) != null ? serviceType.GetProperty("Ownership", F).PropertyType : serviceType.GetField("Ownership", F).FieldType;
-        object registry = Activator.CreateInstance(registryType, F, null, new object[] { new Func<UnitEntityData, string>(unit => unit.UniqueId) }, null);
-        Func<bool> ready = () => true; var claim = new object[] { cockatriceGame.Player, "campaign", rider, mount, 1L, service, ready, ready, ready, null, null, 6, null };
-        if (!(bool)registryType.GetMethod("TryReserve", F).Invoke(registry, claim)) throw new InvalidOperationException("the pair was refused: " + claim[10]);
-        registryType.GetMethod("Commit", F).Invoke(registry, new[] { claim[9] });
-        if (serviceType.GetProperty("Ownership", F) != null) Field(service, "<Ownership>k__BackingField", registry); else Field(service, "Ownership", registry);
+        Claim(service, rider, mount);
         SetMember(service, "CombatOwner", controller); Field(controller, "relationship", service);
         foreach (string part in new[] { "automaticRuns", "retainedOrder", "automaticGate", "mountHold" }) { FieldInfo f = controllerType.GetField(part, F); f.SetValue(controller, Activator.CreateInstance(f.FieldType, true)); }
         bound.SetValue(null, service);
@@ -1014,7 +1033,7 @@ public static partial class CavalierChassisProbe
         pool.Spend(use, resource.Amount);
         Check(first == 1 && pool.GetResourceAmount(use) == 0 && !pool.HasEnoughResource(use, resource.Amount), "C05C-3 one use a day: a second activation finds no use");
         var saved = new UnitAbilityResourceCollection(rider.Descriptor); saved.PersistantResources = pool.PersistantResources;
-        Check(saved.GetResourceAmount(use) == 0, "C05C-3 the spent use survives the native save form"); pool.Restore(use);
+        Check(saved.ContainsResource(use) && saved.GetResourceAmount(use) == 0, "C05C-3 the spent use survives the native save form"); pool.Restore(use);
         Check(pool.GetResourceAmount(use) == 1, "C05C-3 a rest restores exactly one");
         FieldInfo[] stored = buff.ComponentsArray.Single().GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(f => f.IsDefined(typeof(Newtonsoft.Json.JsonPropertyAttribute), false)).ToArray();
         Check(stored.Select(f => f.FieldType).OrderBy(t => t.Name).SequenceEqual(new[] { typeof(bool), typeof(int) }), "C05C-3 the taken value is saved with the buff in the native component data form");

@@ -68,6 +68,16 @@ namespace KingmakerMountedCombat.Integration
         internal static bool Delivers(UnitCommand command) => command is UnitAttackOfOpportunity reaction && (given.TryGetValue(reaction, out _) ||
             asking != null && ReferenceEquals(reaction.Executor, asking.Actor) && ReferenceEquals(reaction.Target, asking.Target));
 
+        // Prefix of the native command start. A command native had to queue behind one that cannot be interrupted starts a frame after it was
+        // paid for; the target may have changed sides or left reach by then, and native looks at neither again. Such a command is ended as
+        // native ends one that cannot go on; what native spent stays spent. Every other command starts as native decides.
+        internal static bool MayStart(UnitCommand command)
+        {
+            if (!(command is UnitAttackOfOpportunity reaction) || !given.TryGetValue(reaction, out _) || Threatens(reaction.Executor, reaction.Target)) return true;
+            reaction.Interrupt();
+            return false;
+        }
+
         internal static void Clear() => waiting.Clear();
 
         // The start of the native engagement tick. Native clears its one-tick refusals (a teleport) at the end of that tick.
@@ -105,10 +115,13 @@ namespace KingmakerMountedCombat.Integration
             actor.Commands.Free?.IsFinished != false && actor.Commands.Queue.Count == 0 && actor.Commands.GroupCommand == null &&
             !actor.AreHandsBusyWithAnimation && Game.Instance.HandsEquipmentController?.IsUpdateScheduledFor(actor) != true && MountedPatchController.AdmitsReaction(actor);
 
+        // Now: hostile, and physically in reach. The native registration of an engagement can outlive both.
+        private static bool Threatens(UnitEntityData actor, UnitEntityData target) => actor.IsEnemy(target) && actor.IsEngage(target);
+
         private static void Ask(Request request)
         {
             var actor = request.Actor;
-            if (!actor.IsEnemy(request.Target) || !actor.CombatState.IsEngage(request.Target) || !actor.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
+            if (!Threatens(actor, request.Target) || !actor.CombatState.IsEngage(request.Target) || request.Still?.Invoke() == false) return;
             var before = actor.Commands.Free;
             asking = request;
             try { if (!actor.CombatState.AttackOfOpportunity(request.Target)) return; }
