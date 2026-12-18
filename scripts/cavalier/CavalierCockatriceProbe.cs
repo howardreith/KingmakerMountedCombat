@@ -337,6 +337,12 @@ public static partial class CavalierChassisProbe
 
     public static int RunCockatrice(Assembly product)
     {
+        return CockatriceWorld(product, "COCKATRICE RULES", (mark, reroute) => { CockatriceChallenge(mark); CockatriceNested(mark); CockatriceFeat(); CockatriceDemoralize(); CockatriceGlory(); CockatriceTriumph(); });
+    }
+    // One fight on the native controllers for the given cases (the Order of the Shroud's gate runs its own in it). They receive the
+    // Challenge mark and the rewriting of a native or product method's one engine call.
+    static int CockatriceWorld(Assembly product, string title, Action<BlueprintBuff, Action<MethodBase, string, string>> cases)
+    {
         CockatriceStart(product);
         Type service = K("KingmakerMountedCombat.Integration.CavalierChallengeService"), patches = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods");
         var harmony = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.cockatrice");
@@ -423,7 +429,7 @@ public static partial class CavalierChassisProbe
             var session = new object();
             Invoke(service, "Start", new object[] { new Action<string>(reported.Add), reader, new Func<object>(() => session), new Func<IEnumerable<UnitEntityData>>(() => field), new Action<Buff>(b => b.Remove()) });
             K("KingmakerMountedCombat.Integration.CavalierCockatrice").GetField("MountOf", F).SetValue(null, (Func<UnitEntityData, UnitEntityData>)(unit => ReferenceEquals(unit, ridingIt) ? ridden : null));
-            CockatriceChallenge(mark); CockatriceNested(mark); CockatriceFeat(); CockatriceDemoralize(); CockatriceGlory(); CockatriceTriumph();
+            cases(mark, reroute);
             Check(CockatriceStubs.Faults.Count == 0 && reported.Count == 0, "C05C no native or product handler faulted in any case");
         }
         catch (Exception error) { Check(false, "C05C the rule probe stopped: " + error); }
@@ -435,7 +441,7 @@ public static partial class CavalierChassisProbe
             if (mark != null) Invoke(service, "Stop", mark);
             harmony.UnpatchAll("kmc.test.cavalier.cockatrice"); instance.SetValue(null, held);
         }
-        Console.WriteLine("CAVALIER COCKATRICE RULES PASS=" + passed + " FAIL=" + failures.Count);
+        Console.WriteLine("CAVALIER " + title + " PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
@@ -665,6 +671,24 @@ public static partial class CavalierChassisProbe
     }
     static int Opportunities(UnitEntityData unit) { return CockatriceStubs.Struck.Count(a => a.IsAttackOfOpportunity && ReferenceEquals(a.Initiator, unit)); }
 
+    // A mounted charge whose attack has not started yet, with the real charge owner and the product's own gate. The cases receive: whether that
+    // gate refuses an attack of opportunity on this foe now; the start of the charge attack; whether the charge is still owned and unfinished.
+    static void Charging(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, Action<Func<UnitEntityData, bool>, Action, Func<bool>> cases)
+    {
+        object controller = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedCombatController")), service = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.GameMountedRelationshipService"));
+        object charge = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand")), run = Enum.Parse(K("KingmakerMountedCombat.Domain.MountedChargeRequestRoute"), "Run");
+        object owner = InvokeOn(controller, "CreateChargeOwner", rider, mount, target, rider.Commands, mount.Commands, null, 17L, 0);
+        Field(owner, "Command", charge); Field(controller, "chargeOwner", owner); SetMember(service, "CombatOwner", controller);
+        FieldInfo bound = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchBridge").GetField("Service", F); object previous = bound.GetValue(null);
+        bound.SetValue(null, service);
+        try
+        {
+            cases(foe => !(bool)InvokeOn(controller, "AdmitChargeCommand", rider.Commands, new UnitAttackOfOpportunity(foe), run), () => Field(charge, "<IsStarted>k__BackingField", true),
+                () => ReferenceEquals(Get(controller, "chargeOwner"), owner) && !((UnitCommand)charge).IsFinished);
+        }
+        finally { bound.SetValue(null, previous); }
+    }
+
     static void CockatriceGlory()
     {
         // Attacker's d20, then the confirmation's; a x2 weapon threatens on 20.
@@ -751,21 +775,15 @@ public static partial class CavalierChassisProbe
             Check(Frames(rider, 2) == 0 && left() == 3, "C05C-2 a waiting response ends unspent when " + end);
         }
 
-        // A mounted charge between its shell and its attack, with the real charge owner and the product's own gate.
-        setup(); Type combatType = K("KingmakerMountedCombat.Integration.MountedCombatController"), relation = K("KingmakerMountedCombat.Integration.GameMountedRelationshipService"), bridge = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchBridge");
-        object controller = FormatterServices.GetUninitializedObject(combatType), service = FormatterServices.GetUninitializedObject(relation), charge = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"));
-        object owner = InvokeOn(controller, "CreateChargeOwner", rider, mount, next, rider.Commands, mount.Commands, null, 17L, 0);
-        Field(owner, "Command", charge); Field(controller, "chargeOwner", owner); SetMember(service, "CombatOwner", controller); FieldInfo bound = bridge.GetField("Service", F); object previous = bound.GetValue(null);
-        bound.SetValue(null, service);
-        try
+        // A mounted charge between its shell and its attack.
+        setup();
+        Charging(rider, mount, next, (refuses, started, intact) =>
         {
-            crit(ally, foe, 20, 19); held = Frames(rider, 3); object route = Enum.Parse(K("KingmakerMountedCombat.Domain.MountedChargeRequestRoute"), "Run");
-            bool refusedRun = !(bool)InvokeOn(controller, "AdmitChargeCommand", rider.Commands, new UnitAttackOfOpportunity(foe), route);
-            Check(refusedRun && held == 0 && left() == 3 && ReferenceEquals(Get(controller, "chargeOwner"), owner) && !((UnitCommand)charge).IsFinished, "C05C-2 while a mounted charge is starting, whose gate would refuse the command after native had spent, nothing is asked for: allowance and charge are intact");
-            Field(charge, "<IsStarted>k__BackingField", true);
-            Check(Frames(rider, 1) == 1 && left() == 2 && ReferenceEquals(Get(controller, "chargeOwner"), owner), "C05C-2 once the charge attack has started the waiting response is delivered beside it");
-        }
-        finally { bound.SetValue(null, previous); }
+            crit(ally, foe, 20, 19); held = Frames(rider, 3);
+            Check(refuses(foe) && held == 0 && left() == 3 && intact(), "C05C-2 while a mounted charge is starting, whose gate would refuse the command after native had spent, nothing is asked for: allowance and charge are intact");
+            started();
+            Check(Frames(rider, 1) == 1 && left() == 2 && intact(), "C05C-2 once the charge attack has started the waiting response is delivered beside it");
+        });
 
         // Native overlaps, before and after the feature in the bus order.
         Action<UnitEntityData> seize = unit => { var part = New<SiezeTheMoment>("$Seize"); Give(unit, "Seize", part, f => part.SiezeTheMomentFact = f); };

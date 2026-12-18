@@ -364,6 +364,7 @@
       ],
       "focusedTests": [
         "Test-CavalierCockatrice.ps1",
+        "Test-CavalierShroud.ps1",
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-CavalierChallenge.ps1",

@@ -116,14 +116,15 @@ namespace KingmakerMountedCombat.Integration
             owner.Command != null ? !owner.Command.IsStarted && !owner.Command.IsFinished : mountContainer;
 
         // The same decision for a native attack of opportunity that has not been asked for yet: native pays for one even when its Run is
-        // refused. Nothing is changed here. A finished charge that still has to drain answers no until the bounded update drains it.
+        // refused. While the unit cannot be interrupted native queues it, and a live charge keeps a queued command back until it ends, so
+        // that is asked as the promotion it will be. Nothing is changed here. A finished charge that still has to drain answers no until the bounded update drains it.
         internal bool AdmitsReaction(UnitCommands container)
         {
             var current = chargeOwner;
             if (current == null || !ReferenceEquals(container, current.RiderCommands) && !ReferenceEquals(container, current.MountCommands)) return true;
             var mountContainer = ReferenceEquals(container, current.MountCommands);
-            return MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, ChargeLive(current), ChargeAttackWaiting(current, mountContainer), mountContainer,
-                false, mountContainer && container.HasUniterrapitble()) == MountedChargeRequestDecision.Pass;
+            var route = container.HasUniterrapitble() ? MountedChargeRequestRoute.QueuePromotion : MountedChargeRequestRoute.Run;
+            return MountedChargeRequestPolicy.Decide(route, false, ChargeLive(current), ChargeAttackWaiting(current, mountContainer), mountContainer, false) == MountedChargeRequestDecision.Pass;
         }
 
         // Called before any native queue mutation. Reentrant Run/AddToQueue for the same exact
