@@ -40,6 +40,7 @@ namespace KingmakerMountedCombat.Integration
         internal static CavalierClassGraph ActiveGraph => Enabled ? readGraph?.Invoke() : null;
         private static Func<object> readSession;
         private static Func<IEnumerable<UnitEntityData>> readUnits;
+        internal static IEnumerable<UnitEntityData> Units => readUnits?.Invoke() ?? Enumerable.Empty<UnitEntityData>();
         internal static Action<Buff> ScheduleRemoval { get; private set; } = DeferRemoval;
         private static void DeferRemoval(Buff buff) => buff.RemoveAfterDelay();
 

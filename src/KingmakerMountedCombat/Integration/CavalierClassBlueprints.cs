@@ -157,7 +157,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Order.Lion.Name", "Order of the Lion" },
             { "KMC.Cavalier.Order.Lion.Description", "Cavaliers of the lion serve a sovereign and protect their liege. Class skill: Knowledge (World). A lion dodges the target of his challenge, rallies his allies with Lion's Call at 2nd level and For the King at 8th level, and shields adjacent allies with Shield of the Liege at 15th level." },
             { "KMC.Cavalier.Order.Cockatrice.Name", "Order of the Cockatrice" },
-            { "KMC.Cavalier.Order.Cockatrice.Description", "Cavaliers of the cockatrice seek personal glory above all. This order grants no additional class skill. The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Cockatrice.Description", "Cavaliers of the cockatrice seek personal glory above all. This order grants no additional class skill." },
             { "KMC.Cavalier.Order.Shroud.Name", "Order of the Shroud" },
             { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). The order's abilities are added in a later version." },
             { "KMC.Cavalier.Order.Paw.Name", "Order of the Paw" },

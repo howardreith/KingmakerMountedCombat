@@ -219,6 +219,33 @@ public static partial class CavalierChassisProbe
 
     const string VolleyFireVariantGuid = "53f4d8597163db24f8309462aadc4348", VolleyFireFeatureGuid = "c4b555225f565bb40a855c1bfeeff07e";
     const string TeamworkSelectionGuid = "90b882830b3988446ae681c6596460cc";
+    // Sprint 05C: Dazzling Display as 2.1.7b has it (the feat grants the full-round ability, whose one action demoralizes all enemies
+    // within 30 feet), the native Shaken buff, and the facts whose icons the Order of the Cockatrice borrows.
+    static void CockatriceNatives(Natives n)
+    {
+        Type order = K("KingmakerMountedCombat.Integration.CavalierCockatriceBlueprints");
+        Func<string, string> guid = name => (string)Get(order, name);
+        BlueprintBuff shaken = New<BlueprintBuff>("Shaken"); shaken.Stacking = StackingType.Summ;
+        AddCondition condition = New<AddCondition>("$Shaken"); condition.Condition = UnitCondition.Shaken;
+        shaken.ComponentsArray = new BlueprintComponent[] { condition };
+        BlueprintAbility display = New<BlueprintAbility>("DazzlingDisplayAction"); display.NeedEquipWeapons = true; display.ResourceAssetIds = new[] { "d80d51c0a08f35140b10dd1526e540c4" };
+        typeof(BlueprintAbility).GetField("m_IsFullRoundAction", F).SetValue(display, true);
+        Kingmaker.UnitLogic.Mechanics.Actions.Demoralize demoralize = New<Kingmaker.UnitLogic.Mechanics.Actions.Demoralize>("$Demoralize"); demoralize.Buff = shaken; demoralize.DazzlingDisplay = true;
+        AbilityEffectRunAction run = New<AbilityEffectRunAction>("$DisplayRun"); run.Actions = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { demoralize } };
+        display.ComponentsArray = new BlueprintComponent[] { New<Kingmaker.UnitLogic.Abilities.Components.Base.AbilitySpawnFx>("$DisplayFx"), run, New<AbilityTargetsAround>("$DisplayAround") };
+        BlueprintFeature feat = New<BlueprintFeature>("DazzlingDisplayFeature"); feat.Ranks = 1; feat.IsClassFeature = true; feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat };
+        AddFacts grant = New<AddFacts>("$DisplayFacts"); grant.Facts = new BlueprintUnitFact[] { display };
+        feat.ComponentsArray = new BlueprintComponent[] { grant };
+        n.Add(guid("ShakenGuid"), shaken); n.Add(guid("DazzlingDisplayActionGuid"), display); n.Add(guid("DazzlingDisplayGuid"), feat);
+        Action<BlueprintUnitFact> icon = fact => typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(fact, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+        icon(feat);
+        foreach (string donor in new[] { "ChallengeIconGuid", "DemoralizedIconGuid", "StealGloryIconGuid", "TriumphIconGuid" })
+        {
+            // Two orders may borrow one native icon.
+            if (n.ById.ContainsKey(guid(donor))) continue;
+            BlueprintFeature fact = New<BlueprintFeature>(donor); icon(fact); n.Add(guid(donor), fact);
+        }
+    }
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
@@ -331,6 +358,7 @@ public static partial class CavalierChassisProbe
             typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(lionIcon, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierLionBlueprints"), donor), lionIcon);
         }
+        CockatriceNatives(n);
         return n;
     }
 
