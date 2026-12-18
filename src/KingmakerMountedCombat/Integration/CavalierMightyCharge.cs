@@ -4,8 +4,9 @@ using System.Linq;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Facts;
-using Kingmaker.Controllers.Combat;
+using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Items;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.ResourceLinks;
@@ -137,14 +138,22 @@ namespace KingmakerMountedCombat.Integration
 
         // One native maneuver check by the rider, as the native ManeuverOnAttack rolls it: no command, no action, nothing that provokes
         // and no movement of the rider or mount. The native rule owns concealment, immunity, CMB, CMD, prone and the push along the
-        // navmesh. A target the rider no longer threatens (either moved away) is left alone.
-        internal static RuleCombatManeuver Attempt(UnitEntityData rider, UnitEntityData target)
+        // navmesh. A target now outside the strike's own mounted reach (either moved away) is left alone.
+        internal static RuleCombatManeuver Attempt(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, ItemEntityWeapon weapon)
         {
             var source = Source(rider);
             var choice = source == null ? CavalierManeuver.Off : Preference(rider);
-            if (choice == CavalierManeuver.Off || !rider.IsEngage(target)) return null;
-            if (choice == CavalierManeuver.Trip && !target.CanBeKnockedOff()) return null;
-            return Rulebook.Trigger(new RuleCombatManeuver(rider, target, choice == CavalierManeuver.Trip ? CombatManeuver.Trip : CombatManeuver.BullRush) { Reason = source });
+            if (choice == CavalierManeuver.Off || !MountedChargeGeometry.WithinStrikeReach(mount, target, weapon)) return null;
+            var kind = choice == CavalierManeuver.Trip ? CombatManeuver.Trip : CombatManeuver.BullRush;
+            if (Immune(target, kind) || kind == CombatManeuver.Trip && !target.CanBeKnockedOff()) return null;
+            return Rulebook.Trigger(new RuleCombatManeuver(rider, target, kind) { Reason = source });
         }
+
+        // An immune target makes the native rule stop before its roll, where its unset numbers read as a success and feats such as Greater
+        // Trip answer it with attacks of opportunity. So an immune target is never attempted.
+        private static bool Immune(UnitEntityData target, CombatManeuver kind) =>
+            target.Descriptor.State.HasCondition(UnitCondition.ImmuneToCombatManeuvers) ||
+            target.Descriptor.Progression.Features.RawFacts.Concat(target.Descriptor.Buffs.RawFacts).Concat(target.Descriptor.Logic.RawFacts).Any(fact =>
+                fact.Active && fact.SelectComponents<ManeuverImmunity>().Any(immunity => immunity.Type == kind || immunity.Type == CombatManeuver.None));
     }
 }

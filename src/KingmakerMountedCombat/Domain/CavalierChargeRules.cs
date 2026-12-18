@@ -22,6 +22,16 @@ namespace KingmakerMountedCombat.Domain
             return trip ? CavalierManeuver.Trip : CavalierManeuver.BullRush;
         }
 
+        // What the native life tick will decide from the damage already applied, without running it: a hit is complete before the engine
+        // updates anyone's life state. Doomed covers the native marks, petrification and lethal negative levels.
+        internal static bool StaysConscious(bool conscious, bool doomed, bool regenerates, bool ferocious, int damage, int nonlethalDamage, int hitPoints, int constitution)
+        {
+            if (!conscious || doomed) return false;
+            if (regenerates) return damage < hitPoints || ferocious;
+            if (damage >= hitPoints + constitution) return false;
+            return damage + nonlethalDamage < hitPoints || ferocious;
+        }
+
         // M: Supreme Charge doubles, a longspear (this game's lance) triples; Transfixing Charge is one step higher.
         internal static int ChargeMultiplier(bool transfixing, bool longspear)
         {

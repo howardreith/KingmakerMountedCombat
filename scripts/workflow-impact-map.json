@@ -314,6 +314,45 @@
       ]
     },
     {
+      "id": "cavalier-charges",
+      "title": "Cavalier Mighty Charge and the level 20 capstones (Sprint 04)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierChargeRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierMightyCharge.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierCapstones.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierGendarme.cs",
+        "scripts/Test-CavalierMighty.ps1",
+        "scripts/Test-CavalierSupreme.ps1",
+        "scripts/Test-CavalierGendarme.ps1",
+        "scripts/cavalier/CavalierChargeProbe.cs",
+        "scripts/cavalier/Load-CavalierProbe.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierMighty.ps1",
+        "Test-CavalierSupreme.ps1",
+        "Test-CavalierGendarme.ps1",
+        "Test-MountedShieldSelectionRollback.ps1",
+        "Test-ChargeBuffSurface.ps1",
+        "Test-CavalierStrike.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-ChargeOwnershipContracts.ps1",
+        "Test-PairedActivationContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "level 20 strikes of both paths with an ordinary weapon and a longspear: hit, confirmed critical with a passed and a failed save, miss (Sprint 04 milestone)",
+        "a level 11 mounted charge with Off, Trip and Bull Rush against a legal and a prone-immune target (Sprint 04 milestone)"
+      ],
+      "neighbors": [
+        "the Sprint 02B qualifying strike (CavalierChargeEffects) and the paired attack command's OnAction",
+        "native RuleAttackRoll critical interval and RuleCombatManeuver"
+      ],
+      "safetyChecks": [
+        "only the one qualifying mounted rider strike is changed; a follow-up, an attack of opportunity and the mount never are",
+        "only the strike's own weapon damage is multiplied, before defenses; precision, energy and extra dice never are",
+        "the maneuver spends and refunds nothing and moves neither the rider nor the mount"
+      ]
+    },
+    {
       "id": "cavalier-banner",
       "title": "Cavalier Banner and Greater Banner (Sprint 03B)",
       "paths": [

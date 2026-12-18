@@ -679,6 +679,9 @@
     <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierMightyCharge.cs" />
     <Compile Include="Integration\CavalierOrderBlueprints.cs" />
+    <Compile Include="Integration\CavalierCapstones.cs" />
+    <Compile Include="Integration\CavalierCombatLog.cs" />
+    <Compile Include="Integration\CavalierGendarme.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />

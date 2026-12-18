@@ -227,6 +227,14 @@ public static class CavalierChassisProbe
         n.IconDonor = New<BlueprintBuff>("AuraOfCourageEffectBuff");
         typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(n.IconDonor, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
         n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints"), "IconDonorGuid"), n.IconDonor);
+        foreach (string donor in new[] { "ChargeIconGuid", "TripIconGuid", "BullRushIconGuid" })
+        {
+            BlueprintAbility iconAbility = New<BlueprintAbility>(donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconAbility, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierMightyBlueprints"), donor), iconAbility);
+        }
+        foreach (string condition in new[] { "StunnedGuid", "StaggeredGuid" })
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierCapstoneBlueprints"), condition), New<BlueprintBuff>(condition));
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
@@ -2274,6 +2282,96 @@ public static class CavalierChassisProbe
         }
     }
 
+    // Cavalier Sprint 04A registration: the level 11 feature and its two preference toggles in the compiled product.
+    public static int RunMightyRegistration(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var feature = (BlueprintFeature)Get(graph, "MightyCharge");
+        var trip = (Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility)Get(graph, "MightyTrip");
+        var push = (Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility)Get(graph, "MightyBullRush");
+        Check(feature.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.Feature") && trip.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.TripToggle") && trip.Buff.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.TripBuff") &&
+            push.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.BullRushToggle") && push.Buff.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.BullRushBuff") &&
+            new BlueprintScriptableObject[] { feature, trip, push, trip.Buff, push.Buff }.All(b => n.ById.ContainsKey(b.AssetGuid) && ReferenceEquals(n.ById[b.AssetGuid], b)), "C04A-3 the feature, toggles and preference buffs are registered under their own stable identities");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[10].Features.Contains(feature) && !entries[9].Features.Contains(feature), "C04A-1 Mighty Charge at 11, not 10, once");
+        Check(feature.ComponentsArray.OfType<AddFacts>().Single().Facts.SequenceEqual(new BlueprintUnitFact[] { trip, push }) && feature.ComponentsArray.Length == 1, "C04A-3 the feature grants both toggles, so retraining removes them");
+        foreach (var toggle in new[] { trip, push })
+            Check(!toggle.IsOnByDefault && toggle.ActivateImmediately && toggle.DeactivateImmediately && !toggle.DeactivateIfCombatEnded && !toggle.OnlyInCombat && toggle.ComponentsArray.Length == 0 &&
+                toggle.Group == Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityGroup.None && !ReferenceEquals(toggle.Icon, null) && toggle.Buff.IsHiddenInUI,
+                "C04A-2 " + names[toggle] + " starts off, costs no action or resource, stays set outside combat, has an icon and hides its own buff");
+        Check(!ReferenceEquals(feature.Icon, null) && !((List<string>)Get(graph, "Warnings")).Any(w => w.IndexOf("Mighty", StringComparison.Ordinal) >= 0), "Mighty Charge has an icon and registers without a warning");
+        Natives bare = NativeLibrary(); foreach (string donor in new[] { "ChargeIconGuid", "TripIconGuid", "BullRushIconGuid" }) bare.ById.Remove((string)Get(K("KingmakerMountedCombat.Integration.CavalierMightyBlueprints"), donor));
+        object plain = Register(bare.ById, bare.All);
+        Check(((List<string>)Get(plain, "Warnings")).Count(w => w.IndexOf("no icon to borrow; Mighty Charge", StringComparison.Ordinal) >= 0) == 3, "missing icon donors are reported and never stop registration");
+        Console.WriteLine("  Mighty Charge registration probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // Cavalier Sprint 04B registration: Supreme Charge at 20 on the base path, with the native Stunned and Staggered conditions.
+    public static int RunSupremeRegistration(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var feature = (BlueprintFeature)Get(graph, "SupremeCharge");
+        Check(feature.AssetGuid == (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "SupremeCharge.Feature") && ReferenceEquals(n.ById[feature.AssetGuid], feature), "C04B-1 Supreme Charge is registered under its reserved identity");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[19].Features.Contains(feature) && !entries[18].Features.Contains(feature), "C04B-1 Supreme Charge at 20, not 19, once");
+        Type holder = K("KingmakerMountedCombat.Integration.CavalierCapstoneBlueprints");
+        Check(ReferenceEquals(Get(graph, "Stunned"), n.ById[(string)Get(holder, "StunnedGuid")]) && ReferenceEquals(Get(graph, "Staggered"), n.ById[(string)Get(holder, "StaggeredGuid")]), "C04B-2 the native Stunned and Staggered conditions, unchanged");
+        Check(!ReferenceEquals(feature.Icon, null) && feature.ComponentsArray.Length == 1 && feature.ComponentsArray[0].GetType().Name == "CavalierCapstoneCharge", "C04B-1 one damage component and an icon");
+        Natives bare = NativeLibrary(); bare.ById.Remove((string)Get(holder, "StunnedGuid")); string refused = null;
+        try { Register(bare.ById, bare.All); } catch (Exception e) { refused = (e.InnerException ?? e).Message; }
+        Check(refused != null && refused.Contains("stunned condition") && !bare.ById.ContainsKey(feature.AssetGuid), "a missing native condition refuses registration by name and changes nothing");
+        Console.WriteLine("  Supreme Charge registration probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // Cavalier Sprint 04C registration: the one archetype, applied by the genuine native progression data.
+    public static int RunGendarmeRegistration(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var c = (BlueprintCharacterClass)Get(graph, "Class"); var progression = (BlueprintProgression)Get(graph, "Progression");
+        var archetype = (BlueprintArchetype)Get(graph, "Gendarme");
+        Check(c.Archetypes.Length == 1 && ReferenceEquals(c.Archetypes[0], archetype) && archetype.AssetGuid == (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Archetype.Gendarme") &&
+            ReferenceEquals(n.ById[archetype.AssetGuid], archetype) && ReferenceEquals(archetype.GetParentClass(), c), "C04C-1 one archetype of the one Cavalier class, which resolves its class while the class is not offered");
+        var applied = new ProgressionData(progression);
+        LevelEntry[] plain = applied.LevelEntries.ToArray();
+        Check(applied.CanAddArchetype(archetype), "C04C-1 the native progression accepts the archetype's removals");
+        applied.AddArchetype(archetype);
+        Func<string, int[]> levels = key => Enumerable.Range(1, 20).SelectMany(level => applied.GetLevelEntry(level).Features.Where(f => names.ContainsKey(f) && names[f] == key).Select(f => level)).ToArray();
+        Func<string, int[]> before = key => plain.SelectMany(entry => entry.Features.Where(f => names.ContainsKey(f) && names[f] == key).Select(f => entry.Level)).ToArray();
+        Check(levels("FighterFeatSelection").SequenceEqual(new[] { 1, 3, 6, 9, 12, 15, 18, 20 }) && before("FighterFeatSelection").SequenceEqual(new[] { 6, 12, 18 }), "C04C-1 exactly eight combat picks at 1, 3, 6, 9, 12, 15, 18 and 20, one each (the base path keeps 6, 12 and 18)");
+        foreach (string gone in new[] { "CavalierTacticianFeature", "CavalierGreaterTacticianFeature", "CavalierMasterTacticianFeature", "CavalierTacticianSelection", "CavalierSupremeChargeFeature" })
+            Check(before(gone).Length > 0 && levels(gone).Length == 0, "C04C-1 the gendarme never gains " + gone + " (its resource, commands and choices come only with it)");
+        Check(levels("CavalierTransfixingChargeFeature").SequenceEqual(new[] { 20 }) && before("CavalierTransfixingChargeFeature").Length == 0, "C04C-3 Transfixing Charge at 20, on the gendarme path only");
+        foreach (var kept in new Dictionary<string, int> { { "CavalierProficiencies", 1 }, { "CavalierOrderSelection", 1 }, { "CavalierChallengeFeature", 1 }, { "CavalierChargeFeature", 3 }, { "CavalierBannerFeature", 5 }, { "CavalierMightyChargeFeature", 11 }, { "CavalierDemandingChallengeFeature", 12 }, { "CavalierGreaterBannerFeature", 14 } })
+            Check(levels(kept.Key).SequenceEqual(new[] { kept.Value }), "C04C-2 the gendarme keeps " + kept.Key + " at " + kept.Value + ", once");
+        Check(applied.LevelEntries.Sum(e => e.Features.Count) == 8 + 8 + 1, "C04C-1 nothing else is added or left over");
+        Check(ReferenceEquals(progression.LevelEntries[0], plain[0]) && progression.LevelEntries[0].Features.Count == 5, "C04C-2 the base path's own entries are untouched");
+        var orders = (IDictionary)Get(graph, "Orders");
+        Check(orders.Values.Cast<BlueprintProgression>().All(o => o.Classes.Single() == c && o.Archetypes.Length == 0) && ((BlueprintProgression)Get(graph, "BondProgression")).Archetypes.Length == 0,
+            "C04C-2 all six orders and the mount progression follow the class, so both paths keep them");
+        Check(!archetype.ReplaceStartingEquipment && !archetype.ReplaceClassSkills && archetype.AddSkillPoints == 0 && archetype.BaseAttackBonus == null && archetype.WillSave == null && !archetype.RemoveSpellbook && archetype.ReplaceSpellbook == null,
+            "C04C-1 same kit, skills, skill points, base attack and saves");
+        Console.WriteLine("  Gendarme registration probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -2387,8 +2485,8 @@ public static class CavalierChassisProbe
         Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
             layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
             layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 11 && i != 13 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" && layout[10] == "11:CavalierMightyChargeFeature" && layout[19] == "20:CavalierSupremeChargeFeature" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17 && i != 19).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&

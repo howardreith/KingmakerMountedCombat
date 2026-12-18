@@ -8,6 +8,7 @@ using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.UnitLogic.Parts;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -30,6 +31,16 @@ namespace KingmakerMountedCombat.Integration
                     owner.Generation == relationship.MountedPairGeneration &&
                     owner.AdmittedTurnBased == TurnBased.Controllers.CombatController.IsInTurnBasedCombat());
         }
+    }
+
+    // What the capstones learn about the one qualifying strike while its damage is calculated.
+    internal sealed class CavalierQualifyingStrike
+    {
+        internal Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage Calculation;
+        // The weapon's critical multiplier as the engine left it after the target's immunities; 1 when the hit was not a critical.
+        internal int Critical = 1;
+        // Transfixing Charge's one extra roll of the weapon's dice, when the hit was a confirmed critical.
+        internal Kingmaker.RuleSystem.Rules.Damage.BaseDamage ExtraDice;
     }
 
     internal sealed class CavalierChargeEffects
@@ -200,16 +211,17 @@ namespace KingmakerMountedCombat.Integration
         // Cavalier Sprint 04. The one attack rule that received the mounted rider's charge bonus is the strike Mighty Charge and the
         // capstones act on: never a follow-up, an attack of opportunity, the mount's attack or another command. The weak key keeps no
         // command or unit alive, and nothing is saved.
-        private static readonly ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData> qualifying = new ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData>();
+        private static readonly ConditionalWeakTable<RuleAttackWithWeapon, CavalierQualifyingStrike> qualifying = new ConditionalWeakTable<RuleAttackWithWeapon, CavalierQualifyingStrike>();
         private RuleAttackWithWeapon struck;
 
-        internal static bool IsQualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) =>
-            attack != null && attacker != null && qualifying.TryGetValue(attack, out var striker) && ReferenceEquals(striker, attacker);
+        internal static CavalierQualifyingStrike Qualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) =>
+            attack != null && attacker != null && qualifying.TryGetValue(attack, out var strike) && ReferenceEquals(attack.Initiator, attacker) ? strike : null;
+        internal static bool IsQualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) => Qualifying(attack, attacker) != null;
 
         private void Qualify(RuleAttackWithWeapon attack)
         {
             struck = attack;
-            qualifying.Add(attack, rider);
+            qualifying.Add(attack, new CavalierQualifyingStrike());
             // Native RuleAttackRoll reads CriticalEdge after its attack bonus rule, so this reaches the current roll only. The native flag
             // doubles the interval once however many sources (Keen, Improved Critical) also set it.
             if (CavalierMightyCharge.Source(rider) != null) attack.WeaponStats.DoubleCriticalEdge = true;
@@ -224,15 +236,26 @@ namespace KingmakerMountedCombat.Integration
             if (attack?.AttackRoll == null || !attack.AttackRoll.IsHit) return;
             try
             {
-                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, attack.Target);
+                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
+                if (Standing(attack.Target)) CavalierCapstoneCharge.ResolveCritical(rider, Qualifying(attack, rider), attack.Target);
             }
             catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
         }
 
-        // HPLeft: damage is applied in the attack, while the native life state follows at the next tick.
         private bool Standing(UnitEntityData target) =>
-            live() && rider.Descriptor.State.IsConscious && mount.Descriptor.State.IsConscious && target != null && target.IsInGame &&
-            !target.Destroyed && !target.ShouldBeDestroyed && target.Descriptor.State.IsConscious && !target.Descriptor.State.ForceKill &&
-            !target.Descriptor.State.MarkedForDeath && target.HPLeft > 0 && rider.IsEnemy(target);
+            live() && StaysConscious(rider) && StaysConscious(mount) && target != null && target.IsInGame && !target.Destroyed && !target.ShouldBeDestroyed &&
+            StaysConscious(target) && rider.IsEnemy(target);
+
+        // The inputs of the native UnitLifeController tick, read without starting Ferocity.
+        internal static bool StaysConscious(UnitEntityData unit)
+        {
+            var descriptor = unit.Descriptor;
+            var state = descriptor.State;
+            var drained = unit.Get<UnitPartNegativeLevels>()?.Count ?? 0;
+            return CavalierChargeRules.StaysConscious(state.IsConscious,
+                state.MarkedForDeath || state.ForceKill || state.HasCondition(UnitCondition.Petrified) || drained > 0 && drained >= descriptor.Progression.CharacterLevel,
+                state.IsRegenerate, (state.Features.Ferocity || state.Features.HalfOrcFerocity) && (unit.Get<UnitPartFerocity>()?.Active ?? true),
+                unit.Damage, unit.DamageNonLethal, unit.Stats.HitPoints.ModifiedValue, unit.Stats.Constitution.ModifiedValue);
+        }
     }
 }
