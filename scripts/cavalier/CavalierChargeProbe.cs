@@ -99,7 +99,18 @@ public static class CavalierChargeProbe
     sealed class Applied { public UnitDescriptor Owner; public BlueprintBuff Buff; public MechanicsContext Context; public TimeSpan? Duration; }
     static readonly List<Applied> applied = new List<Applied>();
     public static bool NotPlayer(ref bool __result) { __result = false; return false; }
-    public static bool NormalCrits(ref Kingmaker.UI.SettingsUI.CriticalHitPower __result) { __result = Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; return false; }
+    public static Kingmaker.UI.SettingsUI.CriticalHitPower NormalCrits(GameDifficulty difficulty) { return Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; }
+    public static IEnumerable<Harmony12.CodeInstruction> NormalCritsCall(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        int replaced = 0;
+        foreach (var instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "get_CritsOnParty") { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChargeProbe).GetMethod("NormalCrits", F); replaced++; }
+            yield return instruction;
+        }
+        if (replaced != 1) throw new InvalidOperationException("The native damage count no longer asks for CritsOnParty once.");
+    }
     public static bool Named(UnitEntityData __instance, ref string __result) { __result = __instance.UniqueId; return false; }
     public static bool Save(RuleSavingThrow __instance) { saves.Add(__instance); Set(__instance, "D20", (RulebookEvent.RollEntry)saveRoll); Set(__instance, "StatValue", 15); return false; }
     public static bool Duration(RuleRollDice __instance) { durations.Add(__instance); Set(__instance, "m_Result", durationRoll); return false; }
@@ -275,7 +286,9 @@ public static class CavalierChargeProbe
             competitor("before", -1);
             harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), production("CavalierCalculating"), production("CavalierCalculated"), null);
             competitor("after", -1); competitor("last", Harmony12.Priority.Last);
-            stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits");
+            stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer");
+            // The difficulty's small getter may be compiled into its caller, where a patch of the getter is never reached: replace the call.
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("CountDamageValue", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("NormalCritsCall", F)));
             stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
             stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
             stub(typeof(UnitHelper).GetMethods(F).Single(m => m.Name == "AddBuff" && m.GetParameters()[2].ParameterType == typeof(MechanicsContext)), "Buffed");
