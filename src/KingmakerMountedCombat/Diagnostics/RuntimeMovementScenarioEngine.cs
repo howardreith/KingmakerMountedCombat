@@ -1171,7 +1171,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (distanceDoorTraversalReadinessQualified)
                 {
                     var astarPath = AstarPath.active;
-                    WriteEvidence(new
+                    WriteEvidence(new DoorTraversalReadinessRecord
                     {
                         kind = "door-traversal-readiness",
                         door = BuildHierarchyName(selectedDoor.transform),
@@ -2452,7 +2452,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 probePending = false;
                 if (probeCallbackAccepted)
                 {
-                    WriteEvidence(new
+                    WriteEvidence(new PathProbeRecord
                     {
                         kind = "path-probe",
                         requested = PositionEvidence.From(probeRequested),
@@ -2765,22 +2765,22 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     navigationUnattributedRepaths++;
                 }
-                WriteEvidence(new
+                WriteEvidence(new NavigationPathReplacementRecord
                 {
                     kind = "navigation-path-replacement",
                     replacementIndex = navigationRepaths,
                     previousPathId = previousPath == null ? (uint?)null : previousPath.pathID,
                     newPathId = currentPath.pathID,
                     previousPathFirstObservedFrame = navigationPathFirstObservedFrame,
-                    replacementObservedFrame,
-                    tileHandlerLastUpdateFrame,
-                    previousPathFirstObservedNotNewerThanTileUpdateFrame,
+                    replacementObservedFrame = replacementObservedFrame,
+                    tileHandlerLastUpdateFrame = tileHandlerLastUpdateFrame,
+                    previousPathFirstObservedNotNewerThanTileUpdateFrame = previousPathFirstObservedNotNewerThanTileUpdateFrame,
                     astarPathPresent = astarPathAtReplacement != null,
-                    astarGraphUpdatesQueued,
-                    agentRepathNeeded,
-                    pathFailed,
-                    pathError,
-                    commandReferenceRetained,
+                    astarGraphUpdatesQueued = astarGraphUpdatesQueued,
+                    agentRepathNeeded = agentRepathNeeded,
+                    pathFailed = pathFailed,
+                    pathError = pathError,
+                    commandReferenceRetained = commandReferenceRetained,
                     commandType = currentCommandAtReplacement == null
                         ? null
                         : currentCommandAtReplacement.GetType().FullName
@@ -3543,6 +3543,28 @@ namespace KingmakerMountedCombat.Diagnostics
                 CompleteRemainingAsNotRun("Further movement was suppressed because cleanup residue was observed.");
                 Complete();
             }
+        }
+
+        // Diagnostic JSON evidence records written by WriteEvidence (EvidenceJsonSettings). Public object fields in the original
+        // anonymous member order serialize exactly as the former anonymous types did; Test-DiagnosticRecordShapes.ps1 pins both.
+        private sealed class DoorTraversalReadinessRecord
+        {
+            public object kind, door, doorOpen, disableNavmeshCutWhenOpen, navmeshCutPresent, navmeshCutEnabled;
+            public object initialNavmeshCutRequiresUpdate, finalNavmeshCutRequiresUpdate, astarPathPresent, astarGraphUpdatesQueued;
+            public object unityFrameCount, tileHandlerLastUpdateFrame, unityFrameStrictlyAfterTileHandlerLastUpdate;
+            public object observationCount, elapsedSeconds, ready;
+        }
+
+        private sealed class NavigationPathReplacementRecord
+        {
+            public object kind, replacementIndex, previousPathId, newPathId, previousPathFirstObservedFrame, replacementObservedFrame;
+            public object tileHandlerLastUpdateFrame, previousPathFirstObservedNotNewerThanTileUpdateFrame, astarPathPresent;
+            public object astarGraphUpdatesQueued, agentRepathNeeded, pathFailed, pathError, commandReferenceRetained, commandType;
+        }
+
+        private sealed class PathProbeRecord
+        {
+            public object kind, requested, endpoint, pathLength, accepted, strictDoor;
         }
 
         // Diagnostic JSON record (one instance per sample). Public object fields in the original member order serialize
