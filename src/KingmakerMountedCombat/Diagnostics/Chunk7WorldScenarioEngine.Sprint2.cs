@@ -372,7 +372,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var rows = new JArray();
             var views = UnityEngine.Object.FindObjectsOfType<MapObjectView>() ?? new MapObjectView[0];
-            foreach (var view in views.Where(v => v != null).Select(v => new { View = v, Distance = Vector3.Distance(Flat(v.transform.position), Flat(origin)) })
+            foreach (var view in views.Where(v => v != null).Select(v => new MapObjectCandidate { View = v, Distance = Vector3.Distance(Flat(v.transform.position), Flat(origin)) })
                 .Where(x => x.Distance <= radius).OrderBy(x => x.Distance).Take(limit))
             {
                 rows.Add(new JObject { ["name"] = view.View.name, ["viewType"] = view.View.GetType().Name, ["distance"] = view.Distance,

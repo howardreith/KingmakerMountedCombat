@@ -181,6 +181,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierProgressionTable.cs"><Link>Shared\Domain\CavalierProgressionTable.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBlueprintIds.cs"><Link>Shared\Domain\CavalierBlueprintIds.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierTacticianRules.cs"><Link>Shared\Domain\CavalierTacticianRules.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBannerRules.cs"><Link>Shared\Domain\CavalierBannerRules.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CavalierBondPolicy.cs"><Link>Shared\Domain\CavalierBondPolicy.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\FeatSelectorSelectionPolicy.cs" />
     <Compile Include="FeatSelectorSelectionPolicyTests.cs" />

@@ -139,7 +139,7 @@ public static class CavalierChassisProbe
         // Sprint 03A: the native Vanguard Tactician as 2.1.7b has it: twelve variants, eleven naming one rank-1 teamwork feat each and
         // the twelfth (Volley Fire) naming VolleyFireFeature, which has no feature group, carries an aura and is in no feat selection.
         // The native TeamworkFeat selection lists exactly the eleven.
-        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
+        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff IconDonor;
         public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
@@ -223,6 +223,10 @@ public static class CavalierChassisProbe
         Natives n = new Natives();
         current = n;
         n.Fighter = New<BlueprintCharacterClass>("FighterClass"); n.Fighter.StartingGold = 411; n.Fighter.PrimaryColor = 7; n.Fighter.SecondaryColor = 9;
+        // As in 2.1.7b: no class has an icon; the Aura of Courage effect has one.
+        n.IconDonor = New<BlueprintBuff>("AuraOfCourageEffectBuff");
+        typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(n.IconDonor, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+        n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints"), "IconDonorGuid"), n.IconDonor);
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
@@ -667,6 +671,12 @@ public static class CavalierChassisProbe
             new[] { "cavalier-tactician-life", "cav03-tactician-life-02", "cav03-tactician-life-03" },
             new[] { "cavalier-tactician-combat", "cav03-tactician-combat-01", "cav03-tactician-combat-03" },
             new[] { "cavalier-tactician-combat", "cav03-tactician-combat-02", "cav03-tactician-combat-03" },
+            new[] { "cavalier-banner-aura", "cav03-banner-aura-01", "cav03-banner-aura-03" },
+            new[] { "cavalier-banner-aura", "cav03-banner-aura-02", "cav03-banner-aura-03" },
+            new[] { "cavalier-banner-charge", "cav03-banner-charge-01", "cav03-banner-charge-03" },
+            new[] { "cavalier-banner-charge", "cav03-banner-charge-02", "cav03-banner-charge-03" },
+            new[] { "cavalier-party-save", "cav03-party-save-01", "cav03-party-save-03" },
+            new[] { "cavalier-party-save", "cav03-party-save-02", "cav03-party-save-03" },
             new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
         })
             Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&
@@ -1023,6 +1033,382 @@ public static class CavalierChassisProbe
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
     static Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType UnitCommandType(BlueprintAbility ability) { return ability.ActionType; }
+
+    // Sprint 03B: the Banner chain as registration builds it, the level entries, and the borrowed native ring (present or absent).
+    public static int RunBanner(Assembly product)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Type banner = K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints");
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        var feature = (BlueprintFeature)Get(graph, "Banner");
+        var greater = (BlueprintFeature)Get(graph, "GreaterBanner");
+        var aura = (BlueprintBuff)Get(graph, "BannerAura");
+        var area = (Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect)Get(graph, "BannerArea");
+        var effect = (BlueprintBuff)Get(graph, "BannerEffect");
+        Check(feature.AssetGuid == (string)Invoke(ids, "Guid", "Banner.Feature") && greater.AssetGuid == (string)Invoke(ids, "Guid", "GreaterBanner.Feature") &&
+            aura.AssetGuid == (string)Invoke(ids, "Guid", "Banner.AuraBuff") && area.AssetGuid == (string)Invoke(ids, "Guid", "Banner.Area") &&
+            effect.AssetGuid == (string)Invoke(ids, "Guid", "Banner.EffectBuff"), "C03B-1 every Banner blueprint carries its own stable identity");
+        var keep = feature.ComponentsArray.OfType<AuraFeatureComponent>().Single();
+        var spawn = aura.ComponentsArray.OfType<Kingmaker.UnitLogic.Buffs.Components.AddAreaEffect>().Single();
+        var member = area.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AreaEffects.AbilityAreaEffectBuff>().Single();
+        Check(ReferenceEquals(keep.Buff, aura) && ReferenceEquals(spawn.AreaEffect, area) && ReferenceEquals(member.Buff, effect),
+            "C03B-2 the feature keeps the aura on its conscious owner (native AuraFeatureComponent), the aura spawns the area, the area gives the effect");
+        Check(area.Shape == Kingmaker.UnitLogic.Abilities.Blueprints.AreaEffectShape.Cylinder && Math.Abs(area.Size.Value - 60f) < 0.001f && !area.AffectEnemies && !area.AggroEnemies,
+            "C03B-2 a 60-foot native area that never affects or aggroes enemies (native footprint and line-of-sight membership)");
+        Check(effect.Stacking == StackingType.Stack && ReferenceEquals(effect.ComponentsArray.Single().GetType().GetField("CavalierClass").GetValue(effect.ComponentsArray.Single()), cls),
+            "C03B-2 one member effect per source (two Banners stay separate; native morale applies the higher)");
+        Check(greater.ComponentsArray.Length == 0 && ReferenceEquals(effect.ComponentsArray.Single().GetType().GetField("GreaterBanner").GetValue(effect.ComponentsArray.Single()), greater),
+            "C03B-1 Greater Banner is passive: the effect reads the source's level and its actual Greater Banner feature");
+        Check(member.Condition.Conditions.Length == 1 && member.Condition.Conditions[0] is Kingmaker.UnitLogic.Mechanics.Conditions.ContextConditionIsAlly,
+            "C03B-2 only the source's allies (the source included) enter as members; hostiles and neutrals receive no Banner buff");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[4].Features.Contains(feature) &&
+            entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && entries[13].Features.Contains(greater) && !entries[3].Features.Contains(feature),
+            "C03B-1 the Banner at 5 (not 4) and Greater Banner at 14, each once");
+        var warnings = (List<string>)Get(graph, "Warnings");
+        Check(string.IsNullOrEmpty(area.Fx.AssetId) && !warnings.Any(w => w.IndexOf("Banner", StringComparison.Ordinal) >= 0) &&
+            K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints").GetField("AuraFxDonorBuffGuid", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public) == null,
+            "C03B-2 the Banner area draws no ring and borrows no native asset (2.1.7b has no native 60-foot ring; its Aura of Greater Courage area has none)");
+        // C03B-3, offline: the native components the product carries, run on detached objects (real native IL, no engine).
+        // Area exit and the end of the aura buff (death, dismissal, respec) both end the area the aura holds and forget it.
+        FieldInfo held = typeof(Kingmaker.UnitLogic.Buffs.Components.AddAreaEffect).GetField("m_AreaEffectInstance", F);
+        foreach (string end in new[] { "OnAreaBeginUnloading", "OnFactDeactivate" })
+        {
+            var live = (AreaEffectEntityData)FormatterServices.GetUninitializedObject(typeof(AreaEffectEntityData));
+            bool open = !live.IsEnded;
+            held.SetValue(spawn, live);
+            InvokeOn(spawn, end);
+            Check(open && live.IsEnded && held.GetValue(spawn) == null, "C03B-3 offline: the Banner aura's native " + end + " ends its area and keeps no reference (a later area load spawns a new one)");
+        }
+        Check(!effect.StayOnDeath && !aura.StayOnDeath && feature.IsClassFeature && greater.IsClassFeature,
+            "C03B-3 offline: neither Banner buff stays on a dead unit, and the features are class features (the native respec never copies them)");
+        // The bonus component on the real native rulebook bus: subscribed once however often it starts, gone once stopped; counted by
+        // the driver's own listener census.
+        var rules = effect.ComponentsArray.OfType<GameLogicComponent>().Single();
+        var bearer = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        var bearerDescriptor = (UnitDescriptor)FormatterServices.GetUninitializedObject(typeof(UnitDescriptor));
+        typeof(UnitDescriptor).GetProperty("Unit", F).GetSetMethod(true).Invoke(bearerDescriptor, new object[] { bearer });
+        var worn = (Buff)FormatterServices.GetUninitializedObject(typeof(Buff));
+        typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(worn, new object[] { bearerDescriptor });
+        SetMember(rules, "Fact", worn);
+        Type runtimeHost = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Func<string> census = () => { var c = (JObject)Invoke(runtimeHost, "BannerListeners", bearer); return (int)c["save"] + "/" + (int)c["attack"]; };
+        string none = census();
+        rules.StartListenEvents(); rules.StartListenEvents();
+        string once = census();
+        rules.StopListenEvents();
+        Check(none == "0/0" && once == "1/1" && census() == "0/0", "C03B-3 offline: one Banner listener per rule on the native bus after a repeated start, none after the stop (" + none + ", " + once + ")");
+        // Native dispels of magic take only buffs from spells (m_BuffType FromSpells); neither Banner buff nor any Tactician share is one.
+        Check(!effect.IsFromSpell && !aura.IsFromSpell && ((IEnumerable<BlueprintBuff>)Get(graph, "TacticianShares")).All(b => !b.IsFromSpell),
+            "C03B-3 offline: the Banner buffs and the Tactician shares are not from spells (no native targeted dispel takes them)");
+        Func<BlueprintUnitFact, object> iconOf = fact => typeof(BlueprintUnitFact).GetField("m_Icon", F).GetValue(fact);
+        object nativeIcon = iconOf(n.IconDonor);
+        Check(nativeIcon != null && new BlueprintUnitFact[] { feature, greater, aura, effect }.All(fact => ReferenceEquals(iconOf(fact), nativeIcon)) &&
+            typeof(BlueprintCharacterClass).GetField("m_Icon", F).GetValue(n.Fighter) == null && !effect.IsHiddenInUI && aura.IsHiddenInUI && !aura.StayOnDeath,
+            "life-01: the Banner, its aura and its member effect carry the native Aura of Courage icon (a native class has none to borrow); only the member effect is shown, so its source shows one");
+        Natives bare = NativeLibrary();
+        bare.ById.Remove((string)Get(banner, "IconDonorGuid")); bare.All.Remove(bare.IconDonor);
+        object without = Register(bare.ById, bare.All);
+        Check(iconOf((BlueprintBuff)Get(without, "BannerEffect")) == null && ((List<string>)Get(without, "Warnings")).Any(w => w.Contains((string)Get(banner, "IconDonorGuid"))),
+            "a missing icon donor is reported and never refuses the class");
+        BannerAreaChecks(n, cls, area, effect, rules);
+        Console.WriteLine("CAVALIER BANNER REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // R3.2: the production bonus on a genuine member effect, with the native game state's own area pool. The effect counts only while
+    // the area that gave it is present, live, the Banner's own and its source's; nothing else about source or bearer changes here.
+    static AreaEffectEntityData BannerAreaEntity(string id, Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect blueprint, UnitEntityData caster)
+    {
+        var made = (AreaEffectEntityData)FormatterServices.GetUninitializedObject(typeof(AreaEffectEntityData));
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F).GetSetMethod(true).Invoke(made, new object[] { id });
+        typeof(AreaEffectEntityData).GetField("m_Blueprint", F).SetValue(made, blueprint);
+        typeof(AreaEffectEntityData).GetField("m_Context", F).SetValue(made, BannerContext(caster));
+        return made;
+    }
+    static MechanicsContext BannerContext(UnitEntityData caster)
+    {
+        var context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
+        typeof(MechanicsContext).GetField("m_CasterReference", F).SetValue(context, Ref(caster, caster.UniqueId));
+        return context;
+    }
+    static void BannerAreaChecks(Natives n, BlueprintCharacterClass cls, Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect blueprint, BlueprintBuff effect, GameLogicComponent rules)
+    {
+        UnitDescriptor source = Unit(n.Human, false, cls, 20), other = Unit(n.Human, false, cls, 5);
+        foreach (UnitDescriptor d in new[] { source, other })
+        {
+            typeof(UnitDescriptor).GetField("Buffs", F).SetValue(d, new BuffCollection(d));
+            typeof(UnitDescriptor).GetField("State", F).SetValue(d, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+            foreach (string counts in new[] { "m_Conditions", "m_ConditionsImmunity" })
+                typeof(UnitState).GetField(counts, F).SetValue(d.State, new sbyte[Enum.GetValues(typeof(UnitCondition)).Cast<int>().Max() + 1]);
+            d.State.LifeState = UnitLifeState.Conscious;
+        }
+        UnitEntityData unit = Entity(source, "banner-r32-source"), second = Entity(other, "banner-r32-second");
+        Buff worn = SourceFact<Buff>(effect, source, rules);
+        typeof(Buff).GetField("m_Context", F).SetValue(worn, BannerContext(unit));
+        source.Buffs.RawFacts.Add(worn);
+        MethodInfo level = rules.GetType().GetMethod("SourceLevel", F);
+        Func<int> value = () => (int)level.Invoke(rules, new object[] { null });
+        FieldInfo gameField = typeof(Kingmaker.Game).GetField("s_Instance", F);
+        object prior = null;
+        var harmony = new HarmonyLib.Harmony("probe.cavalier.r32");
+        try
+        {
+            harmony.Patch(typeof(Kingmaker.Game).GetConstructors(F).Single(c => !c.IsStatic), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PartyNoGame", F)));
+            prior = gameField.GetValue(null);
+            var game = (Kingmaker.Game)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Game));
+            typeof(Kingmaker.Game).GetField("State", F).SetValue(game, FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState)));
+            var pool = new Kingmaker.EntitySystem.EntityPool<AreaEffectEntityData>(true);
+            typeof(Kingmaker.EntitySystem.PersistentState).GetField("AreaEffects", F).SetValue(game.State, pool);
+            gameField.SetValue(null, game);
+            var byId = (Dictionary<string, AreaEffectEntityData>)typeof(Kingmaker.EntitySystem.EntityPool<AreaEffectEntityData>).GetField("m_EntitiesById", F).GetValue(pool);
+            AreaEffectEntityData live = BannerAreaEntity("area-live", blueprint, unit);
+            byId["area-live"] = live;
+            worn.SourceAreaEffectId = "area-live";
+            Check(value() == 20, "R3.2 a member effect of its source's live Banner area counts (" + value() + ")");
+            live.ForceEnd();
+            Check(value() == 0, "R3.2 the effect of an ended area gives nothing, before native cleanup too (" + value() + ")");
+            byId.Clear();
+            Check(value() == 0, "R3.2 the effect of an area no longer in the game state gives nothing (" + value() + ")");
+            byId["area-new"] = BannerAreaEntity("area-new", blueprint, unit);
+            Check(value() == 0, "R3.2 the source's new area never revives the effect of its old one (" + value() + ")");
+            worn.SourceAreaEffectId = "area-new";
+            Check(value() == 20, "R3.2 the new area's own effect counts");
+            byId["area-new"] = BannerAreaEntity("area-new", blueprint, second);
+            Check(value() == 0, "R3.2 an area of another source does not carry this source's effect (" + value() + ")");
+            byId["area-new"] = BannerAreaEntity("area-new", New<Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbilityAreaEffect>("probe-r32-foreign-area"), unit);
+            Check(value() == 0, "R3.2 an area that is not the Banner's does not carry its effect (" + value() + ")");
+            worn.SourceAreaEffectId = null;
+            Check(value() == 0, "R3.2 an effect that names no area gives nothing (" + value() + ")");
+            // A cold load restores the area under its saved id as a new object, and the effect with its saved id.
+            byId.Clear(); byId["area-live"] = BannerAreaEntity("area-live", blueprint, unit);
+            worn.SourceAreaEffectId = "area-live";
+            Check(value() == 20, "R3.2 an effect and its area restored under their saved identity count again");
+            foreach (var saved in new[] { typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("UniqueId", F), typeof(Buff).GetProperty("SourceAreaEffectId", F) })
+                Check(saved.GetCustomAttributes(typeof(JsonPropertyAttribute), true).Length == 1, "R3.2 the native save keeps " + saved.DeclaringType.Name + "." + saved.Name);
+        }
+        finally { harmony.UnpatchAll("probe.cavalier.r32"); if (prior != null) gameField.SetValue(null, prior); }
+    }
+
+    // The Banner driver's own pure evidence writers (RuntimeAutomationHost.CavalierBanner.cs) called with fixed inputs and
+    // serialized with the driver's own JSON settings: the complete geometry record (search, plan, hires) and the three edge
+    // records, exactly as a live run writes them. The reader self-test embeds them in a complete record and reads it back.
+    public static string BannerWriterRecords(Assembly product)
+    {
+        kmc = product;
+        Type host = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Type planType = host.GetNestedType("BannerPlan", BindingFlags.NonPublic);
+        object plan = Activator.CreateInstance(planType, true);
+        Func<float, float, float, UnityEngine.Vector3> v = (x, y, z) => new UnityEngine.Vector3(x, y, z);
+        float limit = 60f * 0.3048f;
+        Action<string, object> set = (name, value) => planType.GetField(name, F).SetValue(plan, value);
+        set("Origin", v(0f, 0f, 0f)); set("OwnerIn", v(-8.8f, 0f, 15.3f)); set("HorseOn", v(9.4f, 0f, 16.3f)); set("S5Horse", v(1.5f, 0f, -2.6f));
+        set("Far", v(-23f, 0f, -5f)); set("S20Horse", v(-24.5f, 0f, -7.6f)); set("Main", v(0f, 0f, -29f)); set("Near", v(0.2f, 0f, 2f));
+        set("OwnerOut", v(-11f, 0f, 19f)); set("S5End", v(-25.6f, 0f, -3.5f)); set("S5HorseEnd", v(-20.4f, 0f, -6.5f));
+        set("Limit", limit); set("Away", limit + 4.5f); set("EdgeBearing", 45f);
+        float horse = 0.9f;
+        // The 45-degree bearing as the driver computes it (Quaternion.Euler(0, 45, 0) * forward), without the native Quaternion call.
+        UnityEngine.Vector3 direction = v((float)Math.Sin(Math.PI / 4), 0f, (float)Math.Cos(Math.PI / 4));
+        float[] aims = { 0.01f, 0f, -0.01f };
+        var edges = aims.Select(a => direction * (limit + horse - a)).ToArray();
+        set("Edges", edges);
+        var geometry = (JObject)Invoke(host, "BannerGeometryRecord", 0.5f, horse, 0.5f);
+        var search = new JObject();
+        geometry["search"] = search;
+        Invoke(host, "BannerSearchRecord", search, 65, 0, 1, 0, new string[0]);
+        Invoke(host, "BannerGeometryPlanned", geometry, plan);
+        Invoke(host, "BannerGeometryHires", geometry, new[] { 0.5f, 0.5f, 0.9f, 0.9f });
+        var records = new JArray();
+        string[] classes = { "in", "on", "out" };
+        for (int k = 0; k < 3; k++)
+        {
+            UnityEngine.Vector3 at = edges[k];
+            // The native float32 cylinder test (ScriptZoneCylinder.Contains) on these exact coordinates.
+            float sqr = at.x * at.x + at.z * at.z;
+            bool contains = sqr <= (limit + horse) * (limit + horse);
+            records.Add((JToken)Invoke(host, "BannerEdgeRecord", classes[k], aims[k], 1, "horse", "s5", "area-s5", v(0f, 0f, 0f), at, horse, limit, contains, true, contains));
+        }
+        var settings = (JsonSerializerSettings)host.GetField("JsonSettings", F).GetValue(null);
+        var both = new JObject();
+        both.Add("geometry", geometry);
+        both.Add("edges", records);
+        return JsonConvert.SerializeObject(both, settings);
+    }
+
+    // The Sprint 03 party pair's evidence as the production Tactician writers make it (RuntimeAutomationHost.CavalierTactician.cs:
+    // TacticianWorld, TacticianEveryShare, TacticianCast and TacticianExpiries, the compiled iterators themselves), serialized with the
+    // driver's own JSON settings. Eight detached units (S5, S20, the untrained main character, the foundation owner, three Horses and
+    // the hostile) hold native facts, buffs, resources and abilities. Stood in, because the engine is absent: the command's native run
+    // (it finishes with Success, spends one use through the native resource collection and delivers one production share per ally), the
+    // frame clock, the cast-availability read, the native buff end (each share ends in the first frame whose game time reaches its end
+    // time; the production holder hands the fact over) and the native fact add and remove the other probes already stand in for.
+    static UnitEntityData[] partyUnits; static int partyFrame; static TimeSpan partyShare; static object partyGraph;
+    static int PartyFrame() { return partyFrame; }
+    static int partyFrameReads;
+    static IEnumerable<HarmonyLib.CodeInstruction> PartyFrames(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        foreach (HarmonyLib.CodeInstruction instruction in instructions)
+        {
+            MethodInfo called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "get_frameCount") { instruction.operand = typeof(CavalierChassisProbe).GetMethod("PartyFrame", F); partyFrameReads++; }
+            yield return instruction;
+        }
+    }
+    static bool PartyRun(UnitCommands __instance, UnitCommand cmd)
+    {
+        var caster = (UnitEntityData)typeof(UnitCommands).GetField("m_Owner", F).GetValue(__instance);
+        var variant = ((UnitUseAbility)cmd).Spell.Blueprint;
+        typeof(UnitCommand).GetProperty("Executor", F).GetSetMethod(true).Invoke(cmd, new object[] { caster });
+        caster.Descriptor.Resources.Spend((BlueprintScriptableObject)Get(partyGraph, "TacticianResource"), 1);
+        foreach (UnitEntityData unit in partyUnits)
+            if (!ReferenceEquals(unit, caster) && unit.UniqueId != "foe")
+                typeof(Buff).GetField("m_EndTime", F).SetValue(BuffOf(PersistShare(unit.Descriptor, caster)), (TimeSpan?)(Kingmaker.Game.Instance.Player.GameTime + partyShare));
+        cmd.SetIsActed(true);
+        typeof(UnitCommand).GetProperty("Result", F).GetSetMethod(true).Invoke(cmd, new object[] { UnitCommand.ResultType.Success });
+        typeof(UnitCommand).GetProperty("IsFinished", F).GetSetMethod(true).Invoke(cmd, new object[] { true });
+        return false;
+    }
+    // Game's static initializer constructs a Game (engine reads); its constructor is skipped and the members the writers read are set.
+    static bool PartyNoGame() { return false; }
+    static void PartyTick(double seconds)
+    {
+        partyFrame++;
+        var player = Kingmaker.Game.Instance.Player;
+        player.GameTime += TimeSpan.FromSeconds(seconds);
+        foreach (UnitEntityData unit in partyUnits)
+            foreach (object holder in HoldersOn(unit.Descriptor))
+                if (BuffOf(holder).EndTime <= player.GameTime) EndShare(holder);
+    }
+    static UnitEntityData PartyUnit(Natives n, object graph, string id, int level, int uses, params BlueprintFeature[] picks)
+    {
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        var selection = (BlueprintFeatureSelection)Get(graph, "TacticianSelection");
+        var own = new List<BlueprintFact>(picks);
+        if (level > 1) own.Add((BlueprintFact)Get(graph, "Tactician"));
+        if (level >= 9) own.Add((BlueprintFact)Get(graph, "GreaterTactician"));
+        if (level >= 17) own.Add((BlueprintFact)Get(graph, "MasterTactician"));
+        UnitDescriptor unit = Unit(n.Human, false, level > 0 ? cls : null, level, own.ToArray());
+        typeof(UnitProgressionData).GetField("m_Selections", F).SetValue(unit.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
+        int[] levels = { 1, 9, 17 };
+        for (int i = 0; i < picks.Length; i++) Picked(unit, selection, levels[i], picks[i]);
+        foreach (Feature feature in unit.Progression.Features.RawFacts.OfType<Feature>())
+        {
+            Ranked(feature);
+            typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(feature, new object[] { unit });
+            SourceState(feature, true, false, true);
+        }
+        typeof(UnitProgressionData).GetProperty("CharacterLevel", F).GetSetMethod(true).Invoke(unit.Progression, new object[] { Math.Max(level, 1) });
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(unit, new BuffCollection(unit));
+        typeof(UnitDescriptor).GetField("State", F).SetValue(unit, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+        typeof(UnitDescriptor).GetField("Abilities", F).SetValue(unit, new AbilityCollection(unit));
+        typeof(UnitDescriptor).GetField("m_Parts", F).SetValue(unit, new UnitPartsManager(unit));
+        typeof(UnitDescriptor).GetField("Resources", F).SetValue(unit, new UnitAbilityResourceCollection(unit));
+        UnitEntityData entity = Entity(unit, id);
+        typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(entity, true);
+        var combat = (UnitCombatState)FormatterServices.GetUninitializedObject(typeof(UnitCombatState));
+        typeof(UnitCombatState).GetField("Cooldown", F).SetValue(combat, new UnitCombatState.Cooldowns());
+        typeof(UnitCombatState).GetField("Unit", F).SetValue(combat, entity);
+        typeof(UnitEntityData).GetProperty("CombatState", F).GetSetMethod(true).Invoke(entity, new object[] { combat });
+        var commands = FormatterServices.GetUninitializedObject(typeof(UnitCommands));
+        typeof(UnitCommands).GetField("m_Owner", F).SetValue(commands, entity);
+        typeof(UnitEntityData).GetProperty("Commands", F).GetSetMethod(true).Invoke(entity, new object[] { commands });
+        if (level <= 1) return entity;
+        var resource = (BlueprintAbilityResource)Get(graph, "TacticianResource");
+        var amount = new UnitAbilityResource(resource);
+        SetMember(amount, "Amount", uses);
+        ((IDictionary)Get(unit.Resources, "m_Resources")).Add(resource, amount);
+        var parent = (BlueprintAbility)Get(graph, level >= 9 ? "TacticianSwiftAbility" : "TacticianAbility");
+        Ability held = SourceFact<Ability>(parent, unit);
+        typeof(Ability).GetField("Data", F).SetValue(held, new AbilityData(parent, unit, held, null));
+        unit.Abilities.RawFacts.Add(held);
+        return entity;
+    }
+    // The reverse-patch target: a copy of the compiled TacticianExpiries iterator's MoveNext with only its frame-clock reads rewritten.
+    static bool PartyExpiryNext(object iterator) { throw new NotImplementedException("probe: TacticianExpiries copy missing"); }
+    public static string PartyWriterRecords(Assembly product, string[] featGuids)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        partyGraph = graph;
+        string[] featKeys = (string[])Get(K("KingmakerMountedCombat.Domain.CavalierTacticianFeats"), "Keys");
+        for (int i = 0; i < featKeys.Length; i++) n.Teamwork[i].AssetGuid = featGuids[i];
+        Type host = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Type service = K("KingmakerMountedCombat.Integration.CavalierTacticianService");
+        var share = ((BlueprintBuff[])Get(graph, "TacticianShares"))[0];
+        var variants = (BlueprintAbility[])Get(graph, "TacticianVariants");
+        persistShare = share; standInFeat = n.Teamwork[0];
+        componentNames[share.ComponentsArray.OfType<GameLogicComponent>().Single()] = "party-share";
+        var challenge = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
+        Invoke(challenge, "Start", new object[] { new Action<string>(text => { }), readGraph, new Func<object>(() => null), new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(b => { }) });
+        FieldInfo presence = service.GetField("StatePresence", F);
+        object present = presence.GetValue(null);
+        FieldInfo gameField = typeof(Kingmaker.Game).GetField("s_Instance", F);
+        object priorGame = null;
+        var harmony = new HarmonyLib.Harmony("probe.cavalier.party");
+        try
+        {
+            Func<string, HarmonyLib.HarmonyMethod> mine = name => new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+            harmony.Patch(typeof(Kingmaker.Game).GetConstructors(F).Single(c => !c.IsStatic), mine("PartyNoGame"));
+            priorGame = gameField.GetValue(null);
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }), mine("AddFactStandIn"));
+            harmony.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), mine("RemoveFactStandIn"));
+            harmony.Patch(typeof(AbilityData).GetProperty("IsAvailableForCast", F).GetGetMethod(true), mine("GuardCastAvailability"));
+            harmony.Patch(typeof(UnitCommands).GetMethod("Run", F, null, new[] { typeof(UnitCommand) }, null), mine("PartyRun"));
+            Type expiries = host.GetNestedTypes(F).Single(t => t.Name.StartsWith("<TacticianExpiries>"));
+            partyFrameReads = 0;
+            HarmonyLib.Harmony.ReversePatch(expiries.GetMethod("MoveNext", F), mine("PartyExpiryNext"), typeof(CavalierChassisProbe).GetMethod("PartyFrames", F));
+            if (partyFrameReads < 4) throw new InvalidOperationException("the production expiry writer no longer reads the frame clock");
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => true));
+            var game = (Kingmaker.Game)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Game));
+            typeof(Kingmaker.Game).GetField("State", F).SetValue(game, FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState)));
+            typeof(Kingmaker.EntitySystem.PersistentState).GetField("Units", F).SetValue(game.State, new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true));
+            SetMember(game, "TimeController", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Controllers.TimeController)));
+            SetMember(game.State, "PlayerState", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Player)));
+            game.Player.GameTime = TimeSpan.FromSeconds(95);
+            gameField.SetValue(null, game);
+            BlueprintFeature feat = n.Teamwork[0], second = n.Teamwork[1], third = n.Teamwork[2];
+            UnitEntityData s5 = PartyUnit(n, graph, "s5", 5, 2, feat), s20 = PartyUnit(n, graph, "s20", 20, 5, feat, second, third);
+            partyUnits = new[] { s5, s20, PartyUnit(n, graph, "main", 0, 0), PartyUnit(n, graph, "rider", 1, 0), PartyUnit(n, graph, "horse", 0, 0),
+                PartyUnit(n, graph, "s5h", 0, 0), PartyUnit(n, graph, "s20h", 0, 0), PartyUnit(n, graph, "foe", 0, 0) };
+            foreach (UnitEntityData unit in partyUnits) game.State.Units.All.Add(unit);
+            partyFrame = 1000;
+            object driver = FormatterServices.GetUninitializedObject(host);
+            JObject castS5 = new JObject(), castS20 = new JObject();
+            partyShare = TimeSpan.FromSeconds(30);
+            for (var step = (IEnumerator)InvokeOn(driver, "TacticianCast", game, s5, variants[0], graph, castS5); step.MoveNext();) PartyTick(0.05);
+            PartyTick(1.0);
+            partyShare = TimeSpan.FromSeconds(78);
+            for (var step = (IEnumerator)InvokeOn(driver, "TacticianCast", game, s20, variants[11], graph, castS20); step.MoveNext();) PartyTick(0.05);
+            PartyTick(1.0);
+            Func<JObject> sample = () => new JObject { { "frame", partyFrame }, { "gameSeconds", game.TimeController.GameTime.TotalSeconds },
+                { "tactician", (JArray)Invoke(host, "TacticianWorld", graph, partyUnits) }, { "everyShare", (JArray)Invoke(host, "TacticianEveryShare") } };
+            JObject initial = sample();
+            var rows = new JArray(); var calm = new JArray();
+            object world = Invoke(host, "PartyWorld", game, graph, calm);
+            for (object step = InvokeOn(driver, "TacticianExpiries", game, graph, partyUnits, rows, world); PartyExpiryNext(step);) PartyTick(0.05);
+            PartyTick(0.05);
+            var both = new JObject { { "castS5", castS5 }, { "castS20", castS20 }, { "initial", initial }, { "expiries", rows }, { "expiryCalm", calm }, { "final", sample() } };
+            return JsonConvert.SerializeObject(both, (JsonSerializerSettings)host.GetField("JsonSettings", F).GetValue(null));
+        }
+        finally
+        {
+            harmony.UnpatchAll("probe.cavalier.party");
+            if (priorGame != null) gameField.SetValue(null, priorGame);
+            presence.SetValue(null, present);
+            Invoke(challenge, "Stop", (BlueprintBuff)Get(graph, "ChallengeMark"));
+        }
+    }
 
     // R3: the production reading of the genuine native add-if-absent sources (CavalierTacticianService.Entitlements) on detached units.
     // The native components are the 2.1.7b types themselves (AddTemporaryFeat, AddFeatureToCompanion, ShareFeaturesWithCompanion);
@@ -2001,7 +2387,8 @@ public static class CavalierChassisProbe
         Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
             layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
             layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 8 && i != 11 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 11 && i != 13 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&

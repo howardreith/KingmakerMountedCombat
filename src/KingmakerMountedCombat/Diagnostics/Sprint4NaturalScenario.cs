@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static readonly string[] Sprint4IntentCases = { "S4-move-into-combat", "S4-queued-hold", "S4-intent-neighbors" };
         private string[] Sprint4Cases => CastingTb ? Sprint4TurnBasedCases : IsSprint4Intent ? Sprint4IntentCases : IsFinalize4Ai ? Finalize4AiCases : Sprint4RealTimeCases;
         private string Sprint4Case => Sprint4Cases[s4CaseIndex];
-        private const float Sprint4ObservationSeconds = 3f, Sprint4StopGraceSeconds = 1f, Sprint4RecipientMetres = 12f;
+        private const float Sprint4ObservationSeconds = 3f, Sprint4RecipientMetres = 12f;
         private const int Sprint4RequiredAutomaticDispatches = 2;
 
         private sealed class Sprint4Target

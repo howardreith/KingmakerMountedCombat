@@ -249,6 +249,7 @@
       "paths": [
         "src/KingmakerMountedCombat/Diagnostics/MovementTelemetryWriter.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeMovementScenarioEngine.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.cs",
         "scripts/Test-DiagnosticRecordShapes.ps1"
       ],
       "focusedTests": [
@@ -263,7 +264,9 @@
       ],
       "safetyChecks": [
         "the 222- and 212-member records keep the fe2da726 member names and order",
-        "object fields serialize exactly as the former typed anonymous members under the writers' settings"
+        "object fields serialize exactly as the former typed anonymous members under the writers' settings",
+        "the door-traversal-readiness, navigation-path-replacement, path-probe and manual-visual-review-failure records keep the c26f4d08 member names and order",
+        "each of those records serializes byte-for-byte like its original typed anonymous shape under the product's EvidenceJsonSettings or host JsonSettings"
       ]
     },
     {
@@ -278,6 +281,9 @@
         "scripts/Test-CavalierTacticianReader.ps1",
         "scripts/Test-CavalierTacticianLifeReader.ps1",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianLife.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs",
+        "src/KingmakerMountedCombat/Diagnostics/DeclaredMemberCommandPolicy.cs",
+        "src/KingmakerMountedCombat/Diagnostics/DiagnosticNonPairPartyAiLease.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianCombat.cs",
         "scripts/runtime/CavalierTacticianCombat.ps1",
         "scripts/Test-CavalierTacticianCombatReader.ps1",
@@ -305,6 +311,78 @@
         "a temporary teamwork fact never removes or adopts an independently owned fact",
         "a temporary fact never qualifies or blocks a permanent level-up choice",
         "the engine owns the action, the daily pool and the duration: nothing is refunded or synthesized"
+      ]
+    },
+    {
+      "id": "cavalier-banner",
+      "title": "Cavalier Banner and Greater Banner (Sprint 03B)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierBannerRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierBanner.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierBanner.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierBannerCharge.cs",
+        "scripts/Test-CavalierBanner.ps1",
+        "scripts/runtime/CavalierBanner.ps1",
+        "scripts/Test-CavalierBannerReader.ps1",
+        "scripts/cavalier/fixtures/CavalierBanner-8a37f976.ps1.txt",
+        "scripts/cavalier/fixtures/CavalierBanner-bbf0303d.ps1.txt"
+      ],
+      "focusedTests": [
+        "Test-CavalierBanner.ps1",
+        "Test-CavalierBannerReader.ps1",
+        "Test-CavalierTacticianLifeReader.ps1",
+        "Test-CavalierPartyReader.ps1",
+        "Test-CavalierChallengeFixture.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierStrike.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-banner-aura on an isolated run-owned Manual: hires levelled to 5 and 20 through the real level-up path, native 60-foot membership inside and just inside, on and just outside the boundary, native Will saves and charge attack rolls with two Banners, a blinded member and a blinded source, a sleeping source, re-entry and Greater Banner, then the death of one source and the dismissal and rejoin of the other",
+        "cavalier-banner-charge on the same Manual (a Sprint 02 strike run): the owner levelled to 6, a real mounted Pounce charge under its own Banner, a real ordinary ally charge (a cancelled charge is deferred: the stock charge cannot be interrupted natively), stock, Cavalier's Charge and Banner terms attributed from native modifiers, cleanup, and the same units after the native dismount",
+        "cavalier-tactician-life (03A route): a Cavalier 9 with a live Banner retrained through the native respec"
+      ],
+      "neighbors": [
+        "native AuraFeatureComponent, AddAreaEffect and AbilityAreaEffectBuff (area membership, line of sight, footprint)",
+        "Cavalier class graph registration and removal protection (cavalier-class family)"
+      ],
+      "safetyChecks": [
+        "morale stacking is native: two Banners give the higher value once, never the sum",
+        "a sleeping, unconscious or unseen source and a blinded member give no bonus; the aura grants no action or resource"
+      ]
+    },
+    {
+      "id": "cavalier-party",
+      "title": "Cavalier combined party and persistence (Sprint 03)",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
+        "scripts/runtime/CavalierParty.ps1",
+        "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/cavalier/CavalierProbe.cs",
+        "scripts/cavalier/fixtures/CavalierParty-bbf0303d.ps1.txt",
+        "scripts/Test-CavalierPartyReader.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierPartyReader.ps1",
+        "Test-CavalierBannerReader.ps1",
+        "Test-CavalierTacticianReader.ps1",
+        "Test-CavalierChallengeFixture.ps1",
+        "Test-CavalierIsolatedCreate.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-party-save on the read-only foundation Manual: hires levelled to 5 and 20, both Banners and both Tactician shares on the untrained ally and the pet, the persistence hostile, one guarded Manual out of combat, every share expiry",
+        "cavalier-party-cold: a fresh process loads that Manual read-only and records the first eligible frame, the settled frame, three seconds later, the rule probes and every share expiry in real time (cav03-party-cold-01, -02), or in turn-based combat (cav03-party-cold-03, -04 read cav03-party-save-01, -02)"
+      ],
+      "neighbors": [
+        "native Buff end time and Player.GameTime serialization, AddAreaEffect.OnAreaDidLoad, AreaEffectEntityData.PostLoad",
+        "the Sprint 02 charge checkpoint (cavalier-strike-save and cavalier-strike-cold)"
+      ],
+      "safetyChecks": [
+        "one guarded Manual leaf in the run's own root; the cold run writes nothing",
+        "each cold run reads only its one declared save run",
+        "no stale Banner effect, duplicate listener or duplicate or orphaned carried teamwork fact after the load"
       ]
     }
   ]

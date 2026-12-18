@@ -497,7 +497,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     if (RuntimeRequest.IsManualReviewScenario(request.Scenario))
                     {
-                        WriteJsonAtomic(Path.Combine(request.EvidenceRoot, RuntimeManualReviewSession.FailureFileName), new
+                        WriteJsonAtomic(Path.Combine(request.EvidenceRoot, RuntimeManualReviewSession.FailureFileName), new ManualVisualReviewFailureRecord
                         {
                             schemaVersion = 1,
                             evidenceKind = "manual-visual-review-failure",
@@ -612,7 +612,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
             // the process exits (the result is already committed as a failure).
             if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
-                request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" || RuntimeRequest.IsCavalierTactician(request.Scenario))) RetryCavalierWithdrawalAfterCompletion();
+                request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" || RuntimeRequest.IsCavalierTactician(request.Scenario) ||
+                request.Scenario == RuntimeRequest.CavalierBannerAuraScenario || request.Scenario == RuntimeRequest.PartySave)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;
@@ -1568,6 +1569,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 return;
             }
 
+            PartyPeace(false);
             if (IsManualReview)
             {
                 FailManualReviewAndQuit(errors == null || errors.Count == 0
@@ -2646,6 +2648,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 Length = item.Length,
                 Sha256 = ComputeSha256(item.FullName)
             });
+        }
+
+        // Manual review bootstrap failure record written by WriteJsonAtomic (JsonSettings). Public object fields in the original
+        // anonymous member order serialize exactly as the former anonymous type did; Test-DiagnosticRecordShapes.ps1 pins both.
+        private sealed class ManualVisualReviewFailureRecord
+        {
+            public object schemaVersion, evidenceKind, runId, scenario, status, transactionToken, failedAtUtc, processId, reason;
         }
 
         private static void WriteJsonAtomic(string path, object value)

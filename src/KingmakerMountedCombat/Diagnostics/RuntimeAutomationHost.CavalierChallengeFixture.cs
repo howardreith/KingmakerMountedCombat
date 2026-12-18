@@ -220,10 +220,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 1:
                     if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
                     if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
-                    if (fixtureAdmission.TacticianSelection)
+                    if (fixtureAdmission.HireSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
-                        challengeRulesSequence = request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
+                        challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) : fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
+                            request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? TacticianLife(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? TacticianCombat(game, graph) : TacticianSwift(game, graph);
                         AdvanceChallengeFixture(13);
@@ -363,6 +364,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             challengeRulesSequence = fixtureAdmission.TypedSelection ? ChallengeTargetTypes(graph) :
                                 fixtureAdmission.OnFoot ? FootCharge(graph) :
+                                fixtureAdmission.BannerCharge ? BannerCharge(graph) :
                                 fixtureAdmission.StrikeSelection ? StrikeOrder(graph) :
                                 fixtureAdmission.MountedSelection ? MountedChallengeAttacks(graph) :
                                 fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :
@@ -407,7 +409,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat || !rider.Commands.Empty || !fixtureAdmission.Horse.Commands.Empty) return;
                         ReleaseStrikeMode();
-                        challengeRulesSequence = DismountChallengePair();
+                        challengeRulesSequence = fixtureAdmission.BannerCharge ? BannerDismounted(game, graph) : DismountChallengePair();
                         AdvanceChallengeFixture(14);
                         return;
                     }
@@ -507,7 +509,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["requestedFrame"] = Time.frameCount, ["owner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor),
                 ["pet"] = Sprint8Facts.Pet(horseCompanion, fixtureAdmission.Horse),
                 ["benefits"] = CavalierBenefitObservation.Observe(rider.Descriptor) };
-            if (!fixtureAdmission.ChargeSave) AdvanceChallengeFixture(10);
+            if (!fixtureAdmission.Checkpoint) AdvanceChallengeFixture(10);
             game.SaveGame(output, () => checkpointCallbacks++);
         }
 
@@ -543,7 +545,7 @@ namespace KingmakerMountedCombat.Diagnostics
             cp["loads"] = authority.AdmittedNativeLoadRequests;
             cp["writes"] = authority.AdmittedNativeWriteRequests;
             cp["completedFrame"] = Time.frameCount;
-            if (fixtureAdmission.ChargeSave) fixtureAdmission.ConfirmChargeSave((string)cp["manual"]["sha256"]);
+            if (fixtureAdmission.Checkpoint) fixtureAdmission.ConfirmChargeSave((string)cp["manual"]["sha256"]);
             return true;
         }
 

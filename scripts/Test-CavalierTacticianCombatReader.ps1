@@ -163,10 +163,11 @@ $schemas = [ordered]@{
     Layout = Get-WriterKeys (Get-Region $tacticianText 'tactician[key] = new JObject { ["originsTried"]' 'return new[] { origin }')
     Control = Get-WriterKeys (Get-Region $createText 'private JObject CreateControlFacts(' ';')
 }
-# Top-level tactician fields: the combat driver's, the hires' (hire0 and hire1 through a computed key) and the computed layout and turn keys.
+# Top-level tactician fields: the combat driver's, the hires' (CavalierHires writes the tactician record as into; hire0 and hire1 through a computed key) and the computed layout and turn keys.
 $computed = @('hire0','hire1','layout','shareFirst','challengeFirst','standardForm')
 $schemas['Tactician'] = [string[]]@((Get-WriterKeys (Get-Region $combatText 'private IEnumerator TacticianCombat(Game' '') 'tactician') +
-    (Get-WriterKeys (Get-Region $tacticianText 'private IEnumerator TacticianHires(' 'private IEnumerator TacticianCast(') 'tactician') + $computed | Sort-Object -Unique)
+    (Get-WriterKeys (Get-Region $tacticianText 'private IEnumerator TacticianHires(' 'private IEnumerator TacticianCast(') 'tactician') +
+    (Get-WriterKeys (Get-Region $tacticianText 'private IEnumerator TacticianHires(' 'private IEnumerator TacticianCast(') 'into') + $computed | Sort-Object -Unique)
 Check (@($schemas.Values | Where-Object { @($_).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 23) "the writer model extracts 23 record types from the driver sources"
 $t = $cold.combatFixture.tactician
 $c0 = $t.shareFirst.commands[0]
@@ -377,12 +378,13 @@ $admission = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMo
 Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? ceiling != (tacticianHires.Count == 0 ? 9 : 1) :') -and
     $combatText.Contains('var hires = TacticianHires(game, graph, 2, 9, null, new[] { 9, 1 }, new[] { 9, 1 });')) 'the hire admission ceilings for the combat run are 9 then 1, as the driver hires'
 # Review finding 1: every Tactician scenario's hire ceilings by hire order (share 1 and 1, swift one hire at 20, life 1 then 9, combat 9 then 1).
-Check ($admission.Contains("ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :") -and
+Check ($admission.Contains("ceiling < 1 || ceiling > 20 || (BannerSelection || PartySave ? (ceiling != 5 && ceiling != 20) || tacticianHires.ContainsValue(ceiling) :") -and
+    $admission.Contains("    request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :") -and
     $admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20 || tacticianHires.Count != 0))') -and
-    $admission.Contains('if (!TacticianSelection || tacticianHires.Count >= 2 ||') -and $tacticianText.Contains('var hires = TacticianHires(game, graph, 1, 20);') -and
+    $admission.Contains('if (!HireSelection || tacticianHires.Count >= 2 ||') -and $admission.Contains('internal bool HireSelection => TacticianSelection || BannerSelection || PartySave;') -and $tacticianText.Contains('var hires = TacticianHires(game, graph, 1, 20);') -and
     $tacticianText.Contains('var hires = TacticianHires(game, graph, 2, 1);')) 'the admission binds share to 1 and 1, swift to a single hire at 20, life to 1 then 9 and combat to 9 then 1'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
-Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
+Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
 Check (([regex]::Matches($launcher, "'cavalier-tactician-life','cavalier-tactician-combat'")).Count -eq ([regex]::Matches($launcher, "'cavalier-tactician-swift'")).Count) 'every launcher list naming the swift run names the combat run beside it'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json') | ConvertFrom-Json
 $family = @($map.families | Where-Object { $_.id -ceq 'cavalier-tactician' })

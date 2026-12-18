@@ -395,7 +395,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 chunk6bChargingBefore = agent.IsCharging;
                 chunk6bSpeedBefore = agent.MaxSpeedOverride;
                 var speedApplied = Math.Max(chunk6bSpeedBefore ?? 0f, horse.CombatSpeedMps * 2f);
-                var riderAgentBefore = new { rider.View.AgentASP.IsCharging, rider.View.AgentASP.MaxSpeedOverride, rider.View.AgentASP.enabled };
+                var riderChargingBefore = rider.View.AgentASP.IsCharging;
+                var riderSpeedBefore = rider.View.AgentASP.MaxSpeedOverride;
+                var riderEnabledBefore = rider.View.AgentASP.enabled;
                 chunk6bLease = new JObject
                 {
                     ["chargingBefore"] = chunk6bChargingBefore, ["speedOverrideBefore"] = chunk6bSpeedBefore,
@@ -408,8 +410,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 agent.MaxSpeedOverride = speedApplied;
                 ApplyChunk6bForcedPath("initial");
                 chunk6bLease["forceModeAfterApply"] = Chunk6bForceMode;
-                chunk6bLease["riderAgentTouched"] = rider.View.AgentASP.IsCharging != riderAgentBefore.IsCharging ||
-                    rider.View.AgentASP.MaxSpeedOverride != riderAgentBefore.MaxSpeedOverride || rider.View.AgentASP.enabled != riderAgentBefore.enabled;
+                chunk6bLease["riderAgentTouched"] = rider.View.AgentASP.IsCharging != riderChargingBefore ||
+                    rider.View.AgentASP.MaxSpeedOverride != riderSpeedBefore || rider.View.AgentASP.enabled != riderEnabledBefore;
                 chunk6bOrigin = horse.Position; chunk6bLastPosition = horse.Position;
                 chunk6bLineDirection = Chunk6bLineDirectionFromMount();
                 chunk6bStarted = chunk6bLastTime = Chunk6bNow; chunk6bLastSample = -1; chunk6bLastSampleFrame = 0;

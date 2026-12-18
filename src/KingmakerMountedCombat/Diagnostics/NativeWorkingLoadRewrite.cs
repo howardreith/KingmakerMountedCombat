@@ -79,16 +79,16 @@ namespace KingmakerMountedCombat.Diagnostics
         }
         private static int One(List<CodeInstruction> code, OpCode opcode, object operand)
         {
-            var sites = code.Select((value, index) => new { value, index }).Where(x => Equals(x.value.operand, operand)).ToArray();
-            NativeWorkingLoadContract.Require(sites.Length == 1 && sites[0].value.opcode == opcode, "Native call/field site is not unique and exact.");
-            return sites[0].index;
+            var sites = Enumerable.Range(0, code.Count).Where(index => Equals(code[index].operand, operand)).ToArray();
+            NativeWorkingLoadContract.Require(sites.Length == 1 && code[sites[0]].opcode == opcode, "Native call/field site is not unique and exact.");
+            return sites[0];
         }
         private static int StoreAfter(List<CodeInstruction> code, FieldInfo field, OpCode producerCode, MethodBase producer)
         {
             int produced = One(code, producerCode, producer);
-            var sites = code.Select((value, index) => new { value, index }).Where(x => x.value.opcode == OpCodes.Stfld && Equals(x.value.operand, field) &&
-                x.index == produced + 1).ToArray();
-            NativeWorkingLoadContract.Require(sites.Length == 1, "Native original producer/store pair changed."); return sites[0].index;
+            var sites = Enumerable.Range(0, code.Count).Where(index => code[index].opcode == OpCodes.Stfld && Equals(code[index].operand, field) &&
+                index == produced + 1).ToArray();
+            NativeWorkingLoadContract.Require(sites.Length == 1, "Native original producer/store pair changed."); return sites[0];
         }
         private static bool ExactCrossSceneSkip(List<CodeInstruction> code, int at, NativeWorkingLoadContract c)
         {

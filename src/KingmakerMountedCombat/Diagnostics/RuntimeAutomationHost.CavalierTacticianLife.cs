@@ -71,12 +71,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private static ItemEntity[] TacticianLifeItems(UnitEntityData unit) =>
             unit.Body.AllSlots.Where(s => s != null && s.HasItem).Select(s => s.MaybeItem).Where(i => i != null).Distinct().ToArray();
 
-        private static IEnumerable<Fact> TacticianLifeFactsOf(UnitEntityData unit)
-        {
-            var d = unit.Descriptor;
-            var facts = d.Buffs.RawFacts.Concat(d.Progression.Features.RawFacts).Concat(d.Logic.RawFacts).Concat(d.ActivatableAbilities.RawFacts).Concat(d.Abilities.RawFacts);
-            return facts.Concat(TacticianLifeItems(unit).SelectMany(i => i.Enchantments.Cast<Fact>()));
-        }
+        private static IEnumerable<Fact> TacticianLifeFactsOf(UnitEntityData unit) =>
+            CavalierUnitFacts(unit).Concat(TacticianLifeItems(unit).SelectMany(i => i.Enchantments.Cast<Fact>()));
 
         // The number of equipped items each scanned unit holds (0 records that none is equipped).
         private static JArray TacticianLifeEquipped(IEnumerable<UnitEntityData> units) =>
@@ -155,26 +151,6 @@ namespace KingmakerMountedCombat.Diagnostics
             return phase;
         }
 
-        // A walkable point in [min, max] horizontal metres from the origin with native line of sight from it, at least awayMin from
-        // away, and TacticianClearance from every taken point; null when the area has none.
-        private static Vector3? TacticianLifeBand(Vector3 origin, float min, float max, Vector3 away, float awayMin, int start, List<Vector3> taken)
-        {
-            foreach (var f in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f })
-                for (var k = 0; k < 48; k++)
-                {
-                    var i = (start + k) % 48;
-                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 7.5f, 0f) * Vector3.forward * (min + (max - min) * f));
-                    var delta = nearest.clampedPosition - origin;
-                    delta.y = 0f;
-                    var off = nearest.clampedPosition - away;
-                    off.y = 0f;
-                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= min && delta.magnitude <= max && off.magnitude >= awayMin &&
-                        taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance) && GameHelper.CheckLOS(origin, nearest.clampedPosition))
-                        return nearest.clampedPosition;
-                }
-            return null;
-        }
-
         // The first origin (the caster's own position, then walkable points 6, 12 and 18 m around it) where the owner fits 1.0-1.4 m
         // from the caster (adjacent under either reading of the native radius) and B and A's Horse fit inside the share range but clear
         // of the owner's native radius by 1.2 m (so no other unit is a partner of the owner); origins near a conscious ally outside the
@@ -183,27 +159,20 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var limit = CavalierTacticianRules.ShareRangeFeet.Feet().Meters;
             var reach = limit + 8f;
-            var bystanders = Game.Instance.State.Units.Where(u => u?.Descriptor != null && !observed.Contains(u) && u.IsAlly(a) &&
-                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+            var bystanders = PlacementBystanders(a, observed, false);
             var crowded = 0;
-            var origins = new List<Vector3> { a.Position };
-            foreach (var ring in new[] { 6f, 12f, 18f })
-                for (var i = 0; i < 16; i++)
-                {
-                    var nearest = global::AstarPath.active.GetNearest(a.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * ring);
-                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
-                }
+            var origins = PlacementOrigins(a.Position, 6f, 12f, 18f);
             for (var o = 0; o < origins.Count; o++)
             {
                 if (bystanders.Any(p => Vector3.Distance(p, origins[o]) <= reach)) { crowded++; continue; }
                 var origin = origins[o];
-                var ownerAt = TacticianLifeBand(origin, 1.0f, 1.4f, origin, 0f, 0, new List<Vector3>());
+                var ownerAt = TacticianBand(origin, 1.0f, 1.4f, true, 0, new List<Vector3>());
                 if (ownerAt == null) continue;
                 var taken = new List<Vector3> { origin, ownerAt.Value };
-                var bAt = TacticianLifeBand(origin, 6.8f, limit + b.View.Corpulence - 0.8f, ownerAt.Value, nativeRadius + b.View.Corpulence + 1.2f, 7, taken);
+                var bAt = TacticianBand(origin, 6.8f, limit + b.View.Corpulence - 0.8f, true, 7, taken, ownerAt.Value, nativeRadius + b.View.Corpulence + 1.2f);
                 if (bAt == null) continue;
                 taken.Add(bAt.Value);
-                var horseAt = TacticianLifeBand(origin, 7.0f, limit + aHorse.View.Corpulence - 0.8f, ownerAt.Value, nativeRadius + aHorse.View.Corpulence + 1.2f, 21, taken);
+                var horseAt = TacticianBand(origin, 7.0f, limit + aHorse.View.Corpulence - 0.8f, true, 21, taken, ownerAt.Value, nativeRadius + aHorse.View.Corpulence + 1.2f);
                 if (horseAt == null) continue;
                 // The units that must simply be out of A's range: the nearest walkable points 1 m beyond their footprint limit, part of the
                 // same layout, so an origin without ground for them is skipped instead of ending the run.
@@ -307,6 +276,7 @@ namespace KingmakerMountedCombat.Diagnostics
             into["everyBefore"] = TacticianEveryShare();
             into["worldBefore"] = TacticianLifeWorld(graph, feat, all);
             into["petBefore"] = bHorse.UniqueId;
+            into["bannerBefore"] = BannerState(new JObject(), graph, all);
             into["aiBefore"] = b.IsAIEnabled;
             into["spellbooks"] = b.Descriptor.Spellbooks.Count();
             var equipped = b.Body.EquipmentSlots.Where(slot => slot.HasItem).Select(slot => slot.MaybeItem).ToArray();
@@ -367,12 +337,21 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return null;
             }
             var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
+            // B's Banner area ends on its next native tick: wait for it, bounded (the reader refuses one that stays).
+            waited = elapsedSeconds;
+            while (fault == null && BannerLiveAreas(graph).Any(area => ReferenceEquals(area.Context?.MaybeCaster, b)) && elapsedSeconds - waited < 10)
+            {
+                fixtureStepStarted = elapsedSeconds;
+                yield return null;
+            }
             into["after"] = TacticianLifeUnit(b, graph, feat);
             into["classesAfter"] = new JArray(b.Descriptor.Progression.Classes.Select(c => (object)(c.CharacterClass.name + ":" + c.Level)).ToArray());
             into["featSourcesAfter"] = TacticianLifeFeatSources(b, feat);
             into["everyAfter"] = TacticianEveryShare();
             var live = all.Where(u => !u.Destroyed).ToArray();
             into["worldAfter"] = TacticianLifeWorld(graph, feat, live);
+            // B (Cavalier 9) carried a live Banner into the respec: its feature, aura, area, effects and listeners must be gone.
+            into["bannerAfter"] = BannerState(new JObject(), graph, live);
             into["pet"] = new JObject { ["id"] = bHorse.UniqueId, ["destroyed"] = bHorse.Destroyed, ["inGame"] = bHorse.IsInGame,
                 ["master"] = bHorse.Descriptor?.Master.Value?.UniqueId, ["ownerPet"] = b.Descriptor.Pet?.UniqueId };
             into["aiAfter"] = b.IsAIEnabled;

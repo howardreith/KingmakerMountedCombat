@@ -2,6 +2,8 @@
 . (Join-Path $PSScriptRoot 'CavalierControlEvidence.ps1')
 . (Join-Path $PSScriptRoot 'CavalierTactician.ps1')
 . (Join-Path $PSScriptRoot 'CavalierTacticianCombat.ps1')
+. (Join-Path $PSScriptRoot 'CavalierBanner.ps1')
+. (Join-Path $PSScriptRoot 'CavalierParty.ps1')
 
 # Native relationship abilities increment the same process counters the schema-v1 final reader checks.
 function Assert-KmcMountedChallengeCounters($Receipt, [int]$Expected, [int]$Charges=0, [ValidateRange(0,1)][int]$Refusals=0) {
@@ -46,7 +48,7 @@ function Assert-KmcMountedChallengeFinalControls($Game) {
         Assert-KmcMountedChallengeCounters $last 1
     } else {
         $last = $Game.cavalierIsolatedCold.combatFixture.mounted.controlsAfterDismount
-        Assert-KmcMountedChallengeCounters $last 2 ([int]($Game.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger'))) ([int]($Game.scenario -ceq 'cavalier-strike-stop'))
+        Assert-KmcMountedChallengeCounters $last 2 ([int]($Game.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-banner-charge'))) ([int]($Game.scenario -ceq 'cavalier-strike-stop'))
     }
     foreach ($field in @('nativeCastRequestCount','dispatchAcceptedCount','dispatchRejectedCount','registeredRelationshipShellCount','relationshipProcessBindingCount')) {
         $expected = switch ($field) {
@@ -88,7 +90,7 @@ function Assert-KmcStrikeArmor($facts,$owner,$root,$expected,$frame) {
 function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $f = $Cold.combatFixture
     $src = $Request.cavalierCold
-    $strikeCase=$Request.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot')
+    $strikeCase=$Request.scenario -cin @('cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-banner-charge')
     $dual=$Request.scenario -ceq 'cavalier-strike-dual'
     $company=$Request.scenario -ceq 'cavalier-strike-company'
     $ordinary=$Request.scenario -ceq 'cavalier-strike-ranger'
@@ -106,6 +108,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
         'cavalier-strike-horse' { 3 }
         'cavalier-strike-stop' { 3 }
         'cavalier-strike-pounce' { 6 }
+        'cavalier-banner-charge' { 6 }
         'cavalier-strike-miss' { 6 }
         'cavalier-strike-dual' { 12 }
         'cavalier-strike-company' { 3 }
@@ -123,7 +126,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
     $rules = $Request.scenario -ceq 'cavalier-challenge-rules'
     $life = $Request.scenario -ceq 'cavalier-challenge-life'
     $spent = $Request.scenario -ceq 'cavalier-challenge-spent'
-    $allowedIds = if ($ordinary) { (Get-KmcStrikeAttempts Ranger) } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($Request.scenario -ceq 'cavalier-strike-save') { (Get-KmcStrikeAttempts Save) } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
+    $allowedIds = if ($ordinary) { (Get-KmcStrikeAttempts Ranger) } elseif ($foot) { @('cav02-strike-foot-01','cav02-strike-foot-02') } elseif ($Request.scenario -ceq 'cavalier-strike-rider') { @('cav02-strike-rider-01','cav02-strike-rider-02') } elseif ($Request.scenario -ceq 'cavalier-strike-save') { (Get-KmcStrikeAttempts Save) } elseif ($Request.scenario -ceq 'cavalier-banner-charge') { @('cav03-banner-charge-01','cav03-banner-charge-02') } elseif ($strikeCase) { @($Request.scenario.Replace('cavalier-','cav02-') + '-01') } elseif ($typedCase) { @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07') } elseif ($mountedCase) { @('cav02-challenge-mounted-01','cav02-challenge-mounted-02','cav02-challenge-mounted-03','cav02-challenge-mounted-04') } elseif ($overlapCase) { @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04') } elseif ($high) { @("cav02-demanding-l$level-01","cav02-demanding-l$level-02") } elseif ($life) { @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04') } elseif ($spent) { @('cav02-challenge-spent-01','cav02-challenge-spent-02') } elseif ($rules) { @('cav02-challenge-rules-01','cav02-challenge-rules-02') } else { @('cav02-challenge-fixture-01','cav02-challenge-fixture-02') }
     if ((!$high -and !$rules -and !$spent -and !$life -and !$mountedCase -and !$typedCase -and $Request.scenario -cne 'cavalier-challenge-fixture') -or $Request.runId -cnotin $allowedIds -or
         $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
         $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
@@ -978,6 +981,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             throw 'Wrong charge participants or result.'
         }
         Assert-StrikeTotal $r
+        $null = Assert-KmcStrikeBannerTerm $r "Strike roll $k"
         if ($ordinary -or $foot -or $dual -or $company -or $miss) {
             $packet=$r.PSObject.Properties['packet']
             if ($r.hit) {
@@ -1168,7 +1172,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             $s=$f.strike
             $eligible=$level -ge 3 -and !$ordinary
             $cancel=$Request.scenario -ceq 'cavalier-strike-stop'
-            $multi=$miss -or $Request.scenario -ceq 'cavalier-strike-pounce'
+            $multi=$miss -or $Request.scenario -cin @('cavalier-strike-pounce','cavalier-banner-charge')
             $expectedAC=if ($eligible) {0} else {-2}
             Assert-FixtureFlags $s @('turns') $strikeTurns
             Assert-FixtureFlags $s @('clicked','closed','foe') $true

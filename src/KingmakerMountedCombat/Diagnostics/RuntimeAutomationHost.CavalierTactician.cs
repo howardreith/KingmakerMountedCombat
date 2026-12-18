@@ -114,16 +114,38 @@ namespace KingmakerMountedCombat.Diagnostics
         // Each band starts at its own bearing and keeps TacticianClearance from every point already chosen, so no two units touch.
         private const float TacticianClearance = 2f;
 
-        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken)
+        // The navmesh node nearest to the point at this bearing (degrees) and horizontal radius from the origin.
+        private static Pathfinding.NNInfo PlacementNode(Vector3 origin, float bearing, float radius) =>
+            global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, bearing, 0f) * Vector3.forward * radius);
+
+        // The start itself, then the walkable points on each ring around it (16 bearings each).
+        private static List<Vector3> PlacementOrigins(Vector3 start, params float[] rings)
+        {
+            var origins = new List<Vector3> { start };
+            foreach (var ring in rings)
+                for (var i = 0; i < 16; i++)
+                {
+                    var nearest = PlacementNode(start, i * 22.5f, ring);
+                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
+                }
+            return origins;
+        }
+
+        // The positions of every living conscious ally of the unit outside the observed units (optionally only those in the game).
+        private static Vector3[] PlacementBystanders(UnitEntityData unit, UnitEntityData[] observed, bool inGame) =>
+            Game.Instance.State.Units.Where(u => u?.Descriptor != null && (!inGame || u.IsInGame) && !observed.Contains(u) && u.IsAlly(unit) &&
+                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+
+        // The life run also asks for at least awayMin horizontal metres from away.
+        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken, Vector3 away = default(Vector3), float awayMin = 0f)
         {
             foreach (var f in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f })
                 for (var k = 0; k < 48; k++)
                 {
                     var i = (start + k) % 48;
-                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 7.5f, 0f) * Vector3.forward * (min + (max - min) * f));
-                    var delta = nearest.clampedPosition - origin;
-                    delta.y = 0f;
-                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= min && delta.magnitude <= max &&
+                    var nearest = PlacementNode(origin, i * 7.5f, min + (max - min) * f);
+                    var distance = BannerDistance(nearest.clampedPosition, origin);
+                    if (nearest.node != null && nearest.node.Walkable && distance >= min && distance <= max && BannerDistance(nearest.clampedPosition, away) >= awayMin &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance) &&
                         (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition))) return nearest.clampedPosition;
                 }
@@ -152,16 +174,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private Vector3[] TacticianPlace(UnitEntityData caster, float[][] bands, string key, UnitEntityData[] observed)
         {
             var reach = CavalierTacticianRules.ShareRangeFeet.Feet().Meters + 8f;
-            var bystanders = Game.Instance.State.Units.Where(u => u?.Descriptor != null && !observed.Contains(u) && u.IsAlly(caster) &&
-                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+            var bystanders = PlacementBystanders(caster, observed, false);
             var crowded = 0;
-            var origins = new List<Vector3> { caster.Position };
-            foreach (var ring in new[] { 6f, 12f, 18f })
-                for (var i = 0; i < 16; i++)
-                {
-                    var nearest = global::AstarPath.active.GetNearest(caster.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * ring);
-                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
-                }
+            var origins = PlacementOrigins(caster.Position, 6f, 12f, 18f);
             for (var o = 0; o < origins.Count; o++)
             {
                 if (bystanders.Any(p => Vector3.Distance(p, origins[o]) <= reach)) { crowded++; continue; }
@@ -185,10 +200,8 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var extra = 0f; extra <= 12f; extra += 2f)
                 for (var i = 0; i < 16; i++)
                 {
-                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (atLeast + extra));
-                    var delta = nearest.clampedPosition - origin;
-                    delta.y = 0f;
-                    if (nearest.node != null && nearest.node.Walkable && delta.magnitude >= atLeast &&
+                    var nearest = PlacementNode(origin, i * 22.5f, atLeast + extra);
+                    if (nearest.node != null && nearest.node.Walkable && BannerDistance(nearest.clampedPosition, origin) >= atLeast &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
                 }
             return null;
@@ -201,11 +214,9 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var radius = atLeast; radius <= atLeast + 16f; radius += 1f)
                 for (var i = 0; i < 24; i++)
                 {
-                    var nearest = global::AstarPath.active.GetNearest(first + Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward * radius);
-                    if (nearest.node == null || !nearest.node.Walkable) continue;
-                    var fromFirst = nearest.clampedPosition - first; fromFirst.y = 0f;
-                    var fromSecond = nearest.clampedPosition - second; fromSecond.y = 0f;
-                    if (fromFirst.magnitude >= atLeast && fromSecond.magnitude >= atLeast &&
+                    var nearest = PlacementNode(first, i * 15f, radius);
+                    if (nearest.node != null && nearest.node.Walkable && BannerDistance(nearest.clampedPosition, first) >= atLeast &&
+                        BannerDistance(nearest.clampedPosition, second) >= atLeast &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance)) return nearest.clampedPosition;
                 }
             throw new InvalidOperationException("No walkable point beyond " + atLeast + " m of both casters");
@@ -218,7 +229,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Hire one Cavalier through the native one-level hire, as the Demanding overlap does, then level it with the real controller to
         // reach (at most its admitted ceiling; the life run levels its second hire once more later, through the same builder).
-        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, int reach, JArray levels, List<UnitEntityData> hired)
+        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, int reach, JArray levels, List<UnitEntityData> hired,
+            Func<UnitEntityData, JObject> facts)
         {
             var human = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid);
             var build = new Sprint8Build(logger) { Race = human, ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption };
@@ -248,7 +260,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 fixtureStepStarted = elapsedSeconds;
                 if (elapsedSeconds - stepStarted > 30) throw new InvalidOperationException("Tactician hire level step stalled");
                 if (!ChallengePetSettled(unit, pet, petLevels)) { yield return null; continue; }
-                levels.Add(TacticianFacts(unit, graph));
+                levels.Add(facts(unit));
                 if (unit.Descriptor.Progression.CharacterLevel >= reach) break;
                 CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
                 stepStarted = elapsedSeconds;
@@ -260,7 +272,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // picks, reach and ceilings (life only): each hire's own Tactician choice (null: the native first legal pick), level reached now
         // and admitted ceiling. Without them the first hire takes the native first legal pick and the second the same feat.
-        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling, string[] picks = null, int[] reach = null, int[] ceilings = null)
+        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling, string[] picks = null, int[] reach = null, int[] ceilings = null) =>
+            CavalierHires(game, graph, ceilings ?? Enumerable.Repeat(ceiling, count).ToArray(), tactician, "KMC Tactician ", true, unit => TacticianFacts(unit, graph),
+                picks, reach);
+
+        // The guarded private publication, one native hire per ceiling (Tactician and Banner selections), auto-level off; the
+        // publication is withdrawn and auto-level restored in finally, each recorded on the scenario's own evidence object.
+        // picks and reach as TacticianHires describes (null: the shared pick rule and each hire's own ceiling).
+        private IEnumerator CavalierHires(Game game, CavalierClassGraph graph, int[] ceilings, JObject into, string name, bool samePick,
+            Func<UnitEntityData, JObject> facts, string[] picks = null, int[] reach = null)
         {
             var service = CavalierClass;
             var classes = BlueprintRoot.Instance.Progression;
@@ -278,16 +298,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 string pick = null;
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < ceilings.Length; i++)
                 {
                     var levels = new JArray();
-                    tactician["hire" + i] = levels;
-                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), picks != null ? picks[i] : pick, ceilings != null ? ceilings[i] : ceiling,
-                        reach != null ? reach[i] : ceiling, levels, hired);
+                    into["hire" + i] = levels;
+                    var step = HireTactician(game, graph, name + (char)('A' + i), picks != null ? picks[i] : pick, ceilings[i],
+                        reach != null ? reach[i] : ceilings[i], levels, hired, facts);
                     try { while (step.MoveNext()) yield return null; }
                     finally { (step as IDisposable)?.Dispose(); }
                     // The first hire's native pick; the second takes the same feat through its own selection.
-                    pick = hired[0].Descriptor.Progression.GetSelections(graph.TacticianSelection, 1).Single().AssetGuid;
+                    if (samePick) pick = hired[0].Descriptor.Progression.GetSelections(graph.TacticianSelection, 1).Single().AssetGuid;
                 }
             }
             finally
@@ -297,9 +317,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var withdrawn = WithdrawCreatePublication(service);
                     if (withdrawn) authorization.Dispose(); else cavalierHeldAuthorization = authorization;
-                    tactician["withdrawnExact"] = withdrawn && classes.CharacterClasses.SequenceEqual(original);
-                    tactician["autoLevelRestored"] = SettingsRoot.Instance.AutoLevelup.CurrentValue == auto;
-                    if (!withdrawn || !(bool)tactician["autoLevelRestored"]) throw new InvalidOperationException("Tactician hire visibility or auto-level leak");
+                    into["withdrawnExact"] = withdrawn && classes.CharacterClasses.SequenceEqual(original);
+                    into["autoLevelRestored"] = SettingsRoot.Instance.AutoLevelup.CurrentValue == auto;
+                    if (!withdrawn || !(bool)into["autoLevelRestored"]) throw new InvalidOperationException("Tactician hire visibility or auto-level leak");
                 }
             }
             tacticianHired = hired.ToArray();
@@ -381,7 +401,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private ScopedDiagnosticAiLease<UnitEntityData> TacticianLease(UnitEntityData[] all)
         {
-            var ai = typeof(UnitEntityData).GetField("m_AiEnabled", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var ai = PartyAi;
             if (ai?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
             var lease = new ScopedDiagnosticAiLease<UnitEntityData>(u => u.UniqueId, u => all.Contains(u) && u.IsInState && u.Group.IsPlayerParty,
                 u => u.Commands.Empty, u => (bool)ai.GetValue(u), u => u.IsAIEnabled, (u, value) => u.IsAIEnabled = value);

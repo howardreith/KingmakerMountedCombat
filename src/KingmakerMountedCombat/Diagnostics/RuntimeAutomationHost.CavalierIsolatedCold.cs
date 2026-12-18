@@ -167,6 +167,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             chargeCold["watchFrom"] = UnityEngine.Time.frameCount;
                             coldEvidence["chargeCold"] = chargeCold;
                         }
+                        if (PartyReload) { coldEvidence["party"] = party; PartyPeace(true); }
                         game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -180,6 +181,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
+                        PartyColdFirst(game, service.Graph);
                         if (ChargeReload && !observeClock && !coldPause.HasValue)
                         {
                             coldPause = game.IsPaused;
@@ -200,6 +202,12 @@ namespace KingmakerMountedCombat.Diagnostics
                             StartChargeCold(game, service.Graph);
                             return;
                         }
+                        if (PartyReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
+                        {
+                            partyCold = PartyColdRun(game, service.Graph);
+                            coldStage = 6;
+                            return;
+                        }
                         if (RuntimeRequest.IsCavalierCombatScenario(request.Scenario) && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             StartChallengeFixture(game, service.Graph);
@@ -209,6 +217,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 5:
                         AdvanceChargeCold(game, service.Graph);
+                        return;
+                    case 6:
+                        if (partyCold.MoveNext()) return;
+                        FinishCavalierIsolatedCold();
                         return;
                     case 4:
                         UpdateChallengeFixture(game, service.Graph);
@@ -271,12 +283,16 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierIsolatedCold()
         {
             if (coldFinished) return;
+            // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
+            try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
+            catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }
             try { CloseArmorProbe(); }
             catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }
             catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
+            PartyPeace(false);
             if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();

@@ -31,20 +31,27 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
         internal bool Ranger => request.Scenario == "cavalier-strike-ranger";
         internal bool Miss => request.Scenario == "cavalier-strike-miss";
-        internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce";
+        internal bool BannerCharge => request.Scenario == RuntimeRequest.CavalierBannerChargeScenario;
+        internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce" || BannerCharge;
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
         internal bool TacticianSelection => RuntimeRequest.IsCavalierTactician(request.Scenario);
-        internal int LevelGoal => TacticianSelection ? 1 : StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
+        internal bool BannerSelection => RuntimeRequest.IsCavalierBanner(request.Scenario);
+        // The selections that hire fresh Cavaliers and leave the foundation owner at level 1.
+        internal bool HireSelection => TacticianSelection || BannerSelection || PartySave;
+        internal int LevelGoal => HireSelection ? 1 : StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
             request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
         internal bool LifeSelection => request.Scenario == RuntimeRequest.CavalierChallengeLifeScenario;
         internal bool ChargeSave => request.Scenario == RuntimeRequest.StrikeSave;
+        // Sprint 03: the party save run writes its one guarded Manual through the same checkpoint path.
+        internal bool PartySave => request.Scenario == RuntimeRequest.PartySave;
+        internal bool Checkpoint => ChargeSave || PartySave;
         private string committedCharge;
         internal void ConfirmChargeSave(string hash)
         {
-            if (!ChargeSave || committedCharge != null || string.IsNullOrEmpty(hash)) throw new InvalidOperationException("Charge commit");
+            if (!Checkpoint || committedCharge != null || string.IsNullOrEmpty(hash)) throw new InvalidOperationException("Charge commit");
             committedCharge = hash;
             AssertLive();
         }
@@ -87,9 +94,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 source.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba" ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
                 !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
-                ChargeSave != isolation.Authority.ChargeCheckpoint ||
-                !(ChargeSave && committedCharge != null ? isolation.Authority.MatchesCompletedCharge(source.Manual.GameId, source.Manual.Sha256, committedCharge)
-                    : SpentSelection || ChargeSave ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
+                ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint ||
+                !(Checkpoint && committedCharge != null ? isolation.Authority.MatchesCompletedCharge(source.Manual.GameId, source.Manual.Sha256, committedCharge)
+                    : SpentSelection || Checkpoint ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
                     : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
                 isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != (committedCharge != null ? 1 : 0) ||
                 game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != source.Manual.Area ||
@@ -114,9 +121,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if ((string)owner["runId"] != RunId || (string)owner["transactionToken"] != request.TransactionToken ||
                 (string)owner["scenario"] != request.Scenario || (string)owner["saveRoot"] != isolation.Authority.Root ||
                 (string)owner["producerRunId"] != source.ProducerRunId || (string)owner["sourceSha256"] != source.Manual.Sha256 ||
-                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection || ChargeSave ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
+                (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection || Checkpoint ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
                 SpentSelection && (string)operations[1] != "spent-manual-save" ||
-                ChargeSave && (string)operations[1] != "charge-manual-save" ||
+                ChargeSave && (string)operations[1] != "charge-manual-save" || PartySave && (string)operations[1] != "party-manual-save" ||
                 (string)state["runId"] != RunId || (string)state["token"] != request.TransactionToken ||
                 (string)state["phase"] != "prepared" || (string)state["mode"] != "no-save-v1" || (string)state["startupSmokeScenario"] != request.Scenario ||
                 (string)launch["runId"] != RunId || (string)launch["scenario"] != request.Scenario || (string)launch["stage"] != "waiting-for-game-result" ||
@@ -128,20 +135,21 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Sprint 03A: at most two Cavaliers hired by the Tactician selections through the native one-level hire, each with its own
-        // native Horse; each may be levelled only to its declared ceiling (life: the first hire 1, the second 9; combat: the first 9, the second 1; swift: one hire at 20; by hire order).
+        // native Horse; each may be levelled only to its declared ceiling (life: the first hire 1, the second 9; combat: the first 9, the second 1; swift: one hire at 20; by hire order). Sprint 03B Banner: the same, one hire to 5 and one to 20.
         private readonly System.Collections.Generic.Dictionary<UnitEntityData, int> tacticianHires = new System.Collections.Generic.Dictionary<UnitEntityData, int>();
         internal int TacticianCeiling(UnitEntityData unit) => tacticianHires.TryGetValue(unit, out var ceiling) ? ceiling : 0;
         internal void AdmitTacticianHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling)
         {
             AssertLive();
             var pet = unit?.Descriptor.Pet;
-            if (!TacticianSelection || tacticianHires.Count >= 2 || unit == null || priorParty.Contains(unit) || ReferenceEquals(unit, Rider) ||
+            if (!HireSelection || tacticianHires.Count >= 2 || unit == null || priorParty.Contains(unit) || ReferenceEquals(unit, Rider) ||
                 !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
                 unit.Descriptor.Progression.CharacterLevel != 1 || !unit.Descriptor.Progression.Features.HasFact(graph.BondHorse) || pet == null ||
                 pet.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit) ||
-                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :
-                request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? ceiling != (tacticianHires.Count == 0 ? 9 : 1) :
-                request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20 || tacticianHires.Count != 0))
+                ceiling < 1 || ceiling > 20 || (BannerSelection || PartySave ? (ceiling != 5 && ceiling != 20) || tacticianHires.ContainsValue(ceiling) :
+                    request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :
+                    request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? ceiling != (tacticianHires.Count == 0 ? 9 : 1) :
+                    request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20 || tacticianHires.Count != 0))
                 throw new InvalidOperationException("Tactician hire admission");
             tacticianHires.Add(unit, ceiling);
         }

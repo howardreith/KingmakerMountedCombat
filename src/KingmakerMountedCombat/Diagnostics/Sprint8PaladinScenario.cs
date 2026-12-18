@@ -475,8 +475,6 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private JObject Sprint8Snapshot(UnitDescriptor unit) => Sprint8Facts.Owner(horseService, unit);
 
-        private JObject Sprint8PetFacts(UnitEntityData pet) => Sprint8Facts.Pet(horseService, pet);
-
         private Sprint8Build Sprint8NewBuild(string race, Gender gender, string name)
         {
             var build = new Sprint8Build(logger) {
@@ -576,11 +574,12 @@ namespace KingmakerMountedCombat.Diagnostics
             s8Facts["weaponUpgrades"] = new JArray(horseService.WeaponBondUpgrades.OfType<BlueprintFeature>().Select(S8Blueprint));
             s8Facts["rank"] = S8Blueprint(horseService.LevelRank);
             var library = ResourcesLibrary.LibraryObject.BlueprintsByAssetId;
-            foreach (var pair in new[] { new { key = "empty", guid = HorseCompanionBlueprintService.EmptyCompanionGuid }, new { key = "stockMammoth", guid = HorseCompanionBlueprintService.MammothFeatureGuid },
-                new { key = "stockDog", guid = HorseCompanionBlueprintService.DogFeatureGuid }, new { key = "rangerHorse", guid = HorseCompanionBlueprintService.FeatureGuid },
-                new { key = "rangerSelection", guid = HorseCompanionBlueprintService.RangerSelectionGuid }, new { key = "huntersBond", guid = HorseCompanionBlueprintService.HuntersBondGuid },
-                new { key = "druidRank", guid = "125af359f8bc9a145968b5d8fd8159b8" } })
-                s8Facts[pair.key] = S8Blueprint(library.TryGetValue(pair.guid, out var value) ? value as BlueprintFeature : null);
+            var named = new[] { "empty", HorseCompanionBlueprintService.EmptyCompanionGuid, "stockMammoth", HorseCompanionBlueprintService.MammothFeatureGuid,
+                "stockDog", HorseCompanionBlueprintService.DogFeatureGuid, "rangerHorse", HorseCompanionBlueprintService.FeatureGuid,
+                "rangerSelection", HorseCompanionBlueprintService.RangerSelectionGuid, "huntersBond", HorseCompanionBlueprintService.HuntersBondGuid,
+                "druidRank", "125af359f8bc9a145968b5d8fd8159b8" };
+            for (var i = 0; i < named.Length; i += 2)
+                s8Facts[named[i]] = S8Blueprint(library.TryGetValue(named[i + 1], out var value) ? value as BlueprintFeature : null);
             var rangerRank = library.TryGetValue("125af359f8bc9a145968b5d8fd8159b8", out var druid) ? druid as BlueprintProgression : null;
             s8Facts["druidRankClasses"] = rangerRank == null ? null : new JArray(rangerRank.Classes.Select(value => value.name));
             s8Facts["party"] = new JArray(Game.Instance.Player.PartyCharacters.Select(reference => reference.Value).Select(unit => new JObject { ["id"] = unit.UniqueId, ["blueprint"] = unit.Blueprint.name,
