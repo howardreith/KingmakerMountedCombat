@@ -37,7 +37,7 @@ using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.EntitySystem.Persistence.JsonUtility;
 
-public static class CavalierChassisProbe
+public static partial class CavalierChassisProbe
 {
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     static int passed;
@@ -141,6 +141,7 @@ public static class CavalierChassisProbe
         // The native TeamworkFeat selection lists exactly the eleven.
         public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff IconDonor;
         public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
+        public BlueprintFeature[] MountedFeats; public BlueprintFeature ShieldFocus;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -227,6 +228,33 @@ public static class CavalierChassisProbe
         n.IconDonor = New<BlueprintBuff>("AuraOfCourageEffectBuff");
         typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(n.IconDonor, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
         n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints"), "IconDonorGuid"), n.IconDonor);
+        foreach (string donor in new[] { "ChargeIconGuid", "TripIconGuid", "BullRushIconGuid" })
+        {
+            BlueprintAbility iconAbility = New<BlueprintAbility>(donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconAbility, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierMightyBlueprints"), donor), iconAbility);
+        }
+        // Sprint 05A: the Sword's icon donors, and the three Mounted Combat feats with their own prerequisites, as the companion service registers them.
+        Type swordOrder = K("KingmakerMountedCombat.Integration.CavalierSwordBlueprints");
+        foreach (string donor in new[] { "ChallengeIconGuid", "HonorIconGuid", "MasteryIconGuid", "KnightsIconGuid" }.Select(x => (string)Get(swordOrder, x)).Concat((string[])Get(swordOrder, "SaveIconGuids"))
+            .Concat(new[] { (string)Get(K("KingmakerMountedCombat.Integration.CavalierOrderBonusFeat"), "IconGuid") }))
+        {
+            BlueprintFeature iconFeature = New<BlueprintFeature>("IconDonor" + donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFeature, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add(donor, iconFeature);
+        }
+        n.ShieldFocus = New<BlueprintFeature>("ShieldFocus"); n.ShieldFocus.Ranks = 1;
+        n.MountedFeats = new[] { "MountedCombat", "MountedArchery", "MountedShield" }.Select(name =>
+        {
+            BlueprintFeature feat = New<BlueprintFeature>(name + "Feature"); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat }; feat.Ranks = 1;
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), name + "FeatureGuid"), feat);
+            return feat;
+        }).ToArray();
+        PrerequisiteStatValue trained = New<PrerequisiteStatValue>("$MobilityRank"); trained.Stat = StatType.SkillMobility; trained.Value = 1;
+        n.MountedFeats[0].ComponentsArray = new BlueprintComponent[] { trained };
+        Func<BlueprintFeature, BlueprintComponent> needs = feat => { PrerequisiteFeature need = New<PrerequisiteFeature>("$Needs"); need.Feature = feat; return need; };
+        n.MountedFeats[1].ComponentsArray = new[] { trained, needs(n.MountedFeats[0]) };
+        n.MountedFeats[2].ComponentsArray = new[] { needs(n.MountedFeats[0]), needs(n.ShieldFocus) };
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
@@ -2274,6 +2302,37 @@ public static class CavalierChassisProbe
         }
     }
 
+    // Cavalier Sprint 04A registration: the level 11 feature and its two preference toggles in the compiled product.
+    public static int RunMightyRegistration(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var feature = (BlueprintFeature)Get(graph, "MightyCharge");
+        var trip = (Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility)Get(graph, "MightyTrip");
+        var push = (Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility)Get(graph, "MightyBullRush");
+        Check(feature.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.Feature") && trip.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.TripToggle") && trip.Buff.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.TripBuff") &&
+            push.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.BullRushToggle") && push.Buff.AssetGuid == (string)Invoke(ids, "Guid", "MightyCharge.BullRushBuff") &&
+            new BlueprintScriptableObject[] { feature, trip, push, trip.Buff, push.Buff }.All(b => n.ById.ContainsKey(b.AssetGuid) && ReferenceEquals(n.ById[b.AssetGuid], b)), "C04A-3 the feature, toggles and preference buffs are registered under their own stable identities");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[10].Features.Contains(feature) && !entries[9].Features.Contains(feature), "C04A-1 Mighty Charge at 11, not 10, once");
+        Check(feature.ComponentsArray.OfType<AddFacts>().Single().Facts.SequenceEqual(new BlueprintUnitFact[] { trip, push }) && feature.ComponentsArray.Length == 1, "C04A-3 the feature grants both toggles, so retraining removes them");
+        foreach (var toggle in new[] { trip, push })
+            Check(!toggle.IsOnByDefault && toggle.ActivateImmediately && toggle.DeactivateImmediately && !toggle.DeactivateIfCombatEnded && !toggle.OnlyInCombat && toggle.ComponentsArray.Length == 0 &&
+                toggle.Group == Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbilityGroup.None && !ReferenceEquals(toggle.Icon, null) && toggle.Buff.IsHiddenInUI,
+                "C04A-2 " + names[toggle] + " starts off, costs no action or resource, stays set outside combat, has an icon and hides its own buff");
+        Check(!ReferenceEquals(feature.Icon, null) && !((List<string>)Get(graph, "Warnings")).Any(w => w.IndexOf("Mighty", StringComparison.Ordinal) >= 0), "Mighty Charge has an icon and registers without a warning");
+        Natives bare = NativeLibrary(); foreach (string donor in new[] { "ChargeIconGuid", "TripIconGuid", "BullRushIconGuid" }) bare.ById.Remove((string)Get(K("KingmakerMountedCombat.Integration.CavalierMightyBlueprints"), donor));
+        object plain = Register(bare.ById, bare.All);
+        Check(((List<string>)Get(plain, "Warnings")).Count(w => w.IndexOf("no icon to borrow; Mighty Charge", StringComparison.Ordinal) >= 0) == 3, "missing icon donors are reported and never stop registration");
+        Console.WriteLine("  Mighty Charge registration probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -2387,8 +2446,8 @@ public static class CavalierChassisProbe
         Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
             layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
             layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 11 && i != 13 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" && layout[10] == "11:CavalierMightyChargeFeature" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
@@ -2920,7 +2979,8 @@ public static class CavalierChassisProbe
         foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
         {
             LevelEntry[] entries = pair.Value.LevelEntries;
-            Check(entries.Length == 1 && entries[0].Level == 1 && entries[0].Features.Single() == (pair.Key == "Paw" ? pawBond : bond) && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
+            // An implemented order adds its own features after the bond choice, which stays first and is the only one at any level.
+            Check(entries[0].Level == 1 && entries[0].Features[0] == (pair.Key == "Paw" ? pawBond : bond) && entries.SelectMany(e => e.Features).Count(f => f == bond || f == pawBond) == 1 && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
                 "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
         }
         string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
@@ -3089,7 +3149,7 @@ public static class CavalierChassisProbe
         // A complete path: an order the character may take (Paw only for halflings), whose own level 1 bond choice offers at least
         // one companion the character may legally take.
         Func<UnitDescriptor, bool> completePath = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u) &&
-            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single()).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single(), choice, u)));
+            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features[0]).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features[0], choice, u)));
         UnitDescriptor humanLinkedHorse = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureHorsePath", a.HorseUnit, true)); LinkPet(humanLinkedHorse, a.HorseUnit);
         UnitDescriptor halflingLinkedDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogPath", a.DogUnit, true)); LinkPet(halflingLinkedDog, a.DogUnit);
         UnitDescriptor humanLinkedWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolfPath", a.WolfUnit, false)); LinkPet(humanLinkedWolf, a.WolfUnit);
@@ -3734,7 +3794,7 @@ public static class CavalierChassisProbe
         second.Features.Add(a.LevelRank);
         bool caughtProgression = rankOf("CC") != 2 && rankOf("PPPPPCC") != 7;
         second.Features.RemoveAt(second.Features.Count - 1);
-        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features.Single();
+        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features[0];
         BlueprintComponent[] original = bondChoice.ComponentsArray;
         AddFeatureOnApply extra = New<AddFeatureOnApply>("$DuplicatedRank"); extra.Feature = a.LevelRank;
         bondChoice.ComponentsArray = original.Concat(new BlueprintComponent[] { extra }).ToArray();

@@ -351,6 +351,38 @@
       ]
     },
     {
+      "id": "cavalier-sword",
+      "title": "Cavalier Order of the Sword and the shared level 8 bonus feat (Sprint 05A)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierSwordRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierSword.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOrderBonusFeat.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOrderBlueprints.cs",
+        "scripts/Test-CavalierSword.ps1",
+        "scripts/cavalier/CavalierSwordProbe.cs"
+      ],
+      "focusedTests": [
+        "Test-CavalierSword.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-MountedShieldSelectionRollback.ps1",
+        "Test-ChargeOwnershipContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "levels 2, 8 and 15 on the real level-up screens, and a level 15 mounted charge against a Knight's Challenge mark (Sprint 05 milestone)"
+      ],
+      "neighbors": [
+        "the Challenge mark, ledger and interruption guard (Sprint 02A) that Knight's Challenge shares",
+        "the qualifying charge strike and the level 20 capstones",
+        "the three KMC combat feats and their publication"
+      ],
+      "safetyChecks": [
+        "one active mark per cavalier whichever challenge made it, and each challenge spends only its own pool",
+        "the level 8 selection never blocks a level-up and never grants a feat twice"
+      ]
+    },
+    {
       "id": "cavalier-party",
       "title": "Cavalier combined party and persistence (Sprint 03)",
       "paths": [

@@ -208,7 +208,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var refusals = new JArray();
                 record[selection.name + "IllegalAttempts"] = refusals;
-                foreach (var illegal in items.Where(item => !((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item)))
+                foreach (var illegal in items.Where(item => !pending.Selection.CanSelect(controller.Preview, controller.State, pending, item)))
                     refusals.Add(new JObject { ["name"] = illegal.Feature.name, ["accepted"] = controller.SelectFeature(pending, illegal) });
             }
             else
@@ -220,7 +220,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
                         item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
                         avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
-                        item => ((BlueprintFeatureSelection)pending.Selection).CanSelect(controller.Preview, controller.State, pending, item),
+                        item => pending.Selection.CanSelect(controller.Preview, controller.State, pending, item),
                         item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);
                 }
                 finally
