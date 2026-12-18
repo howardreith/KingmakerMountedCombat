@@ -390,8 +390,8 @@ function Assert-KmcCavalierPartySaveEvidence($Request, $Cold) {
 # own turn in actual turn-based combat and in order, each state sound with the full roster its game time allows against every absolute
 # end (the final state too, so a share gone between the last turn and the final sample still answers to its end), and the three
 # intervals shown: both sources, S20 alone on every remaining recipient, and none. A unit has one turn a round. A share ends only on its
-# holder's or its caster's turn (BuffCollection.Tick), so the turn that first shows it gone is one of theirs; only a turn of theirs
-# that no row shows in those rounds (an unsampled turn) may account for another.
+# holder's or its caster's turn (BuffCollection.Tick), so the turn that first shows it gone is one of theirs. Every holder and caster is
+# directly controllable, automatic End is off, and the driver records each new turn before it ends one or stops: none goes unrecorded.
 function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     $rows = @($Rows); $m = @($Mode)
     if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
@@ -422,17 +422,13 @@ function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     if ($both -eq 0 -or $alone -eq 0) { throw 'The turn-based run does not show both the overlap and the one-source interval.' }
     $turns = @($rows | ForEach-Object { [string]$_.turn.round + '/' + [string]$_.turn.unit })
     if (@($turns | Select-Object -Unique).Count -ne $turns.Count) { throw 'A unit has two recorded turns in one round.' }
-    # Initiative as the fullest recorded round shows it; a turn's place is its round times the order's length plus its position.
-    $order = @((@($rows | Group-Object { [string]$_.turn.round } | Sort-Object Count -Descending)[0]).Group | ForEach-Object { [string]$_.turn.unit })
     $held = { param($S) @(@($S.tactician) | ForEach-Object { $id = [string]$_.id; @($_.shares) | ForEach-Object { $id + '|' + [string]$_.caster } }) }
     for ($i = 1; $i -le $rows.Count; $i++) {
         $last = $rows[$i - 1]; $turn = $rows[[Math]::Min($i, $rows.Count - 1)].turn
         $now = @(& $held $(if ($i -lt $rows.Count) { $rows[$i].state } else { $Final }))
-        $from = [long]$last.turn.round * $order.Count + [array]::IndexOf($order, [string]$last.turn.unit); $to = [long]$turn.round * $order.Count + [array]::IndexOf($order, [string]$turn.unit)
         foreach ($gone in @(@(& $held $last.state) | Where-Object { $now -cnotcontains $_ })) {
             $may = $gone.Split('|')
-            $unsampled = @($may | Where-Object { $at = [array]::IndexOf($order, $_); $at -lt 0 -or @(([long]$last.turn.round)..([long]$turn.round) | Where-Object { $place = $_ * $order.Count + $at; $place -gt $from -and $place -lt $to }).Count })
-            if ($may -cnotcontains [string]$turn.unit -and $unsampled.Count -eq 0) { throw "The share $gone ends on the turn of $($turn.unit)." }
+            if ($may -cnotcontains [string]$turn.unit) { throw "The share $gone ends on the turn of $($turn.unit)." }
         }
     }
 }

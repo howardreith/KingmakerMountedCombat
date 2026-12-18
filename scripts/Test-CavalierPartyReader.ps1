@@ -362,6 +362,9 @@ $cases += @(
     @('a share a round past its end', 'after its end', $coldReader, $turnCase, { param($e) $s = $e.cold.party.rounds[2].state; $n = Copy-Evidence (State 131.5 'both' 7000); $s.gameSeconds = 131.5; $s.tactician = $n.tactician; $s.everyShare = $n.everyShare }),
     @('no one-source interval', 'one-source interval', $coldReader, $turnCase, { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds[0], $p.rounds[1], $p.rounds[16]) }),
     @('one unit with two turns in a round', 'two recorded turns', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[3].turn.unit = 's5' }),
+    @('the turn that ends S5''s share relabelled as the hostile''s', 'ends on the turn of', $coldReader, $turnCase, { param($e) (@($e.cold.party.rounds | Where-Object { $_.turn.round -eq 5 -and $_.turn.unit -ceq 's5' })[0]).turn.unit = 'foe' }),
+    @('the turn that ends S20''s share relabelled as the hostile''s', 'ends on the turn of', $coldReader, $turnCase, { param($e) (@($e.cold.party.rounds | Where-Object { $_.turn.round -eq 13 -and $_.turn.unit -ceq 's20' })[0]).turn.unit = 'foe' }),
+    @('a holder''s turn missing from the record', 'ends on the turn of', $coldReader, $turnCase, { param($e) $e.cold.party.rounds = @($e.cold.party.rounds | Where-Object { $_.turn.round -ne 4 -or $_.turn.unit -cne 'horse' }) }),
     @('a share ending on another unit''s turn', 'ends on the turn of rider', $coldReader, $turnCase, { param($e) $r = $e.cold.party.rounds; $r[5].turn.unit = 'horse'; $r[6].turn.unit = 'rider' }),
     @('a caster''s remaining shares ending on the next turn', 'ends on the turn of main', $coldReader, $turnCase, { param($e) $r = $e.cold.party.rounds; $n = Copy-Evidence $r[8].state; $r[9].state.tactician = $n.tactician; foreach ($u in @($n.tactician)) { foreach ($x in @($u.shares)) { $x.remaining = [double]$x.remaining - 1.1 } }; $r[9].state.everyShare = $n.everyShare }),
     # Every recipient: one fact and one carrier while a share lasts.
@@ -383,8 +386,6 @@ foreach ($c in $cases) { Refuse $c[0] $c[1] $c[2] $c[3] $c[4] }
 
 # A slow consumer after a fast producer: the first sample long after the committed write still passes, every absolute end unchanged.
 $slow = Copy-Evidence $coldCase
-$skipped = Copy-Evidence $turnCase; $skipped.cold.party.rounds = @($skipped.cold.party.rounds | Where-Object { $_.turn.round -ne 4 -or $_.turn.unit -cne 'horse' })
-& $coldReader $skipped; Check $true 'a share may end between two rows when its holder''s turn is the one not recorded'
 foreach ($at in @(@('first',99.0),@('settled',99.5),@('later',102.5))) { $slow.cold.party.($at[0]) = Copy-Evidence (State $at[1] 'both' 5000) }
 & $coldReader (Copy-Evidence $slow); & $crossReader (Copy-Evidence $slow)
 Check ($slow.cold.party.first.gameSeconds -gt $slow.producer.party.committed.gameSeconds) 'a slow consumer of a fast producer passes: the load time is anchored to the serialized clock'
