@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // What one implemented order adds to its own progression: the level 1 Challenge modifier and everything granted at 2, 8 and 15.
+    internal sealed class CavalierOrderContent
+    {
+        internal BlueprintFeature Challenge;
+        internal BlueprintFeatureBase[] Level2 = new BlueprintFeatureBase[0], Level8 = new BlueprintFeatureBase[0], Level15 = new BlueprintFeatureBase[0];
+
+        internal IReadOnlyList<BlueprintFeatureBase> At(int level)
+        {
+            switch (level)
+            {
+                case CavalierProgressionTable.OrderSelectionLevel: return new BlueprintFeatureBase[] { Challenge };
+                case 2: return Level2;
+                case 8: return Level8;
+                case 15: return Level15;
+                default: return new BlueprintFeatureBase[0];
+            }
+        }
+    }
+
+    // One implemented order: its text, its builder (which registers what it creates in graph.Registered) and its own contract.
+    internal sealed class CavalierOrderModule
+    {
+        internal CavalierOrder Order;
+        internal IReadOnlyDictionary<string, string> EnglishText;
+        internal Func<CavalierClassGraph, IDictionary<string, BlueprintScriptableObject>, CavalierBlueprintHost, CavalierOrderContent> Build;
+        internal Func<CavalierClassGraph, CavalierOrderContent, bool> Shape;
+    }
+
+    // Cavalier Sprints 05 to 07: each order in its own file, bound into its own progression on both class paths. An order without a
+    // module keeps only its level 1 mount choice.
+    internal static class CavalierOrderBlueprints
+    {
+        internal static readonly CavalierOrderModule[] Modules = new CavalierOrderModule[0];
+
+        internal static IEnumerable<KeyValuePair<string, string>> EnglishText => Modules.SelectMany(module => module.EnglishText);
+
+        // After the bond: the order's first entry already holds its mount choice, which stays first.
+        internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            foreach (var module in Modules)
+            {
+                var content = module.Build(graph, byId, host);
+                graph.OrderContents.Add(module.Order, content);
+                var progression = graph.Orders[module.Order];
+                progression.LevelEntries[0].Features.AddRange(content.At(CavalierProgressionTable.OrderSelectionLevel));
+                progression.LevelEntries = progression.LevelEntries.Concat(CavalierProgressionTable.OrderAbilityLevels.Select(level =>
+                    new LevelEntry { Level = level, Features = content.At(level).ToList() })).ToArray();
+            }
+        }
+
+        internal static void Validate(CavalierClassGraph graph, List<string> problems)
+        {
+            foreach (var order in CavalierProgressionTable.Orders)
+            {
+                var entries = graph.Orders[order].LevelEntries;
+                var module = Modules.SingleOrDefault(item => item.Order == order);
+                if (module == null)
+                {
+                    if (entries.Length != 1 || entries[0].Features.Count != 1 || graph.OrderContents.ContainsKey(order)) problems.Add(order + " grants nothing beyond its mount choice");
+                    continue;
+                }
+                if (!graph.OrderContents.TryGetValue(order, out var content) || ReferenceEquals(content.Challenge, null)) { problems.Add(order + " content"); continue; }
+                var levels = new[] { CavalierProgressionTable.OrderSelectionLevel }.Concat(CavalierProgressionTable.OrderAbilityLevels).ToArray();
+                if (!entries.Select(entry => entry.Level).SequenceEqual(levels) ||
+                    entries.Any(entry => !entry.Features.Skip(entry.Level == CavalierProgressionTable.OrderSelectionLevel ? 1 : 0).SequenceEqual(content.At(entry.Level))) ||
+                    levels.Any(level => content.At(level).Count == 0 || content.At(level).Any(feature => ReferenceEquals(feature, null))))
+                    problems.Add(order + " grants its Challenge modifier at 1 and its abilities at 2, 8 and 15");
+                if (!module.Shape(graph, content)) problems.Add(order + " abilities");
+            }
+        }
+    }
+}
