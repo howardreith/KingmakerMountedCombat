@@ -1078,6 +1078,9 @@ public static class CavalierChassisProbe
         Check(Kinds(service, recipient, outflank) == "", "R3 an AddTemporaryFeat buff in its own deactivation entitles nothing");
 
         UnitDescriptor master = Unit(race, false, null, 0, outflank);
+        // As native level-up leaves a pick: Feature.Source names the progression it came from.
+        Feature picked = (Feature)master.Progression.Features.RawFacts.First(f => ReferenceEquals(f.Blueprint, outflank));
+        picked.Source = New<BlueprintProgression>("probe-r3-progression");
         UnitDescriptor pet = Unit(race, false, null, 0);
         typeof(UnitDescriptor).GetField("Buffs", F).SetValue(master, new BuffCollection(master));
         typeof(UnitDescriptor).GetField("Buffs", F).SetValue(pet, new BuffCollection(pet));
@@ -1111,10 +1114,15 @@ public static class CavalierChassisProbe
         Check(master.HasFact(outflank) && Kinds(service, pet, outflank) == "FeatureToCompanion", "F1 production: a master whose only fact is a share's passes nothing on through ShareFeaturesWithCompanion (" + Kinds(service, pet, outflank) + ")");
         Feature logicOwn = SourceFact<Feature>(outflank, master);
         master.Logic.RawFacts.Add(logicOwn);
-        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "F1 production: an independent fact in Logic beside the share's makes the master a genuine holder");
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3.1 production: a temporary fact in Logic (a Vanguard's grant) beside the share's entitles the pet to no lasting feature (" + Kinds(service, pet, outflank) + ")");
         master.Logic.RawFacts.Remove(logicOwn);
         carried.SetValue(masterShare, null);
-        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "F1 production: a fact no share carries (a permanent pick, or one another grant adopted) is the master's own");
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "F1 production: a pick no share carries is the master's own");
+        var origin = picked.Source;
+        picked.Source = null;
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3.1 production: a feature no progression gave (a temporary AddFacts grant) entitles the pet to no lasting feature");
+        picked.Source = origin;
+        TemporaryMasterChecks(service, master, pet, petUnit, source, single, picked);
         // The native OnTurnOn itself, between the production prefix and postfix: what it copied of a share-only feat is withdrawn, exactly.
         try
         {
@@ -1153,6 +1161,46 @@ public static class CavalierChassisProbe
         Check(Kinds(service, master, outflank) == "", "R3 a unit that is no pet has no companion source");
         ReconcileChecks(service, race);
         LiveShareChecks(service, race, outflank, precise);
+    }
+
+    // R3.1 through the production reconciliation: the pet's share has just ended while the native companion source is on. The master's
+    // temporary grant alone leaves the pet nothing, a genuine pick gives it the native feature, and the master's facts are untouched.
+    static void TemporaryMasterChecks(Type service, UnitDescriptor master, UnitDescriptor pet, UnitEntityData petUnit, Feature source, AddFeatureToCompanion single, Feature picked)
+    {
+        BlueprintFeature feat = picked.Blueprint;
+        var components = (List<GameLogicComponent>)typeof(Fact).GetField("m_Components", F).GetValue(source);
+        FieldInfo state = typeof(UnitDescriptor).GetField("State", F), presence = service.GetField("StatePresence", F);
+        object before = state.GetValue(pet);
+        Func<int> held = () => pet.Progression.Features.RawFacts.Concat(pet.Logic.RawFacts).Count(f => ReferenceEquals(f.Blueprint, feat));
+        Func<int> reconcile = () => (int)Invoke(service, "Reconcile", pet, feat);
+        var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.r31");
+        Feature temporary = SourceFact<Feature>(feat, master);
+        standInFeat = feat;
+        try
+        {
+            components.Remove(single);
+            state.SetValue(pet, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, petUnit)));
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }),
+                new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+            master.Progression.Features.RawFacts.Remove(picked);
+            master.Logic.RawFacts.Add(temporary);
+            int granted = reconcile();
+            Check(granted == 0 && held() == 0 && master.Logic.RawFacts.Contains(temporary), "R3.1 production: a share ending on the pet during the master's temporary grant gives the pet nothing and leaves the master's grant (" + granted + ", " + held() + ")");
+            master.Logic.RawFacts.Remove(temporary);
+            Check(reconcile() == 0 && held() == 0, "R3.1 production: nothing once the temporary grant has ended either");
+            master.Progression.Features.RawFacts.Add(picked);
+            master.Logic.RawFacts.Add(temporary);
+            granted = reconcile();
+            Check(granted == 1 && held() == 1 && pet.Progression.Features.HasFact(feat), "R3.1 production: a trained master, also under a temporary grant, still passes its native feature to the pet (" + granted + ", " + held() + ")");
+        }
+        finally
+        {
+            harmony.UnpatchAll("probe.cavalier.r31"); standInFeat = null; presence.SetValue(null, null); state.SetValue(pet, before);
+            pet.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, feat)); master.Logic.RawFacts.Remove(temporary);
+            if (!master.Progression.Features.RawFacts.Contains(picked)) master.Progression.Features.RawFacts.Add(picked);
+            components.Add(single);
+        }
     }
 
     // The genuine native ShareFeaturesWithCompanion.OnTurnOn under the production prefix and postfix: for the master itself and for a

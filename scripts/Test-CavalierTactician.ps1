@@ -55,10 +55,10 @@ namespace TacticianModel
         public bool Has(string feat) { return Facts.Any(f => f.Feat == feat); }
         public bool HasInFeatures(string feat) { return Facts.Any(f => f.Feat == feat && f.Collection == "features"); }
         public int Count(string feat) { return Facts.Count(f => f.Feat == feat); }
-        // The production rule over this unit's facts and share holders.
-        public bool HeldIndependently(string feat) { return CavalierTacticianOwnership.HeldIndependently<FactObject>(Facts.Where(f => f.Feat == feat), Holders.Where(h => h.Feat == feat).Cast<ITacticianHolder<FactObject>>()); }
+        // The production rule over this unit's facts and share holders. Only a level-up marks its feature (Feature.Source).
+        public bool HeldLastingly(string feat) { return CavalierTacticianOwnership.HeldLastingly<FactObject>(Facts.Where(f => f.Feat == feat), Holders.Where(h => h.Feat == feat).Cast<ITacticianHolder<FactObject>>(), f => f.Source == "level-up"); }
         // A grant from another source: the native add, then the production AddFact postfix tells each holder of this unit.
-        public FactObject ForeignAdd(string feat, string source) { var fact = NativeAdd(feat, source); foreach (var h in Holders.ToArray()) CavalierTacticianHolders.Adopted(h, fact); return fact; }
+        public FactObject ForeignAdd(string feat, string source) { var fact = NativeAdd(feat, source); if (source == "level-up") fact.Source = source; foreach (var h in Holders.ToArray()) CavalierTacticianHolders.Adopted(h, fact); return fact; }
         public Holder Share(string feat, string source) { var h = new Holder(this, feat, source); Holders.Add(h); h.Activate(); return h; }
         // A level-up copy as native UnitSerialization.Serialize writes it for LevelUpController.RequestPreview and
         // LevelUpPlanUnitHolder.RequestPlan: every fact copied, no share (UnitStripConverter writes the buff collection as {}).
@@ -96,7 +96,7 @@ namespace TacticianModel
         public void Strip() { CavalierTacticianHolders.Suspend(this, this); }
         // The production loop (CavalierTacticianReconciliation.Reconcile) over a model port, as CavalierTacticianService.Reconcile runs it.
         public int Reconciled;
-        public void Reconcile() { Reconciled += CavalierTacticianReconciliation.ReconcileWithCompanion<IIndependentSource>(new ReconcilePort(unit, Feat), unit.Pet == null ? null : new ReconcilePort(unit.Pet, Feat)); }
+        public void Reconcile() { Reconciled += CavalierTacticianReconciliation.Reconcile<IIndependentSource>(new ReconcilePort(unit, Feat)); }
     }
     public sealed class ReconcilePort : ITacticianReconcilePort<IIndependentSource>
     {
@@ -136,7 +136,7 @@ namespace TacticianModel
             if (!pet.HasInFeatures(feat) && master.Has(feat)) { var added = pet.ForeignAdd(feat, "companion"); if (withheld) pet.NativeRemove(added); }
         }
         public void TurnOff() { TurnedOn = false; pet.RemoveByBlueprint(feat); }
-        public bool Entitled(Unit recipient) { return CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, TurnedOn, false, TurnedOn, true, recipient == pet, master.HeldIndependently(feat), false); }
+        public bool Entitled(Unit recipient) { return CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, TurnedOn, false, TurnedOn, true, recipient == pet, master.HeldLastingly(feat), false); }
         public void Regrant(Unit recipient) { pet.ForeignAdd(feat, "companion"); }
     }
     // One share buff (Stacking.Stack): its caster, feat, native deadline and holder component.
@@ -590,11 +590,38 @@ $w.Expire($gp2); $w.Expire($gm); Check (-not $p.Has('Outflank')) 'F1 control, a 
 New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $gp = $w.Apply($p, 'A', 'Outflank', 3); $null = $m.ForeignAdd('Outflank', 'level-up')
 $w.Expire($gp); Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'F1 control, a permanent grant adopted the master''s fact: the master is independent and the pet receives the native grant'
 $w.Expire($gm); Check ($m.Count('Outflank') -eq 1 -and $p.Count('Outflank') -eq 1) 'F1 control, adopted fact: both independent feats stay after the shares'
-# A master's own add-if-absent source skipped while the share existed: when the share ends the master is independent again, and only
-# then does the pet receive what the native source grants.
+# R3.1 (Pro's third review): what the share's end grants the pet is an ordinary feature that no temporary source of the master retires,
+# so only a feat the master holds lastingly (a level-up pick or class feature) entitles it. Natively a master's temporary grant that
+# arrives while the companion source is already on gives the pet nothing (the first case), and the share must not change that.
+New-CompanionPair; $v = $m.NativeAddLogic('Outflank', 'Vanguard'); $m.NativeRemove($v)
+Check (-not $p.Has('Outflank')) 'R3.1 native control: a temporary grant to the master alone gives the pet nothing'
+New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $v = $m.NativeAddLogic('Outflank', 'Vanguard')
+$w.Expire($gp); Check (-not $p.Has('Outflank') -and $m.Has('Outflank')) 'R3.1 the pet share ends during the master''s temporary grant: no pet feat, and the master keeps its own'
+$m.NativeRemove($v); Check (-not $p.Has('Outflank') -and -not $m.Has('Outflank')) 'R3.1 the pet has no stale feat after both sources end'
+New-CompanionPair; $v = $m.NativeAddLogic('Outflank', 'Vanguard'); $gp = $w.Apply($p, 'A', 'Outflank', 3); $w.Expire($gp); $m.NativeRemove($v)
+Check (-not $p.Has('Outflank')) 'R3.1 the same with the temporary grant before the share'
+New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $item = New-Object TacticianModel.NativeCapture($m, 'Outflank'); $w.Expire($gp); $item.End()
+Check (-not $p.Has('Outflank') -and -not $m.Has('Outflank')) 'R3.1 a temporary AddFacts grant (an item or buff; its fact is in the feature collection) leaves the pet nothing'
+New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 9); $gp = $w.Apply($p, 'A', 'Outflank', 3); $v = $m.NativeAddLogic('Outflank', 'Vanguard')
+$w.Expire($gp); $w.Expire($gm); $m.NativeRemove($v); Check (-not $p.Has('Outflank') -and -not $m.Has('Outflank')) 'R3.1 a share and a temporary grant together on the master leave the pet nothing'
+New-CompanionPair; $gp = $w.Apply($p, 'A', 'Outflank', 3); $gp2 = $w.Apply($p, 'C', 'Outflank', 6); $v = $m.NativeAddLogic('Outflank', 'Vanguard')
+$w.Expire($gp); Check ($p.Count('Outflank') -eq 1 -and $gp2.Holder.Created -ne $null) 'R3.1 an overlapping second share keeps the pet''s feat'
+$w.Expire($gp2); $m.NativeRemove($v); Check (-not $p.Has('Outflank')) 'R3.1 nothing remains after the overlapping share and the temporary grant'
+New-CompanionPair; $null = $m.NativeAdd('Outflank', 'level-up'); $gp = $w.Apply($p, 'A', 'Outflank', 3); $v = $m.NativeAddLogic('Outflank', 'Vanguard')
+$w.Expire($gp); $m.NativeRemove($v); Check ($p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'R3.1 control, a trained master also under a temporary grant: the pet keeps the native feat'
+New-CompanionPair; $own = $p.NativeAdd('Outflank', 'level-up'); $gp = $w.Apply($p, 'A', 'Outflank', 3); $v = $m.NativeAddLogic('Outflank', 'Vanguard')
+$w.Expire($gp); $m.NativeRemove($v); Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $own)) 'R3.1 control, a pet-owned feat is untouched'
+New-CompanionPair; $relay = $p.NativeAddLogic('Outflank', 'Vanguard'); $gp = $w.Apply($p, 'A', 'Outflank', 3); $w.Expire($gp)
+Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $relay)) 'R3.1 control, the pet''s own paid native relay outlasts the share'
+$p.NativeRemove($relay); Check (-not $p.Has('Outflank')) 'R3.1 control, and ends with its own source'
+New-CompanionPair -Off; $v = $m.NativeAddLogic('Outflank', 'Vanguard'); $s.TurnOn(); $copy = $p.Facts[0]; $gp = $w.Apply($p, 'A', 'Outflank', 3); $w.Expire($gp)
+Check ($p.Count('Outflank') -eq 1 -and [object]::ReferenceEquals($p.Facts[0], $copy)) 'R3.1 control, what a genuine native activation copied from a temporary grant stays native (never ours to remove)'
+# A master's own add-if-absent source skipped while the share existed: when the share ends the master holds its temporary grant again.
+# No native companion activation happened, so the pet receives nothing.
 New-CompanionPair; $gm = $w.Apply($m, 'B', 'Outflank', 7); $temp = New-Object TacticianModel.TemporaryFeat($m, 'Outflank'); $temp.Activate(); $gp = $w.Apply($p, 'A', 'Outflank', 3)
 $w.Expire($gp); Check (-not $p.Has('Outflank')) 'F1 deferred source: nothing while the master''s only fact is the share''s'
-$w.Expire($gm); Check ($temp.Applied -ne $null -and $p.Count('Outflank') -eq 1 -and $p.Facts[0].Source -ceq 'companion') 'F1 deferred source: the master''s own source is granted first, then the pet''s'
+$w.Expire($gm); Check ($temp.Applied -ne $null -and $m.Has('Outflank') -and -not $p.Has('Outflank')) 'R3.1 deferred source: the master''s own temporary source is granted; the pet receives nothing from it'
+$temp.Deactivate(); Check (-not $m.Has('Outflank') -and -not $p.Has('Outflank')) 'R3.1 deferred source: nothing remains on either after the temporary source ends'
 # A recipient that is dead, being destroyed or out of the game state receives no reconciled grant.
 $w = New-Object TacticianModel.World; $u = $w.Add('R')
 $g = $w.Apply($u, 'A', 'Outflank', 3)
