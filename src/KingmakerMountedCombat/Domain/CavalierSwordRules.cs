@@ -25,8 +25,8 @@ namespace KingmakerMountedCombat.Domain
             return level > 0 && againstMark && mounted ? 1 + Math.Min(level, 20) / 4 : 0;
         }
 
-        // C: the current Charisma modifier, never negative, on attack and damage rolls against a Knight's mark only.
-        internal static int KnightsBonus(int charismaModifier, bool knightsMark) { return knightsMark ? Math.Max(0, charismaModifier) : 0; }
+        // C: the current Charisma modifier, never negative, on attack and weapon damage rolls against a Knight's mark.
+        internal static int KnightsBonus(int charismaModifier) { return Math.Max(0, charismaModifier); }
 
         // Mounted Mastery adds the mount's Strength modifier as it is: unlike Knight's Challenge the rule names the modifier, not a
         // bonus, so a weakened mount with a negative modifier lowers the damage (the engine keeps every hit at 1 or more).

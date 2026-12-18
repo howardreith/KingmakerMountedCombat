@@ -115,6 +115,9 @@ namespace KingmakerMountedCombat.Integration
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     nameof(PatchMethods.CavalierCalculating), nameof(PatchMethods.CavalierCalculated));
+                // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
+                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
@@ -673,8 +676,8 @@ namespace KingmakerMountedCombat.Integration
             PatchExact(typeof(ClickUnitHandler), "OnClick", 0x060093ED, new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) }, nameof(PatchMethods.UnitClickPrefix),
                 null, nameof(PatchMethods.CannotAttackApproachTranspiler));
 
-        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers with the seam's priorities (the prefix
-        // after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
+        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers and the Cavalier damage pair with the seam's
+        // priorities (the prefix after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
         // native contract script registers through this method too, so what it checks is what production registers.
         internal static HarmonyMethod Registration(MethodInfo method)
         {
@@ -683,11 +686,11 @@ namespace KingmakerMountedCombat.Integration
                 return null;
             }
             var registration = new HarmonyMethod(method);
-            if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshingPrefix))
+            if (method.DeclaringType == typeof(PatchMethods) && (method.Name == nameof(PatchMethods.EngagementRefreshingPrefix) || method.Name == nameof(PatchMethods.CavalierCalculating)))
             {
                 registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPrefixPriority;
             }
-            else if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshedPostfix))
+            else if (method.DeclaringType == typeof(PatchMethods) && (method.Name == nameof(PatchMethods.EngagementRefreshedPostfix) || method.Name == nameof(PatchMethods.CavalierCalculated)))
             {
                 registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPostfixPriority;
             }
@@ -2013,6 +2016,12 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> MountedCombatDefenseTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 PairedActivationTranspilers.AttackRollResolved(
                     PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
+
+            internal static void CavalierBonusFeatCheck(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature __instance, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state,
+                Kingmaker.UnitLogic.UnitDescriptor unit, ref bool __result)
+            {
+                if (__result) __result = CavalierMountedFeatSelection.Permits(__instance, state, unit);
+            }
 
             internal static void CavalierCalculating(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage __instance)
             {

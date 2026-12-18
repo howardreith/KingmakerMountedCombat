@@ -206,7 +206,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void Choose(Fact fact)
         {
-            if (fact?.Blueprint is BlueprintFeature choice && (Alignments.Contains(choice) || Saves.Contains(choice))) OnRecalculate();
+            if (Alignments.Concat(Saves).Any(choice => ReferenceEquals(choice, fact?.Blueprint))) OnRecalculate();
         }
     }
 
@@ -228,8 +228,9 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // Level 15: while the live mark came from Knight's Challenge, +C on attack rolls and weapon damage and +4 on confirmation rolls against
-    // it. The mark buff's own context names the ability that made it, so this ends with the mark and an ordinary Challenge never has it.
-    internal sealed class CavalierKnightsChallenge : RuleInitiatorLogicComponent<RuleAttackRoll>, IInitiatorRulebookHandler<RuleCalculateWeaponStats>
+    // it. Both rules are read as they happen, not through an attack with a weapon: an ability can roll its attack and deal its weapon damage
+    // without one (Hand of the Apprentice). The mark buff's own context names the ability that made it, so this ends with the mark and an ordinary Challenge never has it.
+    internal sealed class CavalierKnightsChallenge : RuleInitiatorLogicComponent<RuleAttackRoll>, IInitiatorRulebookHandler<RulePrepareDamage>
     {
         public BlueprintBuff Mark;
         public BlueprintAbility Ability;
@@ -238,25 +239,25 @@ namespace KingmakerMountedCombat.Integration
             target != null && ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), target) &&
             ReferenceEquals((CavalierChallengeService.Current.SourceOf(CavalierChallengeService.Id(Owner.Unit)) as Buff)?.Context.SourceAbility, Ability);
 
-        private int Charisma(bool applies) => CavalierSwordRules.KnightsBonus(Owner.Stats.Charisma.Bonus, applies);
+        private int Charisma => CavalierSwordRules.KnightsBonus(Owner.Stats.Charisma.Bonus);
 
         public override void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
             if (!Applies(evt.Target)) return;
             evt.CriticalConfirmationBonus += CavalierSwordRules.KnightsConfirmationBonus;
-            var bonus = Charisma(true);
+            var bonus = Charisma;
             if (bonus > 0) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(bonus, this, ModifierDescriptor.UntypedStackable));
         }
 
         public override void OnEventDidTrigger(RuleAttackRoll evt) { }
 
-        // The weapon statistics of one attack, so no other attack inside it is affected; a critical hit multiplies it with the weapon.
-        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
+        // Every damage roll is prepared once. Only a weapon's damage has a weapon chunk; a critical hit multiplies the bonus with it.
+        public void OnEventAboutToTrigger(RulePrepareDamage evt)
         {
-            var bonus = Charisma(Applies(evt.AttackWithWeapon?.Target));
-            if (bonus > 0) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalDamage.AddModifier(bonus, this, ModifierDescriptor.UntypedStackable));
+            var weapon = evt.DamageBundle.WeaponDamage;
+            if (weapon != null && Applies(evt.Target)) weapon.AddBonus(Charisma);
         }
 
-        public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
+        public void OnEventDidTrigger(RulePrepareDamage evt) { }
     }
 }
