@@ -114,7 +114,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UnitLogic.FactLogic.AddStatBonus), "OnTurnOn", 0x0600254E, Type.EmptyTypes, nameof(PatchMethods.ApplyChargeArmor));
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
-                    nameof(PatchMethods.CavalierCalculating), nameof(PatchMethods.CavalierCalculated));
+                    null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
@@ -673,8 +673,8 @@ namespace KingmakerMountedCombat.Integration
             PatchExact(typeof(ClickUnitHandler), "OnClick", 0x060093ED, new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) }, nameof(PatchMethods.UnitClickPrefix),
                 null, nameof(PatchMethods.CannotAttackApproachTranspiler));
 
-        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers and the Cavalier damage pair with the seam's
-        // priorities (the prefix after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
+        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers with the seam's priorities (the prefix
+        // after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
         // native contract script registers through this method too, so what it checks is what production registers.
         internal static HarmonyMethod Registration(MethodInfo method)
         {
@@ -683,11 +683,11 @@ namespace KingmakerMountedCombat.Integration
                 return null;
             }
             var registration = new HarmonyMethod(method);
-            if (method.DeclaringType == typeof(PatchMethods) && (method.Name == nameof(PatchMethods.EngagementRefreshingPrefix) || method.Name == nameof(PatchMethods.CavalierCalculating)))
+            if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshingPrefix))
             {
                 registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPrefixPriority;
             }
-            else if (method.DeclaringType == typeof(PatchMethods) && (method.Name == nameof(PatchMethods.EngagementRefreshedPostfix) || method.Name == nameof(PatchMethods.CavalierCalculated)))
+            else if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshedPostfix))
             {
                 registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPostfixPriority;
             }
@@ -2007,15 +2007,33 @@ namespace KingmakerMountedCombat.Integration
                 PairedActivationTranspilers.AttackRollResolved(
                     PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
 
-            internal static void CavalierCalculating(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage __instance)
+            // Both calls stand inside the native body: after every other mod's prefix and before every postfix, whatever their priority or
+            // order, so no other patch ever sees the charge's temporary multiplier, and a prefix that skips the body skips both.
+            internal static IEnumerable<CodeInstruction> CavalierCalculationTranspiler(IEnumerable<CodeInstruction> instructions)
             {
-                try { CavalierCapstoneCharge.Calculating(__instance); }
+                var body = instructions.ToList();
+                if (body.Count(instruction => instruction.opcode == OpCodes.Ret) != 1 || body[body.Count - 1].opcode != OpCodes.Ret)
+                    throw new InvalidOperationException("RuleCalculateDamage.OnTrigger no longer ends in its only return.");
+                void Insert(int index, string hook)
+                {
+                    var first = new CodeInstruction(OpCodes.Ldarg_0) { labels = body[index].labels };
+                    body[index].labels = new List<Label>();
+                    body.InsertRange(index, new[] { first, new CodeInstruction(OpCodes.Call, Hook(hook)) });
+                }
+                Insert(body.Count - 1, nameof(CavalierCalculated));
+                Insert(0, nameof(CavalierCalculating));
+                return body;
+            }
+
+            internal static void CavalierCalculating(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage rule)
+            {
+                try { CavalierCapstoneCharge.Calculating(rule); }
                 catch (Exception error) { CavalierChallengeService.Report("The charge multiplier failed: " + error); }
             }
 
-            internal static void CavalierCalculated(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage __instance)
+            internal static void CavalierCalculated(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage rule)
             {
-                try { CavalierCapstoneCharge.Calculated(__instance); }
+                try { CavalierCapstoneCharge.Calculated(rule); }
                 catch (Exception error) { CavalierChallengeService.Report("The charge multiplier was not cleared: " + error); }
             }
 
