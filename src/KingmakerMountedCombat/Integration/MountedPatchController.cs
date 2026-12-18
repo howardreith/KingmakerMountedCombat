@@ -1358,7 +1358,7 @@ namespace KingmakerMountedCombat.Integration
 
             private static void NativeRunHoldWrite(UnitEntityData owner, UnitCommand cmd, bool fromQueue, bool doNotClearQueue)
             {
-                if (PatchBridge.CombatFor(owner)?.NativeRunKeepsHold(owner, cmd, fromQueue, doNotClearQueue) != true)
+                if (!CavalierOpportunity.Delivers(cmd) && PatchBridge.CombatFor(owner)?.NativeRunKeepsHold(owner, cmd, fromQueue, doNotClearQueue) != true)
                     owner.HoldState = false;
             }
 

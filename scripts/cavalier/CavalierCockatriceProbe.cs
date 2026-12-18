@@ -482,8 +482,12 @@ public static partial class CavalierChassisProbe
         CockatriceStubs.Reach.Add(other.UniqueId + ">" + target.UniqueId);
         Check(Damage(rider, target, AttackType.Melee, false) == 3, "C05C-1 the mark's own armed companion beside it does not threaten it");
         other.CombatState.Engage(target);
-        Check(Damage(rider, target, AttackType.Melee, false) == 0, "C05C-1 unless native registers it as engaging the mark, as a unit given leave to threaten its own side");
+        Check(Damage(rider, target, AttackType.Melee, false) == 3, "C05C-1 not even while native has it registered as engaging the mark: only hostile units threaten it");
         CockatriceStubs.Reach.Remove(other.UniqueId + ">" + target.UniqueId);
+        Reaches(stranger, target, true); int hostile = Damage(rider, target, AttackType.Melee, false); CockatriceStubs.Side[stranger] = CockatriceStubs.Side[target];
+        int turned = Damage(rider, target, AttackType.Melee, false); CockatriceStubs.Side[stranger] = 3;
+        Check(hostile == 0 && turned == 3 && stranger.CombatState.IsEngage(target) && Damage(rider, target, AttackType.Melee, false) == 0, "C05C-1 a third party that goes over to the mark's side (Dominate Person), still in reach and still registered, no longer denies the bonus; hostile again, it does");
+        Reaches(stranger, target, false);
         Reaches(ally, target, true);
         foreach (string how in new[] { "unconscious", "unable to attack", "out of the combat" })
         {
@@ -743,6 +747,24 @@ public static partial class CavalierChassisProbe
         bool kept = ReferenceEquals(rider.Commands.Free.TargetUnit, foe); CockatriceStubs.Busy.Remove(rider); Act(); int own = Opportunities(rider);
         Check(ordinary && kept && own == 1 && Frames(rider, 1) == 1 && left() == 1, "C05C-2 an ordinary attack of opportunity waiting in the Free slot is not replaced; the response follows it");
 
+        foreach (string asks in new[] { "Steal Glory", "a source without conditions" })
+        {
+            setup(); CockatriceStubs.Busy.Add(rider);
+            if (asks[0] == 'S') crit(ally, foe, 20, 19); else Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Offer", new object(), rider, foe, Roll(ally, foe, AttackType.Melee, null, 15), null);
+            held = Frames(rider, 1); CockatriceStubs.Side[foe] = CockatriceStubs.Side[rider]; CockatriceStubs.Busy.Remove(rider); held += Frames(rider, 3);
+            Check(held == 0 && left() == 3 && rider.CombatState.IsEngage(foe) && Queue().Count == 0, "C05C-2 " + asks + ": a foe charmed over to his side before the delivery, still in reach and still registered, is not attacked and nothing is spent");
+        }
+        Check(rider.CombatState.AttackOfOpportunity(foe) && left() == 2, "C05C-2 control: native itself would have attacked the new ally");
+
+        // In the middle of a full attack native queues the command behind the swings and starts it in the next action tick.
+        setup(); var swings = new FullAttack(); rider.Commands.Run(swings); Act(); bool amid = rider.Commands.HasUniterrapitble() && swings.IsRunning; crit(ally, foe, 20, 19);
+        Check(amid && Frames(rider, 1) == 0 && left() == 2 && Frames(rider, 1) == 1 && left() == 2 && swings.IsRunning && ReferenceEquals(rider.Commands.Standard, swings) && Frames(rider, 3) == 0, "C05C-2 a response during his running full attack is delivered once, within two frames, beside the swings");
+        setup(); swings = new FullAttack(); rider.Commands.Run(swings); Act(); crit(ally, foe, 20, 19); crit(mount, next, 20, 19);
+        Check(Frames(rider, 6) == 2 && left() == 1 && swings.IsRunning, "C05C-2 two critical hits during it give two attacks: the second waits until the first has left the Free slot");
+        setup(); rider.Descriptor.Progression.Features.RemoveFact(glory); rider.Commands.Run(new FullAttack()); Act();
+        cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, foe); held = Frames(rider, 1); cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, next);
+        Check(held == 0 && Frames(rider, 4) == 1 && left() == 1, "C05C-2 control: during it a native opportunity in the very next frame interrupts the one that has not started, whoever asked for either");
+
         // The unit's own orders.
         foreach (string where in new[] { "queued behind a standing standard order", "waiting unstarted in the Free slot" })
         {
@@ -799,6 +821,39 @@ public static partial class CavalierChassisProbe
             Check(Frames(rider, 3) == 1 && left() == 2, "C05C-2 with Steal Glory, Seize the Moment (" + (nativeFirst ? "before" : "after") + " it) and Outflank together answer one strike once");
             crit(ally, foe, 20, 19); Check(Frames(rider, 3) == 1 && left() == 1, "C05C-2 and the next strike is answered again");
         }
+        // Both orders again, under everything the shared delivery protects against.
+        foreach (bool nativeFirst in new[] { true, false })
+        {
+            string when = "C05C-2 Seize the Moment " + (nativeFirst ? "before" : "after") + " Steal Glory: ";
+            Action both = () =>
+            {
+                setup();
+                if (nativeFirst) { rider.Descriptor.Progression.Features.RemoveFact(glory); seize(rider); rider.Descriptor.Progression.Features.AddFeature(glory); } else seize(rider);
+                solo();
+            };
+            foreach (int allowance in new[] { 2, 1 })
+            {
+                both(); rider.CombatState.AttackOfOpportunityCount = allowance; crit(ally, foe, 20, 19); crit(mount, next, 20, 19);
+                Check(Queue().Count == 0 && Frames(rider, 5) == allowance && left() == 0, when + "two strikes before the queue drains, " + allowance + " left: " + allowance + " made, " + allowance + " spent");
+            }
+            both(); crit(ally, foe, 20, 19); Reaches(rider, foe, false); Check(Frames(rider, 3) == 0 && left() == 3, when + "a foe that leaves reach is not attacked and nothing is spent");
+            both();
+            Charging(rider, mount, next, (refuses, started, intact) =>
+            {
+                crit(ally, foe, 20, 19); held = Frames(rider, 3);
+                Check(refuses(foe) && held == 0 && left() == 3 && intact(), when + "nothing is spent while a mounted charge is starting");
+                started(); Check(Frames(rider, 2) == 1 && left() == 2 && intact(), when + "one attack once it has started");
+            });
+            both(); rider.Descriptor.Progression.Features.RemoveFact(glory); crit(ally, foe, 20, 19);
+            Check(Queue().Count(u => ReferenceEquals(u, rider)) == 1 && Frames(rider, 2) == 1 && left() == 2, when + "control: Seize the Moment alone keeps the native queue");
+        }
+        // Native opportunities that are not a response to a strike Steal Glory answers.
+        setup(); var other = Roll(ally, foe, AttackType.Melee, null, 15); cockatriceGame.Rulebook.Context.PushEvent(other);
+        cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, foe); cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, foe); cockatriceGame.Rulebook.Context.PopEvent(other);
+        Check(Queue().Count(u => ReferenceEquals(u, rider)) == 2, "C05C-2 an ordinary hit is none of Steal Glory's: native triggers on it keep the native queue");
+        setup(); other = crit(ally, foe, 20, 19); cockatriceGame.Rulebook.Context.PushEvent(other); cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, next); cockatriceGame.Rulebook.Context.PopEvent(other);
+        Check(Queue().Count(u => ReferenceEquals(u, rider)) == 1 && Frames(rider, 3) == 2 && left() == 1, "C05C-2 nor is a native opportunity against another foe during the strike: both are made");
+
         setup(); Give(rider, "Opportunist", New<Opportunist>("$Opportunist"), null); var strike = crit(ally, foe, 20, 19);
         var hurt = new RuleDealDamage(ally, foe, new DamageBundle(Arm(AttackType.Melee), Size.Medium, new PhysicalDamage(new DiceFormula(1, DiceType.One), PhysicalDamageForm.Slashing))) { AttackRoll = strike };
         cockatriceGame.Rulebook.Context.PushEvent(hurt); ((Opportunist)rider.Descriptor.Progression.Features.RawFacts.Last().Components.Single()).OnEventDidTrigger(hurt); cockatriceGame.Rulebook.Context.PopEvent(hurt);
@@ -826,6 +881,73 @@ public static partial class CavalierChassisProbe
         CockatriceStubs.Dice.Enqueue(20); CockatriceStubs.Dice.Enqueue(19);
         Check(Frames(rider, 3) == 1 && CockatriceStubs.Struck.Single(a => ReferenceEquals(a.Initiator, rider)).AttackRoll.IsCriticalConfirmed && left() == 2 && second.CombatState.AttackOfOpportunityCount == 3,
             "C05C-2 of two waiting responses native refuses the second; the first keeps its source, so its critical hit starts no chain");
+
+        CockatriceHold(setup, () => rider, () => mount, () => foe, () => crit(ally, foe, 20, 19));
+    }
+    // An attack command between its first blow and the end of its animations.
+    sealed class FullAttack : UnitCommand
+    {
+        public FullAttack() : base(CommandType.Standard) { }
+        public override bool CanStart { get { return true; } }
+        public override bool IsInterruptible { get { return !IsActed; } }
+        protected override ResultType OnAction() { return ResultType.None; }
+        protected override void TriggerAnimation() { }
+    }
+    static bool failing;
+    static void Failing() { if (failing) throw new InvalidOperationException("native failed"); }
+
+    // The Hold order, through the product's rewriting of the one native write in UnitCommands.Run.
+    static void CockatriceHold(Action setup, Func<UnitEntityData> cavalier, Func<UnitEntityData> horse, Func<UnitEntityData> enemy, Action strike)
+    {
+        Type bridge = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchBridge"), patches = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods"), opportunity = K("KingmakerMountedCombat.Integration.CavalierOpportunity");
+        FieldInfo bound = bridge.GetField("Service", F); object previous = bound.GetValue(null);
+        var harmony = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.cockatrice.hold");
+        try
+        {
+            harmony.Patch(typeof(UnitCommands).GetMethods(F).Single(m => m.Name == "Run" && m.GetParameters().Length == 3), null, null, new Harmony12.HarmonyMethod(patches.GetMethod("NativeRunHoldTranspiler", F)));
+            // Natively the loaded area, the game mode and the animation state.
+            foreach (MethodBase free in new[] { Native(typeof(UnitEntityData), "get_IsDirectlyControllable"), Native(typeof(UnitState), "get_CanMove") }) harmony.Patch(free, new Harmony12.HarmonyMethod(typeof(CockatriceStubs).GetMethod("True", F)), null, null);
+            harmony.Patch(Native(typeof(UnitCombatState), "AttackOfOpportunity"), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Failing", F)), null, null);
+            foreach (bool mounted in new[] { false, true })
+            {
+                string where = "C05C-2 " + (mounted ? "mounted" : "on foot") + ", ";
+                foreach (bool held in new[] { true, false }) foreach (bool amid in new[] { false, true })
+                {
+                    setup(); bound.SetValue(null, null); object controller = mounted ? Riding(bound, cavalier(), horse()) : null; UnitEntityData rider = cavalier();
+                    Func<bool> restricted = () => mounted ? (bool)InvokeOn(controller, "AutomaticMovementForbidden", rider) : rider.AiMovementForbidden;
+                    if (amid) { rider.Commands.Run(new FullAttack()); Act(); }
+                    rider.HoldState = held; strike(); int made = Frames(rider, 3);
+                    Check(made == 1 && rider.CombatState.AttackOfOpportunityCount == 2 && rider.HoldState == held && restricted() == held,
+                        where + (held ? "holding" : "not holding") + (amid ? ", during a full attack" : "") + ": one attack, one spent, Hold and the freedom to pursue unchanged");
+                    if (!held || amid) continue;   // natively a movement order waits behind a full attack
+                    rider.Commands.Run(new UnitMoveTo(new UnityEngine.Vector3(5, 0, 0), 0)); Check(!rider.HoldState && !restricted(), where + "his next movement order ends the Hold as native ends it");
+                }
+                setup(); bound.SetValue(null, null); if (mounted) Riding(bound, cavalier(), horse());
+                cavalier().HoldState = true; cavalier().CombatState.AttackOfOpportunity(enemy()); Check(!cavalier().HoldState, where + "control: an ordinary native opportunity ends it");
+                setup(); cavalier().HoldState = true; strike(); Invoke(opportunity, "TickStarting"); failing = true; bool thrown = false;
+                try { Invoke(opportunity, "TickCompleted"); } catch (InvalidOperationException) { thrown = true; } finally { failing = false; }
+                cavalier().CombatState.AttackOfOpportunity(enemy()); Check(thrown && !cavalier().HoldState, where + "a request that failed inside native leaves no protection behind for the next ordinary opportunity");
+            }
+        }
+        finally { bound.SetValue(null, previous); harmony.UnpatchAll("kmc.test.cavalier.cockatrice.hold"); }
+    }
+    // A mounted pair as the Hold decision reads it: the real ownership registry, pair service, combat controller and its ledgers.
+    static object Riding(FieldInfo bound, UnitEntityData rider, UnitEntityData mount)
+    {
+        Type serviceType = K("KingmakerMountedCombat.Integration.GameMountedRelationshipService"), controllerType = K("KingmakerMountedCombat.Integration.MountedCombatController");
+        object controller = FormatterServices.GetUninitializedObject(controllerType), service = FormatterServices.GetUninitializedObject(serviceType);
+        FieldInfo runtimeField = serviceType.GetField("runtime", F); object runtime = FormatterServices.GetUninitializedObject(runtimeField.FieldType);
+        Field(runtime, "rider", rider); Field(runtime, "mount", mount); runtimeField.SetValue(service, runtime);
+        Type registryType = serviceType.GetProperty("Ownership", F) != null ? serviceType.GetProperty("Ownership", F).PropertyType : serviceType.GetField("Ownership", F).FieldType;
+        object registry = Activator.CreateInstance(registryType, F, null, new object[] { new Func<UnitEntityData, string>(unit => unit.UniqueId) }, null);
+        Func<bool> ready = () => true; var claim = new object[] { cockatriceGame.Player, "campaign", rider, mount, 1L, service, ready, ready, ready, null, null, 6, null };
+        if (!(bool)registryType.GetMethod("TryReserve", F).Invoke(registry, claim)) throw new InvalidOperationException("the pair was refused: " + claim[10]);
+        registryType.GetMethod("Commit", F).Invoke(registry, new[] { claim[9] });
+        if (serviceType.GetProperty("Ownership", F) != null) Field(service, "<Ownership>k__BackingField", registry); else Field(service, "Ownership", registry);
+        SetMember(service, "CombatOwner", controller); Field(controller, "relationship", service);
+        foreach (string part in new[] { "automaticRuns", "retainedOrder", "automaticGate", "mountHold" }) { FieldInfo f = controllerType.GetField(part, F); f.SetValue(controller, Activator.CreateInstance(f.FieldType, true)); }
+        bound.SetValue(null, service);
+        return controller;
     }
     static BlueprintFeature Bind(OutflankProvokeAttack part, BlueprintFeature feature) { part.OutflankFact = feature; return feature; }
 
