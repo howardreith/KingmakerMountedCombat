@@ -71,12 +71,15 @@ $rangeA = @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'h
 $rangeB = @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'hireA' $true 'None'),(Row 'hireAHorse' $false 'OutOfRange'),
     (Row 'hireB' $true 'Caster' $true),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange'),(Row 'foe' $true 'Hostile' $false $false))
 $everyA = @((Every 'rider' @(Share 'hireA' 42.0)), (Every 'hireB' @(Share 'hireA' 42.0)))
-# TacticianCombatCommand, field for field.
-function Command([string]$Kind, [string]$Caster, [string]$Ability, [string]$Target, [string]$Type, $Before, $After, $PoolsBefore, $PoolsAfter, [bool]$Acted,
+# The refused form is not written by hand: native ForceFinishForTurnBased on a genuine command (the lease probe) says what it leaves.
+$refusal = ConvertFrom-StringData ((& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-CavalierTacticianCombatLease.ps1') -NativeRefusal | Select-Object -Last 1) -replace ';', "`n")
+Check ($refusal.acted -ceq 'True' -and $refusal.finished -ceq 'True' -and $refusal.result -ceq 'Success' -and $refusal.events -ceq '0') 'a natively refused command ends acted, finished and Success without an act event (UnitCommand.ForceFinish)'
+# TacticianCombatCommand, field for field. Paid: acted with its event; refused: the native refusal state.
+function Command([string]$Kind, [string]$Caster, [string]$Ability, [string]$Target, [string]$Type, $Before, $After, $PoolsBefore, $PoolsAfter, [bool]$Paid,
         [int]$Round, [int]$Token, $Range, $EveryBefore, $EveryAfter) {
     [ordered]@{kind=$Kind;caster=$Caster;ability=$Ability;target=$Target;abilityAction=$Type;runtimeAction=$Type;available=$true;canTarget=$true;range=@($Range)
         turnBefore=(Turn $Round $Caster $Token);nativeBefore=$Before;poolsBefore=$PoolsBefore;everyBefore=@($EveryBefore);gameSecondsBefore=43210.0;commandType=$Type
-        runFault=$null;interruptedUnfinished=$false;ignoreCooldown=$false;enoughClose=$true;foeDistance=9.5;acts=@($(if ($Acted) { Act $Caster $Target $Type }));dispatchFrame=880;acted=$Acted;finished=$true;result='Success'
+        runFault=$null;interruptedUnfinished=$false;planned='';settled=$true;pendingFrames=3;ignoreCooldown=$false;enoughClose=$true;foeDistance=9.5;acts=@($(if ($Paid) { Act $Caster $Target $Type }));dispatchFrame=880;acted=($Paid -or $refusal.acted -ceq 'True');finished=($Paid -or $refusal.finished -ceq 'True');result=$(if ($Paid) { 'Success' } else { $refusal.result })
         commandSpell=$Ability;commandExecutor=$Caster;finishFrame=920;gameSecondsAfter=43210.0;turnAfter=(Turn $Round $Caster $Token);nativeAfter=$After
         poolsAfter=$PoolsAfter;everyAfter=@($EveryAfter)}
 }
@@ -89,15 +92,18 @@ $challengeFirst = [ordered]@{actor='hireA';turn=(Turn 2 'hireA' 202 'Preparing')
 $everyB = @((Every 'rider' @((Share 'hireA' 36.0),(Share 'hireB' 18.0))), (Every 'hireB' @(Share 'hireA' 36.0)), (Every 'hireA' @(Share 'hireB' 18.0)))
 $standardForm = [ordered]@{actor='hireB';turn=(Turn 2 'hireB' 303 'Preparing');commands=@(
     (Command 'standard' 'hireB' $ttStd 'hireB' 'Standard' (Actions 0 0 0) (Actions 6 0 0) (Pools 'hireB' 1 1 1 1 $null 1) (Pools 'hireB' 0 1 1 1 $null 1) $true 2 303 $rangeB $everyA $everyB))}
+foreach ($pair in @(@('shareFirst',$shareFirst),@('challengeFirst',$challengeFirst),@('standardForm',$standardForm))) { foreach ($c in $pair[1].commands) { $c.planned = "$($pair[0]).$($c.kind)" } }
 # Each turn starts Preparing; its first command makes it act (TurnController.Tick).
 foreach ($pair in @($shareFirst,$challengeFirst,$standardForm)) { $pair.commands[0].turnBefore.status = 'Preparing'; $pair.commands[0].turnBefore.acting = $false }
 function World { @((Unit 'rider'), (Unit 'horse'), (Level 9 2), (Unit 'hireAHorse'), (HireB), (Unit 'hireBHorse'), (Unit 'main')) }
 $older = Unit 'rider'; $older.cavalier = 1
 $rewards = [ordered]@{riderXp=0;mainXp=1200;money=500;inventory=@('aa/1')}
-$combatT = [ordered]@{recordVersion=2;combatVersion=1;teamwork=@('TandemTrip=d26eb8ab2aabd0e45a4d7eec0340bbce/TandemTrip');olderCheckpoint=$older
+$combatT = [ordered]@{recordVersion=2;combatVersion=2;teamwork=@('TandemTrip=d26eb8ab2aabd0e45a4d7eec0340bbce/TandemTrip');olderCheckpoint=$older
     hire0=@(foreach ($L in 1..9) { Level $L }); hire1=@(HireB);withdrawnExact=$true;autoLevelRestored=$true;feat="$TT/TandemTrip"
     rests=@([ordered]@{id='hireA';before=(Pools 'hireA' 1 2 1 3);after=(Pools 'hireA' 2 2 3 3)}, [ordered]@{id='hireB';before=(Pools 'hireB' 1 1 1 1);after=(Pools 'hireB' 1 1 1 1)})
     layout=[ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(-24.06,7.29,13.01);distances=@(2.46,3.75)}
+    control=@([ordered]@{caster='hireA';row=(Row 'main' $false 'OutOfRange')},[ordered]@{caster='hireB';row=(Row 'main' $false 'OutOfRange')})
+    aiFlags=@('hireA','hireAHorse','hireB','hireBHorse','main' | ForEach-Object { [ordered]@{id=$_;original=$true;afterCombat=$true;final=$true} })
     beforeCombat=(World);rewardsBefore=$rewards;mode=[ordered]@{original=$false;temporary=$true;changed=$true}
     foe=[ordered]@{id='foe';blueprint=('c' * 32);group='kmc-foe';noLoot=$true;noXp=$true;hostile=$true;distanceA=9.5;distanceB=8.1}
     endedTurns=@([ordered]@{unit='main';round=1},[ordered]@{unit='hireA';round=1},[ordered]@{unit='hireA';round=2})
@@ -134,7 +140,9 @@ function Get-Keys($Object) { ,([string[]]@($Object.PSObject.Properties | ForEach
 function Same-Keys([string[]]$A, [string[]]$B) { ($A -join ',') -ceq ($B -join ',') }
 $facts = Get-Region $tacticianText 'private static JObject TacticianFacts(' 'private static JArray TacticianShares('
 $schemas = [ordered]@{
-    Actions = Get-WriterKeys (Get-Region $combatText 'private static JObject TacticianActions(' '// Both daily pools')
+    Actions = Get-WriterKeys (Get-Region $combatText 'private static JObject TacticianActions(' '// The control''s native range facts')
+    ControlRange = Get-WriterKeys (Get-Region $combatText 'return new JObject { ["caster"]' '// Both daily pools')
+    AiFlag = Get-WriterKeys (Get-Region $combatText 'var row = new JObject { ["id"] = leased[i]' 'flags.Add(row);')
     Pools = Get-WriterKeys (Get-Region $combatText 'private static JObject TacticianPools(' '// The native turn-based turn')
     Turn = Get-WriterKeys (Get-Region $combatText 'private static JObject TacticianTurn(' '// Wait for the actor')
     Ended = Get-WriterKeys (Get-Region $combatText 'private IEnumerator TacticianCombatTurn(' '// One command on')
@@ -159,11 +167,11 @@ $schemas = [ordered]@{
 $computed = @('hire0','hire1','layout','shareFirst','challengeFirst','standardForm')
 $schemas['Tactician'] = [string[]]@((Get-WriterKeys (Get-Region $combatText 'private IEnumerator TacticianCombat(Game' '') 'tactician') +
     (Get-WriterKeys (Get-Region $tacticianText 'private IEnumerator TacticianHires(' 'private IEnumerator TacticianCast(') 'tactician') + $computed | Sort-Object -Unique)
-Check (@($schemas.Values | Where-Object { @($_).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 21) "the writer model extracts 21 record types from the driver sources"
+Check (@($schemas.Values | Where-Object { @($_).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 23) "the writer model extracts 23 record types from the driver sources"
 $t = $cold.combatFixture.tactician
 $c0 = $t.shareFirst.commands[0]
 $samples = [ordered]@{ Actions=$c0.nativeBefore; Pools=$c0.poolsBefore; Turn=$c0.turnBefore; Ended=$t.endedTurns[0]; Command=$c0; Pair=$t.shareFirst; Rest=$t.rests[0]
-    Mode=$t.mode; Foe=$t.foe; AfterCombat=$t.afterCombat; Act=$c0.acts[0]; Rewards=$t.rewardsBefore; Cleanup=$cold.combatFixture.cleanup; Range=$c0.range[0]
+    Mode=$t.mode; Foe=$t.foe; ControlRange=$t.control[0]; AiFlag=$t.aiFlags[0]; AfterCombat=$t.afterCombat; Act=$c0.acts[0]; Rewards=$t.rewardsBefore; Cleanup=$cold.combatFixture.cleanup; Range=$c0.range[0]
     Share=$c0.everyAfter[0].shares[0]; Every=$c0.everyAfter[0]; Unit=$t.hire0[8]; Variant=$t.hire0[8].variantFeats[0]; Layout=$t.layout
     Control=$cold.combatFixture.controlIdentityBefore; Tactician=$t }
 foreach ($name in $samples.Keys) {
@@ -198,7 +206,7 @@ function Bind-Evidence($Fixture) {
     $i = 0; foreach ($r in @($x.rests)) { Bind $r.before 'Pools' "rests[$i].before"; Bind $r.after 'Pools' "rests[$i].after"; $i++ }
     Bind $x.afterCombat 'AfterCombat' 'afterCombat'; Bind $x.afterCombat.poolsA 'Pools' 'afterCombat.poolsA'; Bind $x.afterCombat.poolsB 'Pools' 'afterCombat.poolsB'
     Bind $x.rewardsBefore 'Rewards' 'rewardsBefore'; Bind $x.rewardsAfter 'Rewards' 'rewardsAfter'; Bind $x.mode 'Mode' 'mode'; Bind $x.foe 'Foe' 'foe'; Bind $x.layout 'Layout' 'layout'
-    BindAll $x.endedTurns 'Ended' 'endedTurns'
+    BindAll $x.endedTurns 'Ended' 'endedTurns'; BindAll $x.aiFlags 'AiFlag' 'aiFlags'; BindAll $x.control 'ControlRange' 'control'; BindAll @($x.control | ForEach-Object { $_.row }) 'Range' 'control.row'
     foreach ($key in @('shareFirst','challengeFirst','standardForm')) {
         $p = $x.$key; Bind $p 'Pair' $key; Bind $p.turn 'Turn' "$key.turn"
         $j = 0
@@ -237,13 +245,13 @@ Check ($readFields.Count -gt 60 -and @('blockSwift','moveRestricted','poolsAfter
 Check ($unwritten.Count -eq 0) "every field the combat reader reads is written by a writer (unwritten: $($unwritten -join ','))"
 $typo = @((Get-ReaderFields ($readerText.Replace('$C.nativeBefore $type', '$C.nativeBeforeX $type'))) | Where-Object { $written -cnotcontains $_ })
 Check (($typo -join ',') -ceq 'nativeBeforeX') 'a reader field the writers never write is reported by name'
-Check ($combatText.Contains('tactician["combatVersion"] = TacticianCombatVersion;') -and $combatText.Contains('private const int TacticianCombatVersion = 1;')) 'the driver marks the combat record version 1'
+Check ($combatText.Contains('tactician["combatVersion"] = TacticianCombatVersion;') -and $combatText.Contains('private const int TacticianCombatVersion = 2;')) 'the driver marks the combat record version 2'
 # The reader's Challenge identity is the product's (CavalierBlueprintIds.cs).
 $idsText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Domain\CavalierBlueprintIds.cs'))
 Check ($idsText.Contains("new CavalierBlueprintId(""Challenge.Ability"", ""$($script:KmcTacticianChallengeAbility)"", true)")) 'the reader Challenge ability is the product Challenge.Ability identity'
 
 # ---- valid synthetic evidence passes, every check reported ----
-$all = @('scenario','identity','control identity','cleanup','restored','older checkpoint','hires','rests','foe','turns','share first: swift share','share first: Challenge refused',
+$all = @('scenario','identity','control identity','cleanup','restored','older checkpoint','hires','rests','foe','turns','lease plan','AI flags','control out of range','share first: swift share','share first: Challenge refused',
     'challenge first: Challenge','challenge first: swift share refused','standard form','continuity','recipients','after combat')
 $passed = Assert-KmcCavalierTacticianCombatEvidence $req $cold -PassThru
 Check ((($passed | Sort-Object) -join '|') -ceq (($all | Sort-Object) -join '|')) "valid combat evidence passes all $($passed.Count) independent checks"
@@ -298,7 +306,9 @@ Refuse { param($t) (Cmd $t 'shareFirst' 0).acts = @() } @('share first: swift sh
 Refuse { param($t) (Cmd $t 'shareFirst' 0).nativeBefore.blockSwift = $true } @('share first: swift share') 'a recorded native predicate that disagrees with the cooldowns'
 Refuse { param($t) (Cmd $t 'shareFirst' 0).commandType = 'Standard' } @('share first: swift share') 'a swift variant run as a standard command'
 # The refused Challenge after the share: refused because the swift action was spent (derived from the recorded state).
-Refuse { param($t) $c = Cmd $t 'shareFirst' 1; $c.acted = $true; $c.acts = @([pscustomobject]@{actor='hireA';target='foe';command=1;frame=1;tick=1;actionType='Swift'}) } @('share first: Challenge refused') 'a second swift command that acted'
+Refuse { param($t) (Cmd $t 'shareFirst' 1).acted = $false } @('share first: Challenge refused') 'the former invented form: a refused command recorded as not acted'
+Refuse { param($t) (Cmd $t 'challengeFirst' 1).acted = $false } @('challenge first: swift share refused') 'the former invented form on the refused share'
+Refuse { param($t) $c = Cmd $t 'shareFirst' 1; $c.acts = @([pscustomobject]@{actor='hireA';target='foe';command=1;frame=1;tick=1;actionType='Swift'}) } @('share first: Challenge refused') 'a second swift command that acted'
 Refuse { param($t) (Cmd $t 'shareFirst' 1).result = 'Interrupt' } @('share first: Challenge refused') 'a second command interrupted instead of refused'
 Refuse { param($t) (Cmd $t 'shareFirst' 1).canTarget = $false } @('share first: Challenge refused') 'a refused Challenge that was not targetable (not the action economy)'
 Refuse { param($t) foreach ($n in @((Cmd $t 'shareFirst' 1).nativeBefore, (Cmd $t 'shareFirst' 1).nativeAfter)) { $n.swift = 0; $n.blockSwift = $false; $n.hasSwift = $true } } @('share first: Challenge refused','continuity') 'a refusal with the swift action recorded free'
@@ -320,11 +330,32 @@ Refuse { param($t) $t.afterCombat.poolsA.tactician = 2 } @('continuity') 'a use 
 Refuse { param($t) (Cmd $t 'challengeFirst' 0).poolsBefore.tactician = 2; (Cmd $t 'challengeFirst' 0).poolsAfter.tactician = 2; (Cmd $t 'challengeFirst' 1).poolsBefore.tactician = 2
     (Cmd $t 'challengeFirst' 1).poolsAfter.tactician = 2; $t.afterCombat.poolsA.tactician = 2 } @('continuity') 'a use returned between turns'
 Refuse { param($t) $c = Cmd $t 'shareFirst' 0; $c.everyAfter = @($c.everyAfter | Where-Object { $_.id -cne 'hireB' }) } @('recipients') 'a recipient the native range admits left out'
-Refuse { param($t) ((Cmd $t 'standardForm' 0).range | Where-Object { $_.id -ceq 'main' }).refusal = 'None' } @('recipients') 'a product refusal that differs from the native derivation'
+Refuse { param($t) ((Cmd $t 'standardForm' 0).range | Where-Object { $_.id -ceq 'main' }).refusal = 'None' } @('recipients','control out of range') 'a product refusal that differs from the native derivation'
 Refuse { param($t) $t.afterCombat.markOfA = 'foe' } @('after combat') 'a mark outliving the foe'
 Refuse { param($t) $t.rewardsAfter.money = 600 } @('after combat') 'a reward from the disposable combat'
+# Pro review 2, F2: the hires' commands under the lease, the returned AI flags and the control outside both casters' range.
+Refuse { param($t) (Cmd $t 'shareFirst' 1).settled = $false } @('lease plan') 'a command that did not settle back into the lease'
+Refuse { param($t) (Cmd $t 'challengeFirst' 0).planned = 'shareFirst.challenge' } @('lease plan') 'a command run under another planned step'
+Refuse { param($t) (Cmd $t 'standardForm' 0).pendingFrames = 0 } @('lease plan') 'a command never pending under the lease'
+Refuse { param($t) $t.aiFlags[0].final = $false } @('AI flags') 'a hire whose original AI flag was not returned'
+Refuse { param($t) $t.aiFlags = @($t.aiFlags | Select-Object -First 4) } @('AI flags') 'a missing AI flag record'
+Refuse { param($t) $t.aiFlags[3].id = 'horse' } @('AI flags') 'the foundation Horse recorded in place of the second hire''s'
+Refuse { param($t) $t.aiFlags[1].id = 'hireBHorse'; $t.aiFlags[3].id = 'hireAHorse' } @('AI flags') 'the two Horses exchanged'
+Refuse { param($t) $t.control[1].row.inRange = $true } @('control out of range') 'a control within the second caster''s range at placement'
+Refuse { param($t) $t.control = @($t.control[0]) } @('control out of range') 'a control measured for one caster only'
+Refuse { param($t) ((Cmd $t 'challengeFirst' 1).range | Where-Object { $_.id -ceq 'main' }).inRange = $true } @('control out of range') 'a control in range at a later command'
+Refuse { param($t) $t.everyFinal = @($t.everyFinal) + @([pscustomobject]@{id='main';shares=@($t.everyFinal[0].shares[0])}) } @('control out of range') 'a share left on the control'
+Refuse { param($t) ($t.final | Where-Object { $_.id -ceq 'main' }).featFacts = @("$TT/5/1") } @('control out of range') 'a temporary feat on the control at the end'
 # Independence: an action, an effect and a cleanup failure are reported together.
 Refuse { param($t,$f) (Cmd $t 'shareFirst' 1).result = 'Interrupt'; $t.afterCombat.markOfA = 'foe'; $f.cleanup.pauseRestored = $false } @('share first: Challenge refused','after combat','cleanup') 'three independent failures at once'
+
+# ---- the driver runs exactly the plan it declares, and every pending command under it (the compiled lease: Test-CavalierTacticianCombatLease.ps1) ----
+$ordered = @('DeclareMemberCommandPlan(new[] { a, a, a, a, b },','"shareFirst.swift", "shareFirst.challenge", "challengeFirst.challenge", "challengeFirst.swift", "standardForm.standard"','"shareFirst", "swift", "challenge")','"challengeFirst", "challenge", "swift")','"standardForm", "standard")')
+$at = @($ordered | ForEach-Object { $combatText.IndexOf($_, [StringComparison]::Ordinal) })
+Check (@($at | Where-Object { $_ -lt 0 }).Count -eq 0 -and (($at | Sort-Object) -join ',') -ceq ($at -join ',')) 'the driver declares the plan before its turns and runs the same five commands in the same order'
+$command = Get-Region $combatText 'private IEnumerator TacticianCombatCommand(' 'private static AbilityData TacticianCombatChallenge'
+$at = @('lease.BeginPlannedMemberCommand(caster, step, command)','caster.Commands.Run(command)','RefreshBidirectionalCombatMemoryLease()','settled = lease.EndPlannedMemberCommand(caster, step)','finally { lease.AbandonPlannedMemberCommands(); }' | ForEach-Object { $command.IndexOf($_, [StringComparison]::Ordinal) })
+Check (@($at | Where-Object { $_ -lt 0 }).Count -eq 0 -and (($at | Sort-Object) -join ',') -ceq ($at -join ',') -and ([regex]::Matches($combatText, '\.Commands\.Run\(')).Count -eq 1) 'every command opens its step before it runs, refreshes the lease while pending, settles after, and abandons the plan on any fault'
 
 # ---- registration ----
 foreach ($pair in @(@('cav03-tactician-combat-01','cavalier-tactician-combat'),@('cav03-tactician-combat-02','cavalier-tactician-combat'),@('cav03-tactician-combat-03',''))) {
