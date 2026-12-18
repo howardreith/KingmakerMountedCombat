@@ -3,6 +3,7 @@
 . (Join-Path $PSScriptRoot 'CavalierTactician.ps1')
 . (Join-Path $PSScriptRoot 'CavalierTacticianCombat.ps1')
 . (Join-Path $PSScriptRoot 'CavalierBanner.ps1')
+. (Join-Path $PSScriptRoot 'CavalierParty.ps1')
 
 # Native relationship abilities increment the same process counters the schema-v1 final reader checks.
 function Assert-KmcMountedChallengeCounters($Receipt, [int]$Expected, [int]$Charges=0, [ValidateRange(0,1)][int]$Refusals=0) {

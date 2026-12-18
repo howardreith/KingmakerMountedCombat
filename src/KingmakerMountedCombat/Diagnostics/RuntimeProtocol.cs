@@ -89,11 +89,17 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprint 03B Banner charge: the foundation owner levelled to 6 through the real level-up path (its own Banner at 5), mounted,
         // charges natively with Pounce (the Sprint 02 strike path); the ordinary main character then charges and cancels a charge.
         public const string CavalierBannerChargeScenario = "cavalier-banner-charge";
+        // Sprint 03 combined party and persistence: the save run (two hires, Banner and Tactician sources, a hostile) writes one guarded
+        // Manual over the read-only foundation; each cold run loads the Manual of its one declared save run.
+        internal const string PartySave = "cavalier-party-save";
+        internal const string PartyCold = "cavalier-party-cold";
+        internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
+        internal static string PartyProducer(string run) => run == "cav03-party-cold-01" ? "cav03-party-save-01" : run == "cav03-party-cold-02" ? "cav03-party-save-02" : null;
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
-            scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario);
+            scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave;
         internal static bool IsDeclaredCavalierCombat(string scenario, string run)
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
@@ -111,6 +117,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01";
             if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
             if (scenario == StrikeSave) return ChargeWriter(run);
+            if (scenario == PartySave) return PartyWriter(run);
             if (scenario == "cavalier-strike-miss") return run == "cav02-strike-miss-01";
             if (scenario == "cavalier-strike-dual") return run == "cav02-strike-dual-01";
             if (scenario == "cavalier-strike-company") return run == "cav02-strike-company-01";
@@ -126,7 +133,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
         }
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || IsCavalierCombatScenario(scenario);
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || IsCavalierCombatScenario(scenario);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -718,7 +725,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var chargeReload = Scenario == StrikeCold;
             if (chargeReload && (ChargeProducer(RunId) == null || CavalierCold?.ProducerRunId != ChargeProducer(RunId)))
                 errors.Add("Charge cold source");
-            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload));
+            var partyReload = Scenario == PartyCold;
+            if (partyReload && (PartyProducer(RunId) == null || CavalierCold?.ProducerRunId != PartyProducer(RunId)))
+                errors.Add("Party cold source");
+            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
@@ -1532,6 +1542,8 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string ManualName = "KMC_CAV";
         internal const string ChargeName = "KMC_CAV_CHARGE";
         internal const string ChargeLeaf = "Manual_2_KMC_CAV_CHARGE.zks";
+        internal const string PartyName = "KMC_CAV_PARTY";
+        internal const string PartyLeaf = "Manual_2_KMC_CAV_PARTY.zks";
         public string ChargeTargetId { get; set; }
         public const string SpentLeaf = "Manual_2_KMC_CAV_SPENT.zks";
         public const string SpentName = "KMC_CAV_SPENT";
@@ -1541,7 +1553,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public string OwnerId { get; set; }
         public string PetId { get; set; }
 
-        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false)
+        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false, bool partyReload = false)
         {
             var errors = new List<string>();
             if (source == null) { errors.Add("The Cavalier isolated-cold scenario requires its cold source."); return errors; }
@@ -1549,14 +1561,14 @@ namespace KingmakerMountedCombat.Diagnostics
             Guid minted;
             if (source.ProducerRunId == null || !System.Text.RegularExpressions.Regex.IsMatch(source.ProducerRunId, "^[A-Za-z0-9._-]{1,120}$"))
                 errors.Add("The cold source names no exact producer run.");
-            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : spentReload ? SpentLeaf : ManualLeaf) ||
-                manual.InternalName != (chargeReload ? ChargeName : spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
+            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : partyReload ? PartyLeaf : spentReload ? SpentLeaf : ManualLeaf) ||
+                manual.InternalName != (chargeReload ? ChargeName : partyReload ? PartyName : spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
                 manual.Sha256 == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Sha256, "^[0-9a-f]{64}$") ||
                 !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty || string.IsNullOrWhiteSpace(manual.GameName) ||
                 manual.Area == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
                 errors.Add("The cold source Manual is not the exact declared Manual of a real created campaign.");
             var ids = new[] { source.MainId, source.OwnerId, source.PetId };
-            if (chargeReload ? !Guid.TryParse(source.ChargeTargetId, out var target) || target == Guid.Empty ||
+            if (chargeReload || partyReload ? !Guid.TryParse(source.ChargeTargetId, out var target) || target == Guid.Empty ||
                 ids.Contains(source.ChargeTargetId) : source.ChargeTargetId != null) errors.Add("Charge target identity");
             if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 3)
                 errors.Add("The cold source does not name three distinct main, owner and pet identities.");

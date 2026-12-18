@@ -709,8 +709,8 @@ foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeRes
     Check ($life.Count -eq 1 -and $life[0].Contains("elseif (`$request.scenario -ceq 'cavalier-tactician-life')")) "$rel dispatches the life run to its own reader only"
 }
 $launcher = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')))
-Check ($launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
-    ([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-strike-low'")).Count -eq 13) 'the launcher authorizes the life hires and lists the life run wherever the Tactician runs are'
+Check ($launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
+    ([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low'")).Count -eq 13) 'the launcher authorizes the life hires and lists the life run wherever the Tactician runs are'
 $protocol = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs')))
 Check ($protocol.Contains('if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";') -and
     $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;')) 'the protocol declares exactly the two life runs as a Tactician scenario'

@@ -336,6 +336,38 @@
         "morale stacking is native: two Banners give the higher value once, never the sum",
         "a sleeping, unconscious or unseen source and a blinded member give no bonus; the aura grants no action or resource"
       ]
+    },
+    {
+      "id": "cavalier-party",
+      "title": "Cavalier combined party and persistence (Sprint 03)",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
+        "scripts/runtime/CavalierParty.ps1",
+        "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/Test-CavalierPartyReader.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierPartyReader.ps1",
+        "Test-CavalierBannerReader.ps1",
+        "Test-CavalierTacticianReader.ps1",
+        "Test-CavalierChallengeFixture.ps1",
+        "Test-CavalierIsolatedCreate.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-party-save on the read-only foundation Manual: hires levelled to 5 and 20, both Banners and both Tactician shares on the untrained ally and the pet, the persistence hostile, one guarded Manual out of combat, every share expiry",
+        "cavalier-party-cold: a fresh process loads that Manual read-only and records the first eligible frame, the settled frame, three seconds later, the rule probes and every share expiry in real time"
+      ],
+      "neighbors": [
+        "native Buff end time and Player.GameTime serialization, AddAreaEffect.OnAreaDidLoad, AreaEffectEntityData.PostLoad",
+        "the Sprint 02 charge checkpoint (cavalier-strike-save and cavalier-strike-cold)"
+      ],
+      "safetyChecks": [
+        "one guarded Manual leaf in the run's own root; the cold run writes nothing",
+        "each cold run reads only its one declared save run",
+        "no stale Banner effect, duplicate listener or duplicate or orphaned carried teamwork fact after the load"
+      ]
     }
   ]
 }

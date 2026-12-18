@@ -221,7 +221,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (fixtureAdmission.HireSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
-                        challengeRulesSequence = fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
+                        challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) : fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? TacticianLife(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? TacticianCombat(game, graph) : TacticianSwift(game, graph);
@@ -507,7 +507,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["requestedFrame"] = Time.frameCount, ["owner"] = Sprint8Facts.Owner(horseCompanion, rider.Descriptor),
                 ["pet"] = Sprint8Facts.Pet(horseCompanion, fixtureAdmission.Horse),
                 ["benefits"] = CavalierBenefitObservation.Observe(rider.Descriptor) };
-            if (!fixtureAdmission.ChargeSave) AdvanceChallengeFixture(10);
+            if (!fixtureAdmission.Checkpoint) AdvanceChallengeFixture(10);
             game.SaveGame(output, () => checkpointCallbacks++);
         }
 
@@ -543,7 +543,7 @@ namespace KingmakerMountedCombat.Diagnostics
             cp["loads"] = authority.AdmittedNativeLoadRequests;
             cp["writes"] = authority.AdmittedNativeWriteRequests;
             cp["completedFrame"] = Time.frameCount;
-            if (fixtureAdmission.ChargeSave) fixtureAdmission.ConfirmChargeSave((string)cp["manual"]["sha256"]);
+            if (fixtureAdmission.Checkpoint) fixtureAdmission.ConfirmChargeSave((string)cp["manual"]["sha256"]);
             return true;
         }
 
