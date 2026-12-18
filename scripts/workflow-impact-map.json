@@ -276,6 +276,8 @@
         "scripts/Test-CavalierTactician.ps1",
         "scripts/runtime/CavalierTactician.ps1",
         "scripts/Test-CavalierTacticianReader.ps1",
+        "scripts/Test-CavalierTacticianLifeReader.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianLife.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTacticianCombat.cs",
         "scripts/runtime/CavalierTacticianCombat.ps1",
         "scripts/Test-CavalierTacticianCombatReader.ps1"
@@ -283,13 +285,14 @@
       "focusedTests": [
         "Test-CavalierTactician.ps1",
         "Test-CavalierTacticianReader.ps1",
+        "Test-CavalierTacticianLifeReader.ps1",
         "Test-CavalierTacticianCombatReader.ps1",
         "Test-CavalierChassis.ps1",
         "Test-PairedActivationContracts.ps1",
         "Test-PersistenceContracts.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-tactician-* scenarios on an isolated run-owned Manual: real level-up selection, share recipients at the 30-foot boundary, pool and action costs, ownership with a permanent owner and a second source, expiry, respec and a fresh-process reload"
+        "cavalier-tactician-* scenarios on an isolated run-owned Manual: real level-up selection, share recipients at the 30-foot boundary, pool and action costs, ownership with a permanent owner and a second source, expiry, respec and a fresh-process reload; cavalier-tactician-life: the native Coordinated Defense CMD effect with no share, with the share and after it, a recipient death and a level-up taking the feat permanently during a share"
       ],
       "neighbors": [
         "LevelUpController preview, ApplyLevelup and Commit (level-up isolation patches in MountedPatchController.cs)",

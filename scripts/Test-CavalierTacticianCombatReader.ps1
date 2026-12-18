@@ -287,13 +287,13 @@ foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeRes
 }
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs'))
 Check ($protocol.Contains('if (scenario == CavalierTacticianCombatScenario) return run == "cav03-tactician-combat-01" || run == "cav03-tactician-combat-02";') -and
-    $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianCombatScenario;')) 'the protocol declares exactly the two combat runs as a Tactician selection'
+    $protocol.Contains('scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;')) 'the protocol declares exactly the two combat runs as a Tactician selection'
 $admission = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\CavalierCombatFixtureAdmission.cs'))
-Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? (index == 0 ? 9 : index == 1 ? 1 : -1) : -1;') -and
-    $combatText.Contains('var hires = TacticianHires(game, graph, 9, 1);')) 'the hire admission ceilings for the combat run are 9 then 1, as the driver hires'
+Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? ceiling != (tacticianHires.Count == 0 ? 9 : 1) :') -and
+    $combatText.Contains('var hires = TacticianHires(game, graph, 2, 9, null, new[] { 9, 1 }, new[] { 9, 1 });')) 'the hire admission ceilings for the combat run are 9 then 1, as the driver hires'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
-Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-combat') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
-Check (([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-combat'")).Count -eq ([regex]::Matches($launcher, "'cavalier-tactician-swift'")).Count) 'every launcher list naming the swift run names the combat run beside it'
+Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
+Check (([regex]::Matches($launcher, "'cavalier-tactician-life','cavalier-tactician-combat'")).Count -eq ([regex]::Matches($launcher, "'cavalier-tactician-swift'")).Count) 'every launcher list naming the swift run names the combat run beside it'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json') | ConvertFrom-Json
 $family = @($map.families | Where-Object { $_.id -ceq 'cavalier-tactician' })
 Check ($family.Count -eq 1 -and @($family[0].paths) -ccontains 'scripts/runtime/CavalierTacticianCombat.ps1' -and @($family[0].focusedTests) -ccontains 'Test-CavalierTacticianCombatReader.ps1' -and

@@ -38,6 +38,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private const int TacticianRecordVersion = 2;
         private bool tacticianHoldPause;
         private UnitEntityData[] tacticianHired;
+        private readonly List<Sprint8Build> tacticianBuilds = new List<Sprint8Build>();
 
         private static JObject TacticianFacts(UnitEntityData unit, CavalierClassGraph graph)
         {
@@ -195,8 +196,9 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var i = 0; i < frames; i++) { fixtureStepStarted = elapsedSeconds; yield return null; }
         }
 
-        // Hire one Cavalier through the native one-level hire, as the Demanding overlap does, then level it with the real controller.
-        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, JArray levels, List<UnitEntityData> hired)
+        // Hire one Cavalier through the native one-level hire, as the Demanding overlap does, then level it with the real controller to
+        // reach (at most its admitted ceiling; the life run levels its second hire once more later, through the same builder).
+        private IEnumerator HireTactician(Game game, CavalierClassGraph graph, string name, string pick, int ceiling, int reach, JArray levels, List<UnitEntityData> hired)
         {
             var human = ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid);
             var build = new Sprint8Build(logger) { Race = human, ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption };
@@ -225,15 +227,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (elapsedSeconds - stepStarted > 30) throw new InvalidOperationException("Tactician hire level step stalled");
                 if (!ChallengePetSettled(unit, pet, petLevels)) { yield return null; continue; }
                 levels.Add(TacticianFacts(unit, graph));
-                if (unit.Descriptor.Progression.CharacterLevel >= ceiling) break;
+                if (unit.Descriptor.Progression.CharacterLevel >= reach) break;
                 CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
                 stepStarted = elapsedSeconds;
                 yield return null;
             }
             hired.Add(unit);
+            tacticianBuilds.Add(build);
         }
 
-        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, params int[] ceilings)
+        // picks, reach and ceilings (life only): each hire's own Tactician choice (null: the native first legal pick), level reached now
+        // and admitted ceiling. Without them the first hire takes the native first legal pick and the second the same feat.
+        private IEnumerator TacticianHires(Game game, CavalierClassGraph graph, int count, int ceiling, string[] picks = null, int[] reach = null, int[] ceilings = null)
         {
             var service = CavalierClass;
             var classes = BlueprintRoot.Instance.Progression;
@@ -251,11 +256,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 string pick = null;
-                for (var i = 0; i < ceilings.Length; i++)
+                for (var i = 0; i < count; i++)
                 {
                     var levels = new JArray();
                     tactician["hire" + i] = levels;
-                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), pick, ceilings[i], levels, hired);
+                    var step = HireTactician(game, graph, "KMC Tactician " + (char)('A' + i), picks != null ? picks[i] : pick, ceilings != null ? ceilings[i] : ceiling,
+                        reach != null ? reach[i] : ceiling, levels, hired);
                     try { while (step.MoveNext()) yield return null; }
                     finally { (step as IDisposable)?.Dispose(); }
                     // The first hire's native pick; the second takes the same feat through its own selection.
@@ -322,9 +328,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 u.Descriptor.Buffs.RawFacts.OfType<Buff>().SelectMany(b => b.SelectComponents<CavalierTacticianShare>()).Count(h => h.Carries)));
 
         // Wait in game time until every share has ended (bounded by the latest end time plus 3 s and 150 real seconds), recording each
-        // change of the share and fact picture.
-        private IEnumerator TacticianExpiries(Game game, CavalierClassGraph graph, UnitEntityData[] all, JArray into)
+        // change of the share and fact picture. world writes each record's snapshot (default: the share and swift TacticianWorld; the
+        // life run passes its own TacticianLifeWorld, whose units also carry the fact identities its reader checks).
+        private IEnumerator TacticianExpiries(Game game, CavalierClassGraph graph, UnitEntityData[] all, JArray into, Func<UnitEntityData[], JArray> world = null)
         {
+            if (world == null) world = observed => TacticianWorld(graph, observed);
             var units = Game.Instance.State.Units.Where(u => u?.Descriptor != null).ToArray();
             var end = units.SelectMany(u => u.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => b.SelectComponents<CavalierTacticianShare>().Any()))
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
@@ -342,7 +350,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (now == seen) { previous = game.TimeController.GameTime.TotalSeconds; previousFrame = Time.frameCount; continue; }
                 seen = now;
                 into.Add(new JObject { ["frame"] = Time.frameCount, ["previousFrame"] = previousFrame, ["previousGameSeconds"] = previous,
-                    ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = TacticianWorld(graph, all) });
+                    ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = world(all) });
                 previous = game.TimeController.GameTime.TotalSeconds;
                 previousFrame = Time.frameCount;
                 if (TacticianEveryShare().Count == 0) break;
@@ -368,7 +376,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var horse = fixtureAdmission.Horse;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
-            var hires = TacticianHires(game, graph, 1, 1);
+            var hires = TacticianHires(game, graph, 2, 1);
             try { while (hires.MoveNext()) yield return null; }
             finally { (hires as IDisposable)?.Dispose(); }
             var a = tacticianHired[0];
@@ -463,7 +471,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var owner = fixtureAdmission.Rider;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
-            var hires = TacticianHires(game, graph, 20);
+            var hires = TacticianHires(game, graph, 1, 20);
             try { while (hires.MoveNext()) yield return null; }
             finally { (hires as IDisposable)?.Dispose(); }
             var a = tacticianHired[0];

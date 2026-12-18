@@ -204,7 +204,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var horse = fixtureAdmission.Horse;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
-            var hires = TacticianHires(game, graph, 9, 1);
+            var hires = TacticianHires(game, graph, 2, 9, null, new[] { 9, 1 }, new[] { 9, 1 });
             try { while (hires.MoveNext()) yield return null; }
             finally { (hires as IDisposable)?.Dispose(); }
             var a = tacticianHired[0];
