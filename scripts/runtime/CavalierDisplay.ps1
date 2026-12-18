@@ -68,7 +68,7 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02')) { return 'cavalier-banner-aura' }
     if ($RunId -cin @('cav03-banner-charge-01','cav03-banner-charge-02')) { return 'cavalier-banner-charge' }
     if ($RunId -cin @('cav03-party-save-01','cav03-party-save-02')) { return 'cavalier-party-save' }
-    if ($RunId -cin @('cav03-party-cold-01','cav03-party-cold-02')) { return 'cavalier-party-cold' }
+    if ($RunId -cin @('cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04')) { return 'cavalier-party-cold' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
     if ($RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) { return 'cavalier-challenge-spent' }
     if ($RunId -cin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) { return 'cavalier-challenge-rules' }

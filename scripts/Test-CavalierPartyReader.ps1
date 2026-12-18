@@ -60,6 +60,8 @@ $schemas = [ordered]@{
     Foe = Get-WriterKeys (Get-Region $save '["id"] = target.UniqueId' 'tactician["hostile"]')
     Party = [string[]]@((Get-WriterKeys $save 'tactician') + (Get-WriterKeys $hires 'into') + @('hire0','hire1','layout') | Sort-Object -Unique)
     Cold = Get-WriterKeys $cold 'party'
+    Round = Get-WriterKeys (Get-Region $partyText 'rounds.Add(new JObject' '});')
+    Turn = Get-WriterKeys (Get-Region ([IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.CavalierTacticianCombat.cs'))) 'private static JObject TacticianTurn(' '// Wait for the actor')
     Checkpoint = [string[]]@((Get-WriterKeys (Get-Region $fixtureText '["before"] = observed, ["saveAllowed"]' 'if (!fixtureAdmission.Checkpoint)')) +
         (Get-WriterKeys (Get-Region $fixtureText 'var cp = (JObject)fixtureEvidence["checkpoint"];' 'if (fixtureAdmission.Checkpoint)') 'cp') | Sort-Object -Unique)
     Manual = Get-WriterKeys (Get-Region $fixtureText '["fileName"] = saved.FileName' 'cp["callbacks"]')
@@ -67,7 +69,7 @@ $schemas = [ordered]@{
 }
 # The probe row: the measure writer's own top-level fields (its nested morale, save and attack kinds are separate records).
 $schemas['Probe'] = [string[]]@((Get-WriterKeys $measure) | Where-Object { $_ -cnotin @('attack','nonCharge','charge','opportunityOnly','opportunity') })
-Check (@($schemas.Keys | Where-Object { @($schemas[$_]).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 25) "the writer model extracts 25 record types from the driver sources"
+Check (@($schemas.Keys | Where-Object { @($schemas[$_]).Count -eq 0 }).Count -eq 0 -and $schemas.Count -eq 27) "the writer model extracts 27 record types from the driver sources"
 
 # The synthetic world: S5 and S20, the untrained main character, the foundation owner (no Tactician pick before Sprint 03) and its
 # Horse, the hires' Horses and the hostile; the shared feat F; one area per source.
@@ -101,7 +103,8 @@ function State([double]$T, [bool]$Live) {
     [ordered]@{frame=[int](1000 + $T);gameSeconds=$T;inCombat=$false;paused=$false;tactician=$units;banner=$banner;range=$range
         areas=@([ordered]@{id='as5';caster='s5';ended=$false;units=$allies},[ordered]@{id='as20';caster='s20';ended=$false;units=$allies})
         census=@($allies | ForEach-Object { [ordered]@{id=$_;effects=@((Effect 's5'),(Effect 's20'))} })
-        everyShare=@($units | Where-Object { @($_.shares).Count } | ForEach-Object { [ordered]@{id=$_.id;shares=$_.shares} })}
+        everyShare=@($units | Where-Object { @($_.shares).Count } | ForEach-Object { [ordered]@{id=$_.id;shares=$_.shares} })
+        flags=@(@($allies | ForEach-Object { "$_/False/True/False" }) + @('foe/True/False/True'))}
 }
 function Probe([string]$Id) {
     $kind = { param($v) [ordered]@{value=$v;descriptor=0;triggered=$true} }
@@ -125,7 +128,7 @@ $saveRequest = [ordered]@{runId='cav03-party-save-01';scenario='cavalier-party-s
 $party = [ordered]@{recordVersion=1;teamwork=@();hire0=$hire0;hire1=$hire1;withdrawnExact=$true;autoLevelRestored=$true;feat=$F;sources=@('s5','s20')
     rests=@([ordered]@{id='s5';poolBefore=1;poolAfter=2},[ordered]@{id='s20';poolBefore=1;poolAfter=5});layout=[ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0.0,0.0,0.0);distances=@(2.5)}
     hostile='foe';castS5=(Cast 's5' 'Standard');castS20=(Cast 's20' 'Swift');settle=[ordered]@{settle=[ordered]@{frames=20;realSeconds=0.5;gameSeconds=0.6;settled=$true}}
-    probes=@($allies | ForEach-Object { Probe $_ });atSave=(State 100.0 $true);committed=(State 100.5 $true);expiries=(Expiries 100.5);final=(State 172.0 $false);aiRestored=$true}
+    probes=@($allies | ForEach-Object { Probe $_ });atSave=(State 100.0 $true);committed=(State 100.5 $true);expiries=(Expiries 100.5);expiryCalm=@($true,$true);final=(State 172.0 $false);aiRestored=$true}
 $manual = [ordered]@{fileName='Manual_2_KMC_CAV_PARTY.zks';internalName='KMC_CAV_PARTY';gameId=[guid]::NewGuid().ToString();gameName='KMC';area=('9' * 32);sha256=('c' * 64);length=4096}
 $checkpoint = [ordered]@{before=@{};saveAllowed=$true;inCombat=$false;nativeNumber=2;inputSha256=$script:KmcPartyFoundationSha;requestedFrame=10;owner=@{};pet=@{};benefits=@()
     after=@{};manual=$manual;callbacks=1;loads=1;writes=1;completedFrame=12}
@@ -136,14 +139,26 @@ $saveCase = Copy-Evidence ([ordered]@{request=$saveRequest;cold=[ordered]@{comba
 $coldSrc = [ordered]@{producerRunId='cav03-party-save-01';ownerId='rider';petId='horse';mainId='main';chargeTargetId='foe';manual=[ordered]@{sha256=('c' * 64)}}
 $coldRequest = [ordered]@{runId='cav03-party-cold-01';scenario='cavalier-party-cold';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$coldSrc}
 $coldParty = [ordered]@{hostile='foe';first=(State 100.2 $true);settled=(State 100.7 $true);later=(State 103.7 $true);probes=@($allies | ForEach-Object { Probe $_ })
-    expiries=(Expiries 103.7);final=(State 175.0 $false)}
+    expiries=(Expiries 103.7);expiryCalm=@($true,$true);final=(State 175.0 $false)}
 $coldCase = Copy-Evidence ([ordered]@{request=$coldRequest;cold=[ordered]@{party=$coldParty;owner=[ordered]@{id='rider'}};producer=$fixture})
+# The turn-based cold run (cold-03 reads save-01): three recorded turns, the first with both shares, the second after S5's share ended
+# (its carried facts handed to S20's share), the last after every share; the preferences restored exactly.
+function Turn([int]$Round, [string]$Unit) { [ordered]@{turnBased=$true;round=$Round;unit=$Unit;status='Preparing';token=$Round;acting=$false} }
+$mid = Copy-Evidence (State 128.0 $true)
+foreach ($row in @($mid.tactician)) { $row.shares = @(@($row.shares) | Where-Object { $_.caster -cne 's5' }); foreach ($x in @($row.shares)) { if ($row.id -cin @('main','rider')) { $x.carries = $true; $x.carried = $(if ($row.id -ceq 'main') { 31 } else { 41 }) } } }
+$mid.everyShare = @(@($mid.tactician) | Where-Object { @($_.shares).Count } | ForEach-Object { [pscustomobject]@{id=$_.id;shares=$_.shares} })
+$turnParty = [ordered]@{hostile='foe';first=(State 100.2 $true);settled=(State 100.7 $true);later=(State 103.7 $true);probes=@($allies | ForEach-Object { Probe $_ })
+    rounds=@([ordered]@{turn=(Turn 1 's5');state=(State 104.0 $true)},[ordered]@{turn=(Turn 5 'main');state=$mid},[ordered]@{turn=(Turn 13 's20');state=(State 176.0 $false)});mode=@($false,$true,$true,$true)
+    final=(State 176.0 $false)}
+$turnRequest = Copy-Evidence $coldRequest; $turnRequest.runId = 'cav03-party-cold-03'
+$turnCase = Copy-Evidence ([ordered]@{request=$turnRequest;cold=[ordered]@{party=$turnParty;owner=[ordered]@{id='rider'}};producer=$fixture})
 
 # Writer/reader field agreement: every synthetic record carries exactly its writer's fields.
 $s = $saveCase.cold.combatFixture.party; $st = $s.atSave
 $samples = [ordered]@{ Unit=$st.tactician[2]; Share=$st.tactician[2].shares[0]; Every=$st.everyShare[0]; Banner=$st.banner[0]; Effect=$st.banner[0].effects[0]; Listeners=$st.banner[0].listeners
     Range=$st.range[0]; Area=$st.areas[0]; Census=$st.census[0]; State=$st; Save=$s.probes[0].saves.fear; Attack=$s.probes[0].attacks.charge; Side=$s.probes[0].before
-    Expiry=$s.expiries[0]; Cast=$s.castS5; Rest=$s.rests[0]; Layout=$s.layout; Settle=$s.settle.settle; Foe=$saveCase.cold.combatFixture.foe; Party=$s; Cold=$coldCase.cold.party
+    Expiry=$s.expiries[0]; Cast=$s.castS5; Rest=$s.rests[0]; Layout=$s.layout; Settle=$s.settle.settle; Foe=$saveCase.cold.combatFixture.foe; Party=$s; Round=$turnCase.cold.party.rounds[0]; Turn=$turnCase.cold.party.rounds[0].turn
+    Cold=[pscustomobject]@{expiries=1;expiryCalm=1;rounds=1;mode=1;hostile=1;first=1;settled=1;later=1;probes=1;final=1}
     Checkpoint=$saveCase.cold.combatFixture.checkpoint; Manual=$saveCase.cold.combatFixture.checkpoint.manual; Cleanup=$saveCase.cold.combatFixture.cleanup
     Probe=$null }
 $probeSample = Probe 'x'; $probeSample['savesSkipped'] = 'guard'; $probeSample['attackSkipped'] = 'guard'; $samples['Probe'] = Copy-Evidence $probeSample
@@ -158,6 +173,9 @@ $crossReader = { param($e) Assert-KmcCavalierPartyCold $e.request $e.cold $e.pro
 & $saveReader (Copy-Evidence $saveCase); Check $true 'valid party save evidence passes every check'
 & $coldReader (Copy-Evidence $coldCase); Check $true 'valid party cold evidence passes every check'
 & $crossReader (Copy-Evidence $coldCase); Check $true 'valid cold evidence passes against its producer'
+Check ((Same-Keys ((Get-Keys $coldCase.cold.party) + (Get-Keys $turnCase.cold.party)) $schemas['Cold']) -and !(Same-Keys (Get-Keys $coldCase.cold.party) (Get-Keys $turnCase.cold.party))) 'the real-time and turn-based cold records together carry exactly the cold writer''s fields'
+& $coldReader (Copy-Evidence $turnCase); Check $true 'valid turn-based cold evidence passes every check'
+& $crossReader (Copy-Evidence $turnCase); Check $true 'valid turn-based cold evidence passes against its producer'
 $owners = Get-KmcPartyControlOwners $saveCase.request $saveCase.cold
 Check ((@($owners) -join ',') -ceq 'rider,s5,s20' -and (@(Get-KmcPartyControlOwners $coldCase.request $coldCase.cold) -join ',') -ceq 'rider,s5,s20') 'the control owners are the foundation owner and both hires'
 $moraled = Copy-Evidence $saveCase
@@ -228,16 +246,35 @@ $cases = @(
     @('a load later than the committed write', 'later than the committed write', $crossReader, $coldCase, { param($e) $s = $e.cold.party.first; $s.gameSeconds = 101.0; foreach ($r in @($s.tactician)) { foreach ($x in @($r.shares)) { $x.remaining = [double]$x.remaining - 0.8 } } }),
     @('a probe value changed by the load', 'probe values', $crossReader, $coldCase, { param($e) (Row $e.cold.party.probes 'horse').attacks.nonCharge.value = 4; (Row $e.cold.party.probes 'horse').attacks.charge.value = 8 })
 )
+$cases += @(
+    @('a lease flag changed by the load', 'lease flags', $crossReader, $coldCase, { param($e) $s = $e.cold.party.first; $s.flags = @(@($s.flags) | ForEach-Object { $_ -replace '^foe/True', 'foe/False' }) }),
+    @('a unit without its lease flags', 'lease flags once', $saveReader, $saveCase, { param($e) $s = $e.cold.combatFixture.party.atSave; $s.flags = @(@($s.flags) | Select-Object -Skip 1) }),
+    @('a later sample in combat', 'in combat', $coldReader, $coldCase, { param($e) $e.cold.party.later.inCombat = $true }),
+    @('an expiry in combat', 'in combat at an expiry', $coldReader, $coldCase, { param($e) $e.cold.party.expiryCalm[1] = $false }),
+    @('a save-run expiry in combat', 'in combat at an expiry', $saveReader, $saveCase, { param($e) $e.cold.combatFixture.party.expiryCalm = @($true) }),
+    @('unrestored turn-based preferences', 'restored exactly', $coldReader, $turnCase, { param($e) $e.cold.party.mode[3] = $false }),
+    @('a single recorded turn', 'fewer than two turns', $coldReader, $turnCase, { param($e) $e.cold.party.rounds = @($e.cold.party.rounds[0]) }),
+    @('a real-time turn', 'not turn-based', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[1].turn.turnBased = $false }),
+    @('turns out of order', 'runs backwards', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[1].turn.round = 0 }),
+    @('a share end moved in turn-based combat', 'end time moved', $coldReader, $turnCase, { param($e) (Row $e.cold.party.rounds[0].state.tactician 'main').shares[1].remaining = 60.0 }),
+    @('a share gone a round early', 'before its time', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[1].state.gameSeconds = 118.0; foreach ($r in @($e.cold.party.rounds[1].state.tactician)) { foreach ($x in @($r.shares)) { $x.remaining = [double]$x.remaining + 10.0 } } }),
+    @('no round passed', 'never passed a round', $coldReader, $turnCase, { param($e) foreach ($r in @($e.cold.party.rounds)) { $r.turn.round = 1 } }),
+    @('a stale effect in a turn', 'stale Banner effect', $coldReader, $turnCase, { param($e) (Row $e.cold.party.rounds[1].state.banner 'horse').effects[0].area = 'gone' })
+)
 foreach ($c in $cases) { Refuse $c[0] $c[1] $c[2] $c[3] $c[4] }
 
 # Lineage, registration and the product's own declarations (path-bound).
 Check ((Test-KmcPartyPair 'cav03-party-cold-01' 'cav03-party-save-01') -and (Test-KmcPartyPair 'cav03-party-cold-02' 'cav03-party-save-02') -and
-    !(Test-KmcPartyPair 'cav03-party-cold-01' 'cav03-party-save-02') -and !(Test-KmcPartyPair 'CAV03-PARTY-COLD-01' 'cav03-party-save-01') -and !(Test-KmcPartyPair 'cav03-party-cold-03' 'cav03-party-save-03')) 'each cold run consumes exactly its one declared save run'
+    !(Test-KmcPartyPair 'cav03-party-cold-01' 'cav03-party-save-02') -and !(Test-KmcPartyPair 'CAV03-PARTY-COLD-01' 'cav03-party-save-01') -and (Test-KmcPartyPair 'cav03-party-cold-03' 'cav03-party-save-01') -and (Test-KmcPartyPair 'cav03-party-cold-04' 'cav03-party-save-02') -and
+    !(Test-KmcPartyPair 'cav03-party-cold-03' 'cav03-party-save-02') -and !(Test-KmcPartyPair 'cav03-party-cold-05' 'cav03-party-save-01')) 'each cold run consumes exactly its one declared save run'
 Check ((Get-KmcCavalierPlannedScenario 'cav03-party-save-02') -ceq 'cavalier-party-save' -and (Get-KmcCavalierPlannedScenario 'cav03-party-cold-01') -ceq 'cavalier-party-cold' -and
-    (Get-KmcCavalierPlannedScenario 'cav03-party-cold-03') -ceq '' -and @(Get-KmcSprint03StableAttempts) -ccontains 'cav03-party-cold-02') 'the display plan and the session stamp declare the four party runs only'
+    (Get-KmcCavalierPlannedScenario 'cav03-party-cold-04') -ceq 'cavalier-party-cold' -and (Get-KmcCavalierPlannedScenario 'cav03-party-cold-05') -ceq '' -and
+    @(Get-KmcSprint03StableAttempts) -ccontains 'cav03-party-cold-04') 'the display plan and the session stamp declare the six party runs only'
 $protocol = [IO.File]::ReadAllText((Join-Path $diag 'RuntimeProtocol.cs'))
 Check ($protocol.Contains('internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";') -and
-    $protocol.Contains('internal static string PartyProducer(string run) => run == "cav03-party-cold-01" ? "cav03-party-save-01" : run == "cav03-party-cold-02" ? "cav03-party-save-02" : null;') -and
+    $protocol.Contains('internal static string PartyProducer(string run) => run == "cav03-party-cold-01" || run == "cav03-party-cold-03" ? "cav03-party-save-01" :') -and
+    $protocol.Contains('run == "cav03-party-cold-02" || run == "cav03-party-cold-04" ? "cav03-party-save-02" : null;') -and
+    $protocol.Contains('internal static bool PartyTurns(string run) => run == "cav03-party-cold-03" || run == "cav03-party-cold-04";') -and
     $protocol.Contains('internal const string PartyLeaf = "Manual_2_KMC_CAV_PARTY.zks";') -and $protocol.Contains('if (scenario == PartySave) return PartyWriter(run);') -and
     $protocol.Contains('if (chargeReload || partyReload ? !Guid.TryParse(source.ChargeTargetId, out var target)')) 'the protocol declares the two save runs, their cold consumers, the party leaf and the durable hostile'
 $authority = [IO.File]::ReadAllText((Join-Path $diag 'PersistenceSaveAuthorization.IsolatedCampaign.cs'))
@@ -270,6 +307,10 @@ Check ($gameReader.Contains("if (`$request.scenario -ceq 'cavalier-party-save') 
 $coldSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/CavalierColdSource.ps1'))
 Check ($coldSource.Contains("if (`$PartyCheckpoint -and (`$SpentCheckpoint -or `$ChargeCheckpoint -or !(Test-KmcPartyPair `$ConsumerRunId `$ProducerRunId))) {throw 'The party checkpoint does not belong to this cold attempt.'}") -and
     $coldSource.Contains("if (`$PartyCheckpoint) { Assert-KmcCavalierPartySaveEvidence `$Request `$Game.cavalierIsolatedCold } else { Assert-KmcCavalierCombatFixtureEvidence `$Request `$Game.cavalierIsolatedCold }")) 'the cold source admits a party producer only through its own lineage and save reader'
+Check ($partyText.Contains('coldPause = game.IsPaused;') -and $partyText.Contains('while (wait.MoveNext()) { PartyCustody(game); yield return null; }') -and
+    $partyText.Contains('game.PauseBind();') -and $partyText.Contains('if (!CombatController.IsInTurnBasedCombat() || turn == null) continue;') -and
+    $partyText.Contains('var a = owner.Group.Memory.Add(foe);') -and $partyText.Contains('!a.MatchesLoadedIsolatedCampaignColdPlan(') -and
+    $coldText.Contains('if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json')
 Check ($map.Contains('scripts/Test-CavalierPartyReader.ps1') -and $map.Contains('scripts/runtime/CavalierParty.ps1')) 'the impact map names the party reader and its self-test'
 Write-Host "PASS Cavalier party reader checks $checks"

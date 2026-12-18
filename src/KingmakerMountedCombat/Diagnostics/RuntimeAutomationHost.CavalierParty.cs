@@ -1,12 +1,14 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
+using TurnBased.Controllers;
 using UnityEngine;
 
 namespace KingmakerMountedCombat.Diagnostics
@@ -26,6 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly JObject party = new JObject();
         private IEnumerator partyCold;
         private bool PartyReload => request.Scenario == RuntimeRequest.PartyCold;
+        private static readonly FieldInfo PartyAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
 
         // Every party character, their pets, then the hostile (by id); the observed set of both runs.
         private static UnitEntityData[] PartyUnits(Game game, string hostile)
@@ -44,7 +47,22 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
                 ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused, ["tactician"] = TacticianWorld(graph, all),
                 ["banner"] = new JArray(all.Select(u => BannerFacts(u, graph))), ["range"] = new JArray(sources.SelectMany(s => all.Select(u => BannerRange(graph, s, u)))),
-                ["areas"] = BannerAreas(graph), ["census"] = BannerCensus(graph), ["everyShare"] = TacticianEveryShare() };
+                ["areas"] = BannerAreas(graph), ["census"] = BannerCensus(graph), ["everyShare"] = TacticianEveryShare(),
+                // The serialized lab lease flags (UnitEntityData m_AiEnabled, IsBrainActive, Sleepless): id/ai/brain/sleepless.
+                ["flags"] = new JArray(all.Select(u => u.UniqueId + "/" + PartyAi.GetValue(u) + "/" + u.IsBrainActive + "/" + u.Sleepless)) };
+        }
+
+        // Each expiry record's world, with the combat state at that sample appended to calm (one entry per record).
+        private static Func<UnitEntityData[], JArray> PartyWorld(Game game, CavalierClassGraph graph, JArray calm) =>
+            u => { calm.Add(!game.Player.IsInCombat); return TacticianWorld(graph, u); };
+
+        // The cold run's custody, every frame: the one-load authority held and bound, the loaded plan exact, saves in the root.
+        private void PartyCustody(Game game)
+        {
+            var a = coldIsolation.Authority;
+            if (game.CutsceneLock || !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(a) || !NativePersistenceIsolation.IsExactAuthority(a) ||
+                !a.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName, request.CavalierCold.Manual.Sha256, game.Player.GameId) ||
+                game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Party cold custody");
         }
 
         // Native Will saves (Banner probe contexts) and attack rolls (an ally target, never the hostile) for every party unit.
@@ -142,7 +160,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 // leaves the main character before the fixture's final control check.
                 var expiries = new JArray();
                 tactician["expiries"] = expiries;
-                step = TacticianExpiries(game, graph, all, expiries);
+                tactician["expiryCalm"] = new JArray();
+                step = TacticianExpiries(game, graph, all, expiries, PartyWorld(game, graph, (JArray)tactician["expiryCalm"]));
                 while (step.MoveNext()) yield return null;
                 tactician["final"] = PartyState(game, graph, all);
             }
@@ -160,6 +179,9 @@ namespace KingmakerMountedCombat.Diagnostics
             coldEvidence["party"] = party;
             party["hostile"] = request.CavalierCold.ChargeTargetId;
             party["first"] = PartyState(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId));
+            // The loaded pause is recorded and restored at the finish (FinishCavalierIsolatedCold); the run itself is unpaused.
+            coldPause = game.IsPaused;
+            game.IsPaused = false;
         }
 
         // The cold run, after the ordinary cold assertions: the settled frame, three seconds later, the probes, every share expiry
@@ -173,11 +195,76 @@ namespace KingmakerMountedCombat.Diagnostics
             party["later"] = PartyState(game, graph, all);
             var main = game.Player.MainCharacter.Value;
             party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId);
-            var expiries = new JArray();
-            party["expiries"] = expiries;
-            var wait = TacticianExpiries(game, graph, all, expiries);
-            while (wait.MoveNext()) yield return null;
+            var wait = RuntimeRequest.PartyTurns(request.RunId) ? PartyTurns(game, graph, all) : null;
+            if (wait == null)
+            {
+                var expiries = new JArray();
+                party["expiries"] = expiries;
+                party["expiryCalm"] = new JArray();
+                wait = TacticianExpiries(game, graph, all, expiries, PartyWorld(game, graph, (JArray)party["expiryCalm"]));
+            }
+            while (wait.MoveNext()) { PartyCustody(game); yield return null; }
             party["final"] = PartyState(game, graph, all);
+        }
+
+        // Turn-based after the load: the persisted hostile is adopted as it was saved (brain inactive, hostile), the native turn-based
+        // and automatic-End preferences are set in the settings cache and restored exactly, both groups remember each other (the
+        // Tactician combat run's memory), and every directly controllable turn is ended through the native End input until every
+        // share has expired; each new turn records its turn and the full state. No attack, command, rest, save or Prepare.
+        private IEnumerator PartyTurns(Game game, CavalierClassGraph graph, UnitEntityData[] all)
+        {
+            var foe = all.Single(u => u.UniqueId == request.CavalierCold.ChargeTargetId);
+            var owner = all.Single(u => u.UniqueId == request.CavalierCold.OwnerId);
+            var mode = new NativeModeTransitionProbe(true);
+            Phase3dHorseScenarioTranche.NativeAutomaticEndProbe autoEnd = null;
+            var rounds = new JArray();
+            party["rounds"] = rounds;
+            try
+            {
+                mode.DispatchTemporaryValueIfRequired();
+                autoEnd = new Phase3dHorseScenarioTranche.NativeAutomaticEndProbe(false);
+                var controller = game.TurnBasedCombatController;
+                TurnController seen = null, ended = null;
+                var deadline = elapsedSeconds + 240;
+                while (TacticianEveryShare().Count != 0)
+                {
+                    if (elapsedSeconds > deadline || !foe.IsInState || !foe.IsEnemy(owner)) throw new InvalidOperationException("Party turns");
+                    yield return null;
+                    if (!mode.TemporaryValueIsCurrent) continue;
+                    var now = game.TimeController.GameTime;
+                    var a = owner.Group.Memory.Add(foe);
+                    var b = foe.Group.Memory.Add(owner);
+                    if (a == null || b == null) throw new InvalidOperationException("Party memory");
+                    a.LastDetectTime = b.LastDetectTime = now;
+                    var turn = controller.CurrentTurn;
+                    var unit = turn?.Unit;
+                    if (!CombatController.IsInTurnBasedCombat() || turn == null) continue;
+                    if (!ReferenceEquals(turn, seen))
+                    {
+                        seen = turn;
+                        rounds.Add(new JObject { ["turn"] = TacticianTurn(game), ["state"] = PartyState(game, graph, all) });
+                    }
+                    if (unit != null && !ReferenceEquals(turn, ended) && unit.IsDirectlyControllable && unit.Commands.Empty && !unit.AreHandsBusyWithAnimation &&
+                        turn.CanEndTurnAndNoActing() && !controller.WaitingForUI && Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) == null)
+                    {
+                        if (!all.Contains(unit)) throw new InvalidOperationException("Foreign turn");
+                        game.PauseBind();
+                        ended = turn;
+                    }
+                }
+            }
+            finally
+            {
+                try { autoEnd?.Dispose(); }
+                finally
+                {
+                    var prior = mode.OriginalRawCacheHadValue ? (bool?)mode.OriginalValue : null;
+                    mode.Dispose();
+                    party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, mode.TemporaryDeliveryAttempted == mode.RestoreDeliveryCompleted &&
+                        (mode.TemporaryDeliveryAttempted ? mode.PersistedValueUnchanged : mode.PersistedMatchesOriginal) && prior == mode.CurrentRawCacheValue,
+                        autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal);
+                }
+            }
         }
     }
 }
