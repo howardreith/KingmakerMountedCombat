@@ -673,8 +673,8 @@ namespace KingmakerMountedCombat.Integration
             PatchExact(typeof(ClickUnitHandler), "OnClick", 0x060093ED, new[] { typeof(UnityEngine.GameObject), typeof(UnityEngine.Vector3), typeof(int), typeof(bool), typeof(bool) }, nameof(PatchMethods.UnitClickPrefix),
                 null, nameof(PatchMethods.CannotAttackApproachTranspiler));
 
-        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers with the seam's priorities (the prefix
-        // after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
+        // How production hands a prefix or a postfix to Harmony: TickUnit's two observers and the Cavalier damage pair with the seam's
+        // priorities (the prefix after other mods' prefixes, the postfix before their postfixes), every other patch method with Harmony's default. The
         // native contract script registers through this method too, so what it checks is what production registers.
         internal static HarmonyMethod Registration(MethodInfo method)
         {
@@ -683,11 +683,11 @@ namespace KingmakerMountedCombat.Integration
                 return null;
             }
             var registration = new HarmonyMethod(method);
-            if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshingPrefix))
+            if (method.DeclaringType == typeof(PatchMethods) && (method.Name == nameof(PatchMethods.EngagementRefreshingPrefix) || method.Name == nameof(PatchMethods.CavalierCalculating)))
             {
                 registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPrefixPriority;
             }
-            else if (method.DeclaringType == typeof(PatchMethods) && method.Name == nameof(PatchMethods.EngagementRefreshedPostfix))
+            else if (method.DeclaringType == typeof(PatchMethods) && (method.Name == nameof(PatchMethods.EngagementRefreshedPostfix) || method.Name == nameof(PatchMethods.CavalierCalculated)))
             {
                 registration.prioritiy = MountedRangedProvocationSeam.EngagementRefreshPostfixPriority;
             }

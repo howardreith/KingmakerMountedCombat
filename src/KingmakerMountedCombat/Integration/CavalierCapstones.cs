@@ -121,7 +121,14 @@ namespace KingmakerMountedCombat.Integration
         {
             var strike = CavalierChargeEffects.Qualifying(rule.ParentRule.AttackRoll?.RuleAttackWithWeapon, rule.Initiator);
             if (strike == null || !ReferenceEquals(strike.Calculation, rule) || strike.Multiplier == 0) return;
-            if (strike.Critical == 1) rule.DamageBundle.WeaponDamage.CriticalModifier = null;
+            var weapon = rule.DamageBundle.WeaponDamage;
+            if (weapon.CriticalModifier != strike.Multiplier)
+            {
+                // Another patch of the same method replaced it at the last moment: that result, and its modifier, are the other's.
+                CavalierChallengeService.Report("The charge multiplier x" + strike.Multiplier + " was replaced by x" + (weapon.CriticalModifier ?? 1) + " of another effect.");
+                return;
+            }
+            if (strike.Critical == 1) weapon.CriticalModifier = null;
             CavalierCombatLog.Post(Of(rule.Initiator).Log, strike.Multiplier);
         }
 

@@ -110,6 +110,16 @@ public static class CavalierChargeProbe
         if (__result != null && !resists.Contains("condition")) { HashSet<UnitCondition> held; if (!conditions.TryGetValue(_this.State, out held)) conditions[_this.State] = held = new HashSet<UnitCondition>(); held.Add(blueprint == stunned ? UnitCondition.Stunned : UnitCondition.Staggered); }
         return false;
     }
+    // Two other mods' Harmony patches of the native calculation, one registered before the product's and one after, and one that insists on
+    // running last. Each writes x7 only in the case that names it.
+    static string competing;
+    static void Compete(string place, RuleCalculateDamage rule) { if (competing == place) rule.DamageBundle.WeaponDamage.CriticalModifier = 7; }
+    public static void Prefix_before(RuleCalculateDamage __instance) { Compete("prefix before", __instance); }
+    public static void Postfix_before(RuleCalculateDamage __instance) { Compete("postfix before", __instance); }
+    public static void Prefix_after(RuleCalculateDamage __instance) { Compete("prefix after", __instance); }
+    public static void Postfix_after(RuleCalculateDamage __instance) { Compete("postfix after", __instance); }
+    public static void Prefix_last(RuleCalculateDamage __instance) { Compete("prefix last", __instance); }
+    public static void Postfix_last(RuleCalculateDamage __instance) { }
     public static bool Skip() { return false; }
     public static bool NativeFault(Exception ex) { reported.Add("native: " + ex); return false; }
     public static bool ChargeFact(ref Fact __result) { __result = chargeFeature; return false; }
@@ -256,8 +266,14 @@ public static class CavalierChargeProbe
             stub(typeof(UnitEntityData).GetMethod("HasLOS", F, null, new[] { typeof(UnitEntityData) }, null), "Sight");
             stub(typeof(EntityDataBase).GetMethod("get_IsInGame", F), "InGame"); stub(typeof(UnitEntityData).GetMethod("IsEnemy", F), "Enemy");
             stub(typeof(UnitHelper).GetMethod("CanBeKnockedOff", F), "Knock");
-            // The product's own patch on the genuine native calculation, as MountedPatchController installs it.
-            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculating", F)), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculated", F)), null);
+            // The product's own patch on the genuine native calculation, registered through production's own route, between two other mods'
+            // patches of the same method.
+            Func<string, Harmony12.HarmonyMethod> production = name => (Harmony12.HarmonyMethod)K("Integration.MountedPatchController").GetMethod("Registration", F).Invoke(null, new object[] { hooks.GetMethod(name, F) });
+            Action<string, int> competitor = (id, priority) => Harmony12.HarmonyInstance.Create("kmc.test.other." + id).Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F),
+                new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Prefix_" + id, F)) { prioritiy = priority }, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Postfix_" + id, F)), null);
+            competitor("before", -1);
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), production("CavalierCalculating"), production("CavalierCalculated"), null);
+            competitor("after", -1); competitor("last", Harmony12.Priority.Last);
             stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits");
             stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
             stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
@@ -279,7 +295,7 @@ public static class CavalierChargeProbe
             if (reported.Count != expectedReports) foreach (string line in reported) Console.WriteLine("    REPORTED " + line);
             Check(reported.Count == expectedReports, title + ": no contained fault beyond the deliberate one");
         }
-        finally { harmony.UnpatchAll("kmc.test.cavalier.charge"); typeof(Game).GetField("s_Instance", F).SetValue(null, held); }
+        finally { foreach (string id in new[] { "before", "after", "last" }) harmony.UnpatchAll("kmc.test.other." + id); harmony.UnpatchAll("kmc.test.cavalier.charge"); typeof(Game).GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  " + title + " probe: PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
@@ -496,6 +512,18 @@ public static class CavalierChargeProbe
                 else Check(foreign.Weapon == 70 && foreign.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && foreign.Chunks.Count == 3 + ExtraChunks(kind.confirmed && kind.defenses == null), seen + " stands alone, unfolded and reported: " + foreign.Text);
                 Check(saves.Count == (kind.confirmed && kind.defenses == null && capstoneKey == "SupremeCharge" ? 1 : 0), seen + (kind.confirmed && kind.defenses == null ? " does not change" : " never invents") + " a critical effect");
             }
+        foreach (string place in new[] { "prefix before", "prefix after", "prefix last" })
+            foreach (bool confirmed in new[] { false, true })
+            {
+                expectedReports++; competing = place; var other = Land(new Hit { Confirmed = confirmed }); competing = null;
+                Check(other.Weapon == 70 && other.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && saves.Count == (confirmed && capstoneKey == "SupremeCharge" ? 1 : 0),
+                    id + " another mod's x7 written by a Harmony " + place + " on a " + (confirmed ? "confirmed critical" : "hit") + " stands alone, stays on the damage and is not credited to the charge: " + other.Text);
+            }
+        foreach (string place in new[] { "postfix before", "postfix after" })
+        {
+            competing = place; var other = Land(new Hit()); competing = null;
+            Check(other.Weapon == 10 * charge && other.Modifier == 7 && log.SequenceEqual(new[] { capstoneKey + " x" + charge }), id + " another mod's x7 written by a Harmony " + place + " survives, and the charge is credited with its own x" + charge);
+        }
         var late = Land(new Hit { Foreign = 7, ForeignPlace = "late" });
         Check(late.Modifier == 7 && late.Weapon == 10 * charge && log.SequenceEqual(new[] { capstoneKey + " x" + charge }) && saves.Count == 0, id + " a modifier another effect writes after the calculation stays its own, and the log names only the charge's x" + charge);
         var twice = Land(new Hit { Confirmed = true, Again = true, Choice = "Trip" });
