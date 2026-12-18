@@ -6,6 +6,7 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Commands;
 using Newtonsoft.Json.Linq;
@@ -28,12 +29,17 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool CastingThreatCase => CastingCase == "C6C-under-threat";
         private bool CastingFullRoundCase => CastingCase == "C6C-full-round";
 
+        private sealed class NativeFullRoundConversion
+        {
+            public SpellSlot Slot;
+            public AbilityData Converted;
+        }
         private AbilityData ResolveNativeFullRound()
         {
             var candidates = rider.Descriptor.Spellbooks.SelectMany(book => book.GetAllMemorizedSpells()
                 .Where(slot => slot.Available).SelectMany(slot => book.GetSpontaneousConversionSpells(slot.Spell)
                     .Where(bp => bp.IsFullRoundAction && slot.Spell.CanBeConvertedTo(bp))
-                    .Select(bp => new { Slot = slot, Converted = new AbilityData(slot.Spell, bp) }))).ToArray();
+                    .Select(bp => new NativeFullRoundConversion { Slot = slot, Converted = new AbilityData(slot.Spell, bp) }))).ToArray();
             CastingMeasurement["fullRoundNativeConversions"] = new JArray(candidates.Select(c => new JObject {
                 ["originalSlot"] = castingTrace.Identity(c.Slot), ["originalAvailable"] = c.Slot.Available,
                 ["ability"] = castingTrace.Ability(c.Converted) }));

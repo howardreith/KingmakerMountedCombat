@@ -82,13 +82,21 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        private sealed class MapObjectCandidate
+        {
+            public MapObjectView View;
+            public InteractionComponent Interaction;
+            public float Distance;
+            public bool Available;
+        }
+
         private bool F4StartContainerOrder()
         {
             if (!Actors().All(Idle)) return false;
             var horse = secondMount.Position;
             var views = Game.Instance.State.MapObjects.Select(m => m.View as MapObjectView).Where(v => v != null).ToArray();
-            var candidates = views.Select(v => new { View = v, Interaction = v.Interactions?.FirstOrDefault(i => i != null && i.GetType() == typeof(LootComponent)) })
-                .Where(c => c.Interaction != null).Select(c => new { c.View, c.Interaction, Distance = Vector3.Distance(c.View.transform.position, horse),
+            var candidates = views.Select(v => new MapObjectCandidate { View = v, Interaction = v.Interactions?.FirstOrDefault(i => i != null && i.GetType() == typeof(LootComponent)) })
+                .Where(c => c.Interaction != null).Select(c => new MapObjectCandidate { View = c.View, Interaction = c.Interaction, Distance = Vector3.Distance(c.View.transform.position, horse),
                     Available = ClickMapObjectHandler.HasAvailableInteractions(c.View.gameObject) && c.Interaction.CanInteract() })
                 .OrderBy(c => c.Distance).ToArray();
             f4["containers"] = new JArray(candidates.Select(c => new JObject { ["name"] = c.View.name, ["id"] = c.View.Data?.UniqueId, ["distance"] = c.Distance,

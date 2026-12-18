@@ -166,18 +166,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 var preceding = events.OfType<JObject>()
                     .Where(item => (string)item["state"]?["actor"] == subjectId &&
                         (int)item["sequence"] < firstClearSequence)
-                    .Select(item => new {
+                    .Select(item => new NativeTimelineItem {
                         Sequence = (int)item["sequence"], Rank = 1,
-                        GameTicks = (long)item["gameTicks"], State = item["state"]
+                        GameTicks = (long)item["gameTicks"], Value = item["state"]
                     })
                     .Concat(samples.Where(sample => (int)sample.Value["allocationSequence"] < firstClearSequence)
-                        .Select(sample => new {
+                        .Select(sample => new NativeTimelineItem {
                             Sequence = (int)sample.Value["allocationSequence"], Rank = 2,
-                            GameTicks = (long)sample.Value["gameTicks"], State = sample.Value["state"][subjectKind]
+                            GameTicks = (long)sample.Value["gameTicks"], Value = sample.Value["state"][subjectKind]
                         }))
-                    .Concat(new[] { new {
+                    .Concat(new[] { new NativeTimelineItem {
                         Sequence = (int)preClick["allocationSequence"], Rank = 0,
-                        GameTicks = (long)preClick["gameTicks"], State = preClick["state"][subjectKind]
+                        GameTicks = (long)preClick["gameTicks"], Value = preClick["state"][subjectKind]
                     } })
                     .OrderBy(item => item.Sequence).ThenBy(item => item.Rank).LastOrDefault();
                 var terminal = samples.LastOrDefault()?.Value;
@@ -186,7 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 actionBridged = preceding != null && terminal != null &&
                     (int)terminal["allocationSequence"] >= (int)clearEvents[3]["sequence"] &&
                     actionFields.All(field => NativeResourceWindowPolicy.IncapacityActionBridge(
-                        (double)preceding.State[field], (double)states[0][field],
+                        (double)preceding.Value[field], (double)states[0][field],
                         (double)states[3][field], (double)terminal["state"][subjectKind][field],
                         preceding.GameTicks, (long)clearEvents[0]["gameTicks"],
                         (long)terminal["gameTicks"], 0.05));

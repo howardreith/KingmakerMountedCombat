@@ -29,14 +29,19 @@ namespace KingmakerMountedCombat.Diagnostics
         private MovementCaptureOverlayLease ummLease;
         private UnityModManagerNet.UnityModManager.UI ummInstance;
 
+        private sealed class ExpectedColdActor
+        {
+            public string Id, Blueprint;
+        }
+
         private UnitEntityData[] BindColdActors()
         {
             var expected = ((JArray)(TwoOwners && !PostFieldManual ? sourceWorld : sourceSavedWorld)["party"])
-                .Select(row => new { Id = (string)row["id"], Blueprint = (string)row["blueprint"] }).ToList();
+                .Select(row => new ExpectedColdActor { Id = (string)row["id"], Blueprint = (string)row["blueprint"] }).ToList();
             if (TwoOwners && !PostFieldManual)
             {
                 Require(expected.All(row => row.Id != selection.PetId), "Cumulative original roster already aliases its newly acquired Horse.");
-                if (!sourcePaid) expected.Add(new { Id = selection.PetId, Blueprint = (string)sourceObservations["field"]["horseBlueprint"] });
+                if (!sourcePaid) expected.Add(new ExpectedColdActor { Id = selection.PetId, Blueprint = (string)sourceObservations["field"]["horseBlueprint"] });
             }
             var current = Chunk7NativeFieldRoster.Capture(game.Player);
             Require(current.Length == expected.Count && current.All(value => value != null) &&

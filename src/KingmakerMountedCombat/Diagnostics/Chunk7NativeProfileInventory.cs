@@ -48,9 +48,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (selectedActors.Length > 24 || selectedActors.Any(x => x == null))
                     throw new InvalidOperationException("The native party inventory is null or exceeds 24 exact actors.");
                 result["nativeRaceCount"] = races.Length;
-                result["smallRaces"] = new JArray(races.Select((race, index) => new { race, index })
-                    .Where(x => x.race != null && x.race.Size == Size.Small)
-                    .Select(x => CaptureRace(x.race, x.index)));
+                result["smallRaces"] = new JArray(races.Select((race, index) => race != null && race.Size == Size.Small ? CaptureRace(race, index) : null)
+                    .Where(row => row != null));
                 result["baseMaleDoll"] = CaptureCharacter(nativeRoot.CharGen.MaleDoll);
                 result["baseFemaleDoll"] = CaptureCharacter(nativeRoot.CharGen.FemaleDoll);
                 result["party"] = new JArray(selectedActors.Select(CaptureActor));
