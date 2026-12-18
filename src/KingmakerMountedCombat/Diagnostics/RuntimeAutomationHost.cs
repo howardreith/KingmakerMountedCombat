@@ -613,7 +613,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // the process exits (the result is already committed as a failure).
             if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
                 request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" || RuntimeRequest.IsCavalierTactician(request.Scenario) ||
-                request.Scenario == "cavalier-banner-aura" || request.Scenario == RuntimeRequest.PartySave)) RetryCavalierWithdrawalAfterCompletion();
+                request.Scenario == RuntimeRequest.CavalierBannerAuraScenario || request.Scenario == RuntimeRequest.PartySave)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;

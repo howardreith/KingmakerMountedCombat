@@ -329,7 +329,7 @@
       ],
       "nativeRoutes": [
         "cavalier-banner-aura on an isolated run-owned Manual: hires levelled to 5 and 20 through the real level-up path, native 60-foot membership inside and just inside, on and just outside the boundary, native Will saves and charge attack rolls with two Banners, a blinded member and a blinded source, a sleeping source, re-entry and Greater Banner",
-        "cavalier-banner-charge on the same Manual (a Sprint 02 strike run): the owner levelled to 6, a real mounted Pounce charge under its own Banner, a real ordinary ally charge and a cancelled charge, stock, Cavalier's Charge and Banner terms attributed from native modifiers, cleanup"
+        "cavalier-banner-charge on the same Manual (a Sprint 02 strike run): the owner levelled to 6, a real mounted Pounce charge under its own Banner, a real ordinary ally charge (a cancelled charge is deferred: the stock charge cannot be interrupted natively), stock, Cavalier's Charge and Banner terms attributed from native modifiers, cleanup"
       ],
       "neighbors": [
         "native AuraFeatureComponent, AddAreaEffect and AbilityAreaEffectBuff (area membership, line of sight, footprint)",
@@ -360,7 +360,7 @@
       ],
       "nativeRoutes": [
         "cavalier-party-save on the read-only foundation Manual: hires levelled to 5 and 20, both Banners and both Tactician shares on the untrained ally and the pet, the persistence hostile, one guarded Manual out of combat, every share expiry",
-        "cavalier-party-cold: a fresh process loads that Manual read-only and records the first eligible frame, the settled frame, three seconds later, the rule probes and every share expiry in real time"
+        "cavalier-party-cold: a fresh process loads that Manual read-only and records the first eligible frame, the settled frame, three seconds later, the rule probes and every share expiry in real time (cav03-party-cold-01, -02), or in turn-based combat (cav03-party-cold-03, -04 read cav03-party-save-01, -02)"
       ],
       "neighbors": [
         "native Buff end time and Player.GameTime serialization, AddAreaEffect.OnAreaDidLoad, AreaEffectEntityData.PostLoad",

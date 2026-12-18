@@ -671,6 +671,8 @@ public static class CavalierChassisProbe
             new[] { "cavalier-banner-aura", "cav03-banner-aura-02", "cav03-banner-aura-03" },
             new[] { "cavalier-banner-charge", "cav03-banner-charge-01", "cav03-banner-charge-03" },
             new[] { "cavalier-banner-charge", "cav03-banner-charge-02", "cav03-banner-charge-03" },
+            new[] { "cavalier-party-save", "cav03-party-save-01", "cav03-party-save-03" },
+            new[] { "cavalier-party-save", "cav03-party-save-02", "cav03-party-save-03" },
             new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
         })
             Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&

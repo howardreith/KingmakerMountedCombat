@@ -201,7 +201,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             StartChargeCold(game, service.Graph);
                             return;
                         }
-                        if (PartyReload && coldFailures.Count == 0 && coldPasses == 7)
+                        if (PartyReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             partyCold = PartyColdRun(game, service.Graph);
                             coldStage = 6;

@@ -289,7 +289,7 @@ Check ($authority.Contains('if (!RuntimeRequest.ChargeWriter(runId) && !party ||
     $isolation.Contains('var charge = request.Scenario == RuntimeRequest.StrikeSave || request.Scenario == RuntimeRequest.PartySave;') -and
     $admission.Contains('PartySave && (string)operations[1] != "party-manual-save"') -and $admission.Contains('ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint ||') -and
     $admission.Contains('(BannerSelection || PartySave ? (ceiling != 5 && ceiling != 20) || tacticianHires.ContainsValue(ceiling) :')) 'the save run writes through the one-load one-write checkpoint authority, with its own operation and the Banner ceilings'
-Check ($coldText.Contains('PartyColdFirst(game, service.Graph);') -and $coldText.Contains('if (PartyReload && coldFailures.Count == 0 && coldPasses == 7)') -and
+Check ($coldText.Contains('PartyColdFirst(game, service.Graph);') -and $coldText.Contains('if (PartyReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)') -and
     $fixtureText.Contains('challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) :') -and
     $partyText.Contains('if (game.Player.IsInCombat || !game.SaveManager.IsSaveAllowed() || NativePersistenceIsolation.HasPendingWrites)')) 'the cold run records the first eligible frame and the save run refuses a save in combat'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))

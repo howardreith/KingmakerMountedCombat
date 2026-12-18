@@ -42,7 +42,9 @@ $production = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedC
 Check ($production.Contains('CavalierBannerRules.CanSee(Owner.State.HasCondition(UnitCondition.Blindness), self,') -and -not $production.Contains('!self && Owner.State.HasCondition(UnitCondition.Blindness)')) 'C03B-2 the production bonus applies the visibility rule to every recipient, the source included'
 Check ($R::SaveBonus(16, $false, $true, $false) -eq 0 -and $R::SaveBonus(16, $false, $true, $true) -eq 2 -and $R::SaveBonus(16, $true, $true, $false) -eq 4) 'C03B-1 the charm/compulsion term follows the actual Greater Banner feature (an archetype may remove it)'
 
-# C03B-2 / C03B-3 under the native morale rule (highest morale modifier counts once).
+# C03B-2 / C03B-3: arithmetic over the rules' values (PowerShell maximum), modelling the native morale rule (Kingmaker ModifiableValue:
+# Morale is not in DefaultStackingDescriptors, so the highest morale modifier counts once); not a test of the native stat itself, which
+# the native Banner runs observe (two Banners in P2, existing morale in P7).
 function Native([int[]]$morale) { if ($morale.Count -eq 0) { 0 } else { ($morale | Measure-Object -Maximum).Maximum } }
 Check ((Native @($R::FearBonus(20), $R::FearBonus(5))) -eq 5) 'C03B-2 two Banners of different strength give the stronger once (+5, not +7)'
 Check ((Native @($R::FearBonus(5))) -eq 2) 'C03B-2 when the stronger Banner leaves, the weaker returns once (+2)'
