@@ -193,7 +193,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Extra Horse level available");
             fixtureAdmission.AssertLive();
             var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
-            var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
+            var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass,
+                pet.Blueprint == horseCompanion.RidingDogUnit ? horseCompanion.RidingDogUpgrade : horseCompanion.HorseUpgrade, logger);
             levels.Add(record);
             if (record.Value<bool>("committed") != true || pet.Descriptor.Progression.CharacterLevel != before + 1)
                 throw new InvalidOperationException("Horse did not gain one level");
@@ -223,7 +224,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (fixtureAdmission.HireSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
-                        challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) : fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
+                        if (fixtureAdmission.Plan) challengeRulesSequence = PlanFlatten(PlanRun(game, graph));
+                        else challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) : fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? TacticianLife(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? TacticianCombat(game, graph) : TacticianSwift(game, graph);
@@ -581,7 +583,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // As in normal fixture ticks, let the isolated world advance while a failed
             // turn-based case is still returning its actors. Never advance a dialog.
-            if (fixtureAdmission?.StrikeTurns == true && !fixtureSettled && !CavalierDialogShown() && Game.Instance.IsPaused)
+            if ((fixtureAdmission?.StrikeTurns == true || fixtureAdmission?.Plan == true) && !fixtureSettled && !CavalierDialogShown() && Game.Instance.IsPaused)
                 Game.Instance.IsPaused = false;
             if (overlapRetrain != null && !ReleaseOverlapRetrain(abort: true))
             {
@@ -590,12 +592,12 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (fixtureTargets == null || fixtureSettled)
             {
-                if (SettleMountedChallenge()) return false;
+                if (SettleMountedChallenge() && SettlePlan()) return false;
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
                 coldFailures.Add("The mounted fixture did not return its original relationship and selection.");
                 return false;
             }
-            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge()) return false;
+            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge() && SettlePlan()) return false;
             if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
             coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");
             return false;

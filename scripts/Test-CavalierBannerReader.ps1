@@ -845,7 +845,7 @@ $requestReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-R
 Check ($requestReader.Contains("(`$request.scenario -ceq 'cavalier-banner-aura' -and `$request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02'))") -and
     $requestReader.Contains("(`$request.scenario -ceq 'cavalier-banner-charge' -and `$request.runId -cnotin @('cav03-banner-charge-01','cav03-banner-charge-02'))")) 'the request reader admits exactly the two runs of each Banner scenario'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
-Check ($launcher.Contains("'cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low'") -and
+Check ($launcher.Contains("'cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low'") -and
     !$launcher.Contains("'cavalier-banner-aura','cavalier-banner-aura'") -and !$launcher.Contains("'cavalier-banner-charge','cavalier-banner-charge'")) 'the launcher registers both Banner scenarios once beside the Tactician scenarios'
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs'))
 Check ($protocol.Contains('if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";') -and

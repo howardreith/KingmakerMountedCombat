@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'CavalierStrikeAttempts.ps1')
+. (Join-Path $PSScriptRoot 'CavalierPlan.ps1')
 # Physical pixels on the primary display of this launcher session. Screen.Bounds alone is DPI-virtualized.
 function Get-KmcCavalierDisplay {
     Add-Type -AssemblyName System.Windows.Forms
@@ -68,6 +69,7 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02')) { return 'cavalier-banner-aura' }
     if ($RunId -cin @('cav03-banner-charge-01','cav03-banner-charge-02')) { return 'cavalier-banner-charge' }
     if ($RunId -cin @('cav03-party-save-01','cav03-party-save-02')) { return 'cavalier-party-save' }
+    if ($RunId -cin @(Get-KmcCavalierPlanRuns)) { return 'cavalier-plan' }
     if ($RunId -cin @('cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04')) { return 'cavalier-party-cold' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
     if ($RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) { return 'cavalier-challenge-spent' }
@@ -105,7 +107,7 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
     $declared = Get-KmcCavalierPlannedScenario $Request.runId
@@ -135,7 +137,7 @@ function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed
 }
 
 function Get-KmcStrikeSession([string]$RunId) {
-    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable) -and $RunId -cnotin (Get-KmcSprint03StableAttempts)) { return }
+    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable) -and $RunId -cnotin (Get-KmcSprint03StableAttempts) -and $RunId -cnotin @(Get-KmcCavalierPlanRuns)) { return }
     $eventRecord=Get-WinEvent -FilterHashtable @{
         LogName='Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
         Id=21,23,24,25,39,40

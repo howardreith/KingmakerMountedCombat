@@ -27,7 +27,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | Step | Meaning | Kind |
 | --- | --- | --- |
 | `arena` | choose a straight clear lane, put the pair at its start and every other party member away from it | injected |
-| `equip`, `inject`, `place`, `rest`, `force` | a weapon from the native library; a stat, fact, damage or kill; a position; a native rest; the next dice | injected |
+| `equip`, `inject`, `place`, `rest` | a weapon from the native library; a stat, fact, condition, damage or kill; a position; a native rest | injected |
 | `spawn`, `remove` | one disposable hostile (at most two at a time); its verified removal | fixture |
 | `mount`, `dismount`, `toggle`, `cast`, `attack`, `charge`, `move` | one real native order, waited to its end | native |
 | `mode`, `end`, `wait` | turn-based preference (restored), native End of a turn, a condition with a deadline | native |
@@ -38,7 +38,7 @@ An order that the game refuses fails the run, unless the step says `"refuse": tr
 
 ## Forced dice
 
-Every native die goes through the private `RulebookEvent.Dice.D(int, DiceType)`. During a plan one Harmony prefix and postfix on that method record each roll with its enclosing rule, and return declared values, in order, for the named actor, rule and die size. `roll` is `attack`, `confirm`, `parry`, `save`, `maneuver`, `initiative`, `damage`, `skill`, or a native rule type name. A forced roll carries `forced` (its step) in the trace; the `force` step lists what was consumed. The patch is removed when the plan ends, on every path.
+Every native die goes through the private `RulebookEvent.Dice.D(int, DiceType)`. During a plan one Harmony prefix and postfix on that method record each roll with its enclosing rule, and return declared values, in order, for the named unit, roll and die size. Any step may declare them: `"dice": [{"unit":"rider","roll":"attack","die":20,"values":[17]}]`. `roll` is `attack`, `confirm`, `parry`, `chance` (concealment and fortification), `save`, `maneuver`, `initiative`, `damage`, `skill`, `dice` (a native dice rule of its own, such as a duration), `none`, or a native rule type name. A forced roll carries its declaration's number in the trace, and the declaration lists the events that used it; the reader refuses a value left over or used outside its step. The patch is removed when the plan ends, on every path.
 
 ## Trace
 
