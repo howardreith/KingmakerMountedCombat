@@ -1313,6 +1313,8 @@ try{
         Write-KmcJsonAtomic (Join-Path $evidenceRoot 'base-game-isolation-admission.json') $admissionReceipt
     }
     Write-KmcJsonAtomic $requestPath $request
+    # The exact bytes the request reader validates are the ones pinned on the game's command line below.
+    $validatedRequestHash=Get-KmcSha256 $requestPath
     & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeRequest.ps1') -RequestPath $requestPath -PackageManifestPath $packageManifestPath
     # The serialized file is the validated request shape; re-read it so every later reader receives the
     # same object tree the validators checked instead of the ordered dictionary used to build it.
@@ -1350,6 +1352,7 @@ try{
     Write-KmcJsonAtomic $orchestrationPath $orchestration
     Assert-KmcNoGameProcesses
     $requestHash=Get-KmcSha256 $requestPath
+    if($requestHash-cne$validatedRequestHash){throw 'The runtime request changed after its validation.'}
     $arguments=if($isObserver-or$isNormalPlayer){
         # No KMC arguments at all: even a stray KMC assembly would stay inert.
         @('-applaunch','640820','-kmcObserverRequest',('"'+$observerRequestPath+'"'),'-kmcObserverToken',[string]$lock.Token,'-kmcObserverRequestSha256',(Get-KmcSha256 $observerRequestPath))

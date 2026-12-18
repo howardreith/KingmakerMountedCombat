@@ -12,12 +12,15 @@ using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Enums;
 using Kingmaker.Items;
 using Kingmaker.Items.Slots;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Class.LevelUp;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.Utility;
@@ -212,6 +215,8 @@ namespace KingmakerMountedCombat.Diagnostics
             result["enchantments"] = new JArray(item.Enchantments.Select(e => (object)CavalierPlanTrace.Of(e.Blueprint)).ToArray());
         }
 
+        private static void PlanAdd(ModifiableValue stat, int value) => stat.AddModifier(value, (Fact)null, null, ModifierDescriptor.UntypedStackable);
+
         private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result)
         {
             result["injected"] = true;
@@ -220,7 +225,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var stat = d.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), (string)step["stat"]));
                 result["before"] = stat.ModifiedValue;
-                if (step["set"] != null) stat.BaseValue = (int)step["set"]; else stat.AddModifier((int)step["add"], (GameLogicComponent)null, ModifierDescriptor.UntypedStackable);
+                if (step["set"] != null) stat.BaseValue = (int)step["set"]; else PlanAdd(stat, (int)step["add"]);
                 result["after"] = stat.ModifiedValue;
             }
             else if (step["fact"] != null)
@@ -268,8 +273,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
             foreach (var fact in spec["facts"] ?? new JArray()) target.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(fact));
             foreach (var stat in (spec["stats"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
-                target.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), stat.Name)).AddModifier((int)stat.Value, (GameLogicComponent)null, ModifierDescriptor.UntypedStackable);
-            result["injected"] = new JObject { ["hp"] = spec["hp"], ["stats"] = spec["stats"], ["facts"] = spec["facts"] };
+                PlanAdd(target.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), stat.Name)), (int)stat.Value);
+            var fit = spec["fit"] as JObject;
+            result["injected"] = new JObject { ["hp"] = spec["hp"], ["stats"] = spec["stats"], ["facts"] = spec["facts"], ["fit"] = fit };
+            if (fit != null) PlanFit(observer, target, fit, result);
             result["target"] = new JObject { ["name"] = step["as"], ["id"] = target.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(target.Blueprint), ["group"] = service.CreatedRuntimeGroupId,
                 ["hostile"] = service.BidirectionalHostilityVerified, ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["at"] = StrikeXYZ(target.Position),
                 ["size"] = target.Descriptor.State.Size.ToString(), ["undead"] = target.Descriptor.IsUndead, ["canProne"] = target.CanBeKnockedOff(),
@@ -278,6 +285,27 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => service.PrepareForPlayerClick(target), 20, "a targetable hostile");
             if (!service.QueueBidirectionalCombatMemory(observer, target)) throw new InvalidOperationException("The hostile's combat memory was refused");
             yield return PlanWait(() => game.Player.IsInCombat && observer.IsInCombat && target.IsInCombat, 30, "combat");
+        }
+
+        // The hostile's armor class this far above the actor's own attack bonus with the weapon in hand, and its trip defense above the
+        // actor's maneuver bonus: the declared dice then decide whatever build the native level-ups gave.
+        private static void PlanFit(UnitEntityData actor, UnitEntityData target, JObject fit, JObject result)
+        {
+            var attack = Rulebook.Trigger(new RuleCalculateAttackBonusWithoutTarget(actor, actor.GetFirstWeapon(), 0)).Result;
+            PlanAdd(target.Stats.AC, attack + (int)fit["AC"] - target.Stats.AC.ModifiedValue);
+            var row = new JObject { ["attack"] = attack, ["ac"] = target.Stats.AC.ModifiedValue };
+            result["fit"] = row;
+            var exact = target.Stats.AC.ModifiedValue == attack + (int)fit["AC"];
+            if (fit["CMD"] != null)
+            {
+                // The armor class is already raised: most of it counts in the maneuver defense too.
+                int Defense() => Rulebook.Trigger(new RuleCalculateCMD(actor, target, CombatManeuver.Trip)).Result;
+                var goal = Rulebook.Trigger(new RuleCalculateCMB(actor, target, CombatManeuver.Trip)).Result + (int)fit["CMD"];
+                PlanAdd(target.Stats.AdditionalCMD, goal - Defense());
+                row["cmd"] = Defense();
+                exact &= (int)row["cmd"] == goal;
+            }
+            if (!exact) throw new InvalidOperationException("The hostile's defenses do not fit the plan's dice: " + row.ToString(Newtonsoft.Json.Formatting.None));
         }
 
         private IEnumerator PlanRemove(DiagnosticCombatTargetService service, JObject result)
@@ -491,6 +519,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
+                result["order"] = StrikeId(order);
                 result["result"] = order?.Result.ToString();
                 result["sequence"] = order?.ChargeSequence;
                 PlanSettleOrder(actor, result);
@@ -629,20 +658,32 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
         {
+            // The native chain opens a new builder for every level: only the one this retraining is filling is committed or cancelled.
+            var ui = game.UI.CharacterBuildController;
+            LevelUpController own = null;
+            UnitDescriptor subject = null;
+            bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
+            void Require()
+            {
+                PlanLive();
+                if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
+            }
             var ended = false;
             try
             {
                 build.StartRespec(actor.Descriptor);
                 while (!ended)
                 {
+                    own = ui.LevelUpController;
+                    subject = ui.Unit;
                     PlanChoices(build, step, build.Levels.Count + 1);
-                    ended = !build.CommitBuilderLevel();
+                    ended = !build.CommitBuilderLevel(Require);
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
                 }
             }
-            finally { if (!ended) game.UI.CharacterBuildController.LevelUpController?.Cancel(); }
+            finally { if (!ended && Owns()) own.Cancel(); }
         }
     }
 }

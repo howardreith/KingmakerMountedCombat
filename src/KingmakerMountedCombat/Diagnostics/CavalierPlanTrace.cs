@@ -17,6 +17,7 @@ using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
+using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 using TurnBased.Controllers;
 
@@ -39,7 +40,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             internal UnitEntityData Unit;
             internal string Roll;
-            internal int Die, Number;
+            internal int Rolls, Die, Number;
             internal Queue<int> Values;
             internal JArray Used;
         }
@@ -50,26 +51,39 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly IDisposable subscription;
         private readonly HarmonyInstance harmony = HarmonyInstance.Create(HarmonyId);
         private readonly MethodInfo die;
+        private readonly Func<bool> live;
+        private readonly IEnumerable<UnitEntityData> units;
+        private readonly Func<RuleAttackWithWeapon, UnitCommand> order;
+        // The multiplier each chunk carried at the moment the native calculation counted it: the product takes its own back on an ordinary hit.
+        private readonly List<KeyValuePair<BaseDamage, int?>> counted = new List<KeyValuePair<BaseDamage, int?>>();
         private readonly List<Force> forces = new List<Force>();
         private readonly List<KeyValuePair<JObject, RulebookEvent>> open = new List<KeyValuePair<JObject, RulebookEvent>>();
         internal readonly JArray Events = new JArray(), Forced = new JArray(), Errors = new JArray();
         internal string Step;
+        private JObject before;
         internal bool DiceReleased { get; private set; }
 
         // Every native die (d20 rules, damage, durations) ends in this one private method of 2.1.7b.
         internal static MethodInfo NativeDie => Chunk7OwnerSeedLoadProbe.Exact(typeof(RulebookEvent.Dice), 0x0600BA87, "D", typeof(int), typeof(int), typeof(DiceType));
+        private static readonly MethodInfo Count = typeof(RuleCalculateDamage).GetMethod("CountDamageValue", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        internal CavalierPlanTrace(MethodInfo die, Func<UnitEntityData, string> name, Func<int> frame)
+        // live is the run's custody: without it no die is forced any more. units are the named units whose place and actions a strike records, order
+        // the command that delivers an attack.
+        internal CavalierPlanTrace(MethodInfo die, Func<UnitEntityData, string> name, Func<int> frame, Func<bool> live, IEnumerable<UnitEntityData> units, Func<RuleAttackWithWeapon, UnitCommand> order)
         {
             if (active != null) throw new InvalidOperationException("A plan trace is already active.");
             this.name = name;
             this.frame = frame;
+            this.live = live;
+            this.units = units;
+            this.order = order;
             this.die = die ?? throw new MissingMethodException("The native die method changed.");
             active = this;
             try
             {
                 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
                 harmony.Patch(die, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(BeforeDie), flags)), new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(AfterDie), flags)));
+                harmony.Patch(Count, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(Counting), flags)));
                 subscription = EventBus.Subscribe(this);
             }
             catch { Dispose(); throw; }
@@ -83,14 +97,14 @@ namespace KingmakerMountedCombat.Diagnostics
             finally
             {
                 harmony.UnpatchAll(HarmonyId);
-                DiceReleased = !Patched();
+                DiceReleased = !Patched(die) && !Patched(Count);
             }
         }
 
         // The installed Harmony 1 adapter throws for a method that was never patched.
-        private bool Patched()
+        private bool Patched(MethodInfo method)
         {
-            try { return harmony.GetPatchInfo(die)?.Owners.Contains(HarmonyId) == true; }
+            try { return harmony.GetPatchInfo(method)?.Owners.Contains(HarmonyId) == true; }
             catch (NullReferenceException) { return false; }
         }
 
@@ -98,11 +112,13 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- dice
 
-        internal void Declare(UnitEntityData unit, string roll, int sides, int[] values)
+        // formula is the exact native roll, such as 1d6: another number of dice or another die is not this declaration's.
+        internal void Declare(UnitEntityData unit, string roll, string formula, int[] values)
         {
-            var force = new Force { Unit = unit, Roll = roll, Die = sides, Values = new Queue<int>(values), Used = new JArray(), Number = forces.Count + 1 };
+            var dice = formula.Split('d');
+            var force = new Force { Unit = unit, Roll = roll, Rolls = int.Parse(dice[0]), Die = int.Parse(dice[1]), Values = new Queue<int>(values), Used = new JArray(), Number = forces.Count + 1 };
             forces.Add(force);
-            Forced.Add(new JObject { ["number"] = force.Number, ["step"] = Step, ["unit"] = name(unit) ?? "*", ["roll"] = roll, ["die"] = sides, ["values"] = new JArray(values), ["used"] = force.Used });
+            Forced.Add(new JObject { ["number"] = force.Number, ["step"] = Step, ["unit"] = name(unit) ?? "*", ["roll"] = roll, ["die"] = formula, ["values"] = new JArray(values), ["used"] = force.Used });
         }
 
         internal int Unused => forces.Sum(force => force.Values.Count);
@@ -124,8 +140,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 rule is RuleCalculateDamage ? "damage" : rule is RuleSkillCheck ? "skill" : rule is RuleRollDice ? "dice" : rule.GetType().Name;
         }
 
-        private static bool BeforeDie(int rolls, DiceType dice, ref int __result, ref int __state)
+        // The state carries the count asked for and the declaration's number: the native method counts its own argument down.
+        private static bool BeforeDie(int rolls, DiceType dice, ref int __result, ref int[] __state)
         {
+            __state = new[] { rolls, 0 };
             var trace = active;
             if (trace == null) return true;
             try
@@ -135,11 +153,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var roll = RollName(rule, sides);
                 foreach (var force in trace.forces)
                 {
-                    if (force.Values.Count == 0 || force.Die != sides || force.Roll != "*" && force.Roll != roll || force.Unit != null && !ReferenceEquals(force.Unit, rule?.Initiator)) continue;
+                    if (force.Values.Count == 0 || force.Rolls != rolls || force.Die != sides || force.Roll != "*" && force.Roll != roll || force.Unit != null && !ReferenceEquals(force.Unit, rule?.Initiator)) continue;
+                    if (!trace.live()) { trace.forces.ForEach(f => f.Values.Clear()); throw new InvalidOperationException("The run's custody ended; the declared dice are disarmed."); }
                     var value = force.Values.Peek();
                     if (value < rolls || value > rolls * sides) throw new InvalidOperationException(value + " is not a " + rolls + "d" + sides);
                     __result = force.Values.Dequeue();
-                    __state = force.Number;
+                    __state[1] = force.Number;
                     return false;
                 }
             }
@@ -147,32 +166,36 @@ namespace KingmakerMountedCombat.Diagnostics
             return true;
         }
 
-        private static void AfterDie(int rolls, DiceType dice, int __result, int __state)
+        private static void AfterDie(DiceType dice, int __result, int[] __state)
         {
             var trace = active;
             if (trace == null) return;
             try
             {
                 var rule = Asking();
-                if (rule != null && !trace.Known(rule) && __state == 0) return;
+                if (rule != null && !trace.Known(rule) && __state[1] == 0) return;
                 var row = trace.Add("die");
                 row["rule"] = Id(rule);
                 row["roll"] = RollName(rule, dice.Sides());
                 row["by"] = trace.Who(rule?.Initiator);
-                row["rolls"] = rolls;
+                row["rolls"] = __state[0];
                 row["die"] = dice.Sides();
                 row["value"] = __result;
-                if (__state == 0) return;
-                row["forced"] = __state;
-                trace.forces[__state - 1].Used.Add(row["n"]);
+                if (__state[1] == 0) return;
+                row["forced"] = __state[1];
+                trace.forces[__state[1] - 1].Used.Add(row["n"]);
             }
             catch (Exception error) { trace.Fault("die", error); }
         }
 
+        private static void Counting(BaseDamage damage) => active?.counted.Add(new KeyValuePair<BaseDamage, int?>(damage, damage.CriticalModifier));
+
         // ---- rows
 
-        private static int Id(object value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
-        internal static string Of(BlueprintScriptableObject blueprint) => blueprint == null ? null : blueprint.name + ":" + blueprint.AssetGuid;
+        internal static int Id(object value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
+        internal static string Of(BlueprintScriptableObject blueprint) => blueprint == null ? null : NameOf(blueprint) + ":" + blueprint.AssetGuid;
+        // The engine's own name of an asset, which the offline gate has to supply.
+        private static Func<BlueprintScriptableObject, string> NameOf = blueprint => blueprint.name;
         private static string Of(Fact fact) => Of(fact?.Blueprint);
         private static double Round(double value) => Math.Round(value, 3);
         internal static double Now => Round(Game.Instance.TimeController.GameTime.TotalSeconds);
@@ -209,7 +232,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JObject Outcome(RulebookEvent rule)
         {
             var roll = rule as RuleAttackRoll;
-            if (roll != null) return new JObject { ["d20"] = Dice(roll.Roll), ["result"] = roll.Result.ToString(), ["hit"] = roll.IsHit, ["confirmed"] = roll.IsCriticalConfirmed };
+            if (roll != null) return new JObject { ["d20"] = Dice(roll.Roll), ["result"] = roll.Result.ToString(), ["hit"] = roll.IsHit, ["confirmed"] = roll.IsCriticalConfirmed,
+                ["threat"] = roll.IsCriticalRoll, ["confirmRoll"] = Dice(roll.CriticalConfirmationRoll) };
             var save = rule as RuleSavingThrow;
             if (save != null) return new JObject { ["d20"] = Dice(save.D20), ["total"] = save.RollResult, ["passed"] = save.IsPassed };
             var maneuver = rule as RuleCombatManeuver;
@@ -223,10 +247,27 @@ namespace KingmakerMountedCombat.Diagnostics
             foreach (var entry in open)
             {
                 var now = Outcome(entry.Value);
-                if (now.Properties().Any(property => !JToken.DeepEquals(entry.Key[property.Name], property.Value))) entry.Key["final"] = now;
+                if (now != null && now.Properties().Any(property => !JToken.DeepEquals(entry.Key[property.Name], property.Value))) entry.Key["final"] = now;
             }
             open.Clear();
+            counted.Clear();
         }
+
+        // Every named unit's place and action state, before and after what a strike does.
+        private JObject Standing()
+        {
+            var all = new JObject();
+            foreach (var unit in units.Where(unit => unit.IsInState))
+            {
+                var actions = unit.CombatState.Cooldown;
+                all[name(unit)] = new JArray(Round(unit.Position.x), Round(unit.Position.z), Round(actions.StandardAction), Round(actions.MoveAction), Round(actions.SwiftAction), unit.CombatState.AttackOfOpportunityCount);
+            }
+            return all;
+        }
+
+        // The finished damage of the weapon statistics, from which the native attack creates its own bundle.
+        private static JArray Prepared(RuleCalculateWeaponStats weapon) => Rows(weapon.DamageDescription,
+            d => new JArray(d.Dice.ToString(), d.Bonus, d.TypeDescription.Type == DamageType.Energy ? d.TypeDescription.Energy.ToString() : d.TypeDescription.Type.ToString()));
 
         // ---- native rules (global handlers run before the target's and the initiator's own)
 
@@ -236,7 +277,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public void OnEventAboutToTrigger(RuleCalculateDamage rule) { }
         public void OnEventAboutToTrigger(RuleDealDamage rule) { }
         public void OnEventAboutToTrigger(RuleSavingThrow rule) { }
-        public void OnEventAboutToTrigger(RuleCombatManeuver rule) { }
+        public void OnEventAboutToTrigger(RuleCombatManeuver rule) { try { if (Known(rule)) before = Standing(); } catch (Exception error) { Fault("before", error); } }
         public void OnEventAboutToTrigger(RuleCalculateCMB rule) { }
         public void OnEventAboutToTrigger(RuleCalculateCMD rule) { }
         public void OnEventAboutToTrigger(RuleInitiativeRoll rule) { }
@@ -266,7 +307,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["by"] = Who(rule.Initiator);
                 row["to"] = Who(rule.GetRuleTarget());
                 var outcome = Outcome(rule);
-                if (outcome != null) { row.Merge(outcome); open.Add(new KeyValuePair<JObject, RulebookEvent>(row, rule)); }
+                if (outcome != null) row.Merge(outcome);
+                if (outcome != null || kind == "calc") open.Add(new KeyValuePair<JObject, RulebookEvent>(row, rule));
                 Write(row, kind, rule);
             }
             catch (Exception error) { Fault(kind, error); }
@@ -287,6 +329,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["first"] = attack.IsFirstAttack;
                     row["number"] = attack.AttackNumber;
                     row["count"] = attack.AttacksCount;
+                    row["order"] = Id(order(attack));
+                    row["qualifies"] = CavalierChargeEffects.IsQualifying(attack, attack.Initiator);
+                    row["standing"] = Standing();
                     return;
                 case "roll":
                     var roll = (RuleAttackRoll)rule;
@@ -300,10 +345,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["acSources"] = Sources(roll.ACRule?.BonusSources);
                     row["acModifiers"] = Modifiers(roll.Target.Stats.AC);
                     row["flatFooted"] = roll.IsTargetFlatFooted;
+                    // The interval of this roll: a charge doubles it after the weapon's own statistics were calculated.
+                    row["nativeEdge"] = roll.Weapon.Blueprint.CriticalRollEdge;
                     row["edge"] = roll.WeaponStats.CriticalEdge;
+                    row["edgeBonus"] = roll.WeaponStats.CriticalEdgeBonus;
+                    row["doubleEdge"] = roll.WeaponStats.DoubleCriticalEdge;
                     row["multiplier"] = roll.WeaponStats.CriticalMultiplier;
-                    row["threat"] = roll.IsCriticalRoll;
-                    row["confirmRoll"] = Dice(roll.CriticalConfirmationRoll);
+                    row["prepared"] = Prepared(roll.WeaponStats);
+                    row["sneakDice"] = roll.Initiator.Stats.SneakAttack.ModifiedValue;
                     row["confirmBonus"] = roll.CriticalConfirmationBonus;
                     row["confirmAC"] = roll.TargetCriticalAC;
                     row["immuneCritical"] = roll.ImmuneToCriticalHit;
@@ -321,8 +370,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["doubleEdge"] = weapon.DoubleCriticalEdge;
                     row["multiplier"] = weapon.CriticalMultiplier;
                     row["statBonus"] = weapon.BonusDamage;
+                    row["additional"] = weapon.Initiator.Stats.AdditionalDamage.ModifiedValue;
                     row["modifiers"] = Modifiers(weapon.Initiator.Stats.AdditionalDamage);
-                    row["damage"] = Rows(weapon.DamageDescription, d => new JArray(d.Dice.ToString(), d.Bonus, d.TypeDescription.Type.ToString()));
+                    row["damage"] = Prepared(weapon);
                     return;
                 case "calc":
                     var calculation = (RuleCalculateDamage)rule;
@@ -331,7 +381,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         var d = value.Source;
                         var energy = d as EnergyDamage;
-                        return new JObject { ["dice"] = d.Dice.ToString(), ["bonus"] = d.Bonus, ["bonusTarget"] = d.BonusTargetRelated, ["critical"] = d.CriticalModifier,
+                        var used = counted.FindIndex(c => ReferenceEquals(c.Key, d));
+                        if (used < 0) throw new InvalidOperationException("The counted multiplier of a chunk was not observed.");
+                        return new JObject { ["dice"] = d.Dice.ToString(), ["bonus"] = d.Bonus, ["bonusTarget"] = d.BonusTargetRelated, ["critical"] = counted[used].Value, ["kept"] = d.CriticalModifier,
                             ["weapon"] = ReferenceEquals(d, calculation.DamageBundle.WeaponDamage), ["precision"] = d.Precision, ["type"] = energy == null ? d.Type.ToString() : energy.EnergyType.ToString(),
                             ["maximized"] = d.Maximized, ["factors"] = new JArray(d.EmpowerBonus, d.Vulnerability, d.Durability, d.Half ? .5f : 1f), ["preRolled"] = d.PreRolledValue,
                             ["rolled"] = value.RolledValue, ["before"] = value.ValueWithoutReduction, ["reduction"] = value.Reduction, ["immune"] = d.Immune, ["after"] = d.Immune ? 0 : value.FinalValue };
@@ -347,6 +399,15 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["beforeDifficulty"] = deal.DamageBeforeDifficulty;
                     row["damage"] = deal.Damage;
                     row["hp"] = deal.Target.HPLeft;
+                    // The target's own handlers reduce the calculated damage after this observer saw the calculation.
+                    var reduced = (JArray)open.FirstOrDefault(e => ReferenceEquals(e.Value, deal.Calculate)).Key?["chunks"];
+                    for (var i = 0; reduced != null && i < reduced.Count; i++)
+                    {
+                        var value = deal.Calculate.CalculatedDamage[i];
+                        reduced[i]["reduction"] = value.Reduction;
+                        reduced[i]["immune"] = value.Source.Immune;
+                        reduced[i]["after"] = value.Source.Immune ? 0 : value.FinalValue;
+                    }
                     row["source"] = Reason(rule);
                     return;
                 case "save":
@@ -354,6 +415,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["type"] = save.Type.ToString();
                     row["dc"] = save.DifficultyClass;
                     row["stat"] = save.StatValue;
+                    row["bonus"] = save.SuccessBonus;
                     row["modifiers"] = Modifiers(save.Initiator.Stats.GetStat(save.StatType));
                     row["auto"] = save.AutoPass;
                     row["source"] = Reason(rule);
@@ -366,6 +428,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["cmd"] = maneuver.TargetCMD;
                     row["sources"] = Sources(maneuver.BonusSources);
                     row["autoFail"] = maneuver.AutoFailure;
+                    row["before"] = before;
+                    row["standing"] = Standing();
                     row["source"] = Reason(rule);
                     return;
                 case "cmb":

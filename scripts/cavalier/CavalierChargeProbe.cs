@@ -34,7 +34,7 @@ using Kingmaker.Utility;
 // UnitAttack.OnAction, the product's strike scope and its transpiled call site, the level 11 feature and toggles read from the
 // rider's own native collections, the reach and life rules, and the native rule objects, rulebook and event bus. Stubbed by name
 // below: what needs a loaded world or random numbers. Offline evidence only.
-public static class CavalierChargeProbe
+public static partial class CavalierChargeProbe
 {
     const BindingFlags F = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     const int WeaponReachFeet = 5;

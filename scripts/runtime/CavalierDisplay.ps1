@@ -176,6 +176,11 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
     Assert-KmcRecoveryLeafNoLinks $RequestPath 'Cavalier runtime request'
     if ((Get-KmcSha256 $RequestPath) -cne $RequestHash) { throw 'Cavalier request changed before launch.' }
     $request = Read-KmcJson $RequestPath
+    # A native plan's request still carries exactly the tracked, reviewed plan of its run, in the bytes whose hash the game is given.
+    if ([string]$request.scenario -ceq 'cavalier-plan') {
+        Assert-KmcCavalierPlanRequest $request
+        if ((Get-KmcSha256 $RequestPath) -cne $RequestHash) { throw 'Cavalier request changed before launch.' }
+    }
     $fresh = New-KmcCavalierDisplayPreflight $Lock $request $Snapshot $SnapshotPath $Preflight.planHash
     if (($fresh | ConvertTo-Json -Compress) -cne ($Preflight | ConvertTo-Json -Compress)) { throw 'Cavalier display preflight changed before launch.' }
     if (Test-Path -LiteralPath (Join-Path (Split-Path $RequestPath) 'cavalier-profile-settled.json')) { throw 'Cavalier run already settled.' }

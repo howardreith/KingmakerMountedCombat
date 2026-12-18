@@ -8,6 +8,8 @@ using Kingmaker.Blueprints.Classes;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -34,8 +36,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private int planAiReasserted;
         private bool planDismounting;
 
-        // A step may yield another sequence; the whole tree is disposed innermost first when the fixture ends early.
-        private static IEnumerator PlanFlatten(IEnumerator root)
+        // A step may yield another sequence; the whole tree is disposed innermost first when the fixture ends early. The custody is checked
+        // before every resumption, so nothing a step does after a wait, its setup and orders included, runs without it.
+        private static IEnumerator PlanFlatten(IEnumerator root, Action live)
         {
             var stack = new Stack<IEnumerator>();
             stack.Push(root);
@@ -44,6 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 while (stack.Count != 0)
                 {
                     var top = stack.Peek();
+                    live();
                     if (!top.MoveNext()) { (stack.Pop() as IDisposable)?.Dispose(); continue; }
                     var nested = top.Current as IEnumerator;
                     if (nested != null) stack.Push(nested); else yield return null;
@@ -55,6 +59,22 @@ namespace KingmakerMountedCombat.Diagnostics
                 while (stack.Count != 0) { try { (stack.Pop() as IDisposable)?.Dispose(); } catch (Exception error) { first = first ?? error; } }
                 if (first != null) throw first;
             }
+        }
+
+        // The launcher's launch phase (revoked first when it stops) and then the whole admission.
+        private void PlanLive()
+        {
+            if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
+            fixtureAdmission.AssertLive();
+        }
+
+        private bool PlanHeld() => LaunchPhaseHeld(request.EvidenceRoot) && LockStillHeld(request.EvidenceRoot);
+
+        private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
+        {
+            var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
+            return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
+                .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
         }
 
         private string PlanName(UnitEntityData unit) => unit != null && planNames.TryGetValue(unit, out var name) ? name : null;
@@ -138,14 +158,14 @@ namespace KingmakerMountedCombat.Diagnostics
             plan["actors"] = actors;
             var publication = new JObject();
             plan["publication"] = publication;
-            yield return PlanPublished(game, graph, publication, PlanFlatten(PlanHires(game, graph, actors)));
+            yield return PlanPublished(game, graph, publication, PlanFlatten(PlanHires(game, graph, actors), PlanLive));
             PlanBind("owner", fixtureAdmission.Rider);
             PlanBind("ownerMount", fixtureAdmission.Horse);
             PlanBind("main", game.Player.MainCharacter.Value);
             yield return PlanWait(() => planUnits.Values.All(unit => unit.Commands.Empty), 20, "an idle party");
             PlanLease(planUnits.Values.ToArray());
 
-            planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount);
+            planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount, PlanHeld, planUnits.Values, PlanOrderOf);
             plan["events"] = planTrace.Events;
             plan["forced"] = planTrace.Forced;
             plan["errors"] = planTrace.Errors;
@@ -158,17 +178,18 @@ namespace KingmakerMountedCombat.Diagnostics
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
                     planTrace.Step = (string)step["id"];
-                    fixtureAdmission.AssertLive();
                     var observed = new[] { "actor", "target", "unit" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
                     var result = new JObject();
                     row["result"] = result;
-                    // Any step may declare its next dice: the roller ("*" for any), the roll, the die and the values in order.
+                    // Any step may declare its own dice: the roller ("*" for any), the roll, its exact formula and the values in order.
                     foreach (var dice in step["dice"] ?? new JArray())
-                        planTrace.Declare((string)dice["unit"] == "*" ? null : PlanUnit(dice["unit"]), (string)dice["roll"], (int)dice["die"], dice["values"].Select(value => (int)value).ToArray());
+                        planTrace.Declare((string)dice["unit"] == "*" ? null : PlanUnit(dice["unit"]), (string)dice["roll"], (string)dice["die"], dice["values"].Select(value => (int)value).ToArray());
                     yield return PlanStep(game, graph, step, result);
                     PlanTick(elapsedSeconds, 1, "the end of the step");
+                    // A value the step did not use would steer a later case.
+                    if (planTrace.Unused != 0) throw new InvalidOperationException("Plan step " + step["id"] + " left " + planTrace.Unused + " declared dice unused");
                     row["after"] = PlanStates(observed);
                     row["done"] = new JObject { ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                 }
@@ -274,11 +295,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PlanLease(UnitEntityData[] units)
         {
             fixturePairAi?.Restore(fixturePair);
-            fixturePair = units;
-            var group = fixtureAdmission.Rider.Group;
-            fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId, unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == group && group.IsPlayerParty,
-                unit => unit.Commands.Empty, unit => (bool)PartyAi.GetValue(unit), unit => unit.IsAIEnabled, (unit, value) => unit.IsAIEnabled = value);
-            fixturePairAi.Acquire(fixturePair);
+            FixtureLease(units);
         }
 
         private UnitEntityData PlanMountOf(UnitEntityData unit)
@@ -310,14 +327,21 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls");
             if (planMode != null) finish["mode"] = PlanEndMode();
             yield return PlanFrames(10);
-            SelectionManager.Instance.MultiSelect(planSelection.Select(unit => unit.View), false);
-            finish["selection"] = SelectionManager.Instance.SelectedUnits.SequenceEqual(planSelection);
+            finish["selection"] = PlanReselect();
             finish["peace"] = PlanPeace(game);
             finish["mounted"] = planUnits.Values.Count(PlanMounted);
             finish["marks"] = CavalierChallengeService.Current.Count;
             finish["aiReasserted"] = planAiReasserted;
             finish["controls"] = ChallengeControlCounters();
             finish["f"] = Time.frameCount;
+        }
+
+        // The selection the plan found; its own ground, cast and attack orders select the rider alone.
+        private bool PlanReselect()
+        {
+            var manager = SelectionManager.Instance;
+            if (!manager.SelectedUnits.SequenceEqual(planSelection)) manager.MultiSelect(planSelection.Select(unit => unit.View), false);
+            return manager.SelectedUnits.SequenceEqual(planSelection);
         }
 
         private JObject PlanEndMode()
@@ -346,13 +370,14 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // The fixture's cleanup after an early end: combat over, then each pair dismounted. True when nothing of the plan remains.
+        // The fixture's cleanup after an early end: combat over, each pair dismounted, the selection returned. True when nothing of the plan
+        // remains.
         private bool SettlePlan()
         {
-            if (fixtureAdmission?.Plan != true || planUnits.Count == 0) return true;
+            if (fixtureAdmission?.Plan != true || planSelection == null) return true;
             if (CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();
-            if (rider == null) return PlanControlsSettled();
+            if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
             if (planDismounting || !nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled) return false;
             planDismounting = true;
             Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider);

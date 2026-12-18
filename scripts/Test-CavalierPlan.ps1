@@ -1,9 +1,11 @@
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switch]$UpdateManifest, [switch]$ReadersOnly)
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switch]$UpdateManifest)
 # The native plan engine's focused gate (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). Offline only; nothing here is native evidence.
 #  1. Every reviewed plan: its hash, vocabulary, blueprints, and refusals of malformed plans, manifests and requests.
-#  2. The readers on SYNTHETIC runs of every plan: a correct run passes, and each altered one is refused for the named reason.
-#  3. The compiled engine's own request checks, step shapes, trace and dice patch on the installed game's genuine rules.
+#  2. The readers on OFFLINE runs of every plan, played by the compiled product and engine on the installed game's genuine rules
+#     (scripts/cavalier/CavalierPlanWorld.cs): a correct run passes; a world with one deliberate defect, and a record altered in one
+#     consistent way, are each refused for the named reason.
+#  3. The compiled engine's own request checks, step shapes, custody, settlement, trace and dice patch.
 # -UpdateManifest rewrites only the hashes of plans already listed (their runs and review stay the author's).
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -11,10 +13,12 @@ $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 function Reason([scriptblock]$Body) { try { $null = & $Body; return $null } catch { return $_.Exception.Message } }
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'runtime/RuntimeArtifactManifestEvidence.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
@@ -71,6 +75,9 @@ Broken { param($p) $p.actors.rider.order = 'Paw' } 'a human Paw'
 Broken { param($p) $p.steps = @($p.steps | Where-Object { $_.do -cne 'arena' }) } 'a lane without an arena'
 Broken { param($p) $p.steps = @($p.steps | Where-Object { $_.do -cne 'remove' }) } 'a third living hostile'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0].values = @(21) } 'a d20 of 21'
+Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0].die = 20 } 'a die without its number of dice'
+Broken { param($p) $d = @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0]; $d.die = '3d6'; $d.values = @(2) } 'three dice that show 2'
+Broken { param($p) Put $p.targets.plain.fit 'HP' 3 } 'a fit of something else'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0].unit = 'nobody' } 'dice of an unknown unit'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'levelUp' })[0].to = 10 } 'a level-up that does not raise the level'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'toggle' })[0].on = 'yes' } 'a toggle state that is not a boolean'
@@ -82,7 +89,7 @@ Copy-Item -LiteralPath $plans -Destination $copy -Recurse
 try {
     $run = [string]$manifest.plans[0].runs[0]; $name = [string]$manifest.plans[0].name; $mf = Join-Path $copy 'manifest.json'; $pf = Join-Path $copy ($name + '.json'); $text = [IO.File]::ReadAllText($mf); $body = [IO.File]::ReadAllText($pf)
     [IO.File]::WriteAllText($pf, (Read-KmcPlanText $pf).Replace("`n", "`r`n")); Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run $copy })) 'a checkout with CRLF line endings keeps the reviewed hash'
-    [IO.File]::WriteAllText($pf, $body.Replace('"values": [17]', '"values": [18]')); Check ((Reason { Get-KmcCavalierPlanSelection $run $copy }) -clike '*reviewed hash*') 'an altered plan is refused'
+    [IO.File]::WriteAllText($pf, $body.Replace('"values": [17]', '"values": [16]')); Check ((Reason { Get-KmcCavalierPlanSelection $run $copy }) -clike '*reviewed hash*') 'an altered plan is refused'
     [IO.File]::WriteAllText($pf, $body); Remove-Item -LiteralPath (Join-Path $copy ($name + '.assert.ps1')); Check ((Reason { Get-KmcCavalierPlanSelection $run $copy }) -clike '*no assertions*') 'a plan without assertions is refused'
     [IO.File]::WriteAllText($mf, $text.Replace($run, 'cav04-plan-other-01')); Check ($null -ne (Reason { Get-KmcCavalierPlanManifest $copy })) 'a run that does not name its plan is refused'
     [IO.File]::WriteAllText($mf, $text.Replace([string]$manifest.plans[0].runs[1], $run)); Check ($null -ne (Reason { Get-KmcCavalierPlanManifest $copy })) 'a run listed twice is refused'
@@ -96,23 +103,59 @@ foreach ($rel in 'Invoke-KingmakerRuntimeScenario.ps1','RuntimeHarness.Common.ps
     Check (-not $source.Contains("'cavalier-strike-save','cavalier-party-save','cavalier-plan'")) "$rel gives the plan no save"
 }
 
-# ---- 2. the readers on synthetic runs
-$mighty = New-KmcPlanSample 'cav04-plan-mighty-l11-01'; $supreme = New-KmcPlanSample 'cav04-plan-supreme-l20-01'; $gendarme = New-KmcPlanSample 'cav04-plan-gendarme-l20-01'
+# The launch itself: the request the game is pinned to still carries the tracked plan, whatever replaced the file since its validation.
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($temp)
+try {
+    $run = [string]$manifest.plans[0].runs[0]; $file = Join-Path $temp 'runtime-request.json'
+    function Launch($Plan) {
+        [IO.File]::WriteAllText($file, (ConvertTo-Json ([ordered]@{ runId = $run; scenario = 'cavalier-plan'; cavalierPlan = $Plan }) -Depth 6))
+        $started = @{ count = 0 }
+        $why = Reason { & {
+            function Assert-KmcRecoveryLeafNoLinks { }; function New-KmcCavalierDisplayPreflight { return [ordered]@{ planHash = 'p' } }; function Write-KmcJsonCreateNewDurable { param($Path, $Value) [IO.File]::WriteAllText($Path, 'x') }
+            Invoke-KmcCavalierDisplayStart ([ordered]@{ planHash = 'p' }) $null $null 's' $file (Get-KmcSha256 $file) { $started.count++ } } }
+        Remove-Item -LiteralPath (Join-Path $temp 'cavalier-display-start.json') -ErrorAction SilentlyContinue
+        return [pscustomobject]@{ why = $why; started = $started.count }
+    }
+    $ok = Launch (Get-KmcCavalierPlanSelection $run); Check ($null -eq $ok.why -and $ok.started -eq 1) ('the reviewed plan of the run is launched' + $(if ($ok.why) { ' -- ' + $ok.why }))
+    # A different plan with its own correct hashes and a manifest that lists it for this run: everything the game itself can check.
+    $other = Get-KmcCavalierPlanSelection $run; $before = $other.sha256; $other.text = $other.text.Replace('"values": [17]', '"values": [16]'); $other.sha256 = Get-KmcPlanHash $other.text
+    $other.manifest = $other.manifest.Replace($before, $other.sha256); $other.manifestSha256 = Get-KmcPlanHash $other.manifest
+    $no = Launch $other; Check ($other.sha256 -cne $before -and $no.started -eq 0 -and $no.why -clike '*is not the reviewed one*') 'a consistent replacement of the request after its validation is refused before the game starts'
+} finally { Remove-Item -LiteralPath $temp -Recurse -Force }
+$launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')).Replace("`r", '')
+Check ($launcher -match 'Write-KmcJsonAtomic \$requestPath \$request\n[^\n]*\n\s*\$validatedRequestHash=Get-KmcSha256 \$requestPath\n\s*& \(Join-Path \$repoRoot ''scripts\\runtime\\Test-RuntimeRequest\.ps1''\)' -and
+    $launcher -match '\$requestHash=Get-KmcSha256 \$requestPath\n\s*if\(\$requestHash-cne\$validatedRequestHash\)\{throw') 'the launcher pins exactly the request bytes its reader validated'
+$host1 = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs')).Replace("`r", '')
+Check ([regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Z]').Count -eq [regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Za-z]+\([^;]*, PlanLive\)').Count -and $host1 -match 'if \(!PlanHeld\(\)\) throw [^\n]*\n\s*fixtureAdmission\.AssertLive\(\);') 'every plan sequence runs under the launch phase, the lock and the whole admission'
+Check ($host1 -match 'yield return PlanStep\(game, graph, step, result\);\n[^\n]*\n[^\n]*\n\s*if \(planTrace\.Unused != 0\) throw') 'a declared value a step did not use ends the run at that step'
+Check ($steps -match 'CommitBuilderLevel\(Require\)' -and $steps -match 'finally \{ if \(!ended && Owns\(\)\) own\.Cancel\(\); \}' -and $steps -notmatch 'LevelUpController\?\.Cancel') 'retraining commits and cancels only the builder it opened'
+
+# ---- 2. the readers on offline runs
+$mighty = New-KmcPlanSample $kmc 'cav04-plan-mighty-l11-01'; $supreme = New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01'; $gendarme = New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01'
 function Read-Sample([string]$Json, [scriptblock]$Edit) {
     $o = ConvertFrom-Json -InputObject $Json; $p = $o.game.cavalierIsolatedCold.combatFixture.plan
     if ($Edit) { $null = & $Edit $p $o.game.cavalierIsolatedCold.combatFixture $o }
     return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game }
 }
-function Accept([string]$Json, [string]$Name) { $why = Read-Sample $Json $null; Check ($null -eq $why) ("SYNTHETIC ${Name}: a correct run passes" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(700, $why.Length)) })) }
-function Refuse([string]$Json, [string]$Why, [string]$Name, [scriptblock]$Edit) { $got = Read-Sample $Json $Edit; Check ($null -ne $got -and $got -clike "*$Why*") ("SYNTHETIC refused ($Why): $Name" + $(if ($null -eq $got) { ' -- ACCEPTED' } elseif ($got -cnotlike "*$Why*") { ' -- ' + $got.Substring(0, [Math]::Min(300, $got.Length)) })) }
+function Accept([string]$Json, [string]$Name) { $why = Read-Sample $Json $null; $reports = @((ConvertFrom-Json -InputObject $Json).reports); Check ($null -eq $why -and $reports.Count -eq 0) ("OFFLINE ${Name}: the product, the trace and the reader agree on a correct run" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(700, $why.Length)) } elseif ($reports.Count) { ' -- ' + $reports[0] })) }
+function Refused([string]$Got, [string]$Why, [string]$Name) { Check ($Got -and $Got -clike "*$Why*") ("OFFLINE refused ($Why): $Name" + $(if (-not $Got) { ' -- ACCEPTED' } elseif ($Got -cnotlike "*$Why*") { ' -- ' + $Got.Substring(0, [Math]::Min(400, $Got.Length)) })) }
+function Refuse([string]$Json, [string]$Why, [string]$Name, [scriptblock]$Edit) { Refused (Read-Sample $Json $Edit) $Why $Name }
+# A run of the whole chain with one defect in the world itself.
+function Defect([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav04-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
 function At($Plan, [string]$Step, [string]$Kind) { return @($Plan.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq $Kind })[0] }
+function Row($Plan, [string]$Step) { return @($Plan.steps | Where-Object { $_.id -ceq $Step })[0] }
+# Adds damage to one chunk of a step's strike and everything that follows from it: the calculation, the delivery and the target's hit points.
+function Grow($Plan, [string]$Step, [scriptblock]$Which, [int]$By) {
+    $c = @((At $Plan $Step 'calc').chunks | Where-Object $Which)[0]; $c.before += $By; $c.after += $By; $d = At $Plan $Step 'deal'
+    foreach ($f in 'withoutReduction','beforeDifficulty','damage') { $d.$f += $By }; $d.hp -= $By; @((Row $Plan $Step).after | Where-Object { $_.unit -ceq $d.to })[0].hp -= $By; return $c
+}
 Accept $mighty 'mighty-l11'; Accept $supreme 'supreme-l20'; Accept $gendarme 'gendarme-l20'
 Refuse $mighty 'steps:' 'a missing step' { param($p) $p.steps = @($p.steps | Select-Object -SkipLast 1) }
 Refuse $mighty 'steps:' 'two steps exchanged' { param($p) $x = $p.steps[0]; $p.steps[0] = $p.steps[1]; $p.steps[1] = $x }
 Refuse $mighty 'steps:' 'a step that never ended' { param($p) $p.steps[3].PSObject.Properties.Remove('done') }
-Refuse $mighty 'steps:' 'an order that was refused' { param($p) @($p.steps | Where-Object { $_.id -ceq 'charge-trip' })[0].result.acted = $false }
-Refuse $mighty 'steps:' 'an unrecorded injection' { param($p) @($p.steps | Where-Object { $_.id -ceq 'spawn-trip' })[0].result.PSObject.Properties.Remove('injected') }
-Refuse $mighty 'steps:' 'a native order marked as injected' { param($p) Put @($p.steps | Where-Object { $_.id -ceq 'charge-trip' })[0].result 'injected' $true }
+Refuse $mighty 'steps:' 'an order that was refused' { param($p) (Row $p 'charge-trip').result.acted = $false }
+Refuse $mighty 'steps:' 'an unrecorded injection' { param($p) (Row $p 'spawn-trip').result.PSObject.Properties.Remove('injected') }
+Refuse $mighty 'steps:' 'a native order marked as injected' { param($p) Put (Row $p 'charge-trip').result 'injected' $true }
 Refuse $mighty 'plan hash:' 'a stale plan hash' { param($p) $p.identity.sha256 = 'c' * 64 }
 Refuse $mighty 'plan hash:' 'a request that carries another plan' { param($p, $f, $o) $o.request.cavalierPlan.text = $o.request.cavalierPlan.text.Replace('"to": 11', '"to": 12') }
 Refuse $mighty 'identity:' 'another run' { param($p, $f) $f.runId = 'cav04-plan-mighty-l11-02' }
@@ -125,45 +168,93 @@ Refuse $mighty 'dice:' 'a declared die that was not used' { param($p) $p.forced[
 Refuse $mighty 'dice:' 'a forced die nobody declared' { param($p) Put (@($p.events | Where-Object { $_.k -ceq 'die' -and $_.roll -ceq 'damage' })[0]) 'forced' 1 }
 Refuse $mighty 'dice:' 'a declared value changed in the trace' { param($p) (At $p 'charge-trip' 'die').value = 13 }
 Refuse $mighty 'dice:' 'a roll whose d20 was never rolled' { param($p) (At $p 'charge-trip' 'roll').d20 = 14 }
+Refuse $mighty 'dice:' 'a declared 1d20 that answered another formula' { param($p) (At $p 'charge-trip' 'die').rolls = 2 }
+Refuse $mighty 'dice:' 'a confirmation that was never rolled' { param($p) (At $p 'charge-off' 'roll').confirmRoll = 2 }
 Refuse $mighty 'orders:' 'a command that acted twice' { param($p) $c = @($p.events | Where-Object { $_.step -ceq 'charge-trip' -and $_.k -ceq 'command' }); $c[1].command = $c[0].command }
 Refuse $mighty 'orders:' 'the wrong actor' { param($p) (At $p 'charge-trip' 'command').unit = 'main' }
 Refuse $mighty 'orders:' 'an attack outside any order' { param($p) $e = At $p 'charge-trip' 'attack'; $e.step = 'spawn-trip' }
+Refuse $mighty 'orders:' 'a blow of the mount inside a charge' { param($p) $e = At $p 'charge-trip' 'attack'; $e.by = 'riderMount' }
 Refuse $mighty 'arithmetic:' 'an altered total' { param($p) (At $p 'charge-trip' 'deal').damage++ }
 Refuse $mighty 'arithmetic:' 'an altered chunk' { param($p) $c = (At $p 'charge-trip' 'calc').chunks[0]; $c.bonus++ }
+Refuse $mighty 'arithmetic:' 'a natural die counted down to nothing' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-trip' -and $_.k -ceq 'die' -and $_.roll -ceq 'damage' })[0].rolls = -1 }
 Refuse $mighty 'arithmetic:' 'a hit the numbers do not give' { param($p) (At $p 'charge-trip' 'roll').ac = 60 }
+Refuse $mighty 'arithmetic:' 'a reduction the delivery does not show' { param($p) $c = (At $p 'charge-trip' 'calc').chunks[0]; $c.reduction = 5; $c.after -= 5 }
 Refuse $mighty 'hostiles:' 'a target that was not removed' { param($p) @($p.steps | Where-Object { $_.do -ceq 'remove' })[0].result.removed = $false }
 Refuse $mighty 'hires:' 'a rider of another level' { param($p) $p.actors.rider.sheet.level = 11 }
 Refuse $mighty 'units:' 'a rider that is the foundation owner' { param($p) $p.units.rider.id = $p.units.owner.id }
 Refuse $mighty 'restored:' 'a dice patch left in place' { param($p) $p.diceReleased = $false }
 Refuse $mighty 'restored:' 'combat that did not end' { param($p) $p.finish.peace = $false }
+Refuse $mighty 'restored:' 'a selection that did not return' { param($p) $p.finish.selection = $false }
 Refuse $mighty 'restored:' 'a faulted cleanup' { param($p, $f) $f.cleanup.errors = @('x') }
 Refuse $mighty 'native control count' 'one dispatch too many' { param($p) $p.finish.controls.requests++ }
-Refuse $mighty 'case C04A-1 level 10' 'a doubled range at level 10' { param($p) (At $p 'charge-ten' 'weapon').edge = 17 }
+# One native chain of one first strike, to the intended target, and nothing else.
+Defect 'mighty-l11' 'redirected' 'is not its attack''s own on t-trip' 'the damage goes to somebody else'
+Defect 'mighty-l11' 'second-swing' 'not exactly one attack of rider' 'the charge strikes twice'
+Defect 'mighty-l11' 'extra-delivery' 'holds 2 deliveries of its attack' 'the strike deals damage twice'
+Refuse $mighty 'hit points' 'a delivery that cost no hit points' { param($p) $r = Row $p 'charge-trip'; @($r.after | Where-Object { $_.unit -ceq 't-trip' })[0].hp = 3000 }
+Refuse $mighty 'not the first of its own order' 'a follow-up attack credited as the strike' { param($p) $e = At $p 'charge-trip' 'attack'; $e.first = $false; $e.number = 1 }
+Refuse $mighty 'not the first of its own order' 'the strike of another order' { param($p) (At $p 'charge-trip' 'attack').order = 7 }
+Refuse $mighty 'qualifying strike' 'a strike the product did not mark' { param($p) (At $p 'charge-trip' 'attack').qualifies = $false }
+Refuse $mighty 'owner of the declared attack die' 'a declared die that decided another roll' { param($p) $d = At $p 'charge-trip' 'die'; $d.rule = 5 }
+# Sprint 04A.
+Defect 'mighty-l11' 'any-doubled' 'case C04A-1 level 10' 'every attack has the doubled range'
+Defect 'mighty-l11' 'any-doubled' 'case C04A-1 an ordinary attack' 'an ordinary attack has the doubled range'
+Defect 'mighty-l11' 'no-immunity' 'case C04A-2 a target immune' 'the immune target is pushed'
+Defect 'mighty-l11' 'refund' 'case C04A-2 Bull Rush' 'the maneuver returns the action'
+Defect 'mighty-l11' 'free-move' 'case C04A-2 Bull Rush' 'the maneuver moves the pair, which then stays there'
+Defect 'mighty-l11' 'reduction' 'reduction is ''5'', not ''0''' 'the target has damage reduction 5 (seen only after its own handlers)'
+Refuse $mighty 'case C04A-1 level 11' 'a charge strike with the native range' { param($p) (At $p 'charge-off' 'roll').edge = 19 }
 Refuse $mighty 'case C04A-2 Trip' 'a trip that knocked nobody down' { param($p) (At $p 'charge-trip' 'prone').unit = 'main' }
-Refuse $mighty 'case C04A-2 an immune' 'a trip of an immune target' { param($p) $e = At $p 'charge-trip' 'maneuver'; $e.step = 'charge-tripimmune' }
-Refuse $mighty 'case C04A-2 Bull Rush' 'a rider moved by the bull rush' { param($p) @(@($p.steps | Where-Object { $_.id -ceq 'seen-rush' })[0].result.units | Where-Object { $_.unit -ceq 'rider' })[0].at[2] = 9 }
-Refuse $supreme 'case C04B-1 a hit doubles' 'a tripled hit with consistent arithmetic' { param($p) $c = (At $p 'charge-hit' 'calc').chunks[0]; $c.critical = 3 }
-Refuse $supreme 'case C04B-1 precision' 'multiplied precision damage' { param($p) @((At $p 'charge-mixed' 'calc').chunks | Where-Object { $_.precision })[0].critical = 2 }
+Refuse $mighty 'case C04A-2 a target immune' 'a trip of an immune target' { param($p) (At $p 'charge-trip' 'maneuver').step = 'charge-tripimmune' }
+Refuse $mighty 'case C04A-2 a miss' 'a maneuver after a miss with Bull Rush on' { param($p) (At $p 'charge-rush' 'maneuver').step = 'charge-rushmiss' }
+Refuse $mighty 'rider moved with the bull rush' 'a rider that follows the pushed target later' { param($p) @((Row $p 'seen-rush').result.units | Where-Object { $_.unit -ceq 'rider' })[0].at[0] += 1.6 }
+Refuse $mighty 'The target moved' 'a target that was not pushed' { param($p) $m = At $p 'charge-rush' 'maneuver'; @((Row $p 'seen-rush').result.units | Where-Object { $_.unit -ceq 't-rush' })[0].at[0] = $m.before.'t-rush'[0] }
+Refuse $mighty 'got an action back' 'an action returned after the maneuver' { param($p) @((Row $p 'charge-rush').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[0] = 0 }
+Refuse $mighty 'case C04A-2 the two preferences' 'both preferences on' { param($p) $s = @((Row $p 'rush-on').after | Where-Object { $_.unit -ceq 'rider' })[0]; $s.toggles = @($s.toggles) + 'CavalierMightyChargeTripToggle:ec6d76d48e70963ed378f2716e4797ed' }
+# Sprint 04B and 04C: consistent records of wrong damage.
+Defect 'supreme-l20' 'other-capstone' 'case C04B-1 a hit doubles' 'the base path multiplies as a Gendarme'
+Defect 'gendarme-l20' 'other-capstone' 'case C04C-3 a hit triples' 'the Gendarme multiplies as the base path'
+Defect 'supreme-l20' 'double-fire' 'not ''1d8 Physical, 1d6 Fire''' 'the flaming weapon rolls 2d6'
+Defect 'supreme-l20' 'extra-damage' 'deals damage nothing prepared' 'the strike gains an unprepared die'
+Defect 'gendarme-l20' 'target-bonus' 'beside its own dice and bonus' 'a chunk carries a bonus against the target'
+Refuse $gendarme 'case C04C-3 a confirmed critical' 'five more on the extra weapon dice, as a bonus against the target' { param($p) $c = Grow $p 'charge-critical' { -not $_.weapon -and $_.type -ceq 'Physical' -and -not $_.precision } 5; $c.bonusTarget = 5 }
+Refuse $gendarme 'case C04C-3 a confirmed critical' 'extra weapon dice that were never rolled' { param($p) $e = At $p 'charge-critical' 'calc'; $c = @($e.chunks | Where-Object { -not $_.weapon -and $_.type -ceq 'Physical' -and -not $_.precision })[0]; $c.preRolled = $c.rolled
+    $own = @($p.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 8 }); $own[$own.Count - 1].roll = 'none' }
+Refuse $gendarme 'lacks the damage 1d8' 'no extra roll on a critical' { param($p) $e = At $p 'charge-critical' 'calc'; $c = @($e.chunks | Where-Object { -not $_.weapon -and $_.type -ceq 'Physical' -and -not $_.precision })[0]; $null = Grow $p 'charge-critical' { $_.weapon } 0
+    $d = At $p 'charge-critical' 'deal'; foreach ($f in 'withoutReduction','beforeDifficulty','damage') { $d.$f -= $c.after }; $d.hp += $c.after; @((Row $p 'charge-critical').after | Where-Object { $_.unit -ceq $d.to })[0].hp += $c.after; $e.chunks = @($e.chunks | Where-Object { $_ -ne $c }) }
+Refuse $supreme 'lacks the damage 1d8+4 Physical' 'a weapon bonus counted once more' { param($p) $c = Grow $p 'charge-hit' { $_.weapon } 8; $c.rolled += 8; $c.bonus += 4 }
+Refuse $supreme 'case C04B-1 a hit doubles' 'a tripled hit' { param($p) $c = (At $p 'charge-hit' 'calc').chunks[0]; $c.critical = 3 }
+Refuse $supreme 'multiplier left on the damage' 'an ordinary hit that the game would announce as a critical' { param($p) (At $p 'charge-hit' 'calc').chunks[0].kept = 2 }
+Refuse $supreme 'multiplies damage beside the weapon' 'multiplied precision damage' { param($p) @((At $p 'charge-hit' 'calc').chunks | Where-Object { $_.precision })[0].critical = 2 }
+Refuse $supreme 'multiplies damage beside the weapon' 'multiplied fire' { param($p) @((At $p 'charge-critical' 'calc').chunks | Where-Object { $_.type -ceq 'Fire' })[0].critical = 3 }
+Defect 'supreme-l20' 'no-condition' 'did not become Stunned' 'the target takes the buff and not the condition'
+Defect 'supreme-l20' 'brief-condition' 'did not become Stunned' 'the condition ends at once'
 Refuse $supreme 'case C04B-2 a failed save' 'a stun of the wrong length' { param($p) (At $p 'charge-critical' 'buff+').seconds = 18 }
+Refuse $supreme 'is not one d4' 'a duration of 2d4' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-critical' -and $_.k -ceq 'die' -and $_.roll -ceq 'dice' })[0].rolls = 2 }
 Refuse $supreme 'case C04B-2 a failed save' 'the wrong difficulty' { param($p) (At $p 'charge-critical' 'save').dc = 29 }
 Refuse $supreme 'case C04B-2 a passed save' 'a stun after a passed save' { param($p) (At $p 'charge-resisted' 'buff+').buff = 'Stunned:09d39b38bb7c6014394b6daced9bacd3' }
+Refuse $supreme 'case C04B-2 a passed save' 'a target that is also stunned' { param($p) $s = @((Row $p 'charge-resisted').after | Where-Object { $_.unit -ceq 't-resisted' })[0]; $s.conditions = @($s.conditions) + 'Stunned' }
+Refuse $supreme 'arithmetic:' 'a rerolled save whose outcome does not follow from the new die' { param($p) $e = At $p 'charge-critical' 'save'; Put $e 'final' ([pscustomobject]@{ d20 = 1; total = 1; passed = $true }) }
+Refuse $supreme 'that was never rolled' 'a rerolled save whose new die was never rolled' { param($p) $e = At $p 'charge-critical' 'save'; Put $e 'final' ([pscustomobject]@{ d20 = 20; total = 20; passed = $true }) }
 Refuse $supreme 'case C04B-2 only' 'a save after an unconfirmed threat' { param($p) (At $p 'charge-critical' 'save').step = 'charge-unconfirmed' }
-Refuse $gendarme 'charge-critical damage chunks' 'no extra roll on a critical' { param($p) $c = At $p 'charge-critical' 'calc'; $c.chunks = @($c.chunks | Select-Object -First 2) }
+Refuse $supreme 'case C04B-3' 'a save after an ordinary critical' { param($p) (At $p 'charge-critical' 'save').step = 'strike-ordinary' }
+Refuse $supreme 'case C04B-1 the base path' 'both capstones on the base path' { param($p) (Row $p 'level-20').result.sheet.features += 'CavalierTransfixingChargeFeature:x:1' }
 Refuse $gendarme 'case C04C-1' 'a Tactician on the Gendarme path' { param($p) $p.actors.rider.sheet.features += 'CavalierTacticianFeature:x:1' }
-Refuse $gendarme 'case C04C-3 no strike stuns' 'a stunned target' { param($p) $e = At $p 'charge-critical' 'command'; $e.k = 'buff+'; Put $e 'buff' 'Stunned:09d39b38bb7c6014394b6daced9bacd3' }
+Refuse $gendarme 'case C04C-3 no strike stuns' 'a target stunned without any buff' { param($p) @((Row $p 'charge-critical').after | Where-Object { $_.unit -ceq 't-critical' })[0].conditions = @('Stunned') }
+Refuse $gendarme 'case C04C-3 no strike stuns' 'a stunning buff' { param($p) $e = At $p 'charge-critical' 'command'; $e.k = 'buff+'; Put $e 'buff' 'Stunned:09d39b38bb7c6014394b6daced9bacd3' }
 # Zero, missing or extra cases.
 $holder = ConvertFrom-Json -InputObject $mighty; $empty = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); Copy-Item -LiteralPath $plans -Destination $empty -Recurse
 try {
     $assert = Join-Path $empty 'mighty-l11.assert.ps1'; $original = [IO.File]::ReadAllText($assert)
     foreach ($variant in @(@('param($Run)','zero cases'), @(($original + "`r`nCase 'extra' { }"),'an undeclared case'))) {
         [IO.File]::WriteAllText($assert, $variant[0])
-        Check ((Reason { Assert-KmcCavalierPlanEvidence $holder.request $holder.game.cavalierIsolatedCold -Root $empty }) -clike '*cases: the assertions ran*') "SYNTHETIC refused (cases:): assertions with $($variant[1])"
+        Check ((Reason { Assert-KmcCavalierPlanEvidence $holder.request $holder.game.cavalierIsolatedCold -Root $empty }) -clike '*cases: the assertions ran*') "OFFLINE refused (cases:): assertions with $($variant[1])"
     }
 } finally { Remove-Item -LiteralPath $empty -Recurse -Force }
 $sample = ConvertFrom-Json -InputObject $supreme
 Check ((@(Get-KmcPlanControlOwners $sample.request $sample.game.cavalierIsolatedCold) -join ',') -ceq ($sample.game.cavalierIsolatedCold.combatFixture.plan.units.owner.id + ',' + $sample.game.cavalierIsolatedCold.combatFixture.plan.units.rider.id)) 'the mounted-control owners are the foundation owner and the hire'
 
-# The same synthetic run inside the envelope of a genuine earlier receipt (read only), through the launcher's own request and result readers.
+# The same offline run inside the envelope of a genuine earlier receipt (read only), through the launcher's own request and result readers.
 $receipt = 'C:/Dev/KingmakerMountedCombatLab/runtime-evidence/cav03-banner-charge-02'
 if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
     $temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($temp)
@@ -182,32 +273,14 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
         function Judge { Reason { $null = & (Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1') -RequestPath "$temp/runtime-request.json"
             $null = & (Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1') -GameResultPath "$temp/runtime-game-result.json" -RequestPath "$temp/runtime-request.json" -FingerprintPath (Join-Path $root 'planning/ENVIRONMENT-FINGERPRINT.json') -ExpectedProcessId $game.processId -NotBeforeUtc ([DateTimeOffset]::Parse($game.startedAtUtc)) -RequirePass } }
         Save $request $game; $why = Judge
-        Check ($null -eq $why) ('SYNTHETIC supreme-l20 inside a genuine envelope passes the launcher''s request and result readers' + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(500, $why.Length)) }))
-        $game.nativeCastRequestCount++; Save $request $game; Check ((Judge) -clike '*nativeCastRequestCount*') 'SYNTHETIC refused by the result reader: one native request too many'; $game.nativeCastRequestCount--
-        $cold.combatFixture.plan.diceReleased = $false; Save $request $game; Check ((Judge) -clike '*Native plan evidence failed*') 'SYNTHETIC refused by the result reader: the plan reader is wired in'; $cold.combatFixture.plan.diceReleased = $true
-        $request.runId = 'cav04-plan-mighty-l11-01'; Save $request $game; Check ($null -ne (Judge)) 'SYNTHETIC refused by the request reader: a plan delivered to another plan''s run'
+        Check ($null -eq $why) ('OFFLINE supreme-l20 inside a genuine envelope passes the launcher''s request and result readers' + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(500, $why.Length)) }))
+        $game.nativeCastRequestCount++; Save $request $game; Check ((Judge) -clike '*nativeCastRequestCount*') 'OFFLINE refused by the result reader: one native request too many'; $game.nativeCastRequestCount--
+        $cold.combatFixture.plan.diceReleased = $false; Save $request $game; Check ((Judge) -clike '*Native plan evidence failed*') 'OFFLINE refused by the result reader: the plan reader is wired in'; $cold.combatFixture.plan.diceReleased = $true
+        $request.runId = 'cav04-plan-mighty-l11-01'; Save $request $game; Check ($null -ne (Judge)) 'OFFLINE refused by the request reader: a plan delivered to another plan''s run'
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 } else { Write-Output '    SKIPPED the launcher''s own readers: the genuine receipt cav03-banner-charge-02 is not on this machine' }
 
 # ---- 3. the compiled engine
-if (-not $ReadersOnly) {
-    $layout = (Get-Content -Raw -LiteralPath (Join-Path ([IO.Path]::GetFullPath((Join-Path $root '..\..'))) 'environment-intake.json') | ConvertFrom-Json).requestedLayout
-    $managed = Join-Path (Join-Path $layout.kingmakerInstallDir 'Kingmaker_Data') 'Managed'
-    $dll = Join-Path $root ('bin\' + $Configuration + '\KingmakerMountedCombat.dll')
-    if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw ('Built product missing: ' + $dll) }
-    $script:resolving = @{}
-    [AppDomain]::CurrentDomain.add_AssemblyResolve({ param($sender, $eventArgs)
-        $short = ($eventArgs.Name -split ',')[0]
-        if ($short.EndsWith('.resources') -or $script:resolving.ContainsKey($short)) { return $null }
-        $loaded = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq $short }) | Select-Object -First 1
-        if ($loaded) { return $loaded }
-        $script:resolving[$short] = $true
-        try { foreach ($dir in @($managed, (Join-Path $managed 'UnityModManager'))) { $path = Join-Path $dir ($short + '.dll'); if (Test-Path -LiteralPath $path) { return [Reflection.Assembly]::LoadFile($path) } }; return $null } finally { $script:resolving.Remove($short) } })
-    [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Assembly-CSharp.dll')) | Out-Null
-    $kmc = [Reflection.Assembly]::LoadFile($dll)
-    Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierPlanProbe.cs') -ReferencedAssemblies @(@('Assembly-CSharp.dll','Assembly-CSharp-firstpass.dll','UnityEngine.CoreModule.dll','UnityEngine.dll','UnityEngine.UI.dll','Newtonsoft.Json.dll','UnityModManager/0Harmony12.dll','UnityModManager/0Harmony.dll' |
-        ForEach-Object { Join-Path $managed $_ }) + @('System.Runtime.Serialization','System.Core'))
-    Check ([CavalierPlanProbe]::Run($kmc) -eq 0) 'the compiled engine''s request checks, step shapes, trace and dice hold on the genuine rules'
-}
-Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); offline plans, readers on synthetic runs and compiled engine, not native gameplay")
+Check ([CavalierPlanProbe]::Run($kmc) -eq 0) 'the compiled engine''s request checks, step shapes, custody, settlement, trace and dice hold on the genuine rules'
+Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); offline plans, readers on offline runs of the compiled product, and the compiled engine, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
