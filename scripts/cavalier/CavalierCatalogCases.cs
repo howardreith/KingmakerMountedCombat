@@ -49,6 +49,12 @@ public static partial class CavalierChassisProbe
             harmony.Patch(K("KingmakerMountedCombat.Integration.CavalierOrderBlueprints").GetMethod("Unfinished", F), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("CatalogFinished", F)), null, null);
             Console.WriteLine("NOTE the remaining offer cases run as if Order of the " + string.Join(", ", unfinished) + " were finished");
         }
+        else
+        {
+            // The last order's module taken out: its abilities are then unfinished.
+            var modules = (Array)Get(K("KingmakerMountedCombat.Integration.CavalierOrderBlueprints"), "Modules"); int last = modules.Length - 1; object module = modules.GetValue(last);
+            Fault(service, original, "an unfinished order", "no abilities yet for Order of the " + Get(module, "Order"), () => modules.SetValue(modules.GetValue(0), last), () => modules.SetValue(module, last));
+        }
         var menu = (BlueprintFeatureSelection)Get(graph, "OrderSelection"); string lion = OrderOf(graph, "Lion").AssetGuid; BlueprintScriptableObject held = n.ById[lion]; int[] table = n.Good.Bonuses;
         Fault(service, original, "a changed graph", "order prerequisites", () => menu.IgnorePrerequisites = true, () => menu.IgnorePrerequisites = false);
         Fault(service, original, "an identity taken by another mod", lion, () => n.ById[lion] = New<BlueprintFeature>("SomebodyElses"), () => n.ById[lion] = held);

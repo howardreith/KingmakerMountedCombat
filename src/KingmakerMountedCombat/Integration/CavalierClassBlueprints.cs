@@ -168,7 +168,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Order.Shroud.Name", "Order of the Shroud" },
             { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). The order improves the cavalier's challenge against undead creatures, and grants Spiritual Shield at 2nd level, Destroyer of the Undead at 8th level and Stand Against Darkness at 15th level." },
             { "KMC.Cavalier.Order.Paw.Name", "Order of the Paw" },
-            { "KMC.Cavalier.Order.Paw.Description", "Halfling cavaliers of the paw ride war dogs to defend their communities. Only a halfling can join this order. Class skill: Lore (Nature). The order improves the Armor Class of his riding dog against the target of his challenge, and grants Danger Ward at 2nd level, Canine Ferocity at 8th level and Giant Slayer at 15th level." },
+            { "KMC.Cavalier.Order.Paw.Description", "Halfling cavaliers of the paw ride war dogs to defend their communities. Only a halfling can join this order. Class skill: Lore (Nature). The order gives his riding dog a dodge bonus to Armor Class while he rides it and it threatens the target of his challenge, and grants Danger Ward at 2nd level, Canine Ferocity at 8th level and Giant Slayer at 15th level." },
             { "KMC.Cavalier.Order.Flame.Name", "Order of the Flame" },
             { "KMC.Cavalier.Order.Flame.Description", "Cavaliers of the flame chase glory from one victory to the next. Class skills: Knowledge (World) and Lore (Nature). The order lets the cavalier follow one challenge with the next, and grants Foolhardy Rush at 2nd level, Daunting Success at 8th level and Blaze of Glory at 15th level." }
         };

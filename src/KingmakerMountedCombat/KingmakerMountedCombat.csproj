@@ -515,6 +515,7 @@
     <Compile Include="Domain\CavalierCockatriceRules.cs" />
     <Compile Include="Domain\CavalierPawRules.cs" />
     <Compile Include="Domain\CavalierBondPolicy.cs" />
+    <Compile Include="Domain\CavalierFlameRules.cs" />
     <Compile Include="Domain\HorseCompanionScenarioDeadlinePolicy.cs" />
     <Compile Include="Domain\IMountedPairRuntime.cs" />
     <Compile Include="Domain\MountedPair.cs" />
@@ -695,6 +696,9 @@
     <Compile Include="Integration\CavalierLion.cs" />
     <Compile Include="Integration\CavalierCockatrice.cs" />
     <Compile Include="Integration\CavalierShroud.cs" />
+    <Compile Include="Integration\CavalierFlame.cs" />
+    <Compile Include="Integration\CavalierGlorious.cs" />
+    <Compile Include="Integration\CavalierBlaze.cs" />
     <Compile Include="Integration\CavalierOpportunity.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />

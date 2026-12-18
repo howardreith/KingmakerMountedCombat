@@ -115,11 +115,18 @@ namespace KingmakerMountedCombat.Integration
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
+                // Cavalier Sprint 06B: Danger Ward answers a failed save before anything is told of its result.
+                PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow), "OnTrigger", 0x0600731C, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
+                    null, null, nameof(PatchMethods.CavalierSaveTranspiler));
                 // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
+                // Order of the Lion: the two native places that roll a save for a list of actions name that list (CavalierFright.From).
+                PatchExact(typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
+                    null, null, nameof(PatchMethods.SaveActionsTranspiler));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
@@ -779,6 +786,13 @@ namespace KingmakerMountedCombat.Integration
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) ? pair.Mount : null;
         }
 
+        // The unit that rides this exact mount now, or null.
+        internal static UnitEntityData RiderOf(UnitEntityData mount)
+        {
+            var pair = PatchBridge.Owner(mount);
+            return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Mount, mount) ? pair.Rider : null;
+        }
+
         // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
         // ChargeAdmissionPrefix); asked before native is, and without side effects.
         internal static bool AdmitsReaction(UnitEntityData actor) =>
@@ -913,6 +927,22 @@ namespace KingmakerMountedCombat.Integration
 
             // CleanupBadSlots's own SetSlot(slot, index) calls become NativeCleanupSetSlot(this, slot, index): the same write
             // (a native exception propagates unchanged), then KMC records it. Exactly the pinned call sites, or patching fails.
+            // After the one save the method makes: CavalierFright.From(save, this), which returns the save. A body another mod changed so that
+            // this is not plain stays as it is; its saves then name no list and earn no second die.
+            internal static IEnumerable<CodeInstruction> SaveActionsTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var made = typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetConstructors().Single();
+                var list = instructions.ToList();
+                var at = list.FindIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made));
+                if (at < 0 || list.FindLastIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made)) != at)
+                {
+                    PatchBridge.Logger?.Warning("A native saving throw action is not in its known form; Lion's Call gives its saves no second die.");
+                    return list;
+                }
+                list.InsertRange(at + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierFright).GetMethod(nameof(CavalierFright.From), BindingFlags.Static | BindingFlags.NonPublic)) });
+                return list;
+            }
+
             internal static IEnumerable<CodeInstruction> BadSlotCleanupWritesTranspiler(IEnumerable<CodeInstruction> instructions)
             {
                 var native = typeof(Kingmaker.UI.UnitSettings.UnitUISettings).GetMethod("SetSlot",
@@ -1358,7 +1388,7 @@ namespace KingmakerMountedCombat.Integration
 
             private static void NativeRunHoldWrite(UnitEntityData owner, UnitCommand cmd, bool fromQueue, bool doNotClearQueue)
             {
-                if (PatchBridge.CombatFor(owner)?.NativeRunKeepsHold(owner, cmd, fromQueue, doNotClearQueue) != true)
+                if (!CavalierOpportunity.Delivers(cmd) && PatchBridge.CombatFor(owner)?.NativeRunKeepsHold(owner, cmd, fromQueue, doNotClearQueue) != true)
                     owner.HoldState = false;
             }
 
@@ -2088,6 +2118,24 @@ namespace KingmakerMountedCombat.Integration
                     try { if (strike != null) CavalierCapstoneCharge.Calculated(rule, strike, done); }
                     catch (Exception error) { CavalierChallengeService.Report("The charge multiplier was not cleared: " + error); }
                 }
+            }
+
+            // Two exact places of the native rule: its one die, and the statistic it sets last.
+            internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var body = instructions.ToList();
+                int At(MethodInfo native)
+                {
+                    var found = Enumerable.Range(0, body.Count).Where(index => Equals(body[index].operand, native)).ToList();
+                    return found.Count == 1 ? found[0] : throw new InvalidOperationException("RuleSavingThrow.OnTrigger no longer calls " + native?.Name + " once (found " + found.Count + ").");
+                }
+                var settled = At(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true));
+                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
+                var die = At(typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod());
+                body.Insert(die, new CodeInstruction(OpCodes.Ldarg_0) { labels = body[die].labels });
+                body[die + 1].labels = new List<Label>();
+                body[die + 1].operand = typeof(CavalierSaveReroll).GetMethod("Roll", BindingFlags.Static | BindingFlags.NonPublic);
+                return body;
             }
 
             internal static bool ApplyChargeArmor(Kingmaker.UnitLogic.FactLogic.AddStatBonus __instance) =>

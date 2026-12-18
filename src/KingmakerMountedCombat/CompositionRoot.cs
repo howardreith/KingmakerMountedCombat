@@ -466,7 +466,7 @@ namespace KingmakerMountedCombat
             try { world.UpdatePairs(); }
             finally { phaseMeasurement?.EndPairUpdate(pairStarted); }
             // The ordinary pass shares the removal pass's guards: no archive worker, no owned load replacing the world.
-            if (!persistence.ActiveSaveWorkerRunning && !persistence.LoadInFlight) mountedShield.Update(true);
+            if (!persistence.ActiveSaveWorkerRunning && !persistence.LoadInFlight) { mountedShield.Update(true); CavalierMoverSpeed.Reconcile(); }
             explorationObserver.Update();
             var turnStarted = phaseMeasurement?.BeginPhase() ?? 0;
             try { unifiedTurn.Update(); }
