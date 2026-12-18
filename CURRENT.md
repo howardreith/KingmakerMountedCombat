@@ -1,9 +1,16 @@
 # Cavalier current status · 18 December 2026
 
+## Sprint 03 natively validated after Pro's third review · 18 December 2026
+
+**Both drafts are ready for the owner's and Pro's integration decision.** R3.1 to R3.4 are corrected. Each Sprint 03 scenario has a passing native run with exact restoration, on three combined builds named in the packet. 03A draft #99: source `24d28dea`, Candidate 26/26. 03B draft #100, also the combined source: `d4e19e20`, Candidate 29/29, DLL 17,408 bytes below 10 MiB. 313.6 of 420 validation minutes spent. The class stays hidden; nothing is merged or released. This supersedes every older Sprint 03 section below. [Packet](docs/missions/cavalier/SPRINT-03-REPORT.md)
+
+## Sprint 03A frozen after Pro's third review · 18 December 2026
+
+R3.1 is corrected and independently accepted. Frozen source `24d28dea`, Candidate 26/26 (ledger row 66). Its Tactician scenarios passed natively inside the combined 03B packages. Draft #99 stays open for the owner's and Pro's decision. This supersedes the section below. [Record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
+
 ## Sprint 03 corrected after Pro's second review · 18 December 2026
 
 **Both drafts are ready for the owner's and Pro's decision; integration is not recommended yet.** F1 to F6 are corrected offline and independently accepted. 03A draft #99: source `c9a78484`, Candidate 26/26. 03B draft #100, also the combined source: `68cd5e9b`, Candidate **29/29** (ledger row 39), DLL 10,463,232 bytes (22,528 below 10 MiB). 199.57 of 420 validation minutes spent. Native evidence is unchanged: share-04 and swift-01 passed on an earlier source; no corrected source has run in the game. Packages, WhatIf and launches stay paused until the owner resumes them. This supersedes the older Sprint 03 sections below. [Consolidated report](docs/missions/cavalier/SPRINT-03-REPORT.md)
-
 ## Sprint 03A re-frozen after Pro's second review · 18 December 2026
 
 **Frozen 03A source H = `c9a78484a26585ffabcc59a6a8d497208aae2fff`** (this records commit follows it); it supersedes `c075b443` below. Windows Candidate on H: **26/26** in 8.5 minutes (ledger `cavalier-sprint03-20261217` row 38; adds the combat lease probe), log SHA-256 `d88f3870d8c5c698b17b7b20795fa89339b796161c48c51ba93e4fbac2fcf73d`, Release DLL `9a419fe9d6f2dcf620a5ebb6a018c9b4bd38dd262d81b1efac0373e2beff1a4f`, 10,415,104 bytes (70,656 below 10 MiB). Validation spent 187.12 of 420 minutes.

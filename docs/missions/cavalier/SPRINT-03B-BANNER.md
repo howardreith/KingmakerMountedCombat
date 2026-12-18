@@ -20,21 +20,21 @@ Native-written: driven and read by an admitted scenario, never run in the game. 
 | --- | --- | --- |
 | C03B-1 tables, level entries, save and charge scoping | Offline; Native-written | `Test-CavalierBanner`; `cavalier-banner-aura` |
 | C03B-2 boundary, visibility, unconscious or asleep source, re-entry, two Banners | Offline; Native-written (asleep; unconsciousness only as death) | aura phases P1 to P8, Ein, Eon, Eout |
-| C03B-2 dismount | Native-written | charge run, step `dismounted`: after the fixture's own native dismount, the same rider, Horse and main character settled in the source's same area, one effect and one listener pair each, saves and charge as the table says. Remounting with a live Banner: Unresolved |
-| C03B-3 real charge, base and ordinary ally | Native-written | charge run, steps `Cavalier charge`, `ally charge`, `ally command` |
-| C03B-3 source death | Native-written | aura run, `ends.death` (S5, final death through `UnitState.ForceKill`, required finally dead): no aura, area, effect or listener of S5 on any unit; S20's Banner intact (last of the ends since R3.2) |
-| C03B-3 source removal | Native-written; offline | aura run, `ends.removed`, `rejoinedOut`, `rejoinedIn`, `cleaned`: S20 dismissed beside the living S5 and back; no effect of the ended area gives a bonus, its Horse measured beyond both live Banners (nothing) and back inside (once); after one native pause and unpause exactly one effect and listener pair per member and source; S5's Banner untouched throughout. Compiled probe: the production bonus against a missing, ended, replaced, foreign and reloaded area
-| C03B-3 respec | Native-written | `cavalier-tactician-life`, step `life respec banner`: a Cavalier 9 with a live Banner retrained to Fighter keeps no feature, aura, area, effect or listener |
-| C03B-3 load | Native-written | party save and cold pair; the save and charge values after the load are credited, per category, only when measured both before the save and after the load |
+| C03B-2 dismount | **Native** (see the last section) | charge run, step `dismounted`: after the fixture's own native dismount, the same rider, Horse and main character settled in the source's same area, one effect and one listener pair each, saves and charge as the table says. Remounting with a live Banner: Unresolved |
+| C03B-3 real charge, base and ordinary ally | **Native** (see the last section) | charge run, steps `Cavalier charge`, `ally charge`, `ally command` |
+| C03B-3 source death | **Native** (see the last section) | aura run, `ends.death` (S5, final death through `UnitState.ForceKill`, required finally dead): no aura, area, effect or listener of S5 on any unit; S20's Banner intact (last of the ends since R3.2) |
+| C03B-3 source removal | **Native** (aura-01); offline | aura run, `ends.removed`, `rejoinedOut`, `rejoinedIn`, `cleaned`: S20 dismissed beside the living S5 and back; no effect of the ended area gives a bonus, its Horse measured beyond both live Banners (nothing) and back inside (once); after one native pause and unpause exactly one effect and listener pair per member and source; S5's Banner untouched throughout. Compiled probe: the production bonus against a missing, ended, replaced, foreign and reloaded area
+| C03B-3 respec | **Native** (see the last section) | `cavalier-tactician-life`, step `life respec banner`: a Cavalier 9 with a live Banner retrained to Fighter keeps no feature, aura, area, effect or listener |
+| C03B-3 load | **Native** (see the last section) | party save and cold pair; the save and charge values after the load are credited, per category, only when measured both before the save and after the load |
 | C03B-3 area exit | Offline only | compiled probe: the product's aura runs the native `OnAreaBeginUnloading`, which ends and forgets its area. A real area change needs its own load and persistence custody and is not driven. Native members leave through `AreaEffectsController.Stop` (`OnAreaUnload`), read in code, not executed |
 | Leaked or duplicated listeners | Offline; Native-written | compiled probe on the real rulebook bus (one per rule after a repeated start, none after the stop); counted per unit in every native record |
-| Older checkpoint progression | Native-written | charge run: the pre-Sprint-03 level 1 owner levelled to 6 gains its Banner at 5. A Cavalier already at 5 or above before 03B never gains it (not migrated) |
+| Older checkpoint progression | **Native** (see the last section) | charge run: the pre-Sprint-03 level 1 owner levelled to 6 gains its Banner at 5. A Cavalier already at 5 or above before 03B never gains it (not migrated) |
 | Invisible source or beneficiary rules | Offline only | `CavalierBannerRules.CanSee`, strike-term mutations |
 | Attempted cancellation | Unresolved | the stock charge cannot be interrupted while it runs (F1 below). The nearest legal boundary, a stopped KMC paired charge at the approach stage (`cavalier-strike-stop`), runs at Cavalier 3, below the Banner, and its reader fixes one mounted charge per run; a Banner version needs its own run |
 | Dispel, targeted | Offline only | not dispellable: see below |
 | Dispel, area | Native behaviour kept, not exercised | a native point-targeted dispel can end the Banner's area, as it can the Aura of Courage's: see below |
 | Real-time contention | Unresolved | the ally and the pair charge one after the other, never at the same time |
-| Presentation | Native-written | every recorded effect must carry an icon, be shown and be named `Banner`; to be verified in play |
+| Presentation | **Native** (see the last section) | every recorded effect must carry an icon, be shown and be named `Banner`; to be verified in play |
 
 ### Dispel (2.1.7b code and blueprint dump)
 
@@ -246,3 +246,24 @@ Package `82e7af39...` of `afcfd8c6` (Candidate 29/29, ledger row 40; DLL `f554fa
 - **Same cause elsewhere, not changed here.** The Challenge ability, its mark and the Tactician's parent abilities also take the Fighter's empty icon (Sprint 02 and 03A presentation); the Tactician's variants and shares carry their feats' own icons.
 - **`cav03-tactician-combat-01`: PASS** (same package; evidence SHA-256 `de2b05e3e0bcff196b8154ea14ef8383218ed3d079235588e3f035e130560a76`). Restored exactly.
 - **Review of the icon change: ACCEPT.** One detail followed: the aura's own buff is now hidden, as the native Aura of Courage's is, so a source shows one Banner icon. The same reviewer ran the readers on the real records of this build and compared them with the aura, charge and party scenarios: no contradiction that would fail a genuine run. Two real values missing from the test data were added (Pounce's second roll is a charge roll; True Death has no attack floor).
+
+## Native results of the combined build · 18 December 2026
+
+| Run | Package | Row | Verdict | Evidence SHA-256 |
+| --- | --- | --- | --- | --- |
+| `cav03-banner-aura-01` | `39f73a46` | 52 | **PASS** | `8d71e25c619c8aa7e7bac6a91a98b3bc198ed7152c7d220d5456964c50d5547d` |
+| `cav03-banner-charge-01` | `39f73a46` | 54 | **FAIL** | `1bb40ddd09e15c853f3fd30bc40aa44e785be309b074fd15b0d8b17119ded080` |
+| `cav03-party-save-01` | `39f73a46` | 56 | **FAIL** (settlement) | `e3fa4f2ed04c928b6adebfeed2b8dc36f0162ce2b0e1fdcc58f2fb0940deab24` |
+| `cav03-party-save-02` | `d4e19e20` | 59 | **PASS** | `8c804eeaad5f992d9c1d221b2033e7023a7317df7624ae9fa364df13a028e06a` |
+| `cav03-party-cold-02` | `d4e19e20` | 61 | **PASS** | `5d9a0da43470340f2cfce6b092360d33aed7c55b6792a4a6907a342fe5cf8127` |
+| `cav03-party-cold-04` | `d4e19e20` | 63 | **PASS** | `c4a1e35332b6e2a3fecfc52ff0ec4756643cedc15570e073ee06b2036e0cf0d9` |
+| `cav03-banner-charge-02` | `d4e19e20` | 65 | **PASS** | `cc466e23b4d1ac8d61ae79783054240257ddaed265186dcea90ed6693b283174` |
+
+The Tactician runs of the same packages (life-02, swift-02, combat-01) are in the packet below.
+
+- **aura-01** observed the leftover effect on S20's returned Horse at 23.8 m: no save or charge bonus; inside, the right bonus once; after one pause and unpause one effect per source; S5's Banner unchanged; S5's final death last.
+- **charge-01** stopped in the lab driver. After its charge the ordinary ally keeps the foe as its manual target, and a command appeared on it while the driver waited for the charge buff. Both charges had already landed with the Banner's +1. The driver now ends that order with the native stop, as the rules run does, and the reader requires it (`f8f25422`, `d4e19e20`). **charge-02** recorded exactly that order and passed.
+- **save-01** passed in the game and restored Mods and saves, but a Remote Desktop connection during the run coincided with Unity storing "Use Native" 1 to 0, which the launcher does not admit. One owner-authorised, reviewed, run-bound recovery restored the settings (`d8b683ff`, local only, never merged). Its Manual is not used; the cold runs read save-02.
+- Final source `d4e19e205b0da6b64221b7a5ea9dd4b18ad4cfc9`: Windows Candidate 29/29, ledger row 57, log SHA-256 `e8616037f66144b47cbbcedf75d476ff74f93400e4926c8721af145607529108`, DLL `257f66bf2dfe060e67f1cf5010e27eca40ec758450103178048fcdff2e0b680f`, 10,468,352 bytes (17,408 below 10 MiB).
+
+Consolidated packet: [SPRINT-03-REPORT.md](SPRINT-03-REPORT.md).
