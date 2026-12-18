@@ -63,6 +63,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature[] ProficiencyDonors;
         internal BlueprintFeatureSelection OrderSelection;
         internal readonly Dictionary<CavalierOrder, BlueprintProgression> Orders = new Dictionary<CavalierOrder, BlueprintProgression>();
+        // Sprints 05 to 07: what each implemented order grants (CavalierOrderBlueprints).
+        internal readonly Dictionary<CavalierOrder, CavalierOrderContent> OrderContents = new Dictionary<CavalierOrder, CavalierOrderContent>();
         internal BlueprintFeatureSelection CombatPick;
         internal BlueprintRace HalflingRace;
         internal BlueprintCharacterClass AnimalClass;
@@ -237,6 +239,7 @@ namespace KingmakerMountedCombat.Integration
 
             Build(graph, fighter, bab, good, poor, proficiencies, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
+            CavalierOrderBlueprints.Build(graph, byId, host);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
             // a save that names the Cavalier must still load. The problems are logged and refuse publication.
@@ -562,6 +565,7 @@ namespace KingmakerMountedCombat.Integration
                     Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c), order + " progression of this class");
                 }
                 if (problems.Count == 0) CavalierBondBlueprints.Validate(graph, problems);
+                if (problems.Count == 0) CavalierOrderBlueprints.Validate(graph, problems);
             }
             if (byId != null)
             {

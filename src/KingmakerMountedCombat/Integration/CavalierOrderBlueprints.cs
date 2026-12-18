@@ -10,8 +10,13 @@ namespace KingmakerMountedCombat.Integration
     // What one implemented order adds to its own progression: the level 1 Challenge modifier and everything granted at 2, 8 and 15.
     internal sealed class CavalierOrderContent
     {
-        internal BlueprintFeature Challenge;
-        internal BlueprintFeatureBase[] Level2 = new BlueprintFeatureBase[0], Level8 = new BlueprintFeatureBase[0], Level15 = new BlueprintFeatureBase[0];
+        internal readonly BlueprintFeature Challenge;
+        internal readonly BlueprintFeatureBase[] Level2, Level8, Level15;
+
+        internal CavalierOrderContent(BlueprintFeature challenge, BlueprintFeatureBase[] level2, BlueprintFeatureBase[] level8, BlueprintFeatureBase[] level15)
+        {
+            Challenge = challenge; Level2 = level2; Level8 = level8; Level15 = level15;
+        }
 
         internal IReadOnlyList<BlueprintFeatureBase> At(int level)
         {
@@ -29,10 +34,16 @@ namespace KingmakerMountedCombat.Integration
     // One implemented order: its text, its builder (which registers what it creates in graph.Registered) and its own contract.
     internal sealed class CavalierOrderModule
     {
-        internal CavalierOrder Order;
-        internal IReadOnlyDictionary<string, string> EnglishText;
-        internal Func<CavalierClassGraph, IDictionary<string, BlueprintScriptableObject>, CavalierBlueprintHost, CavalierOrderContent> Build;
-        internal Func<CavalierClassGraph, CavalierOrderContent, bool> Shape;
+        internal readonly CavalierOrder Order;
+        internal readonly IReadOnlyDictionary<string, string> EnglishText;
+        internal readonly Func<CavalierClassGraph, IDictionary<string, BlueprintScriptableObject>, CavalierBlueprintHost, CavalierOrderContent> Build;
+        internal readonly Func<CavalierClassGraph, CavalierOrderContent, bool> Shape;
+
+        internal CavalierOrderModule(CavalierOrder order, IReadOnlyDictionary<string, string> englishText,
+            Func<CavalierClassGraph, IDictionary<string, BlueprintScriptableObject>, CavalierBlueprintHost, CavalierOrderContent> build, Func<CavalierClassGraph, CavalierOrderContent, bool> shape)
+        {
+            Order = order; EnglishText = englishText; Build = build; Shape = shape;
+        }
     }
 
     // Cavalier Sprints 05 to 07: each order in its own file, bound into its own progression on both class paths. An order without a
