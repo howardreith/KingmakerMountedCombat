@@ -389,6 +389,8 @@ public static partial class CavalierChassisProbe
         object inputs = K("KingmakerMountedCombat.Integration.CavalierBondInputs").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[0]);
         SetMember(inputs, "HorseUnit", n.HorseUnit); SetMember(inputs, "HorseUpgrade", n.HorseUpgrade); SetMember(inputs, "RidingDogUnit", n.DogUnit);
         SetMember(inputs, "RidingDogUpgrade", n.DogUpgrade); SetMember(inputs, "LevelRank", n.LevelRank); SetMember(inputs, "StockSelection", n.StockSelection);
+        string[] mounted = { "MountedCombat", "MountedArchery", "MountedShield" };
+        for (int i = 0; i < mounted.Length; i++) SetMember(inputs, mounted[i], n.MountedFeats[i]);
         SetMember(inputs, "HorseReapplyOnLevelUp", true); SetMember(inputs, "RidingDogReapplyOnLevelUp", false);
         return inputs;
     }
