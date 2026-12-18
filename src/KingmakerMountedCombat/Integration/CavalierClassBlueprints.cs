@@ -77,6 +77,16 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintAbility ChallengeAbility;
         internal BlueprintAbilityResource ChallengeResource;
         internal BlueprintBuff ChallengeMark;
+        // Sprint 03A Tactician (CavalierTacticianBlueprints).
+        internal BlueprintFeature Tactician, GreaterTactician, MasterTactician;
+        internal BlueprintFeatureSelection TacticianSelection;
+        internal BlueprintAbilityResource TacticianResource;
+        internal BlueprintAbility TacticianAbility, TacticianSwiftAbility;
+        // What the native Vanguard list lacked when the Tactician selection was built (publication refuses while any holds).
+        internal readonly List<string> TacticianProblems = new List<string>();
+        internal BlueprintFeature[] TeamworkFeats;
+        internal BlueprintBuff[] TacticianShares;
+        internal BlueprintAbility[] TacticianVariants;
         // Every blueprint this graph registered, in registration order.
         internal readonly List<BlueprintScriptableObject> Registered = new List<BlueprintScriptableObject>();
         // The native blueprints the graph borrows, as observed ("role=guid/name"), for the record.
@@ -218,7 +228,7 @@ namespace KingmakerMountedCombat.Integration
             // The copied kit goes into the registration log, so the first game run records it.
             graph.NativeInputs.Add("starting kit=" + string.Join(",", (fighter.StartingItems ?? new BlueprintItem[0]).Select(item => ReferenceEquals(item, null) ? "<null>" : item.AssetGuid + "/" + host.NameOf(item))));
 
-            Build(graph, fighter, bab, good, poor, proficiencies, host);
+            Build(graph, fighter, bab, good, poor, proficiencies, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
@@ -290,13 +300,14 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static void Build(CavalierClassGraph graph, BlueprintCharacterClass fighter, BlueprintStatProgression bab, BlueprintStatProgression good,
-            BlueprintStatProgression poor, BlueprintFeature[] proficiencyFacts, CavalierBlueprintHost host)
+            BlueprintStatProgression poor, BlueprintFeature[] proficiencyFacts, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             var characterClass = host.Create<BlueprintCharacterClass>("CavalierClass");
             var progression = host.Create<BlueprintProgression>("CavalierProgression");
             graph.Class = characterClass;
             graph.Progression = progression;
             CavalierChallengeBlueprints.Build(graph, host);
+            CavalierTacticianBlueprints.Build(graph, byId, host);
 
             graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
             InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
@@ -365,7 +376,7 @@ namespace KingmakerMountedCombat.Integration
             progression.ExclusiveProgression = null;
             progression.ComponentsArray = new BlueprintComponent[0];
             progression.LevelEntries = Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).Select(level =>
-                new LevelEntry { Level = level, Features = CavalierProgressionTable.BoundGrants(level).Select(grant => Bind(graph, grant)).ToList() }).ToArray();
+                new LevelEntry { Level = level, Features = CavalierProgressionTable.BoundGrants(level).SelectMany(grant => BindAll(graph, grant)).ToList() }).ToArray();
 
             characterClass.AssetGuid = CavalierBlueprintIds.Guid("Class");
             characterClass.LocalizedName = host.Text("KMC.Cavalier.Name");
@@ -423,8 +434,19 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.Challenge: return graph.Challenge;
                 case CavalierGrant.CavaliersCharge: return graph.Charge;
                 case CavalierGrant.DemandingChallenge: return graph.DemandingChallenge;
+                case CavalierGrant.TacticianSelection: return graph.Tactician;
+                case CavalierGrant.GreaterTactician: return graph.GreaterTactician;
+                case CavalierGrant.MasterTactician: return graph.MasterTactician;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
+        }
+
+        // Each Tactician tier grants its own feature and one more pick from the shared Tactician selection (levels 1, 9 and 17).
+        private static IEnumerable<BlueprintFeatureBase> BindAll(CavalierClassGraph graph, CavalierGrant grant)
+        {
+            yield return Bind(graph, grant);
+            if (grant == CavalierGrant.TacticianSelection || grant == CavalierGrant.GreaterTactician || grant == CavalierGrant.MasterTactician)
+                yield return graph.TacticianSelection;
         }
 
         internal static void InitializeFeature(BlueprintFeature feature, string key, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
@@ -449,6 +471,14 @@ namespace KingmakerMountedCombat.Integration
             DisplayNameField.SetValue(fact, host.Text(textKey + ".Name"));
             DescriptionField.SetValue(fact, host.Text(textKey + ".Description"));
             IconField.SetValue(fact, icon);
+        }
+
+        // A share buff or variant presented exactly as the native feat it carries (its own localized name, description and icon).
+        internal static void PresentAs(BlueprintUnitFact fact, BlueprintUnitFact feat)
+        {
+            DisplayNameField.SetValue(fact, DisplayNameField.GetValue(feat));
+            DescriptionField.SetValue(fact, DescriptionField.GetValue(feat));
+            IconField.SetValue(fact, IconField.GetValue(feat));
         }
 
         // The graph's own contract, checked before the first write and again against the library after the last.
@@ -477,10 +507,11 @@ namespace KingmakerMountedCombat.Integration
                 Need(!ReferenceEquals(graph.Charge, null) && graph.Charge.AssetGuid == CavalierBlueprintIds.Guid("Charge.Feature") &&
                     graph.Charge.IsClassFeature && graph.Charge.Ranks == 1 && graph.Charge.ComponentsArray.Length == 0, "Cavalier's Charge");
                 Need(ChallengeShape(graph), "the Challenge feature, ability, resource and mark");
+                Need(CavalierTacticianBlueprints.Shape(graph), "the Tactician tiers, selection, pool, both forms, variants and share buffs");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
                     var entry = graph.Progression.LevelEntries[level - 1];
-                    var expected = CavalierProgressionTable.BoundGrants(level).Select(grant => Bind(graph, grant)).ToArray();
+                    var expected = CavalierProgressionTable.BoundGrants(level).SelectMany(grant => BindAll(graph, grant)).ToArray();
                     Need(entry.Level == level && entry.Features.Count == expected.Length && entry.Features.Zip(expected, ReferenceEquals).All(same => same), "level " + level + " entry");
                 }
                 Need(graph.OrderSelection.Obligatory && graph.OrderSelection.AllFeatures.Length == 6 &&
@@ -510,7 +541,7 @@ namespace KingmakerMountedCombat.Integration
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
                 var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
                     graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
-                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).ToArray();
+                    .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat((graph.TeamworkFeats ?? new BlueprintFeature[0]).Where(feat => !ReferenceEquals(feat, null))).ToArray();
 
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),
                     "every referenced native blueprint resolves to itself in the library");
@@ -613,7 +644,7 @@ namespace KingmakerMountedCombat.Integration
                 "nothing was changed. Remove the conflicting mod or restart the game.");
         }
 
-        private static T Require<T>(IDictionary<string, BlueprintScriptableObject> byId, string guid, string role, CavalierBlueprintHost host, CavalierClassGraph graph)
+        internal static T Require<T>(IDictionary<string, BlueprintScriptableObject> byId, string guid, string role, CavalierBlueprintHost host, CavalierClassGraph graph)
             where T : BlueprintScriptableObject
         {
             if (!byId.TryGetValue(guid, out var value) || ReferenceEquals(value, null))
@@ -722,6 +753,7 @@ namespace KingmakerMountedCombat.Integration
             }
             catch (Exception exception) { problems.Add("the borrowed blueprints could not be checked (" + exception.Message + ")"); }
             problems.AddRange(CavalierBondBlueprints.Problems(graph));
+            if (byId != null) problems.AddRange(CavalierTacticianBlueprints.Problems(graph, byId));
             return problems;
         }
 

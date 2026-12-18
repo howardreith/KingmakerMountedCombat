@@ -34,7 +34,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce";
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
-        internal int LevelGoal => StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
+        internal bool TacticianSelection => RuntimeRequest.IsCavalierTactician(request.Scenario);
+        internal int LevelGoal => TacticianSelection ? 1 : StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
             request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
         internal bool ThresholdSelection => LevelGoal >= 11;
@@ -124,6 +125,32 @@ namespace KingmakerMountedCombat.Diagnostics
                 (string)pinned["commit"] != request.Commit || (string)pinned["dllSha256"] != request.DllSha256 ||
                 (string)pinned["scenario"] != request.Scenario)
                 throw new InvalidOperationException("Process or transaction mismatch");
+        }
+
+        // Sprint 03A: at most two Cavaliers hired by the Tactician selections through the native one-level hire, each with its own
+        // native Horse; each may be levelled only to its declared ceiling (life: the first hire 1, the second 9; combat: the first 9, the second 1; swift: one hire at 20; by hire order).
+        private readonly System.Collections.Generic.Dictionary<UnitEntityData, int> tacticianHires = new System.Collections.Generic.Dictionary<UnitEntityData, int>();
+        internal int TacticianCeiling(UnitEntityData unit) => tacticianHires.TryGetValue(unit, out var ceiling) ? ceiling : 0;
+        internal void AdmitTacticianHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling)
+        {
+            AssertLive();
+            var pet = unit?.Descriptor.Pet;
+            if (!TacticianSelection || tacticianHires.Count >= 2 || unit == null || priorParty.Contains(unit) || ReferenceEquals(unit, Rider) ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
+                unit.Descriptor.Progression.CharacterLevel != 1 || !unit.Descriptor.Progression.Features.HasFact(graph.BondHorse) || pet == null ||
+                pet.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || !ReferenceEquals(pet.Descriptor.Master.Value, unit) ||
+                ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :
+                request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? ceiling != (tacticianHires.Count == 0 ? 9 : 1) :
+                request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20 || tacticianHires.Count != 0))
+                throw new InvalidOperationException("Tactician hire admission");
+            tacticianHires.Add(unit, ceiling);
+        }
+        internal void AssertTacticianHire(UnitEntityData unit, UnitEntityData pet)
+        {
+            AssertLive();
+            if (!tacticianHires.ContainsKey(unit) || !unit.IsInGame || unit.Destroyed || !ReferenceEquals(unit.Descriptor.Pet, pet) ||
+                !ReferenceEquals(pet?.Descriptor.Master.Value, unit) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
+                throw new InvalidOperationException("Tactician hire identity changed");
         }
 
         internal void BindSecondPair(Sprint8Build builder, UnitEntityData[] priorParty)

@@ -234,6 +234,7 @@ namespace KingmakerMountedCombat
         private void EnableRemainingServices()
         {
             CavalierChallengeService.Start(message => logger.Warning(message), () => cavalierClass.Graph);
+            CavalierTacticianService.Start(message => logger.Info(message));
             mountedCombatDefense.Enabled = true;
             mountedRangedMovement.Enabled = true;
             mountedShield.Enable();

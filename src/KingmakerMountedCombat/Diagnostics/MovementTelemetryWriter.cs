@@ -80,6 +80,104 @@ namespace KingmakerMountedCombat.Diagnostics
             CaptureNativeSample();
         }
 
+        // Diagnostic JSON record (one instance per sample). Public object fields in the original member order serialize
+        // exactly as the former anonymous type did (camel-case resolver, no type names or converters); a named class
+        // avoids the compiler-generated Equals/GetHashCode/ToString and per-member generic machinery of a large anonymous type.
+        private sealed class MovementTelemetryRecord
+        {
+            public object schemaVersion, scenario, row, runId, branch, commit, productVersion, dllSha256, dllMvid, sequence;
+            public object utcTimestamp, riderId, mountId, relationshipState, combat, partyCombat, currentGameMode, paused;
+            public object turnBased, authoritativeMover, requestedDestination, riderStockAgentEnabled, mountStockAgentEnabled;
+            public object riderAvoidanceDisabled, mountAvoidanceDisabled, riderEntityPosition, mountEntityPosition;
+            public object riderEntityOrientation, mountEntityOrientation, riderViewPosition, mountViewPosition, riderViewRotation;
+            public object mountViewRotation, anchor, sourceAnchor, attachmentLeaseActive, attachmentParent;
+            public object riderParentMatchesAttachment, attachmentRiskState, riderViewParent, presentationPositionStrategy;
+            public object presentationRotationStrategy, expectedAnchorPosition, expectedAnchorRotation, residualPositionWorldUnits;
+            public object residualRotationDegrees, riderViewPositionResidualWorldUnits, riderEntityPositionResidualWorldUnits;
+            public object riderViewRotationResidualDegrees, riderEntityRotationResidualDegrees;
+            public object latestAuthoritativePositionSequence, latestCurrentAuthoritativeAnchorX;
+            public object latestCurrentAuthoritativeAnchorY, latestCurrentAuthoritativeAnchorZ;
+            public object latestPreviousAuthoritativePositionSequence, latestPreviousAuthoritativeAnchorX;
+            public object latestPreviousAuthoritativeAnchorY, latestPreviousAuthoritativeAnchorZ;
+            public object latestPreviousAuthoritativePositionFrame, latestPreviousAuthoritativePositionPhase;
+            public object latestPreviousAuthoritativePositionReferenceKind, latestPreviousAuthoritativePositionSameFrame;
+            public object latestPreviousAuthoritativePositionReferenceEligible, latestAuthoritativePositionDeltaWorldUnits;
+            public object latestViewCurrentPositionResidualWorldUnits, latestEntityRawCurrentPositionResidualWorldUnits;
+            public object latestEntityPreviousAuthoritativePositionResidualWorldUnits;
+            public object latestEntityPhaseAdjustedPositionResidualWorldUnits, latestEntityRawPositionLagBoundWorldUnits;
+            public object latestEntityRawPositionLagExcessWorldUnits, latestEntityPositionAuthorityAgeSteps;
+            public object latestPositionPhaseLagObserved, latestPositionPhaseLagPermitted, latestPositionPhaseLagViolation;
+            public object latestPositionRecoveryRequiredBeforeSample, latestPositionRecoveryUpdateObserved;
+            public object latestPositionRecoverySatisfied, latestPositionRecoveryViolation;
+            public object latestPositionRecoveryPendingAfterSample, latestPositionStationaryAuthority;
+            public object latestStationaryPositionCorrectionViolation, latestSynchronizationFrame, latestAuthoritativeYawSequence;
+            public object latestCurrentAuthoritativeYawDegrees, latestCurrentMountEntityAuthoritativeYawDegrees;
+            public object latestMountEntityRootYawResidualDegrees, latestPreviousAuthoritativeYawSequence;
+            public object latestPreviousAuthoritativeYawDegrees, latestPreviousAuthoritativeFrame;
+            public object latestPreviousAuthoritativePhase, latestPreviousAuthoritativeReferenceKind;
+            public object latestPreviousAuthoritativeSameFrame, latestPreviousAuthoritativeReferenceEligible;
+            public object latestAuthoritativeYawDeltaDegrees, latestViewCurrentYawResidualDegrees;
+            public object latestFullViewCurrentRotationResidualDegrees, latestEntityRawCurrentYawResidualDegrees;
+            public object latestEntityPreviousAuthoritativeYawResidualDegrees, latestEntityPhaseAdjustedYawResidualDegrees;
+            public object latestEntityRawLagBoundDegrees, latestEntityRawLagExcessDegrees, latestEntityYawAuthorityAgeSteps;
+            public object latestPhaseLagObserved, latestPhaseLagPermitted, latestPhaseLagViolation;
+            public object latestRecoveryRequiredBeforeSample, latestRecoveryUpdateObserved, latestRecoverySatisfied;
+            public object latestRecoveryViolation, latestRecoveryPendingAfterSample, latestStationaryAuthority;
+            public object latestStationaryYawCorrectionViolation, riderSelected, mountSelected, selectedUnitIds, riderCommandCount;
+            public object mountCommandCount, riderActiveCommandTypes, mountActiveCommandTypes, mountIsReallyMoving, mountVelocity;
+            public object mountSpeed, mountMoveDirection, mountPathId, mountPathFailed, mountRepathNeeded, mountPathError;
+            public object mountPathErrorLog, mountPathPointCount, mountPathLength, astarPathPresent, astarGraphUpdatesQueued;
+            public object unityFrameCount, tileHandlerLastUpdateFrame, unityFrameStrictlyAfterTileHandlerLastUpdate;
+            public object synchronizationPhase, synchronizationSampleCount, synchronizationCorrectionCount;
+            public object initialConfigurationSynchronizationSampleCount, initialConfigurationSynchronizationCorrectionCount;
+            public object updateSynchronizationSampleCount, updateSynchronizationCorrectionCount;
+            public object lateUpdateSynchronizationSampleCount, lateUpdateSynchronizationCorrectionCount;
+            public object preCorrectionPositionResidualWorldUnits, preCorrectionRawCurrentPositionResidualWorldUnits;
+            public object preCorrectionViewCurrentPositionResidualWorldUnits, preCorrectionRotationResidualDegrees;
+            public object postCorrectionPositionResidualWorldUnits, postCorrectionRotationResidualDegrees;
+            public object maximumPreCorrectionPositionResidualWorldUnits, maximumPreCorrectionRawCurrentPositionResidualWorldUnits;
+            public object maximumPreCorrectionRotationResidualDegrees, maximumPostCorrectionPositionResidualWorldUnits;
+            public object maximumPostCorrectionRotationResidualDegrees;
+            public object maximumInitialConfigurationPreCorrectionPositionResidualWorldUnits;
+            public object maximumUpdatePreCorrectionPositionResidualWorldUnits;
+            public object maximumUpdatePreCorrectionRawCurrentPositionResidualWorldUnits;
+            public object maximumUpdatePreCorrectionRotationResidualDegrees, maximumUpdatePostCorrectionPositionResidualWorldUnits;
+            public object maximumUpdatePostCorrectionRotationResidualDegrees;
+            public object maximumLateUpdatePreCorrectionPositionResidualWorldUnits;
+            public object maximumLateUpdatePreCorrectionRawCurrentPositionResidualWorldUnits;
+            public object maximumLateUpdatePreCorrectionRotationResidualDegrees;
+            public object maximumLateUpdatePostCorrectionPositionResidualWorldUnits;
+            public object maximumLateUpdatePostCorrectionRotationResidualDegrees;
+            public object maximumCalibratedViewCurrentPositionResidualWorldUnits;
+            public object maximumCalibratedEntityRawCurrentPositionResidualWorldUnits;
+            public object maximumCalibratedEntityPreviousAuthoritativePositionResidualWorldUnits;
+            public object maximumCalibratedEntityPhaseAdjustedPositionResidualWorldUnits;
+            public object maximumAuthoritativePositionDeltaWorldUnits, maximumEntityRawPositionLagExcessWorldUnits;
+            public object entityRawPositionLagArithmeticCoherenceEpsilonWorldUnits, positionPhaseLagObservedCount;
+            public object positionPhaseLagPermittedCount, positionPhaseLagSameFrameUpdateReferenceCount;
+            public object positionPhaseLagEligibleReferenceCount, positionPhaseLagViolationCount;
+            public object positionPhaseLagRecoveryRequiredRawCount, positionPhaseLagRecoveryUpdateRawCount;
+            public object positionPhaseLagRecoverySatisfiedRawCount, positionPhaseLagRecoveryRequiredEffectiveCount;
+            public object positionPhaseLagRecoveryUpdateOrBoundaryEffectiveCount, positionPhaseLagRecoverySatisfiedEffectiveCount;
+            public object positionPhaseLagRecoveryViolationCount, stationaryPositionCorrectionViolationCount;
+            public object outstandingPositionPhaseLagRecoveryCount, maximumConsecutiveUnrecoveredPositionPhaseLagCount;
+            public object maximumCalibratedViewCurrentYawResidualDegrees, maximumCalibratedFullViewCurrentRotationResidualDegrees;
+            public object maximumCalibratedMountEntityRootYawResidualDegrees, maximumCalibratedEntityRawCurrentYawResidualDegrees;
+            public object maximumCalibratedEntityPreviousAuthoritativeYawResidualDegrees;
+            public object maximumCalibratedEntityPhaseAdjustedYawResidualDegrees, maximumAuthoritativeYawDeltaDegrees;
+            public object maximumEntityRawLagExcessDegrees, entityRawLagArithmeticCoherenceEpsilonDegrees, phaseLagObservedCount;
+            public object phaseLagPermittedCount, phaseLagSameFrameUpdateReferenceCount, phaseLagEligibleReferenceCount;
+            public object phaseLagViolationCount, phaseLagRecoveryRequiredCount, phaseLagRecoveryUpdateCount;
+            public object phaseLagRecoverySatisfiedCount, phaseLagRecoveryRequiredRawCount, phaseLagRecoveryUpdateRawCount;
+            public object phaseLagRecoverySatisfiedRawCount, phaseLagRecoveryRequiredEffectiveCount;
+            public object phaseLagRecoveryUpdateOrBoundaryEffectiveCount, phaseLagRecoverySatisfiedEffectiveCount;
+            public object phaseLagRecoveryViolationCount, stationaryYawCorrectionViolationCount, outstandingPhaseLagRecoveryCount;
+            public object maximumConsecutiveUnrecoveredPhaseLagCount, stationaryBoundaryClosureAttemptCount;
+            public object stationaryBoundaryClosureSucceededCount, stationaryBoundaryClosureFailedCount;
+            public object yawPhaseLagStationaryBoundaryClosureCount, positionPhaseLagStationaryBoundaryClosureCount;
+            public object maximumResidualWorldUnits, maximumRotationResidualDegrees;
+        }
+
         private void CaptureNativeSample()
         {
             var rider = runtime.Rider;
@@ -108,17 +206,17 @@ namespace KingmakerMountedCombat.Diagnostics
             var conservativeRotationResidual = riderViewRotationResidual.HasValue
                 ? System.Math.Max(riderViewRotationResidual.Value, riderEntityRotationResidual)
                 : riderEntityRotationResidual;
-            var sample = new
+            var sample = new MovementTelemetryRecord
             {
                 schemaVersion = 1,
-                scenario,
-                row,
-                runId,
-                branch,
-                commit,
-                productVersion,
-                dllSha256,
-                dllMvid,
+                scenario = scenario,
+                row = row,
+                runId = runId,
+                branch = branch,
+                commit = commit,
+                productVersion = productVersion,
+                dllSha256 = dllSha256,
+                dllMvid = dllMvid,
                 sequence = sequence++,
                 utcTimestamp = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                 riderId = rider.UniqueId,

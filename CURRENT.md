@@ -1,4 +1,45 @@
-# Cavalier current status · 17 December 2026
+# Cavalier current status · 18 December 2026
+
+## Sprint 03A frozen after Pro's third review · 18 December 2026
+
+R3.1 is corrected and independently accepted. Frozen source `24d28dea`, Candidate 26/26 (ledger row 66). Its Tactician scenarios passed natively inside the combined 03B packages. Draft #99 stays open for the owner's and Pro's decision. This supersedes the section below. [Record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
+
+## Sprint 03A re-frozen after Pro's second review · 18 December 2026
+
+**Frozen 03A source H = `c9a78484a26585ffabcc59a6a8d497208aae2fff`** (this records commit follows it); it supersedes `c075b443` below. Windows Candidate on H: **26/26** in 8.5 minutes (ledger `cavalier-sprint03-20261217` row 38; adds the combat lease probe), log SHA-256 `d88f3870d8c5c698b17b7b20795fa89339b796161c48c51ba93e4fbac2fcf73d`, Release DLL `9a419fe9d6f2dcf620a5ebb6a018c9b4bd38dd262d81b1efac0373e2beff1a4f`, 10,415,104 bytes (70,656 below 10 MiB). Validation spent 187.12 of 420 minutes.
+
+- **F1** a feat held only through a share never passes to a pet: the entitlement check, the native `ShareFeaturesWithCompanion.OnTurnOn` (load, area change) and the level-up preview copy.
+- **F2** the combat scenario declares its own commands to the party lease, judges a refused command as the engine marks it, and keeps the main character outside both casters' range.
+- **F3** a hire's level-1 Tactician pick is consumed once.
+- Two audits asked whether genuine lifecycle and combat runs could pass; their findings are corrected (native final death, native base CMD total, layout record). A replay on the hub's shipped navigation graphs fits both layouts from 82 of 82 starts (`analysis-cache/cavalier-sprint03-20261217/navmesh/`).
+
+Offline only: no package, WhatIf or game run; live work stays paused at the owner's direction. [Sprint 03A record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
+
+## Sprint 03A frozen for Pro's review · 18 December 2026
+
+**Frozen 03A source H = `c075b4435273894c14dca6ff09792e89add80ab9`** (this records commit follows it). Windows Candidate on H: **25/25** in 8.45 minutes (ledger `cavalier-sprint03-20261217` row 35; focused selections incl. the Tactician, lifecycle and combat readers, Challenge and Display), log SHA-256 `cf55a9ba3aa9604efec3082e8932bd4fcc29c52bc9591e3d96b5b4efa03cce0`, Release DLL `0be4e52a67b4328318a466b9985655be83976b53b7bcf8fcda7b9c28c71eb743`, 10,404,864 bytes (80,896 below 10 MiB). Validation spent 157.85 of 420 minutes. After the freeze review (FREEZE WITH NOTES) the branch added offline share persistence (`319846a6`, load repays a dropped carried fact), the level-up copy strip that native copies need (`f5b1cb04`: preview and plan units carry no buffs) and a strip retry (`c075b443`); each reviewed. Earlier Candidates on `114e6ad0` (row 32) and `dff8c69a` (row 34) are superseded; the one on `4700f71f` was stopped (void). No package, WhatIf or game run since the owner's decline; nothing in this section is native evidence. 03B carries H by merge.
+
+## Sprint 03 review corrections (03A) · 18 December 2026
+
+Pro reviewed #99 at `662f0763` and the Banner branch at `8a37f976`: **changes requested**, continued development supported. The owner withdrew any minimum session wait and kept the declined Banner package, WhatIf and live step paused; since then no package, WhatIf or game run has been made. All corrections below are offline (source, readers, model and compiled-probe tests) and were independently reviewed.
+
+- **R1** `3d6b8110`: no minimum session age; invalid, noninteractive and future session records still refused; a stale launch preflight is refused and refreshed at once. It also removed the wait for the Sprint 02 Strike stable IDs. No separate independent review was made; the freeze review below verified it.
+- **R3** merged at `557cb1ee` (branch `codex/kmc-cav-03-tactician-r3`, `bf8fdbb4`): the recast is a transaction (stage and validate new shares, unwind only them on failure, retire the old ones on success); a clean native refusal skips that recipient as native `ContextActionApplyBuff` does; add-if-absent sources (`AddTemporaryFeat`, `AddFeatureToCompanion`, `ShareFeaturesWithCompanion`) are reconciled while their source stays valid.
+- **R4** merged at `06e4f74c` (branch `-r4`, `82e83949`): the Tactician reader proves each claim (paid command, variant and native feat binding, continuity, named recipient through each expiry, native tick clock with a one-frame bracket); driver record version 2. Replay of the intact receipts (original verdicts kept: share-04 PASS, swift-01 PASS): share-04 31/37 and swift-01 45/51 under the stronger reader, every failure "not recorded by this driver version".
+- **Lifecycle scenario** `cavalier-tactician-life` merged at `d09442a3` (branch `-life`; as written `3e037a71` REJECTED, corrected `f7a876e3`, `c4aefa2a`, `1196569a`): Coordinated Defense CMD effect through native `RuleCalculateCMD`, a recipient's death, a level-up and a retraining (native direct respec into Fighter) during a share.
+- **Combat scenario** `cavalier-tactician-combat` merged at `114e6ad0` (branch `-combat`, `ec1c0c11`): native standard and swift debits in turn-based combat and swift contention with Challenge in both orders.
+- Older hidden checkpoint: what was observed at load is recorded; its level 9/17 outcome is not observed.
+- 03A source `114e6ad0222c57ecc98283d6584a0d30c38b24c5`: Windows Candidate 24/24 in 7.9 minutes (ledger `cavalier-sprint03-20261217` row 32; focused selections incl. the three Tactician readers and Challenge), Release DLL `057dd71f...`, 10,403,328 bytes (82,432 below 10 MiB). Validation spent 133.13 of 420 minutes. Superseded: `319846a6` changes the product, and the next Candidate runs on it.
+- **Freeze review** of source `114e6ad0` and records `02face41`: freeze with notes, addressed in `319846a6` (source and tests) and the records commit after it. Tactician share persistence is now covered offline: 32 compiled-probe checks save and load the production share component with the game's save settings in the native `PreSave`, `PostLoad` and `TurnOn` order. One load defect is corrected: a carried reference dropped at load now recreates the fact at `TurnOn` while the share lasts, unless another holder or source has it. The contract map gives each item's status (native, offline, written not run, none). Direct runs on `319846a6`: components 1,681/0, `Test-CavalierTactician` 172/0 (probe 83/0), Chassis 241/0, the three Tactician readers 268, 112 and 99 PASS, `Test-PersistenceContracts` 228/0, `Test-CavalierChallengeFixture` 3,787 PASS, `Test-CavalierDisplay` 31/0. Release DLL 10,403,328 bytes. No package, WhatIf or game run.
+- **Review of `319846a6`**: accept with findings, corrected in `f5b1cb04`. F1: natively the level-up preview and plan copies have no share buffs (`UnitStripConverter`), so the old strip left the temporary feat in them. The real unit's carriers now strip both copies, and independent owners stay. Tested on a native-shape copy; reverting the fix fails a named check. F3: the first `TurnOn` after any load repays a share's debt. F2 and F4 are recorded. The Candidate on `4700f71f` was stopped (void, superseded). Direct runs on `f5b1cb04`: components 1,681/0, `Test-CavalierTactician` 176/0 (probe 90/0), Chassis 241/0, readers 268, 112 and 99 PASS, `Test-PersistenceContracts` 228/0, `Test-CavalierChallengeFixture` 3,787 PASS, `Test-CavalierDisplay` 31/0. Release DLL 10,404,864 bytes.
+
+Unobserved in game until the owner resumes live runs: every correction above, the lifecycle and combat scenarios, persistence (offline round-trip only; dispel has no coverage), and the whole of 03B. [Sprint 03A record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
+
+## Sprint 02 integrated; Sprint 03 in progress · 17 December 2026
+
+**Sprint 02 is on main.** Pro accepted it for integration. #96 merged as `3e97e24d608cc390d4b97338e7d8eaebfbf6bc57` and #98 as `7ae2de1ed2be9b9c4aaf2281677909ffc67f009e` (merge commits; both branches retained). The integrated tree `41baff13` equals the reviewed combined rehearsal plus #98's four records files. The clean integrated checkout passed Windows Candidate 23/23 and the diagnostic package 12/12; its Release DLL `fe2da726` is byte-identical to the tested combined DLL and matched all three serializer fingerprints. Ledger `cavalier-sprint02-20261214` closed at row 338 (573.59 of 690 minutes). No game run. [Integration record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md#sprint-02-integration-phase-1)
+
+**Sprint 03 launched** at 17:25:25 UTC with a 36-hour deadline of 19 December 05:25 UTC and ledger `cavalier-sprint03-20261217` (420 minutes). Developer Claude, manual charter workflow, independent local review. 03A Tactician is in draft [#99](https://github.com/howardreith/KingmakerMountedCombat/pull/99); 03B Banner follows from 03A's reviewed source. The class stays hidden. No merge of Sprint 03, release, version change or installation. The sections below are history.
 
 ## Sprint 02 ready for Pro’s integration decision · 17 December 2026
 

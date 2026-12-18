@@ -119,7 +119,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Expected one read-only load, no save");
         }
 
-        private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null)
+        // visible: the point must also be in native line of sight of apartFrom (a caster whose ability needs it) and 3 m clear of every given unit.
+        private static Vector3 ChallengeTargetPoint(UnitEntityData rider, UnitEntityData apartFrom = null, bool visible = false, params UnitEntityData[] clear)
         {
             var path = global::AstarPath.active;
             if (path == null) throw new InvalidOperationException("The native navigation graph is unavailable.");
@@ -129,7 +130,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var delta = nearest.clampedPosition - rider.Position;
                 delta.y = 0f;
                 if (nearest.node != null && nearest.node.Walkable && Math.Abs(delta.magnitude - 8f) <= 1f &&
-                    (apartFrom == null || Vector3.Distance(nearest.clampedPosition, apartFrom.Position) >= 6f)) return nearest.clampedPosition;
+                    (apartFrom == null || Vector3.Distance(nearest.clampedPosition, apartFrom.Position) >= 6f) &&
+                    clear.All(unit => Vector3.Distance(nearest.clampedPosition, unit.Position) >= 3f) && (!visible || Kingmaker.Designers.GameHelper.CheckLOS(apartFrom.Position, nearest.clampedPosition))) return nearest.clampedPosition;
             }
             throw new InvalidOperationException("No walkable target at 7-9 m");
         }
@@ -137,7 +139,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private void CommitChallengeFixtureLevel(Game game, CavalierClassGraph graph, UnitEntityData actor, Sprint8Build builder, JArray levels)
         {
             fixtureAdmission.AssertLive();
-            if (ReferenceEquals(actor, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
+            var tacticianCeiling = fixtureAdmission.TacticianCeiling(actor);
+            if (tacticianCeiling > 0) fixtureAdmission.AssertTacticianHire(actor, actor.Descriptor.Pet);
+            else if (ReferenceEquals(actor, fixtureAdmission.SecondRider)) fixtureAdmission.AssertSecondPair();
             else if (!ReferenceEquals(actor, fixtureAdmission.Rider)) throw new InvalidOperationException("Foreign level-up subject");
             var unit = actor.Descriptor;
             var progression = unit.Progression;
@@ -148,7 +152,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["rate"] = game.Player.ExperienceRatePercent };
             levels.Add(row);
             var terminalLevels = fixtureAdmission.TypedSelection && fixtureStep == 15 && ReferenceEquals(actor, fixtureAdmission.Rider);
-            var ceiling = terminalLevels ? 19 : fixtureAdmission.LevelGoal;
+            var ceiling = tacticianCeiling > 0 ? tacticianCeiling : terminalLevels ? 19 : fixtureAdmission.LevelGoal;
             if (next < 2 || next > ceiling || game.Player.ExperienceRatePercent != 100 || before > threshold)
                 throw new InvalidOperationException("Ineligible for Cavalier XP");
             if (threshold > before) progression.GainExperience(threshold - before, false);
@@ -166,7 +170,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool ChallengePetSettled(UnitEntityData owner, UnitEntityData pet, JArray levels)
         {
-            if (ReferenceEquals(owner, fixtureAdmission.SecondRider))
+            if (fixtureAdmission.TacticianCeiling(owner) > 0) fixtureAdmission.AssertTacticianHire(owner, pet);
+            else if (ReferenceEquals(owner, fixtureAdmission.SecondRider))
             {
                 if (fixtureAdmission.HasRanger) fixtureAdmission.AssertRanger(); else fixtureAdmission.AssertSecondPair();
                 if (!ReferenceEquals(pet, fixtureAdmission.SecondHorse)) throw new InvalidOperationException("Foreign companion");
@@ -209,12 +214,21 @@ namespace KingmakerMountedCombat.Diagnostics
             var target = fixtureTargets?.Target;
             if (challengeRollErrors.Count != 0) throw new InvalidOperationException("Challenge weapon observation failed: " + challengeRollErrors[0]);
             if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
-            if (!fixtureSettled && game.IsPaused) game.IsPaused = false;
+            if (!fixtureSettled && game.IsPaused && !tacticianHoldPause) game.IsPaused = false;
             switch (fixtureStep)
             {
                 case 1:
                     if (!ChallengePetSettled(rider, fixtureAdmission.Horse, fixturePetLevels)) return;
                     if (rider.Descriptor.Progression.CharacterLevel < fixtureAdmission.LevelGoal) { CommitChallengeFixtureLevel(game, graph, rider, fixtureBuilder, fixtureLevels); return; }
+                    if (fixtureAdmission.TacticianSelection)
+                    {
+                        if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
+                        challengeRulesSequence = request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
+                            request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? TacticianLife(game, graph) :
+                            request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? TacticianCombat(game, graph) : TacticianSwift(game, graph);
+                        AdvanceChallengeFixture(13);
+                        return;
+                    }
                     if (fixtureAdmission.HasRanger && !rangerPrepared)
                     {
                         challengeRulesSequence = PrepareStrikeRanger(game);

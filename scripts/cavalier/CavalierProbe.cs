@@ -35,6 +35,7 @@ using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.EntitySystem.Persistence.JsonUtility;
 
 public static class CavalierChassisProbe
 {
@@ -135,6 +136,11 @@ public static class CavalierChassisProbe
         // The Mounted Combat companions the bond binds to, and other companions a character may already own.
         public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
         public BlueprintFeatureSelection StockSelection;
+        // Sprint 03A: the native Vanguard Tactician as 2.1.7b has it: twelve variants, eleven naming one rank-1 teamwork feat each and
+        // the twelfth (Volley Fire) naming VolleyFireFeature, which has no feature group, carries an aura and is in no feat selection.
+        // The native TeamworkFeat selection lists exactly the eleven.
+        public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork;
+        public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -210,6 +216,8 @@ public static class CavalierChassisProbe
         x.Martial.ComponentsArray = x.Martial.ComponentsArray.Concat(extra).ToArray();
     }
 
+    const string VolleyFireVariantGuid = "53f4d8597163db24f8309462aadc4348", VolleyFireFeatureGuid = "c4b555225f565bb40a855c1bfeeff07e";
+    const string TeamworkSelectionGuid = "90b882830b3988446ae681c6596460cc";
     static Natives NativeLibrary()
     {
         Natives n = new Natives();
@@ -253,6 +261,35 @@ public static class CavalierChassisProbe
         n.Add((string)Get(horseService, "LevelRankGuid"), n.LevelRank); n.Add((string)Get(horseService, "RangerSelectionGuid"), n.StockSelection);
         n.Add("0000000000000000000000000000a003", n.Longsword);
         n.Add("0000000000000000000000000000a004", n.CombatPick.AllFeatures[0]);
+        Type tactician = K("KingmakerMountedCombat.Integration.CavalierTacticianBlueprints");
+        KeyValuePair<string, string>[] vanguardMap = (KeyValuePair<string, string>[])Get(tactician, "VanguardVariants");
+        n.Vanguard = New<BlueprintAbility>("VanguardTacticianBaseAbility");
+        n.VanguardVariants = new BlueprintAbility[vanguardMap.Length + 1]; n.Teamwork = new BlueprintFeature[vanguardMap.Length];
+        for (int i = 0; i < vanguardMap.Length; i++)
+        {
+            BlueprintFeature feat = New<BlueprintFeature>(vanguardMap[i].Value); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat, FeatureGroup.TeamworkFeat }; feat.Ranks = 1;
+            feat.ComponentsArray = new BlueprintComponent[0];
+            BlueprintAbility variant = New<BlueprintAbility>("VanguardTactician" + vanguardMap[i].Value + "Ability");
+            AbilityShowIfCasterHasFact show = New<AbilityShowIfCasterHasFact>("$VanguardShow" + i); show.UnitFact = feat;
+            variant.ComponentsArray = new BlueprintComponent[] { show }; variant.Parent = n.Vanguard;
+            n.VanguardVariants[i] = variant; n.Teamwork[i] = feat;
+            n.Add(vanguardMap[i].Key, variant); n.Add("0000000000000000000000000000b" + (100 + i).ToString("D3"), feat);
+        }
+        // Volley Fire exactly as native: the base lists its variant (last, as 2.1.7b does), whose visibility names a rank-1 feature
+        // with no group and an aura (the aura's buff is not modeled), in no selection.
+        n.VolleyFire = New<BlueprintFeature>("VolleyFireFeature"); n.VolleyFire.Groups = new FeatureGroup[0]; n.VolleyFire.Ranks = 1;
+        n.VolleyFire.ComponentsArray = new BlueprintComponent[] { New<AuraFeatureComponent>("$VolleyFireAura") };
+        n.VolleyFireVariant = New<BlueprintAbility>("VanguardTacticianVolleyFireAbility");
+        AbilityShowIfCasterHasFact volleyShow = New<AbilityShowIfCasterHasFact>("$VanguardShowVolleyFire"); volleyShow.UnitFact = n.VolleyFire;
+        n.VolleyFireVariant.ComponentsArray = new BlueprintComponent[] { volleyShow }; n.VolleyFireVariant.Parent = n.Vanguard;
+        n.VanguardVariants[vanguardMap.Length] = n.VolleyFireVariant;
+        n.Add(VolleyFireVariantGuid, n.VolleyFireVariant); n.Add(VolleyFireFeatureGuid, n.VolleyFire);
+        n.TeamworkSelection = New<BlueprintFeatureSelection>("TeamworkFeat"); n.TeamworkSelection.Group = FeatureGroup.TeamworkFeat; n.TeamworkSelection.Group2 = FeatureGroup.None;
+        n.TeamworkSelection.AllFeatures = n.Teamwork.ToArray(); n.TeamworkSelection.Features = n.Teamwork.ToArray();
+        n.Add(TeamworkSelectionGuid, n.TeamworkSelection);
+        AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
+        n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
+        n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
         return n;
     }
 
@@ -620,6 +657,16 @@ public static class CavalierChassisProbe
             new[] { "cavalier-challenge-types", "cav02-challenge-types-05", "cav02-challenge-types-08" },
             new[] { "cavalier-challenge-types", "cav02-challenge-types-06", "cav02-challenge-types-08" },
             new[] { "cavalier-challenge-types", "cav02-challenge-types-07", "cav02-challenge-types-08" },
+            new[] { "cavalier-tactician-share", "cav03-tactician-share-01", "cav03-tactician-share-05" },
+            new[] { "cavalier-tactician-share", "cav03-tactician-share-02", "cav03-tactician-share-05" },
+            new[] { "cavalier-tactician-share", "cav03-tactician-share-03", "cav03-tactician-share-05" },
+            new[] { "cavalier-tactician-share", "cav03-tactician-share-04", "cav03-tactician-share-05" },
+            new[] { "cavalier-tactician-swift", "cav03-tactician-swift-01", "cav03-tactician-swift-03" },
+            new[] { "cavalier-tactician-swift", "cav03-tactician-swift-02", "cav03-tactician-swift-03" },
+            new[] { "cavalier-tactician-life", "cav03-tactician-life-01", "cav03-tactician-life-03" },
+            new[] { "cavalier-tactician-life", "cav03-tactician-life-02", "cav03-tactician-life-03" },
+            new[] { "cavalier-tactician-combat", "cav03-tactician-combat-01", "cav03-tactician-combat-03" },
+            new[] { "cavalier-tactician-combat", "cav03-tactician-combat-02", "cav03-tactician-combat-03" },
             new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
         })
             Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&
@@ -846,6 +893,1001 @@ public static class CavalierChassisProbe
 
     static Func<T> GraphReader<T>(T graph) { return () => graph; }
 
+    // Sprint 03A: the Tactician blueprints as registration builds them, refusal of malformed native teamwork inputs, and which share
+    // variants and forms a caster sees. Offline: detached units with the native feature collection and selection data, no engine.
+    static UnitDescriptor Picked(UnitDescriptor unit, BlueprintFeatureSelection selection, int level, BlueprintFeature feat)
+    {
+        FieldInfo map = typeof(UnitProgressionData).GetField("m_Selections", F);
+        if (map.GetValue(unit.Progression) == null) map.SetValue(unit.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
+        unit.Progression.AddSelection(selection, level, feat);
+        return unit;
+    }
+
+    public static int RunTactician(Assembly product)
+    {
+        kmc = product;
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Type keys = K("KingmakerMountedCombat.Domain.CavalierTacticianFeats");
+        string[] featKeys = (string[])Get(keys, "Keys");
+
+        // Malformed native teamwork inputs never refuse registration (a save that names the class must load): the class registers,
+        // the affected feat is not offered, and the private publication is refused with the problem named.
+        Func<Action<Natives>, string, string> malformed = (mutate, problem) =>
+        {
+            Natives m = NativeLibrary(); mutate(m);
+            string offer = OfferRefusal(m);
+            object g = lastOfferGraph;
+            BlueprintFeature[] derived = g == null ? null : (BlueprintFeature[])Get(g, "TeamworkFeats");
+            BlueprintFeatureSelection pick = g == null ? null : (BlueprintFeatureSelection)Get(g, "TacticianSelection");
+            return offer != null && !offer.StartsWith("NOT REGISTERED") && offer.Contains(problem) && derived != null && derived.Count(f => f == null) == 1 &&
+                pick.AllFeatures.Length == 10 ? null : (offer ?? "OFFERED");
+        };
+        string bad = malformed(m => m.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = m.VanguardVariants.Skip(1).ToArray(), "no longer lists its Outflank variant");
+        Check(bad == null, "C03A-1 a Vanguard list missing a native variant still registers the class, offers the other ten feats and refuses publication (" + bad + ")");
+        bad = malformed(m => m.Teamwork[3].Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat }, "ShieldedCaster variant does not name one rank-1 native teamwork feat");
+        Check(bad == null, "C03A-1 a variant naming a non-teamwork feat leaves that feat unoffered and refuses publication (" + bad + ")");
+        bad = malformed(m => m.VanguardVariants[1].ComponentsArray.OfType<AbilityShowIfCasterHasFact>().Single().UnitFact = m.Teamwork[0], "names the same teamwork feat");
+        Check(bad == null, "C03A-1 two variants naming one feat leave the duplicate unoffered and refuse publication (" + bad + ")");
+        bad = malformed(m => m.Teamwork[Array.IndexOf(featKeys, "ShakeItOff")].Ranks = 2, "ShakeItOff variant does not name one rank-1");
+        Check(bad == null, "C03A-3 a teamwork feat with more than one rank is not offered and refuses publication (" + bad + ")");
+        bad = malformed(m => m.Teamwork[Array.IndexOf(featKeys, "AlliedSpellcaster")].Groups = new FeatureGroup[0], "AlliedSpellcaster variant does not name one rank-1 native teamwork feat");
+        Check(bad == null, "C03A-1 one of the eleven shaped like Volley Fire (no feature group) is not offered and refuses publication (" + bad + ")");
+
+        // The native 2.1.7b shape: the base lists twelve variants and the twelfth names VolleyFireFeature, which is no teamwork feat.
+        // Publication succeeds with exactly the eleven; the Volley Fire variant is never read, offered or shared.
+        Natives shaped = NativeLibrary();
+        AbilityVariants shapedList = shaped.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single();
+        string shapedOffer = OfferRefusal(shaped);
+        object shapedGraph = lastOfferGraph;
+        BlueprintFeature[] shapedFeats = shapedGraph == null ? null : (BlueprintFeature[])Get(shapedGraph, "TeamworkFeats");
+        Check(featKeys.Length == 11 && !featKeys.Contains("VolleyFire") && shapedList.Variants.Length == 12 && ReferenceEquals(shapedList.Variants[11], shaped.VolleyFireVariant) &&
+            shaped.VolleyFire.Groups.Length == 0 && shaped.VolleyFire.Ranks == 1 && shaped.VolleyFire.ComponentsArray.OfType<AuraFeatureComponent>().Count() == 1 &&
+            !shaped.TeamworkSelection.AllFeatures.Contains(shaped.VolleyFire) && shaped.TeamworkSelection.AllFeatures.SequenceEqual(shaped.Teamwork),
+            "C03A-1 the synthetic natives model 2.1.7b: twelve Vanguard variants, Volley Fire's feat ungrouped with an aura and outside the teamwork selection of eleven");
+        Check(shapedOffer == null && shapedFeats != null && shapedFeats.SequenceEqual(shaped.Teamwork),
+            "C03A-1 with the native Volley Fire shape the Tactician publishes with exactly the eleven native teamwork feats (" + (shapedOffer ?? "published") + ")");
+        Natives withoutVolley = NativeLibrary();
+        withoutVolley.Vanguard.ComponentsArray.OfType<AbilityVariants>().Single().Variants = withoutVolley.VanguardVariants.Take(11).ToArray();
+        string withoutVolleyOffer = OfferRefusal(withoutVolley);
+        Check(withoutVolleyOffer == null, "C03A-1 the Volley Fire variant is never read: a base without it publishes the same eleven (" + (withoutVolleyOffer ?? "published") + ")");
+
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var cls = (BlueprintCharacterClass)Get(graph, "Class");
+        var tactician = (BlueprintFeature)Get(graph, "Tactician");
+        var greater = (BlueprintFeature)Get(graph, "GreaterTactician");
+        var master = (BlueprintFeature)Get(graph, "MasterTactician");
+        var selection = (BlueprintFeatureSelection)Get(graph, "TacticianSelection");
+        var standard = (BlueprintAbility)Get(graph, "TacticianAbility");
+        var swift = (BlueprintAbility)Get(graph, "TacticianSwiftAbility");
+        var shares = (BlueprintBuff[])Get(graph, "TacticianShares");
+        var resource = (BlueprintAbilityResource)Get(graph, "TacticianResource");
+        Check(selection.AllFeatures.SequenceEqual(n.Teamwork) && selection.Features.SequenceEqual(n.Teamwork) && selection.AllFeatures.Length == 11 && selection.Obligatory && !selection.IgnorePrerequisites &&
+            selection.Mode == SelectionMode.Default, "C03A-1 the Tactician selection offers exactly the eleven native teamwork feats, honouring their prerequisites, one pick each");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(new[] { 1, 9, 17 }.All(level => entries[level - 1].Features.Count(f => ReferenceEquals(f, selection)) == 1) &&
+            entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, selection))) == 3 && entries[0].Features.Contains(tactician) &&
+            entries[8].Features.Contains(greater) && entries[16].Features.Contains(master), "C03A-1 picks at 1, 9 and 17 (1, 2 and 3 in total) with Tactician, Greater and Master Tactician");
+        string[] expectedIds = featKeys.SelectMany(k => new[] { "Tactician." + k + ".Standard", "Tactician." + k + ".Swift", "Tactician." + k + ".Buff" }).ToArray();
+        var variants = standard.ComponentsArray.OfType<AbilityVariants>().Single().Variants.Concat(swift.ComponentsArray.OfType<AbilityVariants>().Single().Variants).ToArray();
+        Check(variants.Length == 22 && shares.Length == 11 && variants.Select(v => v.AssetGuid).Concat(shares.Select(b => b.AssetGuid)).OrderBy(g => g, StringComparer.Ordinal)
+            .SequenceEqual(expectedIds.Select(k => (string)Invoke(ids, "Guid", k)).OrderBy(g => g, StringComparer.Ordinal)), "C03A-1 every share variant and share buff carries its own stable identity");
+        Check(standard.ActionType == UnitCommandType(standard) && standard.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard &&
+            swift.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && variants.Take(11).All(v => v.ActionType == standard.ActionType) && variants.Skip(11).All(v => v.ActionType == swift.ActionType),
+            "C03A-2 the standard form and its variants are standard actions; the swift form and its variants are swift");
+        Check(shares.All(b => b.Stacking == StackingType.Stack && b.IsClassFeature), "C03A-3 one share buff per source (stacking by source, never replacing another caster's share)");
+        Check(variants.All(v => v.ComponentsArray.OfType<AbilityResourceLogic>().Single().IsSpendResource && ReferenceEquals(v.ComponentsArray.OfType<AbilityResourceLogic>().Single().RequiredResource, resource)),
+            "C03A-2 every variant spends one use of the one common pool");
+        string[] volleyIds = { "Tactician.VolleyFire.Standard", "Tactician.VolleyFire.Swift", "Tactician.VolleyFire.Buff" };
+        Check(!selection.AllFeatures.Contains(n.VolleyFire) && !selection.Features.Contains(n.VolleyFire) &&
+            variants.All(v => v.ComponentsArray.All(c => !c.GetType().GetFields(F).Any(f => !f.IsStatic && ReferenceEquals(f.GetValue(c), n.VolleyFire)))) &&
+            shares.All(b => b.ComponentsArray.All(c => !c.GetType().GetFields(F).Any(f => !f.IsStatic && ReferenceEquals(f.GetValue(c), n.VolleyFire)))) &&
+            volleyIds.All(k => !Ids(true).Contains((string)Invoke(ids, "Guid", k)) && Ids(false).Contains((string)Invoke(ids, "Guid", k)) && !n.ById.ContainsKey((string)Invoke(ids, "Guid", k))),
+            "C03A-1 Volley Fire is neither offered nor shared: no pick, variant or share buff names it, and its three retired identities stay reserved and unregistered");
+
+        var service = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
+        var readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph });
+        Invoke(service, "Start", new object[] { new Action<string>(Console.WriteLine), readGraph, new Func<object>(() => null),
+            new Func<IEnumerable<UnitEntityData>>(() => new UnitEntityData[0]), new Action<Buff>(b => { }) });
+        try
+        {
+            Type earned = K("KingmakerMountedCombat.Integration.CavalierTacticianEarned");
+            Func<BlueprintAbility, UnitEntityData, bool> sees = (variant, caster) => (bool)earned.GetMethod("CorrectCaster").Invoke(variant.ComponentsArray.First(c => c.GetType() == earned), new object[] { caster });
+            Type form = K("KingmakerMountedCombat.Integration.CavalierTacticianForm");
+            Func<bool, UnitDescriptor, bool> inForm = (isSwift, unit) => (bool)form.GetMethod("InForm", F).Invoke(null, new object[] { unit, isSwift, greater });
+            BlueprintFeature outflank = n.Teamwork[0], precise = n.Teamwork[Array.IndexOf(featKeys, "PreciseStrike")];
+            BlueprintAbility stdOutflank = variants[0], swiftOutflank = variants[featKeys.Length], stdPrecise = variants[Array.IndexOf(featKeys, "PreciseStrike")];
+
+            UnitEntityData l1 = Entity(Picked(Unit(n.Human, false, cls, 1, tactician, outflank), selection, 1, outflank), "tactician-l1");
+            Check(sees(stdOutflank, l1) && !sees(stdPrecise, l1), "C03A-1 an L1 Cavalier sees the variant of the feat it earned and no other");
+            Check(inForm(false, l1.Descriptor) && !inForm(true, l1.Descriptor) && !sees(swiftOutflank, l1), "C03A-2 through level 8 only the standard form is offered");
+            UnitEntityData l9 = Entity(Picked(Picked(Unit(n.Human, false, cls, 9, tactician, greater, outflank, precise), selection, 1, outflank), selection, 9, precise), "tactician-l9");
+            Check(sees(swiftOutflank, l9) && !sees(stdOutflank, l9) && inForm(true, l9.Descriptor) && !inForm(false, l9.Descriptor), "C03A-2 from Greater Tactician only the swift form is offered, never both");
+            Check(sees(variants[featKeys.Length + Array.IndexOf(featKeys, "PreciseStrike")], l9), "C03A-1 the second earned pick (level 9) has its own swift variant");
+            UnitEntityData other = Entity(Picked(Unit(n.Human, false, cls, 1, tactician, outflank), n.CombatPick, 1, outflank), "tactician-other-source");
+            Check(!sees(stdOutflank, other), "C03A-1 a teamwork feat learned through another selection alone confers no share variant");
+            UnitEntityData lost = Entity(Picked(Unit(n.Human, false, cls, 1, tactician), selection, 1, outflank), "tactician-lost-pick");
+            Check(!sees(stdOutflank, lost), "C03A-1 a pick whose feat is gone (level loss or respec) removes its variant");
+            UnitDescriptor plain = Unit(n.Human, false, null, 0, outflank);
+            typeof(UnitProgressionData).GetField("m_Selections", F).SetValue(plain.Progression, new Dictionary<BlueprintFeatureSelection, FeatureSelectionData>());
+            UnitEntityData stranger = Entity(plain, "tactician-not-cavalier");
+            Check(!sees(stdOutflank, stranger), "C03A-1 a non-Cavalier holding the feat sees no share variant");
+            IndependentGrantChecks(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), n.Human, outflank, precise);
+            PersistenceChecks(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), n, shares[0], outflank, "$KMC_Cavalier_Tactician_Share_" + featKeys[0]);
+        }
+        finally { Invoke(service, "Stop", (BlueprintBuff)Get(graph, "ChallengeMark")); }
+        Console.WriteLine("CAVALIER TACTICIAN REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+    static Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType UnitCommandType(BlueprintAbility ability) { return ability.ActionType; }
+
+    // R3: the production reading of the genuine native add-if-absent sources (CavalierTacticianService.Entitlements) on detached units.
+    // The native components are the 2.1.7b types themselves (AddTemporaryFeat, AddFeatureToCompanion, ShareFeaturesWithCompanion);
+    // their native grant and removal order is exercised against the production holder algorithm in Test-CavalierTactician.ps1.
+    static T SourceFact<T>(BlueprintFact blueprint, UnitDescriptor owner, params GameLogicComponent[] components) where T : Fact
+    {
+        T fact = (T)FormatterServices.GetUninitializedObject(typeof(T));
+        typeof(Fact).GetField("Blueprint", F).SetValue(fact, blueprint);
+        typeof(Fact).GetField("m_Components", F).SetValue(fact, components.ToList());
+        if (fact is OwnedFact<UnitDescriptor>) typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(fact, new object[] { owner });
+        foreach (GameLogicComponent component in components)
+        {
+            component.Fact = fact;
+            ((OwnedGameLogicComponent<UnitDescriptor>)component).Owner = owner;
+        }
+        SourceState(fact, true, false, true);
+        return fact;
+    }
+    static void SourceState(Fact fact, bool active, bool deactivating, bool turnedOn)
+    {
+        typeof(Fact).GetField("<Active>k__BackingField", F).SetValue(fact, active);
+        typeof(Fact).GetField("m_Deactivating", F).SetValue(fact, deactivating);
+        typeof(Fact).GetField("m_TurnedOn", F).SetValue(fact, turnedOn);
+    }
+    static string Kinds(Type service, UnitDescriptor recipient, BlueprintFeature feat)
+    {
+        var found = (IEnumerable)Invoke(service, "Entitlements", recipient, feat);
+        return string.Join(",", found.Cast<object>().Select(g => Get(g, "Kind").ToString()).ToArray());
+    }
+    static void IndependentGrantChecks(Type service, BlueprintRace race, BlueprintFeature outflank, BlueprintFeature precise)
+    {
+        Check(Get(service, "TemporaryFeatApplied") != null, "R3 the native AddTemporaryFeat still records its grant in m_AppliedFeat (the reconciliation's contract)");
+        UnitDescriptor recipient = Unit(race, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(recipient, new BuffCollection(recipient));
+        Entity(recipient, "tactician-r3-recipient");
+        AddTemporaryFeat temporary = New<AddTemporaryFeat>("probe-r3-temporary");
+        temporary.Feat = outflank;
+        Buff buff = SourceFact<Buff>(New<BlueprintBuff>("probe-r3-temporary-buff"), recipient, temporary);
+        recipient.Buffs.RawFacts.Add(buff);
+        Check(Kinds(service, recipient, outflank) == "TemporaryFeat", "R3 an active native AddTemporaryFeat buff that skipped its grant entitles its owner (" + Kinds(service, recipient, outflank) + ")");
+        Check(Kinds(service, recipient, precise) == "", "R3 an AddTemporaryFeat naming another feat entitles nothing");
+        Feature held = SourceFact<Feature>(outflank, recipient);
+        recipient.Progression.Features.RawFacts.Add(held);
+        FieldInfo applied = typeof(AddTemporaryFeat).GetField("m_AppliedFeat", F);
+        applied.SetValue(temporary, held);
+        Check(Kinds(service, recipient, outflank) == "", "R3 an AddTemporaryFeat whose own recorded grant is still held needs no reconciliation");
+        recipient.Progression.Features.RawFacts.Remove(held);
+        Check(Kinds(service, recipient, outflank) == "TemporaryFeat", "R3 an AddTemporaryFeat whose recorded grant is gone is entitled again");
+        applied.SetValue(temporary, null);
+        SourceState(buff, false, false, false);
+        Check(Kinds(service, recipient, outflank) == "", "R3 an inactive AddTemporaryFeat buff entitles nothing");
+        SourceState(buff, true, true, true);
+        Check(Kinds(service, recipient, outflank) == "", "R3 an AddTemporaryFeat buff in its own deactivation entitles nothing");
+
+        UnitDescriptor master = Unit(race, false, null, 0, outflank);
+        // As native level-up leaves a pick: Feature.Source names the progression it came from.
+        Feature picked = (Feature)master.Progression.Features.RawFacts.First(f => ReferenceEquals(f.Blueprint, outflank));
+        picked.Source = New<BlueprintProgression>("probe-r3-progression");
+        UnitDescriptor pet = Unit(race, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(master, new BuffCollection(master));
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(pet, new BuffCollection(pet));
+        UnitEntityData masterUnit = Entity(master, "tactician-r3-master"), petUnit = Entity(pet, "tactician-r3-pet");
+        UnitEntityData otherPet = Entity(Unit(race, false, null, 0), "tactician-r3-other-pet");
+        typeof(UnitDescriptor).GetField("Master", F).SetValue(pet, Ref(masterUnit, masterUnit.UniqueId));
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(petUnit, petUnit.UniqueId));
+        ShareFeaturesWithCompanion shared = New<ShareFeaturesWithCompanion>("probe-r3-shared");
+        shared.Features = new[] { outflank };
+        AddFeatureToCompanion single = New<AddFeatureToCompanion>("probe-r3-single");
+        single.Feature = outflank;
+        Feature source = SourceFact<Feature>(New<BlueprintFeature>("probe-r3-companion-source"), master, shared, single);
+        master.Progression.Features.RawFacts.Add(source);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "R3 the master's native AddFeatureToCompanion and ShareFeaturesWithCompanion (turned on, master holding the feat) entitle its current pet (" + Kinds(service, pet, outflank) + ")");
+        Check(Kinds(service, pet, precise) == "", "R3 companion sources entitle only the feats they name");
+        SourceState(source, true, false, false);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3 a turned-off ShareFeaturesWithCompanion entitles nothing; AddFeatureToCompanion grants on activation and still does");
+        SourceState(source, true, false, true);
+        Fact masterOwn = master.Progression.Features.RawFacts.First(f => ReferenceEquals(f.Blueprint, outflank));
+        master.Progression.Features.RawFacts.Remove(masterOwn);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3 ShareFeaturesWithCompanion entitles nothing once the master no longer holds the feat");
+        master.Progression.Features.RawFacts.Add(masterOwn);
+        // F1: the master's fact is now carried by a live share of the production component, so it entitles the pet to nothing; the same
+        // fact without a carrier, or a second independent one in Logic, entitles again.
+        GameLogicComponent masterShare = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-f1-master-share");
+        masterShare.GetType().GetField("Feat", F).SetValue(masterShare, outflank);
+        FieldInfo carried = masterShare.GetType().GetField("m_Created", F);
+        Buff masterBuff = SourceFact<Buff>(New<BlueprintBuff>("probe-f1-master-buff"), master, masterShare);
+        master.Buffs.RawFacts.Add(masterBuff);
+        carried.SetValue(masterShare, masterOwn);
+        Check(master.HasFact(outflank) && Kinds(service, pet, outflank) == "FeatureToCompanion", "F1 production: a master whose only fact is a share's passes nothing on through ShareFeaturesWithCompanion (" + Kinds(service, pet, outflank) + ")");
+        Feature logicOwn = SourceFact<Feature>(outflank, master);
+        master.Logic.RawFacts.Add(logicOwn);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3.1 production: a temporary fact in Logic (a Vanguard's grant) beside the share's entitles the pet to no lasting feature (" + Kinds(service, pet, outflank) + ")");
+        master.Logic.RawFacts.Remove(logicOwn);
+        carried.SetValue(masterShare, null);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "F1 production: a pick no share carries is the master's own");
+        var origin = picked.Source;
+        picked.Source = null;
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3.1 production: a feature no progression gave (a temporary AddFacts grant) entitles the pet to no lasting feature");
+        picked.Source = origin;
+        Check(typeof(Feature).GetProperty("Source", F).GetCustomAttributes(typeof(JsonPropertyAttribute), true).Length == 1, "R3.1 production: the native save keeps Feature.Source, so a pick stays lasting after a load");
+        TemporaryMasterChecks(service, master, pet, petUnit, source, single, picked);
+        // The native OnTurnOn itself, between the production prefix and postfix: what it copied of a share-only feat is withdrawn, exactly.
+        try
+        {
+            Array offered = (Array)Get(service.GetProperty("Graph", F).GetValue(null, null), "TeamworkFeats");
+            BlueprintFeature listed = offered.Cast<BlueprintFeature>().First(f => !ReferenceEquals(f, outflank) && !ReferenceEquals(f, precise));
+            shared.Features = new[] { listed };
+            masterShare.GetType().GetField("Feat", F).SetValue(masterShare, listed);
+            Feature temporary1 = Ranked(SourceFact<Feature>(listed, master));
+            master.Progression.Features.RawFacts.Add(temporary1);
+            Func<IList> withheld = () => (IList)Invoke(service, "WithheldFromCompanion", shared);
+            Check(withheld() == null, "F1 production: an independent master withholds nothing from the native source");
+            carried.SetValue(masterShare, temporary1);
+            IList kept = withheld();
+            Check(kept != null && kept.Count == 1 && ReferenceEquals(kept[0], listed), "F1 production: the native source turned on over a share-only feat has exactly that feat withheld");
+            Feature bystander = Ranked(SourceFact<Feature>(precise, pet)), copied = Ranked(SourceFact<Feature>(listed, pet));
+            pet.Progression.Features.RawFacts.Add(bystander);
+            pet.Progression.Features.RawFacts.Add(copied);
+            // The native removal needs the engine; the persistence checks' confined stand-in for it removes exactly the given fact.
+            var removal = Harmony12.HarmonyInstance.Create("probe.cavalier.f1withdraw");
+            removal.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("RemoveFactStandIn", F)), null, null);
+            try { standInFeat = listed; Invoke(service, "WithdrawFromCompanion", shared, kept); }
+            finally { removal.UnpatchAll("probe.cavalier.f1withdraw"); standInFeat = null; }
+            Check(!pet.Progression.Features.RawFacts.Contains(copied) && pet.Progression.Features.RawFacts.Contains(bystander), "F1 production: exactly the fact the native call added is removed");
+            pet.Progression.Features.RawFacts.Add(copied);
+            Check(withheld() == null, "F1 production: a pet that already holds the feat is never touched");
+            pet.Progression.Features.RawFacts.Remove(copied);
+            CompanionWiringChecks(master, pet, petUnit, shared, listed, temporary1, carried, masterShare);
+            pet.Progression.Features.RawFacts.Remove(bystander); master.Progression.Features.RawFacts.Remove(temporary1);
+        }
+        finally { shared.Features = new[] { outflank }; master.Buffs.RawFacts.Remove(masterBuff); }
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(otherPet, otherPet.UniqueId));
+        Check(Kinds(service, pet, outflank) == "", "R3 a master whose current pet is another unit entitles nothing to this one");
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(petUnit, petUnit.UniqueId));
+        SourceState(source, false, false, false);
+        Check(Kinds(service, pet, outflank) == "", "R3 an inactive companion source entitles nothing");
+        Check(Kinds(service, master, outflank) == "", "R3 a unit that is no pet has no companion source");
+        ReconcileChecks(service, race);
+        LiveShareChecks(service, race, outflank, precise);
+    }
+
+    // R3.1 through the production reconciliation: the pet's share has just ended while the native companion source is on. The master's
+    // temporary grant alone leaves the pet nothing, a genuine pick gives it the native feature, and the master's facts are untouched.
+    static void TemporaryMasterChecks(Type service, UnitDescriptor master, UnitDescriptor pet, UnitEntityData petUnit, Feature source, AddFeatureToCompanion single, Feature picked)
+    {
+        BlueprintFeature feat = picked.Blueprint;
+        var components = (List<GameLogicComponent>)typeof(Fact).GetField("m_Components", F).GetValue(source);
+        FieldInfo state = typeof(UnitDescriptor).GetField("State", F), presence = service.GetField("StatePresence", F);
+        object before = state.GetValue(pet);
+        Func<int> held = () => pet.Progression.Features.RawFacts.Concat(pet.Logic.RawFacts).Count(f => ReferenceEquals(f.Blueprint, feat));
+        Func<int> reconcile = () => (int)Invoke(service, "Reconcile", pet, feat);
+        var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.r31");
+        Feature temporary = SourceFact<Feature>(feat, master);
+        standInFeat = feat;
+        try
+        {
+            components.Remove(single);
+            state.SetValue(pet, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, petUnit)));
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }),
+                new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+            master.Progression.Features.RawFacts.Remove(picked);
+            master.Logic.RawFacts.Add(temporary);
+            int granted = reconcile();
+            Check(granted == 0 && held() == 0 && master.Logic.RawFacts.Contains(temporary), "R3.1 production: a share ending on the pet during the master's temporary grant gives the pet nothing and leaves the master's grant (" + granted + ", " + held() + ")");
+            master.Logic.RawFacts.Remove(temporary);
+            Check(reconcile() == 0 && held() == 0, "R3.1 production: nothing once the temporary grant has ended either");
+            master.Progression.Features.RawFacts.Add(picked);
+            master.Logic.RawFacts.Add(temporary);
+            granted = reconcile();
+            Check(granted == 1 && held() == 1 && pet.Progression.Features.HasFact(feat), "R3.1 production: a trained master, also under a temporary grant, still passes its native feature to the pet (" + granted + ", " + held() + ")");
+        }
+        finally
+        {
+            harmony.UnpatchAll("probe.cavalier.r31"); standInFeat = null; presence.SetValue(null, null); state.SetValue(pet, before);
+            pet.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, feat)); master.Logic.RawFacts.Remove(temporary);
+            if (!master.Progression.Features.RawFacts.Contains(picked)) master.Progression.Features.RawFacts.Add(picked);
+            components.Add(single);
+        }
+    }
+
+    // The genuine native ShareFeaturesWithCompanion.OnTurnOn under the production prefix and postfix: for the master itself and for a
+    // level-up copy of it (its own fact, no buffs, the real pet). The native add and remove are the confined stand-ins for this one feat.
+    static void CompanionWiringChecks(UnitDescriptor master, UnitDescriptor pet, UnitEntityData petUnit, ShareFeaturesWithCompanion source, BlueprintFeature listed, Feature carriedFact, FieldInfo carried, object share)
+    {
+        Type patches = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedTypes(F).First(t => t.GetMethod("TacticianCompanionSharePrefix", F) != null);
+        MethodInfo turnOn = typeof(ShareFeaturesWithCompanion).GetMethod("OnTurnOn", F | BindingFlags.DeclaredOnly);
+        Check(turnOn.MetadataToken == 0x060088DF, "F1 wiring: the patched native method is ShareFeaturesWithCompanion.OnTurnOn (0x060088DF)");
+        UnitDescriptor copy = Unit(null, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(copy, new BuffCollection(copy));
+        Entity(copy, "tactician-f1-preview-copy");
+        typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(copy, Ref(petUnit, petUnit.UniqueId));
+        copy.Progression.Features.RawFacts.Add(Ranked(SourceFact<Feature>(listed, copy)));
+        ShareFeaturesWithCompanion copied = New<ShareFeaturesWithCompanion>("probe-f1-copy-shared");
+        copied.Features = new[] { listed };
+        copy.Progression.Features.RawFacts.Add(SourceFact<Feature>(New<BlueprintFeature>("probe-f1-copy-source"), copy, copied));
+        Func<int> held = () => pet.Progression.Features.RawFacts.Count(f => ReferenceEquals(f.Blueprint, listed));
+        Action clear = () => pet.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, listed));
+        var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.f1wiring");
+        standInFeat = listed;
+        try
+        {
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+            harmony.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("RemoveFactStandIn", F)), null, null);
+            source.OnTurnOn(); int direct = held(); clear();
+            copied.OnTurnOn(); int preview = held(); clear();
+            Check(direct == 1 && preview == 1, "F1 wiring baseline: unpatched, the native source copies the share's feat to the real pet, from the master and from a preview copy (" + direct + ", " + preview + ")");
+            harmony.Patch(turnOn, new Harmony12.HarmonyMethod(patches.GetMethod("TacticianCompanionSharePrefix", F)), new Harmony12.HarmonyMethod(patches.GetMethod("TacticianCompanionSharePostfix", F)), null);
+            source.OnTurnOn(); direct = held(); clear();
+            copied.OnTurnOn(); preview = held(); clear();
+            Check(direct == 0 && preview == 0, "F1 wiring: under the production patch neither the share-only master nor its preview copy leaves the feat on the pet (" + direct + ", " + preview + ")");
+            carried.SetValue(share, null);
+            source.OnTurnOn(); direct = held(); clear();
+            copied.OnTurnOn(); preview = held(); clear();
+            Check(direct == 1 && preview == 1, "F1 wiring: an independent master keeps the native behaviour under the patch (" + direct + ", " + preview + ")");
+            carried.SetValue(share, carriedFact);
+        }
+        finally { harmony.UnpatchAll("probe.cavalier.f1wiring"); standInFeat = null; }
+    }
+
+    // The production reconciliation (CavalierTacticianService.Reconcile through CavalierTacticianReconciliation) on genuine native
+    // AddTemporaryFeat components and the native UnitLogicCollection. The game-state membership is the probe seam StatePresence.
+    // Offline, the native fact constructor needs the engine (Unity internal calls) and FactCollection.AddFact reads Game.Instance, so
+    // for this probe's own feat only, a Harmony prefix stands in for the base FactCollection.AddFact: it inserts one detached, active
+    // feature into the collection the production code called and returns it, as the native add does (the native OwnedFactCollection
+    // override and its gain event still run).
+    static BlueprintFeature standInFeat;
+    static Feature Ranked(Feature feature) { typeof(Feature).GetProperty("Rank", F).GetSetMethod(true).Invoke(feature, new object[] { 1 }); return feature; }
+    static bool AddFactStandIn(FactCollection __instance, BlueprintFact blueprint, ref Fact __result)
+    {
+        if (blueprint == null || !ReferenceEquals(blueprint, standInFeat)) return true;
+        // Rank 1, as the native Feature constructor sets it.
+        Feature made = Ranked(SourceFact<Feature>(blueprint, (UnitDescriptor)typeof(OwnedFactCollection<UnitDescriptor>).GetProperty("Owner", F).GetValue(__instance, null)));
+        __instance.RawFacts.Add(made);
+        __result = made;
+        return false;
+    }
+    static void ReconcileChecks(Type service, BlueprintRace race)
+    {
+        BlueprintFeature feat = New<BlueprintFeature>("probe-r3-reconciled-feat");
+        feat.ComponentsArray = new BlueprintComponent[0];
+        feat.Ranks = 1;
+        UnitDescriptor recipient = Unit(race, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(recipient, new BuffCollection(recipient));
+        typeof(UnitDescriptor).GetField("State", F).SetValue(recipient, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+        UnitEntityData unit = Entity(recipient, "tactician-r3-reconcile");
+        FieldInfo applied = typeof(AddTemporaryFeat).GetField("m_AppliedFeat", F);
+        AddTemporaryFeat first = New<AddTemporaryFeat>("probe-r3-first"), second = New<AddTemporaryFeat>("probe-r3-second");
+        first.Feat = feat; second.Feat = feat;
+        recipient.Buffs.RawFacts.Add(SourceFact<Buff>(New<BlueprintBuff>("probe-r3-first-buff"), recipient, first));
+        recipient.Buffs.RawFacts.Add(SourceFact<Buff>(New<BlueprintBuff>("probe-r3-second-buff"), recipient, second));
+        Invoke(service, "Start", new Action<string>(Console.WriteLine));
+        FieldInfo presence = service.GetField("StatePresence", F);
+        Func<int> reconcile = () => (int)Invoke(service, "Reconcile", recipient, feat);
+        var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.r3reconcile");
+        standInFeat = feat;
+        harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }),
+            new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)), null, null);
+        Action reset = () => { recipient.Logic.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, feat)); applied.SetValue(first, null); applied.SetValue(second, null); };
+        try
+        {
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, unit)));
+            int granted = reconcile();
+            Fact made = applied.GetValue(first) as Fact;
+            Check(granted == 1 && made != null && recipient.Logic.RawFacts.Contains(made) && ReferenceEquals(made.Blueprint, feat) && recipient.Logic.RawFacts.Count(f => ReferenceEquals(f.Blueprint, feat)) == 1 &&
+                !recipient.Progression.Features.HasFact(feat), "R3 production reconciliation: the first native AddTemporaryFeat grants in Logic through its own call and records it in m_AppliedFeat (granted " + granted + ")");
+            Check(applied.GetValue(second) == null, "R3 production reconciliation: the second valid AddTemporaryFeat skips, as its native activation would");
+            Check(reconcile() == 0 && recipient.Logic.RawFacts.Count(f => ReferenceEquals(f.Blueprint, feat)) == 1, "R3 production reconciliation: nothing more while the recipient holds the feat");
+            reset();
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => false));
+            Check(reconcile() == 0 && applied.GetValue(first) == null && !recipient.Logic.HasFact(feat), "R3 production reconciliation: nothing for a recipient outside the game state");
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => ReferenceEquals(u, unit)));
+            recipient.State.LifeState = UnitLifeState.Dead;
+            Check(reconcile() == 0 && applied.GetValue(first) == null && !recipient.Logic.HasFact(feat), "R3 production reconciliation: nothing for a dead recipient");
+            recipient.State.LifeState = UnitLifeState.Conscious;
+            unit.Destroyed = true;
+            Check(reconcile() == 0 && applied.GetValue(first) == null && !recipient.Logic.HasFact(feat), "R3 production reconciliation: nothing for a recipient being destroyed or disposed (Destroyed is set before its descriptor disposes Logic and Buffs)");
+            unit.Destroyed = false;
+            Check(reconcile() == 1 && applied.GetValue(first) != null, "R3 production reconciliation: the same recipient present and alive is reconciled again");
+        }
+        finally { presence.SetValue(null, null); harmony.UnpatchAll("probe.cavalier.r3reconcile"); standInFeat = null; }
+    }
+
+    // The production validation of a staged share (CavalierTacticianService.LiveShare) and the prior-set scan (AllSharesFrom) on
+    // genuine native buffs carrying the product's share component.
+    static void LiveShareChecks(Type service, BlueprintRace race, BlueprintFeature outflank, BlueprintFeature precise)
+    {
+        UnitDescriptor recipient = Unit(race, false, null, 0, outflank);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(recipient, new BuffCollection(recipient));
+        UnitEntityData recipientUnit = Entity(recipient, "tactician-r3-live-recipient");
+        UnitEntityData caster = Entity(Unit(race, false, null, 0), "tactician-r3-live-caster"), other = Entity(Unit(race, false, null, 0), "tactician-r3-live-other");
+        GameLogicComponent holder = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-r3-holder");
+        holder.GetType().GetField("Feat", F).SetValue(holder, outflank);
+        Buff grant = SourceFact<Buff>(New<BlueprintBuff>("probe-r3-share-buff"), recipient, holder);
+        MechanicsContext context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
+        typeof(MechanicsContext).GetField("m_CasterReference", F).SetValue(context, Ref(caster, caster.UniqueId));
+        typeof(Buff).GetField("m_Context", F).SetValue(grant, context);
+        recipient.Buffs.RawFacts.Add(grant);
+        Func<UnitEntityData, BlueprintFeature, bool> live = (who, feat) => (bool)Invoke(service, "LiveShare", recipient, grant, who, feat);
+        Check(live(caster, outflank), "R3 LiveShare: an active share of this caster naming the feat the recipient holds is valid");
+        Check(!live(other, outflank), "R3 LiveShare: a share of another caster is not this cast's grant");
+        Check(!live(caster, precise), "R3 LiveShare: a share naming another feat is invalid");
+        SourceState(grant, false, false, false);
+        Check(!live(caster, outflank), "R3 LiveShare: an inactive share is invalid");
+        SourceState(grant, true, true, true);
+        Check(!live(caster, outflank), "R3 LiveShare: a share in its own deactivation is invalid");
+        SourceState(grant, true, false, true);
+        Fact own = recipient.Progression.Features.RawFacts.First(f => ReferenceEquals(f.Blueprint, outflank));
+        recipient.Progression.Features.RawFacts.Remove(own);
+        Check(!live(caster, outflank), "R3 LiveShare: a recipient that does not hold the feat (and waits for no level-up) is invalid");
+        recipient.Progression.Features.RawFacts.Add(own);
+        recipient.Buffs.RawFacts.Remove(grant);
+        Check(!live(caster, outflank), "R3 LiveShare: a share no longer in the recipient's buffs is invalid");
+        recipient.Buffs.RawFacts.Add(grant);
+        var units = new[] { recipientUnit, caster, other };
+        var mine = (IList)Invoke(service, "AllSharesFrom", caster, units);
+        var theirs = (IList)Invoke(service, "AllSharesFrom", other, units);
+        SourceState(grant, false, false, false);
+        var inactive = (IList)Invoke(service, "AllSharesFrom", caster, units);
+        Check(mine.Count == 1 && ReferenceEquals(mine[0], grant) && theirs.Count == 0 && inactive.Count == 1,
+            "R3 AllSharesFrom: the prior set holds exactly this caster's shares, in any state, never another caster's");
+    }
+
+    // Persistence of a Tactician share (C03A-3): the production share component's saved state (m_Created, m_Suspended) through the
+    // game's own save and load path, offline. Native 2.1.7b order (decompiled Assembly-CSharp):
+    //  - Save: UnitDescriptor.PreSave runs Buffs.PreSave before Progression.PreSave; Fact.PreSave copies every [JsonProperty] field of
+    //    each component into m_ComponentsData (LogicComponentData: ComponentName and the [JsonExtensionData] Data); SaveManager writes
+    //    with JsonSerializer.Create(GameSaveSettings()) (Kingmaker.EntitySystem.Persistence.JsonUtility/
+    //    DefaultJsonSettings.cs: OptInContractResolver, TypeNameHandling.Auto, PreserveReferencesHandling.Objects).
+    //  - Load: ThreadedGameLoader reads every fact with the same settings; UnitDescriptor.PostLoad then runs Buffs.PostLoad before
+    //    Progression.PostLoad (whose first step is Features.PostLoad); Fact.PostLoad re-creates the components from the blueprint
+    //    (InitializeLogicInternal), writes the saved fields back by name and calls each component's PostLoad; UnitDescriptor.TurnOn
+    //    later turns the features on before the buffs, and Fact.TurnOn calls each component's OnTurnOn. A loaded component's
+    //    OnFactActivate is not called.
+    // UnitDescriptor declares Buffs before Progression, so a save writes the carried feature in full inside the share's component data
+    // and the feature collection names it by $ref; the reverse order is checked as well. The slice: the unit's genuine buff and
+    // feature collections in an envelope written and read with the genuine DefaultSettings. In a real save the unit encloses its facts
+    // and is written first, so every Owner is a $ref to it; the slice's reference resolver binds that one id to the unit (the saved
+    // unit when writing, the loading unit when reading) and numbers every other object as the default resolver does.
+    // Probe-only stand-ins (removed afterwards; nothing in the product). On the desktop runtime a native method that reads a component's
+    // name cannot even be compiled (UnityEngine.Object.name inlines an engine call), so: Fact.PreSave runs as a Harmony reverse-patched
+    // copy of its native IL with only the name read rewritten to the probe's name table (Buff.PreSave adds only a cleanup of
+    // m_StoredFacts, which a share never has); Fact.PostLoad runs natively through a transpiler that rewrites two calls only, the
+    // component rebuild InitializeLogicInternal (Object.Instantiate is an engine call; the stand-in clones each blueprint component and
+    // runs the native OnInitialized) and the by-name component lookup (the same SingleOrDefault over the probe's names); ResourcesLibrary.
+    // TryGetBlueprint answers the probe library's identities; and the base FactCollection.AddFact (existing) and RemoveFact(Fact) stand
+    // in for the probe's feat only (the native fact constructor and the collection's update event need the engine; the native
+    // FeatureCollection overrides still run).
+    sealed class ByReference : IEqualityComparer<object>
+    {
+        bool IEqualityComparer<object>.Equals(object a, object b) { return ReferenceEquals(a, b); }
+        int IEqualityComparer<object>.GetHashCode(object value) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value); }
+    }
+    sealed class SliceReferences : IReferenceResolver
+    {
+        readonly Dictionary<string, object> byId = new Dictionary<string, object>();
+        readonly Dictionary<object, string> byObject = new Dictionary<object, string>(new ByReference());
+        int next;
+        public SliceReferences(object unit) { byId["unit"] = unit; byObject[unit] = "unit"; }
+        public object ResolveReference(object context, string reference) { object value; return byId.TryGetValue(reference, out value) ? value : null; }
+        public string GetReference(object context, object value)
+        {
+            string id;
+            if (!byObject.TryGetValue(value, out id)) { id = (++next).ToString(CultureInfo.InvariantCulture); byObject[value] = id; byId[id] = value; }
+            return id;
+        }
+        public bool IsReferenced(object context, object value) { return byObject.ContainsKey(value); }
+        public void AddReference(object context, string reference, object value) { byId[reference] = value; byObject[value] = reference; }
+    }
+    [JsonObject(MemberSerialization.OptIn)]
+    public sealed class SavedShareUnit
+    {
+        [JsonProperty] public BuffCollection Buffs;
+        [JsonProperty] public FeatureCollection Features;
+    }
+    [JsonObject(MemberSerialization.OptIn)]
+    public sealed class SavedShareUnitFeaturesFirst
+    {
+        [JsonProperty] public FeatureCollection Features;
+        [JsonProperty] public BuffCollection Buffs;
+    }
+
+    static BlueprintBuff persistShare;
+    static Dictionary<string, BlueprintScriptableObject> persistLibrary;
+    static readonly Dictionary<object, string> componentNames = new Dictionary<object, string>(new ByReference());
+    static int nameReads, rebuildCalls, lookupCalls;
+    static bool preSaveCopied;
+
+    static string ComponentName(UnityEngine.Object value)
+    {
+        string name;
+        if ((object)value != null && componentNames.TryGetValue(value, out name)) return name;
+        throw new InvalidOperationException("probe: a component outside the persistence checks was named");
+    }
+    static IEnumerable<HarmonyLib.CodeInstruction> PreSaveNames(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        MethodInfo standIn = typeof(CavalierChassisProbe).GetMethod("ComponentName", F);
+        foreach (HarmonyLib.CodeInstruction instruction in instructions)
+        {
+            MethodInfo called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "get_name" && called.DeclaringType == typeof(UnityEngine.Object))
+            {
+                instruction.opcode = System.Reflection.Emit.OpCodes.Call;
+                instruction.operand = standIn;
+                nameReads++;
+            }
+            yield return instruction;
+        }
+    }
+    // The reverse-patch target: replaced by a copy of the native Fact.PreSave (with the name read rewritten) before any call.
+    static void NativePreSave(Fact fact) { throw new NotImplementedException("probe: Fact.PreSave copy missing"); }
+    // The reverse-patch target for the native Fact.ActivateNewComponents (its warning for a component new since the save reads the
+    // component's name; that read is rewritten), which FactCollection.TurnOn and Fact.TurnOn call through TurnOnSeams.
+    static void NativeActivateNewComponents(Fact fact) { throw new NotImplementedException("probe: Fact.ActivateNewComponents copy missing"); }
+    static int activationCalls;
+    static IEnumerable<HarmonyLib.CodeInstruction> TurnOnSeams(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        MethodInfo copy = typeof(CavalierChassisProbe).GetMethod("NativeActivateNewComponents", F);
+        foreach (HarmonyLib.CodeInstruction instruction in instructions)
+        {
+            MethodInfo called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "ActivateNewComponents" && called.DeclaringType == typeof(Fact)) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = copy; activationCalls++; }
+            yield return instruction;
+        }
+    }
+    static IEnumerable<HarmonyLib.CodeInstruction> PostLoadSeams(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        MethodInfo rebuild = typeof(CavalierChassisProbe).GetMethod("RebuildComponents", F), lookup = typeof(CavalierChassisProbe).GetMethod("ComponentNamed", F);
+        foreach (HarmonyLib.CodeInstruction instruction in instructions)
+        {
+            MethodInfo called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "InitializeLogicInternal" && called.DeclaringType == typeof(Fact)) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = rebuild; rebuildCalls++; }
+            else if (called != null && called.Name == "SingleOrDefault" && called.DeclaringType == typeof(Enumerable) && called.GetParameters().Length == 2) { instruction.operand = lookup; lookupCalls++; }
+            yield return instruction;
+        }
+    }
+    // The native lookup's own closure names the saved component (its captured LogicComponentData); the match is by the probe's names.
+    static GameLogicComponent ComponentNamed(IEnumerable<GameLogicComponent> components, Func<GameLogicComponent, bool> nativeLookup)
+    {
+        object closure = nativeLookup.Target;
+        object saved = closure.GetType().GetFields(F).Single(f => f.FieldType.Name == "LogicComponentData").GetValue(closure);
+        string wanted = (string)saved.GetType().GetField("ComponentName", F).GetValue(saved);
+        return components.SingleOrDefault(c => ComponentName(c) == wanted);
+    }
+    // InitializeLogicInternal's native steps with Object.Instantiate replaced by a clone (the clone takes the blueprint component's name).
+    static void RebuildComponents(Fact fact, bool isPostLoad)
+    {
+        if (fact.Components.Count > 0) return;
+        MethodInfo clone = typeof(object).GetMethod("MemberwiseClone", F);
+        foreach (GameLogicComponent item in ((IEnumerable<GameLogicComponent>)typeof(Fact).GetMethod("ExtractComponents", F).Invoke(fact, null)).ToArray())
+        {
+            GameLogicComponent copy = (GameLogicComponent)clone.Invoke(item, null);
+            IntPtr block = Marshal.AllocHGlobal(64);
+            Marshal.Copy(new byte[64], 0, block, 64);
+            cachedPtr.SetValue(copy, block);
+            componentNames[copy] = ComponentName(item);
+            copy.Fact = fact;
+            fact.Components.Add(copy);
+        }
+        typeof(Fact).GetMethod("OnInitialized", F).Invoke(fact, null);
+        typeof(Fact).GetProperty("Initialized", F).GetSetMethod(true).Invoke(fact, new object[] { true });
+    }
+    static bool BlueprintStandIn(string assetId, ref BlueprintScriptableObject __result)
+    {
+        BlueprintScriptableObject found;
+        if (persistLibrary == null || assetId == null || !persistLibrary.TryGetValue(assetId, out found)) return true;
+        __result = found;
+        return false;
+    }
+    static bool RemoveFactStandIn(FactCollection __instance, Fact fact)
+    {
+        if (fact == null || standInFeat == null || !ReferenceEquals(fact.Blueprint, standInFeat)) return true;
+        if (__instance.RawFacts.Remove(fact)) SourceState(fact, false, false, false);
+        return false;
+    }
+
+    // DefaultJsonSettings' static constructor cannot run offline (its CollectionsConverter reads the command line through
+    // BuildModeUtility, and Initialize reads Application.isEditor: engine calls), so the probe builds the same settings by the same
+    // rule: CommonConverters over the loaded assemblies (every non-abstract, non-generic JsonConverter with a parameterless constructor
+    // outside the Newtonsoft namespaces, WanzyeeStudio's last, then StringEnumConverter and VersionConverter), the
+    // OptInContractResolver, Auto type names, preserved object references, included defaults and serialized reference loops. A
+    // converter whose constructor needs the engine is left out and named; Initialize only adds an editor-only reference resolver.
+    // The native BlueprintConverter writes through a reverse-patched copy of its own WriteJson (its error branch reads the blueprint's
+    // name, an engine call, rewritten like Fact.PreSave's) and reads through its own ReadJson.
+    static void NativeBlueprintWrite(object converter, JsonWriter writer, object value, JsonSerializer serializer) { throw new NotImplementedException("probe: BlueprintConverter.WriteJson copy missing"); }
+    sealed class SaveBlueprintConverter : JsonConverter
+    {
+        public readonly JsonConverter Native;
+        public SaveBlueprintConverter(JsonConverter native) { Native = native; }
+        public override bool CanConvert(Type objectType) { return Native.CanConvert(objectType); }
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer) { return Native.ReadJson(reader, objectType, existingValue, serializer); }
+        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer) { NativeBlueprintWrite(Native, writer, value, serializer); }
+    }
+    // BlueprintScriptableObject names BlueprintConverter in its own [JsonConverter] attribute, so the type's contract carries it (ahead of
+    // the settings' converters); the probe's resolver is the native OptInContractResolver with that contract converter routed through
+    // SaveBlueprintConverter.
+    sealed class SaveContractResolver : OptInContractResolver
+    {
+        protected override JsonContract CreateContract(Type objectType)
+        {
+            JsonContract contract = base.CreateContract(objectType);
+            if (contract.Converter != null && contract.Converter.GetType().FullName == "Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter") contract.Converter = new SaveBlueprintConverter(contract.Converter);
+            return contract;
+        }
+    }
+    static JsonSerializerSettings saveSettings;
+    static readonly List<string> omittedConverters = new List<string>();
+    static JsonSerializerSettings GameSaveSettings()
+    {
+        if (saveSettings != null) return saveSettings;
+        List<JsonConverter> converters = new List<JsonConverter>();
+        IEnumerable<Type> candidates = AppDomain.CurrentDomain.GetAssemblies().SelectMany(assembly => { try { return assembly.GetTypes(); } catch (Exception) { return new Type[0]; } })
+            .Where(v => typeof(JsonConverter).IsAssignableFrom(v)).Where(v => !v.IsAbstract && !v.IsGenericTypeDefinition).Where(v => v.GetConstructor(new Type[0]) != null)
+            .Where(v => v.Namespace == null || !v.Namespace.StartsWith("Newtonsoft.Json")).OrderBy(v => v.Namespace != null && v.Namespace.StartsWith("WanzyeeStudio"))
+            .Union(new[] { typeof(Newtonsoft.Json.Converters.StringEnumConverter), typeof(Newtonsoft.Json.Converters.VersionConverter) });
+        foreach (Type type in candidates.ToArray())
+        {
+            try { converters.Add((JsonConverter)Activator.CreateInstance(type)); }
+            catch (Exception) { omittedConverters.Add(type.FullName); }
+        }
+        saveSettings = new JsonSerializerSettings
+        {
+            Converters = converters,
+            ContractResolver = new SaveContractResolver(),
+            TypeNameHandling = TypeNameHandling.Auto,
+            PreserveReferencesHandling = PreserveReferencesHandling.Objects,
+            DefaultValueHandling = DefaultValueHandling.Include,
+            ReferenceLoopHandling = ReferenceLoopHandling.Serialize
+        };
+        return saveSettings;
+    }
+    static UnitDescriptor PersistUnit(string id)
+    {
+        UnitDescriptor unit = Unit(null, false, null, 0);
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(unit, new BuffCollection(unit));
+        typeof(UnitDescriptor).GetField("State", F).SetValue(unit, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+        Entity(unit, id);
+        return unit;
+    }
+    // One share as the native AddBuff makes it: the buff's components from its registered blueprint, then the production activation.
+    static object PersistShare(UnitDescriptor recipient, UnitEntityData caster)
+    {
+        Buff buff = (Buff)FormatterServices.GetUninitializedObject(typeof(Buff));
+        typeof(Fact).GetField("Blueprint", F).SetValue(buff, persistShare);
+        typeof(Fact).GetField("m_Components", F).SetValue(buff, new List<GameLogicComponent>());
+        typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(buff, new object[] { recipient });
+        MechanicsContext context = (MechanicsContext)FormatterServices.GetUninitializedObject(typeof(MechanicsContext));
+        typeof(MechanicsContext).GetField("m_CasterReference", F).SetValue(context, Ref(caster, caster.UniqueId));
+        typeof(Buff).GetField("m_Context", F).SetValue(buff, context);
+        RebuildComponents(buff, false);
+        SourceState(buff, true, false, true);
+        recipient.Buffs.RawFacts.Add(buff);
+        object holder = buff.Components.Single(c => c.GetType().Name == "CavalierTacticianShare");
+        InvokeOn(holder, "OnFactActivate");
+        return holder;
+    }
+    static Fact CreatedOf(object holder) { return (Fact)Get(holder, "Created"); }
+    static bool SuspendedOf(object holder) { return (bool)Get(holder, "IsSuspended"); }
+    static Buff BuffOf(object holder) { return (Buff)((GameLogicComponent)holder).Fact; }
+    static object[] HoldersOn(UnitDescriptor unit)
+    {
+        return unit.Buffs.RawFacts.OfType<Buff>().SelectMany(b => b.Components.Where(c => c.GetType().Name == "CavalierTacticianShare")).Cast<object>().ToArray();
+    }
+    static int FeatCount(UnitDescriptor unit, BlueprintFeature feat) { return unit.Progression.Features.RawFacts.Count(f => ReferenceEquals(f.Blueprint, feat)); }
+    // The native end of a share (Buff.Remove: deactivation runs the component's OnFactDeactivate, then the buff leaves the collection).
+    static void EndShare(object holder)
+    {
+        Buff buff = BuffOf(holder);
+        SourceState(buff, true, true, true);
+        InvokeOn(holder, "OnFactDeactivate");
+        SourceState(buff, false, false, false);
+        buff.Owner.Buffs.RawFacts.Remove(buff);
+    }
+    static string SaveUnit(UnitDescriptor unit, bool featuresFirst)
+    {
+        foreach (Fact fact in unit.Buffs.RawFacts.Concat(unit.Progression.Features.RawFacts).ToArray()) NativePreSave(fact);
+        JsonSerializer serializer = JsonSerializer.Create(GameSaveSettings());
+        serializer.ReferenceResolver = new SliceReferences(unit);
+        System.IO.StringWriter text = new System.IO.StringWriter(CultureInfo.InvariantCulture);
+        using (JsonTextWriter writer = new JsonTextWriter(text))
+        {
+            if (featuresFirst) serializer.Serialize(writer, new SavedShareUnitFeaturesFirst { Features = unit.Progression.Features, Buffs = unit.Buffs });
+            else serializer.Serialize(writer, new SavedShareUnit { Buffs = unit.Buffs, Features = unit.Progression.Features });
+        }
+        return text.ToString();
+    }
+    // Deserialization only (ThreadedGameLoader): the collections come back as saved, before any PostLoad.
+    static UnitDescriptor LoadUnit(string json, string id, bool featuresFirst)
+    {
+        UnitDescriptor loaded = Unit(null, false, null, 0);
+        typeof(UnitDescriptor).GetField("State", F).SetValue(loaded, FormatterServices.GetUninitializedObject(typeof(UnitState)));
+        Entity(loaded, id);
+        JsonSerializer serializer = JsonSerializer.Create(GameSaveSettings());
+        serializer.ReferenceResolver = new SliceReferences(loaded);
+        BuffCollection buffs; FeatureCollection features;
+        using (JsonTextReader reader = new JsonTextReader(new System.IO.StringReader(json)))
+        {
+            if (featuresFirst) { SavedShareUnitFeaturesFirst slice = serializer.Deserialize<SavedShareUnitFeaturesFirst>(reader); buffs = slice.Buffs; features = slice.Features; }
+            else { SavedShareUnit slice = serializer.Deserialize<SavedShareUnit>(reader); buffs = slice.Buffs; features = slice.Features; }
+        }
+        typeof(UnitDescriptor).GetField("Buffs", F).SetValue(loaded, buffs);
+        typeof(UnitProgressionData).GetField("Features", F).SetValue(loaded.Progression, features);
+        return loaded;
+    }
+    static void PostLoadUnit(UnitDescriptor loaded) { loaded.Buffs.PostLoad(loaded); loaded.Progression.Features.PostLoad(loaded); }
+    static void TurnOnUnit(UnitDescriptor loaded) { loaded.Progression.Features.TurnOn(); loaded.Buffs.TurnOn(); }
+    static UnitDescriptor RoundTrip(UnitDescriptor unit, string id, bool featuresFirst)
+    {
+        UnitDescriptor loaded = LoadUnit(SaveUnit(unit, featuresFirst), id, featuresFirst);
+        PostLoadUnit(loaded);
+        TurnOnUnit(loaded);
+        return loaded;
+    }
+
+    static void PersistenceChecks(Type service, Natives n, BlueprintBuff share, BlueprintFeature outflank, string componentName)
+    {
+        GameLogicComponent prototype = share.ComponentsArray.OfType<GameLogicComponent>().Single();
+        Check(prototype.GetType().Name == "CavalierTacticianShare" && ReferenceEquals(prototype.GetType().GetField("Feat").GetValue(prototype), outflank) &&
+            prototype.GetType().GetField("m_Created", F).GetValue(prototype) == null && !(bool)prototype.GetType().GetField("m_Suspended", F).GetValue(prototype),
+            "C03A-3 persistence: the registered share buff carries one production share component naming its feat, with no saved state of its own");
+        var harmony = new HarmonyLib.Harmony("probe.cavalier.persistence");
+        FieldInfo presence = service.GetField("StatePresence", F);
+        persistShare = share;
+        standInFeat = outflank;
+        persistLibrary = new Dictionary<string, BlueprintScriptableObject>(n.ById);
+        persistLibrary[share.AssetGuid] = share;
+        persistLibrary[outflank.AssetGuid] = outflank;
+        componentNames[prototype] = componentName;
+        UnitEntityData caster = Entity(Unit(null, false, null, 0), "tactician-persist-caster"), second = Entity(Unit(null, false, null, 0), "tactician-persist-caster-2");
+        try
+        {
+            if (!preSaveCopied)
+            {
+                nameReads = 0;
+                HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("PreSave", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly),
+                    new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativePreSave", F)), typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
+                Check(nameReads == 1, "C03A-3 persistence: the native Fact.PreSave copy differs from the game's only in its one component-name read (" + nameReads + ")");
+                nameReads = 0;
+                HarmonyLib.Harmony.ReversePatch(typeof(Fact).GetMethod("ActivateNewComponents"), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativeActivateNewComponents", F)),
+                    typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
+                Check(nameReads == 1, "C03A-3 persistence: the native Fact.ActivateNewComponents copy differs from the game's only in its warning's component-name read (" + nameReads + ")");
+                preSaveCopied = true;
+                nameReads = 0;
+                HarmonyLib.Harmony.ReversePatch(typeof(Fact).Assembly.GetType("Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter", true).GetMethod("WriteJson"),
+                    new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("NativeBlueprintWrite", F)), typeof(CavalierChassisProbe).GetMethod("PreSaveNames", F));
+                Check(nameReads == 1, "C03A-3 persistence: the native BlueprintConverter.WriteJson copy differs from the game's only in its error branch's blueprint-name read (" + nameReads + ")");
+            }
+            rebuildCalls = 0; lookupCalls = 0;
+            harmony.Patch(typeof(Fact).GetMethod("PostLoad", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PostLoadSeams", F)));
+            Check(rebuildCalls == 1 && lookupCalls == 1, "C03A-3 persistence: the native Fact.PostLoad runs with exactly its component rebuild and its by-name lookup rewritten (" + rebuildCalls + "/" + lookupCalls + ")");
+            harmony.Patch(typeof(ResourcesLibrary).GetMethods(BindingFlags.Static | BindingFlags.Public).Single(m => m.Name == "TryGetBlueprint" && !m.IsGenericMethodDefinition), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("BlueprintStandIn", F)));
+            activationCalls = 0;
+            harmony.Patch(typeof(FactCollection).GetMethod("TurnOn"), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("TurnOnSeams", F)));
+            harmony.Patch(typeof(Fact).GetMethod("TurnOn"), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("TurnOnSeams", F)));
+            Check(activationCalls == 2, "C03A-3 persistence: the native FactCollection.TurnOn and Fact.TurnOn run with only their ActivateNewComponents call routed to the copy (" + activationCalls + ")");
+            harmony.Patch(typeof(FactCollection).GetMethod("AddFact", new[] { typeof(BlueprintFact), typeof(MechanicsContext) }), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AddFactStandIn", F)));
+            harmony.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("RemoveFactStandIn", F)));
+            presence.SetValue(null, new Func<UnitEntityData, bool>(u => true));
+            JsonSerializerSettings settings = GameSaveSettings();
+            Check(settings.ContractResolver is OptInContractResolver && settings.TypeNameHandling == TypeNameHandling.Auto && settings.PreserveReferencesHandling == PreserveReferencesHandling.Objects &&
+                settings.Converters.Count(conv => conv.GetType().FullName == "Kingmaker.EntitySystem.Persistence.JsonUtility.BlueprintConverter") == 1 &&
+                settings.ContractResolver.ResolveContract(typeof(BlueprintFeature)).Converter is SaveBlueprintConverter &&
+                omittedConverters.SequenceEqual(new[] { "Kingmaker.EntitySystem.Persistence.JsonUtility.CollectionConverters.CollectionsConverter" }),
+                "C03A-3 persistence: the slice is written and read with the game's save settings built by DefaultJsonSettings' own rule (opt-in resolver, Auto type names, preserved object references, the blueprint converter); only CollectionsConverter is left out, inert without the saves-support argument (" + string.Join(",", omittedConverters.ToArray()) + ")");
+
+            // A carrier, saved as UnitDescriptor orders it (buffs before features).
+            UnitDescriptor a = PersistUnit("tactician-persist-a");
+            object holderA = PersistShare(a, caster);
+            Fact createdA = CreatedOf(holderA);
+            Check(createdA != null && a.Progression.Features.RawFacts.Contains(createdA) && FeatCount(a, outflank) == 1, "C03A-3 persistence: the production activation creates and carries the feat on an untrained recipient");
+            string jsonA = SaveUnit(a, false);
+            JObject savedA = JObject.Parse(jsonA);
+            JObject dataA = (JObject)savedA["Buffs"]["m_Facts"][0]["m_ComponentsData"][0];
+            string[] keysA = dataA.Properties().Select(p => p.Name).Where(k => !k.StartsWith("$")).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+            JToken featureEntry = savedA["Features"]["m_Facts"][0];
+            Check((string)dataA["ComponentName"] == componentName && keysA.SequenceEqual(new[] { "ComponentName", "m_Created", "m_Suspended" }) && (bool)dataA["m_Suspended"] == false &&
+                typeof(Buff).GetField("m_StoredFacts", F).GetValue(BuffOf(holderA)) == null,
+                "C03A-3 persistence: Fact.PreSave saves exactly the component's two [JsonProperty] fields under its name; the feat itself is not saved (it comes from the registered blueprint); a share stores no facts, so Buff.PreSave's own cleanup has nothing to do (" + string.Join(",", keysA) + ")");
+            Check(dataA["m_Created"]["$id"] != null && ((string)dataA["m_Created"]["$type"]).StartsWith("Kingmaker.UnitLogic.Feature,") && (string)dataA["m_Created"]["Blueprint"] == outflank.AssetGuid &&
+                (string)dataA["m_Created"]["Owner"]["$ref"] == "unit" && featureEntry["$ref"] != null && (string)featureEntry["$ref"] == (string)dataA["m_Created"]["$id"],
+                "C03A-3 persistence: buffs first, the carried feature is written once in full inside the share's data (typed, by its feat's stable id) and the feature collection names it by reference");
+            UnitDescriptor loadedA = LoadUnit(jsonA, "tactician-persist-a", false);
+            Buff loadedBuffA = loadedA.Buffs.RawFacts.OfType<Buff>().Single();
+            Fact loadedFeatA = loadedA.Progression.Features.RawFacts.Single();
+            Check(ReferenceEquals(loadedBuffA.Blueprint, share) && loadedBuffA.Components.Count == 0 && ReferenceEquals(loadedBuffA.Owner, loadedA) && loadedFeatA is Feature &&
+                ReferenceEquals(loadedFeatA.Blueprint, outflank) && ReferenceEquals(((Feature)loadedFeatA).Owner, loadedA) && !ReferenceEquals(loadedFeatA, createdA),
+                "C03A-3 persistence: deserialized, the share buff and the carried feature come back on the loading unit by their stable identities, the share's components not yet rebuilt");
+            loadedA.Buffs.PostLoad(loadedA);
+            object loadedHolderA = HoldersOn(loadedA).Single();
+            Check(ReferenceEquals(CreatedOf(loadedHolderA), loadedFeatA) && !SuspendedOf(loadedHolderA) && ReferenceEquals(loadedHolderA.GetType().GetField("Feat").GetValue(loadedHolderA), outflank) &&
+                ReferenceEquals(((OwnedGameLogicComponent<UnitDescriptor>)loadedHolderA).Owner, loadedA),
+                "C03A-3 cold load: at Buffs.PostLoad, before Progression.PostLoad, the rebuilt holder's carried fact is the very object in the loaded feature collection and its PostLoad keeps it");
+            loadedA.Progression.Features.PostLoad(loadedA);
+            TurnOnUnit(loadedA);
+            Check(ReferenceEquals(CreatedOf(loadedHolderA), loadedFeatA) && FeatCount(loadedA, outflank) == 1 && !SuspendedOf(loadedHolderA),
+                "C03A-3 cold load: features then buffs turned on, the carrier keeps exactly the one restored fact; nothing is added or removed on load");
+            EndShare(loadedHolderA);
+            Check(FeatCount(loadedA, outflank) == 0 && CreatedOf(loadedHolderA) == null,
+                "C03A-3 persistence: a loaded carrier whose share then ends (native expiry) removes the restored fact by reference, leaving no feat behind");
+
+            // The reverse order: the feature collection first, the share's data naming the feature by reference.
+            UnitDescriptor b = PersistUnit("tactician-persist-b");
+            object holderB = PersistShare(b, caster);
+            string jsonB = SaveUnit(b, true);
+            JObject savedB = JObject.Parse(jsonB);
+            JToken dataB = savedB["Buffs"]["m_Facts"][0]["m_ComponentsData"][0];
+            Check(dataB["m_Created"]["$ref"] != null && (string)dataB["m_Created"]["$ref"] == (string)savedB["Features"]["m_Facts"][0]["$id"],
+                "C03A-3 persistence: features first, the share's data names the carried feature by reference");
+            UnitDescriptor loadedB = RoundTrip(b, "tactician-persist-b", true);
+            object loadedHolderB = HoldersOn(loadedB).Single();
+            Check(CreatedOf(holderB) != null && ReferenceEquals(CreatedOf(loadedHolderB), loadedB.Progression.Features.RawFacts.Single()) && FeatCount(loadedB, outflank) == 1,
+                "C03A-3 persistence: either order restores the carried reference to the loaded feature itself");
+
+            // The carried fact gone at save time (removed while the holder was not listening): the saved reference is an orphan.
+            UnitDescriptor c = PersistUnit("tactician-persist-c");
+            object holderC = PersistShare(c, caster);
+            c.Progression.Features.RawFacts.Remove(CreatedOf(holderC));
+            string jsonC = SaveUnit(c, false);
+            JObject savedC = JObject.Parse(jsonC);
+            Check(savedC["Buffs"]["m_Facts"][0]["m_ComponentsData"][0]["m_Created"]["$id"] != null && ((JArray)savedC["Features"]["m_Facts"]).Count == 0,
+                "C03A-3 persistence: a carried fact already gone from the unit is saved only as the share's orphan reference");
+            UnitDescriptor loadedC = LoadUnit(jsonC, "tactician-persist-c", false);
+            loadedC.Buffs.PostLoad(loadedC);
+            object loadedHolderC = HoldersOn(loadedC).Single();
+            Check(CreatedOf(loadedHolderC) == null && !SuspendedOf(loadedHolderC), "C03A-3 persistence: PostLoad drops a carried reference whose fact is gone");
+            loadedC.Progression.Features.PostLoad(loadedC);
+            TurnOnUnit(loadedC);
+            Fact restoredC = CreatedOf(loadedHolderC);
+            Check(restoredC != null && loadedC.Progression.Features.RawFacts.Contains(restoredC) && FeatCount(loadedC, outflank) == 1,
+                "C03A-3 cold load: a live share whose carried fact was dropped recreates it at TurnOn when no source holds the feat (as for a fact lost while the share lasts)");
+            EndShare(loadedHolderC);
+            Check(FeatCount(loadedC, outflank) == 0, "C03A-3 persistence: the recreated fact ends with its share");
+            // The same orphan on a recipient that now holds the feat independently: nothing is recreated and nothing adopted.
+            UnitDescriptor loadedC2 = LoadUnit(jsonC, "tactician-persist-c2", false);
+            Feature independentC2 = SourceFact<Feature>(outflank, loadedC2);
+            loadedC2.Progression.Features.RawFacts.Add(independentC2);
+            PostLoadUnit(loadedC2);
+            TurnOnUnit(loadedC2);
+            object loadedHolderC2 = HoldersOn(loadedC2).Single();
+            Check(CreatedOf(loadedHolderC2) == null && FeatCount(loadedC2, outflank) == 1 && loadedC2.Progression.Features.RawFacts.Contains(independentC2),
+                "C03A-3 cold load: a dropped carried reference on a recipient holding the feat from another source recreates nothing and adopts nothing");
+
+            // A suspended holder saved (a level-up that threw before its resume): the suspension survives the save and the load's
+            // TurnOn resumes it.
+            UnitDescriptor d = PersistUnit("tactician-persist-d");
+            object holderD = PersistShare(d, caster);
+            InvokeOn(holderD, "SuspendCarrier");
+            Check(SuspendedOf(holderD) && CreatedOf(holderD) == null && FeatCount(d, outflank) == 0, "C03A-3 persistence: a suspended holder carries nothing and the feat is off the unit");
+            string jsonD = SaveUnit(d, false);
+            JToken dataD = JObject.Parse(jsonD)["Buffs"]["m_Facts"][0]["m_ComponentsData"][0];
+            UnitDescriptor loadedD = LoadUnit(jsonD, "tactician-persist-d", false);
+            loadedD.Buffs.PostLoad(loadedD);
+            object loadedHolderD = HoldersOn(loadedD).Single();
+            Check((bool)dataD["m_Suspended"] && dataD["m_Created"].Type == JTokenType.Null && SuspendedOf(loadedHolderD) && CreatedOf(loadedHolderD) == null,
+                "C03A-3 persistence: the suspension and the empty carried reference round-trip");
+            loadedD.Progression.Features.PostLoad(loadedD);
+            TurnOnUnit(loadedD);
+            Check(!SuspendedOf(loadedHolderD) && CreatedOf(loadedHolderD) != null && FeatCount(loadedD, outflank) == 1,
+                "C03A-3 cold load: TurnOn resumes a saved stale suspension and recreates the fact the share still owes");
+
+            // A save that already holds the debt (written before the load rule, or between a load and its TurnOn): a live share that
+            // carries nothing while no other holder carries and the feat is absent. The first TurnOn after the load repays it.
+            UnitDescriptor h = PersistUnit("tactician-persist-h");
+            object holderH = PersistShare(h, caster);
+            h.Progression.Features.RawFacts.Remove(CreatedOf(holderH));
+            holderH.GetType().GetField("m_Created", F).SetValue(holderH, null);
+            string jsonH = SaveUnit(h, false);
+            UnitDescriptor loadedH = LoadUnit(jsonH, "tactician-persist-h", false);
+            PostLoadUnit(loadedH);
+            object loadedHolderH = HoldersOn(loadedH).Single();
+            Check(JObject.Parse(jsonH)["Buffs"]["m_Facts"][0]["m_ComponentsData"][0]["m_Created"].Type == JTokenType.Null && CreatedOf(loadedHolderH) == null && FeatCount(loadedH, outflank) == 0,
+                "C03A-3 persistence: a save holding a live share that carries nothing beside an absent feat loads with that debt");
+            TurnOnUnit(loadedH);
+            Check(CreatedOf(loadedHolderH) != null && loadedH.Progression.Features.RawFacts.Contains(CreatedOf(loadedHolderH)) && FeatCount(loadedH, outflank) == 1,
+                "C03A-3 cold load: the first TurnOn after the load repays a saved debt (no reference was dropped at this load)");
+
+            // An independent owner: the share carries nothing, and nothing is adopted through the save.
+            UnitDescriptor e = PersistUnit("tactician-persist-e");
+            Feature own = SourceFact<Feature>(outflank, e);
+            e.Progression.Features.RawFacts.Add(own);
+            object holderE = PersistShare(e, caster);
+            Check(CreatedOf(holderE) == null && FeatCount(e, outflank) == 1, "C03A-3 persistence: on a trained recipient the share carries nothing");
+            UnitDescriptor loadedE = RoundTrip(e, "tactician-persist-e", false);
+            object loadedHolderE = HoldersOn(loadedE).Single();
+            Fact loadedOwn = loadedE.Progression.Features.RawFacts.Single();
+            Check(CreatedOf(loadedHolderE) == null && FeatCount(loadedE, outflank) == 1, "C03A-3 persistence: after the load the trained recipient's own fact is still independent and not duplicated");
+            EndShare(loadedHolderE);
+            Check(FeatCount(loadedE, outflank) == 1 && loadedE.Progression.Features.RawFacts.Contains(loadedOwn), "C03A-3 persistence: the loaded share ends without touching the independent owner");
+
+            // Two casters' shares on one recipient: exactly one carries after the load, and ending it hands the restored fact on.
+            UnitDescriptor f = PersistUnit("tactician-persist-f");
+            object firstF = PersistShare(f, caster), secondF = PersistShare(f, second);
+            Check(CreatedOf(firstF) != null && CreatedOf(secondF) == null && FeatCount(f, outflank) == 1, "C03A-3 persistence: of two shares only the first carries");
+            UnitDescriptor loadedF = RoundTrip(f, "tactician-persist-f", false);
+            object[] loadedHoldersF = HoldersOn(loadedF);
+            Fact loadedFeatF = loadedF.Progression.Features.RawFacts.Single();
+            Check(loadedHoldersF.Length == 2 && ReferenceEquals(CreatedOf(loadedHoldersF[0]), loadedFeatF) && CreatedOf(loadedHoldersF[1]) == null && FeatCount(loadedF, outflank) == 1,
+                "C03A-3 persistence: after the load exactly one of two shares carries the one restored fact");
+            EndShare(loadedHoldersF[0]);
+            Check(ReferenceEquals(CreatedOf(loadedHoldersF[1]), loadedFeatF) && FeatCount(loadedF, outflank) == 1, "C03A-3 persistence: the loaded carrier's end hands the restored fact to the other share");
+            EndShare(loadedHoldersF[1]);
+            Check(FeatCount(loadedF, outflank) == 0, "C03A-3 persistence: the last loaded share's end removes it");
+
+            // A share that ended before the save: nothing of it is saved or restored.
+            UnitDescriptor g = PersistUnit("tactician-persist-g");
+            object holderG = PersistShare(g, caster);
+            EndShare(holderG);
+            UnitDescriptor loadedG = RoundTrip(g, "tactician-persist-g", false);
+            Check(loadedG.Buffs.RawFacts.Count == 0 && FeatCount(loadedG, outflank) == 0, "C03A-3 persistence: a share that ended before the save leaves no buff and no feat to restore");
+
+            // Level-up copies (native): LevelUpController.RequestPreview and LevelUpPlanUnitHolder.RequestPlan deserialize
+            // UnitSerialization.Serialize(real unit), during which UnitStripConverter (UnitSerialization.Active) writes the buff
+            // collection as {}; the copy then gets Buffs.SetupPreview, PostLoad and TurnOn. The slice is written with UnitSerialization
+            // active and the game's converters, read back, set up and turned on the same way.
+            BlueprintFeature otherFeat = n.Teamwork[1];
+            UnitDescriptor real = PersistUnit("tactician-copy-real");
+            Feature otherOwn = Ranked(SourceFact<Feature>(otherFeat, real));
+            real.Progression.Features.RawFacts.Add(otherOwn);
+            object carrierReal = PersistShare(real, caster);
+            FieldInfo serializing = typeof(UnitSerialization).GetField("s_Count", F);
+            string copyJson;
+            serializing.SetValue(null, 1);
+            try { copyJson = SaveUnit(real, false); }
+            finally { serializing.SetValue(null, 0); }
+            UnitDescriptor copy = LoadUnit(copyJson, "tactician-copy", false);
+            copy.Buffs.SetupPreview(copy);
+            PostLoadUnit(copy);
+            TurnOnUnit(copy);
+            PrerequisiteFeature needsOutflank = New<PrerequisiteFeature>("probe-copy-prerequisite");
+            needsOutflank.Feature = outflank;
+            Check(((JObject)JObject.Parse(copyJson)["Buffs"]).Count == 0 && copy.Buffs.RawFacts.Count == 0 && HoldersOn(copy).Length == 0 && FeatCount(copy, outflank) == 1 &&
+                copy.Progression.Features.GetRank(outflank) >= outflank.Ranks && needsOutflank.Check(null, copy, null),
+                "C03A-1 level-up copy (native shape): UnitStripConverter writes the buffs as {}, so the copy has no share but holds the temporary feat; natively its rank refuses a permanent pick and it satisfies a prerequisite");
+            Invoke(service, "StripPreview", real, copy);
+            Check(FeatCount(copy, outflank) == 0 && copy.Progression.Features.GetRank(outflank) < outflank.Ranks && !needsOutflank.Check(null, copy, null),
+                "C03A-1 level-up copy: the real unit's carrier removes the temporary feat from the copy; a permanent pick of it is allowed and a prerequisite it alone met is not met");
+            Check(FeatCount(copy, otherFeat) == 1 && ReferenceEquals(CreatedOf(carrierReal), real.Progression.Features.RawFacts.Single(fact => ReferenceEquals(fact.Blueprint, outflank))) && real.Progression.Features.RawFacts.Contains(otherOwn),
+                "C03A-1 level-up copy: an independently owned feat stays in the copy and the real unit keeps its share's fact");
+            Feature pickedInCopy = Ranked(SourceFact<Feature>(outflank, copy));
+            copy.Progression.Features.RawFacts.Add(pickedInCopy);
+            Invoke(service, "StripPreview", real, copy);
+            Check(copy.Progression.Features.RawFacts.Contains(pickedInCopy) && FeatCount(copy, outflank) == 1,
+                "C03A-1 level-up copy: the same copy requested again (the plan unit) is not stripped twice, so a pick applied to it stays");
+            UnitDescriptor trained = PersistUnit("tactician-copy-trained");
+            trained.Progression.Features.RawFacts.Add(Ranked(SourceFact<Feature>(outflank, trained)));
+            object nonCarrier = PersistShare(trained, caster);
+            serializing.SetValue(null, 1);
+            try { copyJson = SaveUnit(trained, false); }
+            finally { serializing.SetValue(null, 0); }
+            UnitDescriptor trainedCopy = LoadUnit(copyJson, "tactician-copy-trained-copy", false);
+            trainedCopy.Buffs.SetupPreview(trainedCopy);
+            PostLoadUnit(trainedCopy);
+            TurnOnUnit(trainedCopy);
+            Invoke(service, "StripPreview", trained, trainedCopy);
+            Check(CreatedOf(nonCarrier) == null && FeatCount(trainedCopy, outflank) == 1 && needsOutflank.Check(null, trainedCopy, null),
+                "C03A-1 level-up copy: a feat the recipient owns independently (its share carries nothing) stays in the copy");
+        }
+        finally
+        {
+            presence.SetValue(null, null);
+            harmony.UnpatchAll("probe.cavalier.persistence");
+            persistShare = null; persistLibrary = null; standInFeat = null; componentNames.Clear();
+        }
+    }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -956,8 +1998,10 @@ public static class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 11 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice and Challenge (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Demanding Challenge at 12 and base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
+            layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
+            layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 5 && i != 8 && i != 11 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&

@@ -3545,6 +3545,97 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // Diagnostic JSON record (one instance per sample). Public object fields in the original member order serialize
+        // exactly as the former anonymous type did (camel-case resolver, no type names or converters); a named class
+        // avoids the compiler-generated Equals/GetHashCode/ToString and per-member generic machinery of a large anonymous type.
+        private sealed class MovementRowEvidenceRecord
+        {
+            public object kind, status, assertionPassCount, assertionFailCount, maximumPreCorrectionResidualWorldUnits;
+            public object maximumInitialConfigurationResidualWorldUnits, maximumUpdatePreCorrectionResidualWorldUnits;
+            public object maximumLateUpdatePreCorrectionResidualWorldUnits, maximumUpdatePreCorrectionRotationResidualDegrees;
+            public object maximumLateUpdatePreCorrectionRotationResidualDegrees, maximumPostCorrectionResidualWorldUnits;
+            public object maximumPostCorrectionRotationResidualDegrees, maximumRawCurrentPositionResidualWorldUnits;
+            public object maximumUpdateRawCurrentPositionResidualWorldUnits, maximumLateUpdateRawCurrentPositionResidualWorldUnits;
+            public object maximumViewCurrentPositionResidualWorldUnits, maximumEntityRawCurrentPositionResidualWorldUnits;
+            public object maximumEntityPreviousAuthoritativePositionResidualWorldUnits;
+            public object maximumEntityPhaseAdjustedPositionResidualWorldUnits, maximumAuthoritativePositionDeltaWorldUnits;
+            public object maximumEntityRawPositionLagExcessWorldUnits, entityRawPositionLagArithmeticCoherenceEpsilonWorldUnits;
+            public object positionPhaseLagObservedCount, positionPhaseLagPermittedCount;
+            public object positionPhaseLagSameFrameUpdateReferenceCount, positionPhaseLagEligibleReferenceCount;
+            public object positionPhaseLagViolationCount, positionPhaseLagRecoveryRequiredRawCount;
+            public object positionPhaseLagRecoveryUpdateRawCount, positionPhaseLagRecoverySatisfiedRawCount;
+            public object positionPhaseLagRecoveryRequiredEffectiveCount, positionPhaseLagRecoveryUpdateOrBoundaryEffectiveCount;
+            public object positionPhaseLagRecoverySatisfiedEffectiveCount, positionPhaseLagRecoveryViolationCount;
+            public object stationaryPositionCorrectionViolationCount, outstandingPositionPhaseLagRecoveryCount;
+            public object maximumConsecutiveUnrecoveredPositionPhaseLagCount, maximumViewCurrentYawResidualDegrees;
+            public object maximumFullViewCurrentRotationResidualDegrees, maximumMountEntityRootYawResidualDegrees;
+            public object maximumEntityRawCurrentYawResidualDegrees, maximumEntityPreviousAuthoritativeYawResidualDegrees;
+            public object maximumEntityPhaseAdjustedYawResidualDegrees, maximumAuthoritativeYawDeltaDegrees;
+            public object maximumEntityRawLagExcessDegrees, entityRawLagArithmeticCoherenceEpsilonDegrees, phaseLagObservedCount;
+            public object phaseLagPermittedCount, phaseLagSameFrameUpdateReferenceCount, phaseLagEligibleReferenceCount;
+            public object phaseLagViolationCount, phaseLagRecoveryRequiredCount, phaseLagRecoveryUpdateCount;
+            public object phaseLagRecoverySatisfiedCount, phaseLagRecoveryRequiredRawCount, phaseLagRecoveryUpdateRawCount;
+            public object phaseLagRecoverySatisfiedRawCount, phaseLagRecoveryRequiredEffectiveCount;
+            public object phaseLagRecoveryUpdateOrBoundaryEffectiveCount, phaseLagRecoverySatisfiedEffectiveCount;
+            public object phaseLagRecoveryViolationCount, stationaryYawCorrectionViolationCount, outstandingPhaseLagRecoveryCount;
+            public object maximumConsecutiveUnrecoveredPhaseLagCount, finalSynchronizationSnapshotCaptured;
+            public object finalSynchronizationSnapshotStage, finalSynchronizationSnapshotFrame, finalSynchronizationAgentFrame;
+            public object finalSynchronizationSampleCount, finalSynchronizationOutstandingRecoveryCount;
+            public object finalSynchronizationOutstandingPositionRecoveryCount, finalSynchronizationQualificationPassed;
+            public object finalSynchronizationMovementStoppedBeforeSnapshot;
+            public object finalSynchronizationBoundaryPositionResidualWorldUnits;
+            public object finalSynchronizationBoundaryViewPositionResidualWorldUnits;
+            public object finalSynchronizationBoundaryEntityPositionResidualWorldUnits;
+            public object finalSynchronizationBoundaryFullViewRotationResidualDegrees;
+            public object finalSynchronizationBoundaryViewYawResidualDegrees;
+            public object finalSynchronizationBoundaryEntityCurrentYawResidualDegrees;
+            public object finalSynchronizationBoundaryMountEntityRootYawResidualDegrees;
+            public object finalSynchronizationBoundaryAuthoritativePositionAdvanceWorldUnits;
+            public object finalSynchronizationBoundaryAuthoritativeYawAdvanceDegrees;
+            public object finalSynchronizationBoundaryMovementCommandAbsent, finalSynchronizationBoundaryWantsToMove;
+            public object finalSynchronizationBoundaryIsReallyMoving, finalSynchronizationBoundaryClosureAttempted;
+            public object finalSynchronizationBoundaryClosureSucceeded, finalSynchronizationBoundaryClosureReason;
+            public object finalSynchronizationBoundaryYawPendingBefore, finalSynchronizationBoundaryPositionPendingBefore;
+            public object finalSynchronizationBoundaryYawClosedCount, finalSynchronizationBoundaryPositionClosedCount;
+            public object finalSynchronizationBoundaryYawPendingAfter, finalSynchronizationBoundaryPositionPendingAfter;
+            public object stationaryBoundaryClosureAttemptCount, stationaryBoundaryClosureSucceededCount;
+            public object stationaryBoundaryClosureFailedCount, yawPhaseLagStationaryBoundaryClosureCount;
+            public object positionPhaseLagStationaryBoundaryClosureCount, synchronizationObservationCount;
+            public object updateSynchronizationSampleCount, lateUpdateSynchronizationSampleCount;
+            public object updateSynchronizationCorrectionCount, lateUpdateSynchronizationCorrectionCount;
+            public object maximumStationaryDriftWorldUnits, maximumStuckSeconds, oscillationCount, unexpectedRepathCount;
+            public object commandReplacementCount, selectionLossCount, waypointCount, endpointQualifiedWaypointCount;
+            public object maximumCompletedLegFinalTargetDistanceWorldUnits, maximumCompletedLegBestTargetDistanceWorldUnits;
+            public object maximumTurnDegrees, nonPairInterferenceCount, nonPairUnitId, mountFinalTargetDistanceWorldUnits;
+            public object nonPairBestTargetDistanceWorldUnits, nonPairFinalTargetDistanceWorldUnits;
+            public object minimumPairNonPairSeparationWorldUnits, requiredPairNonPairSeparationWorldUnits;
+            public object unmountedDoorControlPassed, doorFixtureLeaseCaptured, doorFixtureOriginalOpen;
+            public object doorFixtureOriginalEnabled, doorFixtureDisableOnOpen, doorFixtureTemporaryEnableUsed;
+            public object doorFixtureRestored, doorDisableNavmeshCutWhenOpen, doorNavmeshCutPresent, doorNavmeshCutEnabled;
+            public object doorInitialNavmeshCutRequiresUpdate, doorFinalNavmeshCutRequiresUpdate, doorTraversalReadinessQualified;
+            public object doorTraversalReadinessObservationCount, doorTraversalReadinessElapsedSeconds, doorApproachSkipped;
+            public object stopCommandIssuedCount, restartCompleted, selectionMountNormalized, selectionSwitchedAway;
+            public object selectionSwitchedBack, formationSelectionNormalized, pauseEntered, pauseObservationSeconds;
+            public object pauseMaximumDriftWorldUnits, pauseExited, destinationCancelCommandAbsent;
+            public object destinationCancelRelationshipPreserved, poseProfileId, poseBoneInventory, poseObservationCount;
+            public object poseHealthyObservationCount, poseFrameAppliedObservationCount, poseApplicationFrameCount;
+            public object poseFootTargetClampCount, poseMaximumFootTargetResidualWorldUnits;
+            public object poseMaximumKneeTargetResidualWorldUnits, poseMaximumSegmentLengthResidualWorldUnits;
+            public object poseMaximumApplyMicroseconds, poseAverageApplyMicroseconds, poseMaximumPelvisLocalFrameDeltaWorldUnits;
+            public object poseMaximumLeftFootLocalFrameDeltaWorldUnits, poseMaximumRightFootLocalFrameDeltaWorldUnits;
+            public object poseMaximumComponentCount, poseMaximumBoneCount, poseFailure, walkMovingSampleCount;
+            public object runMovingSampleCount, walkMaximumSpeedWorldUnitsPerSecond, runMaximumSpeedWorldUnitsPerSecond;
+            public object equipmentSets, uiObservations, uiRiderPortraitSelected, uiRiderSelectionCircleSelected;
+            public object uiRiderActionBarOwned, uiMountNormalized, uiAwayOwned, uiBackOwned, uiOverlayRendered;
+            public object uiOverlayRepaintCountBefore, uiOverlayRepaintCountAfter, uiOverlayLabel, uiOverlayEnabled;
+            public object uiOverlayVisible, uiOverlayButtonActivationCount, uiObservationFailure, cameraFollowAccepted;
+            public object cameraObservationCount, cameraMinimumTargetResidualWorldUnits, cameraMaximumTargetResidualWorldUnits;
+            public object cameraFinalTargetResidualWorldUnits, cameraMinimumRigResidualWorldUnits;
+            public object cameraMaximumRigResidualWorldUnits, cameraAwayObserved, cameraBackObserved, cleanupTrigger;
+            public object cleanupSucceeded, cleanupResult, cleanupResidual, cleanupBefore, cleanupAfter, selectionCoverage;
+            public object poseCoverage, formationCoverage, door, doorNear, doorFar, screenshots, screenshotCaptureErrors, errors;
+        }
+
         private void FinishCurrentRow()
         {
             var result = new RuntimeSubscenarioResult
@@ -3561,7 +3652,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 errors.Add(currentRow + ": " + error);
             }
 
-            WriteEvidence(new
+            WriteEvidence(new MovementRowEvidenceRecord
             {
                 kind = "movement-row-result",
                 status = result.Status,
@@ -3627,14 +3718,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 stationaryYawCorrectionViolationCount = rowStationaryYawCorrectionViolationCount,
                 outstandingPhaseLagRecoveryCount = rowOutstandingPhaseLagRecoveryCount,
                 maximumConsecutiveUnrecoveredPhaseLagCount = rowMaximumConsecutiveUnrecoveredPhaseLagCount,
-                finalSynchronizationSnapshotCaptured,
+                finalSynchronizationSnapshotCaptured = finalSynchronizationSnapshotCaptured,
                 finalSynchronizationSnapshotStage = finalSynchronizationSnapshotCaptured ? "pre-dismount-after-captures" : "not-captured",
-                finalSynchronizationSnapshotFrame,
-                finalSynchronizationAgentFrame,
-                finalSynchronizationSampleCount,
-                finalSynchronizationOutstandingRecoveryCount,
-                finalSynchronizationOutstandingPositionRecoveryCount,
-                finalSynchronizationQualificationPassed,
+                finalSynchronizationSnapshotFrame = finalSynchronizationSnapshotFrame,
+                finalSynchronizationAgentFrame = finalSynchronizationAgentFrame,
+                finalSynchronizationSampleCount = finalSynchronizationSampleCount,
+                finalSynchronizationOutstandingRecoveryCount = finalSynchronizationOutstandingRecoveryCount,
+                finalSynchronizationOutstandingPositionRecoveryCount = finalSynchronizationOutstandingPositionRecoveryCount,
+                finalSynchronizationQualificationPassed = finalSynchronizationQualificationPassed,
                 finalSynchronizationMovementStoppedBeforeSnapshot = cleanupMovementStoppedBeforeFinalSynchronization,
                 finalSynchronizationBoundaryPositionResidualWorldUnits = finalSynchronizationBoundaryPositionResidual,
                 finalSynchronizationBoundaryViewPositionResidualWorldUnits = finalSynchronizationBoundaryViewPositionResidual,
@@ -3645,18 +3736,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 finalSynchronizationBoundaryMountEntityRootYawResidualDegrees = finalSynchronizationBoundaryMountEntityRootYawResidual,
                 finalSynchronizationBoundaryAuthoritativePositionAdvanceWorldUnits = finalSynchronizationBoundaryAuthoritativePositionAdvance,
                 finalSynchronizationBoundaryAuthoritativeYawAdvanceDegrees = finalSynchronizationBoundaryAuthoritativeYawAdvance,
-                finalSynchronizationBoundaryMovementCommandAbsent,
-                finalSynchronizationBoundaryWantsToMove,
-                finalSynchronizationBoundaryIsReallyMoving,
-                finalSynchronizationBoundaryClosureAttempted,
-                finalSynchronizationBoundaryClosureSucceeded,
-                finalSynchronizationBoundaryClosureReason,
-                finalSynchronizationBoundaryYawPendingBefore,
-                finalSynchronizationBoundaryPositionPendingBefore,
-                finalSynchronizationBoundaryYawClosedCount,
-                finalSynchronizationBoundaryPositionClosedCount,
-                finalSynchronizationBoundaryYawPendingAfter,
-                finalSynchronizationBoundaryPositionPendingAfter,
+                finalSynchronizationBoundaryMovementCommandAbsent = finalSynchronizationBoundaryMovementCommandAbsent,
+                finalSynchronizationBoundaryWantsToMove = finalSynchronizationBoundaryWantsToMove,
+                finalSynchronizationBoundaryIsReallyMoving = finalSynchronizationBoundaryIsReallyMoving,
+                finalSynchronizationBoundaryClosureAttempted = finalSynchronizationBoundaryClosureAttempted,
+                finalSynchronizationBoundaryClosureSucceeded = finalSynchronizationBoundaryClosureSucceeded,
+                finalSynchronizationBoundaryClosureReason = finalSynchronizationBoundaryClosureReason,
+                finalSynchronizationBoundaryYawPendingBefore = finalSynchronizationBoundaryYawPendingBefore,
+                finalSynchronizationBoundaryPositionPendingBefore = finalSynchronizationBoundaryPositionPendingBefore,
+                finalSynchronizationBoundaryYawClosedCount = finalSynchronizationBoundaryYawClosedCount,
+                finalSynchronizationBoundaryPositionClosedCount = finalSynchronizationBoundaryPositionClosedCount,
+                finalSynchronizationBoundaryYawPendingAfter = finalSynchronizationBoundaryYawPendingAfter,
+                finalSynchronizationBoundaryPositionPendingAfter = finalSynchronizationBoundaryPositionPendingAfter,
                 stationaryBoundaryClosureAttemptCount = rowStationaryBoundaryClosureAttemptCount,
                 stationaryBoundaryClosureSucceededCount = rowStationaryBoundaryClosureSucceededCount,
                 stationaryBoundaryClosureFailedCount = rowStationaryBoundaryClosureFailedCount,
@@ -3764,10 +3855,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 cameraBackObserved = rowCameraBackObserved,
                 cleanupTrigger = pendingCleanupTrigger.ToString(),
                 cleanupSucceeded = cleanupAttemptSucceeded,
-                cleanupResult,
-                cleanupResidual,
-                cleanupBefore,
-                cleanupAfter,
+                cleanupResult = cleanupResult,
+                cleanupResidual = cleanupResidual,
+                cleanupBefore = cleanupBefore,
+                cleanupAfter = cleanupAfter,
                 selectionCoverage = IsPresentationRow(currentRow)
                     ? "Exact SelectionManager identities plus native portrait controller, CharacterUIDecal selection circle, ActionBarManager owner, IMGUI repaint, and/or native CameraUnitFollower observations as applicable; physical pointer injection remains reserved for manual review."
                     : "SelectionManager.SelectedUnits and scoped mount-to-rider normalization only; active portrait and camera-follow state are not asserted by this row.",

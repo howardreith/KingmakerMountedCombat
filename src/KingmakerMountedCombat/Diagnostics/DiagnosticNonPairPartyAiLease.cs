@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Groups;
 using KingmakerMountedCombat.Domain;
 
@@ -134,7 +135,9 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             try
             {
-                lease.ValidateActive(CaptureCurrentMembers(), declaredCommandMember);
+                if (plan?.OpenMember != null && !OnlyPlannedCommand())
+                    throw new InvalidOperationException("The declared member holds a command outside the planned one.");
+                lease.ValidateActive(CaptureCurrentMembers(), plan?.OpenMember as UnitEntityData ?? declaredCommandMember);
                 LastError = null;
                 return true;
             }
@@ -157,7 +160,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public bool BeginDeclaredMemberCommand(UnitEntityData unit, int maximumSequentialSameMember = 1)
         {
             ThrowIfDisposed();
-            if (!DeclaredMemberCommandPolicy.Admits(declaredCommandMember, lastDeclaredCommandMember, DeclaredMemberCommandCount, unit, maximumSequentialSameMember) ||
+            if (plan != null || !DeclaredMemberCommandPolicy.Admits(declaredCommandMember, lastDeclaredCommandMember, DeclaredMemberCommandCount, unit, maximumSequentialSameMember) ||
                 !OwnsExactMember(unit) || unit.Commands == null || !unit.Commands.Empty || !ValidateActive())
             {
                 return false;
@@ -177,6 +180,51 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             declaredCommandMember = null;
             return ValidateActive();
+        }
+
+        // A prescribed sequence of commands by at most two exact leased members (DeclaredMemberCommandPlan; cavalier-tactician-combat).
+        // Declared once, before any command, and never beside the single-member declaration above, whose bound is unchanged. While a step
+        // is open only its member's empty-command invariant is waived, and only for that one command instance: any other command of that
+        // member, queued or not, any command of another member, and any AI change still fail validation.
+        private DeclaredMemberCommandPlan plan;
+        public int PlannedMemberCommandsCompleted => plan == null ? 0 : plan.Completed;
+
+        public bool DeclareMemberCommandPlan(UnitEntityData[] members, string[] commands)
+        {
+            ThrowIfDisposed();
+            if (plan != null || declaredCommandMember != null || DeclaredMemberCommandCount != 0 || members == null) return false;
+            foreach (var member in members) if (!OwnsExactMember(member)) return false;
+            var declared = DeclaredMemberCommandPlan.Create(members, commands);
+            if (declared == null || !ValidateActive()) return false;
+            plan = declared;
+            return true;
+        }
+
+        public bool BeginPlannedMemberCommand(UnitEntityData unit, string name, UnitCommand command)
+        {
+            ThrowIfDisposed();
+            if (plan == null || !plan.Admits(unit, name, command) || !OwnsExactMember(unit) || unit.Commands == null ||
+                !unit.Commands.Empty || unit.Commands.Queue.Count != 0 || !ValidateActive()) return false;
+            return plan.Open(unit, name, command);
+        }
+
+        public bool EndPlannedMemberCommand(UnitEntityData unit, string name)
+        {
+            ThrowIfDisposed();
+            if (plan == null || unit?.Commands == null || !unit.Commands.Empty || unit.Commands.Queue.Count != 0 || !plan.Close(unit, name)) return false;
+            return ValidateActive();
+        }
+
+        // After a fault mid-command: no further step is admitted and the full invariant holds again at once, so a command left behind
+        // fails validation and restoration reports it (restoration still returns every AI flag first).
+        public void AbandonPlannedMemberCommands() => plan?.Abandon();
+
+        private bool OnlyPlannedCommand()
+        {
+            var commands = ((UnitEntityData)plan.OpenMember).Commands;
+            if (commands == null || commands.Queue.Count != 0) return false;
+            foreach (var command in commands.Raw) if (command != null && !ReferenceEquals(command, plan.OpenCommand)) return false;
+            return true;
         }
 
         public bool OwnsExactMember(UnitEntityData unit)
