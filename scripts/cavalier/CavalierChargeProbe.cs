@@ -292,15 +292,16 @@ public static class CavalierChargeProbe
         damage.AddBonus(bonus); damage.Precision = precision; damage.Maximized = true; return damage;
     }
     // 10 eligible (5 from dice, 5 flat), 4 precision and 3 energy, as the charter's examples. K is what the native attack rule put on the weapon chunk.
-    static Trace Damage(int? critical, Kingmaker.Enums.WeaponCategory category, object[] defenses, Action<Strike> arrange, bool qualifies = true)
+    static Trace Damage(int? critical, Kingmaker.Enums.WeaponCategory category, object[] defenses, Action<Strike> arrange, bool qualifies = true, int enhancement = 0)
     {
         var strike = new Strike(19, qualifies, false);
         Set(strike.Attack.Weapon.Blueprint.Type, "Category", category);
         strike.Deliver(critical.HasValue ? AttackResult.CriticalHit : AttackResult.Hit);
         Set(strike.Roll, "IsCriticalConfirmed", critical.HasValue);
-        var weapon = Physical(5, 5, false); weapon.CriticalModifier = critical;
+        // The precision chunk is made like the native one, from the weapon's description, which carries no enhancement: it is left out of the magic case.
+        var weapon = Physical(5, 5, false); weapon.CriticalModifier = critical; weapon.Enchantment = enhancement; weapon.EnchantmentTotal = enhancement;
         var bundle = new Kingmaker.RuleSystem.Rules.Damage.DamageBundle(strike.Attack.Weapon, Kingmaker.Enums.Size.Medium, weapon);
-        bundle.Add(Physical(0, 4, true));
+        if (enhancement == 0) bundle.Add(Physical(0, 4, true));
         var energy = new Kingmaker.RuleSystem.Rules.Damage.EnergyDamage(new DiceFormula(0, DiceType.Zero), Kingmaker.Enums.Damage.DamageEnergyType.Fire); energy.AddBonus(3); bundle.Add(energy);
         var deal = new Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage(strike.Rider, strike.Target, bundle) { AttackRoll = strike.Roll, Reason = strike.Attack };
         Set(strike.Attack, "MeleeDamage", deal);
@@ -398,6 +399,39 @@ public static class CavalierChargeProbe
             both.Resolve(); both.Resolve();
             Check(order.SequenceEqual(new[] { "maneuver after 0 saves" }) && maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1, "C04B-3 one free maneuver, then one save and one condition, from one delivery");
         });
+    }
+    public static int RunGendarme(Assembly product)
+    {
+        return WithWorld(product, "Transfixing Charge", game =>
+        {
+            Reset();
+            capstone = Blank(K("Integration.CavalierCapstoneCharge")); Set(capstone, "Transfixing", true); supremeFeature = null;
+            CommonDamage("C04C-3", 3);
+            var swordCritical = Damage(2, Sword, NoDefense, null);
+            Check(swordCritical.WeaponBefore == 40 && swordCritical.Before == 52 && swordCritical.ModifierAfter == 4, "C04C-3 a x2 critical with an ordinary weapon is x4 and one extra unmultiplied 5: " + string.Join(" + ", swordCritical.Chunks.ToArray()));
+            var spearCritical = Damage(3, Spear, NoDefense, null);
+            Check(spearCritical.WeaponBefore == 60 && spearCritical.Before == 72 && spearCritical.Chunks.SequenceEqual(new[] { "Physical=60", "Physical/precision=4", "Energy=3", "Physical=5" }),
+                "C04C-3 the charter example: 10 eligible x6, 4 precision, 3 energy and a bonus die of 5 = " + spearCritical.Before);
+            var immune = Damage(2, Sword, new object[] { Blank<Kingmaker.UnitLogic.FactLogic.AddImmunityToCriticalHits>() }, null);
+            Check(immune.WeaponBefore == 30 && immune.Chunks.Count == 3 && immune.Strike.CriticalSeen == 1, "C04C-3 a target immune to critical hits takes x3 and no extra dice: " + immune.Before);
+            var ghost = Damage(2, Sword, new object[] { Blank<Kingmaker.UnitLogic.FactLogic.GhostCriticalAndPrecisionImmunity>() }, s => { });
+            Check(ghost.Chunks.Count == 3, "C04C-3 an incorporeal target's immunity removes the extra dice with the critical");
+            var reduced = Damage(2, Sword, new object[] { Reduction(5) }, null);
+            Check(reduced.Before == 52 && reduced.After == 47, "C04C-3 damage reduction 5/- is applied once across the weapon and its extra dice: " + reduced.Before + " to " + reduced.After);
+            var magic = Damage(2, Sword, new object[] { MagicReduction(5) }, null, true, 1);
+            Check(magic.After == magic.Before, "C04C-3 the extra dice overcome the same damage reduction as the magic weapon they belong to");
+            var ordinary = Damage(2, Sword, NoDefense, null, false);
+            Check(ordinary.Chunks.Count == 3 && ordinary.Before == 27, "C04C-3 another critical (a second swing, an attack of opportunity, an ordinary rider) gets no extra dice");
+            Critical(4, 1, 0, 1, null);
+            Check(saves.Count == 0 && applied.Count == 0 && durations.Count == 0, "C04C-3 Transfixing Charge never asks for a save and never stuns or staggers");
+        });
+    }
+    static object MagicReduction(int value)
+    {
+        object part = Reduction(value); var chunks = (System.Collections.IList)part.GetType().GetField("m_Chunks", F).GetValue(part);
+        Set(((System.Collections.IEnumerable)chunks).Cast<object>().Single().GetType().GetProperty("DR", F).GetValue(chunks[0], null), "BypassedByMagic", true);
+        Set(chunks[0].GetType().GetProperty("DR", F).GetValue(chunks[0], null), "MinEnhancementBonus", 1);
+        return part;
     }
     static Strike Critical(int multiplier, int roll, int bonus, int rounds, Action<Strike> arrange)
     {

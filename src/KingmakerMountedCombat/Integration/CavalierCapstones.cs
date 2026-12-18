@@ -11,6 +11,7 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Enums;
 using Kingmaker.Localization;
+using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
@@ -34,22 +35,27 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.SupremeCharge.Name", "Supreme Charge" },
             { "KMC.Cavalier.SupremeCharge.Description", "At 20th level, when charging while mounted, the cavalier deals double weapon damage with the first melee attack against the charge target, or triple damage with a longspear. Additional dice and precision damage are not multiplied. On a critical hit, this multiplier is combined with that of the weapon. If he confirms a critical hit with this attack, the target is stunned for 1d4 rounds. A Will save reduces this to staggered for 1d4 rounds. The DC is equal to 10 + the cavalier's base attack bonus." },
             { "KMC.Cavalier.SupremeCharge.Log", "Supreme Charge: weapon damage x{0}" },
+            { "KMC.Cavalier.TransfixingCharge.Name", "Transfixing Charge" },
+            { "KMC.Cavalier.TransfixingCharge.Description", "At 20th level, when charging while mounted, the gendarme deals triple weapon damage with the first melee attack against the charge target, or quadruple damage with a longspear. Additional dice and precision damage are not multiplied. On a critical hit, this multiplier is combined with that of the weapon, and the gendarme rolls the weapon's damage dice one more time. This extra roll adds no bonuses and is not multiplied." },
+            { "KMC.Cavalier.TransfixingCharge.Log", "Transfixing Charge: weapon damage x{0}" },
         };
 
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             graph.Stunned = CavalierClassBlueprints.Require<BlueprintBuff>(byId, StunnedGuid, "stunned condition", host, graph);
             graph.Staggered = CavalierClassBlueprints.Require<BlueprintBuff>(byId, StaggeredGuid, "staggered condition", host, graph);
-            graph.SupremeCharge = Capstone(graph, byId, "SupremeCharge", host);
+            graph.SupremeCharge = Capstone(graph, byId, "SupremeCharge", false, host);
+            graph.TransfixingCharge = Capstone(graph, byId, "TransfixingCharge", true, host);
         }
 
-        private static BlueprintFeature Capstone(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, string key, CavalierBlueprintHost host)
+        private static BlueprintFeature Capstone(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, string key, bool transfixing, CavalierBlueprintHost host)
         {
             var feature = host.Create<BlueprintFeature>("Cavalier" + key + "Feature");
             CavalierClassBlueprints.InitializeFeature(feature, key + ".Feature", "KMC.Cavalier." + key,
                 CavalierClassBlueprints.BorrowedIcon(graph, byId, CavalierMightyBlueprints.ChargeIconGuid, key), host);
             var damage = host.Create<CavalierCapstoneCharge>("$KMC_Cavalier_" + key + "_Damage");
             damage.CavalierClass = graph.Class;
+            damage.Transfixing = transfixing;
             damage.Log = host.Text("KMC.Cavalier." + key + ".Log");
             feature.ComponentsArray = new BlueprintComponent[] { damage };
             graph.Registered.Add(feature);
@@ -57,33 +63,71 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static bool Shape(CavalierClassGraph graph) =>
-            graph.Stunned != null && graph.Staggered != null && Shape(graph, graph.SupremeCharge) &&
+            graph.Stunned != null && graph.Staggered != null && Shape(graph, graph.SupremeCharge, false) && Shape(graph, graph.TransfixingCharge, true) &&
             graph.Progression.LevelEntries.All(entry => entry.Features.Count(item => ReferenceEquals(item, graph.SupremeCharge)) == (entry.Level == CavalierChargeRules.CapstoneLevel ? 1 : 0));
 
-        private static bool Shape(CavalierClassGraph graph, BlueprintFeature feature) =>
-            feature != null && feature.ComponentsArray.Length == 1 && feature.ComponentsArray[0] is CavalierCapstoneCharge damage && ReferenceEquals(damage.CavalierClass, graph.Class);
+        private static bool Shape(CavalierClassGraph graph, BlueprintFeature feature, bool transfixing) =>
+            feature != null && feature.ComponentsArray.Length == 1 && feature.ComponentsArray[0] is CavalierCapstoneCharge damage && ReferenceEquals(damage.CavalierClass, graph.Class) && damage.Transfixing == transfixing;
     }
 
     // Multiplies the qualifying strike's own weapon damage by M + K - 1 before any defense. The engine multiplies exactly that chunk's
     // dice and flat bonuses by its critical modifier, so Challenge and Strength join once and precision, energy and bonus dice do not.
     // Native rule order is target, then initiator: critical immunity has already cleared K when this reads it.
-    internal sealed class CavalierCapstoneCharge : RuleInitiatorLogicComponent<RuleCalculateDamage>
+    internal sealed class CavalierCapstoneCharge : RuleInitiatorLogicComponent<RuleCalculateDamage>, IInitiatorRulebookHandler<RulePrepareDamage>
     {
         public BlueprintCharacterClass CavalierClass;
+        public bool Transfixing;
         public LocalizedString Log;
+
+        // The qualifying strike's own weapon damage, or null for any other damage.
+        private CavalierQualifyingStrike Strike(RuleDealDamage deal)
+        {
+            var attack = deal.AttackRoll?.RuleAttackWithWeapon;
+            var strike = CavalierChargeEffects.Qualifying(attack, Owner.Unit);
+            return strike != null && deal.DamageBundle.WeaponDamage != null && ReferenceEquals(attack.MeleeDamage, deal) && ReferenceEquals(deal.Target, attack.Target) &&
+                CavalierChargeRules.HasCapstone(Owner.Progression.GetClassLevel(CavalierClass), true) ? strike : null;
+        }
+
+        // Transfixing Charge's extra dice join before the target's handlers run, so its defenses treat them as any weapon damage.
+        public void OnEventAboutToTrigger(RulePrepareDamage evt)
+        {
+            var deal = evt.ParentRule;
+            var strike = Transfixing && deal.AttackRoll?.IsCriticalConfirmed == true ? Strike(deal) : null;
+            if (strike == null || strike.ExtraDice != null) return;
+            var dice = deal.DamageBundle.WeaponDamage.CreateDescription();
+            dice.Bonus = 0;
+            strike.ExtraDice = dice.CreateDamage();
+            deal.DamageBundle.Add(strike.ExtraDice);
+        }
+
+        public void OnEventDidTrigger(RulePrepareDamage evt) { }
+
+        // What other handlers have made of the weapon chunk since (magic, material, alignment), so one hit overcomes one set of defenses.
+        private static void Match(BaseDamage extra, BaseDamage weapon)
+        {
+            extra.AddAlignment(weapon.AlignmentsMask);
+            extra.Reality = weapon.Reality;
+            extra.Maximized = weapon.Maximized;
+            extra.IgnoreReduction = weapon.IgnoreReduction;
+            if (!(extra is PhysicalDamage dice) || !(weapon is PhysicalDamage struck)) return;
+            dice.AddMaterial(struck.MaterialsMask);
+            dice.Form = struck.Form;
+            dice.Enchantment = struck.Enchantment;
+            dice.EnchantmentTotal = struck.EnchantmentTotal;
+        }
 
         public override void OnEventAboutToTrigger(RuleCalculateDamage evt)
         {
-            var deal = evt.ParentRule;
-            var attack = deal.AttackRoll?.RuleAttackWithWeapon;
-            var strike = CavalierChargeEffects.Qualifying(attack, Owner.Unit);
+            var strike = Strike(evt.ParentRule);
+            if (strike == null || strike.Calculation != null) return;
             var weapon = evt.DamageBundle.WeaponDamage;
-            if (strike == null || strike.Calculation != null || weapon == null || !ReferenceEquals(attack.MeleeDamage, deal) || !ReferenceEquals(evt.Target, attack.Target) ||
-                !CavalierChargeRules.HasCapstone(Owner.Progression.GetClassLevel(CavalierClass), true)) return;
             strike.Calculation = evt;
             strike.Critical = weapon.CriticalModifier ?? 1;
+            var extra = strike.ExtraDice;
+            if (extra != null && strike.Critical == 1) evt.DamageBundle.Remove(chunk => ReferenceEquals(chunk, extra));
+            else if (extra != null) Match(extra, weapon);
             weapon.CriticalModifier = CavalierChargeRules.CombinedMultiplier(
-                CavalierChargeRules.ChargeMultiplier(false, attack.Weapon.Blueprint.Category == WeaponCategory.Longspear), strike.Critical);
+                CavalierChargeRules.ChargeMultiplier(Transfixing, evt.ParentRule.AttackRoll.Weapon.Blueprint.Category == WeaponCategory.Longspear), strike.Critical);
         }
 
         public override void OnEventDidTrigger(RuleCalculateDamage evt)

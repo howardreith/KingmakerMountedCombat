@@ -2336,6 +2336,42 @@ public static class CavalierChassisProbe
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
+    // Cavalier Sprint 04C registration: the one archetype, applied by the genuine native progression data.
+    public static int RunGendarmeRegistration(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var c = (BlueprintCharacterClass)Get(graph, "Class"); var progression = (BlueprintProgression)Get(graph, "Progression");
+        var archetype = (BlueprintArchetype)Get(graph, "Gendarme");
+        Check(c.Archetypes.Length == 1 && ReferenceEquals(c.Archetypes[0], archetype) && archetype.AssetGuid == (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Archetype.Gendarme") &&
+            ReferenceEquals(n.ById[archetype.AssetGuid], archetype) && ReferenceEquals(archetype.GetParentClass(), c), "C04C-1 one archetype of the one Cavalier class, which resolves its class while the class is not offered");
+        var applied = new ProgressionData(progression);
+        LevelEntry[] plain = applied.LevelEntries.ToArray();
+        Check(applied.CanAddArchetype(archetype), "C04C-1 the native progression accepts the archetype's removals");
+        applied.AddArchetype(archetype);
+        Func<string, int[]> levels = key => Enumerable.Range(1, 20).SelectMany(level => applied.GetLevelEntry(level).Features.Where(f => names.ContainsKey(f) && names[f] == key).Select(f => level)).ToArray();
+        Func<string, int[]> before = key => plain.SelectMany(entry => entry.Features.Where(f => names.ContainsKey(f) && names[f] == key).Select(f => entry.Level)).ToArray();
+        Check(levels("FighterFeatSelection").SequenceEqual(new[] { 1, 3, 6, 9, 12, 15, 18, 20 }) && before("FighterFeatSelection").SequenceEqual(new[] { 6, 12, 18 }), "C04C-1 exactly eight combat picks at 1, 3, 6, 9, 12, 15, 18 and 20, one each (the base path keeps 6, 12 and 18)");
+        foreach (string gone in new[] { "CavalierTacticianFeature", "CavalierGreaterTacticianFeature", "CavalierMasterTacticianFeature", "CavalierTacticianSelection", "CavalierSupremeChargeFeature" })
+            Check(before(gone).Length > 0 && levels(gone).Length == 0, "C04C-1 the gendarme never gains " + gone + " (its resource, commands and choices come only with it)");
+        Check(levels("CavalierTransfixingChargeFeature").SequenceEqual(new[] { 20 }) && before("CavalierTransfixingChargeFeature").Length == 0, "C04C-3 Transfixing Charge at 20, on the gendarme path only");
+        foreach (var kept in new Dictionary<string, int> { { "CavalierProficiencies", 1 }, { "CavalierOrderSelection", 1 }, { "CavalierChallengeFeature", 1 }, { "CavalierChargeFeature", 3 }, { "CavalierBannerFeature", 5 }, { "CavalierMightyChargeFeature", 11 }, { "CavalierDemandingChallengeFeature", 12 }, { "CavalierGreaterBannerFeature", 14 } })
+            Check(levels(kept.Key).SequenceEqual(new[] { kept.Value }), "C04C-2 the gendarme keeps " + kept.Key + " at " + kept.Value + ", once");
+        Check(applied.LevelEntries.Sum(e => e.Features.Count) == 8 + 8 + 1, "C04C-1 nothing else is added or left over");
+        Check(ReferenceEquals(progression.LevelEntries[0], plain[0]) && progression.LevelEntries[0].Features.Count == 5, "C04C-2 the base path's own entries are untouched");
+        var orders = (IDictionary)Get(graph, "Orders");
+        Check(orders.Values.Cast<BlueprintProgression>().All(o => o.Classes.Single() == c && o.Archetypes.Length == 0) && ((BlueprintProgression)Get(graph, "BondProgression")).Archetypes.Length == 0,
+            "C04C-2 all six orders and the mount progression follow the class, so both paths keep them");
+        Check(!archetype.ReplaceStartingEquipment && !archetype.ReplaceClassSkills && archetype.AddSkillPoints == 0 && archetype.BaseAttackBonus == null && archetype.WillSave == null && !archetype.RemoveSpellbook && archetype.ReplaceSpellbook == null,
+            "C04C-1 same kit, skills, skill points, base attack and saves");
+        Console.WriteLine("  Gendarme registration probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;

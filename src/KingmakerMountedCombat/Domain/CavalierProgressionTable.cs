@@ -59,7 +59,8 @@ namespace KingmakerMountedCombat.Domain
         internal static readonly CavalierGrant[] ImplementedGrants =
             { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge, CavalierGrant.CavaliersCharge, CavalierGrant.DemandingChallenge,
               CavalierGrant.TacticianSelection, CavalierGrant.GreaterTactician, CavalierGrant.MasterTactician,
-              CavalierGrant.Banner, CavalierGrant.GreaterBanner, CavalierGrant.MightyCharge, CavalierGrant.SupremeCharge };
+              CavalierGrant.Banner, CavalierGrant.GreaterBanner, CavalierGrant.MightyCharge, CavalierGrant.SupremeCharge,
+              CavalierGrant.GendarmeCombatPick, CavalierGrant.TransfixingCharge };
 
         // A grant the class progression does not hold itself: the mount bond is each order's own level 1 choice, so the order is
         // resolved before the companion.
@@ -134,8 +135,9 @@ namespace KingmakerMountedCombat.Domain
             return grants;
         }
 
-        // Only the implemented grants of the base path: what the class progression binds at this level.
-        internal static IReadOnlyList<CavalierGrant> BoundGrants(int level) => Grants(CavalierPath.Base, level).Where(grant => IsImplemented(grant) && !RealizedThroughOrder(grant) && !RealizedThroughResource(grant, level)).ToArray();
+        // Only the implemented grants: what the class progression binds at this level, and what it becomes under the gendarme archetype.
+        internal static IReadOnlyList<CavalierGrant> BoundGrants(int level) => BoundGrants(CavalierPath.Base, level);
+        internal static IReadOnlyList<CavalierGrant> BoundGrants(CavalierPath path, int level) => Grants(path, level).Where(grant => IsImplemented(grant) && !RealizedThroughOrder(grant) && !RealizedThroughResource(grant, level)).ToArray();
     }
 
     // Order of the Paw is the one order with an entry rule: the native halfling race, decided by the stable race fact (a
