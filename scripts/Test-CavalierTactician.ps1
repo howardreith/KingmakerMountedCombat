@@ -294,6 +294,13 @@ $h = $u.Share('Outflank', 'A')
 $u.NativeRemove($own)
 Check ($u.Has('Outflank') -and $h.Created -ne $null) 'C03A-3 respec removing the permanent pick during a share: the share''s own temporary fact replaces it'
 $h.End(); Check (-not $u.Has('Outflank')) 'C03A-3 after respec and expiry no permanent grant remains'
+# Retraining a unit that holds only the temporary copy: the product suspends the carrier around Player.RespecCompanion, so the loose
+# features the native respec copies to the rebuilt unit never include it, whatever the native copy rule admits.
+$u = New-Object TacticianModel.Unit; $null = $u.NativeAdd('ShieldWall', 'level-up'); $h = $u.Share('Outflank', 'A')
+$unprotected = $u.CopyForLevelUp(); $h.Suspend(); $rebuilt = $u.CopyForLevelUp(); $h.Resume()
+Check ($unprotected.Has('Outflank') -and -not $rebuilt.Has('Outflank') -and $rebuilt.Has('ShieldWall')) 'C03A-3 respec of a temporary-only holder: the rebuilt unit receives its own loose feat and never the temporary one'
+Check ($u.Count('Outflank') -eq 1 -and $h.Created -ne $null) 'C03A-3 respec of a temporary-only holder: the original keeps exactly its share''s fact'
+$h.End(); Check (-not $u.Has('Outflank') -and $u.Has('ShieldWall')) 'C03A-3 respec of a temporary-only holder: the share''s end removes only the temporary fact'
 
 # A foreign native grant that adopts the share's fact and ends first: the share recreates its own; ending the share removes it.
 $u = New-Object TacticianModel.Unit
