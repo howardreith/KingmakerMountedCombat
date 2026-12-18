@@ -1,0 +1,525 @@
+# Cavalier native plans (scenario cavalier-plan; docs/missions/cavalier/NATIVE-PLAN-ENGINE.md): the reviewed manifest, the plan's closed
+# vocabulary, admission, and the generic reader every plan's own assertions run on. The engine judges nothing; this file does.
+$script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
+$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-0[1-4]$'
+$script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
+$script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
+# Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
+$script:KmcPlanShapes = [ordered]@{
+    arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane'); rest = @('actor'),@()
+    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
+    spawn = @('target','as','actor'),@('lane','of','min','max'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
+    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','refuse')
+    charge = @('actor','target'),@('refuse'); move = @('actor'),@(); mode = @('turnBased'),@(); end = @('actor'),@()
+    wait = @('for'),@('unit','fact','caster','condition','present','count','event','within'); levelUp = @('actor','to'),@('choices')
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@()
+}
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
+$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
+$script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','command','die')
+
+# ---- plans and their reviewed list
+
+# The hashed form of a plan: UTF-8 without a byte order mark, LF line endings (a checkout may hold CRLF).
+function Read-KmcPlanText([string]$Path) { return [IO.File]::ReadAllText($Path).Replace("`r", '') }
+function Get-KmcPlanHash([string]$Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return ([BitConverter]::ToString($sha.ComputeHash((New-Object Text.UTF8Encoding($false)).GetBytes($Text)))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+}
+function Test-KmcPlanInteger($Value) { return $Value -is [int] -or $Value -is [long] }
+function Test-KmcPlanNumber($Value) { return (Test-KmcPlanInteger $Value) -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single] }
+function Get-KmcPlanNames($Value) { if ($null -eq $Value) { return @() }; return @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
+function Get-KmcPlanField($Value, [string]$Name) { if ($null -eq $Value) { return $null }; $p = $Value.PSObject.Properties[$Name]; if ($null -eq $p) { return $null }; return $p.Value }
+
+function Get-KmcCavalierPlanManifest([string]$Root = $script:KmcPlanRoot) {
+    $text = Read-KmcPlanText (Join-Path $Root 'manifest.json')
+    $manifest = ConvertFrom-Json -InputObject $text
+    if ((@(Get-KmcPlanNames $manifest) -join ',') -cne 'schema,plans' -or $manifest.schema -ne 1 -or $manifest.plans -isnot [array]) { throw 'The plan manifest is not schema 1.' }
+    $names = @{}; $runs = @{}
+    foreach ($row in $manifest.plans) {
+        if ((@(Get-KmcPlanNames $row) -join ',') -cne 'name,sha256,runs' -or [string]$row.name -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or [string]$row.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+            $row.runs -isnot [array] -or $row.runs.Count -eq 0 -or $names.ContainsKey([string]$row.name)) { throw 'A plan manifest row is malformed or repeated.' }
+        $names[[string]$row.name] = $true
+        foreach ($run in $row.runs) {
+            if ([string]$run -cnotmatch $script:KmcPlanRunPattern -or $Matches[1] -cne [string]$row.name -or $runs.ContainsKey([string]$run)) { throw "The plan manifest declares the run $run wrongly." }
+            $runs[[string]$run] = $row
+        }
+    }
+    return [pscustomobject]@{ text = $text; sha256 = Get-KmcPlanHash $text; runs = $runs; plans = $manifest.plans }
+}
+
+function Get-KmcCavalierPlanRuns { return @((Get-KmcCavalierPlanManifest).runs.Keys | Sort-Object) }
+
+# The request's plan section for one listed run: the tracked plan, validated, exactly at its reviewed hash.
+function Get-KmcCavalierPlanSelection([string]$RunId, [string]$Root = $script:KmcPlanRoot) {
+    $manifest = Get-KmcCavalierPlanManifest $Root
+    if (-not $manifest.runs.ContainsKey($RunId)) { throw "No reviewed plan lists the run '$RunId'." }
+    $row = $manifest.runs[$RunId]
+    $text = Read-KmcPlanText (Join-Path $Root ([string]$row.name + '.json'))
+    if ((Get-KmcPlanHash $text) -cne [string]$row.sha256) { throw "The plan $($row.name) differs from its reviewed hash." }
+    if (-not (Test-Path -LiteralPath (Join-Path $Root ([string]$row.name + '.assert.ps1')) -PathType Leaf)) { throw "The plan $($row.name) has no assertions." }
+    $plan = ConvertFrom-Json -InputObject $text
+    if ([string]$plan.name -cne [string]$row.name) { throw 'The plan names another plan.' }
+    Assert-KmcCavalierPlanDocument $plan
+    return [ordered]@{ name = [string]$row.name; sha256 = [string]$row.sha256; manifestSha256 = $manifest.sha256; text = $text; manifest = $manifest.text }
+}
+
+# A delivered request carries exactly the tracked, reviewed plan of its run.
+function Assert-KmcCavalierPlanRequest($Request) {
+    $delivered = $Request.cavalierPlan
+    if ((@(Get-KmcPlanNames $delivered) -join ',') -cne 'name,sha256,manifestSha256,text,manifest') { throw 'The plan section of the request is not exact.' }
+    $tracked = Get-KmcCavalierPlanSelection ([string]$Request.runId)
+    foreach ($field in $tracked.Keys) { if ($delivered.$field -isnot [string] -or [string]$delivered.$field -cne [string]$tracked[$field]) { throw "The delivered plan's $field is not the reviewed one." } }
+}
+
+# The closed vocabulary: exact properties, known units at each step, at most two hostiles at a time, dice that exist.
+function Assert-KmcCavalierPlanDocument($Plan) {
+    function Fail([string]$Text) { throw "Plan $($Plan.name): $Text" }
+    function Names($Value, [string[]]$Required, [string[]]$Optional, [string]$What) {
+        $have = @(Get-KmcPlanNames $Value)
+        foreach ($name in $Required) { if ($have -cnotcontains $name) { Fail "$What lacks $name." } }
+        foreach ($name in $have) { if ($Required -cnotcontains $name -and $Optional -cnotcontains $name) { Fail "$What has the unknown property $name." } }
+    }
+    function Blueprint($Value, [string]$What) { if ($Value -isnot [string] -or $Value -cnotmatch $script:KmcPlanBlueprintPattern) { Fail "$What is not a KMC key or a native GUID." } }
+    function Choices($Value, [string]$What) {
+        foreach ($level in @(Get-KmcPlanNames $Value)) {
+            if ($level -cnotmatch '^([1-9]|1[0-9]|20)$') { Fail "$What names the level $level." }
+            foreach ($choice in $Value.$level.PSObject.Properties) { Blueprint $choice.Name "$What selection"; Blueprint $choice.Value "$What option" }
+        }
+    }
+    function Build($Value, [string]$What) {
+        if ([string]$Value.order -cnotin @('Sword','Lion','Cockatrice','Shroud','Paw','Flame') -or [string]$Value.mount -cnotin @('Horse','RidingDog')) { Fail "$What has no known order or mount." }
+        $race = Get-KmcPlanField $Value 'race'
+        if ($null -ne $race -and [string]$race -cnotin @('human','halfling')) { Fail "$What race." }
+        if ([string]$Value.order -ceq 'Paw' -and ([string]$race -cne 'halfling' -or [string]$Value.mount -cne 'RidingDog')) { Fail "$What is a Paw without its halfling and Riding Dog." }
+        if ($null -ne (Get-KmcPlanField $Value 'archetype')) { Blueprint $Value.archetype "$What archetype" }
+        Choices (Get-KmcPlanField $Value 'choices') "$What choices"
+    }
+    Names $Plan @('schema','name','purpose','cases','actors','targets','steps') @() 'the plan'
+    if ($Plan.schema -ne 1 -or [string]$Plan.name -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or [string]::IsNullOrWhiteSpace([string]$Plan.purpose)) { Fail 'schema, name or purpose.' }
+    if ($Plan.cases -isnot [array] -or $Plan.cases.Count -eq 0 -or @($Plan.cases | Select-Object -Unique).Count -ne $Plan.cases.Count -or
+        @($Plan.cases | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) { Fail 'it needs at least one named case.' }
+    $known = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($name in 'owner','ownerMount','main') { $known.Add($name) }
+    $riders = @(Get-KmcPlanNames $Plan.actors)
+    if ($riders -cnotcontains 'rider' -or @($riders | Where-Object { $_ -cnotin @('rider','second') }).Count) { Fail 'its actors are rider and optionally second.' }
+    $level = @{}
+    foreach ($name in $riders) {
+        $actor = $Plan.actors.$name
+        Names $actor @('level','order','mount') @('archetype','race','choices') "actor $name"
+        if (-not (Test-KmcPlanInteger $actor.level) -or $actor.level -lt 1 -or $actor.level -gt 20) { Fail "actor $name level." }
+        Build $actor "actor $name"
+        $level[$name] = [int]$actor.level; $known.Add($name); $known.Add($name + 'Mount')
+    }
+    foreach ($name in @(Get-KmcPlanNames $Plan.targets)) {
+        $target = $Plan.targets.$name
+        Names $target @('blueprint') @('hp','stats','facts','fit') "target $name"
+        $fit = Get-KmcPlanField $target 'fit'
+        if ($null -ne $fit) { Names $fit @('AC') @('CMD') "target $name fit"; foreach ($part in @(Get-KmcPlanNames $fit)) { if (-not (Test-KmcPlanInteger $fit.$part)) { Fail "target $name fit $part." } } }
+        Blueprint $target.blueprint "target $name"
+        $hp = Get-KmcPlanField $target 'hp'
+        if ($null -ne $hp -and (-not (Test-KmcPlanInteger $hp) -or $hp -lt 1)) { Fail "target $name hit points." }
+        foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
+        foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
+    }
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $false; $arena = $false
+    if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
+    foreach ($step in $Plan.steps) {
+        $do = [string]$step.do
+        if ([string]$step.id -cnotmatch $script:KmcPlanNamePattern -or $ids.ContainsKey([string]$step.id)) { Fail "step id '$($step.id)' is malformed or repeated." }
+        $ids[[string]$step.id] = $true
+        $where = "step $($step.id) ($do)"
+        if (-not $script:KmcPlanShapes.Contains($do)) { Fail "$where is outside the vocabulary." }
+        $shape = $script:KmcPlanShapes[$do]
+        Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
+        foreach ($key in 'actor','unit','of','caster') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
+        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
+        if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
+        foreach ($key in 'item','ability','fact','remove') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
+        foreach ($key in 'refuse','on','full','opportunity','present','kill','turnBased') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'min','max','lane','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
+        if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
+        if ($do -cin @('place','spawn')) {
+            $lane = $null -ne (Get-KmcPlanField $step 'lane'); $near = @('of','min','max' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count
+            if ($lane -eq ($near -ne 0) -or $near -notin @(0,3)) { Fail "$where needs a lane distance or a band (of, min, max)." }
+            if ($lane -and -not $arena) { Fail "$where uses a lane before any arena." }
+        }
+        switch ($do) {
+            'arena' { $arena = $true }
+            'move' { if (-not $arena) { Fail "$where needs an arena." } }
+            'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = $step.turnBased }
+            'spawn' {
+                if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
+                if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
+                if ($live.Count -ge 2) { Fail "$where would be a third hostile." }
+                $known.Add([string]$step.as); $live.Add([string]$step.as)
+            }
+            'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." } }
+            'inject' {
+                $kinds = @('stat','fact','remove','condition','damage','kill' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
+                if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
+                if ($kinds[0] -ceq 'stat' -and @('set','add' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -ne 1) { Fail "$where sets or adds one value." }
+                if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
+            }
+            'wait' {
+                $needs = switch -CaseSensitive ([string]$step.for) { 'ready' { 'unit' } 'turn' { 'unit' } 'seconds' { 'count' } 'round' { 'count' } 'fact' { 'unit','fact' } 'condition' { 'unit','condition' } 'combat' { @() } 'event' { 'event' } default { Fail "$where waits for nothing known." } }
+                foreach ($key in @($needs)) { if ($null -eq (Get-KmcPlanField $step $key)) { Fail "$where needs $key." } }
+                if ([string]$step.for -ceq 'event' -and [string]$step.event -cnotin $script:KmcPlanEventKinds) { Fail "$where waits for an unknown event." }
+            }
+            'levelUp' {
+                if ($step.to -le $level[[string]$step.actor] -or $step.to -gt 20) { Fail "$where does not raise the level." }
+                $level[[string]$step.actor] = [int]$step.to; Choices (Get-KmcPlanField $step 'choices') "$where choices"
+            }
+            'retrain' {
+                if ([string]$step.class -cnotin @('Fighter','Cavalier')) { Fail "$where class." }
+                if ([string]$step.class -ceq 'Cavalier') { Build $step $where; if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
+                else { [void]$known.Remove([string]$step.actor + 'Mount') }
+            }
+            'observe' { if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." } }
+        }
+        foreach ($dice in @(Get-KmcPlanField $step 'dice')) {
+            if ($null -eq $dice) { continue }
+            Names $dice @('unit','roll','die','values') @() "$where dice"
+            if ([string]$dice.unit -cne '*' -and $known -cnotcontains [string]$dice.unit) { Fail "$where rolls for the unknown unit $($dice.unit)." }
+            if ([string]$dice.roll -cnotmatch '^(\*|attack|confirm|parry|chance|save|maneuver|initiative|damage|skill|dice|none|Rule[A-Za-z0-9]+)$' -or [string]$dice.die -cnotmatch '^([1-9]\d?)d(2|3|4|6|8|10|12|20|100)$' -or
+                $dice.values -isnot [array] -or $dice.values.Count -eq 0 -or @($dice.values | Where-Object { -not (Test-KmcPlanInteger $_) -or $_ -lt [int]$Matches[1] -or $_ -gt [int]$Matches[1] * [int]$Matches[2] }).Count) { Fail "$where declares impossible dice." }
+        }
+    }
+}
+
+# ---- the generic reader
+
+function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
+    $same = if ($Expected -is [bool]) { $Actual -is [bool] -and $Actual -eq $Expected }
+        elseif (Test-KmcPlanNumber $Expected) { (Test-KmcPlanNumber $Actual) -and [Math]::Abs([double]$Actual - [double]$Expected) -lt 0.0005 }
+        elseif ($null -eq $Expected) { $null -eq $Actual } else { $Actual -is [string] -and $Actual -ceq [string]$Expected }
+    if (-not $same) { throw "$What is '$Actual', not '$Expected'." }
+}
+function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
+# The value used: a plain die, or the first entry of a native reroll's list.
+function Get-KmcPlanDie($Roll) { if ($Roll -is [array]) { return [int]$Roll[0] }; return [int]$Roll }
+# The native name part of a "name:guid" identity.
+function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identity.LastIndexOf(':') + 1) }
+
+# Every delivered damage recomputed from its own dice, bonuses and multipliers (RuleCalculateDamage, RuleDealDamage 2.1.7b).
+function Assert-KmcPlanDelivery($Run, $Deal) {
+    $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id })
+    if ($calc.Count -ne 1 -or $calc[0].chunks -isnot [array] -or $calc[0].chunks.Count -eq 0) { throw "delivery $($Deal.n) has no single calculation." }
+    if ($calc[0].to -cne $Deal.to -or $calc[0].by -cne $Deal.by -or $calc[0].step -cne $Deal.step) { throw "delivery $($Deal.n) is not its own calculation's." }
+    $dice = @($Run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $calc[0].id -and $_.roll -ceq 'damage' }); $next = 0; $total = 0; $without = 0
+    foreach ($chunk in $calc[0].chunks) {
+        $times = if ($null -eq $chunk.critical) { 1 } else { [int]$chunk.critical }
+        $sum = 0
+        if ([string]$chunk.dice -cmatch '^(\d+)d(\d+)$' -or [string]$chunk.dice -cmatch '^(1)$') {
+            $rolls = [int]$Matches[1]; $sides = if ($Matches.Count -gt 2) { [int]$Matches[2] } else { 1 }
+            if ($chunk.maximized) { $sum = $rolls * $sides * $times }
+            elseif ($null -eq $chunk.preRolled) {
+                for ($i = 0; $i -lt $times; $i++) {
+                    if ($next -ge $dice.Count -or $dice[$next].rolls -ne $rolls -or $dice[$next].die -ne $sides) { throw "delivery $($Deal.n) did not roll $($chunk.dice) $times time(s)." }
+                    $sum += [int]$dice[$next].value; $next++
+                }
+            }
+        }
+        $f = @($chunk.factors | ForEach-Object { [double]$_ })
+        $value = if ($null -ne $chunk.preRolled) { [double]$chunk.preRolled } else { ($sum + [int]$chunk.bonus * $times) * $f[0] }
+        Assert-KmcPlanEqual $chunk.rolled ([Math]::Truncate($value)) "delivery $($Deal.n) rolled $($chunk.dice)"
+        $value = [Math]::Max(1.0, ($value + [int]$chunk.bonusTarget * $times * $f[0]) * $f[3]) * $f[1] * $f[2]
+        Assert-KmcPlanEqual $chunk.before ([Math]::Max(1, [Math]::Floor($value))) "delivery $($Deal.n) before reduction"
+        Assert-KmcPlanEqual $chunk.after $(if ($chunk.immune) { 0 } else { [Math]::Max(0, [int]$chunk.before - [int]$chunk.reduction) }) "delivery $($Deal.n) after reduction"
+        $total += [int]$chunk.after; $without += [int]$chunk.before
+    }
+    if ($next -ne $dice.Count) { throw "delivery $($Deal.n) rolled dice no chunk explains." }
+    Assert-KmcPlanEqual $Deal.withoutReduction $without "delivery $($Deal.n) total before reduction"
+    Assert-KmcPlanEqual $Deal.beforeDifficulty $total "delivery $($Deal.n) total"
+    if ($Run.party -ccontains [string]$Deal.by) { Assert-KmcPlanEqual $Deal.damage $total "delivery $($Deal.n) delivered" }
+}
+
+# Every attack roll, save and maneuver recomputed from its own die, bonus and defense.
+function Assert-KmcPlanRoll($Run, $Event) {
+    $what = "$($Event.k) $($Event.n)"; $die = Get-KmcPlanDie $Event.d20
+    switch -CaseSensitive ([string]$Event.k) {
+        'roll' {
+            if ($null -ne $Event.auto -or [string]$Event.result -cin @('MirrorImage','Parried','Concealment')) { return }
+            $hit = $die -eq 20 -or ($die -gt 1 -and $die + [int]$Event.bonus -ge [int]$Event.ac)
+            Assert-KmcPlanEqual $Event.hit $hit "$what hit"
+            if ($Run.party -ccontains [string]$Event.to) { return }
+            Assert-KmcPlanEqual $Event.threat ($hit -and -not $Event.immuneCritical -and $die -ge [int]$Event.edge) "$what threat"
+            $confirmed = $Event.threat -and (Get-KmcPlanDie $Event.confirmRoll) + [int]$Event.bonus + [int]$Event.confirmBonus -ge [int]$Event.confirmAC
+            if ([int]$Event.fortification[0] -eq 0) { Assert-KmcPlanEqual $Event.confirmed ([bool]$confirmed) "$what confirmation" }
+        }
+        'save' {
+            if ($Event.auto -or $die -eq 0) { return }
+            $total = $die + [int]$Event.stat
+            if ($total -lt [int]$Event.dc -and $die -ne 1 -and $total + [int]$Event.bonus -ge [int]$Event.dc) { $total += [int]$Event.bonus }
+            Assert-KmcPlanEqual $Event.total $total "$what total"; Assert-KmcPlanEqual $Event.passed ($die -eq 20 -or ($die -gt 1 -and $total -ge [int]$Event.dc)) "$what outcome"
+        }
+        'maneuver' { if ($die -ne 0) { Assert-KmcPlanEqual $Event.success ($die + [int]$Event.cmb -ge [int]$Event.cmd) "$what outcome" } }
+    }
+}
+
+# ---- what a plan's own assertions use
+
+function Get-KmcPlanRow($Run, [string]$Step) {
+    $row = @($Run.steps | Where-Object { $_.id -ceq $Step })
+    if ($row.Count -ne 1) { throw "No single step $Step." }
+    return $row[0]
+}
+function Get-KmcPlanEvents($Run, [string]$Step, [string]$Kind, [hashtable]$With = @{}) {
+    [void](Get-KmcPlanRow $Run $Step)
+    return @($Run.events | Where-Object { $e = $_; $e.step -ceq $Step -and $e.k -ceq $Kind -and @($With.Keys | Where-Object { $v = Get-KmcPlanField $e $_; $null -eq $v -or $v -cne $With[$_] }).Count -eq 0 })
+}
+function Get-KmcPlanState($Run, [string]$Step, [string]$Unit, [switch]$Before) {
+    $row = Get-KmcPlanRow $Run $Step
+    $all = if ($Before) { $row.before } else { @($row.after) + @(Get-KmcPlanField $row.result 'units') }
+    $state = @($all | Where-Object { $null -ne $_ -and $_.unit -ceq $Unit })
+    if ($state.Count -eq 0) { throw "Step $Step holds no state of $Unit." }
+    return $state[$state.Count - 1]
+}
+
+# The strike of a step (by default the rider's charge; with Charge false the actor's first ordinary attack): its order, weapon statistics,
+# roll, calculation and delivery bound into one native chain in that step, the hit points it took, and what followed it.
+function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$To, [bool]$Charge = $true) {
+    $row = Get-KmcPlanRow $Run $Step
+    if (-not $To) { $To = [string](@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].target) }
+    $attacks = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { -not $_.opportunity })
+    if ($attacks.Count -eq 0 -or ($Charge -and $attacks.Count -ne 1) -or $attacks[0].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
+    $attack = $attacks[0]
+    if ($attack.charge -ne $Charge -or $attack.first -ne $true -or $attack.number -ne 0 -or $attack.order -eq 0 -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not the first of its own order." }
+    # The product marks the one strike its charge effects act on.
+    Assert-KmcPlanEqual $attack.qualifies $Charge "$Step qualifying strike"
+    $one = { param($Kind, [scriptblock]$Match) $all = @($Run.events | Where-Object { $_.k -ceq $Kind } | Where-Object $Match)
+        if ($all.Count -ne 1 -or $all[0].step -cne $Step -or $all[0].by -cne $By) { throw "Step $Step does not bind one $Kind to its attack." }; $all[0] }
+    $roll = & $one 'roll' { $_.id -eq $attack.roll -and $_.attack -eq $attack.id }
+    $weapon = & $one 'weapon' { $_.attack -eq $attack.id }
+    if ($roll.to -cne $To -or $roll.charge -ne $Charge -or $weapon.weapon -cne $attack.weapon -or $weapon.n -ge $roll.n -or $roll.n -ge $attack.n) { throw "Step $Step does not bind its roll and weapon statistics." }
+    $deals = @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.attack -eq $attack.id -and -not $_.fake }); $deal = $null; $calc = $null
+    if ($deals.Count -ne [int][bool]$roll.hit) { throw "Step $Step holds $($deals.Count) deliveries of its attack." }
+    if ($deals.Count) {
+        $deal = $deals[0]
+        if ($deal.id -ne $attack.deal -or $deal.roll -ne $roll.id -or $deal.step -cne $Step -or $deal.by -cne $By -or $deal.to -cne $To) { throw "The delivery of step $Step is not its attack's own on $To." }
+        $calc = & $one 'calc' { $_.id -eq $deal.calc -and $_.deal -eq $deal.id }
+        if ($calc.to -cne $To -or $roll.n -ge $calc.n -or $calc.n -ge $deal.n -or $deal.n -ge $attack.n) { throw "Step $Step does not bind its calculation and delivery." }
+    }
+    # The target lost exactly what was delivered to it in this step.
+    $hp = [int](Get-KmcPlanState $Run $Step $To -Before).hp
+    foreach ($e in @(Get-KmcPlanEvents $Run $Step 'deal' @{ to = $To } | Where-Object { -not $_.fake })) { $hp -= [int]$e.damage; Assert-KmcPlanEqual $e.hp $hp "$Step hit points after delivery $($e.n)" }
+    Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step $To).hp $hp "$Step hit points"
+    # The declared dice decided this strike and no other rule.
+    foreach ($e in @(Get-KmcPlanEvents $Run $Step 'die' @{ by = $By } | Where-Object { $null -ne (Get-KmcPlanField $_ 'forced') -and $_.roll -cin @('attack','confirm','damage') })) {
+        Assert-KmcPlanEqual $e.rule $(if ($e.roll -ceq 'damage') { if ($calc) { $calc.id } else { 0 } } else { $roll.id }) "$Step owner of the declared $($e.roll) die"
+    }
+    return [pscustomobject]@{ step = $row; attack = $attack; roll = $roll; weapon = $weapon; deal = $deal; calc = $calc
+        chunks = @(if ($calc) { $calc.chunks }); maneuvers = @(Get-KmcPlanEvents $Run $Step 'maneuver' @{ by = $By }); saves = @(Get-KmcPlanEvents $Run $Step 'save' @{ by = $To })
+        buffs = @(Get-KmcPlanEvents $Run $Step 'buff+' @{ unit = $To }) }
+}
+
+# The weapon's own chunk is counted exactly Factor times in all (dice and flat bonus) and every other chunk once. The chunks are exactly the
+# damage the weapon statistics prepared, Sneak precision chunks and Extra further rolls of the weapon's dice without any bonus.
+function Assert-KmcPlanFactor($Strike, [int]$Factor, [string]$What, [int]$Sneak = 0, [int]$Extra = 0, [int]$Reduction = 0) {
+    $own = @($Strike.chunks | Where-Object { $_.weapon })
+    if ($own.Count -ne 1) { throw "$What has no single weapon chunk." }
+    Assert-KmcPlanEqual $(if ($null -eq $own[0].critical) { 1 } else { $own[0].critical }) $Factor "$What weapon multiplier"
+    # The game announces a hit whose damage still carries a multiplier as a critical hit.
+    Assert-KmcPlanEqual $own[0].kept $(if ($Strike.roll.confirmed) { $Factor } else { $null }) "$What multiplier left on the damage"
+    if (@($Strike.chunks | Where-Object { -not $_.weapon -and $null -ne $_.critical }).Count) { throw "$What multiplies damage beside the weapon's own." }
+    $prepared = @($Strike.roll.prepared); $text = { param($Rows) @($Rows | ForEach-Object { @($_) -join '/' }) -join ' ' }
+    if ((& $text $Strike.weapon.damage) -cne (& $text $prepared)) { throw "$What changed the prepared damage after the weapon statistics." }
+    Assert-KmcPlanEqual $prepared[0][1] ([int]$Strike.weapon.statBonus + [int]$Strike.weapon.additional) "$What prepared weapon bonus"
+    $left = New-Object Collections.ArrayList; foreach ($chunk in $Strike.chunks) { [void]$left.Add($chunk) }
+    $take = { param([string]$Dice, [int]$Bonus, [string]$Type, [bool]$Weapon, [bool]$Precision)
+        $found = @($left | Where-Object { $_.dice -ceq $Dice -and $_.bonus -eq $Bonus -and $_.type -ceq $Type -and $_.weapon -eq $Weapon -and $_.precision -eq $Precision }) | Select-Object -First 1
+        if ($null -eq $found) { throw "$What lacks the damage $Dice+$Bonus $Type." }; $left.Remove($found) }
+    for ($i = 0; $i -lt $prepared.Count; $i++) { & $take $prepared[$i][0] $prepared[$i][1] $prepared[$i][2] ($i -eq 0) $false }
+    Assert-KmcPlanEqual $Strike.roll.sneak ($Sneak -gt 0) "$What sneak attack"
+    for ($i = 0; $i -lt $Sneak; $i++) { & $take "$($Strike.roll.sneakDice)d6" 0 $own[0].type $false $true }
+    for ($i = 0; $i -lt $Extra; $i++) { & $take $own[0].dice 0 $own[0].type $false $false }
+    if ($left.Count) { throw "$What deals damage nothing prepared: $($left[0].dice)+$($left[0].bonus) $($left[0].type)." }
+    $reduced = 0
+    foreach ($chunk in $Strike.chunks) {
+        if ($chunk.bonusTarget -ne 0 -or $null -ne $chunk.preRolled -or $chunk.maximized -or $chunk.immune -or @($chunk.factors | Where-Object { [double]$_ -ne 1.0 }).Count) { throw "$What alters the damage $($chunk.dice) $($chunk.type) beside its own dice and bonus." }
+        $reduced += [int]$chunk.reduction
+    }
+    Assert-KmcPlanEqual $reduced $Reduction "$What reduction"
+}
+
+# The mounted-control owners at the finish (Test-RuntimeGameResult): the foundation owner and every hire still of the class.
+function Get-KmcPlanControlOwners($Request, $Holder) {
+    if ($Request.scenario -cne 'cavalier-plan') { throw 'Not a native plan.' }
+    $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text); $units = $Holder.combatFixture.plan.units
+    $ids = @([string]$Holder.owner.id)
+    foreach ($name in @(Get-KmcPlanNames $plan.actors)) {
+        $last = @($plan.steps | Where-Object { $_.do -ceq 'retrain' -and $_.actor -ceq $name }) | Select-Object -Last 1
+        if ($null -eq $last -or $last.class -ceq 'Cavalier') { $ids += [string]$units.$name.id }
+    }
+    if ($Holder.owner.id -cne $Holder.combatFixture.rider -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) {
+        throw 'The plan''s control owners are not distinct native identities.' }
+    $ids
+}
+
+# The process counters of the native mounted controls equal the plan's own finished orders: every accepted mount is dismounted once.
+function Assert-KmcPlanFinalControls($Game) {
+    $run = $Game.cavalierIsolatedCold.combatFixture.plan; $last = $run.finish.controls
+    $mounts = @($run.steps | Where-Object { $_.do -ceq 'mount' }).Count
+    $charges = @($run.steps | Where-Object { $_.do -ceq 'charge' -and $_.result.mounted -eq $true -and $_.result.acted -eq $true }).Count
+    foreach ($pair in @(@('shells',(2 * $mounts),'registeredRelationshipShellCount'), @('bindings',(2 * $mounts),'relationshipProcessBindingCount'), @('requests',(2 * $mounts + $charges),'nativeCastRequestCount'),
+            @('accepted',(2 * $mounts + $charges),'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
+        Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"
+        Assert-KmcPlanEqual $Game.($pair[2]) $last.($pair[0]) "final $($pair[2])"
+    }
+}
+
+function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot) {
+    $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
+    function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
+    $f = $Cold.combatFixture; $src = $Request.cavalierCold; $p = Get-KmcPlanField $f 'plan'
+    if ($null -eq $p) { throw 'Native plan evidence is missing.' }
+    $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
+    $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
+    $run = [pscustomobject]@{ plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = Get-KmcPlanField $p 'finish' }
+
+    # A rule's outcome as the game left it: a later native change (a reroll) replaces the one first recorded.
+    foreach ($e in $run.events) { $final = Get-KmcPlanField $e 'final'; if ($null -ne $final) { foreach ($field in $final.PSObject.Properties) { $e.($field.Name) = $field.Value } } }
+
+    Step 'identity' {
+        if ($Request.scenario -cne 'cavalier-plan' -or $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
+            $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or $f.sourceSha256 -cne $src.manual.sha256 -or
+            $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
+            $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId) { throw 'Source, candidate or actor differs.' }
+        Assert-KmcPlanEqual $f.stage 13 'stage'
+        if (@($f.levels).Count -ne 0) { throw 'The foundation owner was levelled.' }
+    }
+    Step 'plan hash' {
+        $tracked = Get-KmcCavalierPlanSelection ([string]$Request.runId) $Root
+        foreach ($field in $tracked.Keys) { if ([string]$Request.cavalierPlan.$field -cne [string]$tracked[$field]) { throw "The request's plan $field is not the reviewed one." } }
+        foreach ($field in 'name','sha256','manifestSha256') { Assert-KmcPlanEqual $p.identity.$field $tracked[$field] "executed plan $field" }
+        Assert-KmcPlanEqual $p.identity.version 1 'engine version'
+        Assert-KmcPlanEqual $p.identity.steps $plan.steps.Count 'planned steps'
+    }
+    Step 'control identity' {
+        foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) { if ($control.id -cne $f.control -or $control.hasPet -ne $false -or $control.cavalierLevel -ne 0) { throw 'The ordinary control is incomplete.' } }
+        if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'The ordinary control changed.' }
+    }
+    Step 'units' {
+        $expected = $party + @($plan.steps | Where-Object { $_.do -ceq 'spawn' } | ForEach-Object { [string]$_.as })
+        $names = @(Get-KmcPlanNames $p.units)
+        if ((@($names | Sort-Object) -join ',') -cne (@($expected | Sort-Object) -join ',')) { throw 'The named units are not the plan''s.' }
+        $ids = @($names | ForEach-Object { [string]$p.units.$_.id })
+        if (@($ids | Select-Object -Unique).Count -ne $ids.Count -or @($ids | Where-Object { $_ -cnotmatch '^[0-9a-f-]{36}$' }).Count) { throw 'The units are not distinct native identities.' }
+        if ($p.units.owner.id -cne $f.rider -or $p.units.ownerMount.id -cne $f.horse -or $p.units.main.id -cne $f.control) { throw 'The foundation''s units are misnamed.' }
+    }
+    Step 'hires' {
+        foreach ($name in $riders) {
+            $want = $plan.actors.$name; $sheet = $p.actors.$name.sheet
+            Assert-KmcPlanEqual $sheet.level $want.level "$name level"; Assert-KmcPlanEqual $sheet.cavalier $want.level "$name class level"
+            if (@($p.actors.$name.levels).Count -lt $want.level -or (@($sheet.orders) -join ',') -cne [string]$want.order -or @($sheet.archetypes).Count -ne [int]($null -ne (Get-KmcPlanField $want 'archetype'))) {
+                throw "$name is not the declared build." }
+        }
+        if ($p.publication.withdrawnExact -ne $true -or $p.publication.autoLevelRestored -ne $true) { throw 'The private publication was not withdrawn exactly.' }
+    }
+    Step 'steps' {
+        if ($run.steps.Count -ne $plan.steps.Count) { throw "$($run.steps.Count) of $($plan.steps.Count) steps were executed." }
+        $at = 0; $frame = 0
+        for ($i = 0; $i -lt $run.steps.Count; $i++) {
+            $row = $run.steps[$i]; $want = $plan.steps[$i]
+            if ($row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
+            if ($null -eq (Get-KmcPlanField $row 'done') -or $row.events -ne $at -or $row.done.events -lt $at -or $row.f -lt $frame -or $row.done.f -lt $row.f -or $row.done.t -lt $row.t) { throw "Step $($row.id) is incomplete or out of order." }
+            $at = $row.done.events; $frame = $row.done.f
+            $refuse = [bool](Get-KmcPlanField $want 'refuse')
+            if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
+            # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
+            $marked = @(Get-KmcPlanNames $row.result) -ccontains 'injected'
+            if ($marked -ne ($want.do -cin $script:KmcPlanInjected)) { throw "Step $($row.id) does not record its injected setup." }
+        }
+    }
+    Step 'events' {
+        if ($run.events.Count -eq 0 -or @($p.errors).Count -ne 0) { throw 'The trace is empty or faulted.' }
+        $frame = 0; $index = 0
+        for ($i = 0; $i -lt $run.events.Count; $i++) {
+            $e = $run.events[$i]
+            if ($e.n -ne $i + 1 -or $e.f -lt $frame -or $script:KmcPlanEventKinds -cnotcontains [string]$e.k) { throw "Event $($i + 1) is missing, reordered or unknown." }
+            $frame = $e.f
+            while ($index -lt $run.steps.Count -and $i -ge $run.steps[$index].done.events) { $index++ }
+            $owner = if ($index -lt $run.steps.Count) { [string]$run.steps[$index].id } else { 'finish' }
+            if ([string]$e.step -cne $owner) { throw "Event $($e.n) is attributed to $($e.step), not $owner." }
+        }
+    }
+    Step 'dice' {
+        $wanted = @($plan.steps | ForEach-Object { $s = $_; @(Get-KmcPlanField $s 'dice') | Where-Object { $null -ne $_ } | ForEach-Object { [pscustomobject]@{ step = $s.id; dice = $_ } } })
+        if ($run.forced.Count -ne $wanted.Count) { throw 'The declared dice are not the plan''s.' }
+        $used = @{}
+        for ($i = 0; $i -lt $wanted.Count; $i++) {
+            $row = $run.forced[$i]; $want = $wanted[$i]
+            if ($row.number -ne $i + 1 -or $row.step -cne $want.step -or $row.unit -cne $want.dice.unit -or $row.roll -cne $want.dice.roll -or $row.die -cne $want.dice.die -or
+                (@($row.values) -join ',') -cne (@($want.dice.values) -join ',')) { throw "Declaration $($i + 1) is not the plan's." }
+            if (@($row.used).Count -ne @($row.values).Count) { throw "Step $($want.step) used $(@($row.used).Count) of $(@($row.values).Count) declared dice for $($want.dice.roll)." }
+            for ($j = 0; $j -lt @($row.used).Count; $j++) {
+                $e = $run.events[[int]$row.used[$j] - 1]
+                if ($e.k -cne 'die' -or (Get-KmcPlanField $e 'forced') -ne $row.number -or $e.value -ne $row.values[$j] -or "$($e.rolls)d$($e.die)" -cne $row.die -or $e.step -cne $row.step -or
+                    ($row.roll -cne '*' -and $e.roll -cne $row.roll) -or ($row.unit -cne '*' -and $e.by -cne $row.unit) -or $used.ContainsKey([int]$e.n)) { throw "Event $($row.used[$j]) is not the declared die." }
+                $used[[int]$e.n] = $true
+            }
+        }
+        $marked = @($run.events | Where-Object { $_.k -ceq 'die' -and $null -ne (Get-KmcPlanField $_ 'forced') })
+        if ($marked.Count -ne $used.Count) { throw 'A forced die is not declared.' }
+        Assert-KmcPlanEqual $run.finish.unusedDice 0 'unused dice'
+        # A rule's recorded d20 is the die the trace holds for it.
+        foreach ($e in @($run.events | Where-Object { $_.k -cin @('roll','save','maneuver','init') })) {
+            $value = Get-KmcPlanDie $e.d20; $name = switch -CaseSensitive ($e.k) { 'roll' { 'attack' } 'init' { 'initiative' } default { $e.k } }
+            if ($value -eq 0) { continue }
+            $thrown = @($run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 }); $again = $null -ne (Get-KmcPlanField $e 'final')
+            foreach ($each in @($e.d20)) { if (@($thrown | Where-Object { ($again -or $_.roll -ceq $name) -and $_.value -eq $each }).Count -eq 0) { throw "$($e.k) $($e.n) shows a d20 of $each that was never rolled." } }
+            if ($e.k -ceq 'roll' -and $e.threat -and @($thrown | Where-Object { ($again -or $_.roll -ceq 'confirm') -and $_.value -eq (Get-KmcPlanDie $e.confirmRoll) }).Count -eq 0) { throw "roll $($e.n) confirms with a die that was never rolled." }
+        }
+    }
+    Step 'orders' {
+        $acts = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $party -ccontains [string]$_.unit })
+        foreach ($group in @($acts | Group-Object command)) { if ($group.Count -ne 1) { throw "Command $($group.Name) acted $($group.Count) times." } }
+        $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
+        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish') { throw "$($e.unit) acted in the step $($e.step) without an order." } }
+        foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
+            if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }
+            # A charge is its rider's one strike; an ordinary order of a mounted pair belongs to both.
+            $actor = [string]@($plan.steps | Where-Object { $_.id -ceq $e.step })[0].actor
+            if ($e.by -cne $actor -and -not ($kinds[[string]$e.step] -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
+        for ($i = 0; $i -lt $run.steps.Count; $i++) {
+            $row = $run.steps[$i]; $want = $plan.steps[$i]
+            if ($want.do -cnotin @('cast','attack','charge') -or -not $row.result.acted) { continue }
+            $command = Get-KmcPlanField $row.result 'command'
+            if ($null -ne $command) {
+                $own = @($acts | Where-Object { $_.command -eq $command })
+                if ($own.Count -ne 1 -or $own[0].unit -cne $want.actor -or $own[0].step -cne $row.id -or ($want.do -cne 'cast' -and $own[0].to -cne $want.target)) { throw "The order of step $($row.id) is not its actor's own." }
+            }
+            if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target }).Count -eq 0) { throw "Step $($row.id) holds no attack of its actor." }
+        }
+    }
+    Step 'arithmetic' {
+        foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) { Assert-KmcPlanDelivery $run $deal }
+        foreach ($e in @($run.events | Where-Object { $_.k -cin @('roll','save','maneuver') })) { Assert-KmcPlanRoll $run $e }
+    }
+    Step 'hostiles' {
+        foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'spawn' })) {
+            $t = (Get-KmcPlanRow $run $want.id).result.target
+            if ($t.name -cne $want.as -or $t.id -cne $p.units.($want.as).id -or $t.hostile -ne $true -or $t.noLoot -ne $true -or $t.noXp -ne $true) { throw "$($want.as) is not a disposable hostile." }
+        }
+        foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'remove' })) { if ((Get-KmcPlanRow $run $want.id).result.removed -ne $true) { throw "$($want.unit) was not removed exactly." } }
+    }
+    Step 'restored' {
+        if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
+        if ($p.diceReleased -ne $true -or $null -ne (Get-KmcPlanField $p 'abortedMode')) { throw 'The dice patch or the mode was not released in order.' }
+        $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' }); $ends = @(Get-KmcPlanField $run.finish 'mode' | Where-Object { $null -ne $_ })
+        foreach ($want in @($modes | Where-Object { -not $_.turnBased })) { $ends += (Get-KmcPlanRow $run $want.id).result.restored }
+        if ($ends.Count -ne @($modes | Where-Object { $_.turnBased }).Count -or @($ends | Where-Object { $_.modeRestored -ne $true -or $_.autoEndRestored -ne $true }).Count) { throw 'The turn-based preference was not returned exactly.' }
+        $c = $f.cleanup; $fields = @('pairAiRestored','pauseRestored')
+        if (@($plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count) { $fields += @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored') }
+        foreach ($field in $fields) { if ($c.$field -isnot [bool] -or -not $c.$field) { throw "Cleanup did not record $field." } }
+        if (@($c.errors).Count -ne 0) { throw 'Cleanup faulted.' }
+    }
+
+    # The plan's own assertions: every declared case exactly once, and nothing undeclared.
+    $cases = New-Object 'System.Collections.Generic.List[string]'
+    function Case([string]$Name, [scriptblock]$Body) { $cases.Add($Name); Step ('case ' + $Name) $Body }
+    try { . (Join-Path $Root ([string]$plan.name + '.assert.ps1')) $run } catch { $failures.Add('cases: ' + $_.Exception.Message) }
+    if ($cases.Count -eq 0 -or ($cases -join '|') -cne (@($plan.cases) -join '|')) { $failures.Add('cases: the assertions ran ' + $cases.Count + ' case(s), not exactly the ' + @($plan.cases).Count + ' the plan declares in order.') }
+    if ($failures.Count -ne 0) { throw ('Native plan evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
+    if ($PassThru) { return ,$passed.ToArray() }
+}

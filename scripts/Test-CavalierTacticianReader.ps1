@@ -503,7 +503,7 @@ foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeRes
     Check ($challenge.Count -eq 1 -and !$challenge[0].Contains('cavalier-tactician') -and $tactician.Count -eq 1) "$rel dispatches Tactician to its own reader only"
 }
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
-Check ($launcher.Contains("'cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low'") -and
+Check ($launcher.Contains("'cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low'") -and
     !$launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-share'")) 'the launcher registers every Tactician scenario once beside the typed Challenge'
 
 # F3: the hire helper consumes its level-1 pick after the committed hire and before any later level.

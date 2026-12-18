@@ -300,13 +300,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 fixtureAdmission.AssertLive();
                 // The foundation pair under the fixture AI lease (case 1's), every other party member under the target service's lease.
-                fixturePair = new[] { owner, horse };
+                FixtureLease(new[] { owner, horse });
                 var rawAi = PartyAi;
-                if (rawAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
-                fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId,
-                    unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == owner.Group && unit.Group.IsPlayerParty,
-                    unit => unit.Commands.Empty, unit => (bool)rawAi.GetValue(unit), unit => unit.IsAIEnabled, (unit, value) => unit.IsAIEnabled = value);
-                fixturePairAi.Acquire(fixturePair);
                 var leased = new[] { a, a.Descriptor.Pet, b, b.Descriptor.Pet, main };
                 var originalAi = leased.Select(unit => (bool)rawAi.GetValue(unit)).ToArray();
                 fixtureTargets = new DiagnosticCombatTargetService(logger, false);
