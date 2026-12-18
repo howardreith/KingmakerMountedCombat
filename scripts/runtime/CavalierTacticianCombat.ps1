@@ -34,7 +34,7 @@ function Get-KmcTacticianCombatBlocked($Native, [string]$Type) {
 
 # The recorded native predicates agree with the derivation from the raw cooldowns and restrictions.
 function Assert-KmcTacticianCombatNative($Native, [string]$Label) {
-    foreach ($field in @('blockStandard','blockMove','blockSwift','hasStandard','hasMove','hasSwift','canAct','inCombat','surprising')) {
+    foreach ($field in @('blockStandard','blockMove','blockSwift','hasStandard','hasMove','hasSwift','canAct','inCombat','surprising','stateCanAct','nauseated')) {
         if ($Native.$field -isnot [bool]) { throw "$Label native state lacks $field." }
     }
     if ($Native.blockSwift -ne (Get-KmcTacticianCombatBlocked $Native 'Swift') -or $Native.blockStandard -ne (Get-KmcTacticianCombatBlocked $Native 'Standard') -or
@@ -63,8 +63,15 @@ function Assert-KmcTacticianCombatShape($C, [string]$Kind, [string]$Caster, [str
     if ($C.available -isnot [bool] -or !$C.available -or $C.canTarget -isnot [bool] -or !$C.canTarget) { throw "The $Kind ability was not available and targetable before its command." }
     if ($C.turnBefore.turnBased -isnot [bool] -or !$C.turnBefore.turnBased -or [string]$C.turnBefore.unit -cne $Caster -or
         $C.turnAfter.turnBased -isnot [bool] -or !$C.turnAfter.turnBased -or [string]$C.turnAfter.unit -cne $Caster -or
-        (Get-KmcTacticianInt $C.turnBefore.token 'turn') -ne (Get-KmcTacticianInt $C.turnAfter.token 'turn')) { throw "The $Kind command did not run within $Caster's own turn-based turn." }
+        (Get-KmcTacticianInt $C.turnBefore.token 'turn') -ne (Get-KmcTacticianInt $C.turnAfter.token 'turn') -or
+        (Get-KmcTacticianInt $C.turnBefore.round 'round') -ne (Get-KmcTacticianInt $C.turnAfter.round 'round') -or
+        [string]$C.turnBefore.status -cnotin @('Preparing','Acting') -or [string]$C.turnAfter.status -cne 'Acting' -or $C.turnAfter.acting -isnot [bool] -or !$C.turnAfter.acting) {
+        # A turn starts Preparing and acts once a command runs (TurnController.Tick); it must still be acting afterwards (not ending or ended).
+        throw "The $Kind command did not run within $Caster's own turn-based turn (same turn, unit and round; still acting after)."
+    }
     if ($C.acts -isnot [array]) { throw 'Act events are not an array.' }
+    if ($C.ignoreCooldown -isnot [bool] -or $C.ignoreCooldown -or $C.enoughClose -isnot [bool]) { throw "The $Kind command ignored the cooldown or its approach state is not recorded." }
+    $null = Get-KmcTacticianCombatNumber $C.foeDistance 'caster-to-foe distance'
     Assert-KmcTacticianCombatNative $C.nativeBefore "$Kind before"
     Assert-KmcTacticianCombatNative $C.nativeAfter "$Kind after"
     return $type
@@ -98,6 +105,11 @@ function Assert-KmcTacticianCombatPaid($C, [string]$Kind, [string]$Caster, [stri
 function Assert-KmcTacticianCombatRefused($C, [string]$Kind, [string]$Caster, [string]$Foe, [string]$PickKey) {
     $type = Assert-KmcTacticianCombatShape $C $Kind $Caster $Foe $PickKey
     if (!(Get-KmcTacticianCombatBlocked $C.nativeBefore $type)) { throw "The native state before the $Kind command left its $type action free, so a refusal is not the action economy's." }
+    # TickCommandTurnBased also force-finishes a command whose caster cannot act or is nauseated, or one on the approach path; a refusal
+    # is attributed to the action cooldown only when none of those held.
+    if (!$C.nativeBefore.stateCanAct -or $C.nativeBefore.nauseated -or !$C.enoughClose) {
+        throw "The refused $Kind command could also have been refused natively for its caster's state (cannot act, nauseated) or its approach (not close enough)."
+    }
     if ($C.acted -isnot [bool] -or $C.acted -or [string]$C.result -cne 'Success' -or $C.acts.Count -ne 0) {
         throw "The $Kind command was not finished unacted by the native turn-based refusal (ForceFinishForTurnBased Success)."
     }

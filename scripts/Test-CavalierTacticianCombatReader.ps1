@@ -59,7 +59,7 @@ function Actions([double]$Standard, [double]$Move, [double]$Swift) {
     $usedStandard = $Standard -gt 0; $usedTwo = $Move -gt 3; $usedOne = $Move -gt 0
     $hasStandard = !$usedStandard -and !$usedTwo; $hasMove = if ($usedStandard) { !$usedOne } else { !$usedTwo }
     [ordered]@{standard=$Standard;move=$Move;swift=$Swift;blockStandard=!$hasStandard;blockMove=!$hasMove;blockSwift=($Swift -gt 0);hasStandard=$hasStandard
-        hasMove=$hasMove;hasSwift=($Swift -le 0);standardRestricted=$false;moveRestricted=$false;moveRunning=$false;surprising=$false;canAct=$true;inCombat=$true}
+        hasMove=$hasMove;hasSwift=($Swift -le 0);standardRestricted=$false;moveRestricted=$false;moveRunning=$false;surprising=$false;canAct=$true;inCombat=$true;stateCanAct=$true;nauseated=$false}
 }
 # TacticianPools and TacticianTurn, field for field.
 function Pools([string]$Id, [int]$T, [int]$TMax, [int]$C, [int]$CMax, $Mark = $null, [int]$Marks = 0) { [ordered]@{id=$Id;tactician=$T;tacticianMax=$TMax;challenge=$C;challengeMax=$CMax;mark=$Mark;marks=$Marks} }
@@ -76,7 +76,7 @@ function Command([string]$Kind, [string]$Caster, [string]$Ability, [string]$Targ
         [int]$Round, [int]$Token, $Range, $EveryBefore, $EveryAfter) {
     [ordered]@{kind=$Kind;caster=$Caster;ability=$Ability;target=$Target;abilityAction=$Type;runtimeAction=$Type;available=$true;canTarget=$true;range=@($Range)
         turnBefore=(Turn $Round $Caster $Token);nativeBefore=$Before;poolsBefore=$PoolsBefore;everyBefore=@($EveryBefore);gameSecondsBefore=43210.0;commandType=$Type
-        runFault=$null;interruptedUnfinished=$false;acts=@($(if ($Acted) { Act $Caster $Target $Type }));dispatchFrame=880;acted=$Acted;finished=$true;result='Success'
+        runFault=$null;interruptedUnfinished=$false;ignoreCooldown=$false;enoughClose=$true;foeDistance=9.5;acts=@($(if ($Acted) { Act $Caster $Target $Type }));dispatchFrame=880;acted=$Acted;finished=$true;result='Success'
         commandSpell=$Ability;commandExecutor=$Caster;finishFrame=920;gameSecondsAfter=43210.0;turnAfter=(Turn $Round $Caster $Token);nativeAfter=$After
         poolsAfter=$PoolsAfter;everyAfter=@($EveryAfter)}
 }
@@ -89,6 +89,8 @@ $challengeFirst = [ordered]@{actor='hireA';turn=(Turn 2 'hireA' 202 'Preparing')
 $everyB = @((Every 'rider' @((Share 'hireA' 36.0),(Share 'hireB' 18.0))), (Every 'hireB' @(Share 'hireA' 36.0)), (Every 'hireA' @(Share 'hireB' 18.0)))
 $standardForm = [ordered]@{actor='hireB';turn=(Turn 2 'hireB' 303 'Preparing');commands=@(
     (Command 'standard' 'hireB' $ttStd 'hireB' 'Standard' (Actions 0 0 0) (Actions 6 0 0) (Pools 'hireB' 1 1 1 1 $null 1) (Pools 'hireB' 0 1 1 1 $null 1) $true 2 303 $rangeB $everyA $everyB))}
+# Each turn starts Preparing; its first command makes it act (TurnController.Tick).
+foreach ($pair in @($shareFirst,$challengeFirst,$standardForm)) { $pair.commands[0].turnBefore.status = 'Preparing'; $pair.commands[0].turnBefore.acting = $false }
 function World { @((Unit 'rider'), (Unit 'horse'), (Level 9 2), (Unit 'hireAHorse'), (HireB), (Unit 'hireBHorse'), (Unit 'main')) }
 $older = Unit 'rider'; $older.cavalier = 1
 $rewards = [ordered]@{riderXp=0;mainXp=1200;money=500;inventory=@('aa/1')}
@@ -174,6 +176,47 @@ foreach ($pair in @($t.shareFirst,$t.challengeFirst,$t.standardForm)) {
             (Same-Keys (Get-Keys $c.turnAfter) $schemas.Turn)) "synthetic $($pair.actor) $($c.kind) command carries the writers' fields throughout"
     }
 }
+# Path binding (review finding 3): every record at every evidence path carries exactly its own writer's fields, not only the samples.
+$script:pathFaults = New-Object 'System.Collections.Generic.List[string]'
+$script:pathCount = 0
+function Bind($Value, [string]$Schema, [string]$Path) {
+    $script:pathCount++
+    if (!(Same-Keys (Get-Keys $Value) $schemas[$Schema])) { $script:pathFaults.Add("$Path ($Schema)") }
+    if ($Schema -ceq 'Unit') { $i = 0; foreach ($v in @($Value.variantFeats)) { Bind $v 'Variant' "$Path.variantFeats[$i]"; $i++ }; $i = 0; foreach ($s in @($Value.shares)) { Bind $s 'Share' "$Path.shares[$i]"; $i++ } }
+    if ($Schema -ceq 'Every') { $i = 0; foreach ($s in @($Value.shares)) { Bind $s 'Share' "$Path.shares[$i]"; $i++ } }
+}
+function BindAll($Values, [string]$Schema, [string]$Path) { $i = 0; foreach ($v in @($Values)) { Bind $v $Schema "$Path[$i]"; $i++ } }
+function Bind-Evidence($Fixture) {
+    $script:pathFaults.Clear(); $script:pathCount = 0
+    $x = $Fixture.tactician
+    Bind $x 'Tactician' 'tactician'; Bind $Fixture.cleanup 'Cleanup' 'cleanup'
+    Bind $Fixture.controlIdentityBefore 'Control' 'controlIdentityBefore'; Bind $Fixture.controlIdentityAfter 'Control' 'controlIdentityAfter'
+    Bind $x.olderCheckpoint 'Unit' 'olderCheckpoint'; BindAll $x.hire0 'Unit' 'hire0'; BindAll $x.hire1 'Unit' 'hire1'
+    BindAll $x.beforeCombat 'Unit' 'beforeCombat'; BindAll $x.afterCommands 'Unit' 'afterCommands'; BindAll $x.final 'Unit' 'final'
+    BindAll $x.everyAfterCommands 'Every' 'everyAfterCommands'; BindAll $x.everyFinal 'Every' 'everyFinal'
+    BindAll $x.rests 'Rest' 'rests'
+    $i = 0; foreach ($r in @($x.rests)) { Bind $r.before 'Pools' "rests[$i].before"; Bind $r.after 'Pools' "rests[$i].after"; $i++ }
+    Bind $x.afterCombat 'AfterCombat' 'afterCombat'; Bind $x.afterCombat.poolsA 'Pools' 'afterCombat.poolsA'; Bind $x.afterCombat.poolsB 'Pools' 'afterCombat.poolsB'
+    Bind $x.rewardsBefore 'Rewards' 'rewardsBefore'; Bind $x.rewardsAfter 'Rewards' 'rewardsAfter'; Bind $x.mode 'Mode' 'mode'; Bind $x.foe 'Foe' 'foe'; Bind $x.layout 'Layout' 'layout'
+    BindAll $x.endedTurns 'Ended' 'endedTurns'
+    foreach ($key in @('shareFirst','challengeFirst','standardForm')) {
+        $p = $x.$key; Bind $p 'Pair' $key; Bind $p.turn 'Turn' "$key.turn"
+        $j = 0
+        foreach ($c in @($p.commands)) {
+            $at = "$key.commands[$j]"; Bind $c 'Command' $at
+            Bind $c.turnBefore 'Turn' "$at.turnBefore"; Bind $c.turnAfter 'Turn' "$at.turnAfter"; Bind $c.nativeBefore 'Actions' "$at.nativeBefore"; Bind $c.nativeAfter 'Actions' "$at.nativeAfter"
+            Bind $c.poolsBefore 'Pools' "$at.poolsBefore"; Bind $c.poolsAfter 'Pools' "$at.poolsAfter"
+            BindAll $c.range 'Range' "$at.range"; BindAll $c.acts 'Act' "$at.acts"; BindAll $c.everyBefore 'Every' "$at.everyBefore"; BindAll $c.everyAfter 'Every' "$at.everyAfter"
+            $j++
+        }
+    }
+}
+Bind-Evidence $cold.combatFixture
+Check ($script:pathFaults.Count -eq 0 -and $script:pathCount -gt 150) "every one of the $($script:pathCount) synthetic records carries exactly its path's writer fields (faults: $($script:pathFaults -join ', '))"
+$wrongPath = Copy-Evidence $cold.combatFixture; $wrongPath.tactician.rests[1].after | Add-Member stray 1
+$wrongPath.tactician.hire0[3].PSObject.Properties.Remove('featFacts')
+Bind-Evidence $wrongPath
+Check ((($script:pathFaults) -join ',') -ceq 'hire0[3] (Unit),rests[1].after (Pools)') 'a record with a field its path writer never writes, or missing one, is reported by path'
 # Every field the reader reads is written: the combatFixture.tactician writers' fields, the shared fixture fields of StartChallengeFixture,
 # the request and its foundation source (Test-RuntimeRequest), and the dynamic names the reader builds from literal lists.
 $readerText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\CavalierTacticianCombat.ps1'))
@@ -235,6 +278,17 @@ Refuse { param($t) $t.foe.distanceA = 20.0 } @('foe') 'a foe beyond Long range'
 Refuse { param($t) $t.challengeFirst.turn.round = 1 } @('turns') "A's second turn in the same round"
 Refuse { param($t) $t.endedTurns = @($t.endedTurns) + @([pscustomobject]@{unit='foe';round=1}) } @('turns') "a turn of the foe ended by the run"
 Refuse { param($t) (Cmd $t 'challengeFirst' 1).turnAfter.token = 909 } @('challenge first: swift share refused') 'a refused command after which the turn changed'
+# Review finding 4: one turn per command (unit, round and token the same before and after; still acting after).
+Refuse { param($t) (Cmd $t 'shareFirst' 0).turnAfter.round = 2 } @('share first: swift share') 'a command whose turn changed round'
+Refuse { param($t) (Cmd $t 'shareFirst' 1).turnAfter.unit = 'main' } @('share first: Challenge refused') 'a command after which another unit had the turn'
+Refuse { param($t) $a = (Cmd $t 'standardForm' 0).turnAfter; $a.status = 'Ending'; $a.acting = $false } @('standard form') 'a command after which the turn was ending'
+# Review finding 2: a refusal is the action cooldown's only when no other native turn-based refusal applied.
+Refuse { param($t) (Cmd $t 'shareFirst' 1).nativeBefore.stateCanAct = $false } @('share first: Challenge refused') 'a refused Challenge whose caster could not act'
+Refuse { param($t) (Cmd $t 'challengeFirst' 1).nativeBefore.nauseated = $true } @('challenge first: swift share refused') 'a refused share whose caster was nauseated'
+Refuse { param($t) (Cmd $t 'shareFirst' 1).enoughClose = $false } @('share first: Challenge refused') 'a refused Challenge on the approach path (not close enough)'
+Refuse { param($t) (Cmd $t 'shareFirst' 0).ignoreCooldown = $true } @('share first: swift share') 'a command that ignored the cooldown'
+Refuse { param($t) (Cmd $t 'challengeFirst' 0).foeDistance = 'far' } @('challenge first: Challenge') 'a command without a caster-to-foe distance'
+Refuse { param($t) (Cmd $t 'challengeFirst' 1).nativeAfter.PSObject.Properties.Remove('stateCanAct') } @('challenge first: swift share refused') 'a native state without the caster CanAct'
 # The paid swift share: one swift action, one use, nothing else.
 Refuse { param($t) (Cmd $t 'shareFirst' 0).nativeAfter.standard = 6; (Cmd $t 'shareFirst' 0).nativeAfter.blockStandard = $true; (Cmd $t 'shareFirst' 0).nativeAfter.hasStandard = $false
     $n = (Cmd $t 'shareFirst' 1).nativeBefore; $n.standard = 6; $n.blockStandard = $true; $n.hasStandard = $false
@@ -291,6 +345,11 @@ Check ($protocol.Contains('if (scenario == CavalierTacticianCombatScenario) retu
 $admission = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\CavalierCombatFixtureAdmission.cs'))
 Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? ceiling != (tacticianHires.Count == 0 ? 9 : 1) :') -and
     $combatText.Contains('var hires = TacticianHires(game, graph, 2, 9, null, new[] { 9, 1 }, new[] { 9, 1 });')) 'the hire admission ceilings for the combat run are 9 then 1, as the driver hires'
+# Review finding 1: every Tactician scenario's hire ceilings by hire order (share 1 and 1, swift one hire at 20, life 1 then 9, combat 9 then 1).
+Check ($admission.Contains("ceiling < 1 || ceiling > 20 || (request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :") -and
+    $admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20 || tacticianHires.Count != 0))') -and
+    $admission.Contains('if (!TacticianSelection || tacticianHires.Count >= 2 ||') -and $tacticianText.Contains('var hires = TacticianHires(game, graph, 1, 20);') -and
+    $tacticianText.Contains('var hires = TacticianHires(game, graph, 2, 1);')) 'the admission binds share to 1 and 1, swift to a single hire at 20, life to 1 then 9 and combat to 9 then 1'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
 Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
 Check (([regex]::Matches($launcher, "'cavalier-tactician-life','cavalier-tactician-combat'")).Count -eq ([regex]::Matches($launcher, "'cavalier-tactician-swift'")).Count) 'every launcher list naming the swift run names the combat run beside it'

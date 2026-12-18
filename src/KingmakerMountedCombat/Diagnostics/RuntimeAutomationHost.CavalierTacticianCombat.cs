@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -51,7 +52,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["blockSwift"] = combat.HasCooldownForCommand(UnitCommand.CommandType.Swift), ["hasStandard"] = unit.HasStandardAction(),
                 ["hasMove"] = unit.HasMoveAction(), ["hasSwift"] = unit.HasSwiftAction(), ["standardRestricted"] = unit.IsStandardActionRestricted(),
                 ["moveRestricted"] = unit.IsMoveActionRestricted(), ["moveRunning"] = move != null && move.IsRunning, ["surprising"] = unit.IsSurprising(),
-                ["canAct"] = combat.CanActInCombat, ["inCombat"] = unit.IsInCombat };
+                ["canAct"] = combat.CanActInCombat, ["inCombat"] = unit.IsInCombat, ["stateCanAct"] = unit.Descriptor.State.CanAct,
+                ["nauseated"] = unit.Descriptor.State.HasCondition(UnitCondition.Nauseated) };
         }
 
         // Both daily pools of one unit and its own live Challenge mark.
@@ -133,6 +135,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 into["dispatchFrame"] = Time.frameCount;
                 try { caster.Commands.Run(command); }
                 catch (Exception error) { into["runFault"] = error.GetType().Name + ": " + error.Message; }
+                // The other native turn-based refusals (UnitActionController.TickCommandTurnBased): a caster that cannot act or is nauseated, an
+                // ignored cooldown, or a command not close enough (the approach path). Read once the command is bound to its executor.
+                into["ignoreCooldown"] = command.IsIgnoreCooldown;
+                into["enoughClose"] = command.Executor != null && command.IsUnitEnoughClose;
+                into["foeDistance"] = Vector3.Distance(caster.Position, target.Position);
                 var started = elapsedSeconds;
                 while (!command.IsFinished && elapsedSeconds - started < 20)
                 {
