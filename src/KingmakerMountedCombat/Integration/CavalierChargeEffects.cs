@@ -32,6 +32,14 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
+    // What the capstones learn about the one qualifying strike while its damage is calculated.
+    internal sealed class CavalierQualifyingStrike
+    {
+        internal Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage Calculation;
+        // The weapon's critical multiplier as the engine left it after the target's immunities; 1 when the hit was not a critical.
+        internal int Critical = 1;
+    }
+
     internal sealed class CavalierChargeEffects
     {
         private readonly CavalierStrike strike;
@@ -200,16 +208,17 @@ namespace KingmakerMountedCombat.Integration
         // Cavalier Sprint 04. The one attack rule that received the mounted rider's charge bonus is the strike Mighty Charge and the
         // capstones act on: never a follow-up, an attack of opportunity, the mount's attack or another command. The weak key keeps no
         // command or unit alive, and nothing is saved.
-        private static readonly ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData> qualifying = new ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData>();
+        private static readonly ConditionalWeakTable<RuleAttackWithWeapon, CavalierQualifyingStrike> qualifying = new ConditionalWeakTable<RuleAttackWithWeapon, CavalierQualifyingStrike>();
         private RuleAttackWithWeapon struck;
 
-        internal static bool IsQualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) =>
-            attack != null && attacker != null && qualifying.TryGetValue(attack, out var striker) && ReferenceEquals(striker, attacker);
+        internal static CavalierQualifyingStrike Qualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) =>
+            attack != null && attacker != null && qualifying.TryGetValue(attack, out var strike) && ReferenceEquals(attack.Initiator, attacker) ? strike : null;
+        internal static bool IsQualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) => Qualifying(attack, attacker) != null;
 
         private void Qualify(RuleAttackWithWeapon attack)
         {
             struck = attack;
-            qualifying.Add(attack, rider);
+            qualifying.Add(attack, new CavalierQualifyingStrike());
             // Native RuleAttackRoll reads CriticalEdge after its attack bonus rule, so this reaches the current roll only. The native flag
             // doubles the interval once however many sources (Keen, Improved Critical) also set it.
             if (CavalierMightyCharge.Source(rider) != null) attack.WeaponStats.DoubleCriticalEdge = true;
@@ -225,6 +234,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, attack.Target);
+                if (Standing(attack.Target)) CavalierCapstoneCharge.ResolveCritical(rider, Qualifying(attack, rider), attack.Target);
             }
             catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
         }

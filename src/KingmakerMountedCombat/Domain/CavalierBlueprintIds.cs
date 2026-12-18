@@ -57,7 +57,7 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("MightyCharge.TripBuff", "5e958d9b877c2c404584f4ebfeffc6e1", true),
             new CavalierBlueprintId("MightyCharge.BullRushToggle", "89ef64ef7634f5488f1e265b08ee635f", true),
             new CavalierBlueprintId("MightyCharge.BullRushBuff", "2cbff84f23be92d9f60b91738011efd8", true),
-            new CavalierBlueprintId("SupremeCharge.Feature", "b335539a1d8c907e2f693e48f661438f", false),
+            new CavalierBlueprintId("SupremeCharge.Feature", "b335539a1d8c907e2f693e48f661438f", true),
             new CavalierBlueprintId("TransfixingCharge.Feature", "0d0447d19513af2ca79f55ff10de47ad", false),
             new CavalierBlueprintId("Tactician.Feature", "7f5fd6c77bd7ac53d3446e43acb9f243", true),
             new CavalierBlueprintId("Tactician.Selection", "0067e86b72d5971a30deeedbd6229b4e", true),

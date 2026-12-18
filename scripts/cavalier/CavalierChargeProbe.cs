@@ -47,9 +47,32 @@ public static class CavalierChargeProbe
     static Fact chargeFeature, mightyFeature;
     static readonly HashSet<object> unconscious = new HashSet<object>(), dead = new HashSet<object>(), outOfReach = new HashSet<object>(), cannotFall = new HashSet<object>(), friends = new HashSet<object>(), gone = new HashSet<object>();
     static object choice;
+    static Fact supremeFeature;
+    static int cavalierLevel = 20, saveRoll = 1, saveBonus, durationRoll = 1;
+    static readonly List<RuleSavingThrow> saves = new List<RuleSavingThrow>();
+    static readonly List<RuleRollDice> durations = new List<RuleRollDice>();
+    sealed class Applied { public UnitDescriptor Owner; public Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff Buff; public Kingmaker.UnitLogic.Mechanics.MechanicsContext Context; public TimeSpan? Duration; }
+    static readonly List<Applied> applied = new List<Applied>();
+    public static bool SupremeFact(ref Fact __result) { __result = supremeFeature; return false; }
+    public static bool ClassLevel(ref int __result) { __result = cavalierLevel; return false; }
+    public static bool NormalCrits(ref Kingmaker.UI.SettingsUI.CriticalHitPower __result) { __result = Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; return false; }
+    public static bool NotPlayer(ref bool __result) { __result = false; return false; }
+    public static bool ModifiedBab(ref int __result) { __result = cavalierLevel; return false; }
+    // The save's and the duration's dice; the product's rule objects (unit, type, DC, reason) reach them unchanged.
+    public static bool Save(RuleSavingThrow __instance) { saves.Add(__instance); Set(__instance, "D20", (RulebookEvent.RollEntry)saveRoll); Set(__instance, "StatValue", saveBonus); return false; }
+    public static bool Duration(RuleRollDice __instance) { durations.Add(__instance); Set(__instance, "m_Result", durationRoll); return false; }
+    public static bool Buffed(UnitDescriptor _this, Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff blueprint, Kingmaker.UnitLogic.Mechanics.MechanicsContext parentContext, TimeSpan? duration, ref Buff __result)
+    { applied.Add(new Applied { Owner = _this, Buff = blueprint, Context = parentContext, Duration = duration }); __result = null; return false; }
+    static T Asset<T>() where T : UnityEngine.Object
+    {
+        var value = Blank<T>(); Type unity = typeof(UnityEngine.Object); unity.GetField("m_CachedPtr", F).SetValue(value, new IntPtr(1)); return value;
+    }
     static readonly List<RuleCombatManeuver> maneuvers = new List<RuleCombatManeuver>();
     static Action<RuleCombatManeuver> during;
     public static bool Skip() { return false; }
+    // The native rulebook swallows and logs a handler's exception; here it is a reported fault.
+    static List<string> reported = new List<string>();
+    public static bool NativeFault(Exception ex) { reported.Add("native: " + ex); return false; }
     public static bool ChargeFact(ref Fact __result) { __result = chargeFeature; return false; }
     public static bool MightyFact(ref Fact __result) { __result = mightyFeature; return false; }
     public static bool Conscious(UnitState __instance, ref bool __result) { __result = !unconscious.Contains(__instance); return false; }
@@ -67,6 +90,9 @@ public static class CavalierChargeProbe
     {
         var actor = Blank<UnitEntityData>(); var descriptor = Blank<UnitDescriptor>(); var state = Blank<UnitState>();
         Set(actor, "Descriptor", descriptor); Set(actor, "UniqueId", id); Set(descriptor, "State", state); Set(descriptor, "Unit", actor);
+        Set(descriptor, "Progression", Blank(typeof(UnitDescriptor).GetField("Progression", F).FieldType));
+        var parts = Blank<UnitPartsManager>(); Set(parts, "m_Parts", new Dictionary<Type, UnitPart>()); Set(descriptor, "m_Parts", parts);
+        var stats = Blank<Kingmaker.EntitySystem.Stats.CharacterStats>(); Set(stats, "BaseAttackBonus", Blank<Kingmaker.EntitySystem.Stats.ModifiableValue>()); Set(descriptor, "Stats", stats);
         return actor;
     }
     static ItemEntityWeapon Weapon(int edge, Kingmaker.Enums.WeaponCategory category)
@@ -112,6 +138,9 @@ public static class CavalierChargeProbe
             finally { delivering.SetValue(null, null); effects.GetMethod("Revoke", F).Invoke(Scope, null); }
         }
         public void Resolve() { effects.GetMethod("Resolve", F).Invoke(Scope, null); }
+        object Record { get { return effects.GetMethod("Qualifying", F).Invoke(null, new object[] { Attack, Rider }); } }
+        public int CriticalSeen { get { return (int)Record.GetType().GetField("Critical", F).GetValue(Record); } }
+        public void SetCritical(int value) { Record.GetType().GetField("Critical", F).SetValue(Record, value); }
         public bool Qualifies { get { return (bool)effects.GetMethod("IsQualifying", F).Invoke(null, new object[] { Attack, Rider }); } }
     }
 
@@ -132,7 +161,7 @@ public static class CavalierChargeProbe
         return maneuvers.ToList();
     }
 
-    public static int RunMighty(Assembly product)
+    static int WithWorld(Assembly product, string title, Action<Game> body)
     {
         kmc = product; passed = 0; failures.Clear();
         effects = K("Integration.CavalierChargeEffects"); hooks = K("Integration.MountedPatchController+PatchMethods"); mighty = K("Integration.CavalierMightyCharge");
@@ -141,7 +170,8 @@ public static class CavalierChargeProbe
         Type gameType = typeof(Rulebook).Assembly.GetType("Kingmaker.Game", true);
         harmony.Patch(gameType.GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Skip", F)), null, null);
         var game = Blank<Game>(); Set(game, "Rulebook", new Rulebook());
-        var state = Blank(typeof(Game).GetField("State", F).FieldType); Set(state, "PlayerState", Blank<Player>()); Set(game, "State", state);
+        var player = Blank<Player>(); Set(player, "Difficulty", Blank(typeof(Player).GetField("Difficulty", F).FieldType));
+        var state = Blank(typeof(Game).GetField("State", F).FieldType); Set(state, "PlayerState", player); Set(game, "State", state);
         var held = typeof(Game).GetField("s_Instance", F).GetValue(null);
         Action<MethodBase, string> stub = (method, name) => { if (method == null) throw new MissingMethodException(name); harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod(name, F)), null, null); };
         try
@@ -151,13 +181,33 @@ public static class CavalierChargeProbe
             stub(typeof(UnitState).GetMethod("get_IsConscious", F), "Conscious"); stub(typeof(UnitEntityData).GetMethod("get_HPLeft", F), "HitPoints");
             stub(typeof(EntityDataBase).GetMethod("get_IsInGame", F), "InGame"); stub(typeof(UnitEntityData).GetMethod("IsEnemy", F), "Enemy");
             stub(typeof(UnitEngagementExtension).GetMethod("IsEngage", F), "Engage"); stub(typeof(UnitHelper).GetMethod("CanBeKnockedOff", F), "Knock");
+            if (kmc.GetType("KingmakerMountedCombat.Integration.CavalierCapstoneCharge") != null) stub(K("Integration.CavalierCapstoneCharge").GetMethod("Source", F), "SupremeFact");
+            stub(typeof(UnitProgressionData).GetMethod("GetClassLevel", F, null, new[] { typeof(BlueprintCharacterClass) }, null), "ClassLevel"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer");
+            stub(typeof(Kingmaker.EntitySystem.Stats.ModifiableValue).GetMethod("get_ModifiedValue", F), "ModifiedBab");
+            stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
+            stub(typeof(UnitHelper).GetMethods(F).Single(m => m.Name == "AddBuff" && m.GetParameters()[2].ParameterType == typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext)), "Buffed");
             stub(typeof(BlueprintItemWeapon).GetMethod("get_IsMelee", F), "Melee"); stub(typeof(RuleCombatManeuver).GetMethod("OnTrigger", F), "Maneuver");
             Type manual = K("Domain.CavalierManeuver");
             harmony.Patch(mighty.GetMethod("Preference", F), new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("ChoiceOf", F).MakeGenericMethod(manual)), null, null);
 
-            var reported = new List<string>();
+            reported.Clear(); expectedReports = 0;
+            foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
             K("Integration.CavalierChallengeService").GetField("report", F).SetValue(null, (Action<string>)(text => reported.Add(text)));
 
+            try { body(game); } catch (Exception) { foreach (string line in reported) Console.WriteLine("    REPORTED " + line); throw; }
+            if (reported.Count != 0) foreach (string line in reported) Console.WriteLine("    REPORTED " + line);
+            Check(reported.Count == expectedReports, title + ": no contained fault beyond the deliberate one");
+        }
+        finally { harmony.UnpatchAll("kmc.test.cavalier.charge"); typeof(Game).GetField("s_Instance", F).SetValue(null, held); }
+        Console.WriteLine("  " + title + " probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+    static int expectedReports;
+
+    public static int RunMighty(Assembly product)
+    {
+        return WithWorld(product, "Mighty Charge", game =>
+        {
             // C04A-1: the native interval of the qualifying roll, and of nothing else.
             mightyFeature = null; Reset();
             var ten = new Strike(19, true, false); ten.Deliver(AttackResult.Hit);
@@ -212,8 +262,8 @@ public static class CavalierChargeProbe
             Reset(); Choose("Trip");
             var faulty = new Strike(19, true, false); faulty.Deliver(AttackResult.Hit); faulty.Live = true; Set(faulty.Scope, "live", (Func<bool>)(() => { throw new InvalidOperationException("test"); }));
             bool threw = false; try { faulty.Resolve(); } catch (Exception) { threw = true; }
-            if (reported.Count != 1) foreach (string line in reported) Console.WriteLine("    REPORTED " + line);
-            Check(!threw && maneuvers.Count == 0 && reported.Count == 1, "C04A-2 a fault in the follow-up is reported once and leaves the delivered strike intact; nothing else faulted");
+            expectedReports = 1;
+            Check(!threw && maneuvers.Count == 0, "C04A-2 a fault in the follow-up is contained and leaves the delivered strike intact");
             Check(effects.GetField("Delivering", F).GetValue(null) == null, "C04A-3 no delivery scope stays open");
 
             // C04A-3: a native toggle on one buff turns the other off through the native ability.
@@ -230,10 +280,139 @@ public static class CavalierChargeProbe
             var component = (GameLogicComponent)Blank(exclusive); Set(component, "Other", toggles[1].Blueprint); component.Fact = buff; Set(component, "Owner", rider.Descriptor);
             exclusive.GetMethod("OnFactActivate", F).Invoke(component, null);
             Check(toggles[0].IsOn && !toggles[1].IsOn && toggles[2].IsOn, "C04A-3 turning one preference on turns only its counterpart off, through the native ability");
-        }
-        finally { harmony.UnpatchAll("kmc.test.cavalier.charge"); typeof(Game).GetField("s_Instance", F).SetValue(null, held); }
-        Console.WriteLine("  Mighty Charge probe: PASS=" + passed + " FAIL=" + failures.Count);
-        return failures.Count == 0 && passed > 0 ? 0 : 1;
+        });
     }
+
+    // ---- level 20 damage on the genuine native RuleCalculateDamage ----
+    sealed class Trace { public int Before, After, WeaponBefore; public int? ModifierAfter; public List<string> Chunks; public Strike Strike; }
+    static object capstone;
+    static Kingmaker.RuleSystem.Rules.Damage.PhysicalDamage Physical(int dice, int bonus, bool precision)
+    {
+        var damage = new Kingmaker.RuleSystem.Rules.Damage.PhysicalDamage(new DiceFormula(dice, DiceType.One), Kingmaker.Enums.Damage.PhysicalDamageForm.Slashing);
+        damage.AddBonus(bonus); damage.Precision = precision; damage.Maximized = true; return damage;
+    }
+    // 10 eligible (5 from dice, 5 flat), 4 precision and 3 energy, as the charter's examples. K is what the native attack rule put on the weapon chunk.
+    static Trace Damage(int? critical, Kingmaker.Enums.WeaponCategory category, object[] defenses, Action<Strike> arrange, bool qualifies = true)
+    {
+        var strike = new Strike(19, qualifies, false);
+        Set(strike.Attack.Weapon.Blueprint.Type, "Category", category);
+        strike.Deliver(critical.HasValue ? AttackResult.CriticalHit : AttackResult.Hit);
+        Set(strike.Roll, "IsCriticalConfirmed", critical.HasValue);
+        var weapon = Physical(5, 5, false); weapon.CriticalModifier = critical;
+        var bundle = new Kingmaker.RuleSystem.Rules.Damage.DamageBundle(strike.Attack.Weapon, Kingmaker.Enums.Size.Medium, weapon);
+        bundle.Add(Physical(0, 4, true));
+        var energy = new Kingmaker.RuleSystem.Rules.Damage.EnergyDamage(new DiceFormula(0, DiceType.Zero), Kingmaker.Enums.Damage.DamageEnergyType.Fire); energy.AddBonus(3); bundle.Add(energy);
+        var deal = new Kingmaker.RuleSystem.Rules.Damage.RuleDealDamage(strike.Rider, strike.Target, bundle) { AttackRoll = strike.Roll, Reason = strike.Attack };
+        Set(strike.Attack, "MeleeDamage", deal);
+        if (arrange != null) arrange(strike);
+        var component = (GameLogicComponent)Blank(capstone.GetType());
+        foreach (FieldInfo field in capstone.GetType().GetFields()) if (!field.IsStatic) field.SetValue(component, field.GetValue(capstone));
+        Set(component, "Owner", strike.Rider.Descriptor);
+        Kingmaker.PubSubSystem.RulebookEventBus.InitiatorRulebookSubscribers.Remove(strike.Rider); Kingmaker.PubSubSystem.RulebookEventBus.TargetRulebookSubscribers.Remove(strike.Target);
+        Kingmaker.PubSubSystem.RulebookEventBus.InitiatorRulebookSubscribers.Sure(strike.Rider).Subscribe((Kingmaker.PubSubSystem.IInitiatorRulebookSubscriber)component);
+        foreach (object defense in defenses) { SetOwner(defense, strike.Target.Descriptor); Kingmaker.PubSubSystem.RulebookEventBus.TargetRulebookSubscribers.Sure(strike.Target).Subscribe((Kingmaker.PubSubSystem.ITargetRulebookSubscriber)defense); }
+        // The preparation rule's own body only adds sneak attack and precise strike dice (none here, and it reads the attacker's sheet):
+        // its handlers run on the genuine event bus.
+        Kingmaker.PubSubSystem.RulebookEventBus.OnEventAboutToTrigger(new Kingmaker.RuleSystem.Rules.Damage.RulePrepareDamage(deal));
+        var calculation = Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage(deal));
+        Kingmaker.PubSubSystem.RulebookEventBus.InitiatorRulebookSubscribers.Remove(strike.Rider); Kingmaker.PubSubSystem.RulebookEventBus.TargetRulebookSubscribers.Remove(strike.Target);
+        return new Trace { Before = calculation.CalculatedDamage.Sum(v => v.ValueWithoutReduction), After = calculation.CalculatedDamage.Where(v => !v.Source.Immune).Sum(v => v.FinalValue),
+            WeaponBefore = calculation.CalculatedDamage[0].ValueWithoutReduction, ModifierAfter = weapon.CriticalModifier,
+            Chunks = calculation.CalculatedDamage.Select(v => v.Source.Type + (v.Source.Precision ? "/precision" : "") + "=" + v.ValueWithoutReduction).ToList(), Strike = strike };
+    }
+    static void SetOwner(object component, UnitDescriptor owner) { for (Type t = component.GetType(); t != null; t = t.BaseType) { var f = t.GetField("<Owner>k__BackingField", F); if (f != null) { f.SetValue(component, owner); return; } } }
+    // A native DR 5/- held by a genuine UnitPartDamageReduction.
+    static object Reduction(int value)
+    {
+        var resistance = Blank<Kingmaker.UnitLogic.FactLogic.AddDamageResistancePhysical>(); resistance.Value = value;
+        var part = Blank<Kingmaker.UnitLogic.Parts.UnitPartDamageReduction>(); Type type = part.GetType(); Type chunk = type.GetNestedType("Chunk", F);
+        var chunks = (System.Collections.IList)Activator.CreateInstance(type.GetField("m_Chunks", F).FieldType); chunks.Add(Activator.CreateInstance(chunk, F, null, new object[] { resistance }, null));
+        Set(part, "m_Chunks", chunks); Set(part, "m_SourceFacts", new List<Fact>()); Set(part, "m_Initialized", true); resistance.Fact = Blank<Kingmaker.UnitLogic.Feature>();
+        return part;
+    }
+    static readonly Kingmaker.Enums.WeaponCategory Sword = Kingmaker.Enums.WeaponCategory.Longsword, Spear = Kingmaker.Enums.WeaponCategory.Longspear;
+    static readonly object[] NoDefense = new object[0];
+
+    static void CommonDamage(string id, int charge)
+    {
+        Func<string, Trace, string> text = (what, t) => id + " " + what + ": " + string.Join(" + ", t.Chunks.ToArray()) + " = " + t.Before;
+        foreach (var weapon in new[] { new { name = "an ordinary weapon", category = Sword, m = charge }, new { name = "a longspear", category = Spear, m = charge + 1 } })
+        {
+            var hit = Damage(null, weapon.category, NoDefense, null);
+            Check(hit.WeaponBefore == 10 * weapon.m && hit.Before == 10 * weapon.m + 7 && hit.ModifierAfter == null, text("a charge hit with " + weapon.name + " is x" + weapon.m + " on eligible damage, once on precision and energy, and not shown as a critical", hit));
+        }
+        var ordinary = Damage(null, Sword, NoDefense, null, false);
+        Check(ordinary.Before == 17 && ordinary.ModifierAfter == null, text("an attack that is not the qualifying strike is unmultiplied", ordinary));
+        var plainCritical = Damage(2, Sword, NoDefense, null, false);
+        Check(plainCritical.Before == 27 && plainCritical.ModifierAfter == 2, text("an ordinary critical elsewhere keeps its native x2", plainCritical));
+        cavalierLevel = 19; var nineteen = Damage(null, Sword, NoDefense, null); cavalierLevel = 20;
+        Check(nineteen.Before == 17, text("at Cavalier 19 nothing is multiplied", nineteen));
+        var off = Damage(null, Sword, NoDefense, s => { Set(s.Attack, "MeleeDamage", null); });
+        Check(off.Before == 17, text("damage another effect deals with the same attack roll is not multiplied", off));
+        var immune = Damage(null, Sword, new object[] { Blank<Kingmaker.UnitLogic.FactLogic.AddImmunityToCriticalHits>() }, null);
+        Check(immune.WeaponBefore == 10 * charge && immune.Strike.CriticalSeen == 1, text("a target immune to critical hits still takes the charge multiplier, and no critical", immune));
+        var reduced = Damage(null, Sword, new object[] { Reduction(5) }, null);
+        Check(reduced.Before == 10 * charge + 7 && reduced.After == reduced.Before - 5, id + " damage reduction 5/- is applied once, after the multiplication: " + reduced.Before + " to " + reduced.After);
+    }
+
+    public static int RunSupreme(Assembly product)
+    {
+        return WithWorld(product, "Supreme Charge", game =>
+        {
+            Reset();
+            capstone = Blank(K("Integration.CavalierCapstoneCharge")); supremeFeature = Blank<Kingmaker.UnitLogic.Feature>();
+            CommonDamage("C04B-1", 2);
+            var swordCritical = Damage(2, Sword, NoDefense, null);
+            Check(swordCritical.WeaponBefore == 30 && swordCritical.ModifierAfter == 3, "C04B-1 a x2 critical with an ordinary weapon is x3: " + swordCritical.Before);
+            var spearCritical = Damage(3, Spear, NoDefense, null);
+            Check(spearCritical.WeaponBefore == 50 && spearCritical.Before == 57 && spearCritical.Chunks.Count == 3 && spearCritical.ModifierAfter == 5, "C04B-1 the charter example: 10 eligible x5, 4 precision and 3 energy = " + spearCritical.Before);
+            var ghost = Damage(2, Sword, new object[] { Blank<Kingmaker.UnitLogic.FactLogic.GhostCriticalAndPrecisionImmunity>() }, null);
+            Check(ghost.Strike.CriticalSeen == 1, "C04B-2 a confirmed critical the target's incorporeal immunity cancels counts as no critical");
+
+            // C04B-2: one save, one duration, the right native condition.
+            var graph = FormatterServices.GetUninitializedObject(K("Integration.CavalierClassGraph"));
+            var stunned = Asset<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(); var staggered = Asset<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(); var feature = Asset<BlueprintFeature>();
+            feature.ComponentsArray = new BlueprintComponent[0];
+            Set(graph, "Stunned", stunned); Set(graph, "Staggered", staggered); Set(graph, "SupremeCharge", feature);
+            InstallGraph(graph);
+            foreach (int rounds in new[] { 1, 4 })
+                foreach (var outcome in new[] { new { name = "fails", roll = 10, buff = stunned }, new { name = "succeeds", roll = 15, buff = staggered } })
+                {
+                    var run = Critical(2, outcome.roll, 15, rounds, null);
+                    Check(saves.Count == 1 && durations.Count == 1 && applied.Count == 1 && saves[0].DifficultyClass == 30 && saves[0].Type == Kingmaker.EntitySystem.Stats.SavingThrowType.Will && ReferenceEquals(saves[0].Initiator, run.Target) &&
+                        ReferenceEquals(applied[0].Buff, outcome.buff) && ReferenceEquals(applied[0].Owner, run.Target.Descriptor) && applied[0].Duration == TimeSpan.FromSeconds(6 * rounds) && ReferenceEquals(applied[0].Context.MaybeCaster, run.Rider) &&
+                        durations[0].DiceFormula == new DiceFormula(1, DiceType.D4), "C04B-2 one DC 30 Will save that " + outcome.name + ": " + (outcome.buff == stunned ? "stunned" : "staggered") + " for " + rounds + " round(s), one 1d4");
+                    Check(saves[0].Reason.Context.SpellDescriptor == Kingmaker.Blueprints.Classes.Spells.SpellDescriptor.Stun && applied[0].Context.SpellDescriptor == Kingmaker.Blueprints.Classes.Spells.SpellDescriptor.None &&
+                        ReferenceEquals(saves[0].Reason.Context.AssociatedBlueprint, feature), "C04B-2 the save carries the stun descriptor and Supreme Charge's name; the applied condition adds no descriptor of its own");
+                }
+            Critical(1, 1, 0, 1, null); Check(saves.Count == 0 && applied.Count == 0, "C04B-2 no save on a hit that was not a confirmed critical");
+            Critical(2, 1, 0, 1, s => dead.Add(s.Target)); Check(saves.Count == 0 && applied.Count == 0, "C04B-2 no save by a target the hit killed");
+            Critical(2, 1, 0, 1, s => outOfReach.Add(s.Target)); Check(saves.Count == 1, "C04B-2 the condition does not depend on the rider's reach after the strike");
+            supremeFeature = null; Critical(2, 1, 0, 1, null); Check(saves.Count == 0 && applied.Count == 0, "C04B-2 no save without Supreme Charge"); supremeFeature = Blank<Kingmaker.UnitLogic.Feature>();
+
+            // C04B-3: with Mighty Charge on the same strike.
+            mightyFeature = Blank<Kingmaker.UnitLogic.Feature>(); var order = new List<string>();
+            during = rule => order.Add("maneuver with " + saves.Count + " saves before it");
+            Reset(); Choose("Trip"); during = rule => order.Add("maneuver after " + saves.Count + " saves");
+            var both = new Strike(19, true, false); both.Deliver(AttackResult.CriticalHit); both.SetCritical(3); saves.Clear(); durations.Clear(); applied.Clear(); saveRoll = 1; saveBonus = 0; durationRoll = 2;
+            both.Resolve(); both.Resolve();
+            Check(order.SequenceEqual(new[] { "maneuver after 0 saves" }) && maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1, "C04B-3 one free maneuver, then one save and one condition, from one delivery");
+        });
+    }
+    static Strike Critical(int multiplier, int roll, int bonus, int rounds, Action<Strike> arrange)
+    {
+        Reset(); saves.Clear(); durations.Clear(); applied.Clear(); saveRoll = roll; saveBonus = bonus; durationRoll = rounds;
+        var strike = new Strike(19, true, false); strike.Deliver(multiplier > 1 ? AttackResult.CriticalHit : AttackResult.Hit); strike.SetCritical(multiplier);
+        if (arrange != null) arrange(strike);
+        strike.Resolve(); strike.Resolve();
+        return strike;
+    }
+    static void InstallGraph(object graph)
+    {
+        Type service = K("Integration.CavalierChallengeService"); FieldInfo reader = service.GetField("readGraph", F);
+        reader.SetValue(null, typeof(CavalierChargeProbe).GetMethod("ReadGraph", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }));
+        service.GetProperty("Enabled", F).SetValue(null, true, null);
+    }
+    static Func<T> ReadGraph<T>(object graph) { return () => (T)graph; }
     public static bool ChoiceOf<T>(ref T __result) { __result = (T)choice; return false; }
 }
