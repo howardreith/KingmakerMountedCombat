@@ -116,6 +116,7 @@ namespace KingmakerMountedCombat.Integration
         internal CavalierBondInputs CavalierBondInputs() => state != HorseCompanionBlueprintState.Registered || horseUnit == null ? null : new CavalierBondInputs
         {
             HorseUnit = horseUnit, HorseUpgrade = horseUpgrade, RidingDogUnit = ridingDogUnit, RidingDogUpgrade = ridingDogUpgrade,
+            MountedCombat = mountedCombatFeature, MountedArchery = mountedArcheryFeature, MountedShield = mountedShieldFeature,
             LevelRank = levelRank, StockSelection = rangerSelection, HorseIcon = horseIcon, RidingDogIcon = ridingDogFeature?.Icon,
             HorseReapplyOnLevelUp = horseFeature != null && horseFeature.ReapplyOnLevelUp,
             RidingDogReapplyOnLevelUp = ridingDogFeature != null && ridingDogFeature.ReapplyOnLevelUp

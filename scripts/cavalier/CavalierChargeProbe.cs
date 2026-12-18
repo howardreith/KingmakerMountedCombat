@@ -111,6 +111,16 @@ public static class CavalierChargeProbe
         if (__result != null && !resists.Contains("condition")) { HashSet<UnitCondition> held; if (!conditions.TryGetValue(_this.State, out held)) conditions[_this.State] = held = new HashSet<UnitCondition>(); held.Add(blueprint == stunned ? UnitCondition.Stunned : UnitCondition.Staggered); }
         return false;
     }
+    // Two other mods' Harmony patches of the native calculation, one registered before the product's and one after, and one that insists on
+    // running last. Each writes x7 only in the case that names it.
+    static string competing;
+    static void Compete(string place, RuleCalculateDamage rule) { if (competing == place) rule.DamageBundle.WeaponDamage.CriticalModifier = 7; }
+    public static void Prefix_before(RuleCalculateDamage __instance) { Compete("prefix before", __instance); }
+    public static void Postfix_before(RuleCalculateDamage __instance) { Compete("postfix before", __instance); }
+    public static void Prefix_after(RuleCalculateDamage __instance) { Compete("prefix after", __instance); }
+    public static void Postfix_after(RuleCalculateDamage __instance) { Compete("postfix after", __instance); }
+    public static void Prefix_last(RuleCalculateDamage __instance) { Compete("prefix last", __instance); }
+    public static void Postfix_last(RuleCalculateDamage __instance) { }
     public static bool Skip() { return false; }
     public static bool NativeFault(Exception ex) { reported.Add("native: " + ex); return false; }
     public static bool ChargeFact(ref Fact __result) { __result = chargeFeature; return false; }
@@ -257,8 +267,14 @@ public static class CavalierChargeProbe
             stub(typeof(UnitEntityData).GetMethod("HasLOS", F, null, new[] { typeof(UnitEntityData) }, null), "Sight");
             stub(typeof(EntityDataBase).GetMethod("get_IsInGame", F), "InGame"); stub(typeof(UnitEntityData).GetMethod("IsEnemy", F), "Enemy");
             stub(typeof(UnitHelper).GetMethod("CanBeKnockedOff", F), "Knock");
-            // The product's own patch on the genuine native calculation, as MountedPatchController installs it.
-            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculating", F)), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculated", F)), null);
+            // The product's own patch on the genuine native calculation, registered through production's own route, between two other mods'
+            // patches of the same method.
+            Func<string, Harmony12.HarmonyMethod> production = name => (Harmony12.HarmonyMethod)K("Integration.MountedPatchController").GetMethod("Registration", F).Invoke(null, new object[] { hooks.GetMethod(name, F) });
+            Action<string, int> competitor = (id, priority) => Harmony12.HarmonyInstance.Create("kmc.test.other." + id).Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F),
+                new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Prefix_" + id, F)) { prioritiy = priority }, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Postfix_" + id, F)), null);
+            competitor("before", -1);
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), production("CavalierCalculating"), production("CavalierCalculated"), null);
+            competitor("after", -1); competitor("last", Harmony12.Priority.Last);
             stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits");
             stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
             stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
@@ -280,7 +296,7 @@ public static class CavalierChargeProbe
             if (reported.Count != expectedReports) foreach (string line in reported) Console.WriteLine("    REPORTED " + line);
             Check(reported.Count == expectedReports, title + ": no contained fault beyond the deliberate one");
         }
-        finally { harmony.UnpatchAll("kmc.test.cavalier.charge"); typeof(Game).GetField("s_Instance", F).SetValue(null, held); }
+        finally { foreach (string id in new[] { "before", "after", "last" }) harmony.UnpatchAll("kmc.test.other." + id); harmony.UnpatchAll("kmc.test.cavalier.charge"); typeof(Game).GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  " + title + " probe: PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
@@ -373,7 +389,7 @@ public static class CavalierChargeProbe
     const Kingmaker.Enums.WeaponCategory Sword = Kingmaker.Enums.WeaponCategory.Longsword, Spear = Kingmaker.Enums.WeaponCategory.Longspear;
     sealed class Hit
     {
-        public bool Threat, Confirmed, Charge = true, OtherDamage, NoPrecision, GhostTouch, Blessed, OthersFirst; public int Enchantment; public Kingmaker.Enums.WeaponCategory Category = Sword; public string Choice = "Off";
+        public bool Threat, Confirmed, Charge = true, OtherDamage, NoPrecision, GhostTouch, Blessed, OthersFirst; public int Enchantment, Amulet; public Kingmaker.Enums.WeaponCategory Category = Sword; public string Choice = "Off";
         public Func<UnitEntityData, object[]> Defenses; public Action<Strike> Outcome; public int? Foreign; public string ForeignPlace; public bool Again;
     }
     sealed class Trace { public Trace Second; public Strike Strike; public int Before, After, Weapon; public int? Modifier; public List<string> Chunks; public string Text { get { return string.Join(" + ", Chunks.ToArray()) + " = " + Before; } } }
@@ -408,7 +424,10 @@ public static class CavalierChargeProbe
         // native preparation) and an alignment a buff gives the weapon (after it, as Angelic Aspect does).
         var ghostTouch = Blank<WeaponReality>(); ghostTouch.Reality = Kingmaker.Enums.Damage.DamageRealityType.Ghost; Set(ghostTouch, "Owner", weapon);
         var blessing = Blank<AddOutgoingPhysicalDamageProperty>(); blessing.AddAlignment = true; blessing.Alignment = Kingmaker.Enums.Damage.DamageAlignment.Good; Set(blessing, "Owner", strike.Rider.Descriptor);
-        Action others = () => { if (hit.GhostTouch) mine.Subscribe(ghostTouch); if (hit.Blessed) mine.Subscribe(blessing); };
+        // Equipment that enhances the weapon damage again while the calculation's own handlers run, as an Amulet of Mighty Fists does.
+        var amulet = Blank<Kingmaker.Designers.Mechanics.EquipmentEnchants.EquipmentWeaponTypeEnhancement>(); amulet.Enhancement = hit.Amulet; amulet.Category = hit.Category;
+        Action others = () => { if (hit.GhostTouch) mine.Subscribe(ghostTouch); if (hit.Blessed) mine.Subscribe(blessing); if (hit.Amulet > 0) mine.Subscribe(amulet); };
+
         GameLogicComponent dice = null;
         if (hasCapstone) foreach (var part in capstoneBlueprint.ComponentsArray.OfType<GameLogicComponent>()) { dice = (GameLogicComponent)Blank(part.GetType()); Set(dice, "Owner", strike.Rider.Descriptor); }
         if (hit.OthersFirst) others();
@@ -459,6 +478,7 @@ public static class CavalierChargeProbe
         Set(part, "m_Chunks", chunks); Set(part, "m_SourceFacts", new List<Fact>()); Set(part, "m_Initialized", true); Set(part, "<Owner>k__BackingField", target.Descriptor);
         return part;
     }
+    static AddDamageResistancePhysical Resistance(object part) { object chunk = ((IList)Read(part, "m_Chunks"))[0]; return (AddDamageResistancePhysical)chunk.GetType().GetProperty("DR", F).GetValue(chunk, null); }
     static void InstallCapstone(string key, bool transfixing)
     {
         capstoneKey = key; level = 20; capstoneOwned = true; nextSave = 1; nextDuration = 1; nextResists = new string[0];
@@ -483,7 +503,7 @@ public static class CavalierChargeProbe
         var dice = Land(new Hit(), 2);
         Check(dice.Before == 10 * charge + 9 && dice.Chunks.Last() == "Physical=2", id + " an independent physical die is not multiplied: " + dice.Text);
         var threat = Land(new Hit { Threat = true });
-        Check(threat.Weapon == 10 * charge && saves.Count == 0, id + " a threat that is not confirmed is an ordinary charge hit");
+        Check(threat.Weapon == 10 * charge && threat.Chunks.Count == 3 && threat.Before == 10 * charge + 7 && saves.Count == 0, id + " a threat that is not confirmed is an ordinary charge hit, with nothing added: " + threat.Text);
         Action<string, Hit, int> plain = (what, hit, expected) => { var trace = Land(hit); Check(trace.Before == expected && log.Count == 0 && saves.Count == 0, id + " " + what + ": " + trace.Text); };
         plain("an attack that is not the qualifying strike is unmultiplied", new Hit { Charge = false }, 17);
         plain("an ordinary critical elsewhere keeps its native x2 and asks for no save", new Hit { Charge = false, Confirmed = true }, 27);
@@ -509,6 +529,18 @@ public static class CavalierChargeProbe
                 else Check(foreign.Weapon == 70 && foreign.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && foreign.Chunks.Count == 3 + ExtraChunks(kind.confirmed && kind.defenses == null), seen + " stands alone, unfolded and reported: " + foreign.Text);
                 Check(saves.Count == (kind.confirmed && kind.defenses == null && capstoneKey == "SupremeCharge" ? 1 : 0), seen + (kind.confirmed && kind.defenses == null ? " does not change" : " never invents") + " a critical effect");
             }
+        foreach (string place in new[] { "prefix before", "prefix after", "prefix last" })
+            foreach (bool confirmed in new[] { false, true })
+            {
+                expectedReports++; competing = place; var other = Land(new Hit { Confirmed = confirmed }); competing = null;
+                Check(other.Weapon == 70 && other.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && saves.Count == (confirmed && capstoneKey == "SupremeCharge" ? 1 : 0),
+                    id + " another mod's x7 written by a Harmony " + place + " on a " + (confirmed ? "confirmed critical" : "hit") + " stands alone, stays on the damage and is not credited to the charge: " + other.Text);
+            }
+        foreach (string place in new[] { "postfix before", "postfix after" })
+        {
+            competing = place; var other = Land(new Hit()); competing = null;
+            Check(other.Weapon == 10 * charge && other.Modifier == 7 && log.SequenceEqual(new[] { capstoneKey + " x" + charge }), id + " another mod's x7 written by a Harmony " + place + " survives, and the charge is credited with its own x" + charge);
+        }
         var late = Land(new Hit { Foreign = 7, ForeignPlace = "late" });
         Check(late.Modifier == 7 && late.Weapon == 10 * charge && log.SequenceEqual(new[] { capstoneKey + " x" + charge }) && saves.Count == 0, id + " a modifier another effect writes after the calculation stays its own, and the log names only the charge's x" + charge);
         var twice = Land(new Hit { Confirmed = true, Again = true, Choice = "Trip" });
@@ -584,6 +616,13 @@ public static class CavalierChargeProbe
                 Check(touch.Weapon == 40 && touch.Chunks.Last() == "Physical=5" && touch.After == 40 + 5 + 1, "C04C-3 a ghost touch critical against an incorporeal target keeps its extra dice at full value, the enchantment added " + when + " the capstone: " + touch.Text + ", dealt " + touch.After);
                 var blessed = Land(new Hit { Confirmed = true, NoPrecision = true, Blessed = true, OthersFirst = first, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, false, true) } });
                 Check(blessed.Before == 48 && blessed.After == 48, "C04C-3 a good alignment the weapon gains late in the native preparation overcomes DR 5/good for both chunks, the buff added " + when + " the capstone: " + blessed.Before + " to " + blessed.After);
+            }
+            foreach (int bonus in new[] { 2, 1 })
+            {
+                AddDamageResistancePhysical stoneskin = null;
+                var amuletHit = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 2, Amulet = bonus, Defenses = t => { var part = Reduction(t, 10, false); stoneskin = Resistance(part); stoneskin.BypassedByMaterial = true; stoneskin.Material = Kingmaker.Enums.Damage.PhysicalDamageMaterial.Adamantite; stoneskin.UsePool = true; Set(stoneskin, "m_RemainPool", 150); return new[] { part }; } });
+                int left = (int)Read(stoneskin, "m_RemainPool");
+                Check(amuletHit.Before == 48 && (bonus == 2 ? amuletHit.After == 48 && left == 150 : amuletHit.After == 38 && left == 140), "C04C-3 a +2 weapon with a +" + bonus + " amulet added during the calculation " + (bonus == 2 ? "overcomes Stoneskin with both chunks and spends none of its pool" : "does not, and loses 10 once from the pool") + ": " + amuletHit.Before + " to " + amuletHit.After + ", pool " + left);
             }
             var unaligned = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, false, true) } });
             Check(unaligned.Before == 48 && unaligned.After == 43, "C04C-3 without it DR 5/good takes 5 once: " + unaligned.Before + " to " + unaligned.After);

@@ -465,6 +465,7 @@
         "Test-CavalierChassis.ps1",
         "Test-CavalierBond.ps1",
         "Test-CavalierChallenge.ps1",
+        "Test-MountedShieldNativeContract.ps1",
         "Test-MountedShieldFocused.ps1",
         "Test-PairedActivationContracts.ps1"
       ],

@@ -8,6 +8,7 @@ using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Spells;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Designers;
+using Kingmaker.Designers.EventConditionActionSystem.Actions;
 using Kingmaker.Designers.Mechanics.Buffs;
 using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.ElementsSystem;
@@ -30,6 +31,8 @@ using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Mechanics.Actions;
+using Kingmaker.UnitLogic.Mechanics.Components;
+using Kingmaker.UnitLogic.Mechanics.Conditions;
 using Kingmaker.Utility;
 using Kingmaker.Visual.Animation.Kingmaker.Actions;
 using KingmakerMountedCombat.Domain;
@@ -104,7 +107,7 @@ namespace KingmakerMountedCombat.Integration
             king.ComponentsArray = new BlueprintComponent[] { Grant(host, "King", kingAbility), hold, renew };
 
             var liege = Feature(graph, byId, host, "Liege", "Order.Lion.Ability15", LiegeIconGuid);
-            liege.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierLionLiege>("$KMC_Cavalier_Lion_Liege") };
+            liege.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierLionLiege>(CavalierLionLiege.ComponentName) };
 
             return new CavalierOrderContent(challenge, new BlueprintFeatureBase[] { call }, new BlueprintFeatureBase[] { king }, new BlueprintFeatureBase[] { liege });
         }
@@ -202,26 +205,26 @@ namespace KingmakerMountedCombat.Integration
             }
             bool Rally(BlueprintAbility ability, int components, UnitCommand.CommandType action, int range, BlueprintCharacterClass rounds, out BlueprintBuff buff)
             {
-                var rally = ability == null ? null : Only<CavalierLionRally>(ability, components);
+                var rally = ReferenceEquals(ability, null) ? null : Only<CavalierLionRally>(ability, components);
                 buff = rally?.Buff;
-                return buff != null && ability.ActionType == action && ability.Range == AbilityRange.Personal && ability.CanTargetSelf && rally.RangeFeet == range &&
+                return !ReferenceEquals(buff, null) && ability.ActionType == action && ability.Range == AbilityRange.Personal && ability.CanTargetSelf && rally.RangeFeet == range &&
                     ReferenceEquals(rally.RoundsFrom, rounds) && buff.Stacking == StackingType.Stack && !buff.StayOnDeath && buff.ComponentsArray.Length == 2;
             }
             var king = content.Level8[0]; var kingAbility = Granted(king, 3);
             var dodge = Only<CavalierLionDodge>(content.Challenge, 1);
-            if (dodge == null || !ReferenceEquals(dodge.Mark, graph.ChallengeMark) || !ReferenceEquals(dodge.CavalierClass, graph.Class) ||
+            if (ReferenceEquals(dodge, null) || !ReferenceEquals(dodge.Mark, graph.ChallengeMark) || !ReferenceEquals(dodge.CavalierClass, graph.Class) ||
                 !Rally(Granted(content.Level2[0], 1), 1, UnitCommand.CommandType.Standard, CavalierLionRules.CallRangeFeet, graph.Class, out var call) ||
                 !Rally(kingAbility, 3, UnitCommand.CommandType.Swift, CavalierLionRules.KingRangeFeet, null, out var cry) ||
-                Only<CavalierLionLiege>(content.Level15[0], 1) == null) return false;
+                ReferenceEquals(Only<CavalierLionLiege>(content.Level15[0], 1), null)) return false;
             var attack = Only<AddStatBonus>(call, 2);
             var bonuses = cry.ComponentsArray.OfType<AddContextStatBonus>().ToArray();
             var uses = Only<AbilityResourceLogic>(kingAbility, 3); var resource = Only<AddAbilityResources>(king, 3); var renew = Only<CavalierCombatUse>(king, 3);
-            return attack != null && attack.Stat == StatType.AdditionalAttackBonus && attack.Descriptor == ModifierDescriptor.Competence && attack.Value == CavalierLionRules.CallAttackBonus &&
-                Only<CavalierLionCourage>(call, 2) != null &&
+            return !ReferenceEquals(attack, null) && attack.Stat == StatType.AdditionalAttackBonus && attack.Descriptor == ModifierDescriptor.Competence && attack.Value == CavalierLionRules.CallAttackBonus &&
+                !ReferenceEquals(Only<CavalierLionCourage>(call, 2), null) &&
                 bonuses.Select(bonus => bonus.Stat).SequenceEqual(new[] { StatType.AdditionalAttackBonus, StatType.AdditionalDamage }) &&
                 bonuses.All(bonus => bonus.Descriptor == ModifierDescriptor.Competence && bonus.Multiplier == 1 && bonus.Value.ValueType == ContextValueType.Shared && bonus.Value.ValueShared == CavalierLionRally.CharismaValue) &&
-                Only<AbilityCasterInCombat>(kingAbility, 3) != null && uses != null && uses.IsSpendResource && !uses.CostIsCustom && uses.Amount == CavalierLionRules.KingUsesPerCombat &&
-                resource != null && resource.RestoreAmount && !resource.RestoreOnLevelUp && renew != null && !ReferenceEquals(resource.Resource, null) &&
+                !ReferenceEquals(Only<AbilityCasterInCombat>(kingAbility, 3), null) && !ReferenceEquals(uses, null) && uses.IsSpendResource && !uses.CostIsCustom && uses.Amount == CavalierLionRules.KingUsesPerCombat &&
+                !ReferenceEquals(resource, null) && resource.RestoreAmount && !resource.RestoreOnLevelUp && !ReferenceEquals(renew, null) && !ReferenceEquals(resource.Resource, null) &&
                 ReferenceEquals(resource.Resource, uses.RequiredResource) && ReferenceEquals(resource.Resource, renew.Resource);
         }
     }
@@ -240,7 +243,14 @@ namespace KingmakerMountedCombat.Integration
             if (value > 0) evt.AddTemporaryModifier(evt.Target.Stats.AC.AddModifier(value, this, ModifierDescriptor.Dodge));
         }
 
-        public override void OnEventDidTrigger(RuleCalculateAC evt) { }
+        // The calculation is done and its temporary modifiers are about to go: the attack log, which lists the stat's modifiers later,
+        // is given this one by name. BonusSources is only that list; the armor class is not changed.
+        public override void OnEventDidTrigger(RuleCalculateAC evt)
+        {
+            if (evt.IsTargetFlatFooted || !ReferenceEquals(evt.Target, Owner.Unit)) return;
+            foreach (var modifier in evt.Target.Stats.AC.Modifiers)
+                if (ReferenceEquals(modifier.Source, Fact)) { evt.BonusSources.Add(new BonusSource(modifier.ModValue, Fact)); return; }
+        }
     }
 
     // Both calls, after the engine committed the cast and spent its action (and For the King's use). Recipients and the caster's
@@ -292,8 +302,8 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
-    // C05B-1, on Lion's Call: the Charisma bonus on saves against fear, and the better of two d20s on a save against a frightening
-    // effect. The second die belongs to the save's own native d20 (RuleRollD20.SetReroll, as native ModifyD20 does): no save runs twice.
+    // C05B-1, on Lion's Call: the Charisma bonus on saves against fear, and the better of two d20s on a save whose failure could
+    // frighten this recipient now. The second die belongs to the save's own native d20 (RuleRollD20.SetReroll, as native ModifyD20 does): no save runs twice.
     internal sealed class CavalierLionCourage : BuffLogic, IInitiatorRulebookHandler<RuleSavingThrow>, IInitiatorRulebookHandler<RuleRollD20>
     {
         public void OnEventAboutToTrigger(RuleSavingThrow evt)
@@ -315,52 +325,167 @@ namespace KingmakerMountedCombat.Integration
         public void OnEventDidTrigger(RuleRollD20 evt) { }
     }
 
-    // Whether a save is against a frightened or panicked effect. Kingmaker has one condition for both (UnitCondition.Frightened; the
-    // flight it causes is UnitState.IsPanicked), and native abilities that inflict it carry at most the general fear descriptor, as
-    // Bane and Doom do. So the effect's own blueprint is read: does a save of this type decide a buff that imposes the condition?
+    // Whether failing this save could leave this recipient frightened or panicked, now. Kingmaker has one condition for both
+    // (UnitCondition.Frightened; the flight it causes is UnitState.IsPanicked). The descriptors cannot answer: the general fear one is
+    // also on Bane and Doom, and what a failure does can depend on the recipient (Eyebite's Hit Dice, a croak's already shaken target).
+    // So the effect's own blueprint is read for this save: its native conditions are asked about this recipient, as the effect itself
+    // will ask them; no action runs. Whatever cannot be read for certain gives no second die: a foreign condition or action, a
+    // condition that throws, one whose check is more than a read, and anything past the bounds below.
     internal static class CavalierFright
     {
-        private static readonly Dictionary<BlueprintScriptableObject, int> saves = new Dictionary<BlueprintScriptableObject, int>();
-
         internal static bool Threatens(RuleSavingThrow save)
         {
             var context = save?.Reason?.Context;
-            return context != null && ((context.SpellDescriptor & SpellDescriptor.Frightened) != 0 || Decides(context.AssociatedBlueprint, save.Type));
+            if (ReferenceEquals(context?.AssociatedBlueprint, null) || save.Initiator?.Descriptor == null) return false;
+            try { using (context.GetDataScope(save.Initiator)) return new Reading(context, save.Initiator, save.Type).Effect(context.AssociatedBlueprint); }
+            catch (Exception error) { CavalierChallengeService.Report("Lion's Call could not read " + context.AssociatedBlueprint.AssetGuid + ": " + error); return false; }
         }
 
-        internal static bool Decides(BlueprintScriptableObject effect, SavingThrowType type) => !ReferenceEquals(effect, null) && (Saves(effect) & 1 << (int)type) != 0;
-
-        // One bit per native save type that decides such a buff; the Unknown bit is a buff applied without a save.
-        private static int Saves(BlueprintScriptableObject effect)
+        private sealed class Reading
         {
-            if (saves.TryGetValue(effect, out var known)) return known;
-            saves[effect] = 0;
-            var found = 0;
-            foreach (var component in effect.ComponentsArray) Read(component, SavingThrowType.Unknown, ref found);
-            return saves[effect] = found;
-        }
+            // A native effect nests about ten actions and holds a few dozen.
+            private const int MaximumDepth = 64, MaximumActions = 1024;
+            private static readonly Dictionary<Type, FieldInfo[]> lists = new Dictionary<Type, FieldInfo[]>();
+            private static readonly FieldInfo randomChoices = typeof(ContextActionRandomize).GetField("m_Actions", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static bool Frightens(BlueprintBuff buff) => !ReferenceEquals(buff, null) &&
-            (buff.ComponentsArray.Any(component => (component as AddCondition)?.Condition == UnitCondition.Frightened || (component as BuffStatusCondition)?.Condition == UnitCondition.Frightened) ||
-             Decides(buff, SavingThrowType.Unknown));
+            private readonly MechanicsContext context;
+            private readonly UnitEntityData recipient;
+            private readonly SavingThrowType type;
+            // Each action once per scope (before the save, after its failure): an action met again, in a cycle or through a shared
+            // list, gives its known answer, which is no while it is still being read.
+            private readonly Dictionary<object, bool> before = new Dictionary<object, bool>(new ByReference()), after = new Dictionary<object, bool>(new ByReference());
 
-        private static void Read(object node, SavingThrowType save, ref int found)
-        {
-            if (ReferenceEquals(node, null)) return;
-            if (node is Array items) { foreach (var item in items) Read(item, save, ref found); return; }
-            if (node is ContextActionApplyBuff apply && Frightens(apply.Buff)) found |= 1 << (int)save;
-            if (node is ContextActionSavingThrow own) save = own.Type;
-            else if (node is AbilityEffectRunAction run && run.HasSavingThrow) save = run.SavingThrowType;
-            for (var type = node.GetType(); type != null && type.Assembly == typeof(GameAction).Assembly; type = type.BaseType)
-                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                    if (Holds(field.FieldType)) Read(field.GetValue(node), save, ref found);
-        }
+            internal Reading(MechanicsContext context, UnitEntityData recipient, SavingThrowType type) { this.context = context; this.recipient = recipient; this.type = type; }
 
-        // Where native blueprints keep nested actions: an action, an action list or a serializable wrapper, alone or in an array.
-        private static bool Holds(Type type)
-        {
-            while (type.IsArray) type = type.GetElementType();
-            return typeof(GameAction).IsAssignableFrom(type) || type.Assembly == typeof(GameAction).Assembly && type.IsSerializable && !type.IsEnum;
+            internal bool Effect(BlueprintScriptableObject effect)
+            {
+                // A new save that the frightened condition itself asks for.
+                if (effect is BlueprintBuff own && Imposes(own) && !Immune(own)) return true;
+                foreach (var component in effect.ComponentsArray)
+                {
+                    if (ReferenceEquals(component, null)) continue;
+                    if (component is AbilityEffectRunAction run && run.HasSavingThrow && run.SavingThrowType == type && Any(run.Actions, true, 0)) return true;
+                    foreach (var field in ListsOf(component.GetType())) if (Any((ActionList)field.GetValue(component), false, 0)) return true;
+                }
+                return false;
+            }
+
+            private bool Any(ActionList list, bool failed, int depth)
+            {
+                if (list?.Actions == null || depth >= MaximumDepth) return false;
+                foreach (var action in list.Actions) if (Reads(action, failed, depth + 1)) return true;
+                return false;
+            }
+
+            private bool Reads(GameAction action, bool failed, int depth)
+            {
+                if (ReferenceEquals(action, null)) return false;
+                var known = failed ? after : before;
+                if (known.TryGetValue(action, out var answer)) return answer;
+                if (before.Count + after.Count >= MaximumActions) return false;
+                known[action] = false;
+                return known[action] = Read(action, failed, depth);
+            }
+
+            private bool Read(GameAction action, bool failed, int depth)
+            {
+                switch (action)
+                {
+                    case Conditional choice:
+                        var holds = Holds(choice.ConditionsChecker);
+                        return holds == null ? Any(choice.IfTrue, failed, depth) && Any(choice.IfFalse, failed, depth) : Any(holds.Value ? choice.IfTrue : choice.IfFalse, failed, depth);
+                    // Before the save it may belong to an earlier one, whose result is not asked; after it, only the failure matters.
+                    case ContextActionConditionalSaved saved:
+                        return Any(saved.Failed, failed, depth) || !failed && Any(saved.Succeed, false, depth);
+                    // A further save after a failure is its own roll.
+                    case ContextActionSavingThrow further:
+                        return !failed && (further.Type == type && Any(further.Actions, true, depth) || Any(further.Actions, false, depth));
+                    case ContextActionApplyBuff apply:
+                        return failed && (!apply.ToCaster || ReferenceEquals(context.MaybeCaster, recipient)) && Frightens(apply.Buff, depth);
+                    case RandomAction random:
+                        return random.Actions != null && random.Actions.Any(option => option.Weight > 0 && Holds(option.Conditions) == true && Any(option.Action, failed, depth));
+                    case ContextActionRandomize random:
+                        if (!(randomChoices?.GetValue(random) is Array options)) return false;
+                        foreach (var option in options)
+                            if (option != null) foreach (var field in ListsOf(option.GetType())) if (Any((ActionList)field.GetValue(option), failed, depth)) return true;
+                        return false;
+                    default: return false;
+                }
+            }
+
+            // The buff's own condition, or one it applies at once (Frightening Tune).
+            private bool Frightens(BlueprintBuff buff, int depth)
+            {
+                if (ReferenceEquals(buff, null) || Immune(buff)) return false;
+                if (Imposes(buff)) return true;
+                foreach (var component in buff.ComponentsArray) if (component is AddFactContextActions follows && Any(follows.Activated, true, depth)) return true;
+                return false;
+            }
+
+            private static bool Imposes(BlueprintBuff buff) => buff.ComponentsArray.Any(component =>
+                (component as AddCondition)?.Condition == UnitCondition.Frightened || (component as BuffStatusCondition)?.Condition == UnitCondition.Frightened);
+
+            // The native immunities a buff meets (RuleApplyBuff's two handlers, read here) and the condition's own.
+            private bool Immune(BlueprintBuff buff)
+            {
+                var descriptor = recipient.Descriptor;
+                if (descriptor.State.HasConditionImmunity(UnitCondition.Frightened) && Imposes(buff)) return true;
+                var kinds = context.SpellDescriptor;
+                foreach (var component in buff.ComponentsArray) if (component is SpellDescriptorComponent described) kinds |= described.Descriptor;
+                var caster = context.MaybeCaster?.Descriptor;
+                bool CasterHas(BlueprintUnitFact fact) => caster != null && caster.HasFact(fact);
+                foreach (var facts in new FactCollection[] { descriptor.Progression.Features, descriptor.Buffs, descriptor.Logic })
+                    foreach (var fact in facts.RawFacts)
+                    {
+                        if (!fact.IsTurnedOn) continue;
+                        foreach (var component in fact.Components)
+                            if (component is SpecificBuffImmunity specific && ReferenceEquals(specific.Buff, buff) ||
+                                component is BuffDescriptorImmunity immunity && ((SpellDescriptor)immunity.Descriptor & kinds) != 0 &&
+                                (ReferenceEquals(immunity.IgnoreFeature, null) || !CasterHas(immunity.IgnoreFeature)) && (!immunity.CheckFact || CasterHas(immunity.FactToCheck))) return true;
+                    }
+                return false;
+            }
+
+            // Native ConditionsChecker.Check, with null for "cannot tell".
+            private static bool? Holds(ConditionsChecker checker)
+            {
+                if (checker == null) return null;
+                if (!checker.HasConditions) return true;
+                var any = checker.Operation == Operation.Or;
+                var unknown = false;
+                foreach (var condition in checker.Conditions)
+                {
+                    if (ReferenceEquals(condition, null)) continue;
+                    var holds = Holds(condition);
+                    if (holds == any) return any;
+                    unknown |= holds == null;
+                }
+                return unknown ? (bool?)null : !any;
+            }
+
+            // Only the game's own context conditions, which read the context and the units. Two do more: one runs a rule, one adds a part.
+            private static bool? Holds(Condition condition)
+            {
+                if (!(condition is ContextCondition) || condition.GetType().Assembly != typeof(ContextCondition).Assembly ||
+                    condition is ContextConditionIsFlatFooted || condition is ContextConditionFavoredEnemy) return null;
+                try { return condition.Check(); }
+                catch (Exception) { return null; }
+            }
+
+            private static FieldInfo[] ListsOf(Type type)
+            {
+                if (lists.TryGetValue(type, out var known)) return known;
+                var found = new List<FieldInfo>();
+                for (var level = type; level != null && level != typeof(BlueprintComponent); level = level.BaseType)
+                    found.AddRange(level.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(field => field.FieldType == typeof(ActionList)));
+                return lists[type] = found.ToArray();
+            }
+
+            private sealed class ByReference : IEqualityComparer<object>
+            {
+                bool IEqualityComparer<object>.Equals(object first, object second) => ReferenceEquals(first, second);
+                int IEqualityComparer<object>.GetHashCode(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
+            }
         }
     }
 
@@ -398,11 +523,26 @@ namespace KingmakerMountedCombat.Integration
             if (source == null || ally == null || !source.IsInGame) return;
             var conscious = Owner.State.IsConscious && !Owner.State.HasCondition(UnitCondition.Sleeping) && !Owner.State.HasCondition(UnitCondition.Unconscious);
             var self = ReferenceEquals(source, ally);
-            var value = CavalierLionRules.LiegeBonus(conscious, self, conscious && !self && source.IsAlly(ally), conscious && !self && Adjacent(source, ally));
+            var friend = conscious && !self && source.IsAlly(ally);
+            var value = CavalierLionRules.LiegeBonus(conscious, self, friend, friend && Adjacent(source, ally));
             if (value > 0) evt.AddTemporaryModifier(ally.Stats.AC.AddModifier(value, this, ModifierDescriptor.Shield));
         }
 
-        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+        // The attack log's own entry, as for the dodge bonus: what the Lions' shield added to this armor class beyond the target's other
+        // shields, named once, by the first of the Lions that gave it. (Against Brilliant Energy see MountedShieldService.)
+        public void OnEventDidTrigger(RuleCalculateAC evt)
+        {
+            var ac = evt?.Target?.Stats?.AC;
+            if (ac == null) return;
+            var given = ac.Modifiers.Where(Owns).ToArray();
+            if (given.Length == 0 || !ReferenceEquals(given[0].Source, Fact)) return;
+            var added = MountedShieldService.EffectiveShieldDelta(ac.Modifiers, given, AttackTypeExtension.IsTouch(evt.AttackType), false);
+            if (added > 0) evt.BonusSources.Add(new BonusSource(added, Fact));
+        }
+
+        internal const string ComponentName = "$KMC_Cavalier_Lion_Liege";
+        internal static bool Owns(ModifiableValue.Modifier modifier) =>
+            modifier.ModDescriptor == ModifierDescriptor.Shield && string.Equals(modifier.SourceComponent, ComponentName, StringComparison.Ordinal);
 
         // The pair's adjacency rule (both native footprints plus the native melee reach), with a rider standing where its mount stands.
         private static bool Adjacent(UnitEntityData source, UnitEntityData ally)
