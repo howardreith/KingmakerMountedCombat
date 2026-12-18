@@ -28,6 +28,21 @@ $script:KmcTacticianIdentities = @(
     'BackToBack|e3c9f22bce7b63d63e1342d0e4b149cb|0d6f7f870111f1195637f7e372f30af9|716a064c8f0b02d4eead4cd6524eb107'
     'AlliedSpellcaster|94e7584da78c520b5f7908bb3436bdc7|cb567cefbd20bfdbef41419ce5e731f0|b34c680e00fca056a4b8907c91784681'
 )
+# Review R4: the eleven native teamwork feats, pinned independently of the product graph from the extracted 2.1.7b blueprints
+# (KingmakerBuffPlannerLab native-blueprints-2.1.7b, Kingmaker.Blueprints.Classes.BlueprintFeature/<Name>.<guid>.json, m_AssetGuid);
+# the native blueprint name equals the product key.
+$script:KmcTacticianNativeFeats = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+foreach ($pair in @('AlliedSpellcaster=9093ceeefe9b84746a5993d619d7c86f','BackToBack=c920f2cd2244d284aa69a146aeefcb2c','CoordinatedDefense=992fd59da1783de49b135ad89142c6d7',
+        'CoordinatedManeuvers=b186cea78dce3a04aacff0a81786008c','Outflank=422dab7309e1ad343935f33a4d6e9f11','PreciseStrike=5662d1b793db90c4b9ba68037fd2a768',
+        'ShakeItOff=6337b37f2a7c11b4ab0831d6780bce2a','ShieldedCaster=0b707584fc2ea724aa72c396c2230dc7','ShieldWall=8976de442862f82488a4b138a0a89907',
+        'SiezeTheMoment=1191ef3065e6f8e4f9fbe1b7e3c0f760','TandemTrip=d26eb8ab2aabd0e45a4d7eec0340bbce')) {
+    $script:KmcTacticianNativeFeats[$pair.Split('=')[0]] = $pair.Split('=')[1]
+}
+# The product key of a native teamwork feat guid; a guid outside the eleven fails.
+function Get-KmcTacticianNativeKey([string]$Guid) {
+    foreach ($entry in $script:KmcTacticianNativeFeats.GetEnumerator()) { if ($entry.Value -ceq $Guid) { return $entry.Key } }
+    throw "Feat $Guid is not one of the eleven native teamwork feats."
+}
 $script:KmcTacticianVariantKey = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 $script:KmcTacticianVariantForm = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 $script:KmcTacticianBuffKey = New-Object 'System.Collections.Generic.Dictionary[string,string]'
@@ -50,7 +65,7 @@ $script:KmcTacticianTickSeconds = 1.0 / 12.0
 $script:KmcTacticianClockSlack = 0.001
 $script:KmcTacticianNotRecorded = 'not recorded by this driver version'
 # The fields record version 2 adds (the self-test checks that the driver writes each one).
-$script:KmcTacticianV2Fields = @('recordVersion','teamwork','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished','id','poolMax','previousGameSeconds')
+$script:KmcTacticianV2Fields = @('recordVersion','teamwork','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished','id','poolMax','previousGameSeconds','previousFrame')
 
 function Test-KmcTacticianHas($Object, [string]$Name) { return $null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name] }
 
@@ -171,8 +186,10 @@ function Get-KmcTacticianTeamwork($T) {
     $entries = Get-KmcTacticianRecorded $T $T 'teamwork' 'The teamwork map'
     $map = New-Object 'System.Collections.Generic.Dictionary[string,string]'
     foreach ($entry in @($entries)) {
-        $key = ([string]$entry).Split('=')[0]; $feat = (([string]$entry) + '=').Split('=')[1].Split('/')[0]
+        $key = ([string]$entry).Split('=')[0]; $value = (([string]$entry) + '=').Split('=')[1]; $feat = $value.Split('/')[0]
         if ($map.ContainsKey($key) -or $feat -cnotmatch '^[0-9a-f]{32}$') { throw "Teamwork entry $entry is repeated or names no native feat." }
+        # Pinned: the recorded map must name, for each key, the native 2.1.7b feat of that name.
+        if (!$script:KmcTacticianNativeFeats.ContainsKey($key) -or $value -cne ($script:KmcTacticianNativeFeats[$key] + '/' + $key)) { throw "Teamwork entry $entry is not the native $key feat." }
         $map[$key] = $feat
     }
     $expected = @($script:KmcTacticianIdentities | ForEach-Object { $_.Split('|')[0] } | Sort-Object)
@@ -191,6 +208,11 @@ function Assert-KmcTacticianBracket($T, $Record, [double]$End, [string]$Label) {
     if (!(Test-KmcTacticianNumber $previous) -or !(Test-KmcTacticianNumber $Record.gameSeconds)) { throw "$Label has no sample times." }
     if ([double]$previous -ge $End) { throw ("$Label's previous unchanged sample ({0:0.000}) is not before the recorded end ({1:0.000})." -f [double]$previous, $End) }
     if ($End -gt [double]$Record.gameSeconds + 0.000001) { throw "$Label was observed before the recorded end." }
+    # The previous sample is the frame just before the observation and at most one native tick earlier, so the removal lies in
+    # (previous, observed] within one tick of the end; a skipped host frame cannot hide an early removal.
+    $previousFrame = Get-KmcTacticianRecorded $T $Record 'previousFrame' "$Label's previous frame"
+    if (!(Test-KmcManifestJsonInteger $previousFrame) -or !(Test-KmcManifestJsonInteger $Record.frame) -or [long]$Record.frame - [long]$previousFrame -ne 1) { throw "$Label's previous sample is not the frame just before the observation." }
+    if ([double]$Record.gameSeconds - [double]$previous -gt $script:KmcTacticianTickSeconds + $script:KmcTacticianClockSlack) { throw ("$Label's previous sample is {0:0.000} s before the observation, more than one native tick." -f ([double]$Record.gameSeconds - [double]$previous)) }
 }
 
 # Each unit of a snapshot holds the feat as at most one fact instance: the given owners exactly one (the same instance as their
@@ -403,6 +425,18 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
         Step 'share cast action' { Assert-KmcTacticianPaid $t $t.cast $a 'Standard' 1 }
         Step 'share cast command' { Assert-KmcTacticianCommand $t $t.cast $a 'Standard' $guid }
         # Each hire's one visible variant is the standard form of the key whose share buff its own cast delivered, naming its pick.
+        # Review R4: against the pinned native feats (readable from earlier receipts too): the recorded feat is the native feat of
+        # its name, and both hires' visible variant and delivered share buff carry that feat's key.
+        Step 'share native feat' {
+            if ([string]::IsNullOrEmpty($guid)) { throw 'The feat is unreadable.' }
+            $key = Get-KmcTacticianNativeKey $guid
+            if (([string]$t.feat) -cne ($guid + '/' + $key)) { throw "The recorded feat $($t.feat) is not the native $key feat." }
+            foreach ($side in @(@{ record = 'hire0'; every = $t.cast.everyAfter; caster = $a }, @{ record = 'hire1'; every = $t.second.everyAfter; caster = $b })) {
+                $keys = Get-KmcTacticianVariantKeys (@($t.($side.record))[0]) 'Standard'
+                if ($keys.Count -ne 1 -or $keys[0] -cne $key) { throw "$($side.record)'s visible variant is not the $key variant." }
+                if ((Get-KmcTacticianShareBuffKey $side.every $side.caster $guid) -cne $key) { throw "$($side.record)'s share buff is not the $key buff." }
+            }
+        }
         Step 'share variant binding' {
             foreach ($side in @(@{ record = 'hire0'; every = $t.cast.everyAfter; caster = $a }, @{ record = 'hire1'; every = $t.second.everyAfter; caster = $b })) {
                 $r = @($t.($side.record))[0]
@@ -773,6 +807,20 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if ($k17.Count -ne 1) { throw 'Level 17 did not add exactly one variant.' }
             $shared = Get-KmcTacticianShareBuffKey $t.cast.everyAfter $a $guid
             if ($shared -cne $k17[0]) { throw "The variant added at 17 is $($k17[0]) but the swift cast delivered the $shared share." }
+        }
+        # Review R4: against the pinned native feats (readable from earlier receipts too): each pick is a native teamwork feat, and
+        # the one variant key added at its level (1, 9, 17) is that feat's key; the delivered share buff is the level-17 feat's key.
+        Step 'swift native feats' {
+            if ($records -isnot [array] -or $records.Count -ne 20 -or [string]::IsNullOrEmpty($guid)) { throw 'The level records or the level-17 pick are unreadable.' }
+            foreach ($pick in @($records[19].picks)) {
+                $level = [int]([string]$pick).Split(':')[0]; $key = Get-KmcTacticianNativeKey (([string]$pick).Split(':')[1])
+                $form = if ($level -lt 9) { 'Standard' } else { 'Swift' }
+                $now = Get-KmcTacticianVariantKeys $records[$level - 1] $form
+                $before = if ($level -gt 1) { Get-KmcTacticianVariantKeys $records[$level - 2] $(if ($level - 1 -lt 9) { 'Standard' } else { 'Swift' }) } else { [string[]]@() }
+                $added = @($now | Where-Object { $_ -cnotin $before })
+                if ($added.Count -ne 1 -or $added[0] -cne $key) { throw "The variant added at level $level is not the native $key feat's." }
+            }
+            if ((Get-KmcTacticianShareBuffKey $t.cast.everyAfter $a $guid) -cne (Get-KmcTacticianNativeKey $guid)) { throw 'The delivered share buff is not the native level-17 feat key.' }
         }
         # Record version 2: each visible variant names an earned pick in the shown form, each key keeps its feat across levels, and
         # each pick's variant appears exactly at its level (1, 9 and 17, the third included).

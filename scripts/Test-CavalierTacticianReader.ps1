@@ -85,10 +85,8 @@ foreach ($u in $firstExpiry) {
     if ($u.id -ceq 'hireBHorse') { $u.shares = @(Share 'hireB' 0.375 $true 905); $u.feats = @("$TT/905"); $u.featFacts = @("$TT/905/1") }
 }
 $older = Unit 'rider' @() @(); $older.cavalier = 1
-# TacticianTeamwork: product key = native feat guid/name for the eleven keys (the receipts' three natives; the rest placeholders).
-$teamwork = @(@($script:KmcTacticianIdentities | ForEach-Object { $_.Split('|')[0] }) | ForEach-Object -Begin { $n = 0 } -Process {
-    $guid = switch ($_) { 'Outflank' { $OF } 'TandemTrip' { $TT } 'CoordinatedDefense' { $CD } default { ('c' * 30) + ('{0:x2}' -f $n) } }
-    $n++; "$_=$guid/$_" })
+# TacticianTeamwork: product key = native feat guid/name for the eleven keys, in the product order (the pinned 2.1.7b natives).
+$teamwork = @(@($script:KmcTacticianIdentities | ForEach-Object { $_.Split('|')[0] }) | ForEach-Object { "$_=$($script:KmcTacticianNativeFeats[$_])/$_" })
 # TacticianCast, field for field (record version 2).
 function Cast([string]$Caster, [int]$Hash, [int]$Pool, [bool]$Available, [string]$Result, [double]$Before, [double]$After, $EveryBefore, $EveryAfter) {
     $spent = if ($Result -ceq 'Success') { $Pool - 1 } else { $Pool }
@@ -114,7 +112,7 @@ $shareT = [ordered]@{
     pause=[ordered]@{before=(World 17.64);after=(World 17.64);held=$true;gameSecondsBefore=43201.638;gameSecondsAfter=43201.638}
     refused=$refused
     second=$second
-    expiries=@([ordered]@{frame=2180;previousGameSeconds=43219.274;gameSeconds=43219.29;world=$firstExpiry},[ordered]@{frame=2207;previousGameSeconds=43219.652;gameSeconds=43219.666;world=(Clean 0 0)})
+    expiries=@([ordered]@{frame=2180;previousFrame=2179;previousGameSeconds=43219.274;gameSeconds=43219.29;world=$firstExpiry},[ordered]@{frame=2207;previousFrame=2206;previousGameSeconds=43219.652;gameSeconds=43219.666;world=(Clean 0 0)})
     final=(Clean 0 0);everyFinal=@();aiRestored=$true
 }
 $shareReq = New-Request 'cavalier-tactician-share' 'cav03-tactician-share-01'
@@ -155,7 +153,7 @@ $swiftT = [ordered]@{recordVersion=2;teamwork=$teamwork;olderCheckpoint=$older;h
     cast=[ordered]@{available=$true;visible=$true;before=(Level 20 5);everyBefore=@();gameSecondsBefore=43202.897;commandAction='Swift'
         variant=$cdSwift;variantFeat=$CD;variantAction='Swift';runFault=$null;interruptedUnfinished=$false;acted=$true;finished=$true;result='Success'
         commandSpell=$cdSwift;commandExecutor='hireA';gameSecondsAfter=43202.929;after=(Level 20 4);everyAfter=(EveryOf $swiftCastWorld);recipient=$swiftCastWorld[0];world=$swiftCastWorld}
-    expiries=@([ordered]@{frame=3054;previousGameSeconds=43280.928;gameSeconds=43280.954;world=(SwiftClean 4)});final=(SwiftClean 4);everyFinal=@();aiRestored=$true}
+    expiries=@([ordered]@{frame=3054;previousFrame=3053;previousGameSeconds=43280.928;gameSeconds=43280.954;world=(SwiftClean 4)});final=(SwiftClean 4);everyFinal=@();aiRestored=$true}
 $swiftReq = New-Request 'cavalier-tactician-swift' 'cav03-tactician-swift-01'
 $swiftCold = Copy-Evidence ([ordered]@{owner=@{id='rider'};combatFixture=(New-Fixture 'cav03-tactician-swift-01' $swiftT)})
 
@@ -225,14 +223,14 @@ Check ((($table) -join ';') -ceq ((@($script:KmcTacticianIdentities | Sort-Objec
 
 # ---- valid synthetic evidence passes, every check reported ----
 $sharePassed = Assert-KmcCavalierTacticianEvidence $shareReq $shareCold -PassThru
-Check ($sharePassed.Count -eq 36) "valid share evidence passes all $($sharePassed.Count) independent checks"
+Check ($sharePassed.Count -eq 37) "valid share evidence passes all $($sharePassed.Count) independent checks"
 $swiftPassed = Assert-KmcCavalierTacticianEvidence $swiftReq $swiftCold -PassThru
-Check ($swiftPassed.Count -eq 50) "valid swift evidence passes all $($swiftPassed.Count) independent checks"
+Check ($swiftPassed.Count -eq 51) "valid swift evidence passes all $($swiftPassed.Count) independent checks"
 foreach ($name in @('swift pool 4->5','swift pool 9->10','swift pool 14->15','swift pool 19->20','swift form 8->9','swift rest (pool before 1)','swift continuity','swift rest actor',
-        'swift variant form','swift third pick binding','swift variant feats','swift cast command','swift expiry','swift expiry timing','swift fact instances','swift expiry bracket','swift feat keys')) {
+        'swift variant form','swift third pick binding','swift variant feats','swift cast command','swift expiry','swift expiry timing','swift fact instances','swift expiry bracket','swift feat keys','swift native feats')) {
     Check ($swiftPassed -ccontains $name) "the swift reader reports $name on its own"
 }
-foreach ($name in @('share cast command','share variant binding','share continuity','share second command','share shared recipient','share recipient expiries','share expiry timing','share fact instances','share variant feats','share feat keys','share expiry bracket')) {
+foreach ($name in @('share cast command','share variant binding','share continuity','share second command','share shared recipient','share recipient expiries','share expiry timing','share fact instances','share variant feats','share feat keys','share expiry bracket','share native feat')) {
     Check ($sharePassed -ccontains $name) "the share reader reports $name on its own"
 }
 $swiftReq.runId = 'cav03-tactician-swift-02'; $swiftCold.combatFixture.runId = 'cav03-tactician-swift-02'
@@ -446,6 +444,17 @@ Refuse $shareReq $shareCold { param($t) $t.expiries[1].previousGameSeconds = 432
 Refuse $shareReq $shareCold { param($t) $t.expiries[1].PSObject.Properties.Remove('previousGameSeconds') } @('share expiry bracket') 'a version 2 expiry without its previous sample'
 Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].previousGameSeconds = 43280.93 } @('swift expiry bracket') 'a swift expiry whose previous unchanged sample is after its end'
 
+# Review R4 re-review: the previous sample is the frame just before the observation and within one tick of it; the natives are pinned.
+Refuse $shareReq $shareCold { param($t) $t.expiries[0].previousFrame = 2178 } @('share expiry bracket') 'a first expiry whose previous sample is two frames earlier (a skipped host frame)'
+Refuse $shareReq $shareCold { param($t) $t.expiries[0].previousGameSeconds = 43219.2 } @('share expiry bracket') 'a first expiry whose previous sample is more than one tick before the observation'
+Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].previousFrame = 3050 } @('swift expiry bracket') 'a swift expiry whose previous sample is four frames earlier'
+Refuse $swiftReq $swiftCold { param($t) $t.expiries[0].previousGameSeconds = 43280.86 } @('swift expiry bracket') 'a swift expiry whose previous sample is more than one tick before the observation'
+Refuse $shareReq $shareCold { param($t) $t.teamwork = @($t.teamwork | ForEach-Object { if ($_.StartsWith('ShieldWall=')) { "ShieldWall=$($script:KmcTacticianNativeFeats['BackToBack'])/ShieldWall" } else { $_ } }) } @('share feat keys') "the Shield Wall key mapped to Back to Back's native guid"
+Refuse $swiftReq $swiftCold { param($t) $t.teamwork = @($t.teamwork | ForEach-Object { if ($_.StartsWith('PreciseStrike=')) { "PreciseStrike=$('e' * 32)/PreciseStrike" } else { $_ } }) } @('swift feat keys') 'a key mapped to a non-native guid'
+Refuse $shareReq $shareCold { param($t) $t.feat = "$TT/Outflank" } @('share native feat') 'a recorded feat whose name is another native feat'
+Refuse $swiftReq $swiftCold { param($t) foreach ($i in 8..19) { $t.hire0[$i].visible = @($t.hire0[$i].visible | ForEach-Object { $_ -replace "^${ofSwift}:", "${swSwift}:" }) } } @('swift native feats') 'the Outflank pick shown as the Shield Wall variant from 9 on'
+Refuse $swiftReq $swiftCold { param($t) foreach ($i in 8..19) { $t.hire0[$i].picks = @($t.hire0[$i].picks | ForEach-Object { $_ -replace "^9:$OF", "9:$('e' * 32)" }) } } @('swift native feats') 'a level-9 pick that is no native teamwork feat'
+
 # Independence: an action, an effect and a cleanup failure are all reported together.
 Refuse $shareReq $shareCold { param($t,$f) $t.cast.after.pool = 1; (Unit-Of $t.final 'rider').shares = @($leak); $f.cleanup.pauseRestored = $false } @('share cast action','share final','cleanup') 'three independent failures at once'
 
@@ -454,7 +463,7 @@ Refuse $shareReq $shareCold { param($t,$f) $t.cast.after.pool = 1; (Unit-Of $t.f
 function Remove-V2Fields($Value) {
     if ($Value -is [array]) { foreach ($item in $Value) { Remove-V2Fields $item }; return }
     if ($Value -isnot [System.Management.Automation.PSCustomObject]) { return }
-    foreach ($name in @('recordVersion','teamwork','previousGameSeconds','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished')) { $Value.PSObject.Properties.Remove($name) }
+    foreach ($name in @('recordVersion','teamwork','previousGameSeconds','previousFrame','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished')) { $Value.PSObject.Properties.Remove($name) }
     foreach ($p in @($Value.PSObject.Properties)) { Remove-V2Fields $p.Value }
 }
 foreach ($case in @(@($shareReq,$shareCold,@('share cast command','share second command','share fact instances','share variant feats','share feat keys','share expiry bracket')), @($swiftReq,$swiftCold,@('swift cast command','swift rest actor','swift variant feats','swift fact instances','swift expiry bracket','swift feat keys')))) {

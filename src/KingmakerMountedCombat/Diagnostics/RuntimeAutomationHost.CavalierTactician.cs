@@ -330,18 +330,21 @@ namespace KingmakerMountedCombat.Diagnostics
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
             var started = elapsedSeconds;
             var seen = TacticianSignature(all, graph);
-            // Record version 2: the game time of the last sample before each change that still showed the earlier picture.
+            // Record version 2: the game time and frame of the last sample before each change that still showed the earlier picture
+            // (the reader requires it to be the frame just before the observation).
             var previous = game.TimeController.GameTime.TotalSeconds;
+            var previousFrame = Time.frameCount;
             while (game.TimeController.GameTime.TotalSeconds < end && elapsedSeconds - started < 150)
             {
                 fixtureStepStarted = elapsedSeconds;
                 yield return null;
                 var now = TacticianSignature(all, graph);
-                if (now == seen) { previous = game.TimeController.GameTime.TotalSeconds; continue; }
+                if (now == seen) { previous = game.TimeController.GameTime.TotalSeconds; previousFrame = Time.frameCount; continue; }
                 seen = now;
-                into.Add(new JObject { ["frame"] = Time.frameCount, ["previousGameSeconds"] = previous, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
-                    ["world"] = TacticianWorld(graph, all) });
+                into.Add(new JObject { ["frame"] = Time.frameCount, ["previousFrame"] = previousFrame, ["previousGameSeconds"] = previous,
+                    ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = TacticianWorld(graph, all) });
                 previous = game.TimeController.GameTime.TotalSeconds;
+                previousFrame = Time.frameCount;
                 if (TacticianEveryShare().Count == 0) break;
             }
         }
