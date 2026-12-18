@@ -113,7 +113,12 @@ namespace KingmakerMountedCombat.Integration
             var written = weapon.CriticalModifier;
             // A critical the target's immunity cancelled takes its extra dice with it, below.
             strike.Critical = written.HasValue && attack.AttackRoll.IsCriticalConfirmed && !Cancels(rule.Target, weapon) ? attack.WeaponStats.CriticalMultiplier : 1;
-            if (strike.ExtraDice != null && strike.Critical == 1) deal.DamageBundle.Remove(chunk => ReferenceEquals(chunk, strike.ExtraDice));
+            if (strike.ExtraDice != null)
+            {
+                if (strike.Critical == 1) CavalierTransfixingDice.Withdraw(deal.DamageBundle, strike.ExtraDice);
+                // Equipment may still enhance the weapon damage while the rule's own handlers run (an Amulet of Mighty Fists does).
+                else CavalierTransfixingDice.Match(strike.ExtraDice, weapon);
+            }
             if (written.HasValue && written.Value != strike.Critical)
             {
                 // Another effect multiplies this weapon damage itself. Its result stands; the two are never folded together.
@@ -131,7 +136,14 @@ namespace KingmakerMountedCombat.Integration
         {
             var strike = CavalierChargeEffects.Qualifying(rule.ParentRule.AttackRoll?.RuleAttackWithWeapon, rule.Initiator);
             if (strike == null || !ReferenceEquals(strike.Calculation, rule) || strike.Multiplier == 0) return;
-            if (strike.Critical == 1) rule.DamageBundle.WeaponDamage.CriticalModifier = null;
+            var weapon = rule.DamageBundle.WeaponDamage;
+            if (weapon.CriticalModifier != strike.Multiplier)
+            {
+                // Another patch of the same method replaced it at the last moment: that result, and its modifier, are the other's.
+                CavalierChallengeService.Report("The charge multiplier x" + strike.Multiplier + " was replaced by x" + (weapon.CriticalModifier ?? 1) + " of another effect.");
+                return;
+            }
+            if (strike.Critical == 1) weapon.CriticalModifier = null;
             CavalierCombatLog.Post(Of(rule.Initiator).Log, strike.Multiplier);
         }
 
@@ -177,16 +189,25 @@ namespace KingmakerMountedCombat.Integration
             dice.Bonus = 0;
             var extra = dice.CreateDamage();
             extra.Maximized = weapon.Maximized;
-            extra.IgnoreReduction = weapon.IgnoreReduction;
-            if (extra is PhysicalDamage copy && weapon is PhysicalDamage struck)
-            {
-                copy.Form = struck.Form;
-                copy.Enchantment = struck.Enchantment;
-                copy.EnchantmentTotal = struck.EnchantmentTotal;
-            }
+            Match(extra, weapon);
             strike.ExtraDice = extra;
             deal.DamageBundle.Add(extra);
         }
+
+        // What decides which reductions the weapon damage overcomes. The target's own marks on the copy (immune, halved) stay.
+        internal static void Match(BaseDamage extra, BaseDamage weapon)
+        {
+            extra.AddAlignment(weapon.AlignmentsMask);
+            extra.Reality |= weapon.Reality;
+            extra.IgnoreReduction = weapon.IgnoreReduction;
+            if (!(extra is PhysicalDamage copy) || !(weapon is PhysicalDamage struck)) return;
+            copy.AddMaterial(struck.MaterialsMask);
+            copy.Form = struck.Form;
+            copy.Enchantment = struck.Enchantment;
+            copy.EnchantmentTotal = struck.EnchantmentTotal;
+        }
+
+        internal static void Withdraw(DamageBundle bundle, BaseDamage extra) => bundle.Remove(chunk => ReferenceEquals(chunk, extra));
 
         public void OnEventDidTrigger(RuleCalculateDamage evt) { }
     }
