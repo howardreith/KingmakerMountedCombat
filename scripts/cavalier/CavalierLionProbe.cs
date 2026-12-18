@@ -466,6 +466,14 @@ public static class CavalierLionProbe
     // A condition of another mod, and a custom property, each counting how often it is asked.
     public sealed class ForeignCondition : ContextCondition { public static int Asked; protected override string GetConditionCaption() { return ""; } protected override bool CheckCondition() { Asked++; return true; } }
     public sealed class Getter : PropertyValueGetter { public static int Asked; public override int GetInt(UnitEntityData unit) { Asked++; return 1; } }
+    // Rolls a replacement under the save while it completes, as Gunslinger's Slinger's Luck and Call of the Wild's Persistent Spell do.
+    public sealed class Replacement : IInitiatorRulebookHandler<RuleSavingThrow>
+    {
+        public UnitEntityData Unit; public int Was;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RuleSavingThrow evt) { }
+        public void OnEventDidTrigger(RuleSavingThrow evt) { Was = evt.D20; Set(evt, "D20", RulebookEvent.Dice.D20); }
+    }
     static GameAction SavedList(GameAction[] failed, GameAction succeeded) { var a = (ContextActionConditionalSaved)Saved(null, succeeded); a.Failed = Do(failed); return a; }
 
     // C05B-1, reviews r01 and r02: the second die only when failing this very save could frighten this recipient now. Each effect below is
@@ -555,7 +563,30 @@ public static class CavalierLionProbe
         Level(ally, 9); party.Add(ally); Set(ally.CombatState, "m_InCombat", true); difficulty = StatsAdjustmentsType.ExtraDecline;
         bool easy = gets(eyebite, fortitude, 0, 1) && gets(fear, will, 4, 2); ally.CombatState.StoryModeBuffImmunity = SpellDescriptor.Fear; bool again = gets(fear, will, 4, 1) && gets(doom, will, 4, 1); ally.CombatState.StoryModeBuffImmunity = SpellDescriptor.None;
         Set(ally.CombatState, "m_InCombat", false); bool peace = gets(eyebite, fortitude, 4, 2); Set(ally.CombatState, "m_InCombat", true); difficulty = StatsAdjustmentsType.StrongDecline; bool harder = gets(eyebite, fortitude, 4, 2);
-        Set(ally.CombatState, "m_InCombat", false); party.Remove(ally); difficulty = StatsAdjustmentsType.ExtraDecline; bool stranger = gets(eyebite, fortitude, 4, 2); difficulty = StatsAdjustmentsType.None;
+        party.Remove(ally); difficulty = StatsAdjustmentsType.ExtraDecline; bool stranger = ally.IsInCombat && gets(eyebite, fortitude, 4, 2); Set(ally.CombatState, "m_InCombat", false); difficulty = StatsAdjustmentsType.None;
+
+        // Review r03: the native suppression of buffs, by descriptor, by school and by the buff itself.
+        var heart = New<BlueprintBuff>("UnbreakableHeartBuff"); heart.Stacking = StackingType.Stack; var still = New<SuppressBuffs>("$suppress"); heart.ComponentsArray = new BlueprintComponent[] { still };
+        var school = New<SpellComponent>("$school"); school.School = SpellSchool.Necromancy; BlueprintAbility dread = Effect("Fear", fearful, will, Saved(Apply(frightened), Apply(shaken))); dread.ComponentsArray = dread.ComponentsArray.Concat(new BlueprintComponent[] { school }).ToArray();
+        Func<SpellDescriptor, SpellSchool[], BlueprintBuff[], Func<bool>, bool> under = (kinds, schools, buffs, then) =>
+        {
+            still.Descriptor = kinds; still.Schools = schools; still.Buffs = buffs; Buff worn3 = ally.Descriptor.AddBuff(heart, ally, null);
+            try { return then(); } finally { worn3.Remove(); }
+        };
+        var none = new SpellSchool[0]; var noBuff = new BlueprintBuff[0];
+        bool heartened = under(SpellDescriptor.Fear | SpellDescriptor.Frightened, none, noBuff, () => gets(eyebite, fortitude, 0, 1) && gets(moan, will, 0, 1) && gets(fear, will, 4, 1) && gets(tune, will, 0, 1)) && gets(eyebite, fortitude, 4, 2);
+        bool schooled = under(SpellDescriptor.None, new[] { SpellSchool.Necromancy }, noBuff, () => gets(dread, will, 4, 1) && gets(fear, will, 4, 2)) && gets(dread, will, 4, 2);
+        bool named = under(SpellDescriptor.None, none, new[] { frightened }, () => gets(eyebite, fortitude, 0, 1) && gets(moan, will, 4, 2)) && under(SpellDescriptor.Poison, new[] { SpellSchool.Evocation }, new[] { shaken }, () => gets(dread, will, 4, 2));
+        Check(heartened && schooled && named, "C05B-1 under an effect that suppresses the fright (Unbreakable Heart), by its descriptor, its spell's school or the buff itself: one die, and no bonus without the fear descriptor; two once it ends or when it suppresses something else");
+
+        // Review r03: a die that replaces the save's result while the save completes is another effect's.
+        var luck = new Replacement { Unit = ally }; EventBus.Subscribe(luck);
+        Play(foe, ally, fear, null, 1, 20, 1, 20); bool mandatory = saves.All.Count == 1 && rolled == 3 && (int)saves.All[0].D20 == 1 && !saves.All[0].IsPassed && saves.All[0].StatValue == 4 && luck.Was == 20 && frightenedAfter;
+        UnitEntityData other2 = Person("fright-second", 5, 1, 502f, false); Cast(other2, call);
+        Play(foe, ally, fear, null, 1, 20, 1, 20); bool both = On(ally, BuffOf(call)).Count == 2 && saves.All.Count == 1 && rolled == 3 && (int)saves.All[0].D20 == 1 && frightenedAfter;
+        EventBus.Unsubscribe(luck); Play(foe, ally, fear, null, 1, 20, 1, 20); bool plain = rolled == 2 && (int)saves.All[0].D20 == 20 && !frightenedAfter;
+        foreach (Buff extra in On(ally, BuffOf(call)).Where(b => ReferenceEquals(b.Context.MaybeCaster, other2)).ToArray()) extra.Remove();
+        Check(mandatory && both && plain, "C05B-1 Slinger's Luck replacing the better of 1 and 20 with a 1: three dice, the single replacement stands and the save fails, with one Lion or two");
         Check(easy && again && peace && harder && stranger, "C05B-1 on the easiest difficulty, in combat, Eyebite's sickness spares a party member its fright, and a fear already suffered the next one: one die; out of combat, on another difficulty or outside the party two");
 
         // What cannot be told gives no second die, unless every branch frightens. These lists are only read: the save is made as the native action makes it.
