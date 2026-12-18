@@ -227,19 +227,6 @@ namespace KingmakerMountedCombat.Diagnostics
             return (long)Chunk6aLedgerCounters()[name] - (long)before[name] == expected;
         }
 
-        // Out of combat every action resource, the reaction allowance and initiative must
-        // read zero: Kingmaker charges nothing there, which is precisely the claim.
-        private static bool Chunk6aExplorationResourcesClear(JObject actor)
-        {
-            if (actor == null) { return false; }
-            foreach (var name in new[] { "standard", "move", "swift", "initiative", "attackOfOpportunity" })
-            {
-                var value = actor[name];
-                if (value == null || Math.Abs((float)value) > 0.0001f) { return false; }
-            }
-            return true;
-        }
-
         // A Horse that walks into reach would satisfy adjacency while proving nothing about
         // rider approach, so the Horse must be effectively stationary for
         // CM02-approach-arrival to count. This is a measurement tolerance for idle drift and
@@ -362,42 +349,6 @@ namespace KingmakerMountedCombat.Diagnostics
             // caller can observe availability through the wrong actor.
             SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
             return order;
-        }
-
-        // The largest rider Move cooldown any sample recorded at or after a frame, with the
-        // moment it was seen. A real-time charge RAISES the cooldown to roughly one Move, so
-        // this is how a genuine native commitment is observed to have been taken -- and,
-        // paired with the elapsed clock, how it is observed to have been KEPT rather than
-        // refunded.
-        private JObject Chunk6aPeakRiderMoveCooldownSince(int frame)
-        {
-            var peak = new JObject { ["cooldown"] = 0f, ["seconds"] = 0d, ["frame"] = frame };
-            foreach (var sample in chunk6aGeometry.OfType<JObject>())
-            {
-                if ((int)sample["frame"] < frame) { continue; }
-                var resources = sample["riderResources"] as JObject;
-                if (resources == null || resources["move"] == null) { continue; }
-                var value = (float)resources["move"];
-                if (value <= (float)peak["cooldown"]) { continue; }
-                peak["cooldown"] = value;
-                peak["seconds"] = sample["seconds"];
-                peak["frame"] = sample["frame"];
-            }
-            return peak;
-        }
-
-        // A real-time Move cooldown drains with the clock and nothing else may touch it, so
-        // a later reading must be at least the observed charge minus the seconds that have
-        // passed since. A refund -- a write that cleared or credited the resource -- shows up
-        // as a reading below that floor. The tolerance covers frame pacing only.
-        private static bool Chunk6aMoveCostRetained(JObject peak, float currentCooldown, double nowSeconds)
-        {
-            var charged = (float)peak["cooldown"];
-            if (charged <= 0f) { return true; }
-            var elapsed = nowSeconds - (double)peak["seconds"];
-            if (elapsed < 0d) { return false; }
-            var floor = charged - (float)elapsed - 0.25f;
-            return floor <= 0f || currentCooldown >= floor;
         }
 
         private static float Chunk6aPlanarDistance(JObject from, JObject to)

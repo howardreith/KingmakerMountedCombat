@@ -47,8 +47,6 @@ namespace KingmakerMountedCombat.Diagnostics
         private BlueprintArea replayDestination;
         private string[] replaySelectionIds;
         private string replaySubscriptionShape;
-        private string ReplayCurrentArea => RepeatedAreaCase && replayCompletedAreas > 0 ?
-            request.PersistenceReplayTargets[replayCompletedAreas - 1].Area : request.PersistenceLoad.Area;
 
         private void InitializeReplayAuthority()
         {

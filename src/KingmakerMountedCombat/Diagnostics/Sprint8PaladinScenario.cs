@@ -475,8 +475,6 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private JObject Sprint8Snapshot(UnitDescriptor unit) => Sprint8Facts.Owner(horseService, unit);
 
-        private JObject Sprint8PetFacts(UnitEntityData pet) => Sprint8Facts.Pet(horseService, pet);
-
         private Sprint8Build Sprint8NewBuild(string race, Gender gender, string name)
         {
             var build = new Sprint8Build(logger) {
