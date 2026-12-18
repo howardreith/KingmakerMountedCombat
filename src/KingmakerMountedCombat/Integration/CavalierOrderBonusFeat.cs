@@ -74,10 +74,24 @@ namespace KingmakerMountedCombat.Integration
             CombatPick.ExtractSelectionItems(beforeLevelUpUnit, previewUnit);
 
         bool IFeatureSelection.CanSelect(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item) =>
-            CombatPick.CanSelect(unit, state, selectionState, item) && (Mounted.Any(feat => ReferenceEquals(feat, item.Feature)) || !CanTakeMounted(unit, state, selectionState));
+            CombatPick.CanSelect(unit, state, selectionState, item) && (Mounted.Any(feat => ReferenceEquals(feat, item.Feature)) || !CanTakeMounted(unit, state, selectionState)) &&
+            CanFinish(unit, state, selectionState, item);
 
         private bool CanTakeMounted(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState) =>
             Mounted.Any(feat => CombatPick.CanSelect(unit, state, selectionState, feat));
+
+        // The native check admits a feat with its own list (Fencing Grace) without asking whether anything in that list can still be taken, and
+        // would then end the level-up with no feat. The second step is asked here as the engine asks it once the feat is chosen.
+        private static bool CanFinish(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item)
+        {
+            if (item.Param != null || !(item.Feature is IFeatureSelection second)) return true;
+            var step = new FeatureSelectionState(selectionState, selectionState.Source, second, 0, selectionState.Level);
+            return second.Items.Any(option => second.CanSelect(unit, state, step, option));
+        }
+
+        // Another choice of the same level can take the last option of a second step that is already open. Postfix of the native
+        // FeatureSelectionState.CanSelectAnything: such a step still counts as unfinished, so the player goes back on it instead of losing the feat.
+        internal static bool Unfinished(FeatureSelectionState step) => !step.Selected && step.Parent?.Selection is CavalierMountedFeatSelection;
 
         // A feat with its own list (Weapon Focus and its weapon) is taken only when that second choice is made, and other feats can be
         // learned in between. Postfix of the native SelectFeature.Check, which every choice passes when it is made, replayed and committed.
