@@ -285,10 +285,11 @@ function Assert-KmcBannerIcons($Effects, [string]$Label) {
 }
 
 # One settled Banner state without rule probes (BannerState). $Live: the sources that may project, each with exactly one area; every
-# other effect, area or listener is stale. $Left: units that left the game with their dismissed source. Natively their own effects from
-# that source's ended area ($Orphan) are not taken by its exit pass (AreaEffectEntityData.UnitsInside skips units out of the game) and
-# stay, switched off, until UnitBuffsController next activates (a mode change or an area load); only those are tolerated, and only there.
-function Assert-KmcBannerState($State, [string[]]$Live, [string[]]$Units, [string]$Label, [string[]]$Left = @(), [string]$Orphan = '') {
+# other effect, area or listener is stale. $Leftover: for each unit that left the game with its dismissed source, the one effect of
+# that source's ended area it left with (caster/area/instance). Natively those are not taken by the area's exit pass
+# (AreaEffectEntityData.UnitsInside skips units out of the game) and stay, switched off while out of the game, until
+# UnitBuffsController next activates (a mode change or an area load); exactly those are tolerated, each once, and only where given.
+function Assert-KmcBannerState($State, [string[]]$Live, [string[]]$Units, [string]$Label, [hashtable]$Leftover = @{}) {
     if ($State.world -isnot [array] -or $State.areas -isnot [array] -or $State.census -isnot [array] -or $State.inGame -isnot [array]) { throw "$Label is incomplete." }
     if ((@($State.world | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($Units | Sort-Object) -join ',')) { throw "$Label does not cover its units." }
     $areaOf = @{}
@@ -303,10 +304,11 @@ function Assert-KmcBannerState($State, [string[]]$Live, [string[]]$Units, [strin
     }
     foreach ($u in $State.world) {
         $id = [string]$u.id; $inGame = $State.inGame -ccontains $id; $seen = @{}
-        if ($u.effects -isnot [array] -or ($u.effects.Count -gt 0 -and @($State.census | Where-Object { [string]$_.id -ceq $id }).Count -ne 1)) { throw "$Label census misses $id." }
+        # The census walks the native unit pool, whose enumerator skips every unit that is out of the game.
+        if ($u.effects -isnot [array] -or @($State.census | Where-Object { [string]$_.id -ceq $id }).Count -ne [int]($inGame -and $u.effects.Count -gt 0)) { throw "$Label census misses $id or lists it wrongly." }
         foreach ($e in $u.effects) {
             $caster = [string]$e.caster
-            if ($Left -ccontains $id -and $Orphan -and [string]$e.area -ceq $Orphan) { continue }
+            if (Test-KmcBannerLeftover $Leftover $id $e) { if ($seen.ContainsKey('leftover')) { throw "$Label ${id}: a leftover effect twice." }; $seen['leftover'] = $true; continue }
             if (!$inGame -or !$areaOf.ContainsKey($caster) -or [string]$e.area -cne $areaOf[$caster] -or $seen.ContainsKey($caster)) { throw "$Label ${id}: a stale or duplicate Banner effect from '$caster'." }
             $seen[$caster] = $true
         }
@@ -317,13 +319,15 @@ function Assert-KmcBannerState($State, [string[]]$Live, [string[]]$Units, [strin
     return $areaOf
 }
 
-# A settled state with rule values: the state itself, then the native membership, areas and values. The tolerated switched-off-area
-# effects ($Orphan, only on $Left) are left out of the expectation, so whatever they still gave shows as a wrong value.
-function Assert-KmcBannerMeasured($State, [string[]]$Live, [string[]]$Units, [string]$Main, [string]$Label, [string[]]$Left = @(), [string]$Orphan = '') {
-    $areaOf = Assert-KmcBannerState $State $Live $Units $Label $Left $Orphan
+function Test-KmcBannerLeftover([hashtable]$Leftover, [string]$Id, $Effect) { return $Leftover.ContainsKey($Id) -and "$($Effect.caster)/$($Effect.area)/$($Effect.instance)" -ceq $Leftover[$Id] }
+
+# A settled state with rule values: the state itself, then the native membership, areas and values. The tolerated leftover effects are
+# left out of the expectation, so whatever they still gave shows as a wrong value.
+function Assert-KmcBannerMeasured($State, [string[]]$Live, [string[]]$Units, [string]$Main, [string]$Label, [hashtable]$Leftover = @{}) {
+    $areaOf = Assert-KmcBannerState $State $Live $Units $Label $Leftover
     if ((@($State.units | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($Units | Sort-Object) -join ',')) { throw "$Label values do not cover its units." }
     $view = [pscustomobject]@{ name = $Label; sources = $State.sources; range = $State.range; areas = $State.areas; units = $State.units; areaOf = $areaOf
-        world = @($State.world | ForEach-Object { $id = [string]$_.id; [pscustomobject]@{ id = $id; effects = @($_.effects | Where-Object { !($Orphan -and $Left -ccontains $id -and [string]$_.area -ceq $Orphan) }) } }) }
+        world = @($State.world | ForEach-Object { $id = [string]$_.id; [pscustomobject]@{ id = $id; effects = @($_.effects | Where-Object { !(Test-KmcBannerLeftover $Leftover $id $_) }) } }) }
     Assert-KmcBannerMembership $view $Live
     Assert-KmcBannerAreaRange $view $Live $Units
     Assert-KmcBannerValues $view $Live $Main
@@ -724,19 +728,32 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         if ($a.Count -ne 1) { throw "The finish state has no single live area from $Source." }
         return [string]$a[0].id
     }
+    # The effects S20 and its Horse left the game with: their own copies of S20's Banner at the finish state.
+    function Get-Leftover {
+        $map = @{}; $old = Get-FinalArea $s20
+        foreach ($id in @($s20,$s20Horse)) {
+            $e = @((Get-KmcBannerById $b.final.world $id 'final world').effects | Where-Object { [string]$_.caster -ceq $s20 -and [string]$_.area -ceq $old })
+            if ($e.Count -ne 1) { throw "$id does not hold exactly one effect of S20's Banner before the dismissal." }
+            $map[$id] = "$s20/$old/$($e[0].instance)"
+        }
+        return $map
+    }
+    function Assert-S5Untouched($State, $AreaOf, [string]$Label) {
+        if ($AreaOf[$s5] -cne (Get-FinalArea $s5) -or !(Get-Kept $State.world) -or (Get-Kept $State.world) -cne (Get-Kept $b.final.world)) { throw "The living source's Banner changed ($Label)." }
+    }
     # The living S5's effects (holder and buff instance) on the units that never left: the other source's dismissal must not touch them.
     function Get-Kept($World) { return (@($World | Where-Object { [string]$_.id -cnotin @($s20,$s20Horse) } | ForEach-Object { $u = $_; $u.effects | Where-Object { [string]$_.caster -ceq $s5 } | ForEach-Object { "$($u.id)/$($_.area)/$($_.instance)" } } | Sort-Object) -join ',') }
     Step 'source dismissed' {
-        $r = Get-End 'removed'; $old = Get-FinalArea $s20
+        $r = Get-End 'removed'
         if (@($b.final.world | Where-Object { [string]$_.id -cnotin @($s20,$s20Horse) -and @($_.effects | Where-Object { [string]$_.caster -ceq $s20 }).Count -eq 1 }).Count -eq 0) { throw 'No unit that stays held S20''s Banner before its dismissal.' }
-        $areas = Assert-KmcBannerState $r @($s5) (Get-Observed) 'Dismissed' @($s20,$s20Horse) $old
-        if ($areas[$s5] -cne (Get-FinalArea $s5) -or !(Get-Kept $r.world) -or (Get-Kept $r.world) -cne (Get-Kept $b.final.world)) { throw 'The living source''s Banner changed with the other source''s dismissal.' }
+        $areas = Assert-KmcBannerState $r @($s5) (Get-Observed) 'Dismissed' (Get-Leftover)
+        Assert-S5Untouched $r $areas 'dismissal'
     }
     Step 'source rejoined' {
-        $old = Get-FinalArea $s20; $left = @($s20,$s20Horse); $o = Get-End 'rejoinedOut'
-        $out = Assert-KmcBannerMeasured $o (Get-Sources) (Get-Observed) ([string]$f.control) 'Rejoined, Horse outside' $left $old
-        if ($out.areaOf[$s20] -ceq $old -or $out.areaOf[$s5] -cne (Get-FinalArea $s5) -or (Get-KmcBannerEffects $out $s20 $s20).Count -ne 1) { throw 'The rejoined source does not project one new area beside the living one.' }
-        if ((Get-Kept $o.world) -cne (Get-Kept $b.final.world)) { throw 'The living source''s Banner changed with the other source''s return.' }
+        $old = Get-FinalArea $s20; $leftover = Get-Leftover; $o = Get-End 'rejoinedOut'
+        $out = Assert-KmcBannerMeasured $o (Get-Sources) (Get-Observed) ([string]$f.control) 'Rejoined, Horse outside' $leftover
+        if ($out.areaOf[$s20] -ceq $old -or (Get-KmcBannerEffects $out $s20 $s20).Count -ne 1) { throw 'The rejoined source does not project one new area beside the living one.' }
+        Assert-S5Untouched $o $out.areaOf 'return'
         # Beyond both live Banners, the Horse's own footprint included: nothing, whatever effect it came back with.
         foreach ($s in (Get-Sources)) {
             $row = Get-KmcBannerRow $out $s $s20Horse
@@ -744,16 +761,21 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         }
         Assert-KmcBannerObservedIs $out $s20Horse (Get-KmcBannerZero) 'Rejoined, Horse outside'
         $i = Get-End 'rejoinedIn'
-        $in = Assert-KmcBannerMeasured $i (Get-Sources) (Get-Observed) ([string]$f.control) 'Rejoined, Horse inside' $left $old
+        $in = Assert-KmcBannerMeasured $i (Get-Sources) (Get-Observed) ([string]$f.control) 'Rejoined, Horse inside' $leftover
         if ($in.areaOf[$s20] -cne $out.areaOf[$s20] -or (Get-KmcBannerEffects $in $s20Horse $s20).Count -ne 1) { throw 'S20''s Horse does not hold one effect of the new area.' }
+        Assert-S5Untouched $i $in.areaOf 'Horse back inside'
         Assert-KmcBannerObservedIs $in $s20Horse ([ordered]@{ fear = 5; charm = 2; compulsion = 2; fearCompulsion = 5; charge = 4; opportunity = 0 }) 'Rejoined, Horse inside (once)'
     }
     Step 'orphans cleaned' {
         $p = $b.pauseCycle
         if ((Get-KmcBannerBool $p.before 'paused before') -or !(Get-KmcBannerBool $p.during 'paused during') -or (Get-KmcBannerBool $p.after 'paused after')) { throw 'The native pause cycle was not observed.' }
         # Nothing is tolerated any more: one effect and one listener pair per member and live source, each naming that source's live area.
-        $c = Assert-KmcBannerMeasured (Get-End 'cleaned') (Get-Sources) (Get-Observed) ([string]$f.control) 'After the native cleanup'
-        if ($c.areaOf[$s20] -ceq (Get-FinalArea $s20) -or (Get-KmcBannerEffects $c $s20Horse $s20).Count -ne 1) { throw 'S20''s Horse does not hold exactly its new Banner after the native cleanup.' }
+        $e = Get-End 'cleaned'
+        $c = Assert-KmcBannerMeasured $e (Get-Sources) (Get-Observed) ([string]$f.control) 'After the native cleanup'
+        Assert-S5Untouched $e $c.areaOf 'native cleanup'
+        # The pause restarts neither Banner: S20 still projects the area of its return.
+        $returned = @($b.ends.rejoinedOut.areas | Where-Object { [string]$_.caster -ceq $s20 } | ForEach-Object { [string]$_.id })
+        if ($returned.Count -ne 1 -or $c.areaOf[$s20] -cne $returned[0] -or $c.areaOf[$s20] -ceq (Get-FinalArea $s20) -or (Get-KmcBannerEffects $c $s20Horse $s20).Count -ne 1) { throw 'S20''s Horse does not hold exactly its new Banner after the native cleanup.' }
     }
     Step 'source death' {
         $d = Get-End 'death'
@@ -768,8 +790,9 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     }
     # Reported apart: whether the run really showed an inert leftover effect. Without one the outside measurement proves only the range.
     if ($failures.Count -eq 0) {
-        $leftover = @((Get-KmcBannerById $b.ends.rejoinedOut.world $s20Horse 'rejoined world').effects).Count
-        $passed.Add($(if ($leftover) { 'leftover effect observed inert' } else { 'leftover effect not observed (already removed natively)' }))
+        $map = Get-Leftover
+        $seenLeftover = @((Get-KmcBannerById $b.ends.rejoinedOut.world $s20Horse 'rejoined world').effects | Where-Object { Test-KmcBannerLeftover $map $s20Horse $_ }).Count
+        $passed.Add($(if ($seenLeftover) { 'leftover effect observed inert' } else { 'leftover effect not observed (already removed natively)' }))
     }
 
     if ($failures.Count -ne 0) { throw ('Banner evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }

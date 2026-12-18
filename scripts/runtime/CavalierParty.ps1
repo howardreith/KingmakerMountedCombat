@@ -285,6 +285,11 @@ function Assert-KmcPartyContinuity($A, $B, [string]$What, [switch]$SameProcess) 
     }
 }
 
+# The driver's handlers that guard only one category (BannerSaveBlockers, BannerAttackBlockers and the mirror images); any other name,
+# such as a d20 replacement, may guard both.
+$script:KmcPartySaveGuards = @('AddInitiatorSavingThrowTrigger','SaveSuccessIfBonus')
+$script:KmcPartyAttackGuards = @('AddInitiatorAttackRollTrigger','AddTargetAttackRollTrigger','AddTargetBeforeAttackRollTrigger','DuelistParry','SiezeTheMoment','FastBombs','IncreaseAttackerMissChance','MissAgainstFactOwner','UnitPartMirrorImage')
+
 # One probe category (saves or attacks) of one run: measured on both units, or not, with the recorded reason. The driver's guard skips a
 # category for the whole party exactly when it recorded a handler that could change the world (unit:fact:component, or a unit's mirror
 # images); a skip without such a record, a record without the skip and a partial skip are refused. Only an attack can lack a weapon.
@@ -298,6 +303,8 @@ function Get-KmcPartyProbeStatus($Rows, $Guard, [string[]]$Units, [string]$Categ
         $m = [regex]::Match([string]$one, '^([^:\s]+):(?:[^:\s]+:\w+|UnitPartMirrorImage)$')
         if (!$m.Success -or $ids -cnotcontains $m.Groups[1].Value) { throw "$What skips its $Category probes without a usable reason ('$one')." }
     }
+    $foreign = if ($Category -ceq 'saves') { $script:KmcPartyAttackGuards } else { $script:KmcPartySaveGuards }
+    foreach ($one in $blockers) { if ($foreign -ccontains ([string]$one).Split(':')[-1]) { throw "$What names a handler that cannot guard its $Category probes ('$one')." } }
     $none = @(); $allowed = @('','guard') + @(if ($Category -ceq 'attacks') { 'no weapon' })
     foreach ($r in @($Rows)) {
         $has = $null -ne $r.PSObject.Properties[$Category]
@@ -551,7 +558,7 @@ function Assert-KmcCavalierPartyCold($Request, $Cold, $Producer) {
         $credit
     ) @('lineage','identities','persistence','probes')
     foreach ($one in @(& $credit)) {
-        if ($one.credited) { Write-Host "PARTY PROBES across the load $($one.category): CREDITED, measured before the save and after the load with equal values" }
+        if ($one.credited) { Write-Host "PARTY PROBES across the load $($one.category): CREDITED if this run ends in PASS, measured before the save and after the load with equal values" }
         else { Write-Host "PARTY PROBES across the load $($one.category): NOT CREDITED, skipped before the save ($($one.savedReason)) and after the load ($($one.loadedReason))" }
     }
 }

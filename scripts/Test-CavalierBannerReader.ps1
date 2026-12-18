@@ -165,7 +165,7 @@ $endSets = [ordered]@{ removed=@{ s5=@('s5','s5Horse'); s20=@() }; rejoinedOut=@
 function EndState([string]$Name, [int]$Frame) {
     $set = $endSets[$Name]; $left = @('s20','s20Horse'); $away = $Name -ceq 'removed'
     $fix = { param($Effects) foreach ($e in @($Effects)) { if ($e.caster -ceq 's20') { $e.area = 'area-s20-new'; $e.instance += 500 } } }
-    $orphan = { param($Id) if ($Name -cin @('removed','rejoinedOut','rejoinedIn') -and $Id -cin $left) { EffectRow 's20' (700 + [array]::IndexOf($units, $Id)) } }
+    $orphan = { param($Id) if ($Name -cin @('removed','rejoinedOut','rejoinedIn') -and $Id -cin $left) { EffectRow 's20' (150 + [array]::IndexOf($units, $Id)) } }
     $world = @(foreach ($u in $units) {
         $row = Facts $u 'end' $set; & $fix $row.effects
         if ($u -ceq 's5' -and $Name -ceq 'death') { $row.lifeState = 'Dead'; $row.conscious = $false; $row.aura = $false }
@@ -174,7 +174,8 @@ function EndState([string]$Name, [int]$Frame) {
         $row })
     $areas = @(foreach ($s in 's5','s20') { if ($set[$s].Count) { [ordered]@{ id=$(if ($s -ceq 's20') { 'area-s20-new' } else { 'area-s5' }); caster=$s; ended=$false; units=@($set[$s]) } } })
     $state = [ordered]@{ name=$Name; settle=(Settle); frame=$Frame; world=$world; inGame=@($units | Where-Object { !$away -or $_ -cnotin $left }); finallyDead=@(if ($Name -ceq 'death') { 's5' }); areas=$areas
-        census=@($world | Where-Object { $_.effects.Count } | ForEach-Object { [ordered]@{ id=$_.id; effects=$_.effects } }) }
+        # The native unit pool's enumerator skips units out of the game (EntityPoolEnumerator.MoveNext).
+        census=@($world | Where-Object { $_.effects.Count -and (!$away -or $_.id -cnotin $left) } | ForEach-Object { [ordered]@{ id=$_.id; effects=$_.effects } }) }
     if ($Name -cin @('rejoinedOut','rejoinedIn','cleaned')) {
         $state.sources = @($world | Where-Object { $_.id -cin @('s5','s20') })
         $state.range = @(foreach ($s in 's5','s20') { foreach ($u in $units) { $r = RangeRow $s $u 'end' $set; $r.effects = @($world | Where-Object { $_.id -ceq $u })[0].effects; $r } })
@@ -664,7 +665,7 @@ Expect-ChargeFailure 'dismounted' 'a probe skipped by a guard' { param($c) $c.di
 function Edit-End($B, [string]$Name, [string]$Id, [scriptblock]$Change) {
     $e = $B.ends.$Name; $w = UnitOf $e.world $Id; $w.effects = @(& $Change $w.effects)
     if ($e.inGame -ccontains $Id) { $w.listeners.save = $w.effects.Count; $w.listeners.attack = $w.effects.Count }
-    $e.census = @(@($e.census | Where-Object { $_.id -cne $Id }) + @(if ($w.effects.Count) { [pscustomobject]@{ id=$Id; effects=$w.effects } }))
+    $e.census = @(@($e.census | Where-Object { $_.id -cne $Id }) + @(if ($w.effects.Count -and $e.inGame -ccontains $Id) { [pscustomobject]@{ id=$Id; effects=$w.effects } }))
 }
 function Give-Banner($State, [string]$Id, [int]$Fear, [int]$Charge) {
     $r = UnitOf $State.units $Id; $r.saves.fear.value = [int]$r.saves.fear.value + $Fear; $r.attacks.charge.value = [int]$r.attacks.charge.value + $Charge
@@ -692,6 +693,14 @@ Expect-Failure 'orphans cleaned' 'a leaked listener after the native cleanup' { 
 Expect-Failure 'orphans cleaned' 'a pause that never happened' { param($b) $b.pauseCycle.during = $false }
 Expect-Failure 'orphans cleaned' 'a game left paused' { param($b) $b.pauseCycle.after = $true }
 Expect-Failure 'orphans cleaned' 'a cleanup that took the living source''s Banner' { param($b) $b.ends.cleaned.areas = @($b.ends.cleaned.areas | Where-Object { $_.caster -cne 's5' }) }
+Expect-Failure 'source dismissed' 'a census row for a unit out of the game' { param($b) $b.ends.removed.census = @($b.ends.removed.census) + @([pscustomobject]@{ id='s20'; effects=(UnitOf $b.ends.removed.world 's20').effects }) }
+Expect-Failure 'source dismissed' 'a unit in the game missing from the census' { param($b) $b.ends.removed.census = @($b.ends.removed.census | Where-Object { $_.id -cne 's5Horse' }) }
+Expect-Failure 'source rejoined' 'a leftover effect twice on one unit' { param($b) Edit-End $b 'rejoinedOut' 's20Horse' { param($x) @($x) + @($x[0]) } }
+Expect-Failure 'source rejoined' 'an effect of the old area that is not the one it left with' { param($b) Edit-End $b 'rejoinedOut' 's20Horse' { param($x) $x[0].instance = 777; $x } }
+Expect-Failure 'source rejoined' 'an effect of the old area naming the other source' { param($b) Edit-End $b 'rejoinedOut' 's20Horse' { param($x) $x[0].caster = 's5'; $x } }
+Expect-Failure 'source rejoined' 'the living source''s area replaced while the Horse returns inside' { param($b) $s = $b.ends.rejoinedIn; foreach ($a in $s.areas) { if ($a.caster -ceq 's5') { $a.id = 'area-s5-b' } }; foreach ($r in @($s.world) + @($s.census) + @($s.units)) { foreach ($e in @($r.effects)) { if ($e.caster -ceq 's5') { $e.area = 'area-s5-b' } } } }
+Expect-Failure 'orphans cleaned' 'the living source''s effects replaced by the pause' { param($b) Edit-End $b 'cleaned' 's5Horse' { param($x) foreach ($e in $x) { if ($e.caster -ceq 's5') { $e.instance = 4242 } }; $x } }
+Expect-Failure 'orphans cleaned' 'the returned source''s area restarted by the pause' { param($b) $s = $b.ends.cleaned; foreach ($a in $s.areas) { if ($a.caster -ceq 's20') { $a.id = 'area-s20-c' } }; foreach ($r in @($s.world) + @($s.census) + @($s.units)) { foreach ($e in @($r.effects)) { if ($e.caster -ceq 's20') { $e.area = 'area-s20-c' } } } }
 Expect-Failure 'source dismissed' 'an S5 already dead at the dismissal' { param($b) $b.ends.removed.finallyDead = @('s5') }
 Expect-Failure 'source dismissed' 'an area left by the dismissed source' { param($b) $b.ends.removed.areas = @($b.ends.removed.areas) + @([pscustomobject]@{ id='area-s20'; caster='s20'; ended=$false; units=@() }) }
 Expect-Failure 'source dismissed' 'an effect left on a unit that stayed' { param($b) Edit-End $b 'removed' 's5Horse' { param($x) @($x) + @([pscustomobject](EffectRow 's20' 8)) } }

@@ -267,6 +267,7 @@ function Return-Share($S, $From) {
 $returned = { param($e) $r = $e.cold.party.rounds; foreach ($i in 7,8) { Return-Share $r[$i].state $r[5].state } }
 # One category skipped by the driver's guard on every unit, with the recorded reasons.
 $blocker = 'rider:' + ('e' * 32) + ':SaveSuccessIfBonus'
+$attackBlocker = 'rider:' + ('e' * 32) + ':DuelistParry'
 function Skip-Probes($Party, [string]$Category, [string[]]$Reasons) {
     foreach ($r in @($Party.probes)) { $r.PSObject.Properties.Remove($Category); $r | Add-Member NoteProperty $(if ($Category -ceq 'saves') { 'savesSkipped' } else { 'attackSkipped' }) 'guard' }
     $Party.probeGuard.$(if ($Category -ceq 'saves') { 'save' } else { 'attack' }) = @($Reasons)
@@ -413,18 +414,24 @@ $cases += @(
     @('a reason without its component', 'without a usable reason', $saveReader, $saveCase, { param($e) Skip-Probes $e.cold.combatFixture.party 'saves' @('rider:' + $G) }),
     @('a reason naming an unobserved unit', 'without a usable reason', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @('stranger:' + $G + ':SaveSuccessIfBonus') }),
     @('a reason recorded for the other category', 'recorded guard reasons', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @($blocker); $g = $e.cold.party.probeGuard; $g.attack = $g.save; $g.save = @() }),
+    @('a save skip explained by an attack handler', 'cannot guard its saves probes', $saveReader, $saveCase, { param($e) Skip-Probes $e.cold.combatFixture.party 'saves' @('rider:' + $G + ':DuelistParry') }),
+    @('a save skip explained by mirror images', 'cannot guard its saves probes', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @('rider:UnitPartMirrorImage') }),
+    @('an attack skip explained by a save handler', 'cannot guard its attacks probes', $coldReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'attacks' @('rider:' + $G + ':SaveSuccessIfBonus') }),
     @('values measured past a recorded handler', 'recorded guard reasons', $coldReader, $coldCase, { param($e) $e.cold.party.probeGuard.save = @($blocker) }),
     @('a guard skip of one unit only', 'recorded guard reasons', $saveReader, $saveCase, { param($e) $p = $e.cold.combatFixture.party; $keep = (Row $p.probes 's5h').saves; Skip-Probes $p 'saves' @($blocker); $r = Row $p.probes 's5h'; $r.PSObject.Properties.Remove('savesSkipped'); $r | Add-Member NoteProperty saves $keep }),
     @('a probe both measured and skipped', 'recorded guard reasons', $saveReader, $saveCase, { param($e) (Row $e.cold.combatFixture.party.probes 'main') | Add-Member NoteProperty attackSkipped 'no weapon' }),
     @('saves measured before the save and skipped after the load', 'one side of the load only', $crossReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'saves' @($blocker) }),
-    @('attacks skipped before the save and measured after the load', 'one side of the load only', $crossReader, $coldCase, { param($e) Skip-Probes $e.producer.party 'attacks' @($blocker) }),
-    @('a save value changed beside a matching attack skip', 'probe values of main differ after the load (saves, fear)', $crossReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'attacks' @($blocker); Skip-Probes $e.producer.party 'attacks' @($blocker); (Row $e.cold.party.probes 'main').saves.fear.value = 7 })
+    @('attacks skipped before the save and measured after the load', 'one side of the load only', $crossReader, $coldCase, { param($e) Skip-Probes $e.producer.party 'attacks' @($attackBlocker) }),
+    @('a save value changed beside a matching attack skip', 'probe values of main differ after the load (saves, fear)', $crossReader, $coldCase, { param($e) Skip-Probes $e.cold.party 'attacks' @($attackBlocker); Skip-Probes $e.producer.party 'attacks' @($attackBlocker); (Row $e.cold.party.probes 'main').saves.fear.value = 7 })
 )
 foreach ($c in $cases) { Refuse $c[0] $c[1] $c[2] $c[3] $c[4] }
 
 # The probe report: the reload passes with matching skips, but each category says whether its values were measured on both sides.
 function Get-ProbeReport($Reader, $E) { @(& $Reader (Copy-Evidence $E) 6>&1 | ForEach-Object { [string]$_ }) }
-$credited = { param($Category) "PARTY PROBES across the load ${Category}: CREDITED, measured before the save and after the load with equal values" }
+$bannerSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierBanner.cs'))
+$guardNames = { param($List) (@([regex]::Matches([regex]::Match($bannerSource, $List + ' = \{([^}]*)\}').Groups[1].Value, '"(\w+)"') | ForEach-Object { $_.Groups[1].Value }) -join ',') }
+Check ((& $guardNames 'BannerSaveBlockers') -ceq ($script:KmcPartySaveGuards -join ',') -and ((& $guardNames 'BannerAttackBlockers') + ',UnitPartMirrorImage') -ceq ($script:KmcPartyAttackGuards -join ',')) 'the reader knows exactly the driver''s one-category guard handlers'
+$credited = { param($Category) "PARTY PROBES across the load ${Category}: CREDITED if this run ends in PASS, measured before the save and after the load with equal values" }
 $uncredited = { param($Category, $Why) "PARTY PROBES across the load ${Category}: NOT CREDITED, skipped before the save ($Why) and after the load ($Why)" }
 $single = { param($What, $Category, $Why) if ($Why) { "PARTY PROBES $What ${Category}: SKIPPED, nothing measured or credited ($Why)" } else { "PARTY PROBES $What ${Category}: measured in this run (no persisted value credited by one run)" } }
 foreach ($case in @($coldCase, $turnCase)) {
