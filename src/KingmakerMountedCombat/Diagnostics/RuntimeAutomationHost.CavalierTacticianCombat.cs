@@ -270,7 +270,7 @@ namespace KingmakerMountedCombat.Diagnostics
             b.Position = place[2];
             // The main character is the unchanged ordinary control: beyond the 30-foot range of A and of B (at most 4.4 m from A), so neither
             // share can reach it. Its native range facts for both casters are recorded here and again at every command.
-            main.Position = TacticianFarPoint(a.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters + main.View.Corpulence + 4.4f + 2f, place);
+            main.Position = TacticianClearPoint(a.Position, b.Position, CavalierTacticianRules.ShareRangeFeet.Feet().Meters + main.View.Corpulence + 1f, place);
             var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
             tactician["control"] = new JArray(TacticianControlRange(a, main), TacticianControlRange(b, main));
             tactician["beforeCombat"] = TacticianWorld(graph, all);
@@ -302,7 +302,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var leased = new[] { a, a.Descriptor.Pet, b, b.Descriptor.Pet, main };
                 var originalAi = leased.Select(unit => (bool)rawAi.GetValue(unit)).ToArray();
                 fixtureTargets = new DiagnosticCombatTargetService(logger, false);
-                var target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(owner, a));
+                var target = fixtureTargets.SpawnForCavalier(fixtureAdmission, ChallengeTargetPoint(owner, a, true));
                 tactician["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid, ["group"] = fixtureTargets.CreatedRuntimeGroupId,
                     ["noLoot"] = fixtureTargets.TargetHasNoLoot, ["noXp"] = fixtureTargets.NoExperienceReward, ["hostile"] = fixtureTargets.BidirectionalHostilityVerified,
                     ["distanceA"] = Vector3.Distance(a.Position, target.Position), ["distanceB"] = Vector3.Distance(b.Position, target.Position) };
