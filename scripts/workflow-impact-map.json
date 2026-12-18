@@ -157,6 +157,41 @@
       ]
     },
     {
+      "id": "cavalier-publish",
+      "title": "Cavalier catalogue, public offer and removal protection (Sprint 08A)",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/CavalierClassService.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierCombatSelection.cs",
+        "src/KingmakerMountedCombat/Integration/MountedRemovalPreparation.cs",
+        "src/KingmakerMountedCombat/Integration/Cavalier*.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierProgressionTable.cs",
+        "src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs",
+        "scripts/Test-CavalierCatalog.ps1",
+        "scripts/cavalier/CavalierCatalogProbe.cs",
+        "scripts/cavalier/CavalierCatalogCases.cs",
+        "scripts/cavalier/fixtures/prior-identities-607afd67.txt"
+      ],
+      "focusedTests": [
+        "Test-CavalierCatalog.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierPublicationScenario.ps1",
+        "Test-MountedPresentationContracts.ps1",
+        "Test-PersistenceContracts.ps1",
+        "Test-MountedShieldSelectionRollback.ps1"
+      ],
+      "nativeRoutes": [
+        "character creation, mercenary, level-up and retraining with the class in the ordinary list; the two class tabs of a multiclass character; a refused and an accepted removal preparation (Sprint 08)"
+      ],
+      "neighbors": [
+        "every earlier lab-only scenario, which takes its own private lease and expects the native class list",
+        "the fighter's combat feat selection and the Mounted Shield offers leased into it"
+      ],
+      "safetyChecks": [
+        "the public switch is one line and off on main; an order without its abilities keeps the class out of ordinary play; a refused offer leaves the class list as it was"
+      ]
+    },
+    {
       "id": "cavalier-challenge",
       "title": "Cavalier Challenge and Demanding Challenge (Sprint 02A)",
       "paths": [
