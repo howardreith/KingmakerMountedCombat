@@ -31,11 +31,14 @@ namespace KingmakerMountedCombat.Diagnostics
     // RuleCalculateCMD is measured against the main character and the Large foundation Horse with no share, with the share and after it
     // ends, with every condition input of the native CoordinatedDefense component recorded. A's Horse, a recipient, dies through the
     // native kill flag while the share lasts. B, a recipient, levels 8 to 9 through the real level-up while the share lasts and takes
-    // Coordinated Defense permanently at its second Tactician selection. Nothing here grants, refunds or edits a resource, fact or buff:
-    // the death flag and the level-up are the recorded native actions.
+    // Coordinated Defense permanently at its second Tactician selection. Game time (with the native time scales) is sampled at the cast,
+    // the death, the level-up and around the expiry wait, so the reader can tell removal by death from expiry. Retraining is recorded
+    // as not feasible here (reason below). Nothing here grants, refunds or edits a resource, fact or buff: the death flag and the
+    // level-up are the recorded native actions.
     internal sealed partial class RuntimeAutomationHost
     {
         private const string TacticianLifeFeatKey = "CoordinatedDefense";
+        private const string TacticianLifeRespecReason = "native-respec-needs-chargen-ui-pet-rebind-and-day-advance";
         // Native handlers of RuleCalculateCMD, RuleCalculateBaseCMD and RuleCheckTargetFlatFooted (decompiled 2.1.7b) that only modify
         // the rule. Any other handler on an initiator or target skips every measurement (recorded): it could respond lastingly.
         private static readonly string[] TacticianLifePureHandlers = { "CoordinatedDefense", "CMDBonusAgainstSize", "DefensiveCombatTraining",
@@ -59,13 +62,30 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JArray TacticianLifeWorld(CavalierClassGraph graph, BlueprintFeature feat, IEnumerable<UnitEntityData> units) =>
             new JArray(units.Where(u => u != null).Select(u => (object)TacticianLifeUnit(u, graph, feat)).ToArray());
 
+        // Every item in every slot of the native body (UnitBody.AllSlots: both hand sets, armour, belt, head, feet, gloves, neck, both
+        // rings, wrists, shoulders, quick slots and additional limbs), not only the current weapons and armour.
+        private static ItemEntity[] TacticianLifeItems(UnitEntityData unit) =>
+            unit.Body.AllSlots.Where(s => s != null && s.HasItem).Select(s => s.MaybeItem).Where(i => i != null).Distinct().ToArray();
+
         private static IEnumerable<Fact> TacticianLifeFactsOf(UnitEntityData unit)
         {
             var d = unit.Descriptor;
             var facts = d.Buffs.RawFacts.Concat(d.Progression.Features.RawFacts).Concat(d.Logic.RawFacts).Concat(d.ActivatableAbilities.RawFacts).Concat(d.Abilities.RawFacts);
-            var items = new ItemEntity[] { unit.Body.PrimaryHand.MaybeWeapon, unit.Body.SecondaryHand.MaybeWeapon, unit.Body.SecondaryHand.MaybeShield, unit.Body.Armor.MaybeArmor }.Where(i => i != null);
-            return facts.Concat(items.SelectMany(i => i.Enchantments.Cast<Fact>()));
+            return facts.Concat(TacticianLifeItems(unit).SelectMany(i => i.Enchantments.Cast<Fact>()));
         }
+
+        // The number of equipped items each scanned unit holds (0 records that none is equipped).
+        private static JArray TacticianLifeEquipped(IEnumerable<UnitEntityData> units) =>
+            new JArray(units.Distinct().Select(u => (object)new JObject { ["id"] = u.UniqueId, ["items"] = TacticianLifeItems(u).Length }).ToArray());
+
+        // Native game-time granularity (decompiled 2.1.7b): TimeController.Tick adds DeltaTime = min(PlayerTimeScale * DebugTimeScale / 12,
+        // Time.deltaTime) to Player.GameTime once per frame in the Default and Cutscene modes, and UnitBuffsController (registered for
+        // Default, Dialog, Rest and GlobalMap, every frame, dead units included) calls BuffCollection.Tick, which removes a buff on the first
+        // tick whose GameTime reaches its EndTime. A buff therefore ends at most one frame step (PlayerTimeScale * DebugTimeScale / 12 s)
+        // after its end time, and this driver sees it at most one more frame later. The reader's tolerance is two recorded steps.
+        private static JObject TacticianLifeClock(Game game, string at) => new JObject { ["at"] = at, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
+            ["playerTimeScale"] = game.TimeController.PlayerTimeScale, ["debugTimeScale"] = game.TimeController.DebugTimeScale,
+            ["turnBased"] = TurnBased.Controllers.CombatController.IsInTurnBasedCombat(), ["mode"] = game.CurrentMode.ToString() };
 
         private static JArray TacticianLifeBlockers(IEnumerable<UnitEntityData> units)
         {
@@ -117,7 +137,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject TacticianLifePhase(Game game, string name, UnitEntityData[] targets, UnitEntityData[] initiators, BlueprintFeature feat, BlueprintUnitFact partner)
         {
             var blockers = TacticianLifeBlockers(targets.Concat(initiators));
-            var phase = new JObject { ["name"] = name, ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["guard"] = blockers };
+            var phase = new JObject { ["name"] = name, ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["guard"] = blockers,
+                ["equipped"] = TacticianLifeEquipped(targets.Concat(initiators)) };
             var rows = new JArray();
             if (blockers.Count == 0)
                 foreach (var target in targets)
@@ -243,9 +264,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 tactician["range"] = new JArray(all.Select(u => (object)TacticianRange(a, u)).ToArray());
                 phases.Add(TacticianLifePhase(game, "none", targets, initiators, feat, partner));
 
-                var cast = new JObject();
+                var clocks = new JArray();
+                tactician["clocks"] = clocks;
+                // The standard variant of the feat (the first TeamworkFeats.Length variants are the standard forms), with the feat and
+                // form its own native-visible component names.
+                var variant = graph.TacticianVariants[index];
+                var earned = variant.GetComponent<CavalierTacticianEarned>();
+                var cast = new JObject { ["variant"] = variant.AssetGuid, ["variantFeat"] = earned?.Feat?.AssetGuid, ["variantSwift"] = earned?.Swift,
+                    ["variantAction"] = variant.ActionType.ToString() };
                 tactician["cast"] = cast;
-                var castStep = TacticianCast(game, a, graph.TacticianVariants[index], graph, cast);
+                clocks.Add(TacticianLifeClock(game, "cast"));
+                var castStep = TacticianCast(game, a, variant, graph, cast);
                 while (castStep.MoveNext()) yield return null;
                 cast["world"] = TacticianLifeWorld(graph, feat, all);
                 settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
@@ -260,6 +289,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 death["before"] = TacticianLifeWorld(graph, feat, all);
                 death["everyBefore"] = TacticianEveryShare();
                 death["gameSecondsBefore"] = game.TimeController.GameTime.TotalSeconds;
+                clocks.Add(TacticianLifeClock(game, "death"));
                 lease.Restore(leased);
                 restored.Add(lease.LastRestoreVerified);
                 leased = all.Where(u => !ReferenceEquals(u, aHorse)).ToArray();
@@ -267,6 +297,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 aHorse.Descriptor.State.MarkedForDeath = true;
                 var started = elapsedSeconds;
                 var deadAt = -1;
+                var goneAt = -1;
+                double? goneSeconds = null;
                 var frames = 0;
                 while (elapsedSeconds - started < 10)
                 {
@@ -274,10 +306,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return null;
                     frames++;
                     if (deadAt < 0 && aHorse.Descriptor.State.IsDead) deadAt = frames;
-                    if (deadAt >= 0 && (TacticianShares(aHorse).Count == 0 || frames - deadAt >= 120) && frames - deadAt >= 10) break;
+                    // The first frame the Horse holds no share: its game time shows the share ended before its own end time.
+                    if (goneAt < 0 && TacticianShares(aHorse).Count == 0) { goneAt = frames; goneSeconds = game.TimeController.GameTime.TotalSeconds; }
+                    if (deadAt >= 0 && (goneAt >= 0 || frames - deadAt >= 120) && frames - deadAt >= 10) break;
                 }
                 death["frames"] = frames;
                 death["deadAtFrame"] = deadAt;
+                death["shareGoneFrame"] = goneAt;
+                death["gameSecondsGone"] = goneSeconds;
                 death["after"] = TacticianLifeWorld(graph, feat, all);
                 death["everyAfter"] = TacticianEveryShare();
                 death["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds;
@@ -288,6 +324,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 levelUp["before"] = TacticianLifeUnit(b, graph, feat);
                 levelUp["everyBefore"] = TacticianEveryShare();
                 levelUp["gameSecondsBefore"] = game.TimeController.GameTime.TotalSeconds;
+                clocks.Add(TacticianLifeClock(game, "levelUp"));
                 bBuild.Choices[graph.TacticianSelection.AssetGuid] = feat.AssetGuid;
                 var rows = new JArray();
                 levelUp["rows"] = rows;
@@ -313,10 +350,27 @@ namespace KingmakerMountedCombat.Diagnostics
                 levelUp["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds;
                 levelUp["world"] = TacticianLifeWorld(graph, feat, all);
 
+                // Charter C03A retraining: not run here, recorded as not feasible. The native path, Player.RespecCompanion (0x06000DE7,
+                // reached from the RespecCompanion game action 0x06008ED5 and the UI character selector), only creates a level-0
+                // vacuum copy and raises ILevelUpInitiateUIHandler.HandleLevelUpStart in Respec mode; the rebuild (onSuccess: every buff
+                // of the unit removed, only buffs without a parent context restored, the copy populated into the unit, AddPet.TryUpdatePet
+                // destroying a changed pet) runs only when the native character-generation UI commits a new level 1, which needs the
+                // class published while the hidden Cavalier is withdrawn after the hires, and replaces B's Horse, which the Tactician hire
+                // admission forbids. The action's FinishRespecialization then advances one game day and rests the whole party, which ends
+                // every share by expiry and refills the pool. The inputs of the native CanRespec predicate are recorded.
+                var respecLimit = b.Blueprint.GetComponent<ClassLevelLimit>()?.LevelLimit ?? 0;
+                tactician["respec"] = new JObject { ["feasible"] = false, ["observed"] = false, ["reason"] = TacticianLifeRespecReason,
+                    ["path"] = "Player.RespecCompanion 0x06000DE7", ["unit"] = b.UniqueId, ["classLevelLimit"] = respecLimit, ["isPet"] = b.Descriptor.IsPet,
+                    ["finallyDead"] = b.Descriptor.State.IsFinallyDead, ["character"] = b.Descriptor.Progression.CharacterLevel,
+                    ["nativeCanRespec"] = !b.Descriptor.State.IsFinallyDead && !b.Descriptor.IsPet && b.Descriptor.Progression.CharacterLevel > respecLimit,
+                    ["shares"] = TacticianShares(b) };
+
                 var expiries = new JArray();
                 tactician["expiries"] = expiries;
-                var wait = TacticianExpiries(game, graph, all, expiries);
+                clocks.Add(TacticianLifeClock(game, "expiries"));
+                var wait = TacticianExpiries(game, graph, all, expiries, units => TacticianLifeWorld(graph, feat, units));
                 while (wait.MoveNext()) yield return null;
+                clocks.Add(TacticianLifeClock(game, "final"));
                 settle = TacticianFrames(5); while (settle.MoveNext()) yield return null;
                 phases.Add(TacticianLifePhase(game, "after", targets, initiators, feat, partner));
                 tactician["final"] = TacticianLifeWorld(graph, feat, all);

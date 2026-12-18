@@ -431,6 +431,37 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
 # A dying unit's buffs without StayOnDeath are removed by the native BuffCollection.Tick.
 $script:KmcTacticianLifeFeat = '992fd59da1783de49b135ad89142c6d7'
 $script:KmcTacticianLifeComponent = 'Kingmaker.Designers.Mechanics.Facts.CoordinatedDefense'
+# The product identities (Domain/CavalierBlueprintIds.cs) of each shared native feat's standard share variant and share buff, keyed by
+# the native feat: the cast must come from the standard variant of the recorded feat.
+$script:KmcTacticianLifeVariants = @{ '992fd59da1783de49b135ad89142c6d7' = @{ standard = '77bb483b8a035460eea2df1f55b65f3a'; buff = '49fa1aaa57e7c0b1364b8950c7e9d09e' } }
+$script:KmcTacticianLifeRespecReason = 'native-respec-needs-chargen-ui-pet-rebind-and-day-advance'
+
+# Game-time tolerance (seconds) from the recorded clock samples. Native granularity (decompiled 2.1.7b): TimeController.Tick adds
+# DeltaTime = min(PlayerTimeScale * DebugTimeScale / 12, Time.deltaTime) to the game time once per frame, and UnitBuffsController calls
+# BuffCollection.Tick every frame, removing a buff on the first tick whose game time reaches its end. A removal is therefore at most one
+# frame step late and the driver observes it at most one frame step later: two of the largest recorded steps, plus 1 ms of rounding.
+# Every sample must be out of turn-based combat (whose buffs follow the turn start time) in the Default mode, with a step of at most 0.25 s.
+function Get-KmcTacticianLifeTolerance($T) {
+    if ($T.clocks -isnot [array] -or $T.clocks.Count -ne 5 -or (@($T.clocks | ForEach-Object { [string]$_.at }) -join ',') -cne 'cast,death,levelUp,expiries,final') { throw 'The five clock samples are not recorded in order.' }
+    $step = 0.0
+    $previous = $null
+    foreach ($c in $T.clocks) {
+        if ($c.turnBased -isnot [bool] -or $c.turnBased -or [string]$c.mode -cne 'Default' -or !(Test-KmcTacticianNumber $c.playerTimeScale) -or !(Test-KmcTacticianNumber $c.debugTimeScale) -or
+            !(Test-KmcTacticianNumber $c.gameSeconds) -or ($null -ne $previous -and [double]$c.gameSeconds -lt $previous)) { throw "Clock sample $($c.at) is not a real-time Default-mode sample in order." }
+        $previous = [double]$c.gameSeconds
+        $s = [double]$c.playerTimeScale * [double]$c.debugTimeScale / 12.0
+        if ($s -le 0 -or $s -gt 0.25) { throw "Clock sample $($c.at) has a native frame step of $s s." }
+        $step = [Math]::Max($step, $s)
+    }
+    return 2.0 * $step + 0.001
+}
+
+# The remaining seconds of the one share from $Caster on unit $Id of a snapshot (a world or an every-unit list).
+function Get-KmcTacticianLifeRemaining($Snapshot, [string]$Id, [string]$Caster) {
+    $s = @(@((Get-KmcTacticianUnit $Snapshot $Id).shares) | Where-Object { [string]$_.caster -ceq $Caster })
+    if ($s.Count -ne 1 -or !(Test-KmcTacticianNumber $s[0].remaining)) { throw "$Id does not hold exactly one timed share from $Caster." }
+    return [double]$s[0].remaining
+}
 
 # The bonus the native component gives one measurement row under a radius reading (metres).
 function Get-KmcTacticianLifeBonus($Row, [double]$Radius) {
@@ -578,8 +609,18 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     Step 'life cast action' {
         $null = Get-Ids
         $c = $t.cast
+        foreach ($prop in @('runFault','interruptedUnfinished')) { if ($null -ne $c.PSObject.Properties[$prop]) { throw "The cast recorded $prop." } }
         if ($c.available -isnot [bool] -or !$c.available -or $c.commandAction -cne 'Standard' -or $c.acted -isnot [bool] -or !$c.acted -or $c.finished -isnot [bool] -or !$c.finished -or
-            $c.before.id -cne $a -or (Get-KmcTacticianInt $c.before.pool 'pool before') -ne 1 -or (Get-KmcTacticianInt $c.after.pool 'pool after') -ne 0) { throw 'The paid standard cast did not act and spend its one use.' }
+            [string]$c.result -cne 'Success' -or $c.before.id -cne $a -or $c.after.id -cne $a) { throw 'The paid standard cast by A did not finish with the native Success.' }
+        $before = Get-KmcTacticianInt $c.before.pool 'pool before'
+        $after = Get-KmcTacticianInt $c.after.pool 'pool after'
+        if ($before -ne 1 -or $before - $after -ne 1) { throw "The cast spent $($before - $after) uses of $before, not exactly its one." }
+        $guid = Get-KmcTacticianFeatGuid ([string]$t.feat)
+        $v = $script:KmcTacticianLifeVariants[$guid]
+        if ($null -eq $v) { throw "No standard share variant is known for the recorded feat $guid." }
+        if ([string]$c.variant -cne $v.standard -or [string]$c.variantFeat -cne $guid -or $c.variantSwift -isnot [bool] -or $c.variantSwift -or [string]$c.variantAction -cne 'Standard') { throw "The cast did not use the standard Coordinated Defense variant $($v.standard)." }
+        $shares = @(@($c.everyAfter) | ForEach-Object { @($_.shares) } | Where-Object { [string]$_.caster -ceq $a })
+        if ($shares.Count -eq 0 -or @($shares | Where-Object { [string]$_.buff -cne $v.buff -or [string]$_.feat -cne $guid }).Count -ne 0) { throw 'A share from the cast is not the Coordinated Defense share buff.' }
     }
     Step 'life recipients' {
         $null = Get-Ids
@@ -618,13 +659,37 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
             }
         }
     }
+    Step 'life size branch' {
+        $null = Get-Ids
+        $p = Get-KmcTacticianLifePhase $t 'share'
+        $large = Get-KmcTacticianLifeRow $p ([string]$f.horse) ([string]$f.rider)
+        $partner = @($large.near | Where-Object { [string]$_.id -ceq $a })
+        $cdLarge = @($large.sources | Where-Object { [string]$_.fact -ceq $cd })
+        if ($partner.Count -ne 1 -or (Get-KmcTacticianInt $large.initiatorSize 'initiator size') -le (Get-KmcTacticianInt $large.targetSize 'target size') -or
+            (Get-KmcTacticianInt $large.initiatorSize 'initiator size') -le (Get-KmcTacticianInt $partner[0].size 'partner size') -or
+            $cdLarge.Count -ne 1 -or (Get-KmcTacticianInt $cdLarge[0].bonus 'Large bonus') -ne 4) { throw 'The Large Horse, larger than the owner and its partner A, did not meet the native +4 branch.' }
+        $cdMain = @((Get-KmcTacticianLifeRow $p ([string]$f.control) ([string]$f.rider)).sources | Where-Object { [string]$_.fact -ceq $cd })
+        if ($cdMain.Count -ne 1 -or (Get-KmcTacticianInt $cdMain[0].bonus 'main bonus') -ne 2) { throw 'The main character did not meet the native +2 branch.' }
+    }
+    Step 'life guard scope' {
+        foreach ($phaseName in @('none','share','after')) {
+            $p = @($t.phases | Where-Object { [string]$_.name -ceq $phaseName })
+            if ($p.Count -ne 1 -or $p[0].equipped -isnot [array]) { throw "Phase $phaseName does not record the equipped items it scanned." }
+            $ids = @($p[0].equipped | ForEach-Object { [string]$_.id } | Sort-Object)
+            $want = @(@([string]$f.rider,$a,[string]$f.control,[string]$f.horse) | Sort-Object)
+            if (($ids -join '|') -cne ($want -join '|') -or @($p[0].equipped | Where-Object { (Get-KmcTacticianInt $_.items 'equipped items') -lt 0 }).Count -ne 0) { throw "Phase $phaseName did not scan every slot of each measured unit." }
+        }
+    }
     Step 'life effect baseline' {
         $none = Get-KmcTacticianLifePhase $t 'none'
+        foreach ($phaseName in @('none','share','after')) {
+            # Out of combat the native RuleCheckTargetFlatFooted is always true (UnitCombatState.CanActInCombat is false outside combat).
+            foreach ($row in (Get-KmcTacticianLifePhase $t $phaseName).rows) { if ($row.flatFooted -isnot [bool] -or !$row.flatFooted) { throw "$($row.initiator)->$($row.target) is not flat-footed out of combat in phase $phaseName." } }
+        }
         foreach ($phaseName in @('share','after')) {
             $p = Get-KmcTacticianLifePhase $t $phaseName
             foreach ($row in $p.rows) {
                 $base = Get-KmcTacticianLifeRow $none ([string]$row.initiator) ([string]$row.target)
-                if ($row.flatFooted -ne $base.flatFooted) { continue }
                 if (([long]$row.result - [long]$row.additional) -ne ([long]$base.result - [long]$base.additional)) { throw "The defence of $($row.initiator)->$($row.target) changed apart from its bonus sources in phase $phaseName." }
                 $other = @($row.sources | Where-Object { [string]$_.fact -cne $cd } | ForEach-Object { "$($_.fact)=$($_.bonus)" }) -join '|'
                 $baseOther = @($base.sources | Where-Object { [string]$_.fact -cne $cd } | ForEach-Object { "$($_.fact)=$($_.bonus)" }) -join '|'
@@ -650,6 +715,16 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
         $u = Get-KmcTacticianUnit $t.death.after $aHorse
         if (!$stay) { if (@($u.shares).Count -ne 0 -or @($u.featFacts).Count -ne 0) { throw 'A share without StayOnDeath or its carried fact remained on the dead Horse.' } }
         elseif (@($u.shares).Count -ne 1 -or (Get-KmcTacticianCarriers $u) -ne 1 -or @($u.featFacts).Count -ne 1) { throw 'A StayOnDeath share was not kept with its one carried fact.' }
+    }
+    Step 'life death before expiry' {
+        $null = Get-Ids
+        $tol = Get-KmcTacticianLifeTolerance $t
+        $d = $t.death
+        $left = Get-KmcTacticianLifeRemaining $d.before $aHorse $a
+        if (!(Test-KmcTacticianNumber $d.gameSecondsBefore) -or !(Test-KmcTacticianNumber $d.gameSecondsGone) -or !(Test-KmcTacticianNumber $d.gameSecondsAfter) -or
+            (Get-KmcTacticianInt $d.shareGoneFrame 'share gone frame') -lt 1 -or [double]$d.gameSecondsGone -lt [double]$d.gameSecondsBefore -or [double]$d.gameSecondsGone -gt [double]$d.gameSecondsAfter) { throw 'The game time at which the Horse lost its share is not recorded within the death.' }
+        $elapsed = [double]$d.gameSecondsGone - [double]$d.gameSecondsBefore
+        if ($elapsed + $tol -ge $left) { throw "The Horse lost its share after $elapsed s with $left s remaining: not distinguishable from expiry." }
     }
     Step 'life death no leak' {
         $null = Get-Ids
@@ -689,6 +764,45 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
         $s = @($u.shares | Where-Object { [string]$_.caster -ceq $a })
         if ($s.Count -ne 1 -or !(Test-KmcTacticianNumber $s[0].remaining) -or [double]$s[0].remaining -le 0 -or $s[0].carries -isnot [bool] -or $s[0].carries) { throw "A's share did not stay active and stop carrying once B owns the feat." }
         Assert-KmcTacticianLifeHolders $t.levelUp.world 'After the level-up'
+    }
+    Step 'life level-up time' {
+        $null = Get-Ids
+        $tol = Get-KmcTacticianLifeTolerance $t
+        $l = $t.levelUp
+        if (!(Test-KmcTacticianNumber $l.gameSecondsBefore) -or !(Test-KmcTacticianNumber $l.gameSecondsAfter)) { throw 'The level-up game times are not recorded.' }
+        $elapsed = [double]$l.gameSecondsAfter - [double]$l.gameSecondsBefore
+        $drop = (Get-KmcTacticianLifeRemaining @($l.before) $b $a) - (Get-KmcTacticianLifeRemaining @($l.after) $b $a)
+        if ($elapsed -lt 0 -or [Math]::Abs($drop - $elapsed) -gt $tol) { throw "B's share lost $drop s over $elapsed s of game time during the level-up (tolerance $tol s)." }
+    }
+    Step 'life clock' { $null = Get-KmcTacticianLifeTolerance $t }
+    Step 'life expiry time' {
+        $null = Get-Ids
+        $tol = Get-KmcTacticianLifeTolerance $t
+        if ($t.expiries -isnot [array] -or $t.expiries.Count -ne 1) { throw "$(@($t.expiries).Count) expiry records where the one share end gives exactly one." }
+        $ends = @(foreach ($id in @([string]$f.rider,$b)) { [double]$t.cast.gameSecondsAfter + (Get-KmcTacticianLifeRemaining $t.cast.everyAfter $id $a) })
+        if (!(Test-KmcTacticianNumber $t.cast.gameSecondsAfter) -or [Math]::Abs($ends[0] - $ends[1]) -gt 0.001) { throw 'The recipients do not share one end time.' }
+        $g = $t.expiries[0].gameSeconds
+        if (!(Test-KmcTacticianNumber $g) -or [double]$g -lt $ends[0] - 0.001 -or [double]$g -gt $ends[0] + $tol) { throw "The share ended at $g s, not at the cast end $($ends[0]) s within $tol s." }
+    }
+    Step 'life expiry recipients' {
+        $null = Get-Ids
+        $world = @($t.expiries)[0].world
+        foreach ($id in @([string]$f.rider,$b)) {
+            if (@((Get-KmcTacticianUnit $t.levelUp.world $id).shares | Where-Object { [string]$_.caster -ceq $a }).Count -ne 1) { throw "$id did not hold A's share before the expiry." }
+            if (@((Get-KmcTacticianUnit $world $id).shares | Where-Object { [string]$_.caster -ceq $a }).Count -ne 0) { throw "$id kept A's share at the expiry." }
+        }
+        if ((Get-KmcTacticianShareSet $world $a).Count -ne 0) { throw "A share from A remained at the expiry." }
+    }
+    Step 'life respec' {
+        $null = Get-Ids
+        $r = $t.respec
+        if ($null -eq $r) { throw 'No retraining record.' }
+        if ($r.feasible -isnot [bool] -or $r.feasible -or $r.observed -isnot [bool] -or $r.observed -or [string]$r.reason -cne $script:KmcTacticianLifeRespecReason -or
+            [string]$r.path -cne 'Player.RespecCompanion 0x06000DE7' -or [string]$r.unit -cne $b -or $r.shares -isnot [array] -or
+            @($r.shares | Where-Object { [string]$_.caster -ceq $a }).Count -ne 1) { throw 'Retraining is not recorded as the declared not-feasible case for B during the share.' }
+        $limit = Get-KmcTacticianInt $r.classLevelLimit 'class level limit'
+        if ($r.isPet -isnot [bool] -or $r.finallyDead -isnot [bool] -or $r.nativeCanRespec -isnot [bool] -or
+            $r.nativeCanRespec -ne (!$r.finallyDead -and !$r.isPet -and (Get-KmcTacticianInt $r.character 'respec level') -gt $limit)) { throw 'The recorded native CanRespec inputs disagree with its result.' }
     }
     Step 'life expiries' {
         $previous = $null

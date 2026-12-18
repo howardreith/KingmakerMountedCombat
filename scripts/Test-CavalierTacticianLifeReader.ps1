@@ -12,7 +12,246 @@ $checks = 0
 function Check([bool]$Condition, [string]$Detail) { if (-not $Condition) { throw "FAIL $Detail" }; $script:checks++; Write-Host "PASS $Detail" }
 function Copy-Evidence($Value) { ConvertFrom-Json (ConvertTo-Json -InputObject $Value -Depth 40) }
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Writer/reader field agreement. The writer model is extracted from the C# source of the life driver and the helpers it calls: per
+# record type, every JObject key the writer sets (initializer keys at the record's own brace depth and indexed assignments to its
+# variable), and per evidence path, which writer produces the nested record. The valid synthetic evidence below is projected onto
+# exactly those fields (a field the test supplies but the writer never writes is dropped; a written field the test does not supply
+# fails the test), so a field the reader needs at a path where the driver does not write it fails the valid case under strict mode.
+# Separately, every property name the life reader and its helpers read (PowerShell AST) must be written by some life-path writer
+# or be one of the named request, source or shared fixture fields. Only the combatFixture.tactician subtree is modelled; the shared
+# fixture fields are the ones the share and swift readers read from the same fixture writer (native PASS rows 28 and 30).
+$diagDir = Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics'
+function Read-Source([string]$Name) { [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $diagDir $Name))) }
+$script:MaskCache = @{}
+# The text with comments blanked and string and character literal contents replaced, same length (so indices agree).
+function Get-Masked([string]$Text) {
+    if ($script:MaskCache.ContainsKey($Text)) { return $script:MaskCache[$Text] }
+    $c = $Text.ToCharArray(); $n = $c.Length; $i = 0
+    while ($i -lt $n) {
+        $ch = $c[$i]
+        if ($ch -eq [char]'/' -and $i + 1 -lt $n -and $c[$i + 1] -eq [char]'/') { while ($i -lt $n -and $c[$i] -ne [char]"`n") { $c[$i] = ' '; $i++ }; continue }
+        if ($ch -eq [char]'"' -or $ch -eq [char]"'") {
+            $i++
+            while ($i -lt $n -and $c[$i] -ne $ch) { if ($c[$i] -eq [char]'\') { $c[$i] = 'x'; $i++ }; $c[$i] = 'x'; $i++ }
+            $i++; continue
+        }
+        $i++
+    }
+    $script:MaskCache[$Text] = -join $c
+    return $script:MaskCache[$Text]
+}
+function Find-Close([string]$Masked, [int]$Open, [char]$O, [char]$C) {
+    $depth = 0
+    for ($i = $Open; $i -lt $Masked.Length; $i++) {
+        if ($Masked[$i] -eq $O) { $depth++ } elseif ($Masked[$i] -eq $C) { $depth--; if ($depth -eq 0) { return $i } }
+    }
+    throw "Unbalanced $O at $Open."
+}
+# The body of one declared method (block or expression body), as text and mask.
+function Get-Body([string]$Text, [string]$Method) {
+    $m = Get-Masked $Text
+    $decl = [regex]::Matches($m, '(?m)^[ \t]*(?:private|internal|public)[^;{}=\r\n]*?\b' + $Method + '\s*\(')
+    if ($decl.Count -ne 1) { throw "Writer $Method is declared $($decl.Count) times." }
+    $i = (Find-Close $m ($decl[0].Index + $decl[0].Length - 1) '(' ')') + 1
+    while ([char]::IsWhiteSpace($m[$i])) { $i++ }
+    if ($m[$i] -eq [char]'{') { $end = Find-Close $m $i '{' '}'; $start = $i }
+    elseif ($m.Substring($i, 2) -ceq '=>') {
+        $start = $i + 2; $depth = 0; $end = $start
+        while ($true) { $ch = $m[$end]; if ('({['.Contains($ch)) { $depth++ } elseif (')}]'.Contains($ch)) { $depth-- } elseif ($ch -eq [char]';' -and $depth -eq 0) { break }; $end++ }
+    }
+    else { throw "Writer $Method has no body." }
+    return @{ Text = $Text.Substring($start, $end - $start + 1); Masked = $m.Substring($start, $end - $start + 1) }
+}
+# Keys at the record's own depth of the initializer whose '{' is at Open.
+function Get-InitKeys($Body, [int]$Open) {
+    $close = Find-Close $Body.Masked $Open '{' '}'
+    $keys = foreach ($k in [regex]::Matches($Body.Text, '\["(\w+)"\]\s*=(?!=)')) {
+        if ($k.Index -le $Open -or $k.Index -ge $close -or $Body.Masked[$k.Index] -ne [char]'[') { continue }
+        $inner = $Body.Masked.Substring($Open, $k.Index - $Open)
+        if (($inner.Split('{').Count - 1) - ($inner.Split('}').Count - 1) -eq 1) { $k.Groups[1].Value }
+    }
+    return ,([string[]]@($keys))
+}
+# The first new JObject { after the n-th live match of the anchor.
+function Get-AnchorInitKeys($Body, [string]$Anchor, [int]$Nth = 0) {
+    $hits = @([regex]::Matches($Body.Text, $Anchor) | Where-Object { $Body.Masked[$_.Index] -ceq $Body.Text[$_.Index] })
+    if ($hits.Count -le $Nth) { throw "Anchor $Anchor not found." }
+    $from = $hits[$Nth].Index
+    $o = [regex]::Match($Body.Masked.Substring($from), 'new JObject\s*\{')
+    if (!$o.Success) { throw "No record after anchor $Anchor." }
+    return Get-InitKeys $Body ($from + $o.Index + $o.Length - 1)
+}
+# A variable's record: its initializer (if any) and every indexed assignment to it.
+function Get-VarKeys($Body, [string]$Var) {
+    $keys = New-Object 'System.Collections.Generic.List[string]'
+    $init = [regex]::Match($Body.Masked, '\bvar\s+' + $Var + '\s*=\s*new JObject\s*\{')
+    if ($init.Success) { foreach ($k in (Get-InitKeys $Body ($init.Index + $init.Length - 1))) { $keys.Add($k) } }
+    foreach ($k in [regex]::Matches($Body.Text, '\b' + $Var + '\["(\w+)"\]\s*=(?!=)')) { if ($Body.Masked[$k.Index] -ceq $Var[0]) { $keys.Add($k.Groups[1].Value) } }
+    if ($keys.Count -eq 0) { throw "Record $Var writes nothing." }
+    return ,([string[]]@($keys | Select-Object -Unique))
+}
+# The writer named on the right of a live assignment (or initializer entry) matching Pattern: the first Tactician* call before the
+# statement or entry ends; Array when the value is a new JArray of that writer's records.
+function Resolve-Writer($Body, [string]$Pattern) {
+    $hits = @([regex]::Matches($Body.Text, $Pattern) | Where-Object { $Body.Masked[$_.Index] -ceq $Body.Text[$_.Index] })
+    if ($hits.Count -ne 1) { throw "Binding $Pattern is written $($hits.Count) times." }
+    $rest = $Body.Text.Substring($hits[0].Index + $hits[0].Length)
+    $stop = [regex]::Match($rest, ';|\["')
+    $rhs = if ($stop.Success) { $rest.Substring(0, $stop.Index) } else { $rest }
+    $w = [regex]::Match($rhs, '\b(Tactician\w+)\s*\(')
+    return @{ Writer = $(if ($w.Success) { $w.Groups[1].Value } else { $null }); Array = ($rhs -match '^\s*new JArray\('); Rhs = $rhs }
+}
+function Union([string[][]]$Sets) { ,([string[]]@($Sets | ForEach-Object { $_ } | Select-Object -Unique)) }
+
+function Get-WriterModel([string]$LifeSrc, [string]$TacSrc, [string]$FixSrc) {
+    $life = Get-Body $LifeSrc 'TacticianLife'
+    $cast = Get-Body $TacSrc 'TacticianCast'
+    $facts = Get-Body $TacSrc 'TacticianFacts'
+    $lifeUnit = Get-Body $LifeSrc 'TacticianLifeUnit'
+    $cmd = Get-Body $LifeSrc 'TacticianLifeCmd'
+    $phase = Get-Body $LifeSrc 'TacticianLifePhase'
+    $place = Get-Body $LifeSrc 'TacticianLifePlace'
+    $hires = Get-Body $TacSrc 'TacticianHires'
+    $expiries = Get-Body $TacSrc 'TacticianExpiries'
+    $S = @{}
+    $S.Unit = Get-AnchorInitKeys $facts 'return new JObject'
+    if ($lifeUnit.Masked -notmatch '\bTacticianFacts\(') { throw 'TacticianLifeUnit no longer extends TacticianFacts.' }
+    $S.LifeUnit = Union @($S.Unit, (Get-VarKeys $lifeUnit 'row'))
+    $S.Share = Get-AnchorInitKeys (Get-Body $TacSrc 'TacticianShares') 'shares\.Add\('
+    $S.Every = Get-AnchorInitKeys (Get-Body $TacSrc 'TacticianEveryShare') 'Select\(u =>'
+    $S.Range = Get-AnchorInitKeys (Get-Body $TacSrc 'TacticianRange') '^'
+    $S.Cmd = Get-VarKeys $cmd 'row'
+    $S.Near = Get-AnchorInitKeys $cmd 'near\.Add\('
+    $S.Source = Get-AnchorInitKeys $cmd 'BonusSources\.Select\('
+    $S.Phase = Get-VarKeys $phase 'phase'
+    $S.Equipped = Get-AnchorInitKeys (Get-Body $LifeSrc 'TacticianLifeEquipped') 'Select\(u =>'
+    $S.Clock = Get-AnchorInitKeys (Get-Body $LifeSrc 'TacticianLifeClock') '^'
+    $S.Cast = Union @((Get-VarKeys $cast 'into'), (Get-VarKeys $life 'cast'))
+    $S.Death = Get-VarKeys $life 'death'
+    $S.LevelUp = Get-VarKeys $life 'levelUp'
+    $S.LevelRow = Get-VarKeys (Get-Body $FixSrc 'CommitChallengeFixtureLevel') 'row'
+    $S.Expiry = Get-AnchorInitKeys $expiries 'into\.Add\('
+    $S.Native = Get-AnchorInitKeys $life 'tactician\["native"\]\s*='
+    $S.Hires = Get-AnchorInitKeys $life 'tactician\["hires"\]\s*='
+    $S.Respec = Get-AnchorInitKeys $life 'tactician\["respec"\]\s*='
+    $S.Layout = Get-AnchorInitKeys $place 'tactician\["layout"\]\s*='
+    $count = [regex]::Match($life.Masked, '\bTacticianHires\(game, graph, (\d+),')
+    if (!$count.Success -or $hires.Text -notmatch 'tactician\["hire" \+ i\]') { throw 'The per-hire level records are not written as before.' }
+    $S.Tactician = Union @((Get-VarKeys $life 'tactician'), (Get-VarKeys $hires 'tactician'), (Get-VarKeys $place 'tactician'),
+        [string[]]@(0..([int]$count.Groups[1].Value - 1) | ForEach-Object { "hire$_" }))
+
+    # Which writer produces each nested record the reader reads.
+    $B = @{}
+    foreach ($k in @('olderCheckpoint','beforeShare','range','final','everyFinal')) { $B[$k] = Resolve-Writer $life ('\btactician\["' + $k + '"\]\s*=\s*') }
+    foreach ($k in @('before','after','everyBefore','everyAfter')) { $B["cast.$k"] = Resolve-Writer $cast ('\binto\["' + $k + '"\]\s*=\s*') }
+    $B['cast.world'] = Resolve-Writer $life '\bcast\["world"\]\s*=\s*'
+    foreach ($k in @('before','after','everyBefore','everyAfter')) { $B["death.$k"] = Resolve-Writer $life ('\bdeath\["' + $k + '"\]\s*=\s*') }
+    foreach ($k in @('before','after','everyBefore','everyAfter','world')) { $B["levelUp.$k"] = Resolve-Writer $life ('\blevelUp\["' + $k + '"\]\s*=\s*') }
+    $B['Unit.shares'] = Resolve-Writer $facts '\["shares"\]\s*=\s*'
+    $B['respec.shares'] = Resolve-Writer $life '\["shares"\]\s*=\s*'
+    $B['phase.equipped'] = Resolve-Writer $phase '\["equipped"\]\s*=\s*'
+    $B['hire'] = Resolve-Writer (Get-Body $TacSrc 'HireTactician') '\blevels\.Add\(\s*'
+    $B['phase.rows'] = Resolve-Writer $phase '\brows\.Add\(\s*'
+    $B['hire'].Array = $true; $B['phase.rows'].Array = $true
+    $B['clocks'] = @{ Writer = $(if ($life.Text -match 'clocks\.Add\((Tactician\w+)\(') { $Matches[1] } else { $null }); Array = $true }
+    # The expiry record's world: a writer named in TacticianExpiries itself, or its world parameter (the writer the life driver passes,
+    # else the parameter's default).
+    $world = Resolve-Writer $expiries '\["world"\]\s*=\s*'
+    if ($null -eq $world.Writer) {
+        $call = [regex]::Match($life.Masked, '\bTacticianExpiries\(')
+        $callText = $life.Text.Substring($call.Index, (Find-Close $life.Masked ($call.Index + $call.Length - 1) '(' ')') - $call.Index)
+        $passed = [regex]::Match($callText, '=>\s*(Tactician\w+)\(')
+        $default = [regex]::Match($expiries.Text, 'world\s*=\s*\w+\s*=>\s*(Tactician\w+)\(')
+        $world = @{ Writer = $(if ($passed.Success) { $passed.Groups[1].Value } elseif ($default.Success) { $default.Groups[1].Value } else { $null }); Array = $false }
+    }
+    $B['expiry.world'] = $world
+    foreach ($key in @($B.Keys)) { if ($null -eq $B[$key].Writer) { throw "No writer resolved for $key." } }
+    # Writers of records and their arrays, checked against what each calls.
+    if ((Get-Body $TacSrc 'TacticianWorld').Masked -notmatch '\bTacticianFacts\(' -or (Get-Body $LifeSrc 'TacticianLifeWorld').Masked -notmatch '\bTacticianLifeUnit\(') { throw 'A world writer changed its unit writer.' }
+    if ((Get-Body $FixSrc 'CommitChallengeFixtureLevel').Masked -notmatch '\blevels\.Add\(row\)' -or $life.Masked -notmatch '\bCommitChallengeFixtureLevel\(game, graph, b, bBuild, rows\)') { throw 'The level-up rows are not the fixture level rows.' }
+    return @{ S = $S; B = $B }
+}
+$script:WriterKind = @{ TacticianFacts = @('Unit',$false); TacticianLifeUnit = @('LifeUnit',$false); TacticianWorld = @('Unit',$true); TacticianLifeWorld = @('LifeUnit',$true)
+    TacticianEveryShare = @('Every',$true); TacticianShares = @('Share',$true); TacticianRange = @('Range',$false); TacticianLifeCmd = @('Cmd',$false)
+    TacticianLifeEquipped = @('Equipped',$true); TacticianLifeClock = @('Clock',$false) }
+# Fields a writer sets only on a failure path: the valid evidence omits them unless a case supplies them.
+$script:Conditional = @{ Cast = @('runFault','interruptedUnfinished'); Phase = @('skipped'); LevelUp = @('fault'); LevelRow = @('demanding') }
+function Project([string]$Schema, $Full) {
+    $keys = $script:W.S[$Schema]
+    if ($null -eq $keys) { throw "No writer schema $Schema." }
+    $out = [ordered]@{}
+    foreach ($k in $keys) {
+        if ($Full.Contains($k)) { $out[$k] = $Full[$k] }
+        elseif (@($script:Conditional[$Schema]) -cnotcontains $k) { throw "Synthetic $Schema lacks the written field $k." }
+    }
+    return $out
+}
+# A record (or array of records) at an evidence path, shaped by the writer the source binds there.
+function Shape([string]$Path, $Full) {
+    $b = $script:W.B[$Path]
+    $kind = $script:WriterKind[$b.Writer]
+    if ($null -eq $kind) { throw "Writer $($b.Writer) at $Path is not modelled." }
+    if ($kind[1] -or $b.Array) { return ,@(@($Full) | ForEach-Object { Project $kind[0] $_ }) }
+    return Project $kind[0] $Full
+}
+
+$lifeSource = Read-Source 'RuntimeAutomationHost.CavalierTacticianLife.cs'
+$tacSource = Read-Source 'RuntimeAutomationHost.CavalierTactician.cs'
+$fixSource = Read-Source 'RuntimeAutomationHost.CavalierChallengeFixture.cs'
+$model = Get-WriterModel $lifeSource $tacSource $fixSource
+$script:W = $model
+Check ((@($model.S.Keys).Count -eq 21) -and @($model.S.Values | Where-Object { $_.Count -eq 0 }).Count -eq 0) "the writer model extracts 21 record types from the driver source"
+Check ($model.B['expiry.world'].Writer -ceq 'TacticianLifeWorld' -and $model.B['cast.world'].Writer -ceq 'TacticianLifeWorld' -and $model.B['cast.before'].Writer -ceq 'TacticianFacts' -and
+    $model.S.LifeUnit -ccontains 'featFacts' -and $model.S.Unit -cnotcontains 'featFacts') 'expiry worlds are written by the life world writer (whose units carry featFacts), cast records by TacticianFacts'
+foreach ($schema in @($script:Conditional.Keys)) { foreach ($k in $script:Conditional[$schema]) { Check ($model.S[$schema] -ccontains $k) "conditional field $schema.$k is a written field" } }
+
+# The property names the life reader and every helper it calls read (AST member reads; dynamic members through their literal lists).
+function Get-ReaderFields([string]$Script, [string]$Root) {
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($Script, [ref]$null, [ref]$null)
+    $defs = @{}
+    foreach ($d in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) { $defs[$d.Name] = $d }
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+    $names = New-Object 'System.Collections.Generic.HashSet[string]'
+    $queue = New-Object System.Collections.Queue
+    $queue.Enqueue($Root)
+    while ($queue.Count -gt 0) {
+        $n = $queue.Dequeue()
+        if (!$defs.ContainsKey($n) -or !$seen.Add($n)) { continue }
+        $d = $defs[$n]
+        foreach ($c in $d.Body.FindAll({ param($x) $x -is [System.Management.Automation.Language.CommandAst] }, $true)) { $cn = $c.GetCommandName(); if ($cn -and $defs.ContainsKey($cn)) { $queue.Enqueue($cn) } }
+        foreach ($m in $d.Body.FindAll({ param($x) $x -is [System.Management.Automation.Language.MemberExpressionAst] -and $x -isnot [System.Management.Automation.Language.InvokeMemberExpressionAst] -and !$x.Static }, $true)) {
+            if ($m.Member -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $null = $names.Add($m.Member.Value) }
+            elseif ($m.Member -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                $v = $m.Member.VariablePath.UserPath
+                $loops = @($d.Body.FindAll({ param($x) $x -is [System.Management.Automation.Language.ForEachStatementAst] -and $x.Variable.VariablePath.UserPath -eq $v }, $true))
+                if ($loops.Count -eq 0) { throw "Dynamic member `$$v is not bound by a literal list." }
+                foreach ($s in $loops[0].Condition.FindAll({ param($x) $x -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)) { $null = $names.Add($s.Value) }
+            }
+            else { throw 'An unresolved dynamic member is read.' }
+        }
+    }
+    return ,([string[]]@($names | Sort-Object))
+}
+# Request, foundation-source and shared fixture fields (not written by the tactician writers) and PowerShell members.
+$external = @('scenario','runId','commit','dllSha256','cavalierCold','producerRunId','manual','sha256','ownerId','petId','mainId','combatFixture','candidate','dll',
+    'sourceRun','sourceSha256','rider','horse','control','controlBefore','feature','controlIdentityBefore','controlIdentityAfter','levels','initialChallenge','marks',
+    'stage','cleanup','errors','pauseRestored','tactician','PSObject','Properties','Exception','Message','Count')
+function Get-UnwrittenReads([string]$ReaderScript, $Model) {
+    $written = Union @(@($Model.S.Values) + ,[string[]]$external)
+    return ,([string[]]@((Get-ReaderFields $ReaderScript 'Assert-KmcCavalierTacticianLifeEvidence') | Where-Object { $written -cnotcontains $_ }))
+}
+$readerText = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'runtime/CavalierTactician.ps1')))
+$unwritten = Get-UnwrittenReads $readerText $model
+$readFields = Get-ReaderFields $readerText 'Assert-KmcCavalierTacticianLifeEvidence'
+Check ($readFields.Count -gt 100 -and @('featFacts','initiatorSize','los','hasFact','casterHidden','gameSecondsGone','variant','nativeCanRespec' | Where-Object { $readFields -cnotcontains $_ }).Count -eq 0) "the reader field extraction sees $($readFields.Count) names, dynamic members included"
+Check ($unwritten.Count -eq 0) "every field the life reader reads is written by a life-path writer (unwritten: $($unwritten -join ','))"
+$typo = Get-UnwrittenReads ($readerText.Replace('$d.gameSecondsGone', '$d.gameSecondGone')) $model
+Check (($typo -join ',') -ceq 'gameSecondGone') 'a reader field the driver never writes is reported by name'
+
+# ---------------------------------------------------------------------------------------------------------------------------------
 $CD = '992fd59da1783de49b135ad89142c6d7'; $X = 'd26eb8ab2aabd0e45a4d7eec0340bbce'
+$CDStandard = '77bb483b8a035460eea2df1f55b65f3a'; $CDSwift = '86f47a7d1ff686f2802c2fefb48e8812'; $CDBuff = '49fa1aaa57e7c0b1364b8950c7e9d09e'
 $src = [ordered]@{ producerRunId='cav02-foundation-horse-01';ownerId='rider';petId='horse';mainId='main'
     manual=@{sha256='eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'} }
 function New-Request([string]$Scenario, [string]$Run) { [ordered]@{runId=$Run;scenario=$Scenario;commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$src} }
@@ -26,14 +265,16 @@ function New-Fixture([string]$Run, $Tactician) {
             sleeplessReleased=$null;aiRestored=$null;pairAiRestored=$null;pauseRestored=$true;errors=@()}
         tactician=$Tactician}
 }
-function Share([string]$Caster, [double]$Remaining, [bool]$Carries, [int]$Carried) { [ordered]@{feat=$CD;caster=$Caster;buff=('d'*32);remaining=$Remaining;carries=$Carries;carried=$(if ($Carries) { $Carried } else { 0 })} }
-# One unit as the driver records it: its teamwork feats (guid/identity), the identities of its facts of the shared feat, shares and life.
+function Share([string]$Caster, [double]$Remaining, [bool]$Carries, [int]$Carried) {
+    Project 'Share' ([ordered]@{feat=$CD;caster=$Caster;buff=$CDBuff;remaining=$Remaining;carries=$Carries;carried=$(if ($Carries) { $Carried } else { 0 })})
+}
+# One unit with every field either unit writer sets; Shape projects it onto the writer bound at its path.
 function LUnit([string]$Id, [string[]]$Feats, [int[]]$FeatFacts, [object[]]$Shares, [string[]]$Picks = @(), [int]$Level = 0, [int]$Pool = 0, [bool]$Dead = $false) {
     [ordered]@{id=$Id;cavalier=$Level;character=[Math]::Max($Level,1);tactician=($Level -gt 0);greater=($Level -ge 9);master=$false;pool=$Pool;poolMax=$Pool;picks=@($Picks)
         feats=@($Feats);shares=@($Shares);visible=@();standard=0;swift=0;conscious=!$Dead;position=@(0,0,0);featFacts=@($FeatFacts);dead=$Dead;finallyDead=$false
         lifeState=$(if ($Dead) { 'Dead' } else { 'Conscious' })}
 }
-function EveryOf($World) { ,@($World | Where-Object { @($_.shares).Count -gt 0 } | ForEach-Object { [ordered]@{id=$_.id;shares=@($_.shares)} }) }
+function EveryOf($World) { ,@(@($World) | Where-Object { @($_.shares).Count -gt 0 } | ForEach-Object { [ordered]@{id=$_.id;shares=@($_.shares)} }) }
 function Row([string]$Id, [bool]$In, [string]$Refusal, [bool]$IsCaster = $false) {
     [ordered]@{id=$Id;isCaster=$IsCaster;ally=$true;conscious=$true;blind=$false;casterHidden=$false;distance=3.0;corpulence=0.5;inRange=$In;los=$true;refusal=$Refusal}
 }
@@ -47,57 +288,72 @@ function World([double]$Remaining, [bool]$Shared, [bool]$HorseDead, [bool]$BOwns
         else { LUnit 'hireB' @("$X/222") @() @() $bPick 8 }
     @($rider, (LUnit 'horse' @() @() @()), (LUnit 'hireA' $aOwn @(111) @() @("1:$CD") 1 $(if ($Shared) { 0 } else { 1 })), $aHorse, $b, (LUnit 'hireBHorse' @() @() @()), (LUnit 'main' @() @() @()))
 }
-# One native measurement. The owner's partner is A at 1.2 m (inside 5 ft plus its footprint); B and A's Horse lie beyond 5 m plus theirs.
+# One native measurement (out of combat: flat-footed). The owner's partner is A at 1.2 m (inside 5 ft plus its footprint); B and A's
+# Horse lie beyond 5 m plus theirs. The Large Horse (size 5) is larger than the owner and A (size 4): +4; the main character +2.
 function Cmd([string]$Initiator, [int]$InitiatorSize, [string]$Target, [bool]$Shared, [bool]$BOwns) {
     $targetHas = $Target -ceq 'hireA' -or $Shared
     $facts = @(if ($Target -ceq 'hireA') { 111 } elseif ($Shared) { 901 })
     $partner = if ($Target -ceq 'rider') { [ordered]@{id='hireA';distance=1.2;corpulence=0.5;los=$true;dead=$false;untargetable=$false;enemy=$false;hasFact=$true;size=4} }
         else { [ordered]@{id='rider';distance=1.2;corpulence=0.5;los=$true;dead=$false;untargetable=$false;enemy=$false;hasFact=$Shared;size=4} }
-    $near = @($partner, [ordered]@{id='hireB';distance=7.6;corpulence=0.5;los=$true;dead=$false;untargetable=$false;enemy=$false;hasFact=($Shared -or $BOwns);size=4},
-        [ordered]@{id='hireAHorse';distance=7.4;corpulence=0.9;los=$true;dead=!$Shared -and $BOwns;untargetable=$false;enemy=$false;hasFact=$Shared;size=5})
+    $near = @((Project 'Near' $partner), (Project 'Near' ([ordered]@{id='hireB';distance=7.6;corpulence=0.5;los=$true;dead=$false;untargetable=$false;enemy=$false;hasFact=($Shared -or $BOwns);size=4})),
+        (Project 'Near' ([ordered]@{id='hireAHorse';distance=7.4;corpulence=0.9;los=$true;dead=!$Shared -and $BOwns;untargetable=$false;enemy=$false;hasFact=$Shared;size=5})))
     $bonus = if (!$targetHas -or !$partner.hasFact) { 0 } elseif ($InitiatorSize -gt 4) { 4 } else { 2 }
     $base = if ($Target -ceq 'rider') { 20 } else { 21 }
-    $other = [ordered]@{bonus=1;fact=('c'*32);identity=55}
-    $sources = @($other) + @(if ($targetHas) { [ordered]@{bonus=$bonus;fact=$CD;identity=$facts[0]} })
+    $sources = @(Project 'Source' ([ordered]@{bonus=1;fact=('c'*32);identity=55})) + @(if ($targetHas) { Project 'Source' ([ordered]@{bonus=$bonus;fact=$CD;identity=$facts[0]}) })
     [ordered]@{initiator=$Initiator;target=$Target;initiatorSize=$InitiatorSize;targetSize=4;targetHasFeat=$targetHas;targetFeatFacts=@($facts);soloTactics=$false
-        near=$near;triggered=$true;result=($base + 1 + $bonus);additional=(1 + $bonus);flatFooted=$false;sources=$sources}
+        near=$near;triggered=$true;result=($base + 1 + $bonus);additional=(1 + $bonus);flatFooted=$true;sources=$sources}
 }
 function Phase([string]$Name, [bool]$Shared, [bool]$BOwns) {
-    [ordered]@{name=$Name;frame=1;gameSeconds=1.0;guard=@();rows=@((Cmd 'main' 4 'rider' $Shared $BOwns),(Cmd 'horse' 5 'rider' $Shared $BOwns),(Cmd 'main' 4 'hireA' $Shared $BOwns),(Cmd 'horse' 5 'hireA' $Shared $BOwns))}
+    $equipped = @(foreach ($id in @('rider','hireA','main','horse')) { [ordered]@{id=$id;items=$(if ($id -ceq 'horse') { 0 } else { 3 })} })
+    Project 'Phase' ([ordered]@{name=$Name;frame=1;gameSeconds=1.0;guard=@();equipped=(Shape 'phase.equipped' $equipped)
+        rows=(Shape 'phase.rows' @((Cmd 'main' 4 'rider' $Shared $BOwns),(Cmd 'horse' 5 'rider' $Shared $BOwns),(Cmd 'main' 4 'hireA' $Shared $BOwns),(Cmd 'horse' 5 'hireA' $Shared $BOwns)))})
 }
+function Clock([string]$At, [double]$Seconds) { [ordered]@{at=$At;gameSeconds=$Seconds;playerTimeScale=1.0;debugTimeScale=1.0;turnBased=$false;mode='Default'} }
 
-$clean = World 0 $false $false $false
-$cast = World 17.9 $true $false $false
-$dead = World 16.0 $true $true $false
-$levelled = World 12.0 $true $true $true
-$final = World 0 $false $true $true
-$older = LUnit 'rider' @() @() @(); $older.cavalier = 1
-$hireA = LUnit 'hireA' $aOwn @(111) @() @("1:$CD") 1 1
-$hireB = foreach ($L in 1..8) { $r = LUnit 'hireB' @("$X/222") @() @() $bPick $L 1; $r.character = $L; $r }
-$lifeT = [ordered]@{
-    olderCheckpoint=$older;feat="$CD/CoordinatedDefense"
-    native=[ordered]@{component='Kingmaker.Designers.Mechanics.Facts.CoordinatedDefense';radius=5;partnerFact=$CD;prerequisites=@();shareStaysOnDeath=$false;trueDeath=$false}
-    hire0=@($hireA);hire1=@($hireB);withdrawnExact=$true;autoLevelRestored=$true
-    hires=[ordered]@{a='hireA';b='hireB';aHorse='hireAHorse';bHorse='hireBHorse'}
-    leaseRestores=@($true,$true);aiRestored=$true
-    layout=[ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0,0,0);distances=@(1.2,7.6,7.9)}
-    beforeShare=$clean
-    range=@((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'hireA' $true 'Caster' $true),(Row 'hireAHorse' $true 'None'),(Row 'hireB' $true 'None'),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange'))
-    phases=@((Phase 'none' $false $false),(Phase 'share' $true $false),(Phase 'after' $false $true))
-    cast=[ordered]@{available=$true;visible=$true;before=$hireA;everyBefore=@();gameSecondsBefore=40.0;commandAction='Standard';acted=$true;finished=$true;result='Success'
-        gameSecondsAfter=41.0;after=(LUnit 'hireA' $aOwn @(111) @() @("1:$CD") 1 0);everyAfter=(EveryOf $cast);world=$cast}
-    death=[ordered]@{unit='hireAHorse';path='UnitState.MarkedForDeath (ContextActionKillTarget)';before=(World 16.5 $true $false $false);everyBefore=(EveryOf (World 16.5 $true $false $false))
-        gameSecondsBefore=42.0;frames=12;deadAtFrame=2;after=$dead;everyAfter=(EveryOf $dead);gameSecondsAfter=43.0}
-    levelUp=[ordered]@{before=$dead[4];everyBefore=(EveryOf $dead);gameSecondsBefore=43.0;rows=@([ordered]@{level=9;classLevel=9});petLevels=@()
-        after=$levelled[4];everyAfter=(EveryOf $levelled);gameSecondsAfter=44.0;world=$levelled}
-    expiries=@([ordered]@{frame=900;gameSeconds=60.0;world=$final});final=$final;everyFinal=@()
+# Game time: the cast ends at 41.0 with 17.9 s left (end 58.9); the Horse dies 42.0-43.0 (share gone at 42.3 with 16.9 s left); B levels
+# 43.0-44.0 (15.9 to 14.9 s left); the one expiry record at 58.95 (tolerance 2/12 s + 1 ms).
+function New-LifeCold {
+    $clean = World 0 $false $false $false
+    $cast = World 17.9 $true $false $false
+    $dying = World 16.9 $true $false $false
+    $dead = World 15.9 $true $true $false
+    $levelled = World 14.9 $true $true $true
+    $final = World 0 $false $true $true
+    $older = LUnit 'rider' @() @() @(); $older.cavalier = 1
+    $hireA = LUnit 'hireA' $aOwn @(111) @() @("1:$CD") 1 1
+    $hireB = foreach ($L in 1..8) { $r = LUnit 'hireB' @("$X/222") @() @() $bPick $L 1; $r.character = $L; $r }
+    $castRecord = [ordered]@{variant=$CDStandard;variantFeat=$CD;variantSwift=$false;variantAction='Standard';available=$true;visible=$true;before=(Shape 'cast.before' $hireA)
+        everyBefore=(Shape 'cast.everyBefore' @());gameSecondsBefore=40.0;commandAction='Standard';acted=$true;finished=$true;result='Success';gameSecondsAfter=41.0
+        after=(Shape 'cast.after' (LUnit 'hireA' $aOwn @(111) @() @("1:$CD") 1 0));everyAfter=(Shape 'cast.everyAfter' (EveryOf $cast));world=(Shape 'cast.world' $cast)}
+    $death = [ordered]@{unit='hireAHorse';path='UnitState.MarkedForDeath (ContextActionKillTarget)';before=(Shape 'death.before' $dying);everyBefore=(Shape 'death.everyBefore' (EveryOf $dying))
+        gameSecondsBefore=42.0;frames=12;deadAtFrame=2;shareGoneFrame=2;gameSecondsGone=42.3;after=(Shape 'death.after' $dead);everyAfter=(Shape 'death.everyAfter' (EveryOf $dead));gameSecondsAfter=43.0}
+    $levelRow = Project 'LevelRow' ([ordered]@{level=9;xpBefore=1;threshold=2;rate=100;xpAfter=2;builder=@{};classLevel=9;challenge=@{}})
+    $levelUp = [ordered]@{before=(Shape 'levelUp.before' $dead[4]);everyBefore=(Shape 'levelUp.everyBefore' (EveryOf $dead));gameSecondsBefore=43.0;rows=@($levelRow);petLevels=@()
+        after=(Shape 'levelUp.after' $levelled[4]);everyAfter=(Shape 'levelUp.everyAfter' (EveryOf $levelled));gameSecondsAfter=44.0;world=(Shape 'levelUp.world' $levelled)}
+    $respec = [ordered]@{feasible=$false;observed=$false;reason='native-respec-needs-chargen-ui-pet-rebind-and-day-advance';path='Player.RespecCompanion 0x06000DE7';unit='hireB'
+        classLevelLimit=0;isPet=$false;finallyDead=$false;character=9;nativeCanRespec=$true;shares=(Shape 'respec.shares' @(Share 'hireA' 14.9 $false 0))}
+    $lifeT = [ordered]@{
+        olderCheckpoint=(Shape 'olderCheckpoint' $older);feat="$CD/CoordinatedDefense"
+        native=(Project 'Native' ([ordered]@{component='Kingmaker.Designers.Mechanics.Facts.CoordinatedDefense';radius=5;partnerFact=$CD;prerequisites=@();shareStaysOnDeath=$false;trueDeath=$false}))
+        hire0=(Shape 'hire' @($hireA));hire1=(Shape 'hire' @($hireB));withdrawnExact=$true;autoLevelRestored=$true
+        hires=(Project 'Hires' ([ordered]@{a='hireA';b='hireB';aHorse='hireAHorse';bHorse='hireBHorse'}))
+        leaseRestores=@($true,$true);aiRestored=$true
+        layout=(Project 'Layout' ([ordered]@{originsTried=1;crowdedOrigins=0;bystanders=0;origin=@(0,0,0);distances=@(1.2,7.6,7.9)}))
+        beforeShare=(Shape 'beforeShare' $clean)
+        range=(Shape 'range' @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'hireA' $true 'Caster' $true),(Row 'hireAHorse' $true 'None'),(Row 'hireB' $true 'None'),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange')))
+        phases=@((Phase 'none' $false $false),(Phase 'share' $true $false),(Phase 'after' $false $true))
+        clocks=(Shape 'clocks' @((Clock 'cast' 40.0),(Clock 'death' 42.0),(Clock 'levelUp' 43.0),(Clock 'expiries' 44.0),(Clock 'final' 59.0)))
+        cast=(Project 'Cast' $castRecord);death=(Project 'Death' $death);levelUp=(Project 'LevelUp' $levelUp);respec=(Project 'Respec' $respec)
+        expiries=@(Project 'Expiry' ([ordered]@{frame=900;gameSeconds=58.95;world=(Shape 'expiry.world' $final)}));final=(Shape 'final' $final);everyFinal=(Shape 'everyFinal' @())
+    }
+    Copy-Evidence ([ordered]@{owner=@{id='rider'};combatFixture=(New-Fixture 'cav03-tactician-life-01' (Project 'Tactician' $lifeT))})
 }
 $req = New-Request 'cavalier-tactician-life' 'cav03-tactician-life-01'
-$cold = Copy-Evidence ([ordered]@{owner=@{id='rider'};combatFixture=(New-Fixture 'cav03-tactician-life-01' $lifeT)})
+$cold = New-LifeCold
 
 # Valid synthetic evidence passes, every check reported.
 $passed = Assert-KmcCavalierTacticianLifeEvidence $req $cold -PassThru
-Check ($passed.Count -eq 28) "valid life evidence passes all $($passed.Count) independent checks"
+Check ($passed.Count -eq 36) "valid life evidence passes all $($passed.Count) independent checks"
 $req.runId = 'cav03-tactician-life-02'; $cold.combatFixture.runId = 'cav03-tactician-life-02'
 Check ($null -eq (Assert-KmcCavalierTacticianLifeEvidence $req $cold)) 'the second declared life run passes and the reader writes nothing to the pipeline'
 $req.runId = 'cav03-tactician-life-01'; $cold.combatFixture.runId = 'cav03-tactician-life-01'
@@ -105,6 +361,16 @@ $req.runId = 'cav03-tactician-life-01'; $cold.combatFixture.runId = 'cav03-tacti
 $stay = Copy-Evidence $cold; $stay.combatFixture.tactician.native.shareStaysOnDeath = $true
 $m = $null; try { Assert-KmcCavalierTacticianLifeEvidence $req $stay } catch { $m = $_.Exception.Message }
 Check ($null -ne $m -and $m.Contains('life death buff rule:') -and $m.Contains('life death no leak:')) 'a recorded StayOnDeath share blueprint makes the removal at death a failure'
+
+# The review's HIGH finding, reproduced at the source: with the original expiry call (no life world writer, so TacticianExpiries
+# writes TacticianWorld units without featFacts), the evidence the writer can produce fails the reader's 'life expiries' check.
+$original = $lifeSource.Replace(', units => TacticianLifeWorld(graph, feat, units))', ')')
+Check ($original -cne $lifeSource) 'the expiry call passes the life world writer'
+$script:W = Get-WriterModel $original $tacSource $fixSource
+$m = $null
+try { $badCold = New-LifeCold; Check ($script:W.B['expiry.world'].Writer -ceq 'TacticianWorld') 'without it the expiry world binds to TacticianWorld'; Assert-KmcCavalierTacticianLifeEvidence $req $badCold } catch { $m = $_.Exception.Message }
+$script:W = $model
+Check ($null -ne $m -and $m.StartsWith('Tactician life evidence failed 1 check(s): life expiries:')) "a reader field the writer does not produce at that path fails the valid case by 'life expiries'"
 
 function Refuse([scriptblock]$Mutate, [string[]]$Steps, [string]$Name) {
     $copy = Copy-Evidence $cold
@@ -118,10 +384,11 @@ function Refuse([scriptblock]$Mutate, [string[]]$Steps, [string]$Name) {
 function Unit-Of($World, [string]$Id) { @($World | Where-Object { $_.id -ceq $Id })[0] }
 function Row-Of($T, [string]$Phase, [string]$Initiator, [string]$Target) { @((Phase-Of $T $Phase).rows | Where-Object { $_.initiator -ceq $Initiator -and $_.target -ceq $Target })[0] }
 function Phase-Of($T, [string]$Name) { @($T.phases | Where-Object { $_.name -ceq $Name })[0] }
+function Cd-Of($Row) { @($Row.sources | Where-Object { $_.fact -ceq $CD })[0] }
 $leak = [pscustomobject]@{feat=$CD;caster='hireA';buff='d';remaining=1.0;carries=$false;carried=0}
 
 # (1) The real teamwork effect, derived from the native component inputs.
-Refuse { param($t) $r = Row-Of $t 'share' 'horse' 'rider'; @($r.sources | Where-Object { $_.fact -ceq $CD })[0].bonus = 2; $r.additional = 3; $r.result = 23 } @('life effect share') 'a +2 where the Large initiator is larger than both (native +4)'
+Refuse { param($t) $r = Row-Of $t 'share' 'horse' 'rider'; (Cd-Of $r).bonus = 2; $r.additional = 3; $r.result = 23 } @('life effect share','life size branch') 'a +2 where the Large initiator is larger than both (native +4)'
 Refuse { param($t) foreach ($r in @((Phase-Of $t 'share').rows | Where-Object { $_.target -ceq 'rider' })) { @($r.near | Where-Object { $_.id -ceq 'hireA' })[0].distance = 3.0 } } @('life adjacency','life effect share') 'a partner adjacent only under the metre reading (ambiguous radius)'
 Refuse { param($t) foreach ($r in @((Phase-Of $t 'share').rows | Where-Object { $_.target -ceq 'rider' })) { @($r.near | Where-Object { $_.id -ceq 'hireA' })[0].los = $false } } @('life adjacency','life effect share') 'a bonus recorded through a partner without line of sight'
 Refuse { param($t) $r = Row-Of $t 'after' 'main' 'rider'; $r.targetHasFeat = $true; $r.targetFeatFacts = @(901) } @('life effect after') 'the owner still holding the feat after the share ended'
@@ -129,9 +396,20 @@ Refuse { param($t) (Phase-Of $t 'none').guard = @('rider:abc:Some.Lasting.Handle
 Refuse { param($t) $r = Row-Of $t 'share' 'main' 'hireA'; $r.result = $r.result + 1 } @('life effect baseline') 'a defence that changed apart from its bonus sources'
 Refuse { param($t) $t.native.radius = 10 } @('life feat') 'a native radius other than the dump''s 5'
 Refuse { param($t) $t.native.prerequisites = @('PrerequisiteFeature') } @('life feat') 'a feat with a prerequisite at level 1'
-# Recipients and the cast.
-Refuse { param($t) $t.cast.everyAfter = @($t.cast.everyAfter | Where-Object { $_.id -cne 'hireB' }) } @('life recipients') 'a derived recipient (B) without the share'
+# Review fixes 4, 5 and 7: the +4 size branch occurs, flat-footed out of combat, every equipped slot scanned.
+Refuse { param($t) $r = Row-Of $t 'share' 'horse' 'rider'; $r.initiatorSize = 4; (Cd-Of $r).bonus = 2; $r.additional = 3; $r.result = 23 } @('life size branch') 'a share phase whose Horse is not larger (the +4 branch never occurs)'
+Refuse { param($t) $r = Row-Of $t 'share' 'main' 'rider'; $r.initiatorSize = 5; (Cd-Of $r).bonus = 4; $r.additional = 5; $r.result = 25 } @('life size branch') 'a main character measured through the +4 branch'
+Refuse { param($t) (Row-Of $t 'after' 'horse' 'hireA').flatFooted = $false } @('life effect baseline') 'a measurement not flat-footed out of combat'
+Refuse { param($t) $p = Phase-Of $t 'share'; $p.equipped = @($p.equipped | Where-Object { $_.id -cne 'horse' }) } @('life guard scope') 'a phase whose guard did not scan one measured unit''s slots'
+# Recipients and the cast (review fix 2).
+Refuse { param($t) $t.cast.everyAfter = @($t.cast.everyAfter | Where-Object { $_.id -cne 'hireB' }) } @('life recipients','life expiry time') 'a derived recipient (B) without the share'
 Refuse { param($t) $t.cast.after.pool = 1 } @('life cast action') 'a cast that did not spend its use'
+Refuse { param($t) $t.cast.result = 'Fail' } @('life cast action') 'a cast that did not finish with the native Success'
+Refuse { param($t) $t.cast | Add-Member interruptedUnfinished $true } @('life cast action') 'an interrupted cast'
+Refuse { param($t) $t.cast | Add-Member runFault 'InvalidOperationException: x' } @('life cast action') 'a cast whose command faulted'
+Refuse { param($t) $t.cast.after.id = 'hireB' } @('life cast action') 'an after record of another unit'
+Refuse { param($t) $t.cast.variant = $CDSwift; $t.cast.variantSwift = $true } @('life cast action') 'a share cast through the swift variant'
+Refuse { param($t) foreach ($u in $t.cast.everyAfter) { foreach ($s in $u.shares) { $s.buff = 'dcfb8dcde6d6a4e72e6216b4be920ebd' } } } @('life cast action') 'a share buff of another feat'
 Refuse { param($t) foreach ($r in $t.hire1) { $r.picks = @("1:$CD") } } @('life hires','life level-up before','life level-up pick') 'a second hire already trained in the feat'
 # (2) Death during the share.
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').shares = @($leak) } @('life death buff rule') 'a share without StayOnDeath kept by the dead Horse'
@@ -139,16 +417,32 @@ Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').featFacts = @(903) } @(
 Refuse { param($t) (Unit-Of $t.death.after 'hireAHorse').dead = $false; (Unit-Of $t.death.after 'hireAHorse').lifeState = 'Conscious' } @('life death native') 'a recipient that never died'
 Refuse { param($t) $t.death.everyAfter = @($t.death.everyAfter | Where-Object { $_.id -cne 'rider' }) } @('life death no leak') "a death that ended another recipient's share"
 Refuse { param($t) (Unit-Of $t.death.after 'hireA').feats = @("$CD/112") } @('life death caster') "the caster's own feat replaced at the death"
+Refuse { param($t) (Unit-Of $t.death.before 'hireAHorse').shares[0].remaining = 0.3 } @('life death before expiry') 'a Horse share that ran out by itself rather than by the death'
+Refuse { param($t) $t.death.gameSecondsGone = $null } @('life death before expiry') 'a death without the game time of the removal'
 # (3) Level-up during the share.
 Refuse { param($t) $t.levelUp.after.featFacts = @(905,950) } @('life level-up fact','life final') 'a level-up that duplicated the fact'
 Refuse { param($t) $t.levelUp | Add-Member fault 'InvalidOperationException: The native controller refused CoordinatedDefense' } @('life level-up pick') 'a refused permanent pick'
 Refuse { param($t) $t.levelUp.after.picks = @("1:$X","9:$X") } @('life level-up pick','life final') 'another feat at the level-9 selection'
 Refuse { param($t) $t.levelUp.after.shares[0].carries = $true } @('life level-up share') 'a share still carrying beside the permanent pick'
-Refuse { param($t) $t.levelUp.after.shares = @() } @('life level-up share') 'a share that ended before the level-up finished'
-Refuse { param($t) $t.levelUp.before.shares = @() } @('life level-up before') 'a level-up without an active share'
+Refuse { param($t) $t.levelUp.after.shares = @() } @('life level-up share','life level-up time') 'a share that ended before the level-up finished'
+Refuse { param($t) $t.levelUp.before.shares = @() } @('life level-up before','life level-up time') 'a level-up without an active share'
+Refuse { param($t) $t.levelUp.after.shares[0].remaining = 17.9 } @('life level-up time') 'a share whose time was renewed during the level-up'
 Refuse { param($t) (Unit-Of $t.final 'hireB').featFacts = @(); (Unit-Of $t.final 'hireB').feats = @("$X/222") } @('life final') 'a permanent feat lost when the share ended'
 Refuse { param($t) (Unit-Of $t.final 'rider').featFacts = @(901) } @('life final') 'the untrained owner keeping the temporary fact'
 Refuse { param($t) $t.everyFinal = @([pscustomobject]@{id='rider';shares=@($leak)}) } @('life expiries') 'a share left in the area'
+# Expiry in game time and the clock (review fix 3).
+Refuse { param($t) $t.clocks[2].playerTimeScale = 4.0 } @('life clock','life death before expiry','life level-up time','life expiry time') 'a native frame step above a quarter second'
+Refuse { param($t) $t.clocks[1].turnBased = $true } @('life clock','life death before expiry','life level-up time','life expiry time') 'a clock sample in turn-based combat'
+Refuse { param($t) $t.expiries[0].gameSeconds = 59.2 } @('life expiry time') 'an expiry later than the cast end plus two frame steps'
+Refuse { param($t) $t.expiries[0].gameSeconds = 58.5 } @('life expiry time') 'an expiry before the cast end'
+Refuse { param($t) $e = $t.expiries[0]; $t.expiries = @($e, [pscustomobject]@{frame=901;gameSeconds=59.0;world=$e.world}) } @('life expiry time') 'a duplicate expiry record'
+Refuse { param($t) (Unit-Of $t.expiries[0].world 'hireB').shares = @($t.levelUp.after.shares[0]) } @('life expiry recipients') "B keeping A's share at the expiry"
+Refuse { param($t) $u = Unit-Of $t.levelUp.world 'rider'; $u.shares = @(); $u.featFacts = @(); $u.feats = @() } @('life expiry recipients') 'an owner that did not hold the share before the expiry'
+# Retraining (charter C03A, review item 9): the explicit not-feasible record is required.
+Refuse { param($t) $t.respec.feasible = $true } @('life respec') 'a retraining record claiming feasibility without an observation'
+Refuse { param($t) $t.respec.reason = 'skipped' } @('life respec') 'a retraining record without the declared reason'
+Refuse { param($t) $t.respec.nativeCanRespec = $false } @('life respec') 'native CanRespec inputs that disagree with the recorded result'
+Refuse { param($t) $t.respec.shares = @() } @('life respec') 'a retraining record taken outside the share'
 # Restoration and identity.
 Refuse { param($t) $t.leaseRestores = @($true,$false) } @('restored') 'the death-time AI lease not restored'
 Refuse { param($t,$f) $f.sourceSha256 = ('0' * 64) } @('identity') 'another foundation Manual'
@@ -168,16 +462,20 @@ foreach ($pair in @(@('cav03-tactician-life-01','cavalier-tactician-life'),@('ca
 }
 Check (((Get-KmcSprint03StableAttempts) | Where-Object { $_ -clike 'cav03-tactician-life-*' }) -join ',' -ceq 'cav03-tactician-life-01,cav03-tactician-life-02') 'both life runs carry the stable-session protection'
 foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeResult.ps1')) {
-    $lines = [IO.File]::ReadAllLines((Join-Path $PSScriptRoot $rel))
+    $lines = [IO.File]::ReadAllLines([IO.Path]::GetFullPath((Join-Path $PSScriptRoot $rel)))
     $life = @($lines | Where-Object { $_.Contains('Assert-KmcCavalierTacticianLifeEvidence') })
     Check ($life.Count -eq 1 -and $life[0].Contains("elseif (`$request.scenario -ceq 'cavalier-tactician-life')")) "$rel dispatches the life run to its own reader only"
 }
-$launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
+$launcher = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1')))
 Check ($launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
     ([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-life','cavalier-strike-low'")).Count -eq 13) 'the launcher authorizes the life hires and lists the life run wherever the Tactician runs are'
-$protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs'))
+$protocol = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs')))
 Check ($protocol.Contains('if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";') -and
     $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario;')) 'the protocol declares exactly the two life runs as a Tactician scenario'
+# Review fix 6: the life hires are admitted by hire order (A to 1, B to 9), never either ceiling for either hire.
+$admission = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $diagDir 'CavalierCombatFixtureAdmission.cs')))
+Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20') -and
+    !$admission.Contains('ceiling != 1 && ceiling != 9')) 'the life admission binds A to ceiling 1 and B to ceiling 9 by hire order'
 
 if ($checks -eq 0) { throw 'No Tactician life reader check ran.' }
 Write-Host "PASS Cavalier Tactician life reader checks $checks"

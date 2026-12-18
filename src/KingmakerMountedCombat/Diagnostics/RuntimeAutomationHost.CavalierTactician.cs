@@ -300,9 +300,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 u.Descriptor.Buffs.RawFacts.OfType<Buff>().SelectMany(b => b.SelectComponents<CavalierTacticianShare>()).Count(h => h.Carries)));
 
         // Wait in game time until every share has ended (bounded by the latest end time plus 3 s and 150 real seconds), recording each
-        // change of the share and fact picture.
-        private IEnumerator TacticianExpiries(Game game, CavalierClassGraph graph, UnitEntityData[] all, JArray into)
+        // change of the share and fact picture. world writes each record's snapshot (default: the share and swift TacticianWorld; the
+        // life run passes its own TacticianLifeWorld, whose units also carry the fact identities its reader checks).
+        private IEnumerator TacticianExpiries(Game game, CavalierClassGraph graph, UnitEntityData[] all, JArray into, Func<UnitEntityData[], JArray> world = null)
         {
+            if (world == null) world = observed => TacticianWorld(graph, observed);
             var units = Game.Instance.State.Units.Where(u => u?.Descriptor != null).ToArray();
             var end = units.SelectMany(u => u.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => b.SelectComponents<CavalierTacticianShare>().Any()))
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
@@ -315,7 +317,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var now = TacticianSignature(all, graph);
                 if (now == seen) continue;
                 seen = now;
-                into.Add(new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = TacticianWorld(graph, all) });
+                into.Add(new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = world(all) });
                 if (TacticianEveryShare().Count == 0) break;
             }
         }
