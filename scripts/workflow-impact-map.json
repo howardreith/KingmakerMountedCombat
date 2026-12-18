@@ -399,6 +399,7 @@
         "scripts/runtime/CavalierPlan.ps1",
         "scripts/runtime/cavalier-plans/*",
         "scripts/cavalier/CavalierPlanProbe.cs",
+        "scripts/cavalier/CavalierPlanWorld.cs",
         "scripts/cavalier/New-CavalierPlanSample.ps1",
         "scripts/Test-CavalierPlan.ps1"
       ],
@@ -416,7 +417,8 @@
       ],
       "neighbors": [
         "the Challenge combat fixture, its admission, the diagnostic target service and the private publication (cavalier-tactician and cavalier-party families)",
-        "the native die method RulebookEvent.Dice.D, patched only while a plan runs"
+        "the native die method RulebookEvent.Dice.D and the damage count RuleCalculateDamage.CountDamageValue, patched only while a plan runs",
+        "Mighty Charge and the capstones with their probe CavalierChargeProbe.cs, which the offline plan world shares"
       ],
       "safetyChecks": [
         "only a plan listed by name, hash and run in the reviewed manifest is admitted, by the launcher, the request readers and the engine",

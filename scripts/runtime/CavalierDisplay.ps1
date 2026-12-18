@@ -177,7 +177,7 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
     if ((Get-KmcSha256 $RequestPath) -cne $RequestHash) { throw 'Cavalier request changed before launch.' }
     $request = Read-KmcJson $RequestPath
     # A native plan's request still carries exactly the tracked, reviewed plan of its run, in the bytes whose hash the game is given.
-    if ([string]$request.scenario -ceq 'cavalier-plan') {
+    if ([string](Get-KmcPlanField $request 'scenario') -ceq 'cavalier-plan') {
         Assert-KmcCavalierPlanRequest $request
         if ((Get-KmcSha256 $RequestPath) -cne $RequestHash) { throw 'Cavalier request changed before launch.' }
     }

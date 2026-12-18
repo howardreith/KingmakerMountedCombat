@@ -211,9 +211,9 @@ public static class CavalierPlanProbe
             Set(trace, "Step", "s3");
             Func<int, int, int> roll = (rolls, sides) => (int)Rulebook.Trigger(new RuleRollDice(rider, new DiceFormula(rolls, (DiceType)sides))).Result;
             foreach (int rolls in new[] { 1, 3 }) { roll(rolls, 8); JObject natural = of("die").Last(); Check((int)natural["rolls"] == rolls && (int)natural["die"] == 8 && (int)natural["value"] == 2 * rolls && natural["forced"] == null, "a natural " + rolls + "d8 is recorded as " + natural["rolls"] + "d8"); }
-            declare.Invoke(trace, new object[] { rider, "dice", "2d8", new[] { 11 } });
+            declare.Invoke(trace, new object[] { rider, "dice", "2d8", new[] { 8 } });
             Check(roll(1, 8) == 2 && roll(2, 6) == 4 && (int)Get(trace, "Unused") == 1, "a declared 2d8 decides neither a 1d8 nor a 2d6");
-            Check(roll(2, 8) == 11 && (int)of("die").Last()["rolls"] == 2 && (int)of("die").Last()["forced"] == 5 && (int)Get(trace, "Unused") == 0, "it decides the 2d8 it names");
+            Check(roll(2, 8) == 8 && (int)of("die").Last()["rolls"] == 2 && (int)of("die").Last()["forced"] == 5 && (int)Get(trace, "Unused") == 0, "it decides the 2d8 it names");
             declare.Invoke(trace, new object[] { rider, "dice", "1d4", new[] { 9 } });
             Check((int)Rulebook.Trigger(new RuleRollDice(rider, new DiceFormula(1, DiceType.D4))).Result == 2 && ((JArray)Get(trace, "Errors")).Count == 1, "an impossible value is a recorded fault, never a result");
             // Without the run's custody no declared value is returned any more, and the run is faulted.

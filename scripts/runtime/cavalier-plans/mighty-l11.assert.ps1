@@ -1,6 +1,6 @@
 param($Run)
 # Sprint 04A on one rider at level 10, then 11 (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). Each target's defenses are fitted to the rider's
-# own bonuses when it is created, so the declared dice decide: 15 and 17 hit, 1 misses or confirms nothing, a maneuver 14 or 20 succeeds and a 1 fails.
+# own bonuses when it is created, so the declared dice decide: 16 to 18 hit, 1 misses or confirms nothing, a maneuver 14 or 20 succeeds and a 1 fails.
 function Strike([string]$Step, [bool]$Hits = $true, [bool]$Charge = $true) {
     $s = Get-KmcPlanStrike $Run $Step -Charge $Charge
     Assert-KmcPlanEqual $s.roll.hit $Hits "$Step hit"; if ($Hits) { Assert-KmcPlanFactor $s 1 $Step }
@@ -27,7 +27,11 @@ function Check([string]$Step, [string]$Type, [bool]$Success) {
     foreach ($unit in 'rider','riderMount',$to) {
         $a = @($s.attack.standing.$unit); $b = @($m.before.$unit); $c = @($m.standing.$unit)
         if ($a.Count -ne 6 -or $b.Count -ne 6 -or $c.Count -ne 6) { throw "$Step records no place and actions of $unit." }
-        for ($i = 0; $i -lt 6; $i++) { if ([Math]::Abs($b[$i] - $a[$i]) -gt 0.002 -or [Math]::Abs($c[$i] - $b[$i]) -gt 0.002) { throw "The maneuver in $Step changed the place or actions of $unit at once." } }
+        # Between the finished attack and the maneuver nobody moves and no cooldown drops or reaction returns; the maneuver itself changes nothing.
+        for ($i = 0; $i -lt 6; $i++) {
+            $between = [double]$b[$i] - [double]$a[$i]; $changed = if ($i -lt 2) { [Math]::Abs($between) -gt 0.002 } elseif ($i -lt 5) { $between -lt -0.002 } else { $between -gt 0 }
+            if ($changed -or [Math]::Abs([double]$c[$i] - [double]$b[$i]) -gt 0.002) { throw "The maneuver in $Step changed the place or actions of $unit at once." }
+        }
     }
     # Afterwards an action cooldown only runs down with the game's own time; a returned action would have dropped it at once.
     foreach ($unit in 'rider','riderMount') {
@@ -48,7 +52,7 @@ Case 'C04A-1 level 11 doubles it for the charge strike' {
 }
 Case 'C04A-1 an ordinary attack of the same rider keeps its range and attempts nothing' {
     Assert-KmcPlanEqual @((Get-KmcPlanState $Run 'charge-tripfails' 'rider').toggles | Where-Object { [string]$_ -clike 'CavalierMightyChargeTripToggle:*' }).Count 1 'the Trip preference'
-    $s = Strike 'strike-ordinary' $true $false; Range $s 19 $false 17 'strike-ordinary'; Assert-KmcPlanEqual $s.roll.threat $false 'threat'; Off 'strike-ordinary'
+    $s = Strike 'strike-ordinary' $true $false; Range $s 19 $false 18 'strike-ordinary'; Assert-KmcPlanEqual $s.roll.threat $false 'threat'; Off 'strike-ordinary'
 }
 Case 'C04A-2 Off attempts nothing' { foreach ($step in 'charge-off','charge-after') { [void](Strike $step); Off $step } }
 Case 'C04A-2 Trip knocks a legal target down once' {

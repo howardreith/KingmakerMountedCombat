@@ -115,7 +115,7 @@ public static partial class CavalierChargeProbe
         readonly Dictionary<string, UnitEntityData> units = new Dictionary<string, UnitEntityData>();
         readonly HashSet<string> removed = new HashSet<string>();
         readonly Dictionary<ItemEntityWeapon, WeaponEnergyDamageDice> flames = new Dictionary<ItemEntityWeapon, WeaponEnergyDamageDice>();
-        readonly JObject plan; readonly Type traceType; readonly Player player; readonly ItemEntityWeapon sword, spear; readonly Meddler meddler;
+        readonly JObject plan; readonly Type traceType; readonly Player player; readonly ItemEntityWeapon sword, spear, plain; readonly Meddler meddler;
         object trace; int frame = 500; UnitAttack delivering; GameLogicComponent extra; bool capstone;
 
         public PlanWorld(JObject plan, Game game)
@@ -123,7 +123,7 @@ public static partial class CavalierChargeProbe
             this.plan = plan; player = game.Player; traceType = K("Diagnostics.CavalierPlanTrace");
             foreach (string name in new[] { "rider", "riderMount", "owner", "ownerMount", "main" }) Add(name, name.EndsWith("Mount") ? 0.9f : 0.5f, 0f);
             sword = Make("LongswordFlamingPlus1", 19, DamageCriticalModifierType.X2, WeaponCategory.Longsword, false, true); spear = Make("LongspearFlamingPlus1", 20, DamageCriticalModifierType.X3, WeaponCategory.Longspear, true, true);
-            Hold(Make("StandardLongsword", 19, DamageCriticalModifierType.X2, WeaponCategory.Longsword, false, false));
+            plain = Make("StandardLongsword", 19, DamageCriticalModifierType.X2, WeaponCategory.Longsword, false, false); Hold(plain);
             chargeFeature = Grant(units["rider"], chargeBlueprint, null); Grant(units["rider"], mightyBlueprint, null); Toggle("Off"); Level((int)plan["actors"]["rider"]["level"]);
             meddler = new Meddler { Rider = units["rider"], Mount = units["riderMount"] };
         }
@@ -261,7 +261,7 @@ public static partial class CavalierChargeProbe
                     switch (kind)
                     {
                         case "arena": case "mount": break;
-                        case "equip": Hold(((string)step["item"]).StartsWith("b0bd0c59") ? spear : sword); break;
+                        case "equip": string item = (string)step["item"]; Hold(item.StartsWith("b0bd0c59") ? spear : item.StartsWith("308494ef") ? sword : item.StartsWith("6fd0a849") ? plain : null); break;
                         case "levelUp": Level((int)step["to"]); break;
                         case "toggle": Toggle(!(bool)step["on"] ? "Off" : ((string)step["ability"]).Contains("Trip") ? "Trip" : "BullRush"); result["acted"] = true; break;
                         case "inject":

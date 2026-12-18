@@ -216,7 +216,8 @@ public static partial class CavalierChargeProbe
         public Strike()
         {
             Rider = Unit("rider", 0.5f, 0f); Mount = Unit("mount", 0.9f, 0f); Target = Unit("target", 0.5f, Reach + addedReach.Feet().Meters + 1.3f);
-            values[Rider.Stats.Reach] = 5 + addedReach;
+            // Also the value itself: its small native getter may already be compiled into a caller that the stub no longer reaches.
+            values[Rider.Stats.Reach] = 5 + addedReach; Set(Rider.Stats.Reach, "ModifiedValue", 5 + addedReach);
             Type pair = K("Integration.MountedPairAttackCommand");
             Command = (UnitAttack)Blank(pair);
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", Target);

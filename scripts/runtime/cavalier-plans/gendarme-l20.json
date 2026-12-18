@@ -19,8 +19,8 @@
     "rider": {"level": 19, "order": "Lion", "mount": "Horse", "archetype": "Archetype.Gendarme"}
   },
   "targets": {
-    "wall": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 17}},
-    "sealed": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 17}, "facts": ["ced0f4e5d02d5914a9f9ff74acacf26d"]}
+    "wall": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 19}},
+    "sealed": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 19}, "facts": ["ced0f4e5d02d5914a9f9ff74acacf26d"]}
   },
   "steps": [
     {"id": "weapon-19", "do": "equip", "actor": "rider", "item": "308494efb0fdf5c4a9043abb4ea49893"},
@@ -29,7 +29,7 @@
     {"id": "sneak", "do": "inject", "unit": "rider", "stat": "SneakAttack", "set": 1},
     {"id": "spawn-nineteen", "do": "spawn", "target": "wall", "as": "t-nineteen", "actor": "rider", "lane": 9},
     {"id": "expose-nineteen", "do": "inject", "unit": "t-nineteen", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-nineteen", "do": "charge", "actor": "rider", "target": "t-nineteen", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-nineteen", "do": "charge", "actor": "rider", "target": "t-nineteen", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "clear-nineteen", "do": "remove", "unit": "t-nineteen"},
     {"id": "down-19", "do": "dismount", "actor": "rider"},
     {"id": "level-20", "do": "levelUp", "actor": "rider", "to": 20},
@@ -37,7 +37,7 @@
     {"id": "mount-20", "do": "mount", "actor": "rider"},
     {"id": "spawn-hit", "do": "spawn", "target": "wall", "as": "t-hit", "actor": "rider", "lane": 9},
     {"id": "expose-hit", "do": "inject", "unit": "t-hit", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-hit", "do": "charge", "actor": "rider", "target": "t-hit", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-hit", "do": "charge", "actor": "rider", "target": "t-hit", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "strike-ordinary", "do": "attack", "actor": "rider", "target": "t-hit", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "clear-hit", "do": "remove", "unit": "t-hit"},
     {"id": "home-hit", "do": "move", "actor": "rider"},
@@ -66,7 +66,7 @@
     {"id": "mount-spear", "do": "mount", "actor": "rider"},
     {"id": "spawn-spearhit", "do": "spawn", "target": "wall", "as": "t-spearhit", "actor": "rider", "lane": 9},
     {"id": "expose-spearhit", "do": "inject", "unit": "t-spearhit", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-spearhit", "do": "charge", "actor": "rider", "target": "t-spearhit", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [15]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-spearhit", "do": "charge", "actor": "rider", "target": "t-spearhit", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "clear-spearhit", "do": "remove", "unit": "t-spearhit"},
     {"id": "home-spearhit", "do": "move", "actor": "rider"},
     {"id": "spawn-spearcritical", "do": "spawn", "target": "wall", "as": "t-spearcritical", "actor": "rider", "lane": 9},
