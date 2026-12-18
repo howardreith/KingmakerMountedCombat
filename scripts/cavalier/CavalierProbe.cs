@@ -366,6 +366,15 @@ public static partial class CavalierChassisProbe
             typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFact, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierShroudBlueprints"), donor), iconFact);
         }
+        // Sprint 06B: the Paw's icon donors that no order before it brought.
+        Type pawOrder = K("KingmakerMountedCombat.Integration.CavalierPawBlueprints");
+        foreach (string donor in new[] { "ChallengeIconGuid", "WardIconGuid", "FerocityIconGuid", "SlayerIconGuid" }.Select(x => (string)Get(pawOrder, x)).Concat((string[])Get(pawOrder, "SaveIconGuids")))
+        {
+            if (n.ById.ContainsKey(donor)) continue;
+            BlueprintFeature iconFeature = New<BlueprintFeature>("IconDonor" + donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFeature, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add(donor, iconFeature);
+        }
         return n;
     }
 
