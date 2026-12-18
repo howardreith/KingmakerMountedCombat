@@ -115,6 +115,9 @@ namespace KingmakerMountedCombat.Integration
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
+                // Cavalier Sprint 06B: Danger Ward answers a failed save before anything is told of its result.
+                PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow), "OnTrigger", 0x0600731C, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
+                    null, null, nameof(PatchMethods.CavalierSaveTranspiler));
                 // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
@@ -2088,6 +2091,24 @@ namespace KingmakerMountedCombat.Integration
                     try { if (strike != null) CavalierCapstoneCharge.Calculated(rule, strike, done); }
                     catch (Exception error) { CavalierChallengeService.Report("The charge multiplier was not cleared: " + error); }
                 }
+            }
+
+            // Two exact places of the native rule: its one die, and the statistic it sets last.
+            internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var body = instructions.ToList();
+                int At(MethodInfo native)
+                {
+                    var found = Enumerable.Range(0, body.Count).Where(index => Equals(body[index].operand, native)).ToList();
+                    return found.Count == 1 ? found[0] : throw new InvalidOperationException("RuleSavingThrow.OnTrigger no longer calls " + native?.Name + " once (found " + found.Count + ").");
+                }
+                var settled = At(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true));
+                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
+                var die = At(typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod());
+                body.Insert(die, new CodeInstruction(OpCodes.Ldarg_0) { labels = body[die].labels });
+                body[die + 1].labels = new List<Label>();
+                body[die + 1].operand = typeof(CavalierSaveReroll).GetMethod("Roll", BindingFlags.Static | BindingFlags.NonPublic);
+                return body;
             }
 
             internal static bool ApplyChargeArmor(Kingmaker.UnitLogic.FactLogic.AddStatBonus __instance) =>

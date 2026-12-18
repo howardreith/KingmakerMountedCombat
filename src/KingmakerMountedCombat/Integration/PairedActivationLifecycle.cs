@@ -769,6 +769,10 @@ namespace KingmakerMountedCombat.Integration
                 activation.OwnsRoundEffects(actor, turn);
         }
 
+        // The mount's own share of the pair's turn: from its native preparation until the turn ends, whoever the native current unit is.
+        internal bool IsPartnerTurn(UnitEntityData actor, TurnController turn) => turn != null && actor == activation?.Partner &&
+            (IsPreparingPairedActor(actor) || OwnsPartnerRoundEffects(turn.Unit, actor));
+
         internal bool NativeActorEligibleForCommand(UnitEntityData actor, UnitCommand command)
         {
             if (actor.IsCurrentUnit()) return true;
