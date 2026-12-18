@@ -79,7 +79,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprint 03A Tactician observations on the same read-only foundation (fresh hires through the real level-up path).
         public const string CavalierTacticianShareScenario = "cavalier-tactician-share";
         public const string CavalierTacticianSwiftScenario = "cavalier-tactician-swift";
-        internal static bool IsCavalierTactician(string scenario) => scenario == CavalierTacticianShareScenario || scenario == CavalierTacticianSwiftScenario;
+        public const string CavalierTacticianLifeScenario = "cavalier-tactician-life";
+        // Sprint 03A combat action economy (review R4.4, C03A-2): the native standard and swift debits of the Tactician share in turn-based combat.
+        public const string CavalierTacticianCombatScenario = "cavalier-tactician-combat";
+        internal static bool IsCavalierTactician(string scenario) => scenario == CavalierTacticianShareScenario || scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;
         // Sprint 03B Banner observations on the same read-only foundation (two hires levelled to 5 and 20 through the real level-up path).
         public const string CavalierBannerAuraScenario = "cavalier-banner-aura";
         internal static bool IsCavalierBanner(string scenario) => scenario == CavalierBannerAuraScenario;
@@ -97,6 +100,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02" || run == "cav02-challenge-types-03" || run == "cav02-challenge-types-04" || run == "cav02-challenge-types-05" || run == "cav02-challenge-types-06" || run == "cav02-challenge-types-07";
             if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02" || run == "cav03-tactician-share-03" || run == "cav03-tactician-share-04";
             if (scenario == CavalierTacticianSwiftScenario) return run == "cav03-tactician-swift-01" || run == "cav03-tactician-swift-02";
+            if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";
+            if (scenario == CavalierTacticianCombatScenario) return run == "cav03-tactician-combat-01" || run == "cav03-tactician-combat-02";
             if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";
             if (scenario == CavalierBannerChargeScenario) return run == "cav03-banner-charge-01" || run == "cav03-banner-charge-02";
             if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";

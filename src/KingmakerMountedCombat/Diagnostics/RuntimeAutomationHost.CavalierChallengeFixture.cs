@@ -222,7 +222,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
                         challengeRulesSequence = fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
-                            request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) : TacticianSwift(game, graph);
+                            request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
+                            request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? TacticianLife(game, graph) :
+                            request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? TacticianCombat(game, graph) : TacticianSwift(game, graph);
                         AdvanceChallengeFixture(13);
                         return;
                     }

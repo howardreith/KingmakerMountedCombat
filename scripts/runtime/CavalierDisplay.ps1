@@ -63,6 +63,8 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) { return 'cavalier-challenge-types' }
     if ($RunId -cin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) { return 'cavalier-tactician-share' }
     if ($RunId -cin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) { return 'cavalier-tactician-swift' }
+    if ($RunId -cin @('cav03-tactician-life-01','cav03-tactician-life-02')) { return 'cavalier-tactician-life' }
+    if ($RunId -cin @('cav03-tactician-combat-01','cav03-tactician-combat-02')) { return 'cavalier-tactician-combat' }
     if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02')) { return 'cavalier-banner-aura' }
     if ($RunId -cin @('cav03-banner-charge-01','cav03-banner-charge-02')) { return 'cavalier-banner-charge' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
@@ -101,7 +103,7 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-banner-aura','cavalier-banner-charge','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
     $declared = Get-KmcCavalierPlannedScenario $Request.runId
@@ -118,13 +120,14 @@ function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs,
     throw ("Unsupported Cavalier display at preflight or launch (mode {0}, logical {1}, remote {2})." -f $Display.pixels,$Display.logicalPixels,$Display.remote)
 }
 
-# The final overnight Charge experiments and every Sprint 03 run. Refuse a session transition less than 5 minutes old (owner
-# instruction of 17 December 2026, lowering the original 45 minutes),
-# missing event history and noninteractive sessions before staging. Re-read
-# under the lock. The start wrapper compares the two receipts byte for byte.
+# The session identity stamp of the final overnight Charge experiments and every Sprint 03 run: the interactive session and the
+# newest Terminal Services session event. There is no minimum session age: the owner's presence on DATA (a login, reconnect or
+# disconnect, even just now) is not an impediment to testing (owner, 17 December 2026; the 45-minute wait Pro set for Sprint 02
+# was first lowered to 5 minutes and then removed). Refused: a noninteractive session, a missing event history and an event
+# dated after the reading. Re-read under the lock; a stale preflight is refused and refreshed at once (below).
 function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed,[datetime]$Now) {
-    if ($Session -le 0 -or $Record -le 0 -or $Changed -le [datetime]::MinValue -or ($Now-$Changed).TotalMinutes -lt 5) {
-        throw 'The session has not been stable for 5 minutes.'
+    if ($Session -le 0 -or $Record -le 0 -or $Changed -le [datetime]::MinValue -or $Changed -gt $Now) {
+        throw 'The session record is missing, noninteractive or dated in the future.'
     }
     return "$Session/$Record/$($Changed.Ticks)"
 }
@@ -179,6 +182,22 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
     $receiptHash = Get-KmcSha256 $receipt
     & $StartGame
     return $receiptHash
+}
+
+# A session transition between the preflight and the launch is not an impediment: the stale preflight is still refused by
+# Invoke-KmcCavalierDisplayStart, the readings are refreshed at once, and the launch proceeds on the fresh preflight when nothing
+# but the session stamp changed. Any other change (display, plan, prefs, snapshot, request) is refused as before.
+function Invoke-KmcCavalierDisplayStartRefreshed($Preflight, $Lock, $Snapshot, [string]$SnapshotPath, [string]$RequestPath,
+    [string]$RequestHash, [scriptblock]$StartGame) {
+    try { return (Invoke-KmcCavalierDisplayStart $Preflight $Lock $Snapshot $SnapshotPath $RequestPath $RequestHash $StartGame) }
+    catch { if ($_.Exception.Message -cne 'Cavalier display preflight changed before launch.') { throw } }
+    $request = Read-KmcJson $RequestPath
+    $fresh = New-KmcCavalierDisplayPreflight $Lock $request $Snapshot $SnapshotPath $Preflight.planHash
+    if (-not $Preflight.Contains('sessionStamp') -or -not $fresh.Contains('sessionStamp')) { throw 'Cavalier display preflight changed before launch.' }
+    $before = [ordered]@{}; foreach ($key in @($Preflight.Keys)) { if ($key -cne 'sessionStamp') { $before[$key] = $Preflight[$key] } }
+    $after = [ordered]@{}; foreach ($key in @($fresh.Keys)) { if ($key -cne 'sessionStamp') { $after[$key] = $fresh[$key] } }
+    if (($before | ConvertTo-Json -Compress) -cne ($after | ConvertTo-Json -Compress)) { throw 'Cavalier display preflight changed before launch.' }
+    return (Invoke-KmcCavalierDisplayStart $fresh $Lock $Snapshot $SnapshotPath $RequestPath $RequestHash $StartGame)
 }
 
 # Settlement and recovery verify the launch receipt and both original inputs before admitting either typed change.
