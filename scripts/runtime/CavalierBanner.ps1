@@ -317,6 +317,19 @@ function Assert-KmcBannerState($State, [string[]]$Live, [string[]]$Units, [strin
     return $areaOf
 }
 
+# A settled state with rule values: the state itself, then the native membership, areas and values. The tolerated switched-off-area
+# effects ($Orphan, only on $Left) are left out of the expectation, so whatever they still gave shows as a wrong value.
+function Assert-KmcBannerMeasured($State, [string[]]$Live, [string[]]$Units, [string]$Main, [string]$Label, [string[]]$Left = @(), [string]$Orphan = '') {
+    $areaOf = Assert-KmcBannerState $State $Live $Units $Label $Left $Orphan
+    if ((@($State.units | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($Units | Sort-Object) -join ',')) { throw "$Label values do not cover its units." }
+    $view = [pscustomobject]@{ name = $Label; sources = $State.sources; range = $State.range; areas = $State.areas; units = $State.units; areaOf = $areaOf
+        world = @($State.world | ForEach-Object { $id = [string]$_.id; [pscustomobject]@{ id = $id; effects = @($_.effects | Where-Object { !($Orphan -and $Left -ccontains $id -and [string]$_.area -ceq $Orphan) }) } }) }
+    Assert-KmcBannerMembership $view $Live
+    Assert-KmcBannerAreaRange $view $Live $Units
+    Assert-KmcBannerValues $view $Live $Main
+    return $view
+}
+
 # Retraining a live source into another class (recorded by the Tactician life run's native respec): the Banner feature, aura, area,
 # every effect it gave and every listener are gone; before it, the source projected onto at least one other unit.
 function Assert-KmcBannerRespec($Before, $After, [string]$Unit) {
@@ -425,6 +438,8 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     try { $s5 = [string]$b.hires.s5; $s20 = [string]$b.hires.s20; $s5Horse = [string]$b.hires.s5Horse; $s20Horse = [string]$b.hires.s20Horse; $sources = [string[]]@($s5, $s20) } catch { }
     function Get-Sources { if ($null -eq $sources -or [string]::IsNullOrEmpty($s5) -or [string]::IsNullOrEmpty($s20)) { throw 'The hire identities are unreadable.' }; return ,$sources }
     function Get-Observed { return [string[]]@($f.rider,$f.horse,$s5,$s5Horse,$s20,$s20Horse,$f.control) }
+    # Every record with rule values: the phases and the measured states of the dismissed source's return.
+    $measured = @(if ($b) { @($b.phases); if (Test-KmcBannerHas $b 'ends') { foreach ($n in @('rejoinedOut','rejoinedIn','cleaned')) { if (Test-KmcBannerHas $b.ends $n) { $b.ends.$n } } } })
 
     Step 'identity' {
         if ($Request.scenario -cne 'cavalier-banner-aura' -or $Request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02') -or $f.runId -cne $Request.runId -or
@@ -512,7 +527,7 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         foreach ($kind in @('save','attack','sleep')) {
             if ($b.guard.$kind -isnot [array] -or $b.guard.$kind.Count -ne 0) { throw ("A native handler with a lasting $kind effect blocked the measurement: " + (@($b.guard.$kind) -join ', ')) }
         }
-        foreach ($p in @($b.phases)) {
+        foreach ($p in $measured) {
             foreach ($row in @($p.units)) {
                 foreach ($skipped in @('savesSkipped','attackSkipped')) { if ($null -ne $row.PSObject.Properties[$skipped]) { throw "Phase $($p.name): $($row.id) $skipped ($($row.$skipped))." } }
             }
@@ -532,7 +547,7 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         }
     }
     Step 'side effects' {
-        foreach ($p in @($b.phases)) {
+        foreach ($p in $measured) {
             foreach ($row in @($p.units)) {
                 foreach ($field in @('will','attack','hp','buffs')) {
                     if ((Get-KmcBannerInt $row.before.$field "$($row.id) $field before") -ne (Get-KmcBannerInt $row.after.$field "$($row.id) $field after")) { throw "Phase $($p.name): $($row.id) $field changed across the rules." }
@@ -550,7 +565,7 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         }
     }
     Step 'unrelated' {
-        foreach ($p in @($b.phases)) {
+        foreach ($p in $measured) {
             foreach ($row in @($p.units)) {
                 if ((Get-KmcBannerInt $row.saves.none.value 'unrelated save') -ne (Get-KmcBannerInt $row.will 'Will')) { throw "Phase $($p.name): $($row.id) gained a bonus on a save without a descriptor." }
             }
@@ -695,29 +710,66 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         Assert-KmcBannerListeners $final.world 'Final'
         if ([string[]]@($final.party) -cnotcontains $s5 -or [string[]]@($final.party) -cnotcontains $s20) { throw 'A hire left the party.' }
     }
-    # The ends of a source after the finish state (C03B-3): S5 dies, S20 is dismissed and rejoins.
+    # The ends of a source after the finish state (C03B-3): S20 is dismissed beside the living S5 and rejoins, then S5 dies.
+    function Get-End([string]$Name) {
+        $e = $b.ends.$Name
+        if (!(Get-KmcBannerBool $e.settle.settled "$Name settled")) { throw "The $Name state did not settle." }
+        if ((@($e.finallyDead) -join ',') -cne $(if ($Name -ceq 'death') { $s5 } else { '' })) { throw "The finally dead units of $Name differ." }
+        $gone = @(if ($Name -ceq 'removed') { $s20; $s20Horse })
+        if ((@($e.inGame | Sort-Object) -join ',') -cne (@((Get-Observed) | Where-Object { $_ -cnotin $gone } | Sort-Object) -join ',')) { throw "The units in the game at $Name differ." }
+        return $e
+    }
+    function Get-FinalArea([string]$Source) {
+        $a = @($b.final.areas | Where-Object { [string]$_.caster -ceq $Source -and $_.ended -is [bool] -and !$_.ended })
+        if ($a.Count -ne 1) { throw "The finish state has no single live area from $Source." }
+        return [string]$a[0].id
+    }
+    # The living S5's effects (holder and buff instance) on the units that never left: the other source's dismissal must not touch them.
+    function Get-Kept($World) { return (@($World | Where-Object { [string]$_.id -cnotin @($s20,$s20Horse) } | ForEach-Object { $u = $_; $u.effects | Where-Object { [string]$_.caster -ceq $s5 } | ForEach-Object { "$($u.id)/$($_.area)/$($_.instance)" } } | Sort-Object) -join ',') }
+    Step 'source dismissed' {
+        $r = Get-End 'removed'; $old = Get-FinalArea $s20
+        if (@($b.final.world | Where-Object { [string]$_.id -cnotin @($s20,$s20Horse) -and @($_.effects | Where-Object { [string]$_.caster -ceq $s20 }).Count -eq 1 }).Count -eq 0) { throw 'No unit that stays held S20''s Banner before its dismissal.' }
+        $areas = Assert-KmcBannerState $r @($s5) (Get-Observed) 'Dismissed' @($s20,$s20Horse) $old
+        if ($areas[$s5] -cne (Get-FinalArea $s5) -or !(Get-Kept $r.world) -or (Get-Kept $r.world) -cne (Get-Kept $b.final.world)) { throw 'The living source''s Banner changed with the other source''s dismissal.' }
+    }
+    Step 'source rejoined' {
+        $old = Get-FinalArea $s20; $left = @($s20,$s20Horse); $o = Get-End 'rejoinedOut'
+        $out = Assert-KmcBannerMeasured $o (Get-Sources) (Get-Observed) ([string]$f.control) 'Rejoined, Horse outside' $left $old
+        if ($out.areaOf[$s20] -ceq $old -or $out.areaOf[$s5] -cne (Get-FinalArea $s5) -or (Get-KmcBannerEffects $out $s20 $s20).Count -ne 1) { throw 'The rejoined source does not project one new area beside the living one.' }
+        if ((Get-Kept $o.world) -cne (Get-Kept $b.final.world)) { throw 'The living source''s Banner changed with the other source''s return.' }
+        # Beyond both live Banners, the Horse's own footprint included: nothing, whatever effect it came back with.
+        foreach ($s in (Get-Sources)) {
+            $row = Get-KmcBannerRow $out $s $s20Horse
+            if ($row.inRange -or (Get-KmcBannerNumber $row.distance 'Horse distance') -le (Get-KmcBannerLimit $b) + (Get-KmcBannerNumber $row.corpulence 'Horse footprint') + 0.25) { throw "S20's Horse is not clearly beyond $s." }
+        }
+        Assert-KmcBannerObservedIs $out $s20Horse (Get-KmcBannerZero) 'Rejoined, Horse outside'
+        $i = Get-End 'rejoinedIn'
+        $in = Assert-KmcBannerMeasured $i (Get-Sources) (Get-Observed) ([string]$f.control) 'Rejoined, Horse inside' $left $old
+        if ($in.areaOf[$s20] -cne $out.areaOf[$s20] -or (Get-KmcBannerEffects $in $s20Horse $s20).Count -ne 1) { throw 'S20''s Horse does not hold one effect of the new area.' }
+        Assert-KmcBannerObservedIs $in $s20Horse ([ordered]@{ fear = 5; charm = 2; compulsion = 2; fearCompulsion = 5; charge = 4; opportunity = 0 }) 'Rejoined, Horse inside (once)'
+    }
+    Step 'orphans cleaned' {
+        $p = $b.pauseCycle
+        if ((Get-KmcBannerBool $p.before 'paused before') -or !(Get-KmcBannerBool $p.during 'paused during') -or (Get-KmcBannerBool $p.after 'paused after')) { throw 'The native pause cycle was not observed.' }
+        # Nothing is tolerated any more: one effect and one listener pair per member and live source, each naming that source's live area.
+        $c = Assert-KmcBannerMeasured (Get-End 'cleaned') (Get-Sources) (Get-Observed) ([string]$f.control) 'After the native cleanup'
+        if ($c.areaOf[$s20] -ceq (Get-FinalArea $s20) -or (Get-KmcBannerEffects $c $s20Horse $s20).Count -ne 1) { throw 'S20''s Horse does not hold exactly its new Banner after the native cleanup.' }
+    }
     Step 'source death' {
-        $units = Get-Observed; $d = $b.ends.death
-        if (@($b.final.world | Where-Object { [string]$_.id -cne $s5 -and @($_.effects | Where-Object { [string]$_.caster -ceq $s5 }).Count -eq 1 }).Count -eq 0) { throw 'No other unit held S5''s Banner before its death.' }
-        if (!(Get-KmcBannerBool $d.settle.settled 'death settled') -or @($d.inGame).Count -ne $units.Count) { throw 'The death state did not settle with every unit in the game.' }
-        $null = Assert-KmcBannerState $d @($s20) $units 'Death'
+        $d = Get-End 'death'
+        if (@($b.ends.cleaned.world | Where-Object { [string]$_.id -cne $s5 -and @($_.effects | Where-Object { [string]$_.caster -ceq $s5 }).Count -eq 1 }).Count -eq 0) { throw 'No other unit held S5''s Banner before its death.' }
+        $null = Assert-KmcBannerState $d @($s20) (Get-Observed) 'Death'
         $u = Get-KmcBannerById $d.world $s5 'Death world'
-        if ([string]$u.lifeState -cne 'Dead' -or (@($d.finallyDead) -join ',') -cne $s5) { throw 'S5 did not die finally (revived, or only at Death''s Door).' }
+        if ([string]$u.lifeState -cne 'Dead') { throw 'S5 did not die finally (revived, or only at Death''s Door).' }
         if (!(Get-KmcBannerBool $u.banner 'dead source feature') -or (Get-KmcBannerBool $u.aura 'dead source aura') -or $u.effects.Count -ne 0) { throw 'S5 is not a dead Banner source without its aura.' }
         if (@($d.world | Where-Object { [string]$_.id -cne $s20 -and $_.effects.Count -eq 1 }).Count -eq 0) { throw 'The living source''s Banner did not survive the other source''s death.' }
+        $frames = @(foreach ($n in @('removed','rejoinedOut','rejoinedIn','cleaned','death')) { Get-KmcBannerInt $b.ends.$n.frame "$n frame" })
+        for ($k = 1; $k -lt $frames.Count; $k++) { if ($frames[$k] -le $frames[$k - 1]) { throw 'The ends are out of order.' } }
     }
-    Step 'source dismissed' {
-        $units = Get-Observed; $left = @($s20, $s20Horse); $old = (Assert-KmcBannerState $b.ends.death @($s20) $units 'Death')[$s20]
-        $r = $b.ends.removed
-        if (!(Get-KmcBannerBool $r.settle.settled 'dismissal settled') -or (@($r.inGame | Sort-Object) -join ',') -cne (@($units | Where-Object { $_ -cnotin $left } | Sort-Object) -join ',')) { throw 'S20 and its Horse were not the units that left the game.' }
-        foreach ($x in @($r, $b.ends.rejoined)) { if ((@($x.finallyDead) -join ',') -cne $s5) { throw 'S5 did not stay finally dead.' } }
-        $null = Assert-KmcBannerState $r @() $units 'Dismissed' $left $old
-        $j = $b.ends.rejoined
-        if (!(Get-KmcBannerBool $j.settle.settled 'rejoin settled') -or @($j.inGame).Count -ne $units.Count) { throw 'The rejoined state did not settle with every unit in the game.' }
-        $new = (Assert-KmcBannerState $j @($s20) $units 'Rejoined' $left $old)[$s20]
-        if ($new -ceq $old -or @((Get-KmcBannerById $j.world $s20 'Rejoined world').effects | Where-Object { [string]$_.area -ceq $new }).Count -ne 1) { throw 'The rejoined source does not project one new area.' }
-        if (@($j.world | Where-Object { [string]$_.id -cin @($s5Horse, $s20Horse) -and @($_.effects | Where-Object { [string]$_.area -ceq $new }).Count -eq 1 }).Count -eq 0) { throw 'No Horse beside the rejoined source holds its new Banner.' }
-        if (!((Get-KmcBannerInt $b.ends.death.frame 'death frame') -lt (Get-KmcBannerInt $r.frame 'dismissal frame') -and (Get-KmcBannerInt $r.frame 'dismissal frame') -lt (Get-KmcBannerInt $j.frame 'rejoin frame'))) { throw 'The ends are out of order.' }
+    # Reported apart: whether the run really showed an inert leftover effect. Without one the outside measurement proves only the range.
+    if ($failures.Count -eq 0) {
+        $leftover = @((Get-KmcBannerById $b.ends.rejoinedOut.world $s20Horse 'rejoined world').effects).Count
+        $passed.Add($(if ($leftover) { 'leftover effect observed inert' } else { 'leftover effect not observed (already removed natively)' }))
     }
 
     if ($failures.Count -ne 0) { throw ('Banner evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }

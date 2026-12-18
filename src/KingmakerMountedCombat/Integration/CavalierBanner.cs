@@ -65,6 +65,7 @@ namespace KingmakerMountedCombat.Integration
             var ally = host.Create<Kingmaker.UnitLogic.Mechanics.Conditions.ContextConditionIsAlly>("$KMC_Cavalier_Banner_Ally");
             member.Condition = new Kingmaker.ElementsSystem.ConditionsChecker { Conditions = new Kingmaker.ElementsSystem.Condition[] { ally } };
             area.ComponentsArray = new BlueprintComponent[] { member };
+            bonus.BannerArea = area;
 
             var aura = host.Create<BlueprintBuff>("CavalierBannerAuraBuff");
             aura.AssetGuid = CavalierBlueprintIds.Guid("Banner.AuraBuff");
@@ -110,7 +111,7 @@ namespace KingmakerMountedCombat.Integration
                 area.ComponentsArray.Length == 1 && member.Length == 1 && ReferenceEquals(member[0].Buff, effect) &&
                 member[0].Condition?.Conditions?.Length == 1 && member[0].Condition.Conditions[0] is Kingmaker.UnitLogic.Mechanics.Conditions.ContextConditionIsAlly &&
                 effect.Stacking == StackingType.Stack && effect.ComponentsArray.Length == 1 && bonus.Length == 1 && ReferenceEquals(bonus[0].CavalierClass, graph.Class) &&
-                ReferenceEquals(bonus[0].GreaterBanner, greater) &&
+                ReferenceEquals(bonus[0].GreaterBanner, greater) && ReferenceEquals(bonus[0].BannerArea, area) &&
                 greater.ComponentsArray.Length == 0 &&
                 levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && levels[CavalierBannerRules.BannerLevel - 1].Features.Contains(feature) &&
                 levels.Sum(e => e.Features.Count(f => ReferenceEquals(f, greater))) == 1 && levels[CavalierBannerRules.GreaterBannerLevel - 1].Features.Contains(greater);
@@ -120,17 +121,28 @@ namespace KingmakerMountedCombat.Integration
 
     // Banner membership is the native 60-foot area around a conscious source (AuraFeatureComponent removes the aura while the source is
     // unconscious or dead). On each rule the member must still be the source's ally and able to see it (not blinded, the source itself
-    // included; an invisible source only with See Invisibility, except by itself). Morale stacking is native: this
+    // included; an invisible source only with See Invisibility, except by itself), and the area that gave the effect must still be live:
+    // a dismissed source's ended area leaves its effects on the units that left with it, and they return until the engine next removes
+    // the buffs of missing areas (UnitBuffsController.Activate). Morale stacking is native: this
     // adds one morale modifier per rule; the engine applies the highest morale value among all sources once.
     internal sealed class CavalierBannerBonus : BuffLogic, IInitiatorRulebookHandler<RuleSavingThrow>, IInitiatorRulebookHandler<RuleAttackRoll>
     {
         public BlueprintCharacterClass CavalierClass;
         public BlueprintFeature GreaterBanner;
+        public BlueprintAbilityAreaEffect BannerArea;
+
+        // The native area this effect came from (saved with the effect and the area): present, not ended, the Banner's and its source's.
+        private bool AreaLive(UnitEntityData source)
+        {
+            var id = Buff.SourceAreaEffectId;
+            var area = string.IsNullOrEmpty(id) ? null : Kingmaker.Game.Instance.State.AreaEffects[id];
+            return area != null && !area.IsEnded && ReferenceEquals(area.Blueprint, BannerArea) && ReferenceEquals(area.Context?.MaybeCaster, source);
+        }
 
         private int SourceLevel(out UnitEntityData source)
         {
             source = Context?.MaybeCaster;
-            if (source?.Descriptor == null) return 0;
+            if (source?.Descriptor == null || !AreaLive(source)) return 0;
             var state = source.Descriptor.State;
             var conscious = state.IsConscious && !state.HasCondition(UnitCondition.Sleeping) && !state.HasCondition(UnitCondition.Unconscious);
             var self = ReferenceEquals(Owner.Unit, source);

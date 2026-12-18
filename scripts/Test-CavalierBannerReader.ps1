@@ -65,7 +65,8 @@ $memberSets = [ordered]@{ P1=$base; P2=@{ s5=@('rider','horse','s5','s5Horse','s
     P5=$base; P5restored=$base; P6out=@{ s5=@('horse','s5','s5Horse'); s20=@('s20','s20Horse') }; P6back=$base; P7=$base; P8=$base
     Ein=$base; Eon=$(if ($onMember) { $base } else { $noHorse }); Eout=$noHorse }
 function Active([string]$Phase, [string]$Unit) {
-    if ($Unit -ceq 'main') { return 'none' }
+    if ($Unit -ceq 'main' -or $Phase -ceq 'endNone') { return 'none' }
+    if ($Phase -ceq 'endBoth') { return 'both' }
     if ($Phase -ceq 'P2') { if ($Unit -ceq 's20Horse') { return 'none' }; return 'both' }
     if ($Unit -cin @('s20','s20Horse')) { return 's20' }
     if ($Phase -ceq 'P4' -and $Unit -ceq 'rider') { return 'none' }
@@ -157,23 +158,33 @@ $banner = [ordered]@{
         areas=(Areas $finalMembers); census=(Census 'final' $finalMembers); party=@('main','rider','s5','s20') }
     injectionsReleased=$true; aiRestored=$true
 }
-# The ends: S5 dead, S20 (with its Horse) dismissed holding the switched-off effects of its ended area, S20 back with a new area.
+# The ends: S20 (with its Horse) dismissed beside the living S5, both holding the switched-off effects of its ended area; S20 back with a
+# new area and its Horse beyond both, then inside; the same after the native cleanup; then S5 dead.
+$endSets = [ordered]@{ removed=@{ s5=@('s5','s5Horse'); s20=@() }; rejoinedOut=@{ s5=@('s5','s5Horse','s20'); s20=@('s5','s5Horse','s20') }
+    rejoinedIn=$finalMembers; cleaned=$finalMembers; death=@{ s5=@(); s20=@('s5Horse','s20','s20Horse') } }
 function EndState([string]$Name, [int]$Frame) {
-    $set = if ($Name -ceq 'removed') { @{ s5=@(); s20=@() } } else { @{ s5=@(); s20=@('s5Horse','s20','s20Horse') } }
+    $set = $endSets[$Name]; $left = @('s20','s20Horse'); $away = $Name -ceq 'removed'
+    $fix = { param($Effects) foreach ($e in @($Effects)) { if ($e.caster -ceq 's20') { $e.area = 'area-s20-new'; $e.instance += 500 } } }
+    $orphan = { param($Id) if ($Name -cin @('removed','rejoinedOut','rejoinedIn') -and $Id -cin $left) { EffectRow 's20' (700 + [array]::IndexOf($units, $Id)) } }
     $world = @(foreach ($u in $units) {
-        $row = Facts $u 'end' $set
-        if ($u -ceq 's5') { $row.lifeState = 'Dead'; $row.conscious = $false; $row.aura = $false }
-        foreach ($e in $row.effects) { if ($Name -ceq 'rejoined') { $e.area = 'area-s20-new'; $e.instance += 500 } }
-        if ($Name -cne 'death' -and $u -cin @('s20','s20Horse')) {
-            $row.effects = @(@($row.effects) + @(EffectRow 's20' (700 + [array]::IndexOf($units, $u))))
-            $n = if ($Name -ceq 'rejoined') { $row.effects.Count } else { 0 }; $row.listeners = [ordered]@{ save=$n; attack=$n }
-        }
+        $row = Facts $u 'end' $set; & $fix $row.effects
+        if ($u -ceq 's5' -and $Name -ceq 'death') { $row.lifeState = 'Dead'; $row.conscious = $false; $row.aura = $false }
+        $row.effects = @(@($row.effects) + @(& $orphan $u))
+        $n = if ($away -and $u -cin $left) { 0 } else { $row.effects.Count }; $row.listeners = [ordered]@{ save=$n; attack=$n }
         $row })
-    $areas = @(if ($Name -cne 'removed') { [ordered]@{ id=$(if ($Name -ceq 'rejoined') { 'area-s20-new' } else { 'area-s20' }); caster='s20'; ended=$false; units=@('s5Horse','s20','s20Horse') } })
-    [ordered]@{ settle=(Settle); frame=$Frame; world=$world; inGame=@($units | Where-Object { $Name -cne 'removed' -or $_ -cnotin @('s20','s20Horse') }); finallyDead=@('s5'); areas=$areas
+    $areas = @(foreach ($s in 's5','s20') { if ($set[$s].Count) { [ordered]@{ id=$(if ($s -ceq 's20') { 'area-s20-new' } else { 'area-s5' }); caster=$s; ended=$false; units=@($set[$s]) } } })
+    $state = [ordered]@{ name=$Name; settle=(Settle); frame=$Frame; world=$world; inGame=@($units | Where-Object { !$away -or $_ -cnotin $left }); finallyDead=@(if ($Name -ceq 'death') { 's5' }); areas=$areas
         census=@($world | Where-Object { $_.effects.Count } | ForEach-Object { [ordered]@{ id=$_.id; effects=$_.effects } }) }
+    if ($Name -cin @('rejoinedOut','rejoinedIn','cleaned')) {
+        $state.sources = @($world | Where-Object { $_.id -cin @('s5','s20') })
+        $state.range = @(foreach ($s in 's5','s20') { foreach ($u in $units) { $r = RangeRow $s $u 'end' $set; $r.effects = @($world | Where-Object { $_.id -ceq $u })[0].effects; $r } })
+        # Every member of both areas takes S20's higher values once; the Horse outside and everyone else none.
+        $state.units = @(foreach ($u in $units) { $m = MeasureRow $u $(if ($set.s20 -ccontains $u) { 'endBoth' } else { 'endNone' }) $set; $m.effects = @($world | Where-Object { $_.id -ceq $u })[0].effects; $m })
+    }
+    $state
 }
-$banner.ends = [ordered]@{ death=(EndState 'death' 5000); removed=(EndState 'removed' 5100); rejoined=(EndState 'rejoined' 5200) }
+$frame = 5000; $banner.ends = [ordered]@{}; foreach ($name in $endSets.Keys) { $banner.ends[$name] = EndState $name $frame; $frame += 100 }
+$banner.pauseCycle = [ordered]@{ before=$false; during=$true; after=$false }
 $fixture = [ordered]@{runId='cav03-banner-aura-01';candidate=('a' * 40);dll=('b' * 64);sourceRun='cav02-foundation-horse-01';sourceSha256=$src.manual.sha256
     rider='rider';horse='horse';control='main';initialChallenge=[ordered]@{feature=$true;featureCount=1;abilities=1;resourceMax=1;resourceLeft=1;marks=0}
     controlIdentityBefore=$ordinary;controlIdentityAfter=$ordinary;controlBefore=[ordered]@{feature=$false;featureCount=0;abilities=0;resourceMax=0;resourceLeft=0;marks=0}
@@ -351,18 +362,19 @@ $kinds = [ordered]@{
     save = @{ w=@('BannerSave#0') }; swing = @{ w=@('BannerAttack#0') }; settle = @{ w=@('BannerSettle#0') }
     plan = @{ w=@('BannerPlanRecord#0') }; search = @{ w=@('BannerSearchRecord:search') }; edge = @{ w=@('BannerEdgeRecord#0') }
     geometry = @{ w=@('BannerGeometryRecord#0','BannerAura:geometry','BannerGeometryPlanned:geometry','BannerGeometryHires:geometry'); o=@('error') }
-    phase = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerSettle:into'); o=@('edge') }
+    phase = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerMeasured:into','BannerSettle:into'); o=@('edge') }
     final = @{ w=@('BannerAura:final','BannerSettle:into') }
     injection = @{ w=@('BannerInject#0','BannerInject:row','BannerRelease:row') }
-    banner = @{ w=@('BannerAura:banner','CavalierHires:into'); x=$hireKeys }
+    banner = @{ w=@('BannerAura:banner','BannerPauseCycle:banner','CavalierHires:into'); x=$hireKeys }
     hires = @{ w=@('BannerAura#0') }; guard = @{ w=@('BannerAura#1') }
     chargeRow = @{ w=@('BannerChargeRow#0') }; chargeBanner = @{ w=@('BannerChargeRow#1') }; chargeMorale = @{ w=@('BannerChargeRow#2') }
     actor = @{ w=@('BannerChargeActor#0') }; lane = @{ w=@('BannerChargeLane#0') }
     ally = @{ w=@('BannerAllyCharge:into') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge','BannerDismounted:bannerCharge') }; calculation = @{ w=@('Capture#0') }
     strikeRow = @{ w=@($strikeRowWriter); s=$true }; strikeBannerEffect = @{ w=@('StrikeBannerEffects#0') }; strikeBannerModifier = @{ w=@('StrikeBannerModifiers#0') }
     foe = @{ w=@($foeWriter); s=$true }; act = @{ w=@($actWriter) }
-    dismounted = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerSettle:into','BannerDismounted:row'); o=@('edge') }
-    ends = @{ w=@(); x=$endKeys }; end = @{ w=@('BannerState:into','BannerSettle:into') }
+    dismounted = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerMeasured:into','BannerSettle:into','BannerDismounted:row'); o=@('edge') }
+    ends = @{ w=@(); x=$endKeys }; end = @{ w=@('BannerEnd#0','BannerState:into','BannerSettle:into','BannerMeasured:into'); o=@('sources','range','units') }
+    pause = @{ w=@('BannerPauseCycle#0') }
 }
 # Every writer of the two Banner driver files must belong to a kind, except the attachment of each record to the fixture evidence.
 $bannerShapes = Get-KmcWriterShapes $bannerWriters
@@ -406,8 +418,8 @@ function Get-KmcEvidenceKinds($Valid, $Charge) {
     foreach ($r in @($c.rolls)) { Add 'chargeRow' $r; Add 'chargeBanner' $r.banner; Add 'chargeMorale' $r.morale; Add 'effect' $r.effects; Add 'listeners' $r.listeners; Add 'calculation' $r.calculation }
     foreach ($r in @($Charge.combatFixture.strike.rolls)) { Add 'strikeRow' $r; Add 'strikeBannerEffect' $r.bannerEffects; Add 'strikeBannerModifier' $r.banner }
     Add 'foe' $Charge.combatFixture.foe; Add 'act' $c.ally.acts
-    Add 'ends' $b.ends
-    foreach ($end in $b.ends.PSObject.Properties) { Add 'end' $end.Value; AddFacts $end.Value.world; Add 'area' $end.Value.areas; foreach ($r in @($end.Value.census)) { Add 'census' $r; Add 'effect' $r.effects } }
+    Add 'ends' $b.ends; Add 'pause' $b.pauseCycle
+    foreach ($end in $b.ends.PSObject.Properties) { if ($end.Value.PSObject.Properties['units']) { Add 'unit' $end.Value.units; Add 'range' $end.Value.range; AddFacts $end.Value.sources }; Add 'end' $end.Value; AddFacts $end.Value.world; Add 'area' $end.Value.areas; foreach ($r in @($end.Value.census)) { Add 'census' $r; Add 'effect' $r.effects } }
     $d = $c.dismounted[0]; Add 'dismounted' $d; AddFacts $d.sources; AddFacts $d.world; Add 'range' $d.range; Add 'area' $d.areas; Add 'census' $d.census; Add 'unit' $d.units
     return $k
 }
@@ -648,24 +660,56 @@ Expect-ChargeFailure 'dismounted' 'a new area' { param($c) $c.dismounted[0].area
 Expect-ChargeFailure 'dismounted' 'the rider''s lost fear bonus' { param($c) $c.dismounted[0].units[0].saves.fear.value = [int]$c.dismounted[0].units[0].saves.fear.value - 2 }
 Expect-ChargeFailure 'dismounted' 'the main character''s lost charge term' { param($c) $c.dismounted[0].units[2].attacks.charge.value = $c.dismounted[0].units[2].attacks.nonCharge.value }
 Expect-ChargeFailure 'dismounted' 'a probe skipped by a guard' { param($c) $c.dismounted[0].units[0] | Add-Member NoteProperty savesSkipped 'guard' }
-# The ends of a source.
+# The ends of a source. Edit: change one unit's effects everywhere a state records them, with matching listeners.
+function Edit-End($B, [string]$Name, [string]$Id, [scriptblock]$Change) {
+    $e = $B.ends.$Name; $w = UnitOf $e.world $Id; $w.effects = @(& $Change $w.effects)
+    if ($e.inGame -ccontains $Id) { $w.listeners.save = $w.effects.Count; $w.listeners.attack = $w.effects.Count }
+    $e.census = @(@($e.census | Where-Object { $_.id -cne $Id }) + @(if ($w.effects.Count) { [pscustomobject]@{ id=$Id; effects=$w.effects } }))
+}
+function Give-Banner($State, [string]$Id, [int]$Fear, [int]$Charge) {
+    $r = UnitOf $State.units $Id; $r.saves.fear.value = [int]$r.saves.fear.value + $Fear; $r.attacks.charge.value = [int]$r.attacks.charge.value + $Charge
+}
+Check ($passed -ccontains 'leftover effect observed inert') 'the valid run reports that a leftover effect was really seen and gave nothing'
+$clean = Copy-Evidence $valid; foreach ($state in 'rejoinedOut','rejoinedIn') { foreach ($id in 's20','s20Horse') { Edit-End $clean.combatFixture.banner $state $id { param($x) $x | Where-Object { $_.area -cne 'area-s20' } } } }
+Check ((Assert-KmcCavalierBannerEvidence $req $clean -PassThru) -ccontains 'leftover effect not observed (already removed natively)') 'a run whose leftovers were already removed passes and is not credited with observing one'
+# R3.2: the old area's effect still gives S20's Horse its bonus outside 60 feet (the product before the fix).
+Expect-Failure 'source rejoined' 'a leftover effect that still gives its fear and charge bonus outside' { param($b) Give-Banner $b.ends.rejoinedOut 's20Horse' 2 4 }
+Expect-Failure 'source rejoined' 'a leftover effect that still gives only its charge bonus outside' { param($b) Give-Banner $b.ends.rejoinedOut 's20Horse' 0 4 }
+Expect-Failure 'source rejoined' 'a Horse barely outside' { param($b) (RangeOf $b.ends.rejoinedOut 's20' 's20Horse').distance = 18.288 + 0.9 + 0.1 }
+Expect-Failure 'source rejoined' 'a Horse inside the living source''s Banner' { param($b) (RangeOf $b.ends.rejoinedOut 's5' 's20Horse').inRange = $true }
+Expect-Failure 'source rejoined' 'the bonus counted twice inside' { param($b) Give-Banner $b.ends.rejoinedIn 's20Horse' 5 4 }
+Expect-Failure 'source rejoined' 'no bonus on returning inside' { param($b) Give-Banner $b.ends.rejoinedIn 's20Horse' -2 -4 }
+Expect-Failure 'source rejoined' 'a leftover effect on a unit that never left' { param($b) Edit-End $b 'rejoinedOut' 's5Horse' { param($x) @($x) + @([pscustomobject](EffectRow 's20' 8)) } }
+Expect-Failure 'source rejoined' 'a leftover effect of another area' { param($b) Edit-End $b 'rejoinedOut' 's20Horse' { param($x) $e = $x[0]; $e.area = 'area-s5-old'; $e } }
+Expect-Failure 'source rejoined' 'the old area back after the rejoin' { param($b) $b.ends.rejoinedOut.areas[1].id = 'area-s20' }
+Expect-Failure 'source rejoined' 'two effects from the new area' { param($b) Edit-End $b 'rejoinedIn' 's20Horse' { param($x) $x[2].area = 'area-s20-new'; $x } }
+Expect-Failure 'source rejoined' 'the living source''s effects replaced' { param($b) Edit-End $b 'rejoinedOut' 's5Horse' { param($x) $x[0].instance = 4242; $x } }
+Expect-Failure 'source rejoined' 'a skipped outside measurement' { param($b) $b.ends.rejoinedOut.units = @($b.ends.rejoinedOut.units | Where-Object { $_.id -cne 's20Horse' }) }
+Expect-Failure 'guard' 'a probe skipped by a guard after the rejoin' { param($b) (UnitOf $b.ends.rejoinedOut.units 's20Horse') | Add-Member NoteProperty savesSkipped 'guard' }
+Expect-Failure 'side effects' 'a rule that changed the returned Horse' { param($b) (UnitOf $b.ends.rejoinedOut.units 's20Horse').after.buffs = 3 }
+Expect-Failure 'orphans cleaned' 'a leftover effect after the native cleanup' { param($b) Edit-End $b 'cleaned' 's20Horse' { param($x) @($x) + @([pscustomobject](EffectRow 's20' 8)) } }
+Expect-Failure 'orphans cleaned' 'a leaked listener after the native cleanup' { param($b) (UnitOf $b.ends.cleaned.world 's20Horse').listeners.attack = 3 }
+Expect-Failure 'orphans cleaned' 'a pause that never happened' { param($b) $b.pauseCycle.during = $false }
+Expect-Failure 'orphans cleaned' 'a game left paused' { param($b) $b.pauseCycle.after = $true }
+Expect-Failure 'orphans cleaned' 'a cleanup that took the living source''s Banner' { param($b) $b.ends.cleaned.areas = @($b.ends.cleaned.areas | Where-Object { $_.caster -cne 's5' }) }
+Expect-Failure 'source dismissed' 'an S5 already dead at the dismissal' { param($b) $b.ends.removed.finallyDead = @('s5') }
+Expect-Failure 'source dismissed' 'an area left by the dismissed source' { param($b) $b.ends.removed.areas = @($b.ends.removed.areas) + @([pscustomobject]@{ id='area-s20'; caster='s20'; ended=$false; units=@() }) }
+Expect-Failure 'source dismissed' 'an effect left on a unit that stayed' { param($b) Edit-End $b 'removed' 's5Horse' { param($x) @($x) + @([pscustomobject](EffectRow 's20' 8)) } }
+Expect-Failure 'source dismissed' 'the living source''s effect kept on a unit that left' { param($b) Edit-End $b 'removed' 's20Horse' { param($x) @($x) + @([pscustomobject](EffectRow 's5' 8)) } }
+Expect-Failure 'source dismissed' 'the living source''s Banner lost with the dismissed one' { param($b) Edit-End $b 'removed' 's5Horse' { param($x) } }
+Expect-Failure 'source dismissed' 'a listening effect on the dismissed source' { param($b) (UnitOf $b.ends.removed.world 's20').listeners.attack = 1 }
+Expect-Failure 'source dismissed' 'the dismissed source still in the game' { param($b) $b.ends.removed.inGame = @($b.ends.removed.inGame) + @('s20') }
+Expect-Failure 'source dismissed' 'no unit that stays in S20''s Banner before' { param($b) foreach ($w in @($b.final.world)) { if ($w.id -cnotin @('s20','s20Horse')) { $w.effects = @($w.effects | Where-Object { $_.caster -cne 's20' }) } } }
 # Death's Door (the fixture save has it): a MarkedForDeath companion is not finally dead and natively comes back in the same tick.
 Expect-Failure 'source death' 'an S5 revived at Death''s Door' { param($b) $d = $b.ends.death; $w = UnitOf $d.world 's5'; $w.lifeState = 'Conscious'; $w.conscious = $true; $w.aura = $true; $d.finallyDead = @(); $d.settle.settled = $false }
 Expect-Failure 'source death' 'an S5 dead but not finally' { param($b) $b.ends.death.finallyDead = @() }
-Expect-Failure 'source dismissed' 'an S5 back after its death' { param($b) $b.ends.rejoined.finallyDead = @() }
-Expect-Failure 'source dismissed' 'a new area that reaches only its source' { param($b) foreach ($id in 's5Horse','s20Horse') { $w = UnitOf $b.ends.rejoined.world $id; $w.effects = @($w.effects | Where-Object { $_.area -cne 'area-s20-new' }); $w.listeners.save = $w.effects.Count; $w.listeners.attack = $w.effects.Count; foreach ($c in @($b.ends.rejoined.census | Where-Object { $_.id -ceq $id })) { $c.effects = $w.effects } }; $b.ends.rejoined.census = @($b.ends.rejoined.census | Where-Object { @($_.effects).Count }) }
 Expect-Failure 'source death' 'a living S5' { param($b) (UnitOf $b.ends.death.world 's5').lifeState = 'Conscious' }
 Expect-Failure 'source death' 'an aura left on the dead source' { param($b) (UnitOf $b.ends.death.world 's5').aura = $true }
 Expect-Failure 'source death' 'a stale area of the dead source' { param($b) $b.ends.death.areas = @($b.ends.death.areas) + @([pscustomobject]@{ id='area-s5'; caster='s5'; ended=$false; units=@() }) }
-Expect-Failure 'source death' 'a stale effect from the dead source' { param($b) $w = UnitOf $b.ends.death.world 's20'; $w.effects = @($w.effects) + @([pscustomobject](EffectRow 's5' 8)); $w.listeners.save = 2; $w.listeners.attack = 2; (UnitOf $b.ends.death.census 's20').effects = $w.effects }
+Expect-Failure 'source death' 'a stale effect from the dead source' { param($b) Edit-End $b 'death' 's20' { param($x) @($x) + @([pscustomobject](EffectRow 's5' 8)) } }
 Expect-Failure 'source death' 'a leaked listener on the dead source' { param($b) (UnitOf $b.ends.death.world 's5').listeners.save = 1 }
-Expect-Failure 'source death' 'no unit in S5''s Banner before its death' { param($b) foreach ($w in @($b.final.world)) { if ($w.id -cne 's5') { $w.effects = @($w.effects | Where-Object { $_.caster -cne 's5' }) } } }
-Expect-Failure 'source dismissed' 'an area left by the dismissed source' { param($b) $b.ends.removed.areas = @(Copy-Evidence $b.ends.death.areas[0]) }
-Expect-Failure 'source dismissed' 'an effect left on a unit that stayed' { param($b) $w = UnitOf $b.ends.removed.world 's5Horse'; $w.effects = @([pscustomobject](EffectRow 's20' 8)); $w.listeners.save = 1; $w.listeners.attack = 1; $b.ends.removed.census = @($b.ends.removed.census) + @([pscustomobject]@{ id='s5Horse'; effects=$w.effects }) }
-Expect-Failure 'source dismissed' 'a listening effect on the dismissed source' { param($b) (UnitOf $b.ends.removed.world 's20').listeners.attack = 1 }
-Expect-Failure 'source dismissed' 'the dismissed source still in the game' { param($b) $b.ends.removed.inGame = @($b.ends.removed.inGame) + @('s20') }
-Expect-Failure 'source dismissed' 'the old area back after the rejoin' { param($b) $b.ends.rejoined.areas[0].id = 'area-s20' }
-Expect-Failure 'source dismissed' 'two effects from the new area' { param($b) $w = UnitOf $b.ends.rejoined.world 's20Horse'; $w.effects[1].area = 'area-s20-new' }
+Expect-Failure 'source death' 'no unit in S5''s Banner before its death' { param($b) foreach ($w in @($b.ends.cleaned.world)) { if ($w.id -cne 's5') { $w.effects = @($w.effects | Where-Object { $_.caster -cne 's5' }) } } }
+Expect-Failure 'source death' 'a death recorded before the cleanup' { param($b) $b.ends.death.frame = 5200 }
 Expect-Failure 'listeners P1' 'a beneficiary effect under another name' { param($b) (UnitOf (PhaseOf $b 'P1').world 'horse').effects[0].name = 'Aura' }
 # A retrained live source (read by the Tactician life run's reader).
 function RespecState([bool]$After) {

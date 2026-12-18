@@ -490,13 +490,20 @@ namespace KingmakerMountedCombat.Diagnostics
             while (settle.MoveNext()) yield return null;
             phase["frame"] = Time.frameCount;
             phase["gameSeconds"] = game.TimeController.GameTime.TotalSeconds;
-            phase["sources"] = new JArray(sources.Select(s => BannerFacts(s, graph)));
             phase["world"] = new JArray(all.Select(u => BannerFacts(u, graph)));
-            phase["range"] = new JArray(sources.SelectMany(s => all.Select(u => BannerRange(graph, s, u))));
             phase["areas"] = BannerAreas(graph);
             phase["census"] = BannerCensus(graph);
             if (extra != null) phase["edge"] = extra();
-            phase["units"] = new JArray(all.Select(u => BannerMeasureUnit(graph, u, ReferenceEquals(u, main) ? owner : main, probes, saves, attacks)));
+            BannerMeasured(phase, graph, all, sources, main, owner, probes, saves, attacks);
+        }
+
+        // The sources, the range rows to each source and, last, every unit's rule values, in the frame of the snapshot they complete.
+        private static void BannerMeasured(JObject into, CavalierClassGraph graph, UnitEntityData[] all, UnitEntityData[] sources, UnitEntityData main,
+            UnitEntityData owner, BlueprintAbility[] probes, bool saves, bool attacks)
+        {
+            into["sources"] = new JArray(sources.Select(s => BannerFacts(s, graph)));
+            into["range"] = new JArray(sources.SelectMany(s => all.Select(u => BannerRange(graph, s, u))));
+            into["units"] = new JArray(all.Select(u => BannerMeasureUnit(graph, u, ReferenceEquals(u, main) ? owner : main, probes, saves, attacks)));
         }
 
         // Teleport the unit to the aimed margin from the source area's live centre (exact horizontal coordinates on the navmesh), wait
@@ -591,13 +598,34 @@ namespace KingmakerMountedCombat.Diagnostics
             return into;
         }
 
-        private IEnumerator BannerEnd(Game game, CavalierClassGraph graph, JObject ends, string name, UnitEntityData[] all, Func<bool> until)
+        private IEnumerator BannerEnd(Game game, CavalierClassGraph graph, JObject ends, string name, UnitEntityData[] all, Func<bool> until, Action<JObject> measure = null)
         {
-            var into = new JObject();
+            var into = new JObject { ["name"] = name };
             ends[name] = into;
             var settle = BannerSettle(game, graph, all, into, until);
             while (settle.MoveNext()) yield return null;
             BannerState(into, graph, all);
+            measure?.Invoke(into);
+        }
+
+        // One native pause and unpause: returning to the Default mode activates UnitBuffsController, which removes the buffs of areas
+        // that no longer exist. The pause is always lifted again; what the game reported at each point is recorded.
+        private IEnumerator BannerPauseCycle(Game game)
+        {
+            var before = game.IsPaused;
+            var during = false;
+            // Otherwise the fixture lifts any pause on its next update.
+            tacticianHoldPause = true;
+            try
+            {
+                game.IsPaused = true;
+                for (var i = 0; i < 120 && !game.IsPaused; i++) { fixtureStepStarted = elapsedSeconds; yield return null; }
+                var wait = TacticianFrames(5); while (wait.MoveNext()) yield return null;
+                during = game.IsPaused;
+            }
+            finally { tacticianHoldPause = false; game.IsPaused = false; }
+            for (var i = 0; i < 120 && game.IsPaused; i++) { fixtureStepStarted = elapsedSeconds; yield return null; }
+            banner["pauseCycle"] = new JObject { ["before"] = before, ["during"] = during, ["after"] = game.IsPaused };
         }
 
         private IEnumerator BannerAura(Game game, CavalierClassGraph graph)
@@ -719,19 +747,30 @@ namespace KingmakerMountedCombat.Diagnostics
                     final["party"] = new JArray(game.Player.PartyCharacters.Select(u => u.Value?.UniqueId));
 
                     // The ends of a source, on the disposable hires standing in each other's Banner (nothing is saved). The AI lease is
-                    // restored and verified first. S5 dies finally through UnitState.ForceKill, as GameHelper.KillUnit sets it: with Death's Door
-                    // a MarkedForDeath companion is not finally dead, and out of combat UnitReturnToConsciousController, which ticks after
-                    // UnitLifeController, revives it in the same tick (GameModesFactory 144-146). S20 is dismissed (Player.RemoveCompanion: out of the game with its Horse) and rejoins.
+                    // restored and verified first. S20 is dismissed (Player.RemoveCompanion: out of the game with its Horse) beside the living S5
+                    // and rejoins. Natively both come back with the effects of S20's ended area; its Horse is put beyond both live Banners
+                    // before the new area first ticks, measured there and back inside, and again after the native cleanup.
                     lease.Restore(all);
                     var ends = new JObject();
                     banner["ends"] = ends;
-                    s5.Descriptor.State.ForceKill = true;
-                    step = BannerEnd(game, graph, ends, "death", all, () => s5.Descriptor.State.IsFinallyDead); while (step.MoveNext()) yield return null;
+                    Action<JObject> measure = into => BannerMeasured(into, graph, all, sources, main, owner, probes, saves, attacks);
+                    Func<bool> bothLive = () => sources.All(s => BannerLiveAreas(graph).Any(a => !a.IsEnded && ReferenceEquals(a.Context?.MaybeCaster, s) && a.UnitsInside.Contains(s)));
                     game.Player.RemoveCompanion(s20);
                     step = BannerEnd(game, graph, ends, "removed", all, () => !s20.IsInGame); while (step.MoveNext()) yield return null;
                     game.Player.AddCompanion(s20);
                     s20.IsInGame = true;
-                    step = BannerEnd(game, graph, ends, "rejoined", all, () => BannerLiveAreas(graph).Any(a => !a.IsEnded)); while (step.MoveNext()) yield return null;
+                    s20Horse.Position = new[] { plan.HorseOn, plan.Origin }.First(p => all.All(u => ReferenceEquals(u, s20Horse) || BannerDistance(u.Position, p) > 3f));
+                    step = BannerEnd(game, graph, ends, "rejoinedOut", all, bothLive, measure); while (step.MoveNext()) yield return null;
+                    s20Horse.Position = plan.S20Horse;
+                    step = BannerEnd(game, graph, ends, "rejoinedIn", all, () => BannerAreaOf(graph, s20).UnitsInside.Contains(s20Horse), measure); while (step.MoveNext()) yield return null;
+                    step = BannerPauseCycle(game); while (step.MoveNext()) yield return null;
+                    step = BannerEnd(game, graph, ends, "cleaned", all, () => bothLive() && all.All(u => BannerEffects(u, graph).All(b => BannerLiveAreas(graph).Any(a => !a.IsEnded && a.UniqueId == b.SourceAreaEffectId))), measure);
+                    while (step.MoveNext()) yield return null;
+                    // S5 dies finally through UnitState.ForceKill, as GameHelper.KillUnit sets it: with Death's Door a MarkedForDeath companion
+                    // is not finally dead, and out of combat UnitReturnToConsciousController, which ticks after UnitLifeController, revives
+                    // it in the same tick (GameModesFactory 144-146).
+                    s5.Descriptor.State.ForceKill = true;
+                    step = BannerEnd(game, graph, ends, "death", all, () => s5.Descriptor.State.IsFinallyDead); while (step.MoveNext()) yield return null;
                 }
                 finally
                 {
