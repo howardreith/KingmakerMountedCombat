@@ -37,31 +37,37 @@ function Assert-KmcCavalierCreateEvidence($Request, $Result, [string]$LabRoot) {
 # reader), whose evidence passes the create contract above, and whose own root still holds exactly those two leaves with the
 # recorded bytes, the Manual pinned by the caller. Called before admission and again under the lock before the ordinary copy.
 # Needs RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint, Assert-KmcNotHardLink).
-function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,$Combined,$Settlement) {
+# Charge by default; -Party checks a declared party save run the same way (Sprint 03).
+function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,$Combined,$Settlement,[switch]$Party) {
+    $label=if ($Party) {'Party'} else {'Charge'}
+    $writers=if ($Party) {@('cav03-party-save-01','cav03-party-save-02')} else {Get-KmcStrikeAttempts Save}
+    $scenario=if ($Party) {'cavalier-party-save'} else {'cavalier-strike-save'}
     $run=$Request.runId
     $token=$Request.transactionToken
-    if ($token -cnotmatch '^[0-9a-f]{64}$' -or $run -cnotin (Get-KmcStrikeAttempts Save) -or
+    if ($token -cnotmatch '^[0-9a-f]{64}$' -or $run -cnotin $writers -or
         $Expected.packageSha256 -cnotmatch '^[0-9a-f]{64}$' -or $Expected.dllSha256 -cnotmatch '^[0-9a-f]{64}$' -or
-        $Expected.commit -cnotmatch '^[0-9a-f]{40}$' -or $Expected.dllMvid -cnotmatch '^[0-9a-f-]{36}$') {throw 'Charge producer package identity.'}
+        $Expected.commit -cnotmatch '^[0-9a-f]{40}$' -or $Expected.dllMvid -cnotmatch '^[0-9a-f-]{36}$') {throw "$label producer package identity."}
     foreach ($row in $Request,$Game,$Final) {
-        if ($row.runId -cne $run -or $row.scenario -cne 'cavalier-strike-save' -or $row.transactionToken -cne $token -or
+        if ($row.runId -cne $run -or $row.scenario -cne $scenario -or $row.transactionToken -cne $token -or
             $row.commit -cne $Expected.commit -or $row.dllSha256 -cne $Expected.dllSha256 -or $row.dllMvid -cne $Expected.dllMvid) {
-            throw 'Charge source candidate or transaction changed.'
+            throw "$label source candidate or transaction changed."
         }
     }
     foreach ($row in $Mods,$Combined) {
-        if ($row.runId -cne $run -or $row.token -cne $token -or $row.phase -cne 'restored') {throw 'Charge producer transaction did not settle.'}
+        if ($row.runId -cne $run -or $row.token -cne $token -or $row.phase -cne 'restored') {throw "$label producer transaction did not settle."}
     }
     if ($Mods.packageSha256 -cne $Expected.packageSha256 -or $Final.status -cne 'PASS' -or $Game.status -cne 'PASS' -or
         $Settlement.runId -cne $run -or $Combined.restoredModsDigest -cne $Combined.modsDigestBefore -or
-        $Combined.restoredSaveInventoryDigest -cne $Combined.saveInventoryDigestBefore -or @($Combined.restorationErrors).Count) {throw 'Charge producer settlement differs.'}
+        $Combined.restoredSaveInventoryDigest -cne $Combined.saveInventoryDigestBefore -or @($Combined.restorationErrors).Count) {throw "$label producer settlement differs."}
     foreach ($ok in $Settlement.profileRestoredAndVerified,$Final.modsRestored,$Final.saveProtectionPassed,$Combined.modsRestored,$Combined.saveProtectionPassed) {
-        if ($ok -isnot [bool] -or !$ok) {throw 'Unverified Charge producer restoration.'}
+        if ($ok -isnot [bool] -or !$ok) {throw "Unverified $label producer restoration."}
     }
 }
 
 function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath,$Manifest) {
-    Assert-KmcChargeLineage $Consumer $Writer
+    $party=$Consumer -cin @(Get-KmcPartyColdAttempts)
+    if (!$party) {Assert-KmcChargeLineage $Consumer $Writer}
+    elseif (!(Test-KmcPartyPair $Consumer $Writer)) {throw 'The party checkpoint does not belong to this cold attempt.'}
     $base=Join-Path $LabRoot "runtime-evidence/$Writer"
     $mods=Read-KmcJson (Join-Path $LabRoot "runtime-state/transactions/$Writer.json")
     $combined=Read-KmcJson (Join-Path $LabRoot "runtime-state/run-transactions/$Writer.json")
@@ -69,11 +75,11 @@ function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath
     $req=Read-KmcJson (Join-Path $base 'runtime-request.json')
     $raw=Read-KmcJson (Join-Path $base 'runtime-game-result.json')
     $final=Read-KmcJson (Join-Path $base 'runtime-result.json')
-    Assert-KmcStrikeProducerIdentity $Manifest $req $raw $final $mods $combined $settled
+    Assert-KmcStrikeProducerIdentity $Manifest $req $raw $final $mods $combined $settled -Party:$party
     $frozen=Join-Path $LabRoot "runtime-staging/$Writer/package.zip"
-    Assert-KmcNotReparsePoint $frozen 'charge producer ZIP'
+    Assert-KmcNotReparsePoint $frozen 'checkpoint producer ZIP'
     if ($mods.frozenPackage -cne $frozen -or (Get-KmcSha256 $frozen) -cne $Manifest.packageSha256 -or
-        (Get-KmcSha256 $PackagePath) -cne $Manifest.packageSha256) {throw 'Mismatched Charge producer package bytes.'}
+        (Get-KmcSha256 $PackagePath) -cne $Manifest.packageSha256) {throw "Mismatched $(if ($party) {'Party'} else {'Charge'}) producer package bytes."}
 }
 
 function Assert-KmcChargeLineage([string]$Consumer,[string]$Producer) {

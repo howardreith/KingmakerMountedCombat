@@ -179,6 +179,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!PartyReload || party["first"] != null) return;
             coldEvidence["party"] = party;
             party["hostile"] = request.CavalierCold.ChargeTargetId;
+            // The serialized game clock (the save header's native GameSaveTime), the anchor of the load time.
+            party["savedGameSeconds"] = coldIsolation.Source.GameSaveTime.TotalSeconds;
             party["first"] = PartyState(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId));
             // The loaded pause is recorded and restored at the finish (FinishCavalierIsolatedCold); the run itself is unpaused.
             coldPause = game.IsPaused;

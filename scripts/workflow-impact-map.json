@@ -349,6 +349,8 @@
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "scripts/runtime/CavalierParty.ps1",
         "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/cavalier/CavalierProbe.cs",
+        "scripts/cavalier/fixtures/CavalierParty-bbf0303d.ps1.txt",
         "scripts/Test-CavalierPartyReader.ps1"
       ],
       "focusedTests": [

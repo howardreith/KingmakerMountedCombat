@@ -30,10 +30,15 @@ function Get-KmcSprint03StableAttempts {
 
 # Cavalier Sprint 03 combined party and persistence: each cold run consumes the Manual of exactly its one declared save run. The
 # real-time pair (cold-01, cold-02) and the turn-based pair (cold-03, cold-04) each read save-01 then save-02.
+function Get-KmcPartyColdAttempts { return @('cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04') }
 function Test-KmcPartyPair([string]$Consumer,[string]$Producer) {
-    $index=[array]::IndexOf(@('cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04'),$Consumer)
+    $index=[array]::IndexOf(@(Get-KmcPartyColdAttempts),$Consumer)
     return $index -ge 0 -and $Producer -ceq @('cav03-party-save-01','cav03-party-save-02','cav03-party-save-01','cav03-party-save-02')[$index]
 }
+
+# The cold runs whose producer's exact package, candidate, transaction and settlement are checked before staging, again under the
+# lock and in the final reader.
+function Test-KmcBoundProducerRun([string]$RunId) { return $RunId -cin @(Get-KmcStrikeAttempts Clock) -or $RunId -cin @(Get-KmcPartyColdAttempts) }
 
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {
     $index=[array]::IndexOf(@(Get-KmcStrikeAttempts Cold),$Consumer)
