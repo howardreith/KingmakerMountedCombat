@@ -130,13 +130,14 @@ namespace KingmakerMountedCombat.Integration
             return turnBased && turn?.Unit == unit && (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing || turn.IsEnding);
         }
 
-        private static bool CanReact(UnitEntityData unit)
+        private static bool CanAct(UnitEntityData unit)
         {
             var state = unit.Descriptor.State;
-            return state.IsConscious && state.CanAct && !state.IsHelpless && unit.CombatState.CanActInCombat;
+            return state.IsConscious && state.CanAct && !state.IsHelpless;
         }
 
-        // A class reaction's immediate action, on the same native Swift budget and debt as the check below. False spends nothing.
+        // A class reaction's immediate action, on the same native Swift budget and debt as the check below. False spends nothing. Outside
+        // combat a unit can react (a trap); in combat only after its initiative.
         internal bool TrySpendImmediate(UnitEntityData unit)
         {
             if (!Ready || unit?.Descriptor == null || restorationPending()) return false;
@@ -144,15 +145,9 @@ namespace KingmakerMountedCombat.Integration
             var turnBased = CombatController.IsInTurnBasedCombat();
             var before = ReadState(unit);
             MountedCombatDefenseCommitment commitment;
-            return MountedCombatDefensePolicy.EvaluateImmediate(CanReact(unit), turnBased, OwnTurn(unit, turnBased), unit.HasSwiftAction(), before, out commitment) ==
-                MountedCombatDefenseRefusal.None && Apply(unit, before, MountedCombatDefensePolicy.CommitImmediate(before, commitment));
-        }
-
-        // The live pair this unit rides or carries in, or null.
-        internal GameMountedRelationshipService Mounted(UnitEntityData unit)
-        {
-            var relationship = world.ForActor(unit)?.Relationship;
-            return relationship != null && relationship.State == RelationshipState.Mounted ? relationship : null;
+            return MountedCombatDefensePolicy.EvaluateImmediate(CanAct(unit) && (!unit.IsInCombat || unit.CombatState.CanActInCombat), turnBased, OwnTurn(unit, turnBased),
+                unit.HasSwiftAction(), before, out commitment) == MountedCombatDefenseRefusal.None &&
+                Apply(unit, before, MountedCombatDefensePolicy.CommitImmediate(before, commitment));
         }
 
         private void Resolve(RuleAttackRoll rule, UnitEntityData rider, UnitEntityData mount)
@@ -174,7 +169,7 @@ namespace KingmakerMountedCombat.Integration
             var facts = new MountedCombatDefenseFacts {
                 WouldHit = true, HasNumericAttackResult = !rule.AutoHit && (int)rule.Roll > 0, AttackForcedToHit = record.ForcedHitContext, OwnsFeat = rider.Descriptor.Progression.Features.HasFact(blueprints.MountedCombatFeature),
                 PreferenceOn = PreferenceOn(rider),
-                RiderCanAct = CanReact(rider),
+                RiderCanAct = CanAct(rider) && rider.CombatState.CanActInCombat,
                 RiderFlatFooted = Rulebook.Trigger(new RuleCheckTargetFlatFooted(rule.Initiator, rider)).IsFlatFooted,
                 TurnBased = turnBased, RiderTurn = riderTurn, SwiftAvailable = rider.HasSwiftAction(), State = before };
             MountedCombatDefenseCommitment commitment;

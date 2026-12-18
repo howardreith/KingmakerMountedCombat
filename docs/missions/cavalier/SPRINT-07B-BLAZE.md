@@ -4,7 +4,9 @@ Order of the Flame, levels 2, 8 and 15. Offline draft; nothing here has run in t
 
 ## Once per combat
 
-One hidden permanent buff on the cavalier holds three saved flags: initiative rolled, Daunting Success used, Blaze of Glory used. The party-combat-ended event removes it. A load, a mode change, reinforcements or his own death and revival leave it.
+Each of the three abilities holds one native ability resource of one use, renewed by `CavalierCombatUse`, the same component as For the King of Order of the Lion: at the end of the party's combat, and when the owner joins a combat the party was not yet in. The second case covers a cavalier who was inactive when the fight ended. The engine saves the amounts. A load, a mode change, reinforcements, a late or repeated join or his own death and revival renew nothing.
+
+Foolhardy Rush's use is spent by the first initiative roll, whatever the die. The Rush itself ends with the party's combat, and the first roll of a new fight removes a Rush left from an earlier one.
 
 ## Contract map
 
@@ -12,16 +14,16 @@ One hidden permanent buff on the cavalier holds three saved flags: initiative ro
 | --- | --- | --- | --- |
 | C07B-1 die | `IUnitInitiativeHandler` delivers `RuleInitiativeRoll`; the natural die is `D20`, the total is never read. `IsOverriden` marks a repeated known result. Only the first roll of a fight counts. | natural 10 with total 30, natural 11 with total 6, rejoin, repeated callback, new enemy, mode change, death, next fight | the roll in a paired fight, both initiative arrangements |
 | C07B-1 defense | `RuleCheckTargetFlatFooted` joins its causes with "or". `IgnoreVisibility` waives two of them together: waiting to act, and not having noticed the attacker. It is set only while he waits and has noticed the attacker, so exactly the waiting goes. | the genuine rule with each other cause: unseen attacker, total concealment, stunned, helpless, lost Dexterity, forced, surprised | sneak attack and Armor Class in the log |
-| C07B-1 speed | +10 on the native `Speed` stat of the unit that moves. A native command walks its unit first and starts afterwards, so the first move is recognized by displacement at the next `IUnitCommandStartHandler` / `IUnitCommandEndHandler` event of that unit. | on foot, mounted once on the mount, dismount, unused window in both modes | the length of the first move and the predicted path |
-| C07B-2 | `RuleAttackWithWeapon` after it is complete: confirmed, hit, melee, his own. `TrySpendImmediate` charges this turn's swift, borrows the next (the same "owed" buff) or starts the real-time cooldown; the Mounted Combat feat's own once-per-round use is untouched. The action is the native `Demoralize` of the Persuasion ability, run once per foe. | 128 budget combinations; toggle off, no foe, spent swift, owed swift, off-turn debt charged at the next preparation, failed check, immunity, mount, mirror image, ranged, the same blow felling the mark | the skill checks, the log, real fear immunity |
+| C07B-1 speed | +10 on the native `Speed` stat of the unit that moves. The first move is the first walk along a path of the mover's own (`UnitMovementAgent.IsReallyMoving`), read every frame; it is over when the mover stops, more than 0.3 m on. No command event is needed, since a mounted approach is stopped silently at striking distance. A push (`UnitPartForceMove`) moves the unit without a path and does not count. | on foot, mounted once on the mount, push, approach without any event, second move in the turn, dismount before and during the move, unused window in both modes, save during the move | the length of the first move and the predicted path |
+| C07B-2 | `RuleAttackWithWeapon` after it is complete: confirmed, hit, melee, his own. `TrySpendImmediate` charges this turn's swift, borrows the next (the same "owed" buff) or starts the real-time cooldown and the saved six-second window. A running window or debt refuses another immediate action, and a window still running at the first turn-based preparation is charged there. So while a real-time window runs, the Mounted Combat feat is refused as well; in turn-based play its once-per-round use is untouched. The action is the native `Demoralize` of the Persuasion ability, run once per foe. | 128 budget combinations; real time to turn-based with a running window; a ferocious foe at -2; mounted and dismounted reach with unequal bodies; toggle off, no foe, spent swift, owed swift, off-turn debt charged at the next preparation, failed check, immunity, mount, mirror image, ranged, the same blow felling the mark | the skill checks, the log, real fear immunity |
 | C07B-3 use and speed | Standard action, `max(1, C)` rounds of native buff duration, +10 on the mover, followed every frame while the pair changes. The modifier is off the mount while a save is written. | Charisma 6, 10, 12, 18; once per fight; mount, dismount, expiry, death, mid-buff reload | a real save mid-buff |
-| C07B-3 charge | `RuleCalculateAttackBonus` inside the first melee `IsCharge` roll: +2 beside the stock +2. Cavalier's Charge has already decided before that rule is triggered; when it raised the roll, Blaze adds nothing. | +4 on foot, +4 mounted, follow-up, ordinary attack, attack of opportunity, morale beside it | one charge on foot and one mounted in the log |
-| C07B-3 terrain | see below | range 100 / 50 / 120 feet, ordinary speed still halved, another animal, dismount | a real difficult-terrain area |
+| C07B-3 charge | `RuleCalculateAttackBonus` inside the first melee `IsCharge` roll: +2 beside the stock +2. Cavalier's Charge has already decided before that rule is triggered; when it raised the roll, Blaze adds nothing. | +4 on foot; +4 mounted, where the real Cavalier's Charge scope and call site qualify the attack first; follow-up, ordinary attack, attack of opportunity, morale beside it | one charge on foot and one mounted in the log |
+| C07B-3 terrain | see below | range 100 / 50 / 120 feet, 15 feet at 7.5 feet of speed, the 5-foot floor, ordinary speed still halved, another animal, dismount | a real difficult-terrain area |
 
 ## Difficult terrain in this engine
 
 - It is a unit condition (`UnitCondition.DifficultTerrain`), applied by area effects. Its one mechanical effect is that `UnitEntityData.CalculateSpeedModifier` halves the unit's speed. There is no path or navmesh cost.
-- **Mounted charge.** Range, pace and time allowance come from the mount's `CombatSpeedMps`, so a mount standing in it charges half as far and half as fast, and its range is read again before every repath. With Blaze of Glory that one halving is undone at those three places and nowhere else. The straight line, footprint, landing and minimum range checks are untouched.
+- **Mounted charge.** Range and pace come from the mount's `CombatSpeedMps`, so a mount standing in it charges half as far and half as fast, and its range is read again before every repath. With Blaze of Glory that one halving is left out at those two places and nowhere else: the speed is recomputed from the stat and the native modifier, and the native 5-foot floor is applied last. An ordinary chase keeps its native speed and time allowance. The straight line, footprint, landing and minimum range checks are untouched.
 - **Charge on foot.** The stock Charge ability refuses to start while its user has the condition (`AbilityRequirementHasCondition`), and a charge that merely crosses it already keeps its full pace. No movement cost is left to ignore. The refusal to start is a native admission rule, not a cost; it stays, and the description says so. **Lifting it would be an owner decision.**
 - Weather slows everyone and is not difficult terrain; it stays.
 
@@ -37,11 +39,15 @@ One hidden permanent buff on the cavalier holds three saved flags: initiative ro
 ## Places where native timing could differ
 
 1. Mounted in turn-based combat, the mount's allowance must be read from its speed during its own activation, with the bonus already on it.
-2. A real-time approach broken off by a new order counts as the first move if the unit has moved more than 0.3 m.
+2. A real-time approach broken off by a new order counts as the first move if the unit has moved more than 0.3 m and stands for a frame. A new order given while it walks continues the same move.
 3. The frame between mounting or dismounting and the next update still shows the bonus on the previous mover.
-4. The party-combat-ended event must not be raised while a fight is being restored; it would give the three uses back.
+4. Neither the party-combat-ended event nor a join before the party is in combat may be raised while a fight is being restored; either would renew the three uses (the same condition as For the King).
 5. Line of sight for "can see him" is the native cached `HasLOS` of the foe.
+
+## Review round 1 (Codex)
+
+B1 was corrected before this round; its proof now runs the real qualification decision. B2 (pushes and silent approach stops), B3 (stale Rush and missed combat end), B4 (a real-time reaction paid again in turn-based play), B6 (the 5-foot floor) and B7 (the ordinary chase) are confirmed and corrected as described above. B5 came with the shared target test of 07A and has its own tests here. `MountedCombatDefensePolicy` and `MountedCombatDefenseService` are exactly the Order of the Paw branch's version (`6c826a0a`), which owns them. Open there: in turn-based combat an expired native buff stays until its owner's turn, so a real-time window whose six seconds are over is still charged at that turn.
 
 ## Evidence that the gate bites
 
-Dropping the noticed-attacker condition, the Cavalier's Charge exclusion, or the saved Blaze flag each fails named checks.
+Each of these fails named checks: the noticed-attacker condition, the walking test, the end of the first move, its state in a save, its one use across a dismount, the end of the Rush with the fight, the removal of a stale Rush, the renewal on joining, the real-time window in the immediate action (setting it, refusing on it), the 5-foot floor, the ordinary chase allowance, the Cavalier's Charge exclusion, ferocious foes and the mount's body.

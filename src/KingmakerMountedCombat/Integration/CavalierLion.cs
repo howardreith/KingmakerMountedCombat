@@ -176,7 +176,7 @@ namespace KingmakerMountedCombat.Integration
             return bonus;
         }
 
-        private static void SingleUse(BlueprintAbilityResource resource)
+        internal static void SingleUse(BlueprintAbilityResource resource)
         {
             var field = CavalierClassBlueprints.ResolveField(typeof(BlueprintAbilityResource), "m_MaxAmount", ResourceMaxAmountFieldToken,
                 typeof(BlueprintAbilityResource).GetNestedType("Amount", BindingFlags.NonPublic));

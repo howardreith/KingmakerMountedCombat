@@ -4,6 +4,7 @@ using System.Linq;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Facts;
+using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.ElementsSystem;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
@@ -67,31 +68,24 @@ namespace KingmakerMountedCombat.Integration
             logic.Mark = graph.ChallengeMark; logic.Offer = offer; logic.Spree = spree;
             next.ComponentsArray = new BlueprintComponent[] { logic };
 
-            // The fight's used-up marker, shared by the three later abilities: hidden, and kept through death.
-            var combat = NewBuff(graph, "Combat", "Order.Flame.CombatBuff", "Glorious", glorious, host);
-            var flags = typeof(BlueprintBuff).GetField("m_Flags", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            flags?.SetValue(combat, Enum.Parse(flags.FieldType, "HiddenInUi, StayOnDeath"));
-            if (!combat.IsHiddenInUI || !combat.StayOnDeath) graph.Warnings.Add("the Order of the Flame's combat marker could not be hidden and kept through death");
-            combat.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierFlameCombat>("$KMC_Cavalier_Flame_Combat") };
-
             var chain = host.Create<CavalierGloriousChain>("$KMC_Cavalier_Flame_Chain");
             chain.Mark = graph.ChallengeMark; chain.Offer = offer; chain.Spree = spree;
             return new CavalierOrderContent(Feature(graph, "Glorious", "Order.Flame.Challenge", glorious, host, Grant(host, "Glorious", next), chain),
-                new BlueprintFeatureBase[] { Rush(graph, byId, combat, host) }, new BlueprintFeatureBase[] { Daunting(graph, byId, combat, host) },
-                new BlueprintFeatureBase[] { Blaze(graph, byId, combat, host) });
+                new BlueprintFeatureBase[] { Rush(graph, byId, host) }, new BlueprintFeatureBase[] { Daunting(graph, byId, host) },
+                new BlueprintFeatureBase[] { Blaze(graph, byId, host) });
         }
 
-        private static BlueprintFeature Rush(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, BlueprintBuff combat, CavalierBlueprintHost host)
+        private static BlueprintFeature Rush(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, RushIconGuid, "Foolhardy Rush");
             var buff = NewBuff(graph, "Rush", "Order.Flame.RushBuff", "Rush", icon, host);
             buff.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierRush>("$KMC_Cavalier_Flame_Rush") };
             var start = host.Create<CavalierFoolhardyRush>("$KMC_Cavalier_Flame_Initiative");
-            start.Rush = buff; start.Combat = combat;
-            return Feature(graph, "Rush", "Order.Flame.Ability2", icon, host, start);
+            start.Rush = buff; start.Use = Use(graph, "Rush", host);
+            return Feature(graph, "Rush", "Order.Flame.Ability2", icon, host, Hold(start.Use, host), Renew(start.Use, host), start);
         }
 
-        private static BlueprintFeature Daunting(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, BlueprintBuff combat, CavalierBlueprintHost host)
+        private static BlueprintFeature Daunting(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             var donor = CavalierClassBlueprints.Require<BlueprintAbility>(byId, DemoralizeGuid, "Demoralize ability (Order of the Flame)", host, graph);
             var action = donor.ComponentsArray.OfType<AbilityEffectRunAction>().FirstOrDefault()?.Actions;
@@ -112,11 +106,11 @@ namespace KingmakerMountedCombat.Integration
             CavalierClassBlueprints.Present(toggle, "KMC.Cavalier.Flame.DauntingToggle", icon, host);
             graph.Registered.Add(toggle);
             var react = host.Create<CavalierDauntingSuccess>("$KMC_Cavalier_Flame_Daunting");
-            react.Preference = preference; react.Combat = combat; react.Demoralize = action;
-            return Feature(graph, "Daunting", "Order.Flame.Ability8", icon, host, Grant(host, "Daunting", toggle), react);
+            react.Preference = preference; react.Use = Use(graph, "Daunting", host); react.Demoralize = action;
+            return Feature(graph, "Daunting", "Order.Flame.Ability8", icon, host, Hold(react.Use, host), Renew(react.Use, host), react, Grant(host, "Daunting", toggle));
         }
 
-        private static BlueprintFeature Blaze(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, BlueprintBuff combat, CavalierBlueprintHost host)
+        private static BlueprintFeature Blaze(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, BlazeIconGuid, "Blaze of Glory");
             var buff = NewBuff(graph, "Blaze", "Order.Flame.BlazeBuff", "Blaze", icon, host);
@@ -126,9 +120,40 @@ namespace KingmakerMountedCombat.Integration
             ability.CanTargetSelf = true;
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Flame.Blaze.Duration");
             var logic = host.Create<CavalierBlazeLogic>("$KMC_Cavalier_Flame_BlazeLogic");
-            logic.Blaze = buff; logic.Combat = combat;
-            ability.ComponentsArray = new BlueprintComponent[] { logic };
-            return Feature(graph, "Blaze", "Order.Flame.Ability15", icon, host, Grant(host, "Blaze", ability));
+            logic.Blaze = buff;
+            var spend = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Flame_BlazeUse");
+            spend.RequiredResource = Use(graph, "Blaze", host);
+            spend.IsSpendResource = true;
+            spend.Amount = 1;
+            spend.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
+            ability.ComponentsArray = new BlueprintComponent[] { logic, spend, host.Create<Kingmaker.UnitLogic.Abilities.Components.CasterCheckers.AbilityCasterInCombat>("$KMC_Cavalier_Flame_InCombat") };
+            return Feature(graph, "Blaze", "Order.Flame.Ability15", icon, host, Hold(spend.RequiredResource, host), Renew(spend.RequiredResource, host), Grant(host, "Blaze", ability));
+        }
+
+        // One use in each fight, held and renewed as Order of the Lion's For the King.
+        private static BlueprintAbilityResource Use(CavalierClassGraph graph, string name, CavalierBlueprintHost host)
+        {
+            var use = host.Create<BlueprintAbilityResource>("CavalierFlame" + name + "Use");
+            use.AssetGuid = CavalierBlueprintIds.Guid("Order.Flame." + name + "Use");
+            use.ComponentsArray = new BlueprintComponent[0];
+            CavalierLionBlueprints.SingleUse(use);
+            graph.Registered.Add(use);
+            return use;
+        }
+
+        private static AddAbilityResources Hold(BlueprintAbilityResource use, CavalierBlueprintHost host)
+        {
+            var hold = host.Create<AddAbilityResources>("$KMC_Cavalier_Flame_Use");
+            hold.Resource = use;
+            hold.RestoreAmount = true;
+            return hold;
+        }
+
+        private static CavalierCombatUse Renew(BlueprintAbilityResource use, CavalierBlueprintHost host)
+        {
+            var renew = host.Create<CavalierCombatUse>("$KMC_Cavalier_Flame_Renew");
+            renew.Resource = use;
+            return renew;
         }
 
         private static BlueprintFeature Feature(CavalierClassGraph graph, string name, string key, UnityEngine.Sprite icon, CavalierBlueprintHost host, params BlueprintComponent[] components)
@@ -177,24 +202,26 @@ namespace KingmakerMountedCombat.Integration
             return ability;
         }
 
-        private static BlueprintFeature Only(BlueprintFeatureBase[] features) => features.Length == 1 ? features[0] as BlueprintFeature : null;
+        // A level's one feature: it holds and renews one use, and the part at index 2 is the one that spends it.
+        private static T Once<T>(BlueprintFeatureBase[] features, int parts, Func<T, BlueprintAbilityResource> use) where T : BlueprintComponent
+        {
+            var held = features.Length == 1 ? features[0].ComponentsArray : new BlueprintComponent[0];
+            return held.Length == parts && held[0] is AddAbilityResources hold && hold.RestoreAmount && held[1] is CavalierCombatUse renew && held[2] is T part &&
+                ReferenceEquals(hold.Resource, renew.Resource) && ReferenceEquals(use(part), hold.Resource) ? part : null;
+        }
 
         internal static bool Shape(CavalierClassGraph graph, CavalierOrderContent content)
         {
             var parts = content.Challenge.ComponentsArray;
             var next = parts.Length == 2 ? (parts[0] as AddFacts)?.Facts.Single() as BlueprintAbility : null;
             var logic = next?.ComponentsArray.Single() as CavalierGloriousLogic;
-            var rush = Only(content.Level2)?.ComponentsArray.Single() as CavalierFoolhardyRush;
-            var reaction = Only(content.Level8)?.ComponentsArray;
-            var react = reaction?.Length == 2 ? reaction[1] as CavalierDauntingSuccess : null;
-            var toggle = react == null ? null : (reaction[0] as AddFacts)?.Facts.Single() as BlueprintActivatableAbility;
-            var blaze = (Only(content.Level15)?.ComponentsArray.Single() as AddFacts)?.Facts.Single() as BlueprintAbility;
-            var burn = blaze?.ComponentsArray.Single() as CavalierBlazeLogic;
-            if (rush == null || toggle == null || burn == null) return false;
-            var combat = rush.Combat;
-            return combat.StayOnDeath && combat.ComponentsArray.Single() is CavalierFlameCombat && ReferenceEquals(react.Combat, combat) && ReferenceEquals(burn.Combat, combat) &&
-                rush.Rush.ComponentsArray.Single() is CavalierRush && ReferenceEquals(toggle.Buff, react.Preference) && !toggle.IsOnByDefault && !toggle.OnlyInCombat &&
-                toggle.Group == ActivatableAbilityGroup.None && react.Demoralize.Actions.Single() is Demoralize &&
+            var rush = Once<CavalierFoolhardyRush>(content.Level2, 3, part => part.Use);
+            var react = Once<CavalierDauntingSuccess>(content.Level8, 4, part => part.Use);
+            var toggle = react == null ? null : (content.Level8[0].ComponentsArray[3] as AddFacts)?.Facts.Single() as BlueprintActivatableAbility;
+            var blaze = Once<AddFacts>(content.Level15, 3, part => ((part.Facts.Single() as BlueprintAbility)?.ComponentsArray[1] as AbilityResourceLogic)?.RequiredResource)?.Facts.Single() as BlueprintAbility;
+            if (rush == null || toggle == null || blaze == null || !(blaze.ComponentsArray[0] is CavalierBlazeLogic burn) || !(blaze.ComponentsArray[1] is AbilityResourceLogic spend)) return false;
+            return rush.Rush.ComponentsArray.Single() is CavalierRush && ReferenceEquals(toggle.Buff, react.Preference) && !toggle.IsOnByDefault && !toggle.OnlyInCombat &&
+                toggle.Group == ActivatableAbilityGroup.None && react.Demoralize.Actions.Single() is Demoralize && spend.IsSpendResource && spend.Amount == 1 && blaze.ComponentsArray.Length == 3 &&
                 blaze.ActionType == UnitCommand.CommandType.Standard && blaze.CanTargetSelf && !blaze.CanTargetEnemies && burn.Blaze.ComponentsArray.Single() is CavalierBlaze &&
                 logic != null && next.ActionType == UnitCommand.CommandType.Swift && next.CanTargetEnemies && !next.CanTargetFriends && !next.CanTargetSelf &&
                 parts[1] is CavalierGloriousChain chain && ReferenceEquals(logic.Mark, graph.ChallengeMark) && ReferenceEquals(chain.Mark, graph.ChallengeMark) &&

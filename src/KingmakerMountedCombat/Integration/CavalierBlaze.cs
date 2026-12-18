@@ -24,24 +24,6 @@ using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // What the cavalier has used in this fight. A hidden permanent buff saved with him (it also outlasts his death), so a load, a mode
-    // change or a revival gives nothing back; the party's leaving combat removes it.
-    internal sealed class CavalierFlameCombat : BuffLogic, IPartyCombatHandler
-    {
-        [JsonProperty] public bool Rolled;
-        [JsonProperty] public bool Daunted;
-        [JsonProperty] public bool Blazed;
-
-        internal static CavalierFlameCombat Of(UnitDescriptor owner, BlueprintBuff blueprint, bool create)
-        {
-            var buff = owner.Buffs.GetBuff(blueprint);
-            if (buff == null && create && (buff = owner.AddBuff(blueprint, owner.Unit)) != null) buff.IsNotDispelable = true;
-            return buff?.Get<CavalierFlameCombat>();
-        }
-
-        public void HandlePartyCombatStateChanged(bool inCombat) { if (!inCombat) Buff.Remove(); }
-    }
-
     // +10 feet of speed on the unit that really moves: the mount while the cavalier rides, otherwise the cavalier. The modifier is
     // never saved: the engine turns facts off before it writes a save, and the owning component closes this in OnTurnOff.
     internal sealed class CavalierMoverSpeed
@@ -50,9 +32,18 @@ namespace KingmakerMountedCombat.Integration
         private readonly UnitDescriptor owner;
         private readonly GameLogicComponent source;
         private ModifiableValue.Modifier modifier;
-        private Vector3 start;
+        private Vector3 last;
+        private float walked;
+        private bool walking;
         internal UnitEntityData Mover { get; private set; }
-        internal bool HasMoved => (Mover.Position - start).magnitude > CavalierFlameRules.MovedMeters;
+
+        // Whether a unit follows a path of its own: an order, an approach or a charge, whoever gave it and however it ends. A push moves
+        // the unit without one. Replaced only by the detached gate, which has no views.
+        internal static Func<UnitEntityData, bool> Walks = unit => unit.View != null && unit.View.AgentASP != null && unit.View.AgentASP.IsReallyMoving;
+
+        // The mover has walked and stopped again.
+        internal bool FirstMoveDone => !walking && Walked;
+        internal bool Walked => walked > CavalierFlameRules.MovedMeters;
 
         internal CavalierMoverSpeed(UnitDescriptor owner, GameLogicComponent source)
         {
@@ -65,17 +56,29 @@ namespace KingmakerMountedCombat.Integration
         // Every frame of ordinary play (CompositionRoot.Update): mounting and dismounting move the bonus, never double it.
         internal static void Reconcile()
         {
-            for (var index = live.Count - 1; index >= 0; index--) live[index].Follow();
+            for (var index = live.Count - 1; index >= 0; index--)
+            {
+                var speed = live[index];
+                speed.Follow();
+                var walks = Walks(speed.Mover);
+                var place = speed.Mover.Position;
+                // The step that ends a path is still the path's.
+                if (walks || speed.walking) speed.walked += (place - speed.last).magnitude;
+                speed.walking = walks;
+                speed.last = place;
+                (speed.source as CavalierRush)?.ObserveMove();
+            }
         }
 
         private void Follow()
         {
-            var pair = MountedCombatDefenseService.Current?.Mounted(owner.Unit);
-            var now = pair != null && ReferenceEquals(pair.Rider, owner.Unit) ? pair.Mount : owner.Unit;
+            var now = MountedPatchController.MountOf(owner.Unit) ?? owner.Unit;
             if (ReferenceEquals(now, Mover)) return;
             modifier?.Remove();
             Mover = now;
-            start = now.Position;
+            // What was walked stays counted: the bonus is for one first move, not for one on each mover.
+            last = now.Position;
+            walking = false;
             modifier = now.Stats.Speed.AddModifier(CavalierFlameRules.SpeedBonusFeet, source, ModifierDescriptor.None);
         }
 
@@ -89,24 +92,26 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // Level 2, on the feature: the natural die of the fight's first initiative roll decides, whatever the total. The engine rolls only
-    // for a unit that is not yet prepared; a rejoining unit's repeated result is marked as overridden in turn-based play.
+    // for a unit that is not yet prepared; a rejoining unit's repeated result is marked as overridden in turn-based play. The first
+    // roll is a saved native resource renewed by CavalierCombatUse.
     internal sealed class CavalierFoolhardyRush : OwnedGameLogicComponent<UnitDescriptor>, IUnitInitiativeHandler
     {
-        public BlueprintBuff Rush, Combat;
+        public BlueprintBuff Rush;
+        public BlueprintAbilityResource Use;
 
         public void HandleUnitRollsInitiative(RuleInitiativeRoll rule)
         {
-            if (!ReferenceEquals(rule.Initiator, Owner.Unit) || rule.IsOverriden) return;
-            var combat = CavalierFlameCombat.Of(Owner, Combat, true);
-            if (combat == null || combat.Rolled) return;
-            combat.Rolled = true;
+            if (!ReferenceEquals(rule.Initiator, Owner.Unit) || rule.IsOverriden || !Owner.Resources.HasEnoughResource(Use, 1)) return;
+            Owner.Resources.Spend(Use, 1);
+            // A Rush this unit did not see end belongs to an earlier fight.
+            Owner.Buffs.GetBuff(Rush)?.Remove();
             if (CavalierFlameRules.GrantsRush(rule.D20)) CavalierFlameWindow.Open<CavalierRush>(Owner, Rush);
         }
     }
 
     // The Rush itself: no flat-footedness from waiting to act until the first action, and +10 feet for the first move. The window is the
     // first turn in turn-based combat, or the first six seconds in real time.
-    internal sealed class CavalierRush : CavalierFlameWindow, ITargetRulebookHandler<RuleCheckTargetFlatFooted>, IUnitCommandStartHandler, IUnitCommandEndHandler
+    internal sealed class CavalierRush : CavalierFlameWindow, ITargetRulebookHandler<RuleCheckTargetFlatFooted>, IUnitCommandStartHandler, IPartyCombatHandler
     {
         [JsonProperty] public bool Acted;
         [JsonProperty] public bool Moved;
@@ -121,6 +126,8 @@ namespace KingmakerMountedCombat.Integration
         public override void OnTurnOff()
         {
             base.OnTurnOff();
+            // The engine turns facts off before it saves them: a first move under way is a used one.
+            Moved |= speed?.Walked == true;
             speed?.Close();
             speed = null;
         }
@@ -138,33 +145,41 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventDidTrigger(RuleCheckTargetFlatFooted evt) { }
 
-        // A native command walks its unit into place first and starts afterwards, so a move shows at the next start or end.
         public void HandleUnitCommandDidStart(UnitCommand command)
         {
-            if (ReferenceEquals(command.Executor, Owner.Unit) && !(command is UnitAttackOfOpportunity)) Acted = true;
-            Observe(command);
+            if (!ReferenceEquals(command.Executor, Owner.Unit) || command is UnitAttackOfOpportunity) return;
+            Acted = true;
+            End();
         }
 
-        public void HandleUnitCommandDidEnd(UnitCommand command) => Observe(command);
-
-        private void Observe(UnitCommand command)
+        // The first voluntary move is over once the mover has followed a path and stopped. No command event says so in every case: a
+        // mounted approach is stopped silently at striking distance, and a push is no path.
+        internal void ObserveMove()
         {
-            if (speed != null && ReferenceEquals(command.Executor, speed.Mover) && speed.HasMoved)
-            {
-                Moved = true;
-                Acted |= ReferenceEquals(speed.Mover, Owner.Unit);
-                speed.Close();
-                speed = null;
-            }
-            if (Acted && Moved) Buff.Remove();
+            if (speed == null || !speed.FirstMoveDone) return;
+            CloseMove();
+            End();
         }
+
+        private void CloseMove()
+        {
+            Moved = true;
+            Acted |= ReferenceEquals(speed.Mover, Owner.Unit);
+            speed.Close();
+            speed = null;
+        }
+
+        private void End() { if (Acted && Moved) Buff.Remove(); }
+
+        public void HandlePartyCombatStateChanged(bool inCombat) { if (!inCombat) Buff.Remove(); }
     }
 
     // Level 8, on the feature: after his own confirmed melee critical hit is complete, one native demoralize per foe in range that sees
     // him, for one immediate action through the Mounted Combat accounting. Nothing is spent without an eligible foe.
     internal sealed class CavalierDauntingSuccess : RuleInitiatorLogicComponent<RuleAttackWithWeapon>
     {
-        public BlueprintBuff Preference, Combat;
+        public BlueprintBuff Preference;
+        public BlueprintAbilityResource Use;
         public ActionList Demoralize;
 
         public override void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { }
@@ -173,11 +188,10 @@ namespace KingmakerMountedCombat.Integration
         {
             var rider = Owner.Unit;
             if (evt.AttackRoll?.IsCriticalConfirmed != true || !evt.AttackRoll.IsHit || evt.Weapon?.Blueprint.IsMelee != true || !rider.IsInCombat ||
-                !Owner.Buffs.HasFact(Preference) || CavalierFlameCombat.Of(Owner, Combat, false)?.Daunted == true) return;
+                !Owner.Buffs.HasFact(Preference) || !Owner.Resources.HasEnoughResource(Use, 1)) return;
             var foes = Game.Instance.State.Units.Where(unit => CavalierGlorious.Legal(rider, unit) && Sees(unit, rider)).ToArray();
             if (foes.Length == 0 || MountedCombatDefenseService.Current?.TrySpendImmediate(rider) != true) return;
-            var combat = CavalierFlameCombat.Of(Owner, Combat, true);
-            if (combat != null) combat.Daunted = true;
+            Owner.Resources.Spend(Use, 1);
             foreach (var foe in foes) TryRunActionInContext(Demoralize, foe);
         }
 
@@ -221,33 +235,29 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventDidTrigger(RuleCalculateAttackBonus evt) { }
 
+        private static readonly Func<UnitEntityData, float> SpeedModifier = (Func<UnitEntityData, float>)Delegate.CreateDelegate(typeof(Func<UnitEntityData, float>),
+            typeof(UnitEntityData).GetMethod("CalculateSpeedModifier", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+
         // Difficult terrain is a native condition that halves a unit's speed; it has no path cost. A mounted charge takes its range and
-        // pace from the mount's combat speed, so that one halving is undone for it there and nowhere else. The native floor of 5 feet
-        // is not raised.
+        // pace from the mount's combat speed, so that one halving is left out for it there and nowhere else: every other penalty and then
+        // the native floor of 5 feet apply as they do in UnitEntityData.CombatSpeedMps.
         internal static float ChargeSpeedMps(UnitEntityData mount)
         {
-            var speed = mount.CombatSpeedMps;
-            if (!mount.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain) || speed <= GameConsts.MinUnitSpeedMps || Game.Instance.CurrentlyLoadedArea.IsCapital) return speed;
-            var pair = MountedCombatDefenseService.Current?.Mounted(mount);
-            return pair != null && ReferenceEquals(pair.Mount, mount) && pair.Rider.Descriptor.Buffs.Enumerable.Any(buff => buff.Active && buff.Get<CavalierBlaze>() != null) ? speed * 2f : speed;
+            if (!mount.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain) || Game.Instance.CurrentlyLoadedArea.IsCapital) return mount.CombatSpeedMps;
+            var rider = MountedPatchController.RiderOf(mount);
+            return rider != null && rider.Descriptor.Buffs.Enumerable.Any(buff => buff.Active && buff.Get<CavalierBlaze>() != null) ?
+                Math.Max(GameConsts.MinUnitSpeedMps, mount.Stats.Speed.Mps * SpeedModifier(mount) * 2f) : mount.CombatSpeedMps;
         }
     }
 
-    // The standard action: once per fight, for as many rounds as the Charisma modifier (at least one).
-    internal sealed class CavalierBlazeLogic : AbilityCustomLogic, IAbilityAvailabilityProvider
+    // The standard action, for as many rounds as the Charisma modifier (at least one). Its one use in a fight is a native resource.
+    internal sealed class CavalierBlazeLogic : AbilityCustomLogic
     {
-        public BlueprintBuff Blaze, Combat;
-
-        public bool IsAvailableFor(AbilityData ability) =>
-            ability.Caster.Unit.IsInCombat && CavalierFlameCombat.Of(ability.Caster, Combat, false)?.Blazed != true;
-        public string GetReason() => "Blaze of Glory can be used once in each combat.";
+        public BlueprintBuff Blaze;
 
         public override IEnumerator<AbilityDeliveryTarget> Deliver(AbilityExecutionContext context, TargetWrapper target)
         {
             var caster = context.Caster;
-            var combat = CavalierFlameCombat.Of(caster.Descriptor, Combat, true);
-            if (!caster.IsInCombat || combat == null || combat.Blazed) yield break;
-            combat.Blazed = true;
             var buff = caster.Descriptor.AddBuff(Blaze, context, CavalierFlameRules.BlazeRounds(caster.Stats.Charisma.Bonus).Rounds().Seconds);
             if (buff != null) buff.IsNotDispelable = true;
             yield return new AbilityDeliveryTarget(target);

@@ -18,6 +18,7 @@ using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs;
@@ -30,32 +31,30 @@ using TurnBased.Controllers;
 
 // Cavalier Sprint 07B on the compiled product, in the world CavalierFlameProbe.cs builds. The genuine initiative, flat-footed, skill check,
 // buff and attack events, the native Demoralize action and the product's Mounted Combat accounting run here. Stubbed besides that
-// world's own stubs: the d20, line of sight, the product's pair registry and the speed halving outside its terrain term.
+// world's own stubs: the d20, line of sight, which unit rides which and walks,
+// the speed penalties (named per case) and the units' own blueprint.
 public static partial class CavalierChassisProbe
 {
     static int blazeDie = 10;
     static readonly HashSet<object> blazeBlocked = new HashSet<object>();
-    static object blazePair, blazeDefense;
-    static BlueprintBuff blazeCombat, blazeRush, blazePreference, blazeBuff, blazeShaken, blazeOwed, blazeCharge;
+    static object blazeDefense;
+    static BlueprintAbilityResource blazeRoll, blazeReaction, blazeUse;
+    static BlueprintBuff blazeRush, blazeWindow, blazePreference, blazeBuff, blazeShaken, blazeOwed, blazeCharge;
     static BlueprintFeature blazeRushFeature, blazeDauntingFeature, blazeFeature;
     static BlueprintAbility blazeAbility;
 
     public static bool BlazeRoll(ref int __result) { __result = blazeDie; return false; }
     public static bool BlazeSight(UnitEntityData __instance, ref bool __result) { __result = !blazeBlocked.Contains(__instance); return false; }
-    public static bool BlazeTerrain(UnitEntityData __instance, ref float __result) { __result = __instance.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain) ? 0.5f : 1f; return false; }
+    public static bool BlazeTerrain(UnitEntityData __instance, ref float __result) { if (!blazePenalty.TryGetValue(__instance, out __result)) __result = 1f; if (__instance.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain)) __result *= 0.5f; return false; }
     // RuleSkillCheck.OnTrigger draws from the engine's random source: its own arithmetic with the probe's die, for the native Demoralize.
     static RuleSkillCheck BlazeCheck(MechanicsContext context, RuleSkillCheck check)
     {
         FlameField(check, "StatValue", check.Initiator.Stats.GetStat(check.StatType).ModifiedValue); FlameField(check, "D20", (RulebookEvent.RollEntry)blazeDie);
         return check;
     }
-    static bool BlazePairOf(UnitEntityData actor, ref object __result)
-    {
-        object relationship = blazePair == null ? null : Get(blazePair, "Relationship");
-        __result = relationship != null && (ReferenceEquals(Get(relationship, "Rider"), actor) || ReferenceEquals(Get(relationship, "Mount"), actor)) ? blazePair : null;
-        return false;
-    }
-    public static bool BlazePairStub<T>(UnitEntityData actor, ref T __result) { object found = null; BlazePairOf(actor, ref found); __result = (T)found; return false; }
+    public static bool BlazeRiddenBy(UnitEntityData mount, ref UnitEntityData __result) { __result = flameMount != null && ReferenceEquals(mount, flameMount) ? flameRider : null; return false; }
+    static readonly HashSet<object> blazeWalking = new HashSet<object>();
+    static readonly Dictionary<object, float> blazePenalty = new Dictionary<object, float>();
 
     // MountedCombatDefenseService.SetBuff: its refusal message reads an engine name, so its native add and remove are repeated here.
     static bool BlazeSetBuff(object service, UnitEntityData rider, BlueprintBuff blueprint, bool present, bool wanted, TimeSpan? duration)
@@ -65,18 +64,7 @@ public static partial class CavalierChassisProbe
         return rider.Descriptor.Buffs.AddBuff(blueprint, rider, duration) != null;
     }
 
-    static void BlazeMount(UnitEntityData rider, UnitEntityData mount)
-    {
-        if (mount == null) { blazePair = null; return; }
-        object relationship = FormatterServicesBlank(K("KingmakerMountedCombat.Integration.GameMountedRelationshipService"));
-        object coordinator = FormatterServicesBlank(K("KingmakerMountedCombat.Domain.MountedRelationshipCoordinator"));
-        FlameField(coordinator, "State", Enum.Parse(K("KingmakerMountedCombat.Domain.RelationshipState"), "Mounted"));
-        object runtime = FormatterServicesBlank(K("KingmakerMountedCombat.Integration.KingmakerMountedPairRuntime"));
-        FlameField(runtime, "rider", rider); FlameField(runtime, "mount", mount);
-        FlameField(relationship, "coordinator", coordinator); FlameField(relationship, "runtime", runtime);
-        blazePair = FormatterServicesBlank(K("KingmakerMountedCombat.Integration.MountedPairServices"));
-        FlameField(blazePair, "Relationship", relationship);
-    }
+    static void BlazeMount(UnitEntityData rider, UnitEntityData mount) { flameRider = rider; flameMount = mount; }
     static object FormatterServicesBlank(Type type) { return System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type); }
     static BlueprintBuff BlazeNew(string name)
     {
@@ -92,8 +80,8 @@ public static partial class CavalierChassisProbe
         FlameStub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "BlazeSight");
         FlameStub(typeof(UnitEntityData).GetMethod("CalculateSpeedModifier", F), "BlazeTerrain");
         FlameSeam(typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction"), 2);
-        MethodInfo forActor = K("KingmakerMountedCombat.Integration.MountedWorldService").GetMethod("ForActor", F);
-        flamePatches.Patch(forActor, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("BlazePairStub", F).MakeGenericMethod(forActor.ReturnType)), null, null);
+        FlameStub(K("KingmakerMountedCombat.Integration.MountedPatchController").GetMethod("RiderOf", F), "BlazeRiddenBy");
+        FlameField(K("KingmakerMountedCombat.Integration.CavalierMoverSpeed"), "Walks", new Func<UnitEntityData, bool>(unit => blazeWalking.Contains(unit)));
         FlameSeam(K("KingmakerMountedCombat.Integration.CavalierMoverSpeed").GetMethod("Follow", F), 1);
         FlameSeam(typeof(AttackOfOpportunityAttackBonus).GetMethod("OnEventAboutToTrigger", F), 1);
         FlameField(flameGame, "m_GameModes", new Stack<Kingmaker.GameModes.GameMode>());
@@ -103,22 +91,22 @@ public static partial class CavalierChassisProbe
 
         Func<string, BlueprintFeature> only = level => (BlueprintFeature)((BlueprintFeatureBase[])Get(flameContent, level)).Single();
         blazeRushFeature = only("Level2"); blazeDauntingFeature = only("Level8"); blazeFeature = only("Level15");
-        object initiative = blazeRushFeature.ComponentsArray.Single();
-        blazeRush = (BlueprintBuff)Get(initiative, "Rush"); blazeCombat = (BlueprintBuff)Get(initiative, "Combat");
-        blazePreference = (BlueprintBuff)Get(blazeDauntingFeature.ComponentsArray[1], "Preference");
+        object initiative = blazeRushFeature.ComponentsArray[2], reaction = blazeDauntingFeature.ComponentsArray[2];
+        blazeRush = (BlueprintBuff)Get(initiative, "Rush"); blazePreference = (BlueprintBuff)Get(reaction, "Preference");
         blazeAbility = (BlueprintAbility)blazeFeature.ComponentsArray.OfType<AddFacts>().Single().Facts.Single();
-        blazeBuff = (BlueprintBuff)Get(blazeAbility.ComponentsArray.Single(), "Blaze");
-        blazeShaken = ((Kingmaker.UnitLogic.Mechanics.Actions.Demoralize)((Kingmaker.ElementsSystem.ActionList)Get(blazeDauntingFeature.ComponentsArray[1], "Demoralize")).Actions.Single()).Buff;
+        blazeBuff = (BlueprintBuff)Get(blazeAbility.ComponentsArray[0], "Blaze");
+        blazeRoll = (BlueprintAbilityResource)Get(initiative, "Use"); blazeReaction = (BlueprintAbilityResource)Get(reaction, "Use"); blazeUse = blazeAbility.ComponentsArray.OfType<AbilityResourceLogic>().Single().RequiredResource;
+        blazeShaken = ((Kingmaker.UnitLogic.Mechanics.Actions.Demoralize)((Kingmaker.ElementsSystem.ActionList)Get(reaction, "Demoralize")).Actions.Single()).Buff;
 
         // The product's Mounted Combat accounting with its own state buffs; no rider here has that feat.
         Type blueprintsType = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService");
         object blueprints = FormatterServicesBlank(blueprintsType);
-        blazeOwed = BlazeNew("MountedCombatOwedBuff");
+        blazeOwed = BlazeNew("MountedCombatOwedBuff"); blazeWindow = BlazeNew("MountedCombatWindowBuff");
         FlameField(blueprints, "mountedCombatFeature", New<BlueprintFeature>("MountedCombat"));
-        FlameField(blueprints, "mountedCombatSpentBuff", BlazeNew("MountedCombatSpentBuff")); FlameField(blueprints, "mountedCombatOwedBuff", blazeOwed); FlameField(blueprints, "mountedCombatWindowBuff", BlazeNew("MountedCombatWindowBuff"));
+        FlameField(blueprints, "mountedCombatSpentBuff", BlazeNew("MountedCombatSpentBuff")); FlameField(blueprints, "mountedCombatOwedBuff", blazeOwed); FlameField(blueprints, "mountedCombatWindowBuff", blazeWindow);
         Type defense = K("KingmakerMountedCombat.Integration.MountedCombatDefenseService");
         blazeDefense = FormatterServicesBlank(defense);
-        FlameField(blazeDefense, "blueprints", blueprints); FlameField(blazeDefense, "world", FormatterServicesBlank(K("KingmakerMountedCombat.Integration.MountedWorldService")));
+        FlameField(blazeDefense, "blueprints", blueprints);
         FlameField(blazeDefense, "restorationPending", new Func<bool>(() => false)); FlameField(blazeDefense, "logger", Recorder()); FlameField(blazeDefense, "Enabled", true);
         FlameField(defense, "Current", blazeDefense);
         FlameSeam(defense.GetMethod("Apply", F), 3);
@@ -131,16 +119,29 @@ public static partial class CavalierChassisProbe
 
     static UnitEntityData BlazeRider(bool inFight = true)
     {
-        FlameReset(); BlazeMount(null, null); blazeBlocked.Clear(); blazeDie = 10;
+        FlameReset(); blazeWalking.Clear(); blazePenalty.Clear(); blazeBlocked.Clear(); blazeDie = 10;
         ((IList)Get(flameGame.TurnBasedCombatController, "m_Units")).Clear(); FlameField(flameGame.TurnBasedCombatController, "m_HasSurpriseRound", false);
         UnitEntityData rider = FlameUnit("rider", false, 15, 100, 0);
         FlameFeature(rider, (BlueprintFeature)Get(flameGraph, "Challenge")); FlameFeature(rider, flameGlorious);
-        FlameFeature(rider, blazeRushFeature); FlameFeature(rider, blazeDauntingFeature);
+        FlameField(rider.Descriptor, "Blueprint", New<BlueprintUnit>("rider"));
+        foreach (BlueprintFeature feature in new[] { blazeRushFeature, blazeDauntingFeature, blazeFeature }) FlameFeature(rider, feature);
+        foreach (BlueprintAbilityResource use in new[] { blazeRoll, blazeReaction, blazeUse }) rider.Descriptor.Resources.Add(use, true);
+        FlameField(flameGame.Player, "IsInCombat", inFight);
         if (!inFight) FlameField(rider.CombatState, "m_InCombat", false);
         return rider;
     }
     // The native condition counter itself; its status icon needs the loaded library.
     static void BlazeCondition(UnitEntityData unit, UnitCondition condition, bool on) { ((sbyte[])Get(unit.Descriptor.State, "m_Conditions"))[(int)condition] = (sbyte)(on ? 1 : 0); }
+    static bool BlazeHas(UnitEntityData unit, BlueprintAbilityResource use) { return unit.Descriptor.Resources.HasEnoughResource(use, 1); }
+    static void BlazeFightEnds() { FlameField(flameGame.Player, "IsInCombat", false); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false)); }
+    static void BlazeJoins(UnitEntityData unit) { EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); }
+    static void BlazeFightBegins(UnitEntityData unit) { BlazeJoins(unit); FlameField(flameGame.Player, "IsInCombat", true); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(true)); }
+    // A walk along a path of the unit's own, seen frame by frame as the engine moves it; no command event comes with it.
+    static void BlazeWalk(UnitEntityData unit, float toFeet, bool stops = true)
+    {
+        blazeWalking.Add(unit); BlazeFollow(); FlameMove(unit, toFeet); BlazeFollow();
+        if (stops) { blazeWalking.Remove(unit); BlazeFollow(); }
+    }
     static int BlazeSpeed(UnitEntityData unit) { return unit.Stats.Speed.ModifiedValue; }
     static void BlazeFollow() { Invoke(K("KingmakerMountedCombat.Integration.CavalierMoverSpeed"), "Reconcile"); }
     static RuleInitiativeRoll BlazeInitiative(UnitEntityData unit, int die, int bonus = 0, int? known = null)
@@ -191,13 +192,16 @@ public static partial class CavalierChassisProbe
         Check(entries.Select(e => e.Level).SequenceEqual(new[] { 1, 2, 8, 15 }) && ReferenceEquals(entries[1].Features.Single(), blazeRushFeature) && ReferenceEquals(entries[2].Features.Single(), blazeDauntingFeature) && ReferenceEquals(entries[3].Features.Single(), blazeFeature),
             "C07B the Flame progression grants Foolhardy Rush at 2, Daunting Success at 8 and Blaze of Glory at 15");
         var toggle = (BlueprintActivatableAbility)blazeDauntingFeature.ComponentsArray.OfType<AddFacts>().Single().Facts.Single();
-        Check(blazeRushFeature.AssetGuid == id("Order.Flame.Ability2") && blazeDauntingFeature.AssetGuid == id("Order.Flame.Ability8") && blazeFeature.AssetGuid == id("Order.Flame.Ability15") && blazeCombat.AssetGuid == id("Order.Flame.CombatBuff") &&
+        Check(blazeRushFeature.AssetGuid == id("Order.Flame.Ability2") && blazeDauntingFeature.AssetGuid == id("Order.Flame.Ability8") && blazeFeature.AssetGuid == id("Order.Flame.Ability15") &&
+            blazeRoll.AssetGuid == id("Order.Flame.RushUse") && blazeReaction.AssetGuid == id("Order.Flame.DauntingUse") && blazeUse.AssetGuid == id("Order.Flame.BlazeUse") &&
             blazeRush.AssetGuid == id("Order.Flame.RushBuff") && toggle.AssetGuid == id("Order.Flame.DauntingToggle") && blazePreference.AssetGuid == id("Order.Flame.DauntingBuff") && blazeAbility.AssetGuid == id("Order.Flame.BlazeAbility") && blazeBuff.AssetGuid == id("Order.Flame.BlazeBuff"),
             "C07B every blueprint carries its own stable identity");
         Check(!toggle.IsOnByDefault && toggle.ActivateImmediately && toggle.DeactivateImmediately && !toggle.OnlyInCombat && !toggle.DeactivateIfCombatEnded && toggle.Group == ActivatableAbilityGroup.None && ReferenceEquals(toggle.Buff, blazePreference) && blazePreference.IsHiddenInUI,
             "C07B-2 the automatic reaction is a free toggle, off by default, kept outside combat");
-        Check(blazeAbility.ActionType == UnitCommand.CommandType.Standard && blazeAbility.CanTargetSelf && !blazeAbility.CanTargetEnemies && !blazeAbility.CanTargetFriends && blazeAbility.ComponentsArray.Length == 1, "C07B-3 Blaze of Glory is a native standard action on oneself");
-        Check(blazeCombat.IsHiddenInUI && blazeCombat.StayOnDeath, "C07B the fight's used-up marker is hidden and outlasts death");
+        Check(blazeAbility.ActionType == UnitCommand.CommandType.Standard && blazeAbility.CanTargetSelf && !blazeAbility.CanTargetEnemies && !blazeAbility.CanTargetFriends && blazeAbility.ComponentsArray.Length == 3, "C07B-3 Blaze of Glory is a native standard action on oneself");
+        foreach (BlueprintFeature feature in new[] { blazeRushFeature, blazeDauntingFeature, blazeFeature })
+            Check(feature.ComponentsArray[0] is AddAbilityResources && feature.ComponentsArray[1].GetType().Name == "CavalierCombatUse" && ReferenceEquals(((AddAbilityResources)feature.ComponentsArray[0]).Resource, Get(feature.ComponentsArray[1], "Resource")) &&
+                ((AddAbilityResources)feature.ComponentsArray[0]).Resource.GetMaxAmount(BlazeRider().Descriptor) == 1, "C07B " + names[feature] + " holds one native use, renewed as Order of the Lion's For the King");
         FlamePresented(blazeRushFeature, blazeDauntingFeature, blazeFeature, blazeRush, toggle, blazePreference, blazeAbility, blazeBuff);
         Check(!((List<string>)Get(flameGraph, "Warnings")).Any(w => w.IndexOf("Flame", StringComparison.Ordinal) >= 0 || w.IndexOf("Rush", StringComparison.Ordinal) >= 0 || w.IndexOf("Glor", StringComparison.Ordinal) >= 0 || w.IndexOf("Daunting", StringComparison.Ordinal) >= 0), "the order registers without a warning");
     }
@@ -214,14 +218,14 @@ public static partial class CavalierChassisProbe
             object state = Activator.CreateInstance(stateType); FlameField(state, "Owed", owed); FlameField(state, "Spent", on(5)); FlameField(state, "Window", on(6));
             object[] args = { act, turnBased, own, swift, state, null };
             string refusal = policy.GetMethod("EvaluateImmediate", F).Invoke(null, args).ToString(), commitment = args[5].ToString();
-            string expected = !act ? "RiderCannotAct" : owed ? "SwiftOwed" : turnBased && !own ? "None" : !swift ? "SwiftUnavailable" : "None";
+            string expected = !act ? "RiderCannotAct" : owed || on(6) ? "SwiftOwed" : turnBased && !own ? "None" : !swift ? "SwiftUnavailable" : "None";
             string cost = expected != "None" ? "None" : !turnBased ? "RealTimeWindow" : own ? "SpendCurrentSwift" : "BorrowNextSwift";
             object done = policy.GetMethod("CommitImmediate", F).Invoke(null, new[] { state, args[5] }), after = Get(done, "State");
             right &= refusal == expected && commitment == cost && (bool)Get(done, "ChargeSwift") == (cost == "SpendCurrentSwift" || cost == "RealTimeWindow") &&
-                (bool)Get(after, "Owed") == (owed || cost == "BorrowNextSwift") && (bool)Get(after, "Spent") == on(5) && (bool)Get(after, "Window") == on(6);
+                (bool)Get(after, "Owed") == (owed || cost == "BorrowNextSwift") && (bool)Get(after, "Spent") == on(5) && (bool)Get(after, "Window") == (on(6) || cost == "RealTimeWindow");
             rows++;
         }
-        Check(right && rows == 128, "C07B-2 the immediate action: 128 combinations cost this turn's swift, the next one or the real-time cooldown, and never the Mounted Combat feat's own use");
+        Check(right && rows == 128, "C07B-2 the immediate action: 128 combinations cost this turn's swift, the next one or a real-time window that the next turn pays; a running window blocks like a debt, and the turn-based use of the Mounted Combat feat is never touched");
     }
 
     static void BlazeInitiativeCases()
@@ -230,17 +234,27 @@ public static partial class CavalierChassisProbe
         Check(rule.Result == 30 && !BlazeRushed(rider), "C07B-1 a natural 10 with a total of 30 gives nothing");
         rider = BlazeRider(); rule = BlazeInitiative(rider, 11, -5);
         Check(rule.Result == 6 && BlazeRushed(rider), "C07B-1 a natural 11 with a total of 6 gives the Rush");
-        rider = BlazeRider(); BlazeInitiative(rider, 10); BlazeInitiative(rider, 20);
+        rider = BlazeRider(); BlazeInitiative(rider, 10); BlazeJoins(rider); BlazeInitiative(rider, 20);
         Check(!BlazeRushed(rider), "C07B-1 only the first roll of a fight counts (a unit that falls and rejoins rolls again in real time)");
         rider = BlazeRider(); rule = BlazeInitiative(rider, 20, 0, 18);
         Check(rule.IsOverriden && !BlazeRushed(rider), "C07B-1 a repeated known result (a turn-based rejoin) rolls no die for him");
         rider = BlazeRider(); rule = BlazeInitiative(rider, 20); FlameBuff(rider, blazeRush).Remove(); EventBus.RaiseEvent<IUnitInitiativeHandler>(h => h.HandleUnitRollsInitiative(rule));
         BlazeInitiative(FlameUnit("late", true, 0, 10, 10), 20); FlameModeSwitch(true); FlameModeSwitch(false); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(true));
         Check(!BlazeRushed(rider), "C07B-1 a repeated callback, a new enemy's roll, a mode change and the party-entered-combat event start nothing");
-        rider.Descriptor.State.LifeState = UnitLifeState.Dead; rider.Descriptor.Buffs.Tick(); rider.Descriptor.State.LifeState = UnitLifeState.Conscious; BlazeInitiative(rider, 20);
-        Check(FlameBuff(rider, blazeCombat) != null && !BlazeRushed(rider), "C07B-1 a cavalier who died and was raised in the same fight does not start again");
-        EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false)); BlazeInitiative(rider, 11);
+        rider.Descriptor.State.LifeState = UnitLifeState.Dead; rider.Descriptor.Buffs.Tick(); rider.Descriptor.State.LifeState = UnitLifeState.Conscious; BlazeJoins(rider); BlazeInitiative(rider, 20);
+        Check(!BlazeHas(rider, blazeRoll) && !BlazeRushed(rider), "C07B-1 a cavalier who died and was raised in the same fight does not start again");
+        BlazeFightEnds(); BlazeFightBegins(rider); BlazeInitiative(rider, 11);
         Check(BlazeRushed(rider), "C07B-1 the next fight's first roll counts again");
+        BlazeFightEnds(); bool cleared = !BlazeRushed(rider) && BlazeSpeed(rider) == 30; BlazeFightBegins(rider); BlazeInitiative(rider, 10);
+        Check(cleared && !BlazeRushed(rider) && BlazeFlat(FlameUnit("foe", true, 0, 10, 10), rider), "C07B-1 a fight that ends before the Rush is used takes it along: a natural 10 seconds later starts flat-footed and slow");
+        // A cavalier inactive while the fight ends (a dual companion switched out) hears nothing of it.
+        rider = BlazeRider(); BlazeInitiative(rider, 20); foreach (BlueprintAbilityResource use in new[] { blazeReaction, blazeUse }) rider.Descriptor.Resources.Spend(use, 1);
+        var silent = rider.Descriptor.Progression.Features.RawFacts.Where(f => f.IsTurnedOn).Concat(rider.Descriptor.Buffs.RawFacts).ToArray(); foreach (Fact fact in silent) fact.TurnOff(false);
+        BlazeFightEnds(); foreach (Fact fact in silent) fact.TurnOn(); bool stale = !BlazeHas(rider, blazeRoll) && BlazeRushed(rider); BlazeFightBegins(rider);
+        Check(stale && BlazeHas(rider, blazeRoll) && BlazeHas(rider, blazeReaction) && BlazeHas(rider, blazeUse), "C07B a fight whose end he never heard of still renews all three uses when he joins the next one first");
+        BlazeInitiative(rider, 10); Check(!BlazeRushed(rider), "C07B-1 and its first roll, a natural 10, ends the Rush left from the earlier fight");
+        rider = BlazeRider(); BlazeInitiative(rider, 20); BlazeJoins(rider); BlazeInitiative(rider, 20);
+        Check(!BlazeHas(rider, blazeRoll), "C07B a late or repeated join while the party fights renews nothing");
     }
 
     static void BlazeDefenseCases()
@@ -284,19 +298,29 @@ public static partial class CavalierChassisProbe
     {
         UnitEntityData rider = BlazeRider(); BlazeInitiative(rider, 11);
         Check(BlazeSpeed(rider) == 40, "C07B-1 on foot: 40 feet instead of 30 for the first move");
-        BlazeCommand<UnitAttack>(rider, false); bool still = BlazeSpeed(rider) == 40; FlameMove(rider, 25); BlazeCommand<UnitMoveTo>(rider, true);
-        Check(still && BlazeSpeed(rider) == 30 && !BlazeRushed(rider), "C07B-1 an action without movement keeps it, the first move uses it up");
+        BlazeCommand<UnitAttack>(rider, false); BlazeFollow(); bool still = BlazeSpeed(rider) == 40; BlazeWalk(rider, 12, false); bool midway = BlazeSpeed(rider) == 40; BlazeWalk(rider, 25);
+        Check(still && midway && BlazeSpeed(rider) == 30 && !BlazeRushed(rider), "C07B-1 an action without movement keeps it, it lasts the whole first move and ends with it");
+        // A push is not his move.
+        rider = BlazeRider(); BlazeInitiative(rider, 11); BlazeFollow(); FlameMove(rider, 10); BlazeFollow(); BlazeCommand<UnitUseAbility>(rider, false); BlazeFollow();
+        Check(BlazeSpeed(rider) == 40, "C07B-1 pushed 10 feet, then a swift action on the spot: the first move is still to come");
+        BlazeWalk(rider, 30); Check(BlazeSpeed(rider) == 30, "C07B-1 and is used up when he walks");
+        // Mounted. The walk of BlazeWalk raises no command event, as a delegated approach that the pair stops silently at striking distance.
         rider = BlazeRider(); UnitEntityData mount = FlameUnit("mount", false, 0, 30, 0), foe = FlameUnit("foe", true, 0, 10, 10); mount.Stats.Speed.BaseValue = 50; BlazeMount(rider, mount); BlazeInitiative(rider, 11);
         Check(BlazeSpeed(mount) == 60 && BlazeSpeed(rider) == 30, "C07B-1 mounted: the mount gets it, once, and the rider does not");
-        FlameMove(foe, 20); BlazeCommand<UnitMoveTo>(foe, true); bool kept = BlazeSpeed(mount) == 60; FlameMove(mount, 40); BlazeCommand<UnitMoveTo>(mount, true);
-        Check(kept && BlazeSpeed(mount) == 50 && BlazeRushed(rider), "C07B-1 mounted: the mount's first move uses it up, a foe's does not; the defense stays until the rider acts");
+        BlazeWalk(foe, 20); bool kept = BlazeSpeed(mount) == 60; BlazeWalk(mount, 40); bool spent = BlazeSpeed(mount) == 50 && BlazeRushed(rider); BlazeWalk(mount, 80, false);
+        Check(kept && spent && BlazeSpeed(mount) == 50, "C07B-1 mounted: the mount's approach uses it up although no command event tells of it, and a second move in the same turn is at 50 feet; a foe's walk does nothing; the defense stays until the rider acts");
         BlazeCommand<UnitAttack>(rider, false); Check(!BlazeRushed(rider), "C07B-1 nothing is left after the first move and the first action");
         rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 11); BlazeMount(null, null); BlazeFollow();
         Check(BlazeSpeed(mount) == 30 && BlazeSpeed(rider) == 40, "C07B-1 dismounting first moves the bonus to the unit that now moves");
+        rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 11); BlazeWalk(mount, 25, false); BlazeMount(null, null); BlazeFollow();
+        Check(BlazeSpeed(mount) == 30 && BlazeSpeed(rider) == 30, "C07B-1 dismounting in the middle of the first move gives no second one on foot");
         rider = BlazeRider(); foe = FlameUnit("foe", true, 0, 10, 10); FlameModeSwitch(true); BlazeInitiative(rider, 11); FlameTurn(foe); TurnController own = FlameTurn(rider); bool during = BlazeSpeed(rider) == 40;
         FlameFinish(own, TurnController.TurnStatus.Ended); FlameTurn(foe);
         Check(during && BlazeSpeed(rider) == 30 && !BlazeRushed(rider), "C07B-1 turn-based: unused, it ends with his first turn");
         rider = BlazeRider(); BlazeInitiative(rider, 11); FlameTime(6); Check(BlazeSpeed(rider) == 30, "C07B-1 real time: unused, it ends after six seconds");
+        // The views' own walking test is replaced above; its production form reads the engine's path follower.
+        Check(HarmonyLib.PatchProcessor.GetOriginalInstructions(K("KingmakerMountedCombat.CompositionRoot").GetMethod("UpdateCore", F)).Any(i => i.operand is MethodInfo && ((MethodInfo)i.operand).Name == "Reconcile" && ((MethodInfo)i.operand).DeclaringType.Name == "CavalierMoverSpeed"),
+            "C07B-1 the product follows the mover in its ordinary frame update");
     }
 
     static int BlazeCooldown(UnitEntityData unit) { return (int)unit.CombatState.Cooldown.SwiftAction; }
@@ -324,9 +348,9 @@ public static partial class CavalierChassisProbe
         Check(!BlazeShakenBy(far) && !BlazeShakenBy(blind) && !BlazeShakenBy(blocked) && !BlazeShakenBy(ally), "C07B-2 not one 16 feet away, blinded, without line of sight, or an ally");
         FlameBuff(near, blazeShaken).Remove(); rider.CombatState.Cooldown.SwiftAction = 0; BlazeCritical(rider, near);
         Check(!BlazeShakenBy(near) && BlazeCooldown(rider) == 0, "C07B-2 once per combat: the next critical hit neither demoralizes nor spends anything");
-        EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false)); BlazeCritical(rider, near); Check(BlazeShakenBy(near), "C07B-2 and again in the next fight");
+        BlazeFightEnds(); BlazeFightBegins(rider); FlameTime(6); BlazeCritical(rider, near); Check(BlazeShakenBy(near), "C07B-2 and again in the next fight");
         rider = BlazeDaring(out near, out other); rider.Descriptor.Buffs.GetBuff(blazePreference).Remove(); BlazeCritical(rider, near);
-        Check(!BlazeShakenBy(near) && BlazeCooldown(rider) == 0 && FlameBuff(rider, blazeCombat) == null, "C07B-2 with the toggle off nothing happens and nothing is used up");
+        Check(!BlazeShakenBy(near) && BlazeCooldown(rider) == 0 && BlazeHas(rider, blazeReaction), "C07B-2 with the toggle off nothing happens and nothing is used up");
         foreach (string shape in new[] { "an unconfirmed critical", "a critical absorbed by a mirror image", "a ranged critical", "the mount's critical" })
         {
             rider = BlazeDaring(out near, out other); UnitEntityData mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount);
@@ -334,7 +358,7 @@ public static partial class CavalierChassisProbe
             Check(!BlazeShakenBy(near) && BlazeCooldown(rider) == 0, "C07B-2 " + shape + " does nothing");
         }
         rider = BlazeDaring(out near, out other); FlameMove(near, 60); FlameMove(other, 60); BlazeCritical(rider, near);
-        Check(BlazeCooldown(rider) == 0 && FlameBuff(rider, blazeCombat) == null, "C07B-2 without a foe in range nothing is spent or used up");
+        Check(BlazeCooldown(rider) == 0 && BlazeHas(rider, blazeReaction), "C07B-2 without a foe in range nothing is spent or used up");
         rider = BlazeDaring(out near, out other); rider.CombatState.Cooldown.SwiftAction = 3f; BlazeCritical(rider, near); bool none = !BlazeShakenBy(near); rider.CombatState.Cooldown.SwiftAction = 0f; BlazeCritical(rider, near);
         Check(none && BlazeShakenBy(near), "C07B-2 without a swift action there is no attempt, and the use is kept for a later critical hit");
         rider = BlazeDaring(out near, out other); blazeDie = 1; var weak = rider.Stats.CheckIntimidate.AddModifier(-40, (Fact)null, "probe", ModifierDescriptor.UntypedStackable); BlazeCritical(rider, near); weak.Remove();
@@ -350,6 +374,25 @@ public static partial class CavalierChassisProbe
         Check(BlazeCooldown(rider) == 6 && FlameBuff(rider, blazeOwed) == null, "C07B-2 the debt is charged to that next turn by the Mounted Combat accounting");
         rider = BlazeDaring(out near, out other); FlameModeSwitch(true); FlameTurn(near); rider.Descriptor.Buffs.AddBuff(blazeOwed, rider, null); BlazeCritical(rider, near);
         Check(!BlazeShakenBy(near), "C07B-2 a swift action already borrowed (a Mounted Combat check) cannot be borrowed twice");
+        // A real-time reaction, then an immediate switch to turn-based play: native clears the cooldown at his turn, the shared
+        // accounting charges the running window again.
+        rider = BlazeDaring(out near, out other); FlameOpener(rider, near); FlameHit(rider, near, 30); BlazeCritical(rider, near); FlameLife(near);
+        bool paid = BlazeCooldown(rider) == 6 && FlameOffered(rider); FlameClock(1); FlameModeSwitch(true); FlameTurn(other); FlameClock(1);
+        rider.CombatState.Cooldown.SwiftAction = 0f; InvokeOn(blazeDefense, "HandleNewCombatRound", rider);
+        Check(paid && BlazeShakenBy(other) && BlazeCooldown(rider) == 6 && rider.CombatState.HasCooldownForCommand(UnitCommand.CommandType.Swift),
+            "C07B-2 real-time reaction, then turn-based play: his turn 2 seconds later has no swift action, so the offered challenge cannot use it twice");
+        rider = BlazeDaring(out near, out other); BlazeCritical(rider, near); rider.CombatState.Cooldown.SwiftAction = 0f;
+        Check(!(bool)InvokeOn(blazeDefense, "TrySpendImmediate", rider), "C07B-2 a running real-time window refuses another reaction, whatever the cooldown shows");
+        // Ferocity.
+        rider = BlazeDaring(out near, out other); other.Descriptor.State.Features.Ferocity.Retain(); FlameHit(FlameUnit("assist", false, 0, 30, 0), other, 12); BlazeCritical(rider, near);
+        Check(BlazeShakenBy(other), "C07B-2 a ferocious foe still fighting at -2 hit points sees him and is asked too");
+        // The space he fills: feet-to-feet distances of 5.8 and 6 m, bodies of 0.5 and 0.9 m.
+        foreach (bool riding in new[] { true, false })
+        {
+            rider = BlazeDaring(out near, out other); UnitEntityData steed = FlameUnit("steed", false, 0, 30, 0); flameBodies[rider] = flameBodies[near] = flameBodies[other] = 0.5f; flameBodies[steed] = 0.9f;
+            FlameMove(near, 5.8f / 0.3048f); FlameMove(other, 6f / 0.3048f); if (riding) BlazeMount(rider, steed); BlazeCritical(rider, near);
+            Check(BlazeShakenBy(near) == riding && !BlazeShakenBy(other), "C07B-2 " + (riding ? "mounted, the 15 feet are measured from the mount's larger body too" : "on foot only his own body counts"));
+        }
         // With a Glorious drop on the same blow.
         rider = BlazeDaring(out near, out other); FlameOpener(rider, near); FlameHit(rider, near, 30); BlazeCritical(rider, near); FlameLife(near);
         Check(BlazeShakenBy(other) && !BlazeShakenBy(near) && FlameOffered(rider) && FlameMayTake(rider, other) && rider.CombatState.HasCooldownForCommand(UnitCommand.CommandType.Swift),
@@ -363,27 +406,37 @@ public static partial class CavalierChassisProbe
         public void OnEventDidTrigger(RuleApplyBuff evt) { }
     }
 
-    static bool BlazeReady(UnitEntityData rider) { return blazeAbility.ComponentsArray.OfType<IAbilityAvailabilityProvider>().Single().IsAvailableFor(FlameCast(rider, blazeAbility)); }
+    static bool BlazeReady(UnitEntityData rider)
+    {
+        return blazeAbility.ComponentsArray.OfType<IAbilityCasterChecker>().Single().CorrectCaster(rider) && blazeAbility.ComponentsArray.OfType<IAbilityAvailabilityProvider>().Single().IsAvailableFor(FlameCast(rider, blazeAbility));
+    }
+    // The cast as the engine runs it: admission, its own spend of the resource, then the delivery.
+    static bool BlazeCast(UnitEntityData rider)
+    {
+        if (!BlazeReady(rider)) return false;
+        blazeAbility.ComponentsArray.OfType<AbilityResourceLogic>().Single().Spend(FlameCast(rider, blazeAbility));
+        return FlameDeliver(rider, blazeAbility, rider);
+    }
     static void BlazeGloryCases()
     {
         UnitEntityData rider = BlazeRider(false); Check(!BlazeReady(rider), "C07B-3 not available outside combat");
         foreach (int charisma in new[] { 6, 10, 12, 18 })
         {
             rider = BlazeRider(); rider.Stats.Charisma.BaseValue = charisma; int rounds = Math.Max(1, (charisma - 10) / 2);
-            bool ready = BlazeReady(rider), cast = FlameDeliver(rider, blazeAbility, rider);
+            bool ready = BlazeReady(rider), cast = BlazeCast(rider);
             Check(ready && cast && FlameBuff(rider, blazeBuff).TimeLeft == TimeSpan.FromSeconds(6 * rounds) && BlazeSpeed(rider) == 40, "C07B-3 Charisma " + charisma + ": " + rounds + " round(s) of +10 feet");
             FlameTime(6 * rounds - 0.1); bool lasting = BlazeSpeed(rider) == 40; FlameTime(0.1);
             Check(lasting && BlazeSpeed(rider) == 30 && FlameBuff(rider, blazeBuff) == null, "C07B-3 Charisma " + charisma + ": and nothing after them");
         }
-        Check(!BlazeReady(rider) && !FlameDeliver(rider, blazeAbility, rider) && FlameBuff(rider, blazeBuff) == null, "C07B-3 once per combat, however long the fight");
-        EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false)); Check(BlazeReady(rider), "C07B-3 available again in the next fight");
-        rider = BlazeRider(); UnitEntityData mount = FlameUnit("mount", false, 0, 30, 0); mount.Stats.Speed.BaseValue = 50; BlazeMount(rider, mount); FlameDeliver(rider, blazeAbility, rider); BlazeFollow(); BlazeFollow();
+        BlazeJoins(rider); Check(!BlazeReady(rider) && !BlazeCast(rider) && FlameBuff(rider, blazeBuff) == null, "C07B-3 once per combat, however long the fight");
+        BlazeFightEnds(); BlazeFightBegins(rider); Check(BlazeReady(rider), "C07B-3 available again in the next fight");
+        rider = BlazeRider(); UnitEntityData mount = FlameUnit("mount", false, 0, 30, 0); mount.Stats.Speed.BaseValue = 50; BlazeMount(rider, mount); BlazeCast(rider); BlazeFollow(); BlazeFollow();
         Check(BlazeSpeed(mount) == 60 && BlazeSpeed(rider) == 30, "C07B-3 mounted: +10 feet on the mount, once");
         BlazeMount(null, null); BlazeFollow(); bool off = BlazeSpeed(mount) == 50 && BlazeSpeed(rider) == 40; BlazeMount(rider, mount); BlazeFollow();
         Check(off && BlazeSpeed(mount) == 60 && BlazeSpeed(rider) == 30, "C07B-3 dismounting and mounting again move it, never double it");
         FlameTime(6); Check(BlazeSpeed(mount) == 50 && BlazeSpeed(rider) == 30, "C07B-3 expiry takes it off the mount");
-        rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); FlameDeliver(rider, blazeAbility, rider); rider.Descriptor.State.LifeState = UnitLifeState.Dead; FlameTime(0);
-        Check(BlazeSpeed(mount) == 30 && BlazeSpeed(rider) == 30 && FlameBuff(rider, blazeCombat) != null, "C07B-3 the cavalier's death ends the effect, not the fight's one use");
+        rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeCast(rider); rider.Descriptor.State.LifeState = UnitLifeState.Dead; FlameTime(0);
+        Check(BlazeSpeed(mount) == 30 && BlazeSpeed(rider) == 30 && !BlazeHas(rider, blazeUse), "C07B-3 the cavalier's death ends the effect, not the fight's one use");
     }
 
     // The attack term through the genuine attack events: the stock charge component, the product's Blaze and a Banner-like morale bonus.
@@ -398,18 +451,45 @@ public static partial class CavalierChassisProbe
         RulebookEventBus.OnEventAboutToTrigger(roll);
         var bonus = FlameBlank<RuleCalculateAttackBonus>(); var inner = FlameBlank<RuleCalculateAttackBonusWithoutTarget>(); FlameField(inner, "Weapon", weapon); FlameField(inner, "BonusSources", new List<BonusSource>());
         FlameField(bonus, "m_InnerRule", inner); FlameField(bonus, "Initiator", rider); FlameField(bonus, "Target", foe);
-        // Cavalier's Charge decides between the rule's construction and its trigger; a raised attack carries its identity and its +2.
-        if (raised) { object strikes = Get(effects, "qualifying"); strikes.GetType().GetMethod("Add").Invoke(strikes, new object[] { attack, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(strikes.GetType().GetGenericArguments()[1]) }); bonus.AddBonus(2, null); }
+        // Cavalier's Charge decides between the rule's construction and its trigger, through the product's own strike scope and call site.
+        if (raised) BlazeStrike(rider, foe, attack, roll, bonus);
+        if (raised != (bool)effects.GetMethod("IsQualifying", F).Invoke(null, new object[] { attack, rider })) throw new InvalidOperationException("the qualification does not match the case");
         RulebookEventBus.OnEventAboutToTrigger(bonus);
         int total = rider.Stats.AdditionalAttackBonus.ModifiedValue - bare + bonus.BonusSources.Sum(source => source.Bonus);
         RulebookEventBus.OnEventDidTrigger(roll); roll.OnDidTrigger();
         return total;
     }
+    // The product types whose code calls a method of this name.
+    static string[] BlazeCalls(string name)
+    {
+        var found = new HashSet<string>();
+        foreach (Type type in kmc.GetTypes().Where(t => t.Namespace == "KingmakerMountedCombat.Integration"))
+            foreach (MethodInfo method in type.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => !m.IsAbstract && !m.ContainsGenericParameters && m.GetMethodBody() != null))
+            {
+                byte[] body = method.GetMethodBody().GetILAsByteArray(); int token = K("KingmakerMountedCombat.Integration.CavalierBlaze").GetMethod(name, F).MetadataToken;
+                for (int i = 0; i + 4 < body.Length; i++) if (body[i] == 0x28 && BitConverter.ToInt32(body, i + 1) == token) { found.Add(type.Name); break; }
+            }
+        return found.OrderBy(n => n, StringComparer.Ordinal).ToArray();
+    }
+    static void BlazeStrike(UnitEntityData rider, UnitEntityData foe, RuleAttackWithWeapon attack, RuleAttackRoll roll, RuleCalculateAttackBonus bonus)
+    {
+        Type effects = K("KingmakerMountedCombat.Integration.CavalierChargeEffects");
+        var command = (UnitAttack)FormatterServicesBlank(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"));
+        FlameField(command, "Target", new Kingmaker.Utility.TargetWrapper(foe)); FlameField(command, "Executor", rider); FlameField(command, "LastAttackRule", attack); FlameField(attack, "Weapon", roll.Weapon);
+        object source = rider.Descriptor.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, Get(flameGraph, "Charge")));
+        object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, flameMount, foe, 7L, source, new Func<bool>(() => true) }, null);
+        Buff root = FlameBlank<Buff>(); FlameField(root, "Owner", rider.Descriptor); FlameField(root, "Active", true);
+        InvokeOn(scope, "Capture", root);
+        effects.GetField("Delivering", F).SetValue(null, scope);
+        try { K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods").GetMethod("CavalierRoll", F).Invoke(null, new object[] { bonus, roll }); }
+        finally { effects.GetField("Delivering", F).SetValue(null, null); }
+    }
     static void BlazeChargeCases()
     {
         UnitEntityData rider = BlazeRider(), foe = FlameUnit("foe", true, 0, 10, 10); rider.Descriptor.Buffs.AddBuff(blazeCharge, rider, null);
+        FlameFeature(rider, (BlueprintFeature)Get(flameGraph, "Charge")); BlazeMount(rider, FlameUnit("steed", false, 0, 30, 0));
         Check(BlazeAttack(rider, foe, true, true, false, true, false) == 2 && BlazeAttack(rider, foe, true, true, false, true, true) == 4, "C07B-3 control without Blaze: the stock +2 on foot, +4 with Cavalier's Charge");
-        FlameDeliver(rider, blazeAbility, rider);
+        BlazeCast(rider);
         Check(BlazeAttack(rider, foe, true, true, false, true, false) == 4, "C07B-3 on foot: +4 in total on the charge attack");
         Check(BlazeAttack(rider, foe, true, true, false, true, true) == 4, "C07B-3 mounted with Cavalier's Charge: still +4, never +6");
         Check(BlazeAttack(rider, foe, true, false, false, true, false) == 2 && BlazeAttack(rider, foe, false, true, false, true, false) == 2 && BlazeAttack(rider, foe, true, true, true, true, false) == 0, "C07B-3 a follow-up and an ordinary attack in the charge round keep the stock +2, an attack of opportunity gets nothing");
@@ -421,10 +501,14 @@ public static partial class CavalierChassisProbe
         Type geometry = K("KingmakerMountedCombat.Integration.MountedChargeGeometry");
         Func<UnitEntityData, int> feet = unit => (int)Math.Round((float)Invoke(geometry, "MaximumRange", unit) / 0.3048f);
         rider = BlazeRider(); UnitEntityData mount = FlameUnit("mount", false, 0, 30, 0), stray = FlameUnit("stray", false, 0, 30, 0); mount.Stats.Speed.BaseValue = 50; stray.Stats.Speed.BaseValue = 50; BlazeMount(rider, mount);
-        int clear = feet(mount); BlazeCondition(mount, UnitCondition.DifficultTerrain, true); int slow = feet(mount); FlameDeliver(rider, blazeAbility, rider); int blazing = feet(mount);
+        int clear = feet(mount); BlazeCondition(mount, UnitCondition.DifficultTerrain, true); int slow = feet(mount); BlazeCast(rider); int blazing = feet(mount);
         Check(clear == 100 && slow == 50 && blazing == 120, "C07B-3 mounted charge range: 100 feet, 50 in difficult terrain, 120 there with Blaze (speed 60, unhalved)");
         Check(Math.Abs(mount.CombatSpeedMps - 60 * 0.3048f / 3f / 2f) < 0.001f, "C07B-3 the mount's ordinary speed stays halved in difficult terrain");
         BlazeCondition(mount, UnitCondition.DifficultTerrain, false); Check(feet(mount) == 120, "C07B-3 on normal ground only the +10 feet count");
+        // Every other penalty stays, and the native floor of 5 feet applies last: slowed, staggered and in slowing weather, an eighth of 60.
+        blazePenalty[mount] = 0.125f; int slowed = feet(mount); BlazeCondition(mount, UnitCondition.DifficultTerrain, true); int both = feet(mount); float plain = mount.CombatSpeedMps; blazePenalty[mount] = 0.05f; int floor = feet(mount); blazePenalty.Clear(); BlazeCondition(mount, UnitCondition.DifficultTerrain, false);
+        Check(slowed == 15 && both == 15 && Math.Abs(plain - 5 * 0.3048f / 3f) < 0.001f && floor == 10, "C07B-3 at 7.5 feet the charge keeps its 15 feet of range in difficult terrain, ordinary speed is at the 5-foot floor, and below the floor the floor still holds");
+        Check(!BlazeCalls("ChargeSpeedMps").Contains("MountedPairAttackCommand") && BlazeCalls("ChargeSpeedMps").SequenceEqual(new[] { "MountedChargeGeometry", "MountedChargeLease" }), "C07B-3 only the charge's range and pace read it; the time allowed for an ordinary chase does not: " + string.Join(",", BlazeCalls("ChargeSpeedMps")));
         BlazeCondition(stray, UnitCondition.DifficultTerrain, true); Check(feet(stray) == 50, "C07B-3 another animal in difficult terrain is still slowed");
         BlazeCondition(mount, UnitCondition.DifficultTerrain, true); BlazeMount(null, null); BlazeFollow(); Check(feet(mount) == 50, "C07B-3 after dismounting the animal is slowed again");
     }
@@ -432,21 +516,24 @@ public static partial class CavalierChassisProbe
     static void BlazePersistenceCases()
     {
         FlamePersistenceSeams();
+        foreach (BlueprintBuff buff in new[] { blazeWindow, blazeOwed }) { buff.AssetGuid = "probe-" + names[buff]; persistLibrary[buff.AssetGuid] = buff; }
         UnitEntityData rider = BlazeRider(), mount = FlameUnit("mount", false, 0, 30, 0), foe = FlameUnit("foe", true, 0, 10, 10); rider.Stats.Charisma.BaseValue = 16; BlazeMount(rider, mount);
         rider.Descriptor.Buffs.AddBuff(blazePreference, rider, null); BlazeInitiative(rider, 20); BlazeCritical(rider, foe); bool waiting = !BlazeShakenBy(foe);
         rider.CombatState.Cooldown.Initiative = 0f; BlazeCritical(rider, foe); Check(waiting && BlazeShakenBy(foe), "C07B-2 no immediate action while he still waits to act; his critical hit afterwards has it");
-        FlameDeliver(rider, blazeAbility, rider); FlameTime(1);
+        BlazeCast(rider); FlameTime(1);
         Check(BlazeSpeed(mount) == 50, "C07B control: Rush and Blaze both on the mount before the save"); bool savedClean = false;
         blazeSaved = () => savedClean = BlazeSpeed(mount) == 30;
         FlameReload(rider); blazeSaved = null; BlazeFollow();
         Check(savedClean, "C07B the mount carries no speed modifier while the save is written");
         Check(BlazeSpeed(mount) == 50 && BlazeSpeed(rider) == 30 && Math.Abs(FlameBuff(rider, blazeBuff).TimeLeft.TotalSeconds - 17) < 0.01, "C07B-3 mid-buff reload: the bonus is applied once again, with the remaining 17 seconds");
-        FlameBuff(foe, blazeShaken).Remove(); rider.CombatState.Cooldown.SwiftAction = 0f; BlazeCritical(rider, foe); BlazeInitiative(rider, 20);
+        FlameBuff(foe, blazeShaken).Remove(); rider.CombatState.Cooldown.SwiftAction = 0f; if (FlameBuff(rider, blazeWindow) != null) FlameBuff(rider, blazeWindow).Remove(); BlazeCritical(rider, foe); BlazeInitiative(rider, 20);
         Check(!BlazeReady(rider) && !BlazeShakenBy(foe) && rider.Descriptor.Buffs.Enumerable.Count(b => b.Blueprint == blazeRush) == 1, "C07B a load gives none of the three once-per-combat uses back");
         FlameTime(5); Check(BlazeSpeed(mount) == 40 && !BlazeRushed(rider), "C07B-1 the loaded Rush still ends six seconds after the roll");
-        rider = BlazeRider(); foe = FlameUnit("foe", true, 0, 10, 10); BlazeInitiative(rider, 20); FlameMove(rider, 25); BlazeCommand<UnitMoveTo>(rider, true); rider.CombatState.Cooldown.Initiative = 3f; bool rushed = BlazeRushed(rider); FlameReload(rider);
+        rider = BlazeRider(); foe = FlameUnit("foe", true, 0, 10, 10); BlazeInitiative(rider, 20); BlazeWalk(rider, 25); rider.CombatState.Cooldown.Initiative = 3f; bool rushed = BlazeRushed(rider); FlameReload(rider);
         Check(!rushed && !BlazeRushed(rider) && BlazeSpeed(rider) == 30, "C07B-1 a used-up Rush does not come back with a load");
-        rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 20); FlameMove(mount, 25); BlazeCommand<UnitMoveTo>(mount, true); FlameReload(rider); BlazeFollow();
+        rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 20); BlazeWalk(mount, 25); FlameReload(rider); BlazeFollow();
         Check(BlazeRushed(rider) && BlazeSpeed(mount) == 30, "C07B-1 a loaded Rush whose move is used keeps only its defense");
+        rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 20); BlazeWalk(mount, 25, false); FlameReload(rider); BlazeFollow();
+        Check(BlazeSpeed(mount) == 30, "C07B-1 a save in the middle of the first move counts it as used");
     }
 }

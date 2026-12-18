@@ -736,14 +736,14 @@ public static partial class CavalierChassisProbe
         harmony.Patch(typeof(Fact).GetMethod("TurnOn"), null, null, mine("TurnOnSeams"));
         persistLibrary = new Dictionary<string, BlueprintScriptableObject>(flameNatives.ById);
     }
-    // One unit's buffs through the game's own save settings and back onto it in the native order: saved, turned off, written, read,
+    // One unit's buffs through the game's own save settings and back onto it in the native order: turned off, saved, written, read,
     // PostLoad, turned on (see PersistenceChecks). The marks on other units belong to those units and are not in this slice; the new
     // session's challenge ledger is empty.
     static void FlameReload(UnitEntityData unit)
     {
         BuffCollection held = unit.Descriptor.Buffs;
-        foreach (Fact fact in held.RawFacts) NativePreSave(fact);
         held.TurnOff(false);
+        foreach (Fact fact in held.RawFacts) NativePreSave(fact);
         if (blazeSaved != null) blazeSaved();
         JsonSerializer writer = JsonSerializer.Create(GameSaveSettings()); writer.ReferenceResolver = new SliceReferences(unit.Descriptor);
         var text = new System.IO.StringWriter(CultureInfo.InvariantCulture);

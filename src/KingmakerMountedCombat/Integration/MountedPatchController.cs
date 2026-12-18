@@ -774,6 +774,13 @@ namespace KingmakerMountedCombat.Integration
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) ? pair.Mount : null;
         }
 
+        // The unit that rides this exact mount now, or null.
+        internal static UnitEntityData RiderOf(UnitEntityData mount)
+        {
+            var pair = PatchBridge.Owner(mount);
+            return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Mount, mount) ? pair.Rider : null;
+        }
+
         // A native loading process that failed and is not an owned save being
         // retired. Observation only: the exception is rethrown unchanged.
         internal static void ReportFailedNativeLoading(Exception exception) =>

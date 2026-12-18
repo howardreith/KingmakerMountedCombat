@@ -1481,7 +1481,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 lastChaseDistance = mount.DistanceTo(attackTarget);
                 approachAllowanceSeconds = MountedChaseProgressPolicy.ApproachAllowanceSeconds(chargeMode, requiresApproach,
-                    lastChaseDistance - mount.View.Corpulence - attackTarget.View.Corpulence, CavalierBlaze.ChargeSpeedMps(mount));
+                    lastChaseDistance - mount.View.Corpulence - attackTarget.View.Corpulence, mount.CombatSpeedMps);
 
                 if (requiresApproach)
                 {
