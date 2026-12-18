@@ -30,6 +30,7 @@ namespace KingmakerMountedCombat.Diagnostics
     // Native 2.1.7b contracts read (decompiled, read-only): UnitActionController.TickCommandTurnBased finishes a not-yet-started
     // command with ForceFinishForTurnBased(ResultType.Success) and clears the queue when its caster is in combat and
     // UnitCombatState.HasCooldownForCommand(command) holds (an unavailable ability is interrupted before that test instead);
+    // UnitCommand.ForceFinish then sets IsActed although the command never ran: no act event (HandleUnitCommandDidAct) and no cooldown;
     // HasCooldownForCommand(CommandType) in turn-based combat is SwiftAction > 0 for Swift and !HasStandardAction() (or a running Move)
     // for Standard; UnitActionController.UpdateCooldowns calls UnitEntityData.UpdateCooldowns at the act, which adds 6 s to the
     // standard or swift cooldown; UnitCombatCooldownsController decrements cooldowns in turn-based combat only while time passes
@@ -160,7 +161,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     into["foeDistance"] = Vector3.Distance(caster.Position, target.Position);
                     var started = elapsedSeconds;
                     var pending = 0;
-                    // Until the command is finished and has left its native slot (a natively refused one does both unacted); not after a dispatch fault.
+                    // Until the command is finished and has left its native slot (a natively refused one does both: ForceFinish
+                    // marks it acted, with no act event and no cooldown); not after a dispatch fault.
                     while (into["runFault"].Type == JTokenType.Null && (!command.IsFinished || !caster.Commands.Empty) && elapsedSeconds - started < 20)
                     {
                         pending++;
@@ -177,7 +179,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     into["commandExecutor"] = command.Executor?.UniqueId;
                     if (!command.IsFinished)
                     {
-                        caster.Commands.InterruptAll();
+                        caster.Commands.InterruptAll(own => ReferenceEquals(own, command));
                         into["interruptedUnfinished"] = true;
                     }
                     into["finishFrame"] = Time.frameCount;
@@ -188,9 +190,9 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                // A fault mid-command: interrupt only this caster's own command and admit nothing more; the target service's cleanup then
+                // A fault mid-command: interrupt only this planned command and admit nothing more; the target service's cleanup then
                 // restores every AI flag and verifies it once the slots are empty.
-                if (!settled) { try { caster.Commands.InterruptAll(); } finally { lease.AbandonPlannedMemberCommands(); } }
+                if (!settled) { try { caster.Commands.InterruptAll(own => ReferenceEquals(own, command)); } finally { lease.AbandonPlannedMemberCommands(); } }
             }
             into["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds;
             into["turnAfter"] = TacticianTurn(game);

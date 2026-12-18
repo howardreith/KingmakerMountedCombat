@@ -71,12 +71,15 @@ $rangeA = @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'h
 $rangeB = @((Row 'rider' $true 'None'),(Row 'horse' $false 'OutOfRange'),(Row 'hireA' $true 'None'),(Row 'hireAHorse' $false 'OutOfRange'),
     (Row 'hireB' $true 'Caster' $true),(Row 'hireBHorse' $false 'OutOfRange'),(Row 'main' $false 'OutOfRange'),(Row 'foe' $true 'Hostile' $false $false))
 $everyA = @((Every 'rider' @(Share 'hireA' 42.0)), (Every 'hireB' @(Share 'hireA' 42.0)))
-# TacticianCombatCommand, field for field.
-function Command([string]$Kind, [string]$Caster, [string]$Ability, [string]$Target, [string]$Type, $Before, $After, $PoolsBefore, $PoolsAfter, [bool]$Acted,
+# The refused form is not written by hand: native ForceFinishForTurnBased on a genuine command (the lease probe) says what it leaves.
+$refusal = ConvertFrom-StringData ((& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-CavalierTacticianCombatLease.ps1') -NativeRefusal | Select-Object -Last 1) -replace ';', "`n")
+Check ($refusal.acted -ceq 'True' -and $refusal.finished -ceq 'True' -and $refusal.result -ceq 'Success' -and $refusal.events -ceq '0') 'a natively refused command ends acted, finished and Success without an act event (UnitCommand.ForceFinish)'
+# TacticianCombatCommand, field for field. Paid: acted with its event; refused: the native refusal state.
+function Command([string]$Kind, [string]$Caster, [string]$Ability, [string]$Target, [string]$Type, $Before, $After, $PoolsBefore, $PoolsAfter, [bool]$Paid,
         [int]$Round, [int]$Token, $Range, $EveryBefore, $EveryAfter) {
     [ordered]@{kind=$Kind;caster=$Caster;ability=$Ability;target=$Target;abilityAction=$Type;runtimeAction=$Type;available=$true;canTarget=$true;range=@($Range)
         turnBefore=(Turn $Round $Caster $Token);nativeBefore=$Before;poolsBefore=$PoolsBefore;everyBefore=@($EveryBefore);gameSecondsBefore=43210.0;commandType=$Type
-        runFault=$null;interruptedUnfinished=$false;planned='';settled=$true;pendingFrames=3;ignoreCooldown=$false;enoughClose=$true;foeDistance=9.5;acts=@($(if ($Acted) { Act $Caster $Target $Type }));dispatchFrame=880;acted=$Acted;finished=$true;result='Success'
+        runFault=$null;interruptedUnfinished=$false;planned='';settled=$true;pendingFrames=3;ignoreCooldown=$false;enoughClose=$true;foeDistance=9.5;acts=@($(if ($Paid) { Act $Caster $Target $Type }));dispatchFrame=880;acted=($Paid -or $refusal.acted -ceq 'True');finished=($Paid -or $refusal.finished -ceq 'True');result=$(if ($Paid) { 'Success' } else { $refusal.result })
         commandSpell=$Ability;commandExecutor=$Caster;finishFrame=920;gameSecondsAfter=43210.0;turnAfter=(Turn $Round $Caster $Token);nativeAfter=$After
         poolsAfter=$PoolsAfter;everyAfter=@($EveryAfter)}
 }
@@ -303,7 +306,9 @@ Refuse { param($t) (Cmd $t 'shareFirst' 0).acts = @() } @('share first: swift sh
 Refuse { param($t) (Cmd $t 'shareFirst' 0).nativeBefore.blockSwift = $true } @('share first: swift share') 'a recorded native predicate that disagrees with the cooldowns'
 Refuse { param($t) (Cmd $t 'shareFirst' 0).commandType = 'Standard' } @('share first: swift share') 'a swift variant run as a standard command'
 # The refused Challenge after the share: refused because the swift action was spent (derived from the recorded state).
-Refuse { param($t) $c = Cmd $t 'shareFirst' 1; $c.acted = $true; $c.acts = @([pscustomobject]@{actor='hireA';target='foe';command=1;frame=1;tick=1;actionType='Swift'}) } @('share first: Challenge refused') 'a second swift command that acted'
+Refuse { param($t) (Cmd $t 'shareFirst' 1).acted = $false } @('share first: Challenge refused') 'the former invented form: a refused command recorded as not acted'
+Refuse { param($t) (Cmd $t 'challengeFirst' 1).acted = $false } @('challenge first: swift share refused') 'the former invented form on the refused share'
+Refuse { param($t) $c = Cmd $t 'shareFirst' 1; $c.acts = @([pscustomobject]@{actor='hireA';target='foe';command=1;frame=1;tick=1;actionType='Swift'}) } @('share first: Challenge refused') 'a second swift command that acted'
 Refuse { param($t) (Cmd $t 'shareFirst' 1).result = 'Interrupt' } @('share first: Challenge refused') 'a second command interrupted instead of refused'
 Refuse { param($t) (Cmd $t 'shareFirst' 1).canTarget = $false } @('share first: Challenge refused') 'a refused Challenge that was not targetable (not the action economy)'
 Refuse { param($t) foreach ($n in @((Cmd $t 'shareFirst' 1).nativeBefore, (Cmd $t 'shareFirst' 1).nativeAfter)) { $n.swift = 0; $n.blockSwift = $false; $n.hasSwift = $true } } @('share first: Challenge refused','continuity') 'a refusal with the swift action recorded free'
@@ -334,6 +339,8 @@ Refuse { param($t) (Cmd $t 'challengeFirst' 0).planned = 'shareFirst.challenge' 
 Refuse { param($t) (Cmd $t 'standardForm' 0).pendingFrames = 0 } @('lease plan') 'a command never pending under the lease'
 Refuse { param($t) $t.aiFlags[0].final = $false } @('AI flags') 'a hire whose original AI flag was not returned'
 Refuse { param($t) $t.aiFlags = @($t.aiFlags | Select-Object -First 4) } @('AI flags') 'a missing AI flag record'
+Refuse { param($t) $t.aiFlags[3].id = 'horse' } @('AI flags') 'the foundation Horse recorded in place of the second hire''s'
+Refuse { param($t) $t.aiFlags[1].id = 'hireBHorse'; $t.aiFlags[3].id = 'hireAHorse' } @('AI flags') 'the two Horses exchanged'
 Refuse { param($t) $t.control[1].row.inRange = $true } @('control out of range') 'a control within the second caster''s range at placement'
 Refuse { param($t) $t.control = @($t.control[0]) } @('control out of range') 'a control measured for one caster only'
 Refuse { param($t) ((Cmd $t 'challengeFirst' 1).range | Where-Object { $_.id -ceq 'main' }).inRange = $true } @('control out of range') 'a control in range at a later command'

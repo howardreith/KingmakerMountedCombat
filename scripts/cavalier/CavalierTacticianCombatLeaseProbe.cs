@@ -5,10 +5,13 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker;
 using Kingmaker.EntitySystem;
+using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Groups;
+using TurnBased.Controllers;
 
 // Drives the compiled product's DiagnosticNonPairPartyAiLease (with its ScopedDiagnosticAiLease) on genuine Kingmaker units, group
 // and command slots created without the engine. Two native getters need a running game and are replaced by Harmony prefixes:
@@ -102,6 +105,42 @@ public static class CavalierTacticianCombatLeaseProbe
         return failed;
     }
 
+    // What native 2.1.7b leaves on a refused command: the genuine UnitUseAbility.ForceFinishForTurnBased(Success), which
+    // UnitActionController.TickCommandTurnBased calls for a blocked one, with a live act-event subscriber. Stand-ins for the running game:
+    // turn-based combat on, the caster in combat, an unpaused Game instance, and no
+    // weapon view to re-equip (NeedEquipWeapons).
+    sealed class ActEvents : IUnitCommandActHandler { public int Count; public void HandleUnitCommandDidAct(UnitCommand command) { Count++; } }
+    static readonly Game game = (Game)FormatterServices.GetUninitializedObject(typeof(Game));
+    static bool True(ref bool __result) { __result = true; return false; }
+    static bool False(ref bool __result) { __result = false; return false; }
+    static bool GameInstance(ref Game __result) { __result = game; return false; }
+
+    public static string NativeRefusal()
+    {
+        const string id = "probe.cavalier.tactician.refusal";
+        var harmony = Harmony12.HarmonyInstance.Create(id);
+        Action<MethodBase, string> stand = (method, name) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierTacticianCombatLeaseProbe).GetMethod(name, F)), null, null);
+        stand(typeof(CombatController).GetMethod("IsInTurnBasedCombat", F), "True");
+        stand(typeof(UnitEntityData).GetProperty("IsInCombat").GetGetMethod(), "True");
+        stand(typeof(Game).GetProperty("Instance", F).GetGetMethod(), "GameInstance");
+        stand(typeof(Game).GetProperty("IsPaused", F).GetGetMethod(), "False");
+        stand(typeof(UnitUseAbility).GetProperty("NeedEquipWeapons", F).GetGetMethod(true), "False");
+        var events = new ActEvents();
+        var subscription = EventBus.Subscribe(events);
+        try
+        {
+            var command = Command();
+            typeof(UnitCommand).GetProperty("Executor", F).GetSetMethod(true).Invoke(command, new[] { FormatterServices.GetUninitializedObject(typeof(UnitEntityData)) });
+            if (command.IsActed || command.IsFinished) throw new InvalidOperationException("The command did not start unfinished and unacted.");
+            command.ForceFinishForTurnBased(UnitCommand.ResultType.Success);
+            var count = events.Count;
+            EventBus.RaiseEvent<IUnitCommandActHandler>(handler => handler.HandleUnitCommandDidAct(command));
+            if (events.Count != count + 1) throw new InvalidOperationException("The act-event subscriber was not live.");
+            return "acted=" + command.IsActed + ";finished=" + command.IsFinished + ";result=" + command.Result + ";started=" + command.IsStarted + ";events=" + count;
+        }
+        finally { subscription.Dispose(); harmony.UnpatchAll(id); }
+    }
+
     static void Cases()
     {
         var world = new World();
@@ -163,7 +202,7 @@ public static class CavalierTacticianCombatLeaseProbe
         Clear(world.A, UnitCommand.CommandType.Swift);
         Check(world.Restore() && world.OriginalFlags, "once the command is gone the retried restoration verifies (" + world.Error + ")");
 
-        // A natively refused command is finished without acting and leaves its slot: it settles as any other. Then an over-count.
+        // A natively refused command is finished without running and leaves its slot: it settles as any other. Then an over-count.
         world = new World(); world.Plan();
         for (var i = 0; i < Ids.Length; i++)
         {

@@ -1,7 +1,8 @@
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$ProductPath)
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$ProductPath, [switch]$NativeRefusal)
 # cavalier-tactician-combat: the hires' prescribed commands under the production non-pair party AI lease (Pro review 2, F2). Offline only.
 # scripts/cavalier/CavalierTacticianCombatLeaseProbe.cs drives the compiled product's lease on genuine Kingmaker units and command slots.
+# -NativeRefusal only prints the state native ForceFinishForTurnBased leaves on a genuine refused command (the combat reader test builds on it).
 # -ProductPath runs the same probe on another build (used once to record the failure of the unmodified source).
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -22,8 +23,12 @@ $script:resolving = @{}
         return $null
     } finally { $script:resolving.Remove($short) } })
 [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Assembly-CSharp.dll')) | Out-Null
-$kmc = [Reflection.Assembly]::LoadFile($dll)
 Add-Type -Path (Join-Path $PSScriptRoot 'cavalier\CavalierTacticianCombatLeaseProbe.cs') -ReferencedAssemblies @((Join-Path $managed 'Assembly-CSharp.dll'), (Join-Path $managed 'UnityEngine.CoreModule.dll'), (Join-Path $managed 'UnityEngine.UI.dll'), (Join-Path $managed 'Newtonsoft.Json.dll'), (Join-Path $managed 'UnityModManager/0Harmony12.dll'), 'System.Runtime.Serialization', 'System.Core')
+$refusal = [CavalierTacticianCombatLeaseProbe]::NativeRefusal()
+if ($NativeRefusal) { Write-Output $refusal; return }
+if ($refusal -cne 'acted=True;finished=True;result=Success;started=False;events=0') { throw "Native refusal state changed: $refusal" }
+Write-Host "    PASS a natively refused genuine command ends $refusal"
+$kmc = [Reflection.Assembly]::LoadFile($dll)
 $failed = [CavalierTacticianCombatLeaseProbe]::Run($kmc)
 if ($failed -ne 0) { throw "Tactician combat lease probe failed $failed check(s)." }
 Write-Host 'PASS Cavalier Tactician combat lease probe; the compiled product, not a native run'

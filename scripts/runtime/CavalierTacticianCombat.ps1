@@ -1,7 +1,9 @@
 # Cavalier Sprint 03A Tactician combat reader (cavalier-tactician-combat; review R4.4, charter C03A-2). A command label and a lower
 # daily pool establish different facts, so this reader decides every command's outcome from the native action state recorded
 # before it, never from the product: in turn-based combat a not-yet-started command whose caster has a cooldown for its type is
-# finished by UnitActionController.TickCommandTurnBased with ForceFinishForTurnBased(ResultType.Success), without acting (refused);
+# finished by UnitActionController.TickCommandTurnBased with ForceFinishForTurnBased(ResultType.Success) (refused).
+# UnitCommand.ForceFinish sets IsActed on it (SetIsActed(true) for a caster in turn-based combat) but never raises the act event
+# (HandleUnitCommandDidAct, only UnitCommand.Tick), and UpdateCooldowns is never reached: acted is true on both, the event only on a paid one;
 # otherwise it acts once, UnitEntityData.UpdateCooldowns adds 6 s to its standard or swift cooldown and nothing else, and its ability
 # spends exactly one use. HasCooldownForCommand (turn-based): Swift is SwiftAction > 0; Standard is a running Move or !HasStandardAction
 # (UsedStandardAction = StandardAction > 0 or IsStandardActionRestricted; UsedTwoMoveAction = MoveAction > (IsMoveActionRestricted ? 0 : 3)).
@@ -110,8 +112,9 @@ function Assert-KmcTacticianCombatRefused($C, [string]$Kind, [string]$Caster, [s
     if (!$C.nativeBefore.stateCanAct -or $C.nativeBefore.nauseated -or !$C.enoughClose) {
         throw "The refused $Kind command could also have been refused natively for its caster's state (cannot act, nauseated) or its approach (not close enough)."
     }
-    if ($C.acted -isnot [bool] -or $C.acted -or [string]$C.result -cne 'Success' -or $C.acts.Count -ne 0) {
-        throw "The $Kind command was not finished unacted by the native turn-based refusal (ForceFinishForTurnBased Success)."
+    # UnitCommand.ForceFinish (2.1.7b) marks the refused command acted; no act event is the sign that it never ran.
+    if ($C.acted -isnot [bool] -or !$C.acted -or [string]$C.result -cne 'Success' -or $C.acts.Count -ne 0) {
+        throw "The $Kind command was not finished by the native turn-based refusal (ForceFinish: acted, Success, no act event)."
     }
     foreach ($field in @('standard','move','swift')) {
         if (!(Test-KmcTacticianCombatSame (Get-KmcTacticianCombatNumber $C.nativeAfter.$field "$field after") (Get-KmcTacticianCombatNumber $C.nativeBefore.$field "$field before"))) {
@@ -246,6 +249,10 @@ function Assert-KmcCavalierTacticianCombatEvidence($Request, $Cold, [switch]$Pas
         Get-Ids
         if ($t.aiFlags -isnot [array] -or $t.aiFlags.Count -ne 5 -or @($t.aiFlags | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne 5 -or
             @($a,$b,[string]$f.control | Where-Object { @($t.aiFlags | ForEach-Object { [string]$_.id }) -cnotcontains $_ }).Count -ne 0) { throw 'Not one AI flag record for each hire, its Horse and the main character.' }
+        # The same five units as the snapshot before combat, in its order (A, its Horse, B, its Horse, the main character), each by ID.
+        $expected = @($t.beforeCombat | ForEach-Object { [string]$_.id } | Where-Object { $_ -cne [string]$f.rider -and $_ -cne [string]$f.horse })
+        if ($expected.Count -ne 5 -or $expected[0] -cne $a -or $expected[2] -cne $b -or $expected[4] -cne [string]$f.control -or
+            (@($t.aiFlags | ForEach-Object { [string]$_.id }) -join '|') -cne ($expected -join '|')) { throw 'The AI flag records are not the two hires, their own Horses and the main character.' }
         foreach ($row in $t.aiFlags) { if ($row.original -isnot [bool] -or $row.final -isnot [bool] -or $row.original -ne $row.final) { throw "The original AI flag of $($row.id) was not returned." } }
     }
     Step 'control out of range' {
