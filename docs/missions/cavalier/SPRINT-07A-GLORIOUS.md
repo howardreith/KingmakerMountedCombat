@@ -19,15 +19,15 @@ The continuation is its own native swift ability without a resource. It is hidde
 
 | ID | Behavior and native contract | Offline evidence | Needs the game |
 | --- | --- | --- | --- |
-| C07A-1 | `RuleDealDamage` (initiator handler) with his own `AttackRoll` took his live mark from positive to 0 or fewer hit points. The foes are captured there: `IsEnemy`, `IsVisibleForPlayer`, conscious, in combat, `DistanceTo` at most 15 feet plus both `Corpulence`. The offer follows at `IUnitLifeStateChanged` of the same foe, dead or unconscious. Real time: six seconds of `Player.GameTime` (native buff end time). Turn-based: `ITurnBasedModeHandler.HandleTurnStarted`, read against `CombatController.CurrentTurn`, because a native buff would end at the start of his turn. | capture set and its edges, unconscious foe, own and off-turn kills, pause, every turn step, delay, both mode switches | the real order of damage, life tick and turn events; the native distance on a large mount |
-| C07A-2 | `CavalierChallengeService.Begin`, the engine's swift cooldown, no resource component. `RuleAttackWithWeapon` adds 2n morale to `AdditionalDamage`; `RuleCalculateAC` adds -2n. | L5 and n = 0 to 5: +5/+7/+9/+11/+13/+15, Armor Class -2n against the mark and -2-2n against others; ranged and bystander; morale overlap | the cast, the action bar, the combat log totals |
-| C07A-3 | Mount, ally, second cavalier, areas, lingering damage, scripted death, no alternative, duplicate events; failed cast; decline, expiry, paid restart, combat end, area change, respec. `UnitUseAbility.ShouldBeInterrupted` now also covers the continuation, so a target lost before the act costs no swift action. | one case each | the same in play |
-| C07A-4 | The four saved fields and the native end time, written and read with the game's own save settings and native `Fact.PreSave` / `PostLoad` order. | both modes, then the remaining window; an active chain discarded; an offer without targets discarded | a real save and cold load in both modes |
+| C07A-1 | Native announces each `RuleDealDamage` through `IDamageHandler` right after applying it. The blow of his own `AttackRoll` that takes his live mark from positive to 0 or fewer hit points decides once, there: the mark closes, the foes are captured, the offer stands. Captured and taken are only foes that are hostile, visible, in combat, natively targetable (`UnitCommand.CommandTargetUntargetable`), staying conscious at the next life tick (Ferocity included) and within 15 feet plus both bodies, measured from him or from the mount he rides. Real time: six seconds of `Player.GameTime` (native buff end time). Turn-based: `ITurnBasedModeHandler.HandleTurnStarted`, read against `CombatController.CurrentTurn`, because a native buff would end at the start of his turn. | capture set and its edges, unconscious and ferocious foes, nested damage in both orders, appearing summon, mounted body, own and off-turn kills, pause, every turn step, delay, both mode switches | the native distance on a large mount; turn events in a real fight |
+| C07A-2 | `CavalierChallengeService.Begin`, the engine's swift cooldown, no resource component. +2n morale is added to `AdditionalDamage` inside `RuleCalculateWeaponStats` of the one attack on the mark; `RuleCalculateAC` adds -2n. | L5 and n = 0 to 5: +5/+7/+9/+11/+13/+15, Armor Class -2n against the mark and -2-2n against others; ranged and bystander; morale overlap; an attack nested in the felling strike gets none of it and no penalty is left | the cast, the action bar, the combat log totals, a real Cleaving Finish |
+| C07A-3 | Mount, ally, second cavalier, areas, lingering damage, scripted death, no alternative, the damage and life announcements replayed before and after the continuation; failed cast; decline, expiry, paid restart, combat end, area change, respec. `UnitUseAbility.ShouldBeInterrupted` now also covers the continuation, so a target lost before the act costs no swift action. | one case each | the same in play |
+| C07A-4 | The saved fields and the native end time, written and read with the game's own save settings and native `Fact.PreSave` / `PostLoad` order. | both modes, then the remaining window; an active chain discarded; an offer without targets discarded; a save during the turn and one after a delay, each followed by the delay | a real save and cold load in both modes |
 
 ## Decisions
 
-- **Personal** means an attack roll of his own, melee or ranged. Damage over time, areas and effects without an attack roll are treated as the charter's ambiguous source. His own extra damage after the blow keeps the offer; anyone else's damage before the foe falls voids it.
-- **Ferocity.** A foe that fights on below 0 hit points has not fallen: the mark stays and no offer appears until it falls, and only if he dealt the last damage.
+- **Personal** means an attack roll of his own, melee or ranged. Damage over time, areas and effects without an attack roll are treated as the charter's ambiguous source. Whatever is dealt after his blow, by him or anyone else, changes nothing; damage nested in it counts first.
+- **Ferocity.** A marked foe that fights on below 0 hit points was still brought from positive to 0 or below: that blow closes the mark and gives the offer. The foe itself is never an alternative, finishing it is no second drop, and he may challenge it again with a daily use.
 - **Window modes.** A window captured in real time is always six seconds, whatever the mode later. One captured in turn-based play falls back to six seconds from the drop when that mode is left, and never becomes turn-based again.
 - **Delay.** A turn he delays has not ended; the window closes after the resumed turn.
 - A foe hidden, out of range or not in the fight at the drop never becomes eligible later.
@@ -35,11 +35,15 @@ The continuation is its own native swift ability without a resource. It is hidde
 
 ## Places where native timing could differ
 
-1. The life state follows the damage at the next `UnitLifeController` tick. For that frame the old mark and its adjustments still stand.
+1. The mark closes at the blow, one life tick before the foe is dead or unconscious. `CavalierChallengeLedger.MarkedTargetKilled` therefore no longer names him as a marking killer for a foe of the Flame; nothing in the product reads it.
 2. `CurrentTurn` at `HandleTurnStarted`: the mount's preparation must still report the rider's turn (read in `CompletePairedPreparation`, not observed).
-3. A delayed turn must keep `TurnStatus.Delayed` on the turn object seen at its start.
+3. A delayed turn must keep `TurnStatus.Delayed` on the turn object seen at its start. `NativeCombatTurnPersistence.Restore` hands the rebuilt object to an entered window; a delay already taken is saved as a flag.
 4. The party-combat-ended event must not be raised while a fight is being restored, or the saved offer is lost (safe, but worth observing).
+
+## Review round 1 (Codex)
+
+A1 later or nested damage, A2 leak into nested attacks, A3 untargetable foes, A4 reload before a delay, and the vacuous duplicate test: all confirmed against the native code and corrected as described above. The shared reach test now also serves Order of the Shroud's adjacency (`CavalierShroud.FromSpaceOf`). The ordinary Challenge bonus has the same nested-attack leak; it is corrected separately on the Cockatrice branch.
 
 ## Evidence that the gate bites
 
-Dropping the attack-roll condition, the mode-change deadline, the clearing on a new mark, or the saved turn flag each fails named checks.
+Each of these fails named checks: the attack-roll condition, the mode-change deadline, the clearing on a new mark, a saved turn flag, the hit points kept between nested rules, closing the mark at the blow, excluding the fallen foe, native targetability, the mount's body, the statistics scope of the damage, the rebuilt turn and the saved delay.

@@ -16,6 +16,7 @@ using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs.Components;
+using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.Utility;
 using KingmakerMountedCombat.Domain;
 using Newtonsoft.Json;
@@ -34,6 +35,7 @@ namespace KingmakerMountedCombat.Integration
     {
         [JsonProperty] public bool TurnBased;
         [JsonProperty] public bool Entered;
+        [JsonProperty] public bool Delayed;
         [NonSerialized] private TurnController turn;
 
         private static TurnController Current => Game.Instance.TurnBasedCombatController?.CurrentTurn;
@@ -50,7 +52,23 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal bool Live => Buff != null && Buff.Active && (!TurnBased ? Buff.TimeLeft > TimeSpan.Zero :
-            !Entered || Current == null || ReferenceEquals(Current.Unit, Owner.Unit) || turn?.Status == TurnController.TurnStatus.Delayed);
+            !Entered || Current == null || ReferenceEquals(Current.Unit, Owner.Unit) || IsDelayed);
+
+        private bool IsDelayed => Delayed || turn?.Status == TurnController.TurnStatus.Delayed;
+
+        // A save between a delay and the next turn keeps the delay; one during his turn finds the rebuilt turn again (Resume).
+        public override void PreSave()
+        {
+            base.PreSave();
+            Delayed = IsDelayed;
+        }
+
+        // NativeCombatTurnPersistence rebuilt the running turn without starting it: a window entered in it follows the new object.
+        internal static void Resume(TurnController restored)
+        {
+            if (restored?.Unit?.Descriptor == null) return;
+            foreach (var window in restored.Unit.Descriptor.Buffs.Enumerable.Select(buff => buff.Get<CavalierFlameWindow>()).Where(window => window?.Entered == true)) window.turn = restored;
+        }
 
         public void HandleTurnStarted(UnitEntityData unit)
         {
@@ -59,10 +77,10 @@ namespace KingmakerMountedCombat.Integration
             var own = ReferenceEquals(current.Unit, Owner.Unit);
             // A mount is prepared inside its rider's turn; that is not a turn of its own.
             if (own && !ReferenceEquals(unit, Owner.Unit)) return;
-            switch (CavalierFlameRules.OnTurnStarted(Entered, own, ReferenceEquals(current, turn), turn?.Status == TurnController.TurnStatus.Delayed))
+            switch (CavalierFlameRules.OnTurnStarted(Entered, own, ReferenceEquals(current, turn), IsDelayed))
             {
-                case FlameWindowStep.Enter: Entered = true; turn = current; OnEntered(); break;
-                case FlameWindowStep.Rearm: Entered = false; turn = null; break;
+                case FlameWindowStep.Enter: Entered = true; Delayed = false; turn = current; OnEntered(); break;
+                case FlameWindowStep.Rearm: Entered = Delayed = false; turn = null; break;
                 case FlameWindowStep.Close: Buff.Remove(); break;
             }
         }
@@ -100,7 +118,7 @@ namespace KingmakerMountedCombat.Integration
 
     // Active with a count of one or more: the adjustments last exactly as long as the mark they were declared for, which is never
     // restored by a load (CavalierChallengeMark), so nothing here is saved.
-    internal sealed class CavalierGloriousSpree : BuffLogic, IInitiatorRulebookHandler<RuleAttackWithWeapon>, ITargetRulebookHandler<RuleCalculateAC>
+    internal sealed class CavalierGloriousSpree : BuffLogic, IInitiatorRulebookHandler<RuleCalculateWeaponStats>, ITargetRulebookHandler<RuleCalculateAC>
     {
         public BlueprintBuff Mark;
         [NonSerialized] private int count;
@@ -112,13 +130,15 @@ namespace KingmakerMountedCombat.Integration
         private UnitEntityData Target => mark != null && ReferenceEquals(CavalierChallengeService.Current.SourceOf(Owner.Unit.UniqueId), mark) ?
             CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark) : null;
 
-        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
+        // Inside the weapon statistics of the one attack on the mark, so an attack nested in it (a cleave) never has the bonus.
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
         {
-            if (evt.Weapon?.Blueprint.IsMelee != true || evt.Target == null || !ReferenceEquals(Target, evt.Target)) return;
+            var target = evt.AttackWithWeapon?.Target;
+            if (evt.Weapon?.Blueprint.IsMelee != true || target == null || !ReferenceEquals(Target, target)) return;
             evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalDamage.AddModifier(CavalierFlameRules.DamageBonus(count), this, ModifierDescriptor.Morale));
         }
 
-        public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
 
         public void OnEventAboutToTrigger(RuleCalculateAC evt)
         {
@@ -134,41 +154,31 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
-    // On the level 1 feature: recognizes the cavalier's own qualifying drop and owns the chain's two buffs. The alternatives are
-    // captured with the damage; the offer follows when the foe's native life state changes, just after it, where the mark closes too.
-    // Damage by anyone else in between, or healing above 0, voids the drop. A foe that fights on below 0 hit points has not fallen
-    // and keeps its mark.
-    internal sealed class CavalierGloriousChain : RuleInitiatorLogicComponent<RuleDealDamage>, IUnitLifeStateChanged, IUnitBuffHandler, IPartyCombatHandler, ISceneHandler
+    // On the level 1 feature: recognizes the cavalier's own qualifying blow and owns the chain's two buffs. Native announces each damage
+    // rule right after applying it, so the hit points seen at the last announcement (or at the start of a damage rule) are the ones
+    // this rule took away, whatever damage was nested in it. The blow that takes the mark from positive to 0 or below decides once,
+    // there and then: the mark and its adjustments end and the alternatives are captured. Nothing dealt afterwards is the mark's.
+    internal sealed class CavalierGloriousChain : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleDealDamage>, IDamageHandler, IUnitBuffHandler, IPartyCombatHandler, ISceneHandler
     {
         public BlueprintBuff Mark, Offer, Spree;
 
-        [NonSerialized] private RuleDealDamage blow;
-        [NonSerialized] private UnitEntityData dropped;
-        [NonSerialized] private int before, count;
-        [NonSerialized] private string[] targets;
+        [NonSerialized] private int hitPoints;
 
-        public override void OnEventAboutToTrigger(RuleDealDamage evt)
-        {
-            if (evt.Target == null || !evt.Target.Descriptor.State.IsConscious || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), evt.Target)) return;
-            blow = evt;
-            before = evt.Target.HPLeft;
-        }
+        private bool IsMark(UnitEntityData unit) => unit != null && ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), unit);
 
-        public override void OnEventDidTrigger(RuleDealDamage evt)
-        {
-            if (!ReferenceEquals(blow, evt)) return;
-            blow = null;
-            if (before > 0) dropped = CavalierFlameRules.IsDrop(ReferenceEquals(evt.AttackRoll?.Initiator, Owner.Unit), evt.IsFake, evt.IsDot, evt.Damage, before, evt.Target.HPLeft) ? evt.Target : null;
-            if (dropped == null) return;
-            count = Owner.Buffs.GetBuff(Spree)?.Get<CavalierGloriousSpree>().CountFor(CavalierChallengeService.Current.SourceOf(Owner.Unit.UniqueId) as Buff) ?? 0;
-            targets = Game.Instance.State.Units.Where(unit => CavalierGlorious.Legal(Owner.Unit, unit)).Select(unit => unit.UniqueId).ToArray();
-        }
+        public void OnEventAboutToTrigger(RuleDealDamage evt) { if (IsMark(evt.Target)) hitPoints = evt.Target.HPLeft; }
+        public void OnEventDidTrigger(RuleDealDamage evt) { }
 
-        public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState prevLifeState)
+        public void HandleDamageDealt(RuleDealDamage evt)
         {
-            if (dropped == null || !ReferenceEquals(unit, dropped) || unit.Descriptor.State.IsConscious) return;
-            dropped = null;
-            if (unit.HPLeft > 0 || !ReferenceEquals(unit.LastHandledDamage?.Initiator, Owner.Unit) || unit.Descriptor.State.ForceKill || unit.Descriptor.State.MarkedForDeath) return;
+            var foe = evt.Target;
+            if (!IsMark(foe)) return;
+            var before = hitPoints;
+            hitPoints = foe.HPLeft;
+            if (!CavalierFlameRules.IsDrop(ReferenceEquals(evt.AttackRoll?.Initiator, Owner.Unit), evt.IsFake, evt.IsDot, evt.Damage, before, hitPoints)) return;
+            var count = Owner.Buffs.GetBuff(Spree)?.Get<CavalierGloriousSpree>().CountFor(CavalierChallengeService.Current.SourceOf(Owner.Unit.UniqueId) as Buff) ?? 0;
+            var targets = Game.Instance.State.Units.Where(unit => !ReferenceEquals(unit, foe) && CavalierGlorious.Legal(Owner.Unit, unit)).Select(unit => unit.UniqueId).ToArray();
+            CavalierChallengeService.EndOwn(Owner.Unit, Mark, CavalierChallengeLedger.CloseReason.TargetUnconscious);
             Clear();
             if (targets.Length == 0 || !Owner.State.IsConscious || !Owner.Unit.IsInCombat) return;
             var offer = CavalierFlameWindow.Open<CavalierGloriousOffer>(Owner, Offer);
@@ -189,17 +199,15 @@ namespace KingmakerMountedCombat.Integration
             if (ReferenceEquals(buff.Blueprint, Mark) && Owner.Buffs.GetBuff(Spree)?.Get<CavalierGloriousSpree>().CountFor(buff) > 0) Owner.Buffs.GetBuff(Spree).Remove();
         }
 
-        public void HandlePartyCombatStateChanged(bool inCombat) { if (!inCombat) End(); }
-        public void OnAreaBeginUnloading() => End();
+        public void HandlePartyCombatStateChanged(bool inCombat) { if (!inCombat) Clear(); }
+        public void OnAreaBeginUnloading() => Clear();
         public void OnAreaDidLoad() { }
 
         public override void OnFactDeactivate()
         {
             base.OnFactDeactivate();
-            if (Owner.Unit?.HoldingState != null && !IsReapplying) End();
+            if (Owner.Unit?.HoldingState != null && !IsReapplying) Clear();
         }
-
-        private void End() { dropped = null; Clear(); }
 
         private void Clear()
         {
@@ -210,11 +218,12 @@ namespace KingmakerMountedCombat.Integration
 
     internal static class CavalierGlorious
     {
-        // A foe the cavalier could be offered or may take now: conscious, hostile, visible, in this fight and within 15 feet.
+        // A foe the cavalier could be offered or may take now: hostile, visible, natively targetable, in this fight, staying conscious (as
+        // the next native life tick will decide, so Ferocity below 0 hit points counts) and within 15 feet of the space he occupies.
         internal static bool Legal(UnitEntityData cavalier, UnitEntityData unit) =>
             unit != null && !ReferenceEquals(unit, cavalier) && unit.IsInGame && !unit.Destroyed && !unit.ShouldBeDestroyed &&
-            cavalier.IsInCombat && unit.IsInCombat && unit.Descriptor.State.IsConscious && unit.HPLeft > 0 && cavalier.IsEnemy(unit) && unit.IsVisibleForPlayer &&
-            CavalierFlameRules.Within(CavalierFlameRules.RangeFeet, cavalier.DistanceTo(unit), cavalier.Corpulence + unit.Corpulence);
+            cavalier.IsInCombat && unit.IsInCombat && CavalierChargeEffects.StaysConscious(unit) && cavalier.IsEnemy(unit) && unit.IsVisibleForPlayer && !UnitCommand.CommandTargetUntargetable(cavalier, unit) &&
+            CavalierShroud.FromSpaceOf(cavalier, body => CavalierFlameRules.Within(CavalierFlameRules.RangeFeet, body.DistanceTo(unit), body.Corpulence + unit.Corpulence));
     }
 
     // The continuation: an ordinary swift ability without a resource, offered only while an offer stands, against the foes captured at

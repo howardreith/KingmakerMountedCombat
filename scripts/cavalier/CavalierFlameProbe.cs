@@ -35,7 +35,7 @@ using TurnBased.Controllers;
 
 // Cavalier Sprint 07, Order of the Flame, on the compiled product. The genuine rulebook, event bus, damage rule, life controller, buff
 // collection, stats, fact save and load and the product's own components run here. What needs a loaded world is stubbed, each stub
-// named below: the settings screens, hostility, visibility, concealment, faction, the turn-based flag, the engine's component clone and destroy,
+// named below: the settings screens, hostility, visibility, concealment, faction, body sizes, riding, the turn-based flag, the engine's component clone and destroy,
 // hit effects and the native death presentation. Offline evidence only.
 public static partial class CavalierChassisProbe
 {
@@ -56,6 +56,10 @@ public static partial class CavalierChassisProbe
     public static bool FlameFoe(UnitEntityData __instance, ref bool __result) { __result = flameFoes.Contains(__instance); return false; }
     public static bool FlameVisible(EntityDataBase __instance, ref bool __result) { __result = !flameHidden.Contains(__instance); return false; }
     public static bool FlameConceal(ref Kingmaker.Enums.Concealment __result) { __result = flameConcealed ? Kingmaker.Enums.Concealment.Total : Kingmaker.Enums.Concealment.None; return false; }
+    static readonly Dictionary<object, float> flameBodies = new Dictionary<object, float>();
+    static UnitEntityData flameRider, flameMount;
+    public static bool FlameBody(UnitEntityData __instance, ref float __result) { if (!flameBodies.TryGetValue(__instance, out __result)) __result = 0f; return false; }
+    public static bool FlameRidden(UnitEntityData rider, ref UnitEntityData __result) { __result = flameMount != null && ReferenceEquals(rider, flameRider) ? flameMount : null; return false; }
     public static bool FlameMode(ref bool __result) { __result = flameTurnBased; return false; }
     public static bool FlameMelee(BlueprintItemWeapon __instance, ref bool __result) { __result = !ReferenceEquals(__instance, flameBow); return false; }
     // Native methods that run as they are except for their calls into the loaded world: leaving combat, the death presentation, the
@@ -150,6 +154,8 @@ public static partial class CavalierChassisProbe
         FlameStub(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).GetGetMethod(true), "FlameVisible");
         FlameStub(typeof(CombatController).GetMethod("IsInTurnBasedCombat", F), "FlameMode");
         FlameStub(typeof(BlueprintItemWeapon).GetMethod("get_IsMelee", F), "FlameMelee");
+        FlameStub(typeof(UnitEntityData).GetProperty("Corpulence").GetGetMethod(), "FlameBody");
+        FlameStub(K("KingmakerMountedCombat.Integration.MountedPatchController").GetMethod("MountOf", F), "FlameRidden");
         FlameStub(typeof(Kingmaker.UnitLogic.Parts.UnitPartConcealment).GetMethod("Calculate", F), "FlameConceal");
         Type uber = Assembly.Load("Assembly-CSharp-firstpass").GetType("UberDebug", true);
         foreach (MethodInfo log in uber.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => !m.IsGenericMethodDefinition))
@@ -165,7 +171,7 @@ public static partial class CavalierChassisProbe
             if (update != null && !update.IsAbstract && stat != typeof(ModifiableValue)) FlameSeam(update, -1);
         }
         foreach (string source in new[] { "CavalierChallengeBonus", "CavalierGloriousSpree" })
-            FlameSeam(K("KingmakerMountedCombat.Integration." + source).GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleAttackWithWeapon) }), 1);
+            FlameSeam(K("KingmakerMountedCombat.Integration." + source).GetMethods().Single(m => m.Name == "OnEventAboutToTrigger" && m.GetParameters()[0].ParameterType != typeof(RuleCalculateAC)), 1);
         FlameSeam(typeof(Fact).GetConstructor(F & ~BindingFlags.Static, null, new[] { typeof(BlueprintFact), typeof(Fact) }, null), 1);
         FlameSeam(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), 1);
         flameNatives = NativeLibrary();
@@ -262,7 +268,7 @@ public static partial class CavalierChassisProbe
             foreach (Fact fact in unit.Descriptor.Progression.Features.RawFacts.Where(f => f.IsTurnedOn).ToArray()) fact.TurnOff(false);
             foreach (Buff buff in unit.Descriptor.Buffs.Enumerable.ToArray()) buff.Remove();
         }
-        flameGame.State.Units.All.Clear(); flameFoes.Clear(); flameHidden.Clear();
+        flameGame.State.Units.All.Clear(); flameFoes.Clear(); flameHidden.Clear(); flameBodies.Clear(); flameRider = flameMount = null;
         flameTurnBased = flameConcealed = false; FlameField(flameGame.TurnBasedCombatController, "m_CurrentTurn", null);
         InvokeOn(Get(flameService, "Ledger"), "Reset");
     }
@@ -314,16 +320,42 @@ public static partial class CavalierChassisProbe
     {
         typeof(Kingmaker.Controllers.Units.UnitLifeController).GetMethod("TickOnUnit", F).Invoke(FlameBlank<Kingmaker.Controllers.Units.UnitLifeController>(), new object[] { unit });
     }
-    static void FlameKill(UnitEntityData attacker, UnitEntityData target, int damage = 30) { FlameHit(attacker, target, damage); FlameLife(target); }
-    static int FlameStrikeBonus(UnitEntityData attacker, UnitEntityData target, bool melee = true)
+    // The native announcements once more, as a repeated or replayed event would make them.
+    static void FlameAnnounce(RuleDealDamage rule) { EventBus.RaiseEvent<IDamageHandler>(h => h.HandleDamageDealt(rule)); }
+    static void FlameAnnounceLife(UnitEntityData unit) { EventBus.RaiseEvent<IUnitLifeStateChanged>(h => h.HandleUnitLifeStateChanged(unit, UnitLifeState.Conscious)); }
+    // Runs inner inside the preparation of the next damage rule on the unit, as an effect that answers the blow does.
+    sealed class FlameAnswer : ITargetRulebookHandler<RulePrepareDamage>, ITargetRulebookSubscriber
     {
-        var rule = FlameBlank<RuleAttackWithWeapon>();
-        FlameField(rule, "Initiator", attacker); FlameField(rule, "Target", target); FlameField(rule, "Weapon", FlameWeapon(melee));
-        int bare = attacker.Stats.AdditionalDamage.ModifiedValue;
-        RulebookEventBus.OnEventAboutToTrigger(rule);
-        int value = attacker.Stats.AdditionalDamage.ModifiedValue - bare;
-        rule.OnDidTrigger();
-        if (attacker.Stats.AdditionalDamage.ModifiedValue != bare) throw new InvalidOperationException("a damage bonus outlived its attack");
+        public UnitEntityData Unit; public Action Act;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RulePrepareDamage evt) { Action act = Act; Act = null; if (act != null) act(); }
+        public void OnEventDidTrigger(RulePrepareDamage evt) { }
+    }
+    static void FlameNested(UnitEntityData target, Action inner, Action outer)
+    {
+        using (EventBus.Subscribe(new FlameAnswer { Unit = target, Act = inner })) outer();
+    }
+    static TurnController FlameRebuilt(UnitEntityData unit)
+    {
+        var turn = FlameBlank<TurnController>(); FlameField(turn, "Unit", unit); FlameField(turn, "Status", TurnController.TurnStatus.Acting);
+        FlameField(flameGame.TurnBasedCombatController, "m_CurrentTurn", turn);
+        return turn;
+    }
+    static void FlameKill(UnitEntityData attacker, UnitEntityData target, int damage = 30) { FlameHit(attacker, target, damage); FlameLife(target); }
+    // One weapon attack in the native order: the attack's handlers, then those of its own weapon statistics, whose calculation reads the
+    // damage stat and then drops their temporary terms; within runs where native resolves damage and on-hit triggers, before the
+    // attack's own terms are dropped.
+    static int FlameStrikeBonus(UnitEntityData attacker, UnitEntityData target, bool melee = true, Action within = null)
+    {
+        var attack = FlameBlank<RuleAttackWithWeapon>(); var stats = FlameBlank<RuleCalculateWeaponStats>();
+        FlameField(attack, "Initiator", attacker); FlameField(attack, "Target", target); FlameField(attack, "Weapon", FlameWeapon(melee));
+        FlameField(stats, "Initiator", attacker); FlameField(stats, "Weapon", attack.Weapon); FlameField(stats, "AttackWithWeapon", attack); FlameField(attack, "WeaponStats", stats);
+        RulebookEventBus.OnEventAboutToTrigger(attack);
+        RulebookEventBus.OnEventAboutToTrigger(stats);
+        int value = attacker.Stats.AdditionalDamage.ModifiedValue;
+        RulebookEventBus.OnEventDidTrigger(stats); stats.OnDidTrigger();
+        if (within != null) within();
+        attack.OnDidTrigger();
         return value;
     }
     static int FlameArmor(UnitEntityData defender, UnitEntityData attacker)
@@ -454,11 +486,12 @@ public static partial class CavalierChassisProbe
         UnitEntityData edge = FlameUnit("edge", true, 0, 10, 15);
         FlameUnit("beyond", true, 0, 10, 15.1f);
         FlameField(FlameUnit("idle", true, 0, 10, 10).CombatState, "m_InCombat", false);
-        FlameHit(s.Rider, s.Foe, 10);
-        Check(!FlameOffered(s.Rider) && s.Foe.HPLeft == 0, "C07A-1 the damage alone offers nothing until the foe has fallen");
-        FlameLife(s.Foe); FlameLife(s.Foe);
+        RuleDealDamage blow = FlameHit(s.Rider, s.Foe, 10);
+        Check(FlameOffered(s.Rider) && s.Foe.HPLeft == 0 && s.Foe.Descriptor.State.IsConscious && FlameBuff(s.Foe, flameMark) == null && FlameArmor(s.Rider, s.Near) == 0,
+            "C07A-1 the blow itself ends the mark with its adjustments and gives the offer, before the engine's next life tick");
+        FlameAnnounce(blow); FlameLife(s.Foe); FlameAnnounceLife(s.Foe); FlameAnnounceLife(s.Foe);
         Check(FlameTargets(s.Rider) == "edge,near,other", "C07A-1 exactly the visible hostile foes of this fight within 15 feet inclusive, the fallen one excluded: " + FlameTargets(s.Rider));
-        Check(FlameOffered(s.Rider) && FlameCount(s.Rider) == 0 && s.Rider.Descriptor.Buffs.Enumerable.Count() == 1, "C07A-1 one offer with prior count 0 after a paid opener, whatever repeats the life event");
+        Check(FlameOffered(s.Rider) && FlameCount(s.Rider) == 0 && s.Rider.Descriptor.Buffs.Enumerable.Count() == 1, "C07A-1 one offer with prior count 0 after a paid opener, however often the damage and the life change are announced");
         Check(FlameStrikeBonus(s.Rider, s.Near) == 0 && FlameArmor(s.Rider, s.Near) == 0 && FlameBuff(s.Foe, flameMark) == null, "C07A-3 pending changes no damage or Armor Class, and the old mark is gone");
         UnitEntityData late = FlameUnit("late", true, 0, 10, 5); flameHidden.Remove(hidden);
         Check(FlameMayTake(s.Rider, s.Near) && !FlameMayTake(s.Rider, late) && !FlameMayTake(s.Rider, hidden), "C07A-1 a foe outside the captured set (a newcomer, or one unseen at the drop) is never eligible");
@@ -466,6 +499,8 @@ public static partial class CavalierChassisProbe
         Check(!FlameMayTake(s.Rider, s.Near) && !FlameMayTake(s.Rider, s.Other) && FlameMayTake(s.Rider, edge), "C07A-1 a captured foe must still be within 15 feet and visible at the cast");
         FlameKill(s.Rider, edge);
         Check(!FlameMayTake(s.Rider, edge), "C07A-1 a captured foe that has fallen is not eligible");
+        FlameMove(s.Near, 10); FlameDeliver(s.Rider, flameContinue, s.Near); FlameAnnounce(blow); FlameAnnounceLife(s.Foe);
+        Check(!FlameOffered(s.Rider) && FlameStrikeBonus(s.Rider, s.Near) == 7 && FlameBuff(s.Near, flameMark) != null, "C07A-3 the old blow announced again after the continuation gives nothing and leaves the new mark and count");
 
         // Who and what qualifies.
         s = FlameStart(); s.Foe.Descriptor.State.AllowDyingCondition.Retain();
@@ -480,11 +515,40 @@ public static partial class CavalierChassisProbe
         s = FlameStart(); UnitEntityData assist = FlameUnit("assist", false, 0, 30, 0); FlameHit(s.Rider, s.Foe, 5); FlameHit(assist, s.Foe, 9); FlameHit(s.Rider, s.Foe, 9); FlameLife(s.Foe);
         Check(!FlameOffered(s.Rider), "C07A-3 striking a foe an ally already brought to 0 offers nothing");
         s = FlameStart(); assist = FlameUnit("assist", false, 0, 30, 0); FlameHit(s.Rider, s.Foe, 12); FlameHit(assist, s.Foe, 3); FlameLife(s.Foe);
-        Check(!FlameOffered(s.Rider), "C07A-3 damage by someone else before the fall makes the kill ambiguous: no offer");
+        Check(FlameOffered(s.Rider), "C07A-1 his blow decides: an ally's damage after it, before the foe falls, changes nothing");
+        // Damage nested in a damage rule on the same mark, in both orders.
+        s = FlameStart(); assist = FlameUnit("assist", false, 0, 30, 0); FlameNested(s.Foe, () => FlameHit(assist, s.Foe, 12), () => FlameHit(s.Rider, s.Foe, 12)); FlameLife(s.Foe);
+        Check(!FlameOffered(s.Rider) && s.Foe.HPLeft == -14, "C07A-3 an ally's damage nested in his blow brought the foe to 0 first: no offer");
+        s = FlameStart(); assist = FlameUnit("assist", false, 0, 30, 0); FlameNested(s.Foe, () => FlameHit(assist, s.Foe, 4), () => FlameHit(s.Rider, s.Foe, 6)); FlameLife(s.Foe);
+        Check(FlameOffered(s.Rider) && s.Foe.HPLeft == 0, "C07A-1 nested damage that leaves the foe standing does not take the drop from him");
+        s = FlameStart(); assist = FlameUnit("assist", false, 0, 30, 0); FlameNested(s.Foe, () => FlameHit(s.Rider, s.Foe, 12), () => FlameHit(assist, s.Foe, 12)); FlameLife(s.Foe);
+        Check(FlameOffered(s.Rider), "C07A-1 his own blow nested in an ally's counts when it is the one that crosses 0");
+        s = FlameStart(); FlameHit(s.Rider, s.Foe, 12); UnitEntityData newcomer = FlameUnit("newcomer", true, 0, 10, 5); FlameHit(s.Rider, s.Foe, 0); FlameHit(s.Rider, s.Foe, 5); FlameLife(s.Foe);
+        Check(FlameTargets(s.Rider) == "near,other" && !FlameMayTake(s.Rider, newcomer), "C07A-1 later packets on the fallen foe never capture again: " + FlameTargets(s.Rider));
+        // Ferocity: the foe fights on below 0 hit points.
+        s = FlameStart(); s.Foe.Descriptor.State.Features.Ferocity.Retain(); FlameHit(s.Rider, s.Foe, 12);
+        Check(FlameOffered(s.Rider) && FlameTargets(s.Rider) == "near,other" && FlameBuff(s.Foe, flameMark) == null, "C07A-1 a ferocious foe brought to -2 fights on, but the mark is closed and the offer given by that blow; the foe itself is no alternative");
+        newcomer = FlameUnit("newcomer", true, 0, 10, 5); FlameTime(6); FlameHit(s.Rider, s.Foe, 30); FlameLife(s.Foe);
+        Check(!FlameOffered(s.Rider), "C07A-3 finishing it later is no second drop");
+        s = FlameStart(); s.Near.Descriptor.State.Features.Ferocity.Retain(); FlameHit(FlameUnit("assist", false, 0, 30, 0), s.Near, 12); FlameHit(FlameUnit("archer", false, 0, 30, 0), s.Other, 12); FlameHit(s.Rider, s.Foe, 12);
+        Check(FlameTargets(s.Rider) == "near", "C07A-1 a ferocious foe still fighting at -2 is an alternative; one that will fall at the next life tick is not: " + FlameTargets(s.Rider));
+        // Native targetability, at the drop and at the cast.
+        s = FlameStart(); s.Near.Descriptor.State.IsUntargetable.Retain(); FlameMove(s.Other, 90); FlameKill(s.Rider, s.Foe); bool given = FlameOffered(s.Rider); s.Near.Descriptor.State.IsUntargetable.Release();
+        Check(!given && !FlameMayTake(s.Rider, s.Near), "C07A-1 an appearing summon that cannot be targeted yet is no alternative, also after it becomes targetable");
+        s = FlameStart(); FlameKill(s.Rider, s.Foe); s.Near.Descriptor.State.IsUntargetable.Retain();
+        Check(!FlameMayTake(s.Rider, s.Near) && FlameMayTake(s.Rider, s.Other), "C07A-1 a captured foe that cannot be targeted now cannot be taken now");
+        // The space a mounted cavalier occupies: 15 feet is 4.572 m between bodies.
+        foreach (bool riding in new[] { true, false })
+        {
+            s = FlameStart(); UnitEntityData steed = FlameUnit("steed", false, 0, 30, 0); flameBodies[s.Rider] = 0.5f; flameBodies[steed] = 0.9f; flameBodies[s.Near] = 0.5f; flameBodies[s.Other] = 0.5f;
+            FlameMove(s.Near, 5.8f / 0.3048f); FlameMove(s.Other, 6f / 0.3048f); if (riding) { flameRider = s.Rider; flameMount = steed; }
+            FlameKill(s.Rider, s.Foe);
+            Check(FlameTargets(s.Rider) == (riding ? "near" : ""), "C07A-1 bodies of 0.5 and 0.9 m, foes 5.8 and 6 m away: " + (riding ? "the mount's body brings the nearer one into range" : "on foot neither is"));
+        }
         s = FlameStart(); FlameHit(s.Rider, s.Foe, 12); FlameHit(s.Rider, s.Foe, 3, false); FlameLife(s.Foe);
         Check(FlameOffered(s.Rider), "C07A-1 the cavalier's own extra damage after the same blow does not lose the offer");
-        s = FlameStart(); FlameHit(s.Rider, s.Foe, 12); s.Foe.Descriptor.Damage = 0; FlameHit(s.Rider, s.Foe, 30, false); FlameLife(s.Foe);
-        Check(!FlameOffered(s.Rider), "C07A-3 a foe healed above 0 in between is judged by the damage that really brought it down");
+        s = FlameStart(); FlameMove(s.Near, 90); FlameHit(s.Rider, s.Foe, 12); s.Foe.Descriptor.Damage = 0; FlameMove(s.Near, 10); FlameHit(s.Rider, s.Foe, 30); FlameLife(s.Foe);
+        Check(FlameTargets(s.Rider) == "other" && FlameCount(s.Rider) == 0, "C07A-1 healed and brought down again, the foe gives nothing more: the first drop's alternatives stand");
         s = FlameStart(); FlameKill(s.Rider, s.Near);
         Check(!FlameOffered(s.Rider) && FlameBuff(s.Foe, flameMark) != null, "C07A-3 killing a foe that is not his mark offers nothing and leaves the mark");
         s = FlameStart(); FlameKill(s.Rider, s.Foe); // control of the three shapes below
@@ -499,7 +563,7 @@ public static partial class CavalierChassisProbe
         Check(!FlameOffered(s.Rider) && FlameBuff(s.Rider, flameOffer) == null, "C07A-3 no alternative within 15 feet: no offer at all");
         s = FlameStart(); UnitEntityData rival = FlameCavalier("rival"); FlameOpener(rival, s.Foe); FlameKill(s.Rider, s.Foe); FlameTime(0);
         Check(FlameOffered(s.Rider) && !FlameOffered(rival) && !s.Foe.Descriptor.Buffs.Enumerable.Any(), "C07A-3 on a shared mark only the cavalier who struck it down is offered the next foe");
-        s = FlameStart(); FlameHit(s.Rider, s.Foe, 30); s.Rider.Descriptor.State.LifeState = UnitLifeState.Unconscious; FlameLife(s.Foe);
+        s = FlameStart(); s.Rider.Descriptor.State.LifeState = UnitLifeState.Unconscious; FlameHit(s.Rider, s.Foe, 30); FlameLife(s.Foe);
         Check(!FlameOffered(s.Rider), "C07A-3 an unconscious cavalier is offered nothing");
     }
 
@@ -543,7 +607,7 @@ public static partial class CavalierChassisProbe
     {
         // C07A-2: the whole chain, with the ordinary Challenge's own bonus on the same rider.
         FlameScene s = FlameStart();
-        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40);
+        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40); int plain = 0;
         for (int n = 0; n <= 5; n++)
         {
             Check(FlameStrikeBonus(s.Rider, marked) == 5 + 2 * n && FlameArmor(s.Rider, marked) == -2 * n && FlameArmor(s.Rider, bystander) == -2 - 2 * n,
@@ -553,7 +617,17 @@ public static partial class CavalierChassisProbe
                 Check(FlameStrikeBonus(s.Rider, bystander) == 0 && FlameStrikeBonus(s.Rider, marked, false) == 0, "C07A-2 nothing against another foe or with a ranged weapon");
                 var other = s.Rider.Stats.AdditionalDamage.AddModifier(3, (Fact)null, "other", Kingmaker.Enums.ModifierDescriptor.Morale);
                 int beside = FlameStrikeBonus(s.Rider, marked); other.Remove();
-                Check(beside == 8, "C07A-2 the +6 is a morale bonus: beside another +3 morale bonus only the higher counts");
+                Check(beside == 11, "C07A-2 the +6 is a morale bonus: beside another +3 morale bonus the total is still 11");
+            }
+            if (n == 0 || n == 3)
+            {
+                // A cleave: another attack inside this one, after its damage felled the mark.
+                UnitEntityData cleaved = FlameUnit("cleaved" + n, true, 0, 10, 5); int inner = -1, left = -1; FlameScene probe = FlameChain(n);
+                cleaved = FlameUnit("cleaved", true, 0, 10, 5);
+                int outer = FlameStrikeBonus(probe.Rider, probe.Foe, true, () => { FlameHit(probe.Rider, probe.Foe, 30); inner = FlameStrikeBonus(probe.Rider, cleaved); left = FlameArmor(probe.Rider, cleaved); });
+                if (n == 0) plain = inner;
+                Check(outer == 5 + 2 * n && inner == plain && left == 0 && probe.Rider.Stats.AdditionalDamage.ModifiedValue == 0, "C07A-2 n = " + n + ": an attack nested in the marked strike gets none of its Glorious damage, and no penalty is left after the drop");
+                s = FlameChain(n); marked = s.Foe; bystander = FlameUnit("bystander", true, 0, 10, 40);
             }
             if (n == 5) break;
             UnitEntityData following = FlameUnit("next" + n, true, 0, 10, 5);
@@ -609,6 +683,7 @@ public static partial class CavalierChassisProbe
         foreach (bool turnBased in new[] { false, true })
         {
             string mode = turnBased ? "turn-based" : "real time";
+            bool open;
             FlameScene s = FlameChain(1, turnBased); FlameKill(s.Rider, s.Foe);
             if (turnBased) { FlameTurn(s.Near); FlameClock(6); FlameTurn(s.Rider); } else FlameTime(2);
             string before = FlameTargets(s.Rider); TimeSpan end = FlameBuff(s.Rider, flameOffer).EndTime;
@@ -617,8 +692,26 @@ public static partial class CavalierChassisProbe
             Check(offer != null && FlameCount(s.Rider) == 1 && FlameTargets(s.Rider) == before && before.Length > 0 && FlameBuff(s.Rider, flameOffer).EndTime == end && (bool)Get(offer, "TurnBased") == turnBased && (bool)Get(offer, "Entered") == turnBased,
                 "C07A-4 " + mode + ": a pending offer survives the game's own save settings and load order with its count, targets, mode, turn and deadline");
             Check(FlameOffered(s.Rider) && FlameMayTake(s.Rider, s.Near), "C07A-4 " + mode + ": and stands for the same captured foe");
-            if (turnBased) { FlameTurn(s.Near); Check(!FlameOffered(s.Rider), "C07A-4 turn-based: the loaded window still ends with that same turn"); }
-            else { FlameTime(3.9); bool open = FlameOffered(s.Rider); FlameTime(0.2); Check(open && !FlameOffered(s.Rider), "C07A-4 real time: the loaded window ends after the remaining four seconds"); }
+            if (turnBased)
+            {
+                FlameTurn(s.Near); Check(!FlameOffered(s.Rider), "C07A-4 turn-based: the loaded window still ends with that same turn");
+                // The persistence service rebuilds the running turn as a new object without starting it; then he delays it.
+                foreach (bool reloaded in new[] { false, true })
+                {
+                    s = FlameStart(true); FlameKill(s.Rider, s.Foe); FlameTurn(s.Near); FlameClock(6); TurnController running = FlameTurn(s.Rider);
+                    if (reloaded) { FlameReload(s.Rider); running = FlameRebuilt(s.Rider); Invoke(K("KingmakerMountedCombat.Integration.CavalierFlameWindow"), "Resume", running); }
+                    UnitEntityData horse = FlameUnit("horse", false, 0, 30, 0); EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(horse));
+                    FlameFinish(running, TurnController.TurnStatus.Delayed); FlameTurn(s.Near); bool waited = FlameOffered(s.Rider); TurnController resumed = FlameTurn(s.Rider); bool again = FlameMayTake(s.Rider, s.Other);
+                    FlameFinish(resumed, TurnController.TurnStatus.Ended); FlameTurn(s.Near);
+                    Check(waited && again && !FlameOffered(s.Rider), "C07A-4 turn-based, " + (reloaded ? "saved and loaded" : "uninterrupted") + ": a delayed turn keeps the offer until the resumed turn ends");
+                }
+                s = FlameStart(true); FlameKill(s.Rider, s.Foe); FlameTurn(s.Near); FlameClock(6); FlameFinish(FlameTurn(s.Rider), TurnController.TurnStatus.Delayed); FlameField(flameGame.TurnBasedCombatController, "m_CurrentTurn", null);
+                FlameReload(s.Rider); FlameTurn(s.Near); open = FlameOffered(s.Rider); FlameTurn(s.Rider); open &= FlameOffered(s.Rider); FlameTurn(s.Near);
+                Check(open && !FlameOffered(s.Rider), "C07A-4 turn-based: saved between the delay and the next turn, the offer still waits for the resumed turn");
+                Check(HarmonyLib.PatchProcessor.GetOriginalInstructions(K("KingmakerMountedCombat.Integration.NativeCombatTurnPersistence").GetMethod("Restore", F)).Count(i => i.operand is MethodInfo && ((MethodInfo)i.operand).Name == "Resume") == 1,
+                    "C07A-4 the combat restoration hands the rebuilt turn to the window");
+            }
+            else { FlameTime(3.9); open = FlameOffered(s.Rider); FlameTime(0.2); Check(open && !FlameOffered(s.Rider), "C07A-4 real time: the loaded window ends after the remaining four seconds"); }
         }
         FlameScene active = FlameChain(1);
         Check(FlameArmor(active.Rider, active.Near) == -4, "C07A-4 control: active before the save");
