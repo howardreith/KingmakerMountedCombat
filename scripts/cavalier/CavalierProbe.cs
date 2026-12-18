@@ -1100,6 +1100,49 @@ public static class CavalierChassisProbe
         master.Progression.Features.RawFacts.Remove(masterOwn);
         Check(Kinds(service, pet, outflank) == "FeatureToCompanion", "R3 ShareFeaturesWithCompanion entitles nothing once the master no longer holds the feat");
         master.Progression.Features.RawFacts.Add(masterOwn);
+        // F1: the master's fact is now carried by a live share of the production component, so it entitles the pet to nothing; the same
+        // fact without a carrier, or a second independent one in Logic, entitles again.
+        GameLogicComponent masterShare = (GameLogicComponent)NewNative(K("KingmakerMountedCombat.Integration.CavalierTacticianShare"), "probe-f1-master-share");
+        masterShare.GetType().GetField("Feat", F).SetValue(masterShare, outflank);
+        FieldInfo carried = masterShare.GetType().GetField("m_Created", F);
+        Buff masterBuff = SourceFact<Buff>(New<BlueprintBuff>("probe-f1-master-buff"), master, masterShare);
+        master.Buffs.RawFacts.Add(masterBuff);
+        carried.SetValue(masterShare, masterOwn);
+        Check(master.HasFact(outflank) && Kinds(service, pet, outflank) == "FeatureToCompanion", "F1 production: a master whose only fact is a share's passes nothing on through ShareFeaturesWithCompanion (" + Kinds(service, pet, outflank) + ")");
+        Feature logicOwn = SourceFact<Feature>(outflank, master);
+        master.Logic.RawFacts.Add(logicOwn);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "F1 production: an independent fact in Logic beside the share's makes the master a genuine holder");
+        master.Logic.RawFacts.Remove(logicOwn);
+        carried.SetValue(masterShare, null);
+        Check(Kinds(service, pet, outflank) == "FeatureToCompanion,FeaturesSharedWithCompanion", "F1 production: a fact no share carries (a permanent pick, or one another grant adopted) is the master's own");
+        // The native OnTurnOn itself, between the production prefix and postfix: what it copied of a share-only feat is withdrawn, exactly.
+        try
+        {
+            Array offered = (Array)Get(service.GetProperty("Graph", F).GetValue(null, null), "TeamworkFeats");
+            BlueprintFeature listed = offered.Cast<BlueprintFeature>().First(f => !ReferenceEquals(f, outflank) && !ReferenceEquals(f, precise));
+            shared.Features = new[] { listed };
+            masterShare.GetType().GetField("Feat", F).SetValue(masterShare, listed);
+            Feature temporary1 = Ranked(SourceFact<Feature>(listed, master));
+            master.Progression.Features.RawFacts.Add(temporary1);
+            Func<IList> withheld = () => (IList)Invoke(service, "WithheldFromCompanion", shared);
+            Check(withheld() == null, "F1 production: an independent master withholds nothing from the native source");
+            carried.SetValue(masterShare, temporary1);
+            IList kept = withheld();
+            Check(kept != null && kept.Count == 1 && ReferenceEquals(kept[0], listed), "F1 production: the native source turned on over a share-only feat has exactly that feat withheld");
+            Feature bystander = Ranked(SourceFact<Feature>(precise, pet)), copied = Ranked(SourceFact<Feature>(listed, pet));
+            pet.Progression.Features.RawFacts.Add(bystander);
+            pet.Progression.Features.RawFacts.Add(copied);
+            // The native removal needs the engine; the persistence checks' confined stand-in for it removes exactly the given fact.
+            var removal = Harmony12.HarmonyInstance.Create("probe.cavalier.f1withdraw");
+            removal.Patch(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("RemoveFactStandIn", F)), null, null);
+            try { standInFeat = listed; Invoke(service, "WithdrawFromCompanion", shared, kept); }
+            finally { removal.UnpatchAll("probe.cavalier.f1withdraw"); standInFeat = null; }
+            Check(!pet.Progression.Features.RawFacts.Contains(copied) && pet.Progression.Features.RawFacts.Contains(bystander), "F1 production: exactly the fact the native call added is removed");
+            pet.Progression.Features.RawFacts.Add(copied);
+            Check(withheld() == null, "F1 production: a pet that already holds the feat is never touched");
+            pet.Progression.Features.RawFacts.Remove(copied); pet.Progression.Features.RawFacts.Remove(bystander); master.Progression.Features.RawFacts.Remove(temporary1);
+        }
+        finally { shared.Features = new[] { outflank }; master.Buffs.RawFacts.Remove(masterBuff); }
         typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(otherPet, otherPet.UniqueId));
         Check(Kinds(service, pet, outflank) == "", "R3 a master whose current pet is another unit entitles nothing to this one");
         typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(petUnit, petUnit.UniqueId));

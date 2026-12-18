@@ -83,6 +83,22 @@ namespace KingmakerMountedCombat.Domain
         // When a holder's created fact disappears while it is still active (a foreign grant that adopted it ended), or when a suspended
         // level-up finishes: recreate only when the recipient now lacks the fact from every source.
         internal static bool RecreateWhenMissing(bool holderActive, bool recipientHasFact, bool suspended) { return holderActive && !suspended && !recipientHasFact; }
+
+        // F1: whether the unit holds the feat apart from any share: some fact of the feat that no share holder of this unit carries (a
+        // permanent pick, a native temporary grant, a fact another grant adopted). A native source that passes the feat on because
+        // "the unit has it" must ask this, or a temporary copy would become a permanent feat on another unit.
+        internal static bool HeldIndependently<T>(IEnumerable<T> factsOfFeat, IEnumerable<ITacticianHolder<T>> holders) where T : class
+        {
+            var carried = new List<T>();
+            foreach (var holder in holders) if (holder.Created != null) carried.Add(holder.Created);
+            foreach (var fact in factsOfFeat)
+            {
+                var temporary = false;
+                foreach (var created in carried) if (ReferenceEquals(created, fact)) { temporary = true; break; }
+                if (!temporary) return true;
+            }
+            return false;
+        }
     }
 
     // The recipient's teamwork fact as the share needs it: whether any source holds the feat (in any of the unit's fact collections),
@@ -201,7 +217,8 @@ namespace KingmakerMountedCombat.Domain
     {
         // factActive / factDeactivating / factTurnedOn: the state of the native fact that carries the component. namesFeat: the
         // component names this feat. grantsToRecipient: the component's target is the recipient (the buff's own owner, or the master's
-        // current pet). masterHoldsFeat: ShareFeaturesWithCompanion's own condition. holdsOwnGrant: an AddTemporaryFeat whose recorded
+        // current pet). masterHoldsFeat: ShareFeaturesWithCompanion's own condition, counting only a feat the master holds apart from any
+        // share (CavalierTacticianOwnership.HeldIndependently). holdsOwnGrant: an AddTemporaryFeat whose recorded
         // fact is still held already has its grant.
         internal static bool Entitles(TacticianIndependentSource source, bool factActive, bool factDeactivating, bool factTurnedOn, bool namesFeat,
             bool grantsToRecipient, bool masterHoldsFeat, bool holdsOwnGrant)
@@ -247,6 +264,15 @@ namespace KingmakerMountedCombat.Domain
                 try { port.Grant(source); granted++; }
                 catch (Exception error) { Fault(port, source, error); }
             }
+            return granted;
+        }
+
+        // The recipient first; if that made it hold the feat independently again, its native companion's sources, which were refused
+        // while the recipient's only fact was a share's, are asked once more.
+        internal static int ReconcileWithCompanion<TSource>(ITacticianReconcilePort<TSource> port, ITacticianReconcilePort<TSource> companion) where TSource : class
+        {
+            var granted = Reconcile(port);
+            if (granted > 0 && companion != null) granted += Reconcile(companion);
             return granted;
         }
 

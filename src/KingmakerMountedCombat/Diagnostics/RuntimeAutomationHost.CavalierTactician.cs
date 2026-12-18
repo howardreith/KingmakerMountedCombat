@@ -209,6 +209,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var hire = CommitFixtureHire(game, build);
             try { while (hire.MoveNext()) yield return null; }
             finally { (hire as IDisposable)?.Dispose(); }
+            // The pick is the level-1 choice only; the same selection returns at 9 and 17 for a different feat.
+            BuilderFallbackChoice.ConsumeFirstLevelPin(build.Choices, graph.TacticianSelection.AssetGuid);
             var unit = build.Hired.Unit;
             Sprint8Build.BringToField(unit, game.Player.MainCharacter.Value.Position);
             var waited = elapsedSeconds;

@@ -210,6 +210,9 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UnitLogic.FeatureCollection), "AddFact", 0x06001E3B,
                     new[] { typeof(Kingmaker.Blueprints.Facts.BlueprintFact), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext) },
                     null, nameof(PatchMethods.TacticianAddFactPostfix));
+                // The native companion sharing (Sacred Huntsmaster Tactics) never passes on a feat its owner has only from a share.
+                PatchExact(typeof(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion), "OnTurnOn", 0x060088DF, Type.EmptyTypes,
+                    nameof(PatchMethods.TacticianCompanionSharePrefix), nameof(PatchMethods.TacticianCompanionSharePostfix));
                 PatchExact(typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
@@ -1691,6 +1694,18 @@ namespace KingmakerMountedCombat.Integration
             internal static void TacticianRespecPrefix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
 
             internal static void TacticianRespecPostfix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Resume(unit?.Descriptor));
+
+            internal static void TacticianCompanionSharePrefix(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion __instance, out List<Kingmaker.Blueprints.Classes.BlueprintFeature> __state)
+            {
+                List<Kingmaker.Blueprints.Classes.BlueprintFeature> withheld = null;
+                Guard(() => withheld = CavalierTacticianService.WithheldFromCompanion(__instance));
+                __state = withheld;
+            }
+
+            internal static void TacticianCompanionSharePostfix(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion __instance, List<Kingmaker.Blueprints.Classes.BlueprintFeature> __state)
+            {
+                if (__state != null) Guard(() => CavalierTacticianService.WithdrawFromCompanion(__instance, __state));
+            }
 
             internal static void TacticianAddFactPostfix(Kingmaker.UnitLogic.FeatureCollection __instance, Kingmaker.Blueprints.Facts.Fact __result) =>
                 Guard(() => CavalierTacticianService.Adopted(__instance, __result));

@@ -163,7 +163,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var shared in fact.SelectComponents<Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion>())
                     if (CavalierTacticianEntitlement.Entitles(TacticianIndependentSource.FeaturesSharedWithCompanion, fact.Active, fact.Deactivating, fact.IsTurnedOn,
                         shared.Features != null && shared.Features.Any(f => ReferenceEquals(f, feat)), shared.Owner != null && ReferenceEquals(shared.Owner.Pet, recipient.Unit),
-                        shared.Owner != null && shared.Owner.HasFact(feat), false))
+                        shared.Owner != null && HeldIndependently(shared.Owner, feat), false))
                         found.Add(new IndependentGrant { Kind = TacticianIndependentSource.FeaturesSharedWithCompanion, Component = shared, Source = fact });
             }
             return found;
@@ -179,8 +179,43 @@ namespace KingmakerMountedCombat.Integration
         // native call while the recipient lacks the feat (native add-if-absent), so the first grants and the others skip exactly as
         // their activation would have. Nothing is granted to a recipient that is dead, being destroyed or disposed (UnitEntityData.
         // Dispose sets Destroyed before UnitDescriptor.Dispose disposes Logic and then Buffs) or no longer in the game state.
-        internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat) =>
-            CavalierTacticianReconciliation.Reconcile(new ReconcilePort(recipient, feat));
+        internal static int Reconcile(UnitDescriptor recipient, BlueprintFeature feat)
+        {
+            var pet = recipient?.Pet?.Descriptor;
+            return CavalierTacticianReconciliation.ReconcileWithCompanion(new ReconcilePort(recipient, feat), pet == null ? null : new ReconcilePort(pet, feat));
+        }
+
+        // Every fact of the feat native UnitHelper.HasFact sees (the feature collection and Logic) against this unit's share carriers.
+        internal static bool HeldIndependently(UnitDescriptor unit, BlueprintFeature feat) =>
+            CavalierTacticianOwnership.HeldIndependently<Fact>(new Kingmaker.Blueprints.FactCollection[] { unit.Progression?.Features, unit.Logic }
+                .Where(c => c != null).SelectMany(c => c.RawFacts).Where(fact => fact != null && ReferenceEquals(fact.Blueprint, feat)).ToArray(), Holders(unit, feat));
+
+        // F1: native ShareFeaturesWithCompanion.OnTurnOn (a load, an area change, a level-up commit) copies to the pet each listed feature
+        // its owner has, and an owner whose only copy is a share's would make that copy permanent. The feats it must not pass on are read
+        // before the native call; exactly the facts that call then added for them are removed. Null when there are none.
+        internal static List<BlueprintFeature> WithheldFromCompanion(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion source)
+        {
+            var feats = Graph?.TeamworkFeats;
+            var owner = source?.Owner;
+            var pet = owner?.Pet?.Descriptor?.Progression?.Features;
+            if (feats == null || source.Features == null || pet == null || !Holders(owner, null).Any(holder => holder.Carries)) return null;
+            var withheld = source.Features.Where(feat => Array.IndexOf(feats, feat) >= 0 && !pet.HasFact(feat) && owner.HasFact(feat) && !HeldIndependently(owner, feat)).ToList();
+            return withheld.Count == 0 ? null : withheld;
+        }
+
+        internal static void WithdrawFromCompanion(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion source, List<BlueprintFeature> withheld)
+        {
+            var pet = source?.Owner?.Pet?.Descriptor?.Progression?.Features;
+            if (withheld == null || pet == null) return;
+            foreach (var feat in withheld)
+            {
+                var added = pet.RawFacts.FirstOrDefault(fact => ReferenceEquals(fact.Blueprint, feat));
+                if (added == null) continue;
+                Mutating = true;
+                try { pet.RemoveFact(added); } finally { Mutating = false; }
+                Report("withheld the temporary " + Name(feat) + " of " + source.Owner.Unit?.UniqueId + " from its companion");
+            }
+        }
 
         // Offline probe seam only: replaces the game-state membership test when set; private, so only the probe (by reflection) sets it.
         private static Func<UnitEntityData, bool> StatePresence = null;
