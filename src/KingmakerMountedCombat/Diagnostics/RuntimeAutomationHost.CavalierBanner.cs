@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Diagnostics
             for (var extra = 0f; extra <= 40f; extra += 1f)
                 for (var i = 0; i < 16; i++)
                 {
-                    var nearest = global::AstarPath.active.GetNearest(origin + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * (atLeast + extra));
+                    var nearest = PlacementNode(origin, i * 22.5f, atLeast + extra);
                     if (nearest.node != null && nearest.node.Walkable && BannerDistance(nearest.clampedPosition, origin) >= atLeast && ok(nearest.clampedPosition))
                         return nearest.clampedPosition;
                 }
@@ -285,13 +285,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var reach = CavalierBannerRules.RangeFeet.Feet().Meters + 8f;
             Func<Vector3, bool> clear = p => bystanders.All(b => BannerDistance(b, p) > reach);
-            var origins = new List<Vector3> { start };
-            foreach (var ring in new[] { 12f, 24f, 36f, 48f })
-                for (var i = 0; i < 16; i++)
-                {
-                    var nearest = global::AstarPath.active.GetNearest(start + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * ring);
-                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
-                }
+            var origins = PlacementOrigins(start, 12f, 24f, 36f, 48f);
             var crowded = 0;
             var errors = new List<string>();
             for (var o = 0; o < origins.Count; o++)
@@ -397,12 +391,17 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        private static IEnumerable<Fact> BannerFactsOf(UnitEntityData unit)
+        // Every fact on the unit itself: buffs, features, logic, activatable abilities and abilities.
+        private static IEnumerable<Fact> CavalierUnitFacts(UnitEntityData unit)
         {
             var d = unit.Descriptor;
-            var facts = d.Buffs.RawFacts.Concat(d.Progression.Features.RawFacts).Concat(d.Logic.RawFacts).Concat(d.ActivatableAbilities.RawFacts).Concat(d.Abilities.RawFacts);
+            return d.Buffs.RawFacts.Concat(d.Progression.Features.RawFacts).Concat(d.Logic.RawFacts).Concat(d.ActivatableAbilities.RawFacts).Concat(d.Abilities.RawFacts);
+        }
+
+        private static IEnumerable<Fact> BannerFactsOf(UnitEntityData unit)
+        {
             var weapons = new[] { unit.Body.PrimaryHand.MaybeWeapon, unit.Body.SecondaryHand.MaybeWeapon }.Where(w => w != null);
-            return facts.Concat(weapons.SelectMany(w => w.Enchantments.Cast<Fact>()));
+            return CavalierUnitFacts(unit).Concat(weapons.SelectMany(w => w.Enchantments.Cast<Fact>()));
         }
 
         // Every native handler with a lasting response, on any party or observed unit.
@@ -615,9 +614,7 @@ namespace KingmakerMountedCombat.Diagnostics
             banner["geometry"] = geometry;
             var search = new JObject();
             geometry["search"] = search;
-            var observedNow = new[] { owner, horse, main };
-            var bystanders = game.State.Units.Where(u => u?.Descriptor != null && u.IsInGame && !observedNow.Contains(u) && u.IsAlly(main) &&
-                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+            var bystanders = PlacementBystanders(main, new[] { owner, horse, main }, true);
             try { plan = BannerPlanSearch(main.Position, owner.View.Corpulence, horse.View.Corpulence, main.View.Corpulence, bystanders, search); }
             catch (Exception error)
             {

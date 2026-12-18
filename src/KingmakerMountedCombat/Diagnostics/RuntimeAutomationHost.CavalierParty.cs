@@ -99,14 +99,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var attacks = BannerBlockers(units, BannerAttackBlockers, true, true).Count == 0;
                 return new JArray(units.Select(u => BannerMeasureUnit(graph, u, ReferenceEquals(u, main) ? other : main, probes, saves, attacks)));
             }
-            finally
-            {
-                foreach (var probe in probes)
-                {
-                    foreach (var component in probe.ComponentsArray) UnityEngine.Object.Destroy(component);
-                    UnityEngine.Object.Destroy(probe);
-                }
-            }
+            finally { BannerDestroy(probes); }
         }
 
         private IEnumerator PartySave(Game game, CavalierClassGraph graph)
@@ -297,10 +290,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { autoEnd?.Dispose(); }
                 finally
                 {
-                    var prior = mode.OriginalRawCacheHadValue ? (bool?)mode.OriginalValue : null;
-                    mode.Dispose();
-                    party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, mode.TemporaryDeliveryAttempted == mode.RestoreDeliveryCompleted &&
-                        (mode.TemporaryDeliveryAttempted ? mode.PersistedValueUnchanged : mode.PersistedMatchesOriginal) && prior == mode.CurrentRawCacheValue,
+                    var modeRestored = TurnModeRestored(mode);
+                    party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, modeRestored,
                         autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal);
                     // Never restore an unpaused state into live combat: the finish keeps the game paused while the party is in combat.
                     if (game.Player.IsInCombat) game.IsPaused = (coldPause = true).Value;
