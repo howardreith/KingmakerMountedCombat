@@ -169,7 +169,7 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.MoveActionHoldPostfix));
                 PatchExact(typeof(UnitCommands), "AddToQueueOrRun", 0x060026B9,
                     new[] { typeof(UnitCommand), typeof(bool) }, nameof(PatchMethods.ChargeEnqueueOrRunPrefix));
-                PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.SaveCommandStartPrefix));
+                PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.CommandStartPrefix));
                 PatchExact(typeof(UnitCommand), "Tick", 0x060027A7, Type.EmptyTypes, nameof(PatchMethods.ChargeExecutionPrefix));
                 // Horse speed repair: the native accelerated group move is offered to selected units only.
                 PatchExact(typeof(UnitCommand), "AccelerateIfPathIsLong", 0x060027B4, null,
@@ -1387,6 +1387,9 @@ namespace KingmakerMountedCombat.Integration
             // it with the same arguments once the save has finished.
             internal static bool ResetToMainMenuPrefix(string message, Kingmaker.Blueprints.Area.BlueprintAreaPreset preset) =>
                 PatchBridge.Persistence == null || !PatchBridge.Persistence.DeferResetToMainMenu(message, preset);
+
+            internal static bool CommandStartPrefix(UnitCommand __instance) =>
+                SaveCommandStartPrefix(__instance) && CavalierOpportunity.MayStart(__instance);
 
             // While a deferred save waits, new actions are held; the registered Mount/Dismount shell the save itself waits for
             // (SaveEffectsReady: OwnsUnsettledRelationshipShell) must still start, or the hold and the readiness term deadlock
