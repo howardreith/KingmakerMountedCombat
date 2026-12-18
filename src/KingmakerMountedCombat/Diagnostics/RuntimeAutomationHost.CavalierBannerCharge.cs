@@ -201,6 +201,9 @@ namespace KingmakerMountedCombat.Diagnostics
             into["terminalAC"] = StrikeArmor(ally);
             if (!fixtureTargets.NonPairPartyAiLease.EndDeclaredMemberCommand(ally))
                 throw new InvalidOperationException("The ordinary charge did not settle back into the lease: " + fixtureTargets.NonPairPartyAiLease.LastError);
+            // The charge's own attack leaves the foe as the player's manual target, which the native brain keeps attacking even with the
+            // member's AI off (charge-01, live): the same native stop as after every single attack of the rules run.
+            EndChallengeOrder(ally, target, command, into);
             started = elapsedSeconds;
             while (StrikeBuff(ally) != null)
             {

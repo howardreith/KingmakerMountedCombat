@@ -211,9 +211,11 @@ function ChargeRoll([string]$Part, [string]$Actor, [int]$Roll, [bool]$Charge, [i
         stock=@($Stock); cavalier=@($Cavalier); banner=$mods; morale=@(if ($Banner) { [ordered]@{ value=$Banner; source=('d'*32); banner=$true } })
         effects=$e; listeners=[ordered]@{save=1;attack=1}; blind=$false; ac=$Ac; chargeBuff=$Buff; bannerStats=@(if ($Banner) { "AdditionalAttackBonus:Morale:$Banner" }) }
 }
+function OrderState($Manual, $Last) { [ordered]@{ manual=$Manual; last=$Last; idle=$true; hold=$false; standard=5.9; move=0.0; swift=0.0; reactions=1 } }
 function ChargePart {
     [ordered]@{ ability='c78506dd0e14f7c45a599990e4e65038'; lane=[ordered]@{ point=@(8,0,0); radius=8.0; angle=90; tried=1; sourceDistance=7.6; targetDistance=8.0 }
         before=(ChargeActor 'main' 1 0 0 $true 3025); click=3026; shell=41; acts=@([ordered]@{ actor='main'; target='foe'; command=41; frame=3026; tick=99; actionType='Standard' }); terminal=3040; result='Success'; acted=$true; travel=6.6
+        order=[ordered]@{ actor='main'; target='foe'; command=41; frame=3040; before=(OrderState 'foe' 'foe'); stopped=$true; after=(OrderState $null $null) }
         rolls=@(31); handed=77; terminalAC=-2; expiry=3400; after=(ChargeActor 'main' 1 0 0 $true 3400) }
 }
 function StrikeSource([string]$Caster, [int]$Level, [bool]$Self) { [ordered]@{ caster=$Caster; level=$Level; conscious=$true; sleeping=$false; unconscious=$false; invisible=$false; self=$Self; ally=$true } }
@@ -336,6 +338,10 @@ $diag = Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics'
 $bannerWriters = @((Join-Path $diag 'RuntimeAutomationHost.CavalierBanner.cs'), (Join-Path $diag 'RuntimeAutomationHost.CavalierBannerCharge.cs'))
 $shapes = Get-KmcWriterShapes ($bannerWriters + @((Join-Path $diag 'RuntimeAutomationHost.CavalierTactician.cs'), (Join-Path $diag 'NativeAttackBonusEvidence.cs'),
     (Join-Path $diag 'RuntimeAutomationHost.CavalierStrike.cs'), (Join-Path $diag 'RuntimeAutomationHost.CavalierChallengeFixture.cs')))
+# Only the native stop's two writers of the rules run; that file's other writers share names with the ones above.
+$ruleShapes = Get-KmcWriterShapes @(Join-Path $diag 'RuntimeAutomationHost.CavalierChallengeRules.cs')
+$stopWriters = '^(EndChallengeOrder|ChallengeOrderState)[#:]'
+$shapes = [pscustomobject]@{ inits = @($shapes.inits) + @($ruleShapes.inits | Where-Object { $_.id -cmatch $stopWriters }); assigns = @($shapes.assigns) + @($ruleShapes.assigns | Where-Object { $_.id -cmatch $stopWriters }) }
 # Foreign writers, found by their own fields: the Sprint 02 strike roll row and the fixture's foe record.
 function Get-KmcInitBySignature([string[]]$Keys, [string]$Label) {
     $found = @($shapes.inits | Where-Object { $init = $_; @($Keys | Where-Object { $init.keys -cnotcontains $_ }).Count -eq 0 })
@@ -370,7 +376,8 @@ $kinds = [ordered]@{
     hires = @{ w=@('BannerAura#0') }; guard = @{ w=@('BannerAura#1') }
     chargeRow = @{ w=@('BannerChargeRow#0') }; chargeBanner = @{ w=@('BannerChargeRow#1') }; chargeMorale = @{ w=@('BannerChargeRow#2') }
     actor = @{ w=@('BannerChargeActor#0') }; lane = @{ w=@('BannerChargeLane#0') }
-    ally = @{ w=@('BannerAllyCharge:into') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge','BannerDismounted:bannerCharge') }; calculation = @{ w=@('Capture#0') }
+    order = @{ w=@('EndChallengeOrder#0','EndChallengeOrder:order') }; orderState = @{ w=@('ChallengeOrderState#0') }
+    ally = @{ w=@('BannerAllyCharge:into'); x=@('order') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge','BannerDismounted:bannerCharge') }; calculation = @{ w=@('Capture#0') }
     strikeRow = @{ w=@($strikeRowWriter); s=$true }; strikeBannerEffect = @{ w=@('StrikeBannerEffects#0') }; strikeBannerModifier = @{ w=@('StrikeBannerModifiers#0') }
     foe = @{ w=@($foeWriter); s=$true }; act = @{ w=@($actWriter) }
     dismounted = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerMeasured:into','BannerSettle:into','BannerDismounted:row'); o=@('edge') }
@@ -415,7 +422,7 @@ function Get-KmcEvidenceKinds($Valid, $Charge) {
     foreach ($r in @($c.census)) { Add 'census' $r; Add 'effect' $r.effects }
     function AddActor($Rows) { foreach ($r in @($Rows)) { Add 'actor' $r; Add 'range' $r.range; Add 'effect' $r.effects; Add 'effect' $r.range.effects; Add 'listeners' $r.listeners } }
     AddActor $c.before; AddActor $c.afterCavalier; AddActor $c.cleanup
-    Add 'ally' $c.ally; Add 'lane' $c.ally.lane; AddActor $c.ally.before; AddActor $c.ally.after
+    Add 'ally' $c.ally; Add 'order' $c.ally.order; Add 'orderState' $c.ally.order.before; Add 'orderState' $c.ally.order.after; Add 'lane' $c.ally.lane; AddActor $c.ally.before; AddActor $c.ally.after
     foreach ($r in @($c.rolls)) { Add 'chargeRow' $r; Add 'chargeBanner' $r.banner; Add 'chargeMorale' $r.morale; Add 'effect' $r.effects; Add 'listeners' $r.listeners; Add 'calculation' $r.calculation }
     foreach ($r in @($Charge.combatFixture.strike.rolls)) { Add 'strikeRow' $r; Add 'strikeBannerEffect' $r.bannerEffects; Add 'strikeBannerModifier' $r.banner }
     Add 'foe' $Charge.combatFixture.foe; Add 'act' $c.ally.acts
@@ -632,6 +639,14 @@ Expect-ChargeFailure 'rolls' 'a roll outside the charges' { param($c) $r = Copy-
 # F5 (Pro's second review): the positive above was once incoherent - the ally's roll at frame 3031 before its click at 4000, and no
 # act - and the reader of bbf0303d accepted it. Kept as a named negative, with that reader as a fixture.
 $incoherent = { param($c) $c.ally.click = 4000; $c.ally.acts = @(); $c.ally.terminal = 4100; $c.ally.expiry = 4300 }
+# charge-01 (live): the charge left the foe as the ally's manual target and the native brain went on attacking it.
+Expect-ChargeFailure 'ally command' 'no native stop after the charge' { param($c) $c.ally.PSObject.Properties.Remove('order') }
+Expect-ChargeFailure 'ally command' 'an attack order left standing' { param($c) $c.ally.order.after.manual = 'foe' }
+Expect-ChargeFailure 'ally command' 'a stop of another command' { param($c) $c.ally.order.command = 42 }
+Expect-ChargeFailure 'ally command' 'a stop of another unit' { param($c) $c.ally.order.actor = 'rider' }
+Expect-ChargeFailure 'ally command' 'a stop before the charge ended' { param($c) $c.ally.order.frame = 3030 }
+Expect-ChargeFailure 'ally command' 'a stop that interrupted a new command' { param($c) $c.ally.order.before.idle = $false }
+Expect-ChargeFailure 'ally command' 'a stop that refunded the standard action' { param($c) $c.ally.order.after.standard = 0.0 }
 Expect-ChargeFailure 'ally command' 'the old positive (roll before its click, no act)' $incoherent
 Expect-ChargeFailure 'ally command' 'a roll before the click' { param($c) $c.rolls[2].frame = 3025 }
 Expect-ChargeFailure 'ally command' 'a roll after the terminal' { param($c) $c.rolls[2].frame = 3041 }

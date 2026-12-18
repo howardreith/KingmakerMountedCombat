@@ -982,6 +982,13 @@ function Assert-KmcCavalierBannerChargeEvidence($Request, $Cold, [switch]$PassTh
             if ($frame -lt $prior) { throw "The ordinary charge's $($point[0]) (frame $frame) precedes the step before it ($prior)." }
             $prior = [Math]::Max($prior, $frame)
         }
+        # The command's residual attack order is natively stopped once it is over, at no cost; nothing else was interrupted.
+        $o = $a.order
+        if ([string]$o.actor -cne $main -or [string]$o.target -cne $foe -or (Get-KmcBannerInt $o.command 'stopped command') -ne [long]$a.shell -or
+            (Get-KmcBannerInt $o.frame 'stop frame') -lt [long]$a.terminal -or (Get-KmcBannerInt $o.frame 'stop frame') -gt (Get-KmcBannerInt $a.expiry 'buff expiry')) { throw 'The stopped order is not the finished charge''s.' }
+        if ((Get-KmcBannerBool $o.stopped 'order stopped') -ne ($null -ne $o.before.manual) -or ($null -ne $o.before.manual -and [string]$o.before.manual -cne $foe) -or $null -ne $o.after.manual) { throw 'The ordinary ally kept an attack order after its charge.' }
+        foreach ($state in @($o.before,$o.after)) { if (!(Get-KmcBannerBool $state.idle 'order idle') -or (Get-KmcBannerBool $state.hold 'order hold')) { throw 'The ordinary ally was not idle when its order was stopped.' } }
+        foreach ($field in @('standard','move','swift','reactions')) { if ((Get-KmcBannerNumber $o.before.$field "order $field") -ne (Get-KmcBannerNumber $o.after.$field "order $field")) { throw "Stopping the order changed $field." } }
         $buff = Get-KmcBannerInt $a.handed 'ally charge buff'
         if ($buff -eq 0 -or (Get-KmcBannerInt $rows[0].chargeBuff 'roll charge buff') -ne $buff -or (Get-KmcBannerInt $a.before.chargeBuff 'buff before') -ne 0) { throw 'The roll was not made under the charge buff this command handed off.' }
         $last = @($c.cleanup | Where-Object { [string]$_.id -ceq $main })
