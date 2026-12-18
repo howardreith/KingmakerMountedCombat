@@ -112,6 +112,9 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UI.Common.UIUtility), "GetGroup", CityCompanionRosterAdapter.NativeGetGroupToken,
                     new[] { typeof(bool), typeof(bool) }, null, nameof(PatchMethods.CityCompanionRosterPostfix));
                 PatchExact(typeof(Kingmaker.UnitLogic.FactLogic.AddStatBonus), "OnTurnOn", 0x0600254E, Type.EmptyTypes, nameof(PatchMethods.ApplyChargeArmor));
+                // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
+                PatchExact(typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
+                    nameof(PatchMethods.CavalierCalculating), nameof(PatchMethods.CavalierCalculated));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
@@ -2027,6 +2030,18 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> MountedCombatDefenseTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 PairedActivationTranspilers.AttackRollResolved(
                     PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
+
+            internal static void CavalierCalculating(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage __instance)
+            {
+                try { CavalierCapstoneCharge.Calculating(__instance); }
+                catch (Exception error) { CavalierChallengeService.Report("The charge multiplier failed: " + error); }
+            }
+
+            internal static void CavalierCalculated(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage __instance)
+            {
+                try { CavalierCapstoneCharge.Calculated(__instance); }
+                catch (Exception error) { CavalierChallengeService.Report("The charge multiplier was not cleared: " + error); }
+            }
 
             internal static bool ApplyChargeArmor(Kingmaker.UnitLogic.FactLogic.AddStatBonus __instance) =>
                 CavalierChargeEffects.ApplyStockArmor(__instance);
