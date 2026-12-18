@@ -16,7 +16,11 @@ $dump = [IO.Path]::GetFullPath((Join-Path $repoRoot '..\..\..\KingmakerBuffPlann
 $service = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierClassService.cs'))
 $switch = [regex]::Matches($service, 'internal static readonly bool OfferedInOrdinaryPlay = (true|false);')
 if ($switch.Count -ne 1) { throw 'The public switch is not the one line it must be.' }
-Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
+# A patch only the Cavalier needs goes through the policy that can leave it out, whichever order adds it.
+$patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
+$hard = @([regex]::Matches($patches, 'PatchExact\(typeof[^;]*?nameof\(PatchMethods\.(Cavalier|Tactician|SaveActions|ApplyChargeArmor)\w*') | ForEach-Object { $_.Value.Substring(0, 90) })
+if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\(typeof').Count -lt 18) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs
+Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
 try { exit ([CavalierChassisProbe]::RunCatalog($kmc, $dump, $prior)) }
 catch { Write-Output $_.Exception.ToString(); exit 1 }

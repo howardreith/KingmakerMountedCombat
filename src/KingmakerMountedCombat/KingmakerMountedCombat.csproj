@@ -687,6 +687,7 @@
     <Compile Include="Integration\CavalierMightyCharge.cs" />
     <Compile Include="Integration\CavalierOrderBlueprints.cs" />
     <Compile Include="Integration\CavalierCombatSelection.cs" />
+    <Compile Include="Integration\CavalierPatchPolicy.cs" />
     <Compile Include="Integration\CavalierOrderBonusFeat.cs" />
     <Compile Include="Integration\CavalierPaw.cs" />
     <Compile Include="Integration\CavalierCapstones.cs" />

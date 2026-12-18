@@ -11,6 +11,7 @@ using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UI.Common;
 using Kingmaker.UI.ServiceWindow.CharacterScreen;
 using Kingmaker.UI.UnitSettings;
@@ -73,6 +74,72 @@ public static partial class CavalierChassisProbe
         InvokeOn(service, "Offer"); Check(offered(root.CharacterClasses), "C08A-2 switching it on again offers the class at once");
         ((IDisposable)service).Dispose(); Check(root.CharacterClasses.SequenceEqual(original), "C08A-2 an unload gives the list back too");
         object second = CatalogService(n); CatalogOffer(second); Check(ReferenceEquals(Get(second, "Graph"), graph) && offered(root.CharacterClasses), "C08A-2 a new service of the same process adopts the registered class and offers it again");
+        current = n; CatalogPatches(second, graph);
+    }
+
+    // ---- Another mod changes a method only the Cavalier patches (CavalierPatchPolicy), through the product's own registration.
+    public static RulebookEvent.RollEntry SomebodyElsesDie() { return RulebookEvent.Dice.D20; }
+    static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSave(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo && ((MethodInfo)instruction.operand).Name == "get_D20") instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesDie", F);
+            yield return instruction;
+        }
+    }
+    // Keeps the attack roll's behavior, but not the one place the charge bonus is added at.
+    static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo && ((MethodInfo)instruction.operand).Name == "set_AttackBonusRule") yield return new Harmony12.CodeInstruction(System.Reflection.Emit.OpCodes.Nop);
+            yield return instruction;
+        }
+    }
+    static readonly List<string> rollHooks = new List<string>();
+    static IEnumerable<Harmony12.CodeInstruction> ReadRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var list = instructions.ToList(); rollHooks.Clear(); rollHooks.AddRange(list.Select(i => i.operand as MethodInfo).Where(m => m != null && m.DeclaringType.Name == "PatchMethods").Select(m => m.Name)); return list;
+    }
+    static void CatalogPatches(object service, object graph)
+    {
+        Type policy = K("KingmakerMountedCombat.Integration.CavalierPatchPolicy"), type = K("KingmakerMountedCombat.Integration.MountedPatchController"); object controller = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+        var ours = Harmony12.HarmonyInstance.Create((string)type.GetField("HarmonyId", F).GetRawConstantValue()); var theirs = Harmony12.HarmonyInstance.Create("somebody.else"); Put(controller, "harmony", ours);
+        var lines = new List<string>(); Invoke(policy, "Start", (Action<string>)lines.Add, Delegate.CreateDelegate(typeof(Func<MethodBase, string>), controller, type.GetMethod("DescribePatches", F)));
+        Func<string> problem = () => (string)Get(policy, "Problem"); Func<string, Harmony12.HarmonyMethod> mine = name => new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+        Type[] rule = { typeof(RulebookEventContext) }; MethodInfo save = typeof(RuleSavingThrow).GetMethod("OnTrigger", F), roll = typeof(RuleAttackRoll).GetMethod("OnTrigger", F);
+        Action<string, int> patchSave = (register, token) => InvokeOn(controller, register, typeof(RuleSavingThrow), "OnTrigger", token, rule, null, null, "CavalierSaveTranspiler");
+        var root = catalogRoot.Progression; var held = root.CharacterClasses; var without = held.Where(x => !ReferenceEquals(x, Get(graph, "Class"))).ToArray();
+        try
+        {
+            patchSave("PatchCavalier", 0x0600731C); Check(problem() == null && lines.Count == 0, "control: the product's saving throw patch fits the game's own method");
+            // Later: the other mod's patch makes Harmony build the method again, with a higher priority before ours.
+            theirs.Patch(save, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("SomebodyElsesSave", F)) { prioritiy = 800 }); InvokeOn(service, "Update");
+            Check(problem().Contains("RuleSavingThrow.OnTrigger") && lines.Count == 1 && lines[0].Contains("RuleSavingThrow.OnTrigger") && lines[0].Contains("KingmakerMountedCombat.Feasibility") && root.CharacterClasses.SequenceEqual(without) && ours.GetPatchInfo(save).Owners.Contains("somebody.else"),
+                "C08A-2 a mod that changes a patched method later still gets its patch; ours steps back with one log line, and the offered class is withdrawn");
+            int from = logged.Count; CatalogOffer(service); object late = CatalogService(current);
+            Check(root.CharacterClasses.SequenceEqual(without) && Logged(from, "RuleSavingThrow.OnTrigger") == 1 && ReferenceEquals(Get(late, "Graph"), graph) && CatalogGraph(graph).All(b => ReferenceEquals(ResourcesLibrary.TryGetBlueprint(b.AssetGuid), b)),
+                "C08A-2 and it is not offered again, with the method as the reason, while every Cavalier identity a save names stays registered");
+            theirs.UnpatchAll("somebody.else"); CatalogOffer(service); Check(problem() == null && root.CharacterClasses.Length == held.Length, "C08A-2 without that mod the patch fits again and the class is offered");
+            ours.UnpatchAll(ours.Id); Withdraw(service);
+
+            // Earlier: the other mod was there first.
+            lines.Clear(); theirs.Patch(save, null, null, mine("SomebodyElsesSave")); patchSave("PatchCavalier", 0x0600731C);
+            Check(problem().Contains("RuleSavingThrow.OnTrigger") && lines.Count == 1 && lines[0].Contains("owners somebody.else") && lines[0].Contains("SomebodyElsesSave"), "C08A-2 a method another mod changed first: Mounted Combat starts, and the log names the method and that mod's patch");
+            theirs.UnpatchAll("somebody.else"); ours.UnpatchAll(ours.Id); Invoke(policy, "Start", (Action<string>)lines.Add, null);
+            lines.Clear(); patchSave("PatchCavalier", 0x0600731D); Check(problem().Contains("RuleSavingThrow.OnTrigger") && lines.Count == 1 && (ours.GetPatchInfo(save) == null || ours.GetPatchInfo(save).Owners.Count == 0), "C08A-2 a method that is not the known one is left alone the same way");
+            string refused = null; try { patchSave("PatchExact", 0x0600731D); } catch (MissingMethodException error) { refused = error.Message; }
+            Check(refused != null, "control: a patch Mounted Combat itself needs still fails as a whole");
+
+            // One method, two patches: the charge bonus is the Cavalier's, the defense Mounted Combat's.
+            Invoke(policy, "Start", (Action<string>)lines.Add, null); lines.Clear();
+            Func<string> hooks = () => { InvokeOn(controller, "PatchExact", typeof(RuleAttackRoll), "OnTrigger", 0x06007173, rule, null, null, "MountedCombatDefenseTranspiler"); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = 0 }); return Sorted(rollHooks); };
+            string whole = hooks(); theirs.UnpatchAll("somebody.else"); ours.UnpatchAll(ours.Id);
+            theirs.Patch(roll, null, null, mine("SomebodyElsesRoll")); string half = hooks();
+            Check(whole == "CavalierRoll+MountedCombatDefense" && half == "MountedCombatDefense" && problem().Contains("RuleAttackRoll.OnTrigger") && lines.Count == 1, "C08A-2 an attack roll changed where only the charge bonus goes: the Mounted Combat defense stays, the Cavalier is not offered");
+        }
+        finally { theirs.UnpatchAll("somebody.else"); ours.UnpatchAll(ours.Id); Invoke(policy, "Start", null, null); }
+        CatalogOffer(service); Check(root.CharacterClasses.Length == held.Length, "the class is offered again for the remaining cases");
     }
 
     // ---- The level-up screen: a preview rebuilt from the chosen actions (C08A-2). The character itself changes only at the commit.
