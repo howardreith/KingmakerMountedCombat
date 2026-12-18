@@ -104,7 +104,7 @@ function State([double]$T, [bool]$Live) {
         areas=@([ordered]@{id='as5';caster='s5';ended=$false;units=$allies},[ordered]@{id='as20';caster='s20';ended=$false;units=$allies})
         census=@($allies | ForEach-Object { [ordered]@{id=$_;effects=@((Effect 's5'),(Effect 's20'))} })
         everyShare=@($units | Where-Object { @($_.shares).Count } | ForEach-Object { [ordered]@{id=$_.id;shares=$_.shares} })
-        flags=@(@($allies | ForEach-Object { "$_/False/True/False" }) + @('foe/True/False/True'))}
+        flags=@(@($allies | ForEach-Object { "$_/False/True/False" }) + @('foe/False/False/True'))}
 }
 function Probe([string]$Id) {
     $kind = { param($v) [ordered]@{value=$v;descriptor=0;triggered=$true} }
@@ -148,8 +148,9 @@ $mid = Copy-Evidence (State 128.0 $true)
 foreach ($row in @($mid.tactician)) { $row.shares = @(@($row.shares) | Where-Object { $_.caster -cne 's5' }); foreach ($x in @($row.shares)) { if ($row.id -cin @('main','rider')) { $x.carries = $true; $x.carried = $(if ($row.id -ceq 'main') { 31 } else { 41 }) } } }
 $mid.everyShare = @(@($mid.tactician) | Where-Object { @($_.shares).Count } | ForEach-Object { [pscustomobject]@{id=$_.id;shares=$_.shares} })
 $turnParty = [ordered]@{hostile='foe';first=(State 100.2 $true);settled=(State 100.7 $true);later=(State 103.7 $true);probes=@($allies | ForEach-Object { Probe $_ })
-    rounds=@([ordered]@{turn=(Turn 1 's5');state=(State 104.0 $true)},[ordered]@{turn=(Turn 5 'main');state=$mid},[ordered]@{turn=(Turn 13 's20');state=(State 176.0 $false)});mode=@($false,$true,$true,$true)
-    final=(State 176.0 $false)}
+    rounds=@([ordered]@{turn=(Turn 1 's5');real=20.0;state=(State 104.0 $true)},[ordered]@{turn=(Turn 5 'main');real=50.0;state=$mid},[ordered]@{turn=(Turn 13 's20');real=120.0;state=(State 176.0 $false)});mode=@($false,$true,$true,$true)
+    final=(State 177.0 $false)}
+$turnParty.final.inCombat = $true
 $turnRequest = Copy-Evidence $coldRequest; $turnRequest.runId = 'cav03-party-cold-03'
 $turnCase = Copy-Evidence ([ordered]@{request=$turnRequest;cold=[ordered]@{party=$turnParty;owner=[ordered]@{id='rider'}};producer=$fixture})
 
@@ -247,7 +248,7 @@ $cases = @(
     @('a probe value changed by the load', 'probe values', $crossReader, $coldCase, { param($e) (Row $e.cold.party.probes 'horse').attacks.nonCharge.value = 4; (Row $e.cold.party.probes 'horse').attacks.charge.value = 8 })
 )
 $cases += @(
-    @('a lease flag changed by the load', 'lease flags', $crossReader, $coldCase, { param($e) $s = $e.cold.party.first; $s.flags = @(@($s.flags) | ForEach-Object { $_ -replace '^foe/True', 'foe/False' }) }),
+    @('a lease flag changed by the load', 'lease flags', $crossReader, $coldCase, { param($e) $s = $e.cold.party.first; $s.flags = @(@($s.flags) | ForEach-Object { $_ -replace '^foe/False/False', 'foe/False/True' }) }),
     @('a unit without its lease flags', 'lease flags once', $saveReader, $saveCase, { param($e) $s = $e.cold.combatFixture.party.atSave; $s.flags = @(@($s.flags) | Select-Object -Skip 1) }),
     @('a later sample in combat', 'in combat', $coldReader, $coldCase, { param($e) $e.cold.party.later.inCombat = $true }),
     @('an expiry in combat', 'in combat at an expiry', $coldReader, $coldCase, { param($e) $e.cold.party.expiryCalm[1] = $false }),
@@ -259,6 +260,10 @@ $cases += @(
     @('a share end moved in turn-based combat', 'end time moved', $coldReader, $turnCase, { param($e) (Row $e.cold.party.rounds[0].state.tactician 'main').shares[1].remaining = 60.0 }),
     @('a share gone a round early', 'before its time', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[1].state.gameSeconds = 118.0; foreach ($r in @($e.cold.party.rounds[1].state.tactician)) { foreach ($x in @($r.shares)) { $x.remaining = [double]$x.remaining + 10.0 } } }),
     @('no round passed', 'never passed a round', $coldReader, $turnCase, { param($e) foreach ($r in @($e.cold.party.rounds)) { $r.turn.round = 1 } }),
+    @('a turn-based final out of combat', 'last turn-based sample', $coldReader, $turnCase, { param($e) $e.cold.party.final.inCombat = $false }),
+    @('a turn-based final long after the last turn', 'last turn-based sample', $coldReader, $turnCase, { param($e) $e.cold.party.final.gameSeconds = 190.0 }),
+    @('a turn-based final with flipped AI flags', 'last turn-based sample', $coldReader, $turnCase, { param($e) $s = $e.cold.party.final; $s.flags = @(@($s.flags) | ForEach-Object { $_ -replace '/False/True/False$', '/True/True/False' }) }),
+    @('turn real time running backwards', 'runs backwards', $coldReader, $turnCase, { param($e) $e.cold.party.rounds[2].real = 10.0 }),
     @('a stale effect in a turn', 'stale Banner effect', $coldReader, $turnCase, { param($e) (Row $e.cold.party.rounds[1].state.banner 'horse').effects[0].area = 'gone' })
 )
 foreach ($c in $cases) { Refuse $c[0] $c[1] $c[2] $c[3] $c[4] }
@@ -308,7 +313,10 @@ $coldSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/CavalierC
 Check ($coldSource.Contains("if (`$PartyCheckpoint -and (`$SpentCheckpoint -or `$ChargeCheckpoint -or !(Test-KmcPartyPair `$ConsumerRunId `$ProducerRunId))) {throw 'The party checkpoint does not belong to this cold attempt.'}") -and
     $coldSource.Contains("if (`$PartyCheckpoint) { Assert-KmcCavalierPartySaveEvidence `$Request `$Game.cavalierIsolatedCold } else { Assert-KmcCavalierCombatFixtureEvidence `$Request `$Game.cavalierIsolatedCold }")) 'the cold source admits a party producer only through its own lineage and save reader'
 Check ($partyText.Contains('coldPause = game.IsPaused;') -and $partyText.Contains('while (wait.MoveNext()) { PartyCustody(game); yield return null; }') -and
-    $partyText.Contains('game.PauseBind();') -and $partyText.Contains('if (!CombatController.IsInTurnBasedCombat() || turn == null) continue;') -and
+    $partyText.Contains('game.PauseBind();') -and $partyText.Contains('finally { (wait as IDisposable)?.Dispose(); }') -and
+    $coldText.Contains('try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }') -and $partyText.Contains('if (!inTurns && seen != null) throw new InvalidOperationException("Turn-based combat ended early");') -and
+    $partyText.Contains('if (game.Player.IsInCombat) game.IsPaused = (coldPause = true).Value;') -and $partyText.Contains('if (!foe.Sleepless || foe.IsBrainActive) throw') -and
+    $partyText.Contains('while (elapsedSeconds - started < 3) { PartyCustody(game); yield return null; }') -and $partyText.Contains('if (!inTurns || turn == null) continue;') -and
     $partyText.Contains('var a = owner.Group.Memory.Add(foe);') -and $partyText.Contains('!a.MatchesLoadedIsolatedCampaignColdPlan(') -and
     $coldText.Contains('if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json')

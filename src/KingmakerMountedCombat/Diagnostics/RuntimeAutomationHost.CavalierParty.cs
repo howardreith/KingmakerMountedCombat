@@ -43,6 +43,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Banner source, the live Banner areas with their native member lists and the area-wide Banner and share census.
         private static JObject PartyState(Game game, CavalierClassGraph graph, UnitEntityData[] all)
         {
+            if (PartyAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
             var sources = all.Where(u => u.Descriptor.Progression.Features.HasFact(graph.Banner)).ToArray();
             return new JObject { ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds,
                 ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused, ["tactician"] = TacticianWorld(graph, all),
@@ -191,7 +192,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var all = PartyUnits(game, request.CavalierCold.ChargeTargetId);
             party["settled"] = PartyState(game, graph, all);
             var started = elapsedSeconds;
-            while (elapsedSeconds - started < 3) yield return null;
+            while (elapsedSeconds - started < 3) { PartyCustody(game); yield return null; }
+            PartyCustody(game);
             party["later"] = PartyState(game, graph, all);
             var main = game.Player.MainCharacter.Value;
             party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId);
@@ -203,8 +205,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 party["expiryCalm"] = new JArray();
                 wait = TacticianExpiries(game, graph, all, expiries, PartyWorld(game, graph, (JArray)party["expiryCalm"]));
             }
-            while (wait.MoveNext()) { PartyCustody(game); yield return null; }
-            party["final"] = PartyState(game, graph, all);
+            PartyCustody(game);
+            try { while (wait.MoveNext()) { PartyCustody(game); yield return null; } }
+            finally { (wait as IDisposable)?.Dispose(); }
+            // The turn-based run records its final state itself, before its preferences are restored.
+            if (party["final"] == null) party["final"] = PartyState(game, graph, all);
         }
 
         // Turn-based after the load: the persisted hostile is adopted as it was saved (brain inactive, hostile), the native turn-based
@@ -231,6 +236,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (elapsedSeconds > deadline || !foe.IsInState || !foe.IsEnemy(owner)) throw new InvalidOperationException("Party turns");
                     yield return null;
                     if (!mode.TemporaryValueIsCurrent) continue;
+                    // The hostile as saved: sleepless, brain inactive; both sides awake (as the target service's memory lease does).
+                    if (!foe.Sleepless || foe.IsBrainActive) throw new InvalidOperationException("Saved hostile state");
+                    if (!foe.IsAwake) foe.Wake();
+                    if (!owner.IsAwake) owner.Wake();
                     var now = game.TimeController.GameTime;
                     var a = owner.Group.Memory.Add(foe);
                     var b = foe.Group.Memory.Add(owner);
@@ -238,11 +247,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     a.LastDetectTime = b.LastDetectTime = now;
                     var turn = controller.CurrentTurn;
                     var unit = turn?.Unit;
-                    if (!CombatController.IsInTurnBasedCombat() || turn == null) continue;
+                    var inTurns = CombatController.IsInTurnBasedCombat() && game.Player.IsInCombat;
+                    if (!inTurns && seen != null) throw new InvalidOperationException("Turn-based combat ended early");
+                    if (!inTurns || turn == null) continue;
                     if (!ReferenceEquals(turn, seen))
                     {
                         seen = turn;
-                        rounds.Add(new JObject { ["turn"] = TacticianTurn(game), ["state"] = PartyState(game, graph, all) });
+                        rounds.Add(new JObject { ["turn"] = TacticianTurn(game), ["real"] = elapsedSeconds, ["state"] = PartyState(game, graph, all) });
                     }
                     if (unit != null && !ReferenceEquals(turn, ended) && unit.IsDirectlyControllable && unit.Commands.Empty && !unit.AreHandsBusyWithAnimation &&
                         turn.CanEndTurnAndNoActing() && !controller.WaitingForUI && Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) == null)
@@ -252,6 +263,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         ended = turn;
                     }
                 }
+                // Before the preferences are restored: leaving turn-based mode in combat runs the native combat end (CombatController
+                // HandleCombatEnd sets IsAIEnabled on every directly controllable unit, cancels commands and pauses).
+                party["final"] = PartyState(game, graph, all);
             }
             finally
             {
@@ -263,6 +277,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, mode.TemporaryDeliveryAttempted == mode.RestoreDeliveryCompleted &&
                         (mode.TemporaryDeliveryAttempted ? mode.PersistedValueUnchanged : mode.PersistedMatchesOriginal) && prior == mode.CurrentRawCacheValue,
                         autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal);
+                    // Never restore an unpaused state into live combat: the finish keeps the game paused while the party is in combat.
+                    if (game.Player.IsInCombat) game.IsPaused = (coldPause = true).Value;
                 }
             }
         }

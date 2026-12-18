@@ -282,6 +282,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierIsolatedCold()
         {
             if (coldFinished) return;
+            // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
+            try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
+            catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }
             try { CloseArmorProbe(); }
             catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }

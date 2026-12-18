@@ -237,16 +237,17 @@ function Assert-KmcCavalierPartySaveEvidence($Request, $Cold) {
 
 # Turn-based after the load: the preferences set and restored exactly, at least one round passed, every recorded turn turn-based and
 # in order, each state sound, each share's absolute end time unchanged and no share gone more than one round (6 s) before its end.
-function Assert-KmcPartyRounds($Rows, $First, $Mode, $C) {
+function Assert-KmcPartyRounds($Rows, $First, $Mode, $C, $Final) {
     $rows = @($Rows); $m = @($Mode)
     if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
     $ends = @{}
     foreach ($row in @($First.tactician)) { foreach ($x in @($row.shares)) { $ends["$($row.id)|$($x.caster)|$($x.feat)"] = [double]$First.gameSeconds + [double]$x.remaining } }
-    $prevRound = -1; $prevT = -1.0
+    $prevRound = -1; $prevT = -1.0; $prevReal = -1.0
     foreach ($r in $rows) {
-        $round = Get-KmcPartyInt $r.turn.round 'round'; $t = Get-KmcPartyNumber $r.state.gameSeconds 'turn time'
-        if ($r.turn.turnBased -ne $true -or $round -lt $prevRound -or $t -lt $prevT) { throw 'A recorded turn is not turn-based or runs backwards.' }
+        $round = Get-KmcPartyInt $r.turn.round 'round'; $t = Get-KmcPartyNumber $r.state.gameSeconds 'turn time'; $real = Get-KmcPartyNumber $r.real 'turn real time'
+        if ($r.turn.turnBased -ne $true -or $round -lt $prevRound -or $t -lt $prevT -or $real -lt $prevReal) { throw 'A recorded turn is not turn-based or runs backwards.' }
+        $prevReal = $real
         Assert-KmcPartyState $r.state $C "round $round" -Any
         $held = @{}
         foreach ($row in @($r.state.tactician)) {
@@ -259,6 +260,10 @@ function Assert-KmcPartyRounds($Rows, $First, $Mode, $C) {
         $prevRound = $round; $prevT = $t
     }
     if ((Get-KmcPartyInt $rows[-1].turn.round 'round') -le (Get-KmcPartyInt $rows[0].turn.round 'round')) { throw 'The turn-based run never passed a round.' }
+    # The final state is taken in turn-based combat, before the preferences are restored (the native combat end then flips the AI
+    # flags): still in combat, within one round of the last turn, with the lease flags as loaded.
+    if ($Final.inCombat -ne $true -or (Get-KmcPartyNumber $Final.gameSeconds 'final time') - $prevT -gt 6.0 -or (Get-KmcPartyNumber $Final.gameSeconds 'final time') -lt $prevT -or
+        (@($Final.flags) -join ',') -cne (@($First.flags) -join ',')) { throw 'The turn-based final state is not the last turn-based sample with the loaded flags.' }
 }
 
 function Get-KmcPartyColdContext($Request, $Party) {
@@ -277,7 +282,7 @@ function Assert-KmcCavalierPartyColdEvidence($Request, $Cold) {
         { Assert-KmcPartyState $p.first (& $ctx) 'first frame' -Live -Calm; Assert-KmcPartyState $p.settled (& $ctx) 'settled' -Live -Calm; Assert-KmcPartyState $p.later (& $ctx) 'later' -Live -Calm }
         { Assert-KmcPartyContinuity $p.first $p.settled 'settling'; Assert-KmcPartyContinuity $p.settled $p.later 'three seconds' }
         { Assert-KmcPartyProbes $p.probes (& $ctx) 'cold' }
-        { if ($Request.runId -cin $script:KmcPartyTurnRuns) { Assert-KmcPartyRounds $p.rounds $p.first $p.mode (& $ctx) } else { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm 'cold' }
+        { if ($Request.runId -cin $script:KmcPartyTurnRuns) { Assert-KmcPartyRounds $p.rounds $p.first $p.mode (& $ctx) $p.final } else { Assert-KmcPartyExpiries $p.expiries $p.expiryCalm 'cold' }
           Assert-KmcPartyState $p.final (& $ctx) 'cold final' }
     ) @('identity','loaded state','continuity','probes','expiries')
 }
