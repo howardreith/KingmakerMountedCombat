@@ -24,6 +24,9 @@ $script:KmcBannerEdgePhases = [ordered]@{ Ein = 'in'; Eon = 'on'; Eout = 'out' }
 $script:KmcBannerEdgeBand = 0.001
 $script:KmcBannerEdgeReach = 0.05
 $script:KmcBannerLimit = 18.288
+# What the player sees on a beneficiary (KMC.Cavalier.BannerEffect.Name); the stock charge ability.
+$script:KmcBannerDisplayName = 'Banner'
+$script:KmcStockChargeAbility = 'c78506dd0e14f7c45a599990e4e65038'
 # Save kinds: native descriptor value, against fear, against charm or compulsion.
 $script:KmcBannerKinds = [ordered]@{ none = @(0L,$false,$false); fear = @(32L,$true,$false); charm = @(32768L,$false,$true)
     compulsion = @(64L,$false,$true); fearCompulsion = @(96L,$true,$true) }
@@ -275,10 +278,56 @@ function Assert-KmcBannerListeners($Rows, [string]$Label) {
 
 function Assert-KmcBannerIcons($Effects, [string]$Label) {
     foreach ($e in @($Effects)) {
-        if (!(Get-KmcBannerBool $e.icon "$Label effect icon") -or (Get-KmcBannerBool $e.hidden "$Label effect hidden") -or $e.name -isnot [string] -or [string]::IsNullOrWhiteSpace($e.name)) {
-            throw "$Label holds a Banner effect without a visible icon and name."
+        if (!(Get-KmcBannerBool $e.icon "$Label effect icon") -or (Get-KmcBannerBool $e.hidden "$Label effect hidden") -or $e.name -cne $script:KmcBannerDisplayName) {
+            throw "$Label holds a Banner effect without a visible icon and the display name '$($script:KmcBannerDisplayName)'."
         }
     }
+}
+
+# One settled Banner state without rule probes (BannerState). $Live: the sources that may project, each with exactly one area; every
+# other effect, area or listener is stale. $Left: units that left the game with their dismissed source. Natively their own effects from
+# that source's ended area ($Orphan) are not taken by its exit pass (AreaEffectEntityData.UnitsInside skips units out of the game) and
+# stay, switched off, until UnitBuffsController next activates (a mode change or an area load); only those are tolerated, and only there.
+function Assert-KmcBannerState($State, [string[]]$Live, [string[]]$Units, [string]$Label, [string[]]$Left = @(), [string]$Orphan = '') {
+    if ($State.world -isnot [array] -or $State.areas -isnot [array] -or $State.census -isnot [array] -or $State.inGame -isnot [array]) { throw "$Label is incomplete." }
+    if ((@($State.world | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($Units | Sort-Object) -join ',')) { throw "$Label does not cover its units." }
+    $areaOf = @{}
+    foreach ($a in $State.areas) {
+        if ([string]$a.caster -cnotin $Live -or $areaOf.ContainsKey([string]$a.caster) -or (Get-KmcBannerBool $a.ended "$Label area end")) { throw "$Label holds a stale or duplicate Banner area from '$($a.caster)'." }
+        $areaOf[[string]$a.caster] = [string]$a.id
+    }
+    foreach ($s in $Live) { if (!$areaOf.ContainsKey($s)) { throw "$Label has no live area from $s." } }
+    foreach ($row in $State.census) {
+        $w = Get-KmcBannerById $State.world ([string]$row.id) "$Label world"
+        if ((@($row.effects | ForEach-Object { $_.instance }) -join ',') -cne (@($w.effects | ForEach-Object { $_.instance }) -join ',')) { throw "$Label census differs from its world." }
+    }
+    foreach ($u in $State.world) {
+        $id = [string]$u.id; $inGame = $State.inGame -ccontains $id; $seen = @{}
+        if ($u.effects -isnot [array] -or ($u.effects.Count -gt 0 -and @($State.census | Where-Object { [string]$_.id -ceq $id }).Count -ne 1)) { throw "$Label census misses $id." }
+        foreach ($e in $u.effects) {
+            $caster = [string]$e.caster
+            if ($Left -ccontains $id -and $Orphan -and [string]$e.area -ceq $Orphan) { continue }
+            if (!$inGame -or !$areaOf.ContainsKey($caster) -or [string]$e.area -cne $areaOf[$caster] -or $seen.ContainsKey($caster)) { throw "$Label ${id}: a stale or duplicate Banner effect from '$caster'." }
+            $seen[$caster] = $true
+        }
+        $n = if ($inGame) { $u.effects.Count } else { 0 }
+        if ((Get-KmcBannerInt $u.listeners.save "$Label $id save listeners") -ne $n -or (Get-KmcBannerInt $u.listeners.attack "$Label $id attack listeners") -ne $n) { throw "$Label $id holds a leaked or missing Banner listener." }
+        Assert-KmcBannerIcons $u.effects "$Label $id"
+    }
+    return $areaOf
+}
+
+# Retraining a live source into another class (recorded by the Tactician life run's native respec): the Banner feature, aura, area,
+# every effect it gave and every listener are gone; before it, the source projected onto at least one other unit.
+function Assert-KmcBannerRespec($Before, $After, [string]$Unit) {
+    $null = Assert-KmcBannerState $Before @($Unit) @($Before.world | ForEach-Object { [string]$_.id }) 'Banner before the respec'
+    $b = Get-KmcBannerById $Before.world $Unit 'Banner before the respec'
+    if ((Get-KmcBannerInt $b.cavalier 'level before') -lt 5 -or !(Get-KmcBannerBool $b.banner 'Banner before') -or !(Get-KmcBannerBool $b.aura 'aura before') -or
+        @($Before.world | Where-Object { [string]$_.id -cne $Unit -and @($_.effects | Where-Object { [string]$_.caster -ceq $Unit }).Count -eq 1 }).Count -eq 0) { throw 'The retrained unit did not project a live Banner before the respec.' }
+    $null = Assert-KmcBannerState $After @() @($After.world | ForEach-Object { [string]$_.id }) 'Banner after the respec'
+    $a = Get-KmcBannerById $After.world $Unit 'Banner after the respec'
+    if ((Get-KmcBannerInt $a.cavalier 'level after') -ne 0 -or (Get-KmcBannerBool $a.banner 'Banner after') -or (Get-KmcBannerBool $a.aura 'aura after')) { throw 'The retrained unit keeps its Banner.' }
+    if ((Get-KmcBannerInt $After.frame 'frame after') -le (Get-KmcBannerInt $Before.frame 'frame before')) { throw 'The respec states are out of order.' }
 }
 
 function Assert-KmcBannerValues($Phase, [string[]]$Sources, [string]$Main) {
@@ -646,6 +695,27 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         Assert-KmcBannerListeners $final.world 'Final'
         if ([string[]]@($final.party) -cnotcontains $s5 -or [string[]]@($final.party) -cnotcontains $s20) { throw 'A hire left the party.' }
     }
+    # The ends of a source after the finish state (C03B-3): S5 dies, S20 is dismissed and rejoins.
+    Step 'source death' {
+        $units = Get-Observed; $d = $b.ends.death
+        if (@($b.final.world | Where-Object { [string]$_.id -cne $s5 -and @($_.effects | Where-Object { [string]$_.caster -ceq $s5 }).Count -eq 1 }).Count -eq 0) { throw 'No other unit held S5''s Banner before its death.' }
+        if (!(Get-KmcBannerBool $d.settle.settled 'death settled') -or @($d.inGame).Count -ne $units.Count) { throw 'The death state did not settle with every unit in the game.' }
+        $null = Assert-KmcBannerState $d @($s20) $units 'Death'
+        $u = Get-KmcBannerById $d.world $s5 'Death world'
+        if ([string]$u.lifeState -cne 'Dead' -or !(Get-KmcBannerBool $u.banner 'dead source feature') -or (Get-KmcBannerBool $u.aura 'dead source aura') -or $u.effects.Count -ne 0) { throw 'S5 is not a dead Banner source without its aura.' }
+        if (@($d.world | Where-Object { [string]$_.id -cne $s20 -and $_.effects.Count -eq 1 }).Count -eq 0) { throw 'The living source''s Banner did not survive the other source''s death.' }
+    }
+    Step 'source dismissed' {
+        $units = Get-Observed; $left = @($s20, $s20Horse); $old = (Assert-KmcBannerState $b.ends.death @($s20) $units 'Death')[$s20]
+        $r = $b.ends.removed
+        if (!(Get-KmcBannerBool $r.settle.settled 'dismissal settled') -or (@($r.inGame | Sort-Object) -join ',') -cne (@($units | Where-Object { $_ -cnotin $left } | Sort-Object) -join ',')) { throw 'S20 and its Horse were not the units that left the game.' }
+        $null = Assert-KmcBannerState $r @() $units 'Dismissed' $left $old
+        $j = $b.ends.rejoined
+        if (!(Get-KmcBannerBool $j.settle.settled 'rejoin settled') -or @($j.inGame).Count -ne $units.Count) { throw 'The rejoined state did not settle with every unit in the game.' }
+        $new = (Assert-KmcBannerState $j @($s20) $units 'Rejoined' $left $old)[$s20]
+        if ($new -ceq $old -or @((Get-KmcBannerById $j.world $s20 'Rejoined world').effects | Where-Object { [string]$_.area -ceq $new }).Count -ne 1) { throw 'The rejoined source does not project one new area.' }
+        if (!((Get-KmcBannerInt $b.ends.death.frame 'death frame') -lt (Get-KmcBannerInt $r.frame 'dismissal frame') -and (Get-KmcBannerInt $r.frame 'dismissal frame') -lt (Get-KmcBannerInt $j.frame 'rejoin frame'))) { throw 'The ends are out of order.' }
+    }
 
     if ($failures.Count -ne 0) { throw ('Banner evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     if ($PassThru) { return ,($passed.ToArray()) }
@@ -813,8 +883,58 @@ function Assert-KmcCavalierBannerChargeEvidence($Request, $Cold, [switch]$PassTh
         if ($r.banner -ne 1 -or !(Get-KmcBannerBool $rows[0].charge 'ally roll charge')) { throw 'The ordinary ally''s charge roll did not carry the Banner.' }
         if ((Get-KmcBannerInt $a.handed 'ally charge buff') -eq 0 -or (Get-KmcBannerInt $a.terminalAC 'ally armour') -ne -2) { throw 'The ordinary ally''s charge armour was not the stock -2.' }
         Assert-KmcBannerChargeClean @($a.after) $rider @($main) 'Ally after'
-        # No cancelled native charge is driven (the stock charge is an engage-unit ability the engine does not interrupt); deferred.
+        # No cancelled native charge is driven: the stock charge is an engage-unit ability the engine does not interrupt.
         if (Test-KmcBannerHas $c 'cancel') { throw 'A cancelled native charge was recorded, which this run does not drive.' }
+    }
+    # The roll is this command's: the stock Charge of the ordinary ally against the foe, one act of that very command, real travel, and
+    # act and roll inside its click-to-terminal interval (same-frame steps allowed); the charge buff the roll was made under is the one
+    # handed off at the end, gone at its expiry. A miss is a valid charge roll.
+    Step 'ally command' {
+        $a = $c.ally; $rows = Get-Part 'ally'; $foe = [string]$f.foe.id
+        if ([string]$a.ability -cne $script:KmcStockChargeAbility) { throw "The ordinary ally used '$($a.ability)', not the stock Charge." }
+        if ($a.acts -isnot [array] -or $a.acts.Count -ne 1) { throw "The charge command acted $(@($a.acts).Count) times, not once." }
+        $act = $a.acts[0]
+        if ([string]$act.actor -cne $main -or [string]$act.target -cne $foe) { throw 'The act is not the ordinary ally''s against the foe.' }
+        if ((Get-KmcBannerInt $a.shell 'charge command') -eq 0 -or (Get-KmcBannerInt $act.command 'acting command') -ne [long]$a.shell) { throw 'The act belongs to another command.' }
+        if ($rows.Count -ne 1 -or [string]$rows[0].actor -cne $main -or [string]$rows[0].target -cne $foe -or (Get-KmcBannerInt $rows[0].roll 'ally roll') -eq 0 -or (Get-KmcBannerInt $rows[0].attack 'ally attack') -eq 0) { throw 'The roll is not the ordinary ally''s own attack on the foe.' }
+        if ((Get-KmcBannerNumber $a.travel 'charge travel') -lt 1 -or (Get-KmcBannerNumber $a.travel 'charge travel') -gt (Get-KmcBannerNumber $a.lane.targetDistance 'lane length')) { throw "The ordinary ally did not travel its lane ($($a.travel) m)." }
+        $prior = [long]::MinValue
+        foreach ($point in @(@('last Cavalier roll', (Get-Part 'cavalier')[-1].frame),@('start', $a.before.frame),@('click', $a.click),@('act', $act.frame),@('roll', $rows[0].frame),@('terminal', $a.terminal))) {
+            $frame = Get-KmcBannerInt $point[1] "ally $($point[0]) frame"
+            if ($frame -lt $prior) { throw "The ordinary charge's $($point[0]) (frame $frame) precedes the step before it ($prior)." }
+            $prior = [Math]::Max($prior, $frame)
+        }
+        $buff = Get-KmcBannerInt $a.handed 'ally charge buff'
+        if ($buff -eq 0 -or (Get-KmcBannerInt $rows[0].chargeBuff 'roll charge buff') -ne $buff -or (Get-KmcBannerInt $a.before.chargeBuff 'buff before') -ne 0) { throw 'The roll was not made under the charge buff this command handed off.' }
+        $last = @($c.cleanup | Where-Object { [string]$_.id -ceq $main })
+        if ((Get-KmcBannerInt $a.expiry 'buff expiry') -le [long]$a.terminal -or (Get-KmcBannerInt $a.after.frame 'after frame') -lt [long]$a.expiry -or (Get-KmcBannerInt $a.after.chargeBuff 'buff after') -ne 0 -or
+            $last.Count -ne 1 -or (Get-KmcBannerInt $last[0].frame 'cleanup frame') -lt [long]$a.after.frame) { throw 'The handed-off charge buff was not seen to expire before the cleanup.' }
+    }
+    # After the fixture's own native dismount: the same rider (the source, now on foot), Horse and main character, settled, all members of
+    # the source's one area, one effect and one listener pair each, the rider's and Horse's saves and charge as the table says.
+    Step 'dismounted' {
+        if ($c.dismounted -isnot [array] -or $c.dismounted.Count -ne 1) { throw 'No observation after the dismount.' }
+        $p = $c.dismounted[0]; $src = [string[]]@($rider); $m = $f.mounted
+        if ([string]$p.name -cne 'dismounted' -or !(Get-KmcBannerBool $p.settle.settled 'dismounted settled') -or !(Get-KmcBannerBool $p.unpaired 'unpaired') -or !(Get-KmcBannerBool $m.dismounted 'native dismount')) { throw 'The observation is not a settled state of the dismounted pair.' }
+        $prior = 0L
+        foreach ($frame in @(@($c.cleanup | ForEach-Object { $_.frame }) + @($m.dismountFrame, $m.dismountedFrame, $p.frame))) { if ((Get-KmcBannerInt $frame 'dismount order') -lt $prior) { throw 'The observation does not follow the dismount.' }; $prior = [long]$frame }
+        if ((@($p.units | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($ids | Sort-Object) -join ',') -or (@($p.world | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@($ids | Sort-Object) -join ',')) { throw 'The observation does not cover the same three units.' }
+        $s1 = Get-KmcBannerSource $p $rider
+        if ($s1.level -ne $level -or !$s1.aura -or !$s1.conscious -or ((Get-KmcBannerMembers $p $rider) -join ',') -cne (@($ids | Sort-Object) -join ',')) { throw 'The dismounted source does not hold the rider, Horse and main character in its Banner.' }
+        Assert-KmcBannerMembership $p $src
+        Assert-KmcBannerAreaRange $p $src $ids
+        Assert-KmcBannerForeign $p $src $ids 'Dismounted'
+        Assert-KmcBannerListeners $p.world 'Dismounted'
+        $live = @($c.areasAfter | Where-Object { !$_.ended })
+        if ($live.Count -ne 1 -or [string]$p.areas[0].id -cne [string]$live[0].id) { throw 'The dismount replaced the source''s area.' }
+        foreach ($row in @($p.units)) {
+            foreach ($skipped in @('savesSkipped','attackSkipped')) { if (Test-KmcBannerHas $row $skipped) { throw "$($row.id) $skipped ($($row.$skipped))." } }
+            foreach ($field in @('will','attack','hp','buffs')) { if ((Get-KmcBannerInt $row.before.$field "$field before") -ne (Get-KmcBannerInt $row.after.$field "$field after")) { throw "$($row.id) $field changed across the rules." } }
+        }
+        Assert-KmcBannerValues $p $src $main
+        # The main character's own save bonuses are unknown; its charge term is the Banner's.
+        $row = Get-KmcBannerUnitRow $p $main
+        if ([long](Get-KmcBannerObserved $row).charge -ne [long](Get-KmcBannerAdjusted $row (Get-KmcBannerExpected (Get-KmcBannerActive $p $main $src))).charge) { throw 'The main character''s charge roll does not carry the dismounted source''s Banner.' }
     }
     Step 'cleanup' {
         Assert-KmcBannerChargeClean $c.cleanup $rider $ids 'Cleanup'

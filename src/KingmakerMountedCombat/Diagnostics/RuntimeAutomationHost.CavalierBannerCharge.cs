@@ -35,7 +35,8 @@ namespace KingmakerMountedCombat.Diagnostics
     // attack modifier), the Cavalier's Charge term (the native bonus source of the Charge feature), the Banner's morale modifiers
     // (source effect, caster, value), every morale modifier, the attacker's Banner effects and listeners, and its charge armour. The
     // reader attributes the three terms separately. Cleanup: no Banner-sourced stat modifier, no charge buff and exactly one Banner
-    // listener per effect remain on any observed unit.
+    // listener per effect remain on any observed unit. After the fixture's own native dismount the same rider, Horse and main character
+    // are observed once more as a Banner phase (membership, areas, census, listeners, saves and charge rolls) before completion.
     internal sealed partial class RuntimeAutomationHost
     {
         private readonly JObject bannerCharge = new JObject();
@@ -256,6 +257,29 @@ namespace KingmakerMountedCombat.Diagnostics
             finally { bannerCharge["errors"] = new JArray(errors.Cast<object>().ToArray()); }
             if (errors.Count != 0) throw new InvalidOperationException("Banner charge observation failed: " + errors[0]);
             fixtureStepStarted = elapsedSeconds;
+        }
+
+        // The fixture's native dismount, then one settled Banner phase of the same units with the source on foot.
+        private IEnumerator BannerDismounted(Game game, CavalierClassGraph graph)
+        {
+            var dismount = DismountChallengePair();
+            while (dismount.MoveNext()) yield return null;
+            var rider = fixtureAdmission.Rider;
+            var horse = fixtureAdmission.Horse;
+            var main = game.Player.MainCharacter.Value;
+            var all = new[] { rider, horse, main };
+            var rows = new JArray();
+            bannerCharge["dismounted"] = rows;
+            var probes = BannerSaveKinds.Select(k => BannerProbe(graph, k.Value)).ToArray();
+            try
+            {
+                var phase = BannerPhase(game, graph, "dismounted", all, new[] { rider }, main, rider, probes,
+                    BannerBlockers(all, BannerSaveBlockers, false, true).Count == 0, BannerBlockers(all, BannerAttackBlockers, true, true).Count == 0, rows);
+                while (phase.MoveNext()) yield return null;
+                var row = (JObject)rows[0];
+                row["unpaired"] = relationship.World.Registry.FindOwner(rider) == null && relationship.World.Registry.FindOwner(horse) == null;
+            }
+            finally { BannerDestroy(probes); }
         }
     }
 }

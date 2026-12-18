@@ -1071,6 +1071,38 @@ public static class CavalierChassisProbe
         Check(string.IsNullOrEmpty(area.Fx.AssetId) && !warnings.Any(w => w.IndexOf("Banner", StringComparison.Ordinal) >= 0) &&
             K("KingmakerMountedCombat.Integration.CavalierBannerBlueprints").GetField("AuraFxDonorBuffGuid", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public) == null,
             "C03B-2 the Banner area draws no ring and borrows no native asset (2.1.7b has no native 60-foot ring; its Aura of Greater Courage area has none)");
+        // C03B-3, offline: the native components the product carries, run on detached objects (real native IL, no engine).
+        // Area exit and the end of the aura buff (death, dismissal, respec) both end the area the aura holds and forget it.
+        FieldInfo held = typeof(Kingmaker.UnitLogic.Buffs.Components.AddAreaEffect).GetField("m_AreaEffectInstance", F);
+        foreach (string end in new[] { "OnAreaBeginUnloading", "OnFactDeactivate" })
+        {
+            var live = (AreaEffectEntityData)FormatterServices.GetUninitializedObject(typeof(AreaEffectEntityData));
+            bool open = !live.IsEnded;
+            held.SetValue(spawn, live);
+            InvokeOn(spawn, end);
+            Check(open && live.IsEnded && held.GetValue(spawn) == null, "C03B-3 offline: the Banner aura's native " + end + " ends its area and keeps no reference (a later area load spawns a new one)");
+        }
+        Check(!effect.StayOnDeath && !aura.StayOnDeath && feature.IsClassFeature && greater.IsClassFeature,
+            "C03B-3 offline: neither Banner buff stays on a dead unit, and the features are class features (the native respec never copies them)");
+        // The bonus component on the real native rulebook bus: subscribed once however often it starts, gone once stopped; counted by
+        // the driver's own listener census.
+        var rules = effect.ComponentsArray.OfType<GameLogicComponent>().Single();
+        var bearer = (UnitEntityData)FormatterServices.GetUninitializedObject(typeof(UnitEntityData));
+        var bearerDescriptor = (UnitDescriptor)FormatterServices.GetUninitializedObject(typeof(UnitDescriptor));
+        typeof(UnitDescriptor).GetProperty("Unit", F).GetSetMethod(true).Invoke(bearerDescriptor, new object[] { bearer });
+        var worn = (Buff)FormatterServices.GetUninitializedObject(typeof(Buff));
+        typeof(OwnedFact<UnitDescriptor>).GetProperty("Owner", F).GetSetMethod(true).Invoke(worn, new object[] { bearerDescriptor });
+        SetMember(rules, "Fact", worn);
+        Type runtimeHost = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Func<string> census = () => { var c = (JObject)Invoke(runtimeHost, "BannerListeners", bearer); return (int)c["save"] + "/" + (int)c["attack"]; };
+        string none = census();
+        rules.StartListenEvents(); rules.StartListenEvents();
+        string once = census();
+        rules.StopListenEvents();
+        Check(none == "0/0" && once == "1/1" && census() == "0/0", "C03B-3 offline: one Banner listener per rule on the native bus after a repeated start, none after the stop (" + none + ", " + once + ")");
+        // Native dispels of magic take only buffs from spells (m_BuffType FromSpells); neither Banner buff nor any Tactician share is one.
+        Check(!effect.IsFromSpell && !aura.IsFromSpell && ((IEnumerable<BlueprintBuff>)Get(graph, "TacticianShares")).All(b => !b.IsFromSpell),
+            "C03B-3 offline: the Banner buffs and the Tactician shares are not from spells (no native targeted dispel takes them)");
         Console.WriteLine("CAVALIER BANNER REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }

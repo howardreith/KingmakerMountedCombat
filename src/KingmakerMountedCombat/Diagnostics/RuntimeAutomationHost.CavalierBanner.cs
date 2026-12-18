@@ -45,7 +45,8 @@ namespace KingmakerMountedCombat.Diagnostics
     // charged attack of opportunity), with the unit's existing morale modifiers and the difficulty floor recorded. Three edge phases
     // then place the foundation Horse just inside, on and just outside S5's native boundary (float32 ScriptZoneCylinder test, see
     // BannerEdgeBand) and record the native cylinder test, line of sight and grid bounds beside the area's own member list.
-    // Observation only, except positions and the disclosed injected conditions: Blindness on a member and on a source and Sleeping
+    // After the finish state the two hires' Banners end: S5 dies, S20 is dismissed and rejoins (each recorded with every effect, area
+    // and listener). Observation only, except positions, those two ends and the disclosed injected conditions: Blindness on a member and on a source and Sleeping
     // on a source (Sleeping makes the native prone controller knock the source prone and interrupt its commands; the run waits until
     // it has stood up again). A rule kind or injection is skipped and the reason recorded when a unit holds a native handler with a
     // lasting response to it.
@@ -570,6 +571,35 @@ namespace KingmakerMountedCombat.Diagnostics
             return probe;
         }
 
+        private static void BannerDestroy(BlueprintAbility[] probes)
+        {
+            foreach (var probe in probes)
+            {
+                foreach (var component in probe.ComponentsArray) UnityEngine.Object.Destroy(component);
+                UnityEngine.Object.Destroy(probe);
+            }
+        }
+
+        // The whole Banner picture without rule probes, for the ends of a source (death, dismissal, retraining).
+        private static JObject BannerState(JObject into, CavalierClassGraph graph, UnitEntityData[] units)
+        {
+            into["frame"] = Time.frameCount;
+            into["world"] = new JArray(units.Select(u => BannerFacts(u, graph)));
+            into["inGame"] = new JArray(units.Where(u => u.IsInGame).Select(u => u.UniqueId));
+            into["areas"] = BannerAreas(graph);
+            into["census"] = BannerCensus(graph);
+            return into;
+        }
+
+        private IEnumerator BannerEnd(Game game, CavalierClassGraph graph, JObject ends, string name, UnitEntityData[] all, Func<bool> until)
+        {
+            var into = new JObject();
+            ends[name] = into;
+            var settle = BannerSettle(game, graph, all, into, until);
+            while (settle.MoveNext()) yield return null;
+            BannerState(into, graph, all);
+        }
+
         private IEnumerator BannerAura(Game game, CavalierClassGraph graph)
         {
             fixtureEvidence["banner"] = banner;
@@ -689,6 +719,20 @@ namespace KingmakerMountedCombat.Diagnostics
                     final["areas"] = BannerAreas(graph);
                     final["census"] = BannerCensus(graph);
                     final["party"] = new JArray(game.Player.PartyCharacters.Select(u => u.Value?.UniqueId));
+
+                    // The ends of a source, on the disposable hires standing in each other's Banner (nothing is saved). The AI lease is
+                    // restored and verified first. S5 dies through the native kill flag (UnitState.MarkedForDeath, as ContextActionKillTarget
+                    // sets it) and stays dead; S20 is dismissed (Player.RemoveCompanion: out of the game with its Horse) and rejoins.
+                    lease.Restore(all);
+                    var ends = new JObject();
+                    banner["ends"] = ends;
+                    s5.Descriptor.State.MarkedForDeath = true;
+                    step = BannerEnd(game, graph, ends, "death", all, () => s5.Descriptor.State.IsDead); while (step.MoveNext()) yield return null;
+                    game.Player.RemoveCompanion(s20);
+                    step = BannerEnd(game, graph, ends, "removed", all, () => !s20.IsInGame); while (step.MoveNext()) yield return null;
+                    game.Player.AddCompanion(s20);
+                    s20.IsInGame = true;
+                    step = BannerEnd(game, graph, ends, "rejoined", all, () => BannerLiveAreas(graph).Any(a => !a.IsEnded)); while (step.MoveNext()) yield return null;
                 }
                 finally
                 {
@@ -705,11 +749,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                foreach (var probe in probes)
-                {
-                    foreach (var component in probe.ComponentsArray) UnityEngine.Object.Destroy(component);
-                    UnityEngine.Object.Destroy(probe);
-                }
+                BannerDestroy(probes);
             }
         }
     }

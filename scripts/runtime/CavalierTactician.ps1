@@ -1453,6 +1453,12 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
             (!$p.destroyed -and $null -ne $p.master)) { throw "B's Horse was not released (destroyed or masterless) by the rebuild." }
         if ($p.destroyed -and @($r.worldAfter | Where-Object { [string]$_.id -ceq [string]$p.id }).Count -ne 0) { throw 'A destroyed Horse is still observed.' }
     }
+    # B (Cavalier 9) carries a live Banner into the respec (charter C03B-3): nothing of it may remain.
+    Step 'life respec banner' {
+        $null = Get-Ids
+        $r = Get-Respec
+        Assert-KmcBannerRespec $r.bannerBefore $r.bannerAfter $b
+    }
     Step 'life respec expiry' {
         $null = Get-Ids
         $r = Get-Respec

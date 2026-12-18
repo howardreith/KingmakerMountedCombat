@@ -293,6 +293,7 @@ namespace KingmakerMountedCombat.Diagnostics
             into["everyBefore"] = TacticianEveryShare();
             into["worldBefore"] = TacticianLifeWorld(graph, feat, all);
             into["petBefore"] = bHorse.UniqueId;
+            into["bannerBefore"] = BannerState(new JObject(), graph, all);
             into["aiBefore"] = b.IsAIEnabled;
             into["spellbooks"] = b.Descriptor.Spellbooks.Count();
             var equipped = b.Body.EquipmentSlots.Where(slot => slot.HasItem).Select(slot => slot.MaybeItem).ToArray();
@@ -359,6 +360,8 @@ namespace KingmakerMountedCombat.Diagnostics
             into["everyAfter"] = TacticianEveryShare();
             var live = all.Where(u => !u.Destroyed).ToArray();
             into["worldAfter"] = TacticianLifeWorld(graph, feat, live);
+            // B (Cavalier 9) carried a live Banner into the respec: its feature, aura, area, effects and listeners must be gone.
+            into["bannerAfter"] = BannerState(new JObject(), graph, live);
             into["pet"] = new JObject { ["id"] = bHorse.UniqueId, ["destroyed"] = bHorse.Destroyed, ["inGame"] = bHorse.IsInGame,
                 ["master"] = bHorse.Descriptor?.Master.Value?.UniqueId, ["ownerPet"] = b.Descriptor.Pet?.UniqueId };
             into["aiAfter"] = b.IsAIEnabled;

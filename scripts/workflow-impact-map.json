@@ -328,8 +328,9 @@
         "Test-CavalierStrike.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-banner-aura on an isolated run-owned Manual: hires levelled to 5 and 20 through the real level-up path, native 60-foot membership inside and just inside, on and just outside the boundary, native Will saves and charge attack rolls with two Banners, a blinded member and a blinded source, a sleeping source, re-entry and Greater Banner",
-        "cavalier-banner-charge on the same Manual (a Sprint 02 strike run): the owner levelled to 6, a real mounted Pounce charge under its own Banner, a real ordinary ally charge (a cancelled charge is deferred: the stock charge cannot be interrupted natively), stock, Cavalier's Charge and Banner terms attributed from native modifiers, cleanup"
+        "cavalier-banner-aura on an isolated run-owned Manual: hires levelled to 5 and 20 through the real level-up path, native 60-foot membership inside and just inside, on and just outside the boundary, native Will saves and charge attack rolls with two Banners, a blinded member and a blinded source, a sleeping source, re-entry and Greater Banner, then the death of one source and the dismissal and rejoin of the other",
+        "cavalier-banner-charge on the same Manual (a Sprint 02 strike run): the owner levelled to 6, a real mounted Pounce charge under its own Banner, a real ordinary ally charge (a cancelled charge is deferred: the stock charge cannot be interrupted natively), stock, Cavalier's Charge and Banner terms attributed from native modifiers, cleanup, and the same units after the native dismount",
+        "cavalier-tactician-life (03A route): a Cavalier 9 with a live Banner retrained through the native respec"
       ],
       "neighbors": [
         "native AuraFeatureComponent, AddAreaEffect and AbilityAreaEffectBuff (area membership, line of sight, footprint)",

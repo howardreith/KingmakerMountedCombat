@@ -157,6 +157,23 @@ $banner = [ordered]@{
         areas=(Areas $finalMembers); census=(Census 'final' $finalMembers); party=@('main','rider','s5','s20') }
     injectionsReleased=$true; aiRestored=$true
 }
+# The ends: S5 dead, S20 (with its Horse) dismissed holding the switched-off effects of its ended area, S20 back with a new area.
+function EndState([string]$Name, [int]$Frame) {
+    $set = if ($Name -ceq 'removed') { @{ s5=@(); s20=@() } } else { @{ s5=@(); s20=@('s5Horse','s20','s20Horse') } }
+    $world = @(foreach ($u in $units) {
+        $row = Facts $u 'end' $set
+        if ($u -ceq 's5') { $row.lifeState = 'Dead'; $row.conscious = $false; $row.aura = $false }
+        foreach ($e in $row.effects) { if ($Name -ceq 'rejoined') { $e.area = 'area-s20-new'; $e.instance += 500 } }
+        if ($Name -cne 'death' -and $u -cin @('s20','s20Horse')) {
+            $row.effects = @(@($row.effects) + @(EffectRow 's20' (700 + [array]::IndexOf($units, $u))))
+            $n = if ($Name -ceq 'rejoined') { $row.effects.Count } else { 0 }; $row.listeners = [ordered]@{ save=$n; attack=$n }
+        }
+        $row })
+    $areas = @(if ($Name -cne 'removed') { [ordered]@{ id=$(if ($Name -ceq 'rejoined') { 'area-s20-new' } else { 'area-s20' }); caster='s20'; ended=$false; units=@('s5Horse','s20','s20Horse') } })
+    [ordered]@{ settle=(Settle); frame=$Frame; world=$world; inGame=@($units | Where-Object { $Name -cne 'removed' -or $_ -cnotin @('s20','s20Horse') }); areas=$areas
+        census=@($world | Where-Object { $_.effects.Count } | ForEach-Object { [ordered]@{ id=$_.id; effects=$_.effects } }) }
+}
+$banner.ends = [ordered]@{ death=(EndState 'death' 5000); removed=(EndState 'removed' 5100); rejoined=(EndState 'rejoined' 5200) }
 $fixture = [ordered]@{runId='cav03-banner-aura-01';candidate=('a' * 40);dll=('b' * 64);sourceRun='cav02-foundation-horse-01';sourceSha256=$src.manual.sha256
     rider='rider';horse='horse';control='main';initialChallenge=[ordered]@{feature=$true;featureCount=1;abilities=1;resourceMax=1;resourceLeft=1;marks=0}
     controlIdentityBefore=$ordinary;controlIdentityAfter=$ordinary;controlBefore=[ordered]@{feature=$false;featureCount=0;abilities=0;resourceMax=0;resourceLeft=0;marks=0}
@@ -168,9 +185,9 @@ $valid = Copy-Evidence ([ordered]@{ combatFixture=$fixture; owner=[ordered]@{id=
 $req = Copy-Evidence $request
 
 # --- The Banner charge record (combatFixture.bannerCharge beside the strike's own rolls).
-function ChargeActor([string]$Id, [int]$Effects, [int]$Ac, [int]$Buff, [bool]$InRange) {
+function ChargeActor([string]$Id, [int]$Effects, [int]$Ac, [int]$Buff, [bool]$InRange, [int]$Frame = 2000) {
     $e = @(if ($Effects) { EffectRow 'rider' (200 + [array]::IndexOf(@('rider','horse','main'), $Id)) })
-    [ordered]@{ id=$Id; frame=2000; range=[ordered]@{ source='rider'; id=$Id; isSource=($Id -ceq 'rider'); ally=$true; distance=4.0; corpulence=$corp[$Id]; inRange=$InRange; los=$true
+    [ordered]@{ id=$Id; frame=$Frame; range=[ordered]@{ source='rider'; id=$Id; isSource=($Id -ceq 'rider'); ally=$true; distance=4.0; corpulence=$corp[$Id]; inRange=$InRange; los=$true
             blind=$false; seeInvisibility=$false; conscious=$true; effects=$e }
         effects=$e; listeners=[ordered]@{save=$e.Count;attack=$e.Count}; ac=$Ac; chargeBuff=$Buff; bannerStats=@(); moraleAttack=@(); position=@(1,0,1) }
 }
@@ -184,13 +201,31 @@ function ChargeRoll([string]$Part, [string]$Actor, [int]$Roll, [bool]$Charge, [i
 }
 function ChargePart {
     [ordered]@{ ability='c78506dd0e14f7c45a599990e4e65038'; lane=[ordered]@{ point=@(8,0,0); radius=8.0; angle=90; tried=1; sourceDistance=7.6; targetDistance=8.0 }
-        before=(ChargeActor 'main' 1 0 0 $true); click=4000; shell=41; acts=@(); terminal=4100; result='Success'; acted=$true; travel=6.6
-        rolls=@(31); handed=77; terminalAC=-2; expiry=4300; after=(ChargeActor 'main' 1 0 0 $true) }
+        before=(ChargeActor 'main' 1 0 0 $true 3025); click=3026; shell=41; acts=@([ordered]@{ actor='main'; target='foe'; command=41; frame=3026; tick=99; actionType='Standard' }); terminal=3040; result='Success'; acted=$true; travel=6.6
+        rolls=@(31); handed=77; terminalAC=-2; expiry=3400; after=(ChargeActor 'main' 1 0 0 $true 3400) }
 }
 function StrikeSource([string]$Caster, [int]$Level, [bool]$Self) { [ordered]@{ caster=$Caster; level=$Level; conscious=$true; sleeping=$false; unconscious=$false; invisible=$false; self=$Self; ally=$true } }
 function StrikeRow([int]$Roll, [bool]$Charge) {
     [ordered]@{ roll=$Roll; charge=$Charge; opportunity=$false; bannerEffects=@((StrikeSource 'rider' 6 $true)); bannerBlind=$false; bannerSeeInvisibility=$false
         banner=@(if ($Charge) { [ordered]@{ value=1; descriptor='Morale'; caster='rider' } }); recordVersion=2 }
+}
+# The phase after the native dismount: the level 6 source on foot, its Horse and the main character (which holds +1 on fear of its own).
+function DismountedPhase {
+    $three = @('rider','horse','main'); $k = @{ rider=200; horse=201; main=202 }
+    $world = @(foreach ($u in $three) {
+        $row = Facts $u 'dismounted' @{ s5=@(); s20=@() }
+        if ($u -ceq 'rider') { $row.cavalier = 6; $row.character = 6; $row.banner = $true; $row.aura = $true }
+        $row.effects = @(EffectRow 'rider' $k[$u]); $row.listeners = [ordered]@{ save=1; attack=1 }; $row })
+    $rows = @(foreach ($u in $three) {
+        $row = MeasureRow $u 'P7' @{ s5=@(); s20=@() }
+        $row.effects = @(EffectRow 'rider' $k[$u])
+        $own = if ($u -ceq 'main') { 1 } else { 0 }
+        foreach ($x in @(@('none',0),@('fear',[Math]::Max(2,$own)),@('charm',0),@('compulsion',0),@('fearCompulsion',[Math]::Max(2,$own)))) { $row.saves[$x[0]].value = $will[$u] + $x[1] }
+        $row.attacks.charge.value = $row.attacks.nonCharge.value + 1
+        $row })
+    [ordered]@{ name='dismounted'; settle=(Settle); frame=3600; gameSeconds=90.0; sources=@($world[0]); world=$world
+        range=@(foreach ($u in $three) { $r = RangeRow 's5' $u 'P7' @{ s5=@('rider','horse','main'); s20=@() }; $r.source = 'rider'; $r.isSource = ($u -ceq 'rider'); $r.effects = @(EffectRow 'rider' $k[$u]); $r })
+        areas=@([ordered]@{ id='area-rider'; caster='rider'; ended=$false; units=$three }); census=@(foreach ($w in $world) { [ordered]@{ id=$w.id; effects=$w.effects } }); units=$rows; unpaired=$true }
 }
 $chargeAreas = @([ordered]@{ id='area-rider'; caster='rider'; ended=$false; units=@('rider','horse','main') })
 $bannerCharge = [ordered]@{
@@ -200,12 +235,13 @@ $bannerCharge = [ordered]@{
     rolls=@((ChargeRoll 'cavalier' 'rider' 21 $true @(2) @(2) 1 0 66),(ChargeRoll 'cavalier' 'rider' 22 $false @(2) @() 0 0 66),(ChargeRoll 'ally' 'main' 31 $true @(2) @() 1 -2 77))
     afterCavalier=@((ChargeActor 'rider' 1 0 0 $true),(ChargeActor 'horse' 1 0 0 $true),(ChargeActor 'main' 1 0 0 $true))
     ally=(ChargePart)
-    cleanup=@((ChargeActor 'rider' 1 0 0 $true),(ChargeActor 'horse' 1 0 0 $true),(ChargeActor 'main' 1 0 0 $true))
+    cleanup=@((ChargeActor 'rider' 1 0 0 $true 3410),(ChargeActor 'horse' 1 0 0 $true 3410),(ChargeActor 'main' 1 0 0 $true 3410)); dismounted=@((DismountedPhase))
     census=@(foreach ($u in 'rider','horse','main') { [ordered]@{ id=$u; effects=@(EffectRow 'rider' (200 + [array]::IndexOf(@('rider','horse','main'), $u))) } }); areasAfter=$chargeAreas
 }
 $chargeValid = Copy-Evidence ([ordered]@{ combatFixture=[ordered]@{ runId='cav03-banner-charge-01'; rider='rider'; horse='horse'; control='main'
     foe=[ordered]@{ id='foe'; blueprint=('e'*32) }
-    strike=[ordered]@{ rolls=@((StrikeRow 21 $true),(StrikeRow 22 $false)) }; bannerCharge=$bannerCharge }; owner=[ordered]@{id='rider'} })
+    strike=[ordered]@{ rolls=@((StrikeRow 21 $true),(StrikeRow 22 $false)) }; bannerCharge=$bannerCharge
+    mounted=[ordered]@{ dismounted=$true; dismountFrame=3500; dismountedFrame=3520 } }; owner=[ordered]@{id='rider'} })
 $chargeReq = Copy-Evidence ([ordered]@{runId='cav03-banner-charge-01';scenario='cavalier-banner-charge';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$src})
 
 # --- Writer/reader agreement: every object kind of both records has exactly the fields the driver writes (its JObject initializers
@@ -295,11 +331,13 @@ function Get-KmcInitBySignature([string[]]$Keys, [string]$Label) {
     return $found[0].id
 }
 $strikeRowWriter = Get-KmcInitBySignature @('roll','attackBonus','stock','sources','bannerEffects','banner') 'strike roll'
+$actWriter = Get-KmcInitBySignature @('actor','target','command','frame','tick','actionType') 'command act'
 $foeWriter = Get-KmcInitBySignature @('id','blueprint','group','noLoot') 'foe'
 # Dynamic keys from the driver's own lists: the save kinds (into[BannerSaveKinds[i].Key]) and one hire record per ceiling (into["hire" + i]).
 $bannerText = [IO.File]::ReadAllText($bannerWriters[0])
 $saveKinds = @([regex]::Matches($bannerText, 'new KeyValuePair<string, SpellDescriptor>\("(\w+)"') | ForEach-Object { $_.Groups[1].Value })
 $ceilings = [regex]::Match($bannerText, 'CavalierHires\(game, graph, new\[\] \{([^}]*)\}')
+$endKeys = @([regex]::Matches($bannerText, 'BannerEnd\(game, graph, ends, "(\w+)"') | ForEach-Object { $_.Groups[1].Value })
 $hireKeys = @(for ($i = 0; $i -lt @($ceilings.Groups[1].Value -split ',').Count; $i++) { "hire$i" })
 Check ($saveKinds.Count -eq 5 -and $ceilings.Success -and $hireKeys.Count -eq 2) "the driver's dynamic keys are read from its own lists (saves: $($saveKinds -join ','); $($hireKeys -join ','))"
 # Kind: the writers (initializers 'Method#n', assignments 'Method:variable'), explicit dynamic keys (x), the fields a writer adds only on
@@ -320,9 +358,11 @@ $kinds = [ordered]@{
     hires = @{ w=@('BannerAura#0') }; guard = @{ w=@('BannerAura#1') }
     chargeRow = @{ w=@('BannerChargeRow#0') }; chargeBanner = @{ w=@('BannerChargeRow#1') }; chargeMorale = @{ w=@('BannerChargeRow#2') }
     actor = @{ w=@('BannerChargeActor#0') }; lane = @{ w=@('BannerChargeLane#0') }
-    ally = @{ w=@('BannerAllyCharge:into') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge') }; calculation = @{ w=@('Capture#0') }
+    ally = @{ w=@('BannerAllyCharge:into') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge','BannerDismounted:bannerCharge') }; calculation = @{ w=@('Capture#0') }
     strikeRow = @{ w=@($strikeRowWriter); s=$true }; strikeBannerEffect = @{ w=@('StrikeBannerEffects#0') }; strikeBannerModifier = @{ w=@('StrikeBannerModifiers#0') }
-    foe = @{ w=@($foeWriter); s=$true }
+    foe = @{ w=@($foeWriter); s=$true }; act = @{ w=@($actWriter) }
+    dismounted = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerSettle:into','BannerDismounted:row'); o=@('edge') }
+    ends = @{ w=@(); x=$endKeys }; end = @{ w=@('BannerState:into','BannerSettle:into') }
 }
 # Every writer of the two Banner driver files must belong to a kind, except the attachment of each record to the fixture evidence.
 $bannerShapes = Get-KmcWriterShapes $bannerWriters
@@ -365,7 +405,10 @@ function Get-KmcEvidenceKinds($Valid, $Charge) {
     Add 'ally' $c.ally; Add 'lane' $c.ally.lane; AddActor $c.ally.before; AddActor $c.ally.after
     foreach ($r in @($c.rolls)) { Add 'chargeRow' $r; Add 'chargeBanner' $r.banner; Add 'chargeMorale' $r.morale; Add 'effect' $r.effects; Add 'listeners' $r.listeners; Add 'calculation' $r.calculation }
     foreach ($r in @($Charge.combatFixture.strike.rolls)) { Add 'strikeRow' $r; Add 'strikeBannerEffect' $r.bannerEffects; Add 'strikeBannerModifier' $r.banner }
-    Add 'foe' $Charge.combatFixture.foe
+    Add 'foe' $Charge.combatFixture.foe; Add 'act' $c.ally.acts
+    Add 'ends' $b.ends
+    foreach ($end in $b.ends.PSObject.Properties) { Add 'end' $end.Value; AddFacts $end.Value.world; Add 'area' $end.Value.areas; foreach ($r in @($end.Value.census)) { Add 'census' $r; Add 'effect' $r.effects } }
+    $d = $c.dismounted[0]; Add 'dismounted' $d; AddFacts $d.sources; AddFacts $d.world; Add 'range' $d.range; Add 'area' $d.areas; Add 'census' $d.census; Add 'unit' $d.units
     return $k
 }
 function Test-KmcWriterAgreement($Valid, $Charge) {
@@ -407,7 +450,7 @@ foreach ($name in @('banner 4->5','greater 13->14','placement P1','geometry','P2
     Check ($passed -ccontains $name) "the check '$name' ran on the valid evidence"
 }
 $chargePassed = Assert-KmcCavalierBannerChargeEvidence $chargeReq $chargeValid -PassThru
-Check ($chargePassed.Count -eq 7) "valid Banner charge evidence passes every check ($($chargePassed.Count))"
+Check ($chargePassed.Count -eq 9) "valid Banner charge evidence passes every check ($($chargePassed.Count))"
 
 # Each targeted mutation must fail, and fail by the named check.
 function Expect-Failure([string]$Check, [string]$Label, [scriptblock]$Mutate, $Request = $req, $Evidence = $valid, [string]$Reader = 'Assert-KmcCavalierBannerEvidence') {
@@ -565,6 +608,78 @@ Expect-ChargeFailure 'cleanup' 'a foreign Banner effect at cleanup' { param($c) 
 Expect-ChargeFailure 'source' 'a level 5 source' { param($c) $c.source.cavalier = 5 }
 Expect-ChargeFailure 'source' 'a second live Banner area' { param($c) $c.areasAfter = @($c.areasAfter) + @([pscustomobject]@{id='x';caster='stranger';ended=$false;units=@()}) }
 Expect-ChargeFailure 'rolls' 'a roll outside the charges' { param($c) $r = Copy-Evidence $c.rolls[1]; $r.part = 'between'; $c.rolls = @($c.rolls) + @($r) }
+# F5 (Pro's second review): the positive above was once incoherent - the ally's roll at frame 3031 before its click at 4000, and no
+# act - and the reader of bbf0303d accepted it. Kept as a named negative, with that reader as a fixture.
+$incoherent = { param($c) $c.ally.click = 4000; $c.ally.acts = @(); $c.ally.terminal = 4100; $c.ally.expiry = 4300 }
+Expect-ChargeFailure 'ally command' 'the old positive (roll before its click, no act)' $incoherent
+Expect-ChargeFailure 'ally command' 'a roll before the click' { param($c) $c.rolls[2].frame = 3025 }
+Expect-ChargeFailure 'ally command' 'a roll after the terminal' { param($c) $c.rolls[2].frame = 3041 }
+Expect-ChargeFailure 'ally command' 'a roll before the act' { param($c) $c.ally.acts[0].frame = 3032 }
+Expect-ChargeFailure 'ally command' 'an act before the click' { param($c) $c.ally.acts[0].frame = 3025 }
+Expect-ChargeFailure 'ally command' 'a click before the Cavalier''s last roll' { param($c) $c.ally.before.frame = 3010; $c.ally.click = 3020 }
+Expect-ChargeFailure 'ally command' 'no act' { param($c) $c.ally.acts = @() }
+Expect-ChargeFailure 'ally command' 'two acts' { param($c) $c.ally.acts = @($c.ally.acts) + @(Copy-Evidence $c.ally.acts[0]) }
+Expect-ChargeFailure 'ally command' 'an act by the rider' { param($c) $c.ally.acts[0].actor = 'rider' }
+Expect-ChargeFailure 'ally command' 'an act on another target' { param($c) $c.ally.acts[0].target = 'horse' }
+Expect-ChargeFailure 'ally command' 'a roll by the rider' { param($c) $c.rolls[2].actor = 'rider' }
+Expect-ChargeFailure 'ally command' 'a roll on another target' { param($c) $c.rolls[2].target = 'bystander' }
+Expect-ChargeFailure 'ally command' 'an act of another command' { param($c) $c.ally.acts[0].command = 42 }
+Expect-ChargeFailure 'ally command' 'an unidentified command' { param($c) $c.ally.shell = 0; $c.ally.acts[0].command = 0 }
+Expect-ChargeFailure 'ally command' 'the mounted charge ability' { param($c) $c.ally.ability = 'd79eaec224a7a832e738eb81baef9d49' }
+Expect-ChargeFailure 'ally command' 'no movement' { param($c) $c.ally.travel = 0.0 }
+Expect-ChargeFailure 'ally command' 'travel beyond the lane' { param($c) $c.ally.travel = 12.0 }
+Expect-ChargeFailure 'ally command' 'a roll under another charge buff' { param($c) $c.rolls[2].chargeBuff = 78 }
+Expect-ChargeFailure 'ally command' 'a charge buff held before the click' { param($c) $c.ally.before.chargeBuff = 77 }
+Expect-ChargeFailure 'ally command' 'a buff expiry at the terminal' { param($c) $c.ally.expiry = 3040 }
+Expect-ChargeFailure 'ally command' 'a buff still held after its expiry' { param($c) $c.ally.after.chargeBuff = 77 }
+Expect-ChargeFailure 'ally command' 'a cleanup taken before the expiry' { param($c) $c.cleanup[2].frame = 3390 }
+$sameFrame = Copy-Evidence $chargeValid; $z = $sameFrame.combatFixture.bannerCharge; $z.ally.click = 3031; $z.ally.acts[0].frame = 3031; $z.ally.terminal = 3031; $z.rolls[2].hit = $false
+Assert-KmcCavalierBannerChargeEvidence $chargeReq $sameFrame
+Check $true 'click, act, roll and terminal in one frame, and a miss, are accepted'
+# The dismount observation.
+Expect-ChargeFailure 'dismounted' 'no observation after the dismount' { param($c) $c.dismounted = @() }
+Expect-ChargeFailure 'dismounted' 'an observation before the dismount' { param($c) $c.dismounted[0].frame = 3510 }
+Expect-ChargeFailure 'dismounted' 'a pair still mounted' { param($c) $c.dismounted[0].unpaired = $false }
+Expect-ChargeFailure 'dismounted' 'another Horse' { param($c) $c.dismounted[0].world[1].id = 'horse2'; $c.dismounted[0].units[1].id = 'horse2' }
+Expect-ChargeFailure 'dismounted' 'the Horse out of the Banner' { param($c) $c.dismounted[0].range[1].inRange = $false }
+Expect-ChargeFailure 'dismounted' 'a duplicate listener' { param($c) $c.dismounted[0].world[0].listeners.attack = 2 }
+Expect-ChargeFailure 'dismounted' 'a second effect on the rider' { param($c) $w = $c.dismounted[0].world[0]; $e = Copy-Evidence $w.effects[0]; $e.instance = 9; $w.effects = @($w.effects) + @($e); $w.listeners.save = 2; $w.listeners.attack = 2; $c.dismounted[0].census[0].effects = $w.effects }
+Expect-ChargeFailure 'dismounted' 'a new area' { param($c) $c.dismounted[0].areas[0].id = 'area-2'; foreach ($w in @($c.dismounted[0].world) + @($c.dismounted[0].census)) { $w.effects[0].area = 'area-2' } }
+Expect-ChargeFailure 'dismounted' 'the rider''s lost fear bonus' { param($c) $c.dismounted[0].units[0].saves.fear.value = [int]$c.dismounted[0].units[0].saves.fear.value - 2 }
+Expect-ChargeFailure 'dismounted' 'the main character''s lost charge term' { param($c) $c.dismounted[0].units[2].attacks.charge.value = $c.dismounted[0].units[2].attacks.nonCharge.value }
+Expect-ChargeFailure 'dismounted' 'a probe skipped by a guard' { param($c) $c.dismounted[0].units[0] | Add-Member NoteProperty savesSkipped 'guard' }
+# The ends of a source.
+Expect-Failure 'source death' 'a living S5' { param($b) (UnitOf $b.ends.death.world 's5').lifeState = 'Conscious' }
+Expect-Failure 'source death' 'an aura left on the dead source' { param($b) (UnitOf $b.ends.death.world 's5').aura = $true }
+Expect-Failure 'source death' 'a stale area of the dead source' { param($b) $b.ends.death.areas = @($b.ends.death.areas) + @([pscustomobject]@{ id='area-s5'; caster='s5'; ended=$false; units=@() }) }
+Expect-Failure 'source death' 'a stale effect from the dead source' { param($b) $w = UnitOf $b.ends.death.world 's20'; $w.effects = @($w.effects) + @([pscustomobject](EffectRow 's5' 8)); $w.listeners.save = 2; $w.listeners.attack = 2; (UnitOf $b.ends.death.census 's20').effects = $w.effects }
+Expect-Failure 'source death' 'a leaked listener on the dead source' { param($b) (UnitOf $b.ends.death.world 's5').listeners.save = 1 }
+Expect-Failure 'source death' 'no unit in S5''s Banner before its death' { param($b) foreach ($w in @($b.final.world)) { if ($w.id -cne 's5') { $w.effects = @($w.effects | Where-Object { $_.caster -cne 's5' }) } } }
+Expect-Failure 'source dismissed' 'an area left by the dismissed source' { param($b) $b.ends.removed.areas = @(Copy-Evidence $b.ends.death.areas[0]) }
+Expect-Failure 'source dismissed' 'an effect left on a unit that stayed' { param($b) $w = UnitOf $b.ends.removed.world 's5Horse'; $w.effects = @([pscustomobject](EffectRow 's20' 8)); $w.listeners.save = 1; $w.listeners.attack = 1; $b.ends.removed.census = @($b.ends.removed.census) + @([pscustomobject]@{ id='s5Horse'; effects=$w.effects }) }
+Expect-Failure 'source dismissed' 'a listening effect on the dismissed source' { param($b) (UnitOf $b.ends.removed.world 's20').listeners.attack = 1 }
+Expect-Failure 'source dismissed' 'the dismissed source still in the game' { param($b) $b.ends.removed.inGame = @($b.ends.removed.inGame) + @('s20') }
+Expect-Failure 'source dismissed' 'the old area back after the rejoin' { param($b) $b.ends.rejoined.areas[0].id = 'area-s20' }
+Expect-Failure 'source dismissed' 'two effects from the new area' { param($b) $w = UnitOf $b.ends.rejoined.world 's20Horse'; $w.effects[1].area = 'area-s20-new' }
+Expect-Failure 'listeners P1' 'a beneficiary effect under another name' { param($b) (UnitOf (PhaseOf $b 'P1').world 'horse').effects[0].name = 'Aura' }
+# A retrained live source (read by the Tactician life run's reader).
+function RespecState([bool]$After) {
+    $ids = @('hireA','hireB','rider')
+    $world = @(foreach ($u in $ids) { $r = Facts 'main' 'r' @{ s5=@(); s20=@() }; $r.id = $u
+        if (!$After) { if ($u -ceq 'hireB') { $r.cavalier = 9; $r.banner = $true; $r.aura = $true }; $r.effects = @(EffectRow 'hireB' (800 + [array]::IndexOf($ids, $u))); $r.listeners = [ordered]@{ save=1; attack=1 } }
+        $r })
+    Copy-Evidence ([ordered]@{ frame=$(if ($After) { 90 } else { 10 }); world=$world; inGame=$ids; areas=@(if (!$After) { [ordered]@{ id='area-hireB'; caster='hireB'; ended=$false; units=$ids } })
+        census=@($world | Where-Object { $_.effects.Count } | ForEach-Object { [ordered]@{ id=$_.id; effects=$_.effects } }) })
+}
+Assert-KmcBannerRespec (RespecState $false) (RespecState $true) 'hireB'
+Check $true 'a retrained source whose Banner ends with its feature, aura, area, effects and listeners is accepted'
+foreach ($case in @(@('its aura kept', { param($x) $x.world[1].aura = $true }), @('its feature kept', { param($x) $x.world[1].banner = $true }), @('a leaked listener', { param($x) $x.world[1].listeners.save = 1 }),
+    @('its area kept', { param($x) $x.areas = @([pscustomobject]@{ id='area-hireB'; caster='hireB'; ended=$false; units=@() }) }),
+    @('an effect kept on another unit', { param($x) $x.world[2].effects = @([pscustomobject](EffectRow 'hireB' 802)); $x.world[2].listeners.save = 1; $x.world[2].listeners.attack = 1; $x.census = @([pscustomobject]@{ id='rider'; effects=$x.world[2].effects }) }))) {
+    $x = RespecState $true; & $case[1] $x; $threw = $false
+    try { Assert-KmcBannerRespec (RespecState $false) $x 'hireB' } catch { $threw = $true }
+    Check $threw "a retrained source with $($case[0]) is refused"
+}
 Expect-ChargeFailure 'identity' 'an observer fault' { param($c) $c.errors = @('boom') }
 
 # --- R2 against the reader of 8a37f976, kept as a test fixture (scripts/cavalier/fixtures/CavalierBanner-8a37f976.ps1.txt, git blob
@@ -575,15 +690,23 @@ $oldHash = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Enc
 Check ($oldHash -ceq '52ac07e5fdf766d98bd6ac875c69d34404c3bd7ee8b263457b8e6ca65964298c' -and $oldReader.Contains('$b.placement.limit')) 'the 8a37f976 reader fixture is byte-identical to that commit''s reader (line endings normalized)'
 $oldReader = $oldReader.Replace("`n", "`r`n")
 $oldReader = $oldReader.Replace(". (Join-Path `$PSScriptRoot 'CavalierControlEvidence.ps1')", ". '" + (Join-Path $PSScriptRoot 'runtime\CavalierControlEvidence.ps1') + "'")
-function Invoke-OldReader($Request, $Evidence) {
+function Invoke-OldReader($Request, $Evidence, [string]$Text = $oldReader, [string]$Entry = 'Assert-KmcCavalierBannerEvidence') {
     $ps = [PowerShell]::Create()
     try {
-        $null = $ps.AddScript("Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; . '" + (Join-Path $PSScriptRoot 'runtime\RuntimeArtifactManifestEvidence.ps1') + "'`r`n" + $oldReader +
-            "`r`ntry { Assert-KmcCavalierBannerEvidence (ConvertFrom-Json `$args[0]) (ConvertFrom-Json `$args[1]); 'PASS' } catch { `$_.Exception.Message }")
+        $null = $ps.AddScript("Set-StrictMode -Version Latest; `$ErrorActionPreference = 'Stop'; . '" + (Join-Path $PSScriptRoot 'runtime\RuntimeArtifactManifestEvidence.ps1') + "'`r`n" + $Text +
+            "`r`ntry { $Entry (ConvertFrom-Json `$args[0]) (ConvertFrom-Json `$args[1]); 'PASS' } catch { `$_.Exception.Message }")
         $null = $ps.AddArgument((ConvertTo-Json -InputObject $Request -Depth 40)).AddArgument((ConvertTo-Json -InputObject $Evidence -Depth 40))
         return [string](@($ps.Invoke()) -join '')
     } finally { $ps.Dispose() }
 }
+# F5: the incoherent ordinary charge passed the reader of bbf0303d (a fixture, git blob of scripts/runtime/CavalierBanner.ps1 there).
+$f5Text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'cavalier\fixtures\CavalierBanner-bbf0303d.ps1.txt')).Replace("`r`n", "`n")
+$f5Hash = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($f5Text)) | ForEach-Object { $_.ToString('x2') })
+Check ($f5Hash -ceq '7671c99de0cea088e2d4d5aba09fe1304c1a39032e2a80d358a0192355c7f3b8') 'the bbf0303d reader fixture is that commit''s reader (line endings normalized)'
+$f5Text = $f5Text.Replace("`n", "`r`n").Replace(". (Join-Path `$PSScriptRoot 'CavalierControlEvidence.ps1')", ". '" + (Join-Path $PSScriptRoot 'runtime\CavalierControlEvidence.ps1') + "'")
+$bad = Copy-Evidence $chargeValid; & $incoherent $bad.combatFixture.bannerCharge
+$f5Old = Invoke-OldReader $chargeReq $bad $f5Text 'Assert-KmcCavalierBannerChargeEvidence'
+Check ($f5Old -ceq 'PASS') "the bbf0303d reader accepted the roll before its click without an act ($f5Old)"
 $oldShape = Copy-Evidence $valid
 $oldShape.combatFixture.banner.phases = @($oldShape.combatFixture.banner.phases | Where-Object { $_.name -cin @('P1','P2','P3','P4','P4restored','P5','P5restored','P6out','P6back','P7') })
 $oldShape.combatFixture.banner.injections = @($oldShape.combatFixture.banner.injections[0], $oldShape.combatFixture.banner.injections[1])

@@ -526,7 +526,17 @@ function New-LifeCold {
         before=(Shape 'cast.before' $bL9);everyBefore=(Shape 'cast.everyBefore' (EveryOf $w1));gameSecondsBefore=61.5;commandAction='Swift';acted=$true;finished=$true;result='Success';gameSecondsAfter=62.0
         commandSpell=$CDSwift;commandExecutor='hireB';runFault=$null;interruptedUnfinished=$false
         after=(Shape 'cast.after' $bAfterCast);everyAfter=(Shape 'cast.everyAfter' (EveryOf $w2))}
-    $respec = [ordered]@{restA=(Shape 'respec.restA' ([ordered]@{id='hireA';poolBefore=0;poolAfter=1;poolMax=1}));restB=(Shape 'respec.restB' ([ordered]@{id='hireB';poolBefore=1;poolAfter=2;poolMax=2}))
+    # B's live Banner (Cavalier 9) before the respec, nothing of it after (BannerState; its fields are checked by the Banner reader's test).
+    function BannerOf([bool]$After) {
+        $ids = @('rider','horse','hireA','hireAHorse','hireB') + @(if (!$After) { 'hireBHorse' }) + @('main')
+        $world = @(foreach ($id in $ids) {
+            $live = !$After -and $id -cne 'hireAHorse'
+            [ordered]@{id=$id;cavalier=$(if ($id -ceq 'hireB' -and !$After) { 9 } elseif ($id -cin @('rider','hireA')) { 1 } else { 0 });banner=($id -ceq 'hireB' -and !$After);aura=($id -ceq 'hireB' -and !$After)
+                effects=@(if ($live) { [ordered]@{caster='hireB';area='area-hireB';instance=(800 + [array]::IndexOf($ids, $id));icon=$true;name='Banner';hidden=$false} });listeners=[ordered]@{save=[int]$live;attack=[int]$live}} })
+        [ordered]@{frame=$(if ($After) { 1800 } else { 1700 });world=$world;inGame=$ids;areas=@(if (!$After) { [ordered]@{id='area-hireB';caster='hireB';ended=$false;units=$ids} })
+            census=@($world | Where-Object { $_.effects.Count } | ForEach-Object { [ordered]@{id=$_.id;effects=$_.effects} })}
+    }
+    $respec = [ordered]@{bannerBefore=(BannerOf $false);bannerAfter=(BannerOf $true);restA=(Shape 'respec.restA' ([ordered]@{id='hireA';poolBefore=0;poolAfter=1;poolMax=1}));restB=(Shape 'respec.restB' ([ordered]@{id='hireB';poolBefore=1;poolAfter=2;poolMax=2}))
         castA=(Shape 'respec.castA' $castA2);castB=(Shape 'respec.castB' $castB2)
         unit='hireB';path="Sprint8Build.StartRespec: Player.RespecCompanion 0x06000DE7 and the native builder's commits (no RespecCompanion game action)";respecAllowed=$true;classLevelLimit=0
         nativeCanRespec=$true;moneyBefore=1000;respecsBefore=0;before=(Shape 'respec.before' $w2[4])
@@ -563,7 +573,7 @@ $cold = New-LifeCold
 
 # Valid synthetic evidence passes, every check reported.
 $passed = Assert-KmcCavalierTacticianLifeEvidence $req $cold -PassThru
-Check ($passed.Count -eq 45) "valid life evidence passes all $($passed.Count) independent checks"
+Check ($passed.Count -eq 46) "valid life evidence passes all $($passed.Count) independent checks"
 $req.runId = 'cav03-tactician-life-02'; $cold.combatFixture.runId = 'cav03-tactician-life-02'
 Check ($null -eq (Assert-KmcCavalierTacticianLifeEvidence $req $cold)) 'the second declared life run passes and the reader writes nothing to the pipeline'
 $req.runId = 'cav03-tactician-life-01'; $cold.combatFixture.runId = 'cav03-tactician-life-01'
@@ -657,7 +667,7 @@ Refuse { param($t) $e = $t.expiries[0]; $t.expiries = @($e, [pscustomobject]@{fr
 Refuse { param($t) (Unit-Of $t.expiries[0].world 'hireB').shares = @($t.levelUp.after.shares[0]) } @('life expiry recipients') "B keeping A's share at the expiry"
 Refuse { param($t) $u = Unit-Of $t.levelUp.world 'rider'; $u.shares = @(); $u.featFacts = @(); $u.feats = @() } @('life expiry recipients') 'an owner that did not hold the share before the expiry'
 # Retraining (charter C03A): B retrained into Fighter during the fresh shares, every outcome derived from the recorded native inputs.
-$respecChecks = @('life respec start','life respec shares before','life respec build','life respec revoke','life respec own share','life respec facts','life respec session','life respec pet','life respec expiry')
+$respecChecks = @('life respec start','life respec shares before','life respec build','life respec revoke','life respec own share','life respec facts','life respec session','life respec pet','life respec banner','life respec expiry')
 Refuse { param($t) $t.respec.started = $false; $t.respec | Add-Member fault 'start: InvalidOperationException: The native respec did not open its builder.' } $respecChecks 'a respec that could not start (every retraining check fails)'
 $m = $null; $copy = Copy-Evidence $cold; $copy.combatFixture.tactician.respec.started = $false; $copy.combatFixture.tactician.respec | Add-Member fault 'start: InvalidOperationException: The native respec did not open its builder.'
 try { Assert-KmcCavalierTacticianLifeEvidence $req $copy } catch { $m = $_.Exception.Message }
@@ -683,6 +693,9 @@ Refuse { param($t) $t.respec.after.featFacts = @("$CD/950/1") } @('life respec f
 Refuse { param($t) (Unit-Of $t.respec.worldAfter 'rider').featFacts = @("$CD/920/1","$CD/921/1") } @('life respec facts') 'an orphaned carried fact on another unit after the respec'
 Refuse { param($t) $t.respec.pet.destroyed = $false; $t.respec.pet.master = 'hireB' } @('life respec pet') "B's old Horse still bound to B"
 Refuse { param($t) $t.respec.pet.ownerPet = 'hireBHorse2' } @('life respec pet') 'B holding a pet after a rebuild without the bond'
+Refuse { param($t) (Unit-Of $t.respec.bannerAfter.world 'hireB').aura = $true } @('life respec banner') 'the Banner aura kept by the retrained B'
+Refuse { param($t) (Unit-Of $t.respec.bannerAfter.world 'rider').listeners.attack = 1 } @('life respec banner') 'a Banner listener leaked by the respec'
+Refuse { param($t) $t.respec.bannerBefore.areas = @() } @('life respec banner') 'no live Banner before the respec'
 Refuse { param($t) $t.respec.everyFinal = @([pscustomobject]@{id='rider';shares=@($leak)}) } @('life respec expiry') 'a fresh share left in the area at the end'
 # Restoration and identity.
 Refuse { param($t) $t.leaseRestores = @($true,$false,$true) } @('restored') 'the death-time AI lease not restored'

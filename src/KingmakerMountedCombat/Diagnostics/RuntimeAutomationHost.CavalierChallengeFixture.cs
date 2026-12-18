@@ -407,7 +407,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat || !rider.Commands.Empty || !fixtureAdmission.Horse.Commands.Empty) return;
                         ReleaseStrikeMode();
-                        challengeRulesSequence = DismountChallengePair();
+                        challengeRulesSequence = fixtureAdmission.BannerCharge ? BannerDismounted(game, graph) : DismountChallengePair();
                         AdvanceChallengeFixture(14);
                         return;
                     }
