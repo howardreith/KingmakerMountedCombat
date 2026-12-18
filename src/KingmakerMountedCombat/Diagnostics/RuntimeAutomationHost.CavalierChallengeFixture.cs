@@ -360,6 +360,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             challengeRulesSequence = fixtureAdmission.TypedSelection ? ChallengeTargetTypes(graph) :
                                 fixtureAdmission.OnFoot ? FootCharge(graph) :
+                                fixtureAdmission.BannerCharge ? BannerCharge(graph) :
                                 fixtureAdmission.StrikeSelection ? StrikeOrder(graph) :
                                 fixtureAdmission.MountedSelection ? MountedChallengeAttacks(graph) :
                                 fixtureAdmission.OverlapSelection ? ChallengeOverlap(graph) :

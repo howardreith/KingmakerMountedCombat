@@ -119,7 +119,8 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // Banner membership is the native 60-foot area around a conscious source (AuraFeatureComponent removes the aura while the source is
-    // unconscious or dead). On each rule the member must still be the source's ally and not blinded. Morale stacking is native: this
+    // unconscious or dead). On each rule the member must still be the source's ally and able to see it (not blinded, the source itself
+    // included; an invisible source only with See Invisibility, except by itself). Morale stacking is native: this
     // adds one morale modifier per rule; the engine applies the highest morale value among all sources once.
     internal sealed class CavalierBannerBonus : BuffLogic, IInitiatorRulebookHandler<RuleSavingThrow>, IInitiatorRulebookHandler<RuleAttackRoll>
     {
@@ -133,8 +134,11 @@ namespace KingmakerMountedCombat.Integration
             var state = source.Descriptor.State;
             var conscious = state.IsConscious && !state.HasCondition(UnitCondition.Sleeping) && !state.HasCondition(UnitCondition.Unconscious);
             var self = ReferenceEquals(Owner.Unit, source);
-            var hidden = !self && state.HasCondition(UnitCondition.Invisible) && !Owner.State.HasCondition(UnitCondition.SeeInvisibility);
-            if (!CavalierBannerRules.Benefits(conscious, self || Owner.Unit.IsAlly(source), !self && Owner.State.HasCondition(UnitCondition.Blindness), hidden)) return 0;
+            // The charter's "allies who can see it" applies to every recipient, the source included: a blinded source gains nothing
+            // from its own Banner, while its sighted allies still do (the source's own blindness never decides an ally's benefit).
+            var sees = CavalierBannerRules.CanSee(Owner.State.HasCondition(UnitCondition.Blindness), self, state.HasCondition(UnitCondition.Invisible),
+                Owner.State.HasCondition(UnitCondition.SeeInvisibility));
+            if (!CavalierBannerRules.Benefits(conscious, self || Owner.Unit.IsAlly(source), !sees)) return 0;
             return source.Descriptor.Progression.GetClassLevel(CavalierClass);
         }
 

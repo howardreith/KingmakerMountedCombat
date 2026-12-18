@@ -170,6 +170,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!CavalierBannerRules.Benefits(true, true, false, true) && CavalierBannerRules.Benefits(true, true, false, false), "an unseen invisible source gives nothing");
             TestRunner.True(CavalierBannerRules.Benefits(true, true, false) && !CavalierBannerRules.Benefits(false, true, false) &&
                 !CavalierBannerRules.Benefits(true, false, false) && !CavalierBannerRules.Benefits(true, true, true), "a conscious source, an ally, not blinded");
+            TestRunner.True(!CavalierBannerRules.CanSee(true, true, false, false) && !CavalierBannerRules.CanSee(true, false, false, false), "a blinded recipient sees no banner, its own included");
+            TestRunner.True(CavalierBannerRules.CanSee(false, false, false, false) && CavalierBannerRules.CanSee(false, true, true, false) &&
+                !CavalierBannerRules.CanSee(false, false, true, false) && CavalierBannerRules.CanSee(false, false, true, true), "a sighted ally sees a visible source; an invisible source only by itself or with See Invisibility");
         }
 
         private static void OrderRules()

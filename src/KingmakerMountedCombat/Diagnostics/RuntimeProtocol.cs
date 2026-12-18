@@ -45,7 +45,7 @@ namespace KingmakerMountedCombat.Diagnostics
             scenario == "cavalier-strike-rider" ||
             scenario == "cavalier-strike-horse" || scenario == "cavalier-strike-stop" || scenario == "cavalier-strike-pounce" || scenario == "cavalier-strike-miss" || scenario == StrikeSave ||
             scenario == "cavalier-strike-dual" || scenario == "cavalier-strike-company" ||
-            scenario == "cavalier-strike-ranger" || scenario == "cavalier-strike-foot";
+            scenario == "cavalier-strike-ranger" || scenario == "cavalier-strike-foot" || scenario == CavalierBannerChargeScenario;
         public const string CavalierChallengeMountedScenario = "cavalier-challenge-mounted";
         public const string CavalierChallengeRulesScenario = "cavalier-challenge-rules";
         public const string CavalierDemandingOverlapScenario = "cavalier-demanding-overlap";
@@ -83,6 +83,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprint 03B Banner observations on the same read-only foundation (two hires levelled to 5 and 20 through the real level-up path).
         public const string CavalierBannerAuraScenario = "cavalier-banner-aura";
         internal static bool IsCavalierBanner(string scenario) => scenario == CavalierBannerAuraScenario;
+        // Sprint 03B Banner charge: the foundation owner levelled to 6 through the real level-up path (its own Banner at 5), mounted,
+        // charges natively with Pounce (the Sprint 02 strike path); the ordinary main character then charges and cancels a charge.
+        public const string CavalierBannerChargeScenario = "cavalier-banner-charge";
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -95,6 +98,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02" || run == "cav03-tactician-share-03" || run == "cav03-tactician-share-04";
             if (scenario == CavalierTacticianSwiftScenario) return run == "cav03-tactician-swift-01" || run == "cav03-tactician-swift-02";
             if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";
+            if (scenario == CavalierBannerChargeScenario) return run == "cav03-banner-charge-01" || run == "cav03-banner-charge-02";
             if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";
             if (scenario == "cavalier-strike-base") return run == "cav02-strike-base-01";
             if (scenario == "cavalier-strike-high") return run == "cav02-strike-high-01";

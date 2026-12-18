@@ -36,6 +36,10 @@ Check ($R::ChargeAttackBonus(5, $false, $false, $true, $true) -eq 0 -and $R::Cha
 Check ($R::ChargeAttackBonus(5, $true, $false, $false, $true) -eq 0 -and $R::ChargeAttackBonus(5, $true, $false, $true, $false) -eq 0) 'C03B-3 never a non-member or a member who cannot see the banner'
 Check ($R::Benefits($true, $true, $false) -and -not $R::Benefits($false, $true, $false) -and -not $R::Benefits($true, $false, $false) -and -not $R::Benefits($true, $true, $true)) 'C03B-2 a conscious source, an ally, not blinded'
 Check (-not $R::Benefits($true, $true, $false, $true) -and $R::Benefits($true, $true, $false, $false)) 'C03B-2 an invisible source unseen by the member gives nothing'
+Check (-not $R::CanSee($true, $true, $false, $false) -and -not $R::CanSee($true, $false, $false, $false)) 'C03B-2 allies who can see it: a blinded recipient sees no banner, the blinded source its own included'
+Check ($R::Benefits($true, $true, -not $R::CanSee($false, $false, $false, $false)) -and $R::CanSee($false, $true, $true, $false) -and -not $R::CanSee($false, $false, $true, $false) -and $R::CanSee($false, $false, $true, $true)) 'C03B-2 a conscious blinded source still helps a sighted ally (its own blindness is no input); an invisible source is seen by itself or with See Invisibility'
+$production = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierBanner.cs'))
+Check ($production.Contains('CavalierBannerRules.CanSee(Owner.State.HasCondition(UnitCondition.Blindness), self,') -and -not $production.Contains('!self && Owner.State.HasCondition(UnitCondition.Blindness)')) 'C03B-2 the production bonus applies the visibility rule to every recipient, the source included'
 Check ($R::SaveBonus(16, $false, $true, $false) -eq 0 -and $R::SaveBonus(16, $false, $true, $true) -eq 2 -and $R::SaveBonus(16, $true, $true, $false) -eq 4) 'C03B-1 the charm/compulsion term follows the actual Greater Banner feature (an archetype may remove it)'
 
 # C03B-2 / C03B-3 under the native morale rule (highest morale modifier counts once).

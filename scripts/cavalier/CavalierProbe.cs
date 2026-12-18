@@ -664,6 +664,8 @@ public static class CavalierChassisProbe
             new[] { "cavalier-tactician-swift", "cav03-tactician-swift-02", "cav03-tactician-swift-03" },
             new[] { "cavalier-banner-aura", "cav03-banner-aura-01", "cav03-banner-aura-03" },
             new[] { "cavalier-banner-aura", "cav03-banner-aura-02", "cav03-banner-aura-03" },
+            new[] { "cavalier-banner-charge", "cav03-banner-charge-01", "cav03-banner-charge-03" },
+            new[] { "cavalier-banner-charge", "cav03-banner-charge-02", "cav03-banner-charge-03" },
             new[] { life, "cav02-challenge-life-04", "cav02-challenge-life-05" }
         })
             Check(admits(attempt[0], attempt[1]) && !admits(attempt[0], attempt[2]) &&
@@ -1062,6 +1064,51 @@ public static class CavalierChassisProbe
             "C03B-2 the Banner area draws no ring and borrows no native asset (2.1.7b has no native 60-foot ring; its Aura of Greater Courage area has none)");
         Console.WriteLine("CAVALIER BANNER REGISTRATION PASS=" + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
+    // The Banner driver's own pure evidence writers (RuntimeAutomationHost.CavalierBanner.cs) called with fixed inputs and
+    // serialized with the driver's own JSON settings: the complete geometry record (search, plan, hires) and the three edge
+    // records, exactly as a live run writes them. The reader self-test embeds them in a complete record and reads it back.
+    public static string BannerWriterRecords(Assembly product)
+    {
+        kmc = product;
+        Type host = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        Type planType = host.GetNestedType("BannerPlan", BindingFlags.NonPublic);
+        object plan = Activator.CreateInstance(planType, true);
+        Func<float, float, float, UnityEngine.Vector3> v = (x, y, z) => new UnityEngine.Vector3(x, y, z);
+        float limit = 60f * 0.3048f;
+        Action<string, object> set = (name, value) => planType.GetField(name, F).SetValue(plan, value);
+        set("Origin", v(0f, 0f, 0f)); set("OwnerIn", v(-8.8f, 0f, 15.3f)); set("HorseOn", v(9.4f, 0f, 16.3f)); set("S5Horse", v(1.5f, 0f, -2.6f));
+        set("Far", v(-23f, 0f, -5f)); set("S20Horse", v(-24.5f, 0f, -7.6f)); set("Main", v(0f, 0f, -29f)); set("Near", v(0.2f, 0f, 2f));
+        set("OwnerOut", v(-11f, 0f, 19f)); set("S5End", v(-25.6f, 0f, -3.5f)); set("S5HorseEnd", v(-20.4f, 0f, -6.5f));
+        set("Limit", limit); set("Away", limit + 4.5f); set("EdgeBearing", 45f);
+        float horse = 0.9f;
+        // The 45-degree bearing as the driver computes it (Quaternion.Euler(0, 45, 0) * forward), without the native Quaternion call.
+        UnityEngine.Vector3 direction = v((float)Math.Sin(Math.PI / 4), 0f, (float)Math.Cos(Math.PI / 4));
+        float[] aims = { 0.01f, 0f, -0.01f };
+        var edges = aims.Select(a => direction * (limit + horse - a)).ToArray();
+        set("Edges", edges);
+        var geometry = (JObject)Invoke(host, "BannerGeometryRecord", 0.5f, horse, 0.5f);
+        var search = new JObject();
+        geometry["search"] = search;
+        Invoke(host, "BannerSearchRecord", search, 65, 0, 1, 0, new string[0]);
+        Invoke(host, "BannerGeometryPlanned", geometry, plan);
+        Invoke(host, "BannerGeometryHires", geometry, new[] { 0.5f, 0.5f, 0.9f, 0.9f });
+        var records = new JArray();
+        string[] classes = { "in", "on", "out" };
+        for (int k = 0; k < 3; k++)
+        {
+            UnityEngine.Vector3 at = edges[k];
+            // The native float32 cylinder test (ScriptZoneCylinder.Contains) on these exact coordinates.
+            float sqr = at.x * at.x + at.z * at.z;
+            bool contains = sqr <= (limit + horse) * (limit + horse);
+            records.Add((JToken)Invoke(host, "BannerEdgeRecord", classes[k], aims[k], 1, "horse", "s5", "area-s5", v(0f, 0f, 0f), at, horse, limit, contains, true, contains));
+        }
+        var settings = (JsonSerializerSettings)host.GetField("JsonSettings", F).GetValue(null);
+        var both = new JObject();
+        both.Add("geometry", geometry);
+        both.Add("edges", records);
+        return JsonConvert.SerializeObject(both, settings);
     }
 
     public static int RunChallenge(Assembly product)

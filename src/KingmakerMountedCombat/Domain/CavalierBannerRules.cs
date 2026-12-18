@@ -47,5 +47,13 @@ namespace KingmakerMountedCombat.Domain
         // blinded; an invisible source only with See Invisibility). Range and line of sight are the native area's membership.
         internal static bool Benefits(bool sourceConscious, bool ally, bool blind) { return sourceConscious && ally && !blind; }
         internal static bool Benefits(bool sourceConscious, bool ally, bool blind, bool sourceHidden) { return Benefits(sourceConscious, ally, blind || sourceHidden); }
+
+        // C03B-2 "allies who can see it", for every recipient including the source itself: a blinded recipient never sees the banner
+        // (a blinded source gains nothing from its own Banner); an invisible source is seen by itself or by a recipient with See
+        // Invisibility. The source's own blindness is not an input: a conscious blinded source still helps its sighted allies.
+        internal static bool CanSee(bool recipientBlind, bool recipientIsSource, bool sourceInvisible, bool recipientSeesInvisible)
+        {
+            return !recipientBlind && (recipientIsSource || !sourceInvisible || recipientSeesInvisible);
+        }
     }
 }

@@ -6,7 +6,7 @@ function Get-KmcStrikeAttempts([string]$Kind) {
     switch -CaseSensitive ($Kind) {
         Ranger {return $ranger}
         Registered {return $ranger[1..($ranger.Count-1)]}
-        Modern {return $save+$ranger[2..($ranger.Count-1)]+@('cav02-strike-company-01','cav02-strike-miss-01')}
+        Modern {return $save+$ranger[2..($ranger.Count-1)]+@('cav02-strike-company-01','cav02-strike-miss-01','cav03-banner-charge-01','cav03-banner-charge-02')}
         Equipment {return $ranger[3..($ranger.Count-1)]+@('cav02-strike-company-01')}
         Corridor {return $ranger[4..($ranger.Count-1)]}
         Ground {return $ranger[5..7]}
@@ -25,7 +25,7 @@ function Get-KmcStrikeAttempts([string]$Kind) {
 # Cavalier Sprint 03: every declared live run carries the stable-session protection (5 minutes since 17 December 2026; owner instruction of
 # 17 December 2026). Explicit, case-sensitive IDs; an undeclared or renamed run is never admitted by RuntimeProtocol.
 function Get-KmcSprint03StableAttempts {
-    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04','cav03-tactician-swift-01','cav03-tactician-swift-02','cav03-banner-aura-01','cav03-banner-aura-02')
+    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04','cav03-tactician-swift-01','cav03-tactician-swift-02','cav03-banner-aura-01','cav03-banner-aura-02','cav03-banner-charge-01','cav03-banner-charge-02')
 }
 
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {

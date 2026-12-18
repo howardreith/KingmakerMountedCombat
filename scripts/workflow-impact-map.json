@@ -304,6 +304,7 @@
         "src/KingmakerMountedCombat/Domain/CavalierBannerRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierBanner.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierBanner.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierBannerCharge.cs",
         "scripts/Test-CavalierBanner.ps1",
         "scripts/runtime/CavalierBanner.ps1",
         "scripts/Test-CavalierBannerReader.ps1"
@@ -312,10 +313,12 @@
         "Test-CavalierBanner.ps1",
         "Test-CavalierBannerReader.ps1",
         "Test-CavalierChallengeFixture.ps1",
-        "Test-CavalierChassis.ps1"
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierStrike.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-banner-aura on an isolated run-owned Manual: hires levelled to 5 and 20 through the real level-up path, native 60-foot membership at the boundary, native Will saves and charge attack rolls with two Banners, blindness, a sleeping source, re-entry and Greater Banner"
+        "cavalier-banner-aura on an isolated run-owned Manual: hires levelled to 5 and 20 through the real level-up path, native 60-foot membership inside and just inside, on and just outside the boundary, native Will saves and charge attack rolls with two Banners, a blinded member and a blinded source, a sleeping source, re-entry and Greater Banner",
+        "cavalier-banner-charge on the same Manual (a Sprint 02 strike run): the owner levelled to 6, a real mounted Pounce charge under its own Banner, a real ordinary ally charge and a cancelled charge, stock, Cavalier's Charge and Banner terms attributed from native modifiers, cleanup"
       ],
       "neighbors": [
         "native AuraFeatureComponent, AddAreaEffect and AbilityAreaEffectBuff (area membership, line of sight, footprint)",

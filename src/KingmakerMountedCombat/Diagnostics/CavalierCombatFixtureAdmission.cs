@@ -31,7 +31,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
         internal bool Ranger => request.Scenario == "cavalier-strike-ranger";
         internal bool Miss => request.Scenario == "cavalier-strike-miss";
-        internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce";
+        internal bool BannerCharge => request.Scenario == RuntimeRequest.CavalierBannerChargeScenario;
+        internal bool Multi => Miss || request.Scenario == "cavalier-strike-pounce" || BannerCharge;
         internal bool StrikeSelection => RuntimeRequest.IsCavalierStrike(request.Scenario);
         internal bool StrikeTurns => request.Scenario == "cavalier-strike-rider" || request.Scenario == "cavalier-strike-horse";
         internal bool TacticianSelection => RuntimeRequest.IsCavalierTactician(request.Scenario);

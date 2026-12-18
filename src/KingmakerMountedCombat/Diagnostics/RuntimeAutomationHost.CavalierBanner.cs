@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Blueprints;
@@ -14,6 +15,7 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Enums;
 using Kingmaker.Items;
+using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
@@ -22,6 +24,8 @@ using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Parts;
 using Kingmaker.Utility;
+using Kingmaker.View.MapObjects.SriptZones;
+using Kingmaker.Visual.FogOfWar;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -30,16 +34,20 @@ using UnityEngine;
 namespace KingmakerMountedCombat.Diagnostics
 {
     // Cavalier Sprint 03B native Banner observations (lab-only; reached only from the guarded combat fixture for its declared runs).
-    // The placement is planned and checked in the loaded area before any hire (fixed footprint bounds for the hires). Two Cavaliers
-    // are then hired through the real level-up path (S5 to level 5, S20 to level 20, every level recorded); the foundation's
-    // pre-Sprint-03 L1 Cavalier and its Horse are placed at the 60-foot boundary of S5's Banner, the main character well outside
-    // both. In each phase every observed unit's native range facts, the native areas' own unit lists and the Banner effect buffs
-    // are recorded and native rules are triggered on it: Will saves from a lab-only, never registered ability context (Fear,
-    // Charm, Compulsion, Fear|Compulsion, none) and attack rolls carrying an untriggered weapon attack (plain, charge, attack of
-    // opportunity, charged attack of opportunity), with the unit's existing morale modifiers and the difficulty floor recorded.
-    // Observation only, except positions and the disclosed injected conditions: Blindness on a member and Sleeping on a source
-    // (Sleeping makes the native prone controller knock the source prone and interrupt its commands; the run waits until it has
-    // stood up again). A rule kind or injection is skipped and the reason recorded when a unit holds a native handler with a
+    // The placement is planned and checked in the loaded area before any hire (fixed footprint bounds for the hires), from the first
+    // origin (the main character's position, then walkable points on rings around it) whose whole layout fits and whose Banner discs
+    // hold no unobserved conscious ally. Two Cavaliers are then hired through the real level-up path (S5 to level 5, S20 to level 20,
+    // every level recorded); the foundation's pre-Sprint-03 L1 Cavalier and its Horse are placed inside the 60-foot boundary of S5's
+    // Banner, the main character well outside both. In each phase every observed unit's native range facts, the native areas' own
+    // unit lists, every Banner effect in the area (census), the Banner listeners each unit holds and the effects' player-facing icon
+    // are recorded and native rules are triggered on it: Will saves from a lab-only, never registered ability context (Fear, Charm,
+    // Compulsion, Fear|Compulsion, none) and attack rolls carrying an untriggered weapon attack (plain, charge, attack of opportunity,
+    // charged attack of opportunity), with the unit's existing morale modifiers and the difficulty floor recorded. Three edge phases
+    // then place the foundation Horse just inside, on and just outside S5's native boundary (float32 ScriptZoneCylinder test, see
+    // BannerEdgeBand) and record the native cylinder test, line of sight and grid bounds beside the area's own member list.
+    // Observation only, except positions and the disclosed injected conditions: Blindness on a member and on a source and Sleeping
+    // on a source (Sleeping makes the native prone controller knock the source prone and interrupt its commands; the run waits until
+    // it has stood up again). A rule kind or injection is skipped and the reason recorded when a unit holds a native handler with a
     // lasting response to it.
     internal sealed partial class RuntimeAutomationHost
     {
@@ -49,6 +57,14 @@ namespace KingmakerMountedCombat.Diagnostics
         // Footprint bounds assumed for the hires before they exist (a Medium humanoid and a Large Horse); checked after the hires.
         private const float BannerHumanoidCorpulenceBound = 1.0f;
         private const float BannerHorseCorpulenceBound = 1.5f;
+
+        // Native membership is ScriptZoneCylinder.Contains: GeometryUtils.SqrDistance2D(center, point) <= (Radius + corpulence)^2 in
+        // single precision (Radius = 60.Feet().Meters = 60 * 0.3048f, AreaEffectView), so the decision resolves to float32 rounding:
+        // about 1e-4 m on coordinates up to 1 km (ULP(1024) = 1.2e-4). The edge phases aim 1 cm inside, exactly on and 1 cm outside;
+        // the reader classes a realized margin within 1 mm as on the edge (8 ULP at 1 km), 1 mm to 5 cm as inside or outside.
+        internal const float BannerEdgeBand = 0.001f;
+        internal const float BannerEdgeAim = 0.01f;
+        internal const float BannerEdgeReach = 0.05f;
 
         // Native handlers whose response outlives the rule or injection (actions run, buffs removed, parries, reserved images). A
         // ModifyD20 that dispels itself is consumed by any d20 roll, so it blocks both rule kinds.
@@ -66,17 +82,48 @@ namespace KingmakerMountedCombat.Diagnostics
             new KeyValuePair<string, SpellDescriptor>("fearCompulsion", SpellDescriptor.Fear | SpellDescriptor.Compulsion),
         };
 
+        // The three edge phases: name, intended class and aimed margin (positive inside).
+        private static readonly string[] BannerEdgePhases = { "Ein", "Eon", "Eout" };
+        private static readonly string[] BannerEdgeClasses = { "in", "on", "out" };
+        private static readonly float[] BannerEdgeAims = { BannerEdgeAim, 0f, -BannerEdgeAim };
+
         private sealed class BannerPlan
         {
             internal Vector3 Origin, OwnerIn, HorseOn, S5Horse, Far, S20Horse, Main, Near, OwnerOut, S5End, S5HorseEnd;
-            internal float Limit, Away;
+            internal Vector3[] Edges;
+            internal float Limit, Away, EdgeBearing;
         }
 
         private static IEnumerable<Buff> BannerEffects(UnitEntityData unit, CavalierClassGraph graph) =>
             unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => ReferenceEquals(b.Blueprint, graph.BannerEffect));
 
+        // Each effect with its source and area, and its player-facing presentation (the member's buff icon, name and visibility).
         private static JArray BannerEffectRows(UnitEntityData unit, CavalierClassGraph graph) => new JArray(BannerEffects(unit, graph).Select(b => new JObject {
-            ["caster"] = b.Context?.MaybeCaster?.UniqueId, ["area"] = b.SourceAreaEffectId, ["instance"] = RuntimeHelpers.GetHashCode(b) }));
+            ["caster"] = b.Context?.MaybeCaster?.UniqueId, ["area"] = b.SourceAreaEffectId, ["instance"] = RuntimeHelpers.GetHashCode(b),
+            ["icon"] = b.Blueprint.Icon != null, ["name"] = b.Blueprint.Name, ["hidden"] = b.Blueprint.IsHiddenInUI }));
+
+        // The Banner rule listeners the unit holds: CavalierBannerBonus components subscribed on its native initiator rulebook lists.
+        private static readonly FieldInfo BannerListenerMap = typeof(RulebookSubscriptionManager<IInitiatorRulebookSubscriber>).GetField("m_Listeners",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+
+        private static int BannerListenerCount(object manager, Type rule)
+        {
+            if (manager == null) return 0;
+            if (BannerListenerMap == null || !typeof(IDictionary).IsAssignableFrom(BannerListenerMap.FieldType))
+                throw new MissingFieldException("Exact native rulebook listener contract changed.");
+            var map = (IDictionary)BannerListenerMap.GetValue(manager);
+            var list = map.Contains(rule) ? map[rule] : null;
+            if (list == null) return 0;
+            var field = list.GetType().GetField("List", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (field == null || !typeof(IList).IsAssignableFrom(field.FieldType)) throw new MissingFieldException("Exact native subscriber list contract changed.");
+            return ((IList)field.GetValue(list)).OfType<CavalierBannerBonus>().Count();
+        }
+
+        private static JObject BannerListeners(UnitEntityData unit)
+        {
+            var manager = RulebookEventBus.InitiatorRulebookSubscribers.Get(unit);
+            return new JObject { ["save"] = BannerListenerCount(manager, typeof(RuleSavingThrow)), ["attack"] = BannerListenerCount(manager, typeof(RuleAttackRoll)) };
+        }
 
         private static bool BannerConscious(UnitEntityData unit)
         {
@@ -93,7 +140,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["sleeping"] = d.State.HasCondition(UnitCondition.Sleeping), ["unconscious"] = d.State.HasCondition(UnitCondition.Unconscious),
                 ["prone"] = d.State.Prone.Active, ["invisible"] = d.State.HasCondition(UnitCondition.Invisible), ["blind"] = d.State.HasCondition(UnitCondition.Blindness),
                 ["seeInvisibility"] = d.State.HasCondition(UnitCondition.SeeInvisibility), ["effects"] = BannerEffectRows(unit, graph),
-                ["position"] = new JArray(unit.Position.x, unit.Position.y, unit.Position.z) };
+                ["listeners"] = BannerListeners(unit), ["position"] = new JArray(unit.Position.x, unit.Position.y, unit.Position.z) };
         }
 
         // The native facts membership and benefit are decided from, per source and unit (the reader derives the expectations).
@@ -104,11 +151,17 @@ namespace KingmakerMountedCombat.Diagnostics
             ["seeInvisibility"] = unit.Descriptor.State.HasCondition(UnitCondition.SeeInvisibility), ["conscious"] = BannerConscious(unit),
             ["effects"] = BannerEffectRows(unit, graph) };
 
-        // The native Banner areas themselves: their caster and the units the engine holds inside each.
-        private static JArray BannerAreas(CavalierClassGraph graph) => new JArray(Game.Instance.State.AreaEffects
-            .Where(a => a != null && ReferenceEquals(a.Blueprint, graph.BannerArea))
+        // Every live native Banner area in the loaded area: its caster and the units the engine holds inside each.
+        private static IEnumerable<AreaEffectEntityData> BannerLiveAreas(CavalierClassGraph graph) =>
+            Game.Instance.State.AreaEffects.Where(a => a != null && ReferenceEquals(a.Blueprint, graph.BannerArea));
+
+        private static JArray BannerAreas(CavalierClassGraph graph) => new JArray(BannerLiveAreas(graph)
             .Select(a => new JObject { ["id"] = a.UniqueId, ["caster"] = a.Context?.MaybeCaster?.UniqueId, ["ended"] = a.IsEnded,
                 ["units"] = new JArray(a.UnitsInside.Where(u => u != null).Select(u => u.UniqueId)) }));
+
+        // Every unit in the loaded area holding any Banner effect, observed or not, so a recipient outside the observed set shows.
+        private static JArray BannerCensus(CavalierClassGraph graph) => new JArray(Game.Instance.State.Units.Where(u => u?.Descriptor != null && BannerEffects(u, graph).Any())
+            .Select(u => new JObject { ["id"] = u.UniqueId, ["effects"] = BannerEffectRows(u, graph) }));
 
         private static string BannerSignature(IEnumerable<UnitEntityData> units, CavalierClassGraph graph) =>
             string.Join("|", units.Select(u => u.UniqueId + "=" + u.Descriptor.Buffs.HasFact(graph.BannerAura) + ":" + u.Descriptor.State.Prone.Active + ":" +
@@ -147,15 +200,51 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No walkable Banner point for " + label + " beyond " + atLeast + " m");
         }
 
+        // An exact point on walkable ground: the horizontal coordinates as asked (never a navmesh node centre), the ground height of
+        // the nearest walkable node within half a metre; null when there is none.
+        private static Vector3? BannerExact(Vector3 wanted)
+        {
+            var nearest = global::AstarPath.active.GetNearest(wanted);
+            if (nearest.node == null || !nearest.node.Walkable || BannerDistance(nearest.clampedPosition, wanted) > 0.5f) return null;
+            return new Vector3(wanted.x, nearest.clampedPosition.y, wanted.z);
+        }
+
+        // The edge line for the foundation Horse: one bearing 30 to 60 degrees off the world axes (inside the native grid-bounds
+        // square of the area, whose GetInBounds query spans the radius without the footprint), the three aimed margins from the
+        // origin, every point exact, walkable, in line of sight of the origin and acceptable to the predicate.
+        private static bool BannerEdgeLine(Vector3 origin, float limit, float corpulence, Func<Vector3, bool> ok, out Vector3[] points, out float bearing)
+        {
+            foreach (var quadrant in new[] { 0f, 90f, 180f, 270f })
+                foreach (var offset in new[] { 45f, 37.5f, 52.5f, 30f, 60f })
+                {
+                    bearing = quadrant + offset;
+                    var direction = Quaternion.Euler(0f, bearing, 0f) * Vector3.forward;
+                    points = new Vector3[BannerEdgeAims.Length];
+                    var fits = true;
+                    for (var k = 0; k < points.Length && fits; k++)
+                    {
+                        var exact = BannerExact(origin + direction * (limit + corpulence - BannerEdgeAims[k]));
+                        fits = exact != null && GameHelper.CheckLOS(origin, exact.Value) && ok(exact.Value);
+                        if (fits) points[k] = exact.Value;
+                    }
+                    if (fits) return true;
+                }
+            points = null;
+            bearing = 0f;
+            return false;
+        }
+
         private static JArray BannerVector(Vector3 v) => new JArray(v.x, v.y, v.z);
 
-        // Every point of the run, found in the loaded area before any hire. The foundation pair and the main character use their own
-        // footprints; the hires and their Horses use the fixed bounds. The 'on' boundary Horse is placed about 30 degrees off the
-        // world axes. Teleports are the shortest the separation allows (each search starts at its minimum distance).
-        private static BannerPlan BannerPlanPoints(Vector3 origin, float ownerCorp, float horseCorp, float mainCorp)
+        // Every point of the run from one origin. The foundation pair and the main character use their own footprints; the hires and
+        // their Horses use the fixed bounds. The 'on' boundary Horse is placed about 30 degrees off the world axes. Teleports are the
+        // shortest the separation allows (each search starts at its minimum distance). A source point (S5's origin, S20 near or far,
+        // S5's finish) must keep both Banners' discs plus 8 m clear of every unobserved conscious ally.
+        private static BannerPlan BannerPlanPoints(Vector3 origin, float ownerCorp, float horseCorp, float mainCorp, Func<Vector3, bool> clearSource)
         {
             var plan = new BannerPlan { Origin = origin, Limit = CavalierBannerRules.RangeFeet.Feet().Meters };
             var limit = plan.Limit;
+            if (!clearSource(origin)) throw new InvalidOperationException("Banner origin near an unobserved ally");
             plan.Away = limit + 3f + Math.Max(Math.Max(BannerHumanoidCorpulenceBound, BannerHorseCorpulenceBound), Math.Max(ownerCorp, horseCorp));
             var away = plan.Away;
             plan.HorseOn = BannerAt(origin, Quaternion.Euler(0f, 30f, 0f) * Vector3.forward, limit + horseCorp - 0.3f, p => GameHelper.CheckLOS(origin, p), "Horse on the boundary");
@@ -166,7 +255,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bearing.Normalize();
             plan.S5Horse = BannerAt(origin, Quaternion.Euler(0f, 180f, 0f) * bearing, 3f, p => GameHelper.CheckLOS(origin, p), "S5 Horse");
             var members = new[] { origin, plan.OwnerIn, plan.HorseOn, plan.S5Horse };
-            plan.Far = BannerBeyond(origin, away, p => members.All(m => BannerDistance(p, m) >= away), "S20 apart");
+            plan.Far = BannerBeyond(origin, away, p => members.All(m => BannerDistance(p, m) >= away) && clearSource(p), "S20 apart");
             plan.S20Horse = BannerAt(plan.Far, bearing, 3f, p => GameHelper.CheckLOS(plan.Far, p) && members.All(m => BannerDistance(p, m) >= away), "S20 Horse");
             var mainAway = limit + mainCorp + 10f;
             plan.Main = BannerBeyond(origin, mainAway, p => BannerDistance(p, plan.Far) >= mainAway && BannerDistance(p, plan.S20Horse) >= limit + 3f &&
@@ -175,19 +264,107 @@ namespace KingmakerMountedCombat.Diagnostics
             centroid.y = 0f;
             plan.Near = BannerAt(origin, centroid.normalized, 2f, p => BannerDistance(p, plan.OwnerIn) < limit + ownerCorp - 0.1f &&
                 BannerDistance(p, plan.HorseOn) < limit + horseCorp - 0.1f && GameHelper.CheckLOS(p, plan.OwnerIn) && GameHelper.CheckLOS(p, plan.HorseOn) &&
-                BannerDistance(p, plan.Main) >= mainAway - 6f, "S20 near");
+                BannerDistance(p, plan.Main) >= mainAway - 6f && clearSource(p), "S20 near");
             plan.OwnerOut = BannerAt(origin, bearing, limit + ownerCorp + 3f, p => BannerDistance(p, plan.Far) >= away && BannerDistance(p, plan.Main) >= 2f, "owner outside");
             var rest = new[] { plan.OwnerIn, plan.HorseOn, plan.Main };
-            plan.S5End = BannerAt(plan.Far, Quaternion.Euler(0f, 90f, 0f) * bearing, 3f, p => rest.All(m => BannerDistance(p, m) >= away), "S5 finish");
+            plan.S5End = BannerAt(plan.Far, Quaternion.Euler(0f, 90f, 0f) * bearing, 3f, p => rest.All(m => BannerDistance(p, m) >= away) && clearSource(p), "S5 finish");
             plan.S5HorseEnd = BannerAt(plan.Far, Quaternion.Euler(0f, -90f, 0f) * bearing, 4f, p => rest.All(m => BannerDistance(p, m) >= away), "S5 Horse finish");
+            var taken = new[] { plan.OwnerIn, plan.S5Horse, origin };
+            if (!BannerEdgeLine(origin, limit, horseCorp, p => taken.All(t => BannerDistance(p, t) > 2f) && BannerDistance(p, plan.Far) >= away,
+                out plan.Edges, out plan.EdgeBearing)) throw new InvalidOperationException("No exact Banner edge line for the Horse");
             return plan;
+        }
+
+        // The first origin whose whole layout fits: the main character's position, then walkable points on rings of 12, 24, 36 and
+        // 48 m around it (16 bearings each). An origin whose source discs would reach an unobserved conscious ally is refused.
+        private static BannerPlan BannerPlanSearch(Vector3 start, float ownerCorp, float horseCorp, float mainCorp, Vector3[] bystanders, JObject search)
+        {
+            var reach = CavalierBannerRules.RangeFeet.Feet().Meters + 8f;
+            Func<Vector3, bool> clear = p => bystanders.All(b => BannerDistance(b, p) > reach);
+            var origins = new List<Vector3> { start };
+            foreach (var ring in new[] { 12f, 24f, 36f, 48f })
+                for (var i = 0; i < 16; i++)
+                {
+                    var nearest = global::AstarPath.active.GetNearest(start + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * ring);
+                    if (nearest.node != null && nearest.node.Walkable) origins.Add(nearest.clampedPosition);
+                }
+            var crowded = 0;
+            var errors = new List<string>();
+            for (var o = 0; o < origins.Count; o++)
+            {
+                if (!clear(origins[o])) { crowded++; continue; }
+                try
+                {
+                    var plan = BannerPlanPoints(origins[o], ownerCorp, horseCorp, mainCorp, clear);
+                    BannerSearchRecord(search, origins.Count, bystanders.Length, o + 1, crowded, errors);
+                    return plan;
+                }
+                catch (InvalidOperationException error) { if (errors.Count < 8) errors.Add(error.Message); }
+            }
+            BannerSearchRecord(search, origins.Count, bystanders.Length, origins.Count, crowded, errors);
+            throw new InvalidOperationException("No Banner layout fits around the main character (" + origins.Count + " origins, " + crowded + " crowded)");
+        }
+
+        // The recorded geometry, built by pure functions of the inputs (the offline reader check calls them with fixed inputs).
+        private static void BannerSearchRecord(JObject search, int candidates, int bystanders, int tried, int crowded, IEnumerable<string> errors)
+        {
+            search["candidates"] = candidates;
+            search["bystanders"] = bystanders;
+            search["originsTried"] = tried;
+            search["crowdedOrigins"] = crowded;
+            search["errors"] = new JArray(errors.Cast<object>().ToArray());
+        }
+
+        private static JObject BannerGeometryRecord(float ownerCorp, float horseCorp, float mainCorp) => new JObject {
+            ["humanoidBound"] = BannerHumanoidCorpulenceBound, ["horseBound"] = BannerHorseCorpulenceBound,
+            ["ownerCorpulence"] = ownerCorp, ["horseCorpulence"] = horseCorp, ["mainCorpulence"] = mainCorp };
+
+        private static void BannerGeometryPlanned(JObject geometry, BannerPlan plan)
+        {
+            geometry["fits"] = true;
+            geometry["plan"] = BannerPlanRecord(plan);
+        }
+
+        private static bool BannerGeometryHires(JObject geometry, float[] hireCorpulence)
+        {
+            geometry["hireCorpulence"] = new JArray(hireCorpulence.Cast<object>().ToArray());
+            geometry["boundsHeld"] = hireCorpulence[0] <= BannerHumanoidCorpulenceBound && hireCorpulence[1] <= BannerHumanoidCorpulenceBound &&
+                hireCorpulence[2] <= BannerHorseCorpulenceBound && hireCorpulence[3] <= BannerHorseCorpulenceBound;
+            return (bool)geometry["boundsHeld"];
         }
 
         private static JObject BannerPlanRecord(BannerPlan plan) => new JObject { ["limit"] = plan.Limit, ["away"] = plan.Away,
             ["origin"] = BannerVector(plan.Origin), ["ownerIn"] = BannerVector(plan.OwnerIn), ["horseOn"] = BannerVector(plan.HorseOn),
             ["s5Horse"] = BannerVector(plan.S5Horse), ["far"] = BannerVector(plan.Far), ["s20Horse"] = BannerVector(plan.S20Horse), ["main"] = BannerVector(plan.Main),
             ["near"] = BannerVector(plan.Near), ["ownerOut"] = BannerVector(plan.OwnerOut), ["s5End"] = BannerVector(plan.S5End), ["s5HorseEnd"] = BannerVector(plan.S5HorseEnd),
+            ["edgeBearing"] = plan.EdgeBearing, ["edges"] = new JArray(plan.Edges.Select(e => (object)BannerVector(e)).ToArray()),
             ["longestTeleport"] = new[] { BannerDistance(plan.Origin, plan.Main), BannerDistance(plan.Origin, plan.Far), BannerDistance(plan.Origin, plan.S5End) }.Max() };
+
+        // One edge observation: the native cylinder's own centre, radius and test for the unit, the native line of sight from the
+        // centre, whether the unit stands inside the square the native grid query spans, and the area's own member list.
+        private static JObject BannerEdgeRecord(string intended, float aim, int attempts, string unit, string source, string area, Vector3 center, Vector3 at,
+            float corpulence, float radius, bool contains, bool los, bool member) => new JObject {
+            ["intended"] = intended, ["aim"] = aim, ["attempts"] = attempts, ["unit"] = unit, ["source"] = source, ["area"] = area,
+            ["center"] = BannerVector(center), ["at"] = BannerVector(at), ["corpulence"] = corpulence, ["radius"] = radius,
+            ["contains"] = contains, ["los"] = los, ["gridBounds"] = Math.Abs(at.x - center.x) <= radius && Math.Abs(at.z - center.z) <= radius, ["member"] = member };
+
+        private static AreaEffectEntityData BannerAreaOf(CavalierClassGraph graph, UnitEntityData source)
+        {
+            var areas = BannerLiveAreas(graph).Where(a => !a.IsEnded && ReferenceEquals(a.Context?.MaybeCaster, source)).ToArray();
+            if (areas.Length != 1 || areas[0].View == null || !(areas[0].View.Shape is ScriptZoneCylinder))
+                throw new InvalidOperationException("The Banner source does not hold exactly one live cylinder area");
+            return areas[0];
+        }
+
+        private static double BannerMargin(Vector3 center, Vector3 at, float radius, float corpulence)
+        {
+            double dx = (double)at.x - center.x, dz = (double)at.z - center.z;
+            return (double)radius + corpulence - Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static string BannerEdgeClass(double margin) =>
+            Math.Abs(margin) <= BannerEdgeBand ? "on" : margin > BannerEdgeBand && margin <= BannerEdgeReach ? "in" :
+            margin < -BannerEdgeBand && margin >= -BannerEdgeReach ? "out" : "far";
 
         // Frames until the Banner picture (auras, prone states and effect buffs) has been unchanged for 15 frames (at least 10 frames
         // and half a game second, so the native areas have ticked), bounded by 15 real seconds and 30 game seconds; recorded.
@@ -299,9 +476,10 @@ namespace KingmakerMountedCombat.Diagnostics
             return row;
         }
 
-        // One phase: settle, then the sources, every unit's facts, the range rows to each source, the native areas and the rule values.
+        // One phase: settle, then the sources, every unit's facts, the range rows to each source, the native areas, the census and the
+        // rule values; an extra record (the edge observation) is taken in the same frame as the snapshot.
         private IEnumerator BannerPhase(Game game, CavalierClassGraph graph, string name, UnitEntityData[] all, UnitEntityData[] sources, UnitEntityData main,
-            UnitEntityData owner, BlueprintAbility[] probes, bool saves, bool attacks, JArray into, Func<bool> until = null)
+            UnitEntityData owner, BlueprintAbility[] probes, bool saves, bool attacks, JArray into, Func<bool> until = null, Func<JObject> extra = null)
         {
             var phase = new JObject { ["name"] = name };
             into.Add(phase);
@@ -313,7 +491,39 @@ namespace KingmakerMountedCombat.Diagnostics
             phase["world"] = new JArray(all.Select(u => BannerFacts(u, graph)));
             phase["range"] = new JArray(sources.SelectMany(s => all.Select(u => BannerRange(graph, s, u))));
             phase["areas"] = BannerAreas(graph);
+            phase["census"] = BannerCensus(graph);
+            if (extra != null) phase["edge"] = extra();
             phase["units"] = new JArray(all.Select(u => BannerMeasureUnit(graph, u, ReferenceEquals(u, main) ? owner : main, probes, saves, attacks)));
+        }
+
+        // Teleport the unit to the aimed margin from the source area's live centre (exact horizontal coordinates on walkable ground),
+        // wait ten frames and re-aim from the realized margin until its class is the intended one (at most three attempts).
+        private IEnumerator BannerEdgePlace(CavalierClassGraph graph, UnitEntityData unit, UnitEntityData source, Vector3 direction, float aim, string intended, int[] attempts)
+        {
+            for (var attempt = 1; attempt <= 3; attempt++)
+            {
+                attempts[0] = attempt;
+                var area = BannerAreaOf(graph, source);
+                var center = area.View.transform.position;
+                var radius = ((ScriptZoneCylinder)area.View.Shape).Radius;
+                var exact = BannerExact(center + direction * (radius + unit.View.Corpulence - aim));
+                if (exact == null) throw new InvalidOperationException("The Banner edge point left walkable ground");
+                unit.Position = exact.Value;
+                var wait = TacticianFrames(10); while (wait.MoveNext()) yield return null;
+                area = BannerAreaOf(graph, source);
+                var realized = BannerMargin(area.View.transform.position, unit.Position, ((ScriptZoneCylinder)area.View.Shape).Radius, unit.View.Corpulence);
+                if (BannerEdgeClass(realized) == intended) yield break;
+            }
+        }
+
+        private static JObject BannerEdgeObserve(CavalierClassGraph graph, UnitEntityData unit, UnitEntityData source, string intended, float aim, int attempts)
+        {
+            var area = BannerAreaOf(graph, source);
+            var view = area.View;
+            var center = view.transform.position;
+            return BannerEdgeRecord(intended, aim, attempts, unit.UniqueId, source.UniqueId, area.UniqueId, center, unit.Position, unit.View.Corpulence,
+                ((ScriptZoneCylinder)view.Shape).Radius, view.Shape.Contains(unit.Position, unit.View.Corpulence),
+                !LineOfSightGeometry.Instance.HasObstacle(center, unit.Position), area.UnitsInside.Contains(unit));
         }
 
         private void BannerInject(UnitEntityData unit, UnitCondition condition, string phase)
@@ -363,18 +573,21 @@ namespace KingmakerMountedCombat.Diagnostics
             banner["olderCheckpoint"] = BannerFacts(owner, graph);
             // The geometry is checked before the hires: a run that cannot fit fails here, recorded, with nothing hired.
             BannerPlan plan;
-            var geometry = new JObject { ["humanoidBound"] = BannerHumanoidCorpulenceBound, ["horseBound"] = BannerHorseCorpulenceBound,
-                ["ownerCorpulence"] = owner.View.Corpulence, ["horseCorpulence"] = horse.View.Corpulence, ["mainCorpulence"] = main.View.Corpulence };
+            var geometry = BannerGeometryRecord(owner.View.Corpulence, horse.View.Corpulence, main.View.Corpulence);
             banner["geometry"] = geometry;
-            try { plan = BannerPlanPoints(main.Position, owner.View.Corpulence, horse.View.Corpulence, main.View.Corpulence); }
+            var search = new JObject();
+            geometry["search"] = search;
+            var observedNow = new[] { owner, horse, main };
+            var bystanders = game.State.Units.Where(u => u?.Descriptor != null && u.IsInGame && !observedNow.Contains(u) && u.IsAlly(main) &&
+                u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
+            try { plan = BannerPlanSearch(main.Position, owner.View.Corpulence, horse.View.Corpulence, main.View.Corpulence, bystanders, search); }
             catch (Exception error)
             {
                 geometry["fits"] = false;
                 geometry["error"] = error.Message;
                 throw new InvalidOperationException("Banner geometry does not fit the loaded area: " + error.Message);
             }
-            geometry["fits"] = true;
-            geometry["plan"] = BannerPlanRecord(plan);
+            BannerGeometryPlanned(geometry, plan);
 
             var hires = CavalierHires(game, graph, new[] { CavalierBannerRules.BannerLevel, CavalierBannerRules.MaximumLevel }, banner, "KMC Banner ", false,
                 unit => BannerFacts(unit, graph));
@@ -385,10 +598,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var s5Horse = s5.Descriptor.Pet;
             var s20Horse = s20.Descriptor.Pet;
             banner["hires"] = new JObject { ["s5"] = s5.UniqueId, ["s20"] = s20.UniqueId, ["s5Horse"] = s5Horse.UniqueId, ["s20Horse"] = s20Horse.UniqueId };
-            geometry["hireCorpulence"] = new JArray(s5.View.Corpulence, s20.View.Corpulence, s5Horse.View.Corpulence, s20Horse.View.Corpulence);
-            geometry["boundsHeld"] = s5.View.Corpulence <= BannerHumanoidCorpulenceBound && s20.View.Corpulence <= BannerHumanoidCorpulenceBound &&
-                s5Horse.View.Corpulence <= BannerHorseCorpulenceBound && s20Horse.View.Corpulence <= BannerHorseCorpulenceBound;
-            if (!(bool)geometry["boundsHeld"]) throw new InvalidOperationException("A Banner hire exceeds the planned footprint bound");
+            if (!BannerGeometryHires(geometry, new[] { s5.View.Corpulence, s20.View.Corpulence, s5Horse.View.Corpulence, s20Horse.View.Corpulence }))
+                throw new InvalidOperationException("A Banner hire exceeds the planned footprint bound");
             var all = new[] { owner, horse, s5, s5Horse, s20, s20Horse, main };
             var sources = new[] { s5, s20 };
             var party = game.Player.Party.Concat(all).Where(u => u != null).ToArray();
@@ -439,6 +650,23 @@ namespace KingmakerMountedCombat.Diagnostics
                     step = phase("P6back", null); while (step.MoveNext()) yield return null;
                     // P7: S20's own aura alone (its Horse beside it, far from S5).
                     step = phase("P7", null); while (step.MoveNext()) yield return null;
+                    // P8: an injected Blindness on the conscious S5 source: it gains nothing from its own Banner, its sighted members keep it.
+                    BannerInject(s5, UnitCondition.Blindness, "P8");
+                    step = phase("P8", null); while (step.MoveNext()) yield return null;
+                    BannerRelease(s5, UnitCondition.Blindness);
+                    // Ein, Eon, Eout: the foundation Horse just inside, on and just outside S5's native boundary on the planned edge line.
+                    var direction = Quaternion.Euler(0f, plan.EdgeBearing, 0f) * Vector3.forward;
+                    for (var k = 0; k < BannerEdgePhases.Length; k++)
+                    {
+                        var attempts = new int[1];
+                        var placed = BannerEdgePlace(graph, horse, s5, direction, BannerEdgeAims[k], BannerEdgeClasses[k], attempts);
+                        while (placed.MoveNext()) yield return null;
+                        var intended = BannerEdgeClasses[k];
+                        var aim = BannerEdgeAims[k];
+                        step = BannerPhase(game, graph, BannerEdgePhases[k], all, sources, main, owner, probes, saves, attacks, phases, null,
+                            () => BannerEdgeObserve(graph, horse, s5, intended, aim, attempts[0]));
+                        while (step.MoveNext()) yield return null;
+                    }
 
                     // Finish: the hires and their Horses leave the foundation pair and the main character; their Banner effects must end.
                     s5.Position = plan.S5End;
@@ -452,6 +680,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     final["world"] = new JArray(all.Select(u => BannerFacts(u, graph)));
                     final["range"] = new JArray(sources.SelectMany(s => all.Select(u => BannerRange(graph, s, u))));
                     final["areas"] = BannerAreas(graph);
+                    final["census"] = BannerCensus(graph);
                     final["party"] = new JArray(game.Player.PartyCharacters.Select(u => u.Value?.UniqueId));
                 }
                 finally

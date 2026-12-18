@@ -1,17 +1,28 @@
 . (Join-Path $PSScriptRoot 'CavalierControlEvidence.ps1')
 
-# Cavalier Sprint 03B Banner reader (cavalier-banner-aura). The run reads the same foundation Manual as every combat fixture,
-# branches at fixture step 1 and finishes through step 13: no foe, combat, Challenge cast, debit or mark. Every assertion reads
-# the recorded evidence (combatFixture.banner). Each check runs on its own and every failure is reported together.
-# Expectations are derived here from the recorded native facts (range, line of sight, ally, footprint, the sources' levels,
-# features, aura and consciousness, the member's blindness) and the Banner tables, never from the product's code:
+# Cavalier Sprint 03B Banner readers.
+# cavalier-banner-aura: the run reads the same foundation Manual as every combat fixture, branches at fixture step 1 and finishes
+# through step 13: no foe, combat, Challenge cast, debit or mark. Every assertion reads the recorded evidence
+# (combatFixture.banner). Each check runs on its own and every failure is reported together. Expectations are derived here from
+# the recorded native facts (range, line of sight, ally, footprint, the sources' levels, features, aura and consciousness, the
+# member's blindness, the native cylinder test at the edge) and the Banner tables, never from the product's code:
 #   Banner (level 5): morale +2 on saves against fear and +1 on charge attack rolls, +1 each at 10, 15 and 20.
 #   Greater Banner (level 14): morale +2 on saves against charm and compulsion.
 #   Morale bonuses do not stack: a save or roll takes the single highest morale value among the active Banners.
-#   A Banner benefits an ally in its area while the source is conscious (not asleep), the ally is not blinded and the source is
-#   not invisible to it; never an attack of opportunity.
+#   A Banner benefits an ally in its area while the source is conscious (not asleep) and the ally can see it: never while the
+#   recipient is blinded (the source itself included), and an invisible source only by itself or with See Invisibility; never an
+#   attack of opportunity.
+# cavalier-banner-charge: a Sprint 02 strike run (its Challenge fixture reader runs first) whose Banner evidence
+# (combatFixture.bannerCharge) attributes the stock charge, Cavalier's Charge and Banner terms of every real charge roll.
 
-$script:KmcBannerPhaseNames = @('P1','P2','P3','P4','P4restored','P5','P5restored','P6out','P6back','P7')
+$script:KmcBannerPhaseNames = @('P1','P2','P3','P4','P4restored','P5','P5restored','P6out','P6back','P7','P8','Ein','Eon','Eout')
+$script:KmcBannerEdgePhases = [ordered]@{ Ein = 'in'; Eon = 'on'; Eout = 'out' }
+# The native membership test is float32 (ScriptZoneCylinder.Contains: SqrDistance2D <= (Radius + corpulence)^2, Radius 60 ft =
+# 18.288 m): a realized margin within 1 mm of the boundary is on the edge (either outcome is native), 1 mm to 5 cm is inside or
+# outside and must be decided as such.
+$script:KmcBannerEdgeBand = 0.001
+$script:KmcBannerEdgeReach = 0.05
+$script:KmcBannerLimit = 18.288
 # Save kinds: native descriptor value, against fear, against charm or compulsion.
 $script:KmcBannerKinds = [ordered]@{ none = @(0L,$false,$false); fear = @(32L,$true,$false); charm = @(32768L,$false,$true)
     compulsion = @(64L,$false,$true); fearCompulsion = @(96L,$true,$true) }
@@ -25,9 +36,21 @@ function Test-KmcBannerNumber($Value) {
     return (Test-KmcManifestJsonInteger $Value) -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single]
 }
 
+function Get-KmcBannerNumber($Value, [string]$Label) {
+    if (!(Test-KmcBannerNumber $Value)) { throw "$Label is not a number." }
+    return [double]$Value
+}
+
 function Get-KmcBannerBool($Value, [string]$Label) {
     if ($Value -isnot [bool]) { throw "$Label is not a boolean." }
     return $Value
+}
+
+function Test-KmcBannerHas($Object, [string]$Name) { return $null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name] }
+
+function Get-KmcBannerVector($Value, [string]$Label) {
+    if ($Value -isnot [array] -or $Value.Count -ne 3) { throw "$Label is not a position." }
+    return ,([double[]]@(foreach ($c in $Value) { Get-KmcBannerNumber $c $Label }))
 }
 
 # The Banner tables, clamped to level 20.
@@ -41,6 +64,16 @@ function Get-KmcBannerChargeValue([long]$Level) {
     $L = [Math]::Min($Level, 20)
     if ($L -lt 5) { return 0L }
     return [long](1 + [Math]::Floor(($L - 5) / 5))
+}
+
+# The recorded 60-foot limit from the driver's own plan record (combatFixture.banner.geometry.plan.limit), compared with 18.288 m.
+function Get-KmcBannerLimit($Banner) {
+    if (!(Test-KmcBannerHas $Banner 'geometry') -or !(Test-KmcBannerHas $Banner.geometry 'plan')) { throw 'The recorded placement plan is missing.' }
+    if (!(Test-KmcBannerHas $Banner.geometry.plan 'limit')) { throw 'The recorded plan has no limit.' }
+    $limit = $Banner.geometry.plan.limit
+    if (!(Test-KmcBannerNumber $limit)) { throw 'The recorded plan limit is not a number.' }
+    if ([Math]::Abs([double]$limit - $script:KmcBannerLimit) -gt 0.01) { throw "The recorded 60-foot limit $limit is not 18.288 m." }
+    return [double]$limit
 }
 
 function Get-KmcBannerPhase($Banner, [string]$Name) {
@@ -71,26 +104,38 @@ function Get-KmcBannerRow($Phase, [string]$Source, [string]$Unit) {
     return $row
 }
 
-# The members of a source's area: its allies in native range and line of sight while its aura exists.
+# Whether the native area of the source must hold the unit: for the edge unit of an edge phase the native cylinder test, line of
+# sight and grid bounds recorded in the same frame (the float32 decision itself); otherwise the native range helper and line of sight.
+function Test-KmcBannerInside($Phase, [string]$Source, [string]$Unit) {
+    if ((Test-KmcBannerHas $Phase 'edge') -and [string]$Phase.edge.source -ceq $Source -and [string]$Phase.edge.unit -ceq $Unit) {
+        $e = $Phase.edge
+        return (Get-KmcBannerBool $e.contains 'edge contains') -and (Get-KmcBannerBool $e.los 'edge line of sight') -and (Get-KmcBannerBool $e.gridBounds 'edge grid bounds')
+    }
+    $r = Get-KmcBannerRow $Phase $Source $Unit
+    return [bool]($r.inRange -and $r.los)
+}
+
+# The members of a source's area: its allies the native area must hold while its aura exists.
 function Get-KmcBannerMembers($Phase, [string]$Source) {
     $src = Get-KmcBannerSource $Phase $Source
     $rows = @($Phase.range | Where-Object { [string]$_.source -ceq $Source })
     if ($rows.Count -eq 0) { throw "Phase $($Phase.name) has no range rows from $Source." }
     $ids = foreach ($row in $rows) {
         $r = Get-KmcBannerRow $Phase $Source ([string]$row.id)
-        if ($src.aura -and $r.ally -and $r.inRange -and $r.los) { [string]$r.id }
+        if ($src.aura -and $r.ally -and (Test-KmcBannerInside $Phase $Source ([string]$r.id))) { [string]$r.id }
     }
     return ,([string[]]@($ids | Sort-Object -Unique))
 }
 
-# The sources whose Banner benefits the unit.
+# The sources whose Banner benefits the unit: a conscious source, a recipient that is not blinded (the source included), an invisible
+# source only by itself or with See Invisibility.
 function Get-KmcBannerActive($Phase, [string]$Unit, [string[]]$Sources) {
     $active = foreach ($id in $Sources) {
         $src = Get-KmcBannerSource $Phase $id
         if ((Get-KmcBannerMembers $Phase $id) -cnotcontains $Unit) { continue }
         $row = Get-KmcBannerRow $Phase $id $Unit
         $self = $Unit -ceq $id
-        if (!$src.conscious -or (!$self -and $row.blind) -or (!$self -and $src.invisible -and !$row.seeInvisibility)) { continue }
+        if (!$src.conscious -or $row.blind -or (!$self -and $src.invisible -and !$row.seeInvisibility)) { continue }
         $src
     }
     return ,@($active)
@@ -164,10 +209,8 @@ function Assert-KmcBannerMembership($Phase, [string[]]$Sources) {
     }
 }
 
-# Every unit but the main character, whose own descriptor bonuses (race, class) are unknown here: it is never in a Banner
-# ('main outside') and its differences must stay the same in every phase ('main unchanged').
-# The native area's own unit list against the native range helper: per source with an aura exactly one live area, holding exactly
-# the observed units in range and line of sight, and every effect from that source naming that area.
+# The native area's own unit list against the native membership facts: per source with an aura exactly one live area, holding
+# exactly the observed units it must hold, and every effect from that source naming that area.
 function Assert-KmcBannerAreaRange($Phase, [string[]]$Sources, [string[]]$Observed) {
     if ($Phase.areas -isnot [array]) { throw 'The native areas are not recorded.' }
     foreach ($s in $Sources) {
@@ -176,10 +219,63 @@ function Assert-KmcBannerAreaRange($Phase, [string[]]$Sources, [string[]]$Observ
         if (!$src.aura) { if ($areas.Count -ne 0) { throw "$s has an area without its aura." }; continue }
         if ($areas.Count -ne 1) { throw "$s does not have exactly one live area." }
         $inside = @($areas[0].units | ForEach-Object { [string]$_ } | Where-Object { $Observed -ccontains $_ } | Sort-Object -Unique)
-        $ranged = @($Phase.range | Where-Object { [string]$_.source -ceq $s -and $_.inRange -eq $true -and $_.los -eq $true } | ForEach-Object { [string]$_.id } | Sort-Object -Unique)
-        if (($inside -join '|') -cne ($ranged -join '|')) { throw ("Area of $s holds (" + ($inside -join ',') + ') but the range helper gives (' + ($ranged -join ',') + ').') }
+        $ranged = @(foreach ($id in $Observed) { if (Test-KmcBannerInside $Phase $s $id) { $id } }) | Sort-Object -Unique
+        if (($inside -join '|') -cne (@($ranged) -join '|')) { throw ("Area of $s holds (" + ($inside -join ',') + ') but the native membership facts give (' + (@($ranged) -join ',') + ').') }
         foreach ($u in @($Phase.world)) {
             foreach ($e in @($u.effects | Where-Object { [string]$_.caster -ceq $s })) { if ([string]$e.area -cne [string]$areas[0].id) { throw "$($u.id) holds an effect from $s naming another area." } }
+        }
+    }
+}
+
+# No Banner from anywhere else in this controlled party: every native Banner area names a known source; every Banner effect anywhere
+# in the area (the census) is held by an observed unit, names a known source and that source's live area, and equals the observed
+# unit's own effect list. A masked extra effect (a weaker or equal morale value) changes no number, so it is refused by identity.
+function Assert-KmcBannerForeign($Holder, [string[]]$Sources, [string[]]$Observed, [string]$Label) {
+    if ($Holder.areas -isnot [array] -or $Holder.census -isnot [array] -or $Holder.world -isnot [array]) { throw "$Label lacks its areas, census or world." }
+    $live = @{}
+    foreach ($a in @($Holder.areas)) {
+        if ($a.caster -isnot [string] -or [string]$a.caster -cnotin $Sources) { throw "$Label holds a Banner area with an unknown or missing caster ($($a.caster))." }
+        if ($a.ended -isnot [bool]) { throw "$Label area end state is unreadable." }
+        if (!$a.ended) { if ($live.ContainsKey([string]$a.caster)) { throw "$Label holds two live areas from $($a.caster)." }; $live[[string]$a.caster] = [string]$a.id }
+    }
+    $holders = @()
+    foreach ($row in @($Holder.census)) {
+        $id = [string]$row.id
+        if ($Observed -cnotcontains $id) { throw "$Label census: an unobserved unit $id holds a Banner effect." }
+        if ($holders -ccontains $id) { throw "$Label census lists $id twice." }
+        $holders += $id
+        $world = Get-KmcBannerById $Holder.world $id "$Label world"
+        $a = @($row.effects | ForEach-Object { "$($_.caster)/$($_.area)/$($_.instance)" } | Sort-Object) -join '|'
+        $b = @($world.effects | ForEach-Object { "$($_.caster)/$($_.area)/$($_.instance)" } | Sort-Object) -join '|'
+        if ($a -cne $b) { throw "$Label census effects of $id differ from its world row." }
+    }
+    foreach ($u in @($Holder.world)) {
+        if ($u.effects -isnot [array]) { throw "$Label $($u.id) effects are not an array." }
+        if ($u.effects.Count -gt 0 -and $holders -cnotcontains [string]$u.id) { throw "$Label census misses $($u.id)." }
+        foreach ($e in @($u.effects)) {
+            if ($e.caster -isnot [string] -or [string]$e.caster -cnotin $Sources) { throw "$Label $($u.id) holds a Banner effect with an unknown or missing caster ($($e.caster))." }
+            if (!$live.ContainsKey([string]$e.caster) -or [string]$e.area -cne $live[[string]$e.caster]) { throw "$Label $($u.id) holds a Banner effect outside its source's live area." }
+        }
+    }
+}
+
+# One Banner rule listener per Banner effect (no duplicate or leaked subscription), and every effect presented to the player: its
+# buff carries an icon and a name and is not hidden in the UI.
+function Assert-KmcBannerListeners($Rows, [string]$Label) {
+    foreach ($u in @($Rows)) {
+        if ($u.effects -isnot [array]) { throw "$Label $($u.id) effects are not an array." }
+        $n = $u.effects.Count
+        if ((Get-KmcBannerInt $u.listeners.save "$Label $($u.id) save listeners") -ne $n -or (Get-KmcBannerInt $u.listeners.attack "$Label $($u.id) attack listeners") -ne $n) {
+            throw "$Label $($u.id) holds $($u.listeners.save)/$($u.listeners.attack) Banner listeners for $n effects."
+        }
+        Assert-KmcBannerIcons $u.effects "$Label $($u.id)"
+    }
+}
+
+function Assert-KmcBannerIcons($Effects, [string]$Label) {
+    foreach ($e in @($Effects)) {
+        if (!(Get-KmcBannerBool $e.icon "$Label effect icon") -or (Get-KmcBannerBool $e.hidden "$Label effect hidden") -or $e.name -isnot [string] -or [string]::IsNullOrWhiteSpace($e.name)) {
+            throw "$Label holds a Banner effect without a visible icon and name."
         }
     }
 }
@@ -209,6 +305,52 @@ function Test-KmcBannerSameObserved($A, $B, [string]$Unit) {
     return ((@($x.Keys | ForEach-Object { "$_=$($x[$_])" })) -join ',') -ceq ((@($y.Keys | ForEach-Object { "$_=$($y[$_])" })) -join ',')
 }
 
+# The horizontal margin inside the native boundary from the recorded centre, position, radius and footprint (positive inside).
+function Get-KmcBannerMargin($Edge) {
+    $c = Get-KmcBannerVector $Edge.center 'edge centre'
+    $p = Get-KmcBannerVector $Edge.at 'edge position'
+    $dx = $p[0] - $c[0]; $dz = $p[2] - $c[2]
+    return (Get-KmcBannerNumber $Edge.radius 'edge radius') + (Get-KmcBannerNumber $Edge.corpulence 'edge footprint') - [Math]::Sqrt($dx * $dx + $dz * $dz)
+}
+
+function Get-KmcBannerEdgeClass([double]$Margin) {
+    if ([Math]::Abs($Margin) -le $script:KmcBannerEdgeBand) { return 'on' }
+    if ($Margin -gt 0 -and $Margin -le $script:KmcBannerEdgeReach) { return 'in' }
+    if ($Margin -lt 0 -and $Margin -ge -$script:KmcBannerEdgeReach) { return 'out' }
+    return 'far'
+}
+
+# One edge observation: the realized class is the intended one; the native cylinder test agrees with the margin outside the float
+# band; the native member list, the unit's effect and the area's unit list all follow the native test, line of sight and grid bounds.
+function Assert-KmcBannerEdge($Phase, [string]$Intended, [string]$Unit, [string]$Source, [double]$Limit) {
+    if (!(Test-KmcBannerHas $Phase 'edge')) { throw "Phase $($Phase.name) has no edge observation." }
+    $e = $Phase.edge
+    if ([string]$e.intended -cne $Intended -or [string]$e.unit -cne $Unit -or [string]$e.source -cne $Source) { throw "Phase $($Phase.name) observed another edge." }
+    $radius = Get-KmcBannerNumber $e.radius 'edge radius'
+    if ([Math]::Abs($radius - $script:KmcBannerLimit) -gt 0.001 -or [Math]::Abs($radius - $Limit) -gt 0.01) { throw "The native radius $radius is not 60 feet (18.288 m)." }
+    $attempts = Get-KmcBannerInt $e.attempts 'edge attempts'
+    if ($attempts -lt 1 -or $attempts -gt 3) { throw 'Edge placement attempts out of bounds.' }
+    $row = Get-KmcBannerRow $Phase $Source $Unit
+    if ([Math]::Abs((Get-KmcBannerNumber $e.corpulence 'edge footprint') - (Get-KmcBannerNumber $row.corpulence 'range footprint')) -gt 1e-6) { throw 'The edge footprint differs from the range row.' }
+    $margin = Get-KmcBannerMargin $e
+    $class = Get-KmcBannerEdgeClass $margin
+    if ($class -cne $Intended) { throw ("Phase $($Phase.name) realized margin {0:R} m is '$class', not '$Intended'." -f $margin) }
+    $c = Get-KmcBannerVector $e.center 'edge centre'; $p = Get-KmcBannerVector $e.at 'edge position'
+    $grid = [Math]::Abs($p[0] - $c[0]) -le $radius -and [Math]::Abs($p[2] - $c[2]) -le $radius
+    if ((Get-KmcBannerBool $e.gridBounds 'edge grid bounds') -ne $grid -or !$grid) { throw 'The edge unit is not inside the native grid query bounds.' }
+    $contains = Get-KmcBannerBool $e.contains 'edge contains'
+    $los = Get-KmcBannerBool $e.los 'edge line of sight'
+    if (!$los -or !$row.los) { throw 'The edge unit is not in native line of sight.' }
+    if ($class -cne 'on' -and $contains -ne ($margin -gt 0)) { throw "The native cylinder test ($contains) disagrees with a margin of $margin m." }
+    if ($class -cne 'on' -and [bool]$row.inRange -ne ($margin -gt 0)) { throw "The native range helper ($($row.inRange)) disagrees with a margin of $margin m." }
+    $member = Get-KmcBannerBool $e.member 'edge member'
+    if ($member -ne ($contains -and $los -and $grid)) { throw 'The native member list differs from the native cylinder test.' }
+    $area = @($Phase.areas | Where-Object { [string]$_.caster -ceq $Source -and $_.ended -is [bool] -and !$_.ended })
+    if ($area.Count -ne 1 -or [string]$area[0].id -cne [string]$e.area -or (@($area[0].units | ForEach-Object { [string]$_ }) -ccontains $Unit) -ne $member) { throw "The area list disagrees with the edge member record." }
+    if ((Get-KmcBannerEffects $Phase $Unit $Source).Count -ne [int]$member) { throw 'The edge unit''s Banner effect does not follow the native membership.' }
+    return [pscustomobject]@{ margin = $margin; member = $member; contains = $contains }
+}
+
 # The mounted-control owners at the finish: the foundation owner and both Banner hires (each a Cavalier with its own KMC Horse).
 function Get-KmcBannerControlOwners($Request, $Holder) {
     if ($Request.scenario -cne 'cavalier-banner-aura') { throw 'Not a Banner scenario.' }
@@ -232,6 +374,7 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     try { $b = $f.banner } catch { }
     try { $s5 = [string]$b.hires.s5; $s20 = [string]$b.hires.s20; $s5Horse = [string]$b.hires.s5Horse; $s20Horse = [string]$b.hires.s20Horse; $sources = [string[]]@($s5, $s20) } catch { }
     function Get-Sources { if ($null -eq $sources -or [string]::IsNullOrEmpty($s5) -or [string]::IsNullOrEmpty($s20)) { throw 'The hire identities are unreadable.' }; return ,$sources }
+    function Get-Observed { return [string[]]@($f.rider,$f.horse,$s5,$s5Horse,$s20,$s20Horse,$f.control) }
 
     Step 'identity' {
         if ($Request.scenario -cne 'cavalier-banner-aura' -or $Request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02') -or $f.runId -cne $Request.runId -or
@@ -242,7 +385,7 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         if (@($ids | Select-Object -Unique).Count -ne 3 -or @($ids | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Three distinct native identities required.' }
     }
     Step 'no combat' {
-        foreach ($prop in @('foe','beforeCombat','afterCombat','beforeCommand','afterCommand','debits','events','command','markAfterRemoval','checkpoint','tactician')) {
+        foreach ($prop in @('foe','beforeCombat','afterCombat','beforeCommand','afterCommand','debits','events','command','markAfterRemoval','checkpoint','tactician','bannerCharge')) {
             if ($null -ne $f.PSObject.Properties[$prop]) { throw "Banner run recorded other evidence ($prop)." }
         }
         if (@($f.levels).Count -ne 0) { throw 'The foundation owner was levelled.' }
@@ -304,6 +447,16 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     Step 'geometry' {
         $g = $b.geometry
         if ($g.fits -isnot [bool] -or !$g.fits -or $g.boundsHeld -isnot [bool] -or !$g.boundsHeld) { throw 'The placement did not fit before the hires or a hire exceeded the footprint bound.' }
+        $null = Get-KmcBannerLimit $b
+        $search = $g.search
+        if ((Get-KmcBannerInt $search.originsTried 'origins tried') -lt 1 -or (Get-KmcBannerInt $search.originsTried 'origins tried') -gt (Get-KmcBannerInt $search.candidates 'origin candidates') -or
+            (Get-KmcBannerInt $search.crowdedOrigins 'crowded origins') -lt 0 -or (Get-KmcBannerInt $search.bystanders 'bystanders') -lt 0 -or $search.errors -isnot [array]) { throw 'The origin search is not recorded.' }
+        $origin = Get-KmcBannerVector $g.plan.origin 'plan origin'
+        $at = Get-KmcBannerVector (Get-KmcBannerById (Get-KmcBannerPhase $b 'P1').sources $s5 'P1 sources').position 'S5 position'
+        if ([Math]::Sqrt([Math]::Pow($at[0] - $origin[0], 2) + [Math]::Pow($at[2] - $origin[2], 2)) -gt 0.5) { throw 'S5 does not stand at the planned origin in P1.' }
+        $bearing = Get-KmcBannerNumber $g.plan.edgeBearing 'edge bearing'
+        $off = $bearing % 90
+        if ($off -lt 30 -or $off -gt 60 -or $g.plan.edges -isnot [array] -or $g.plan.edges.Count -ne 3) { throw 'The edge line is not 30 to 60 degrees off the world axes.' }
     }
     Step 'guard' {
         foreach ($kind in @('save','attack','sleep')) {
@@ -318,13 +471,14 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     Step 'phases' {
         $names = @($b.phases | ForEach-Object { [string]$_.name })
         if (($names -join ',') -cne ($script:KmcBannerPhaseNames -join ',')) { throw "Phases are $($names -join ',')." }
-        $observed = @($f.rider,$f.horse,$s5,$s5Horse,$s20,$s20Horse,$f.control) | Sort-Object
+        $observed = @(Get-Observed) | Sort-Object
         foreach ($p in @($b.phases)) {
             if ($p.settle.settled -isnot [bool] -or !$p.settle.settled) { throw "Phase $($p.name) did not settle." }
             foreach ($set in @($p.world,$p.units)) {
                 if ((@($set | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne ($observed -join ',')) { throw "Phase $($p.name) does not cover the seven observed units." }
             }
             foreach ($id in (Get-Sources)) { $null = Get-KmcBannerMembers $p $id }
+            if ((Test-KmcBannerHas $p 'edge') -ne $script:KmcBannerEdgePhases.Contains([string]$p.name)) { throw "Phase $($p.name) edge record presence differs." }
         }
     }
     Step 'side effects' {
@@ -354,14 +508,13 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     }
     Step 'placement P1' {
         $p = Get-KmcBannerPhase $b 'P1'
-        $limit = $b.placement.limit
-        if (!(Test-KmcBannerNumber $limit) -or [Math]::Abs([double]$limit - 18.288) -gt 0.01) { throw 'The recorded 60-foot limit is not 18.288 m.' }
+        $limit = Get-KmcBannerLimit $b
         $members5 = Get-KmcBannerMembers $p $s5
         $members20 = Get-KmcBannerMembers $p $s20
         foreach ($edge in @(@($f.rider,1.5),@($f.horse,0.6))) {
             $row = Get-KmcBannerRow $p $s5 $edge[0]
             if (!(Test-KmcBannerNumber $row.distance) -or !(Test-KmcBannerNumber $row.corpulence)) { throw "Range of $($edge[0]) is unreadable." }
-            $margin = [double]$limit + [double]$row.corpulence - [double]$row.distance
+            $margin = $limit + [double]$row.corpulence - [double]$row.distance
             if ($members5 -cnotcontains [string]$edge[0] -or $margin -le 0 -or $margin -gt $edge[1]) { throw "$($edge[0]) is not a member within $($edge[1]) m inside the boundary (margin $margin)." }
         }
         if ($members5 -ccontains $s20 -or $members5 -ccontains $s20Horse -or $members20 -ccontains $s5 -or $members20 -ccontains [string]$f.rider -or $members20 -ccontains [string]$f.horse) { throw 'The two Banners overlap in P1.' }
@@ -375,7 +528,9 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     }
     foreach ($phaseName in $script:KmcBannerPhaseNames) {
         Step "membership $phaseName" { Assert-KmcBannerMembership (Get-KmcBannerPhase $b $phaseName) (Get-Sources) }
-        Step "area range $phaseName" { Assert-KmcBannerAreaRange (Get-KmcBannerPhase $b $phaseName) (Get-Sources) ([string[]]@($f.rider,$f.horse,$s5,$s5Horse,$s20,$s20Horse,$f.control)) }
+        Step "area range $phaseName" { Assert-KmcBannerAreaRange (Get-KmcBannerPhase $b $phaseName) (Get-Sources) (Get-Observed) }
+        Step "foreign $phaseName" { Assert-KmcBannerForeign (Get-KmcBannerPhase $b $phaseName) (Get-Sources) (Get-Observed) "Phase $phaseName" }
+        Step "listeners $phaseName" { Assert-KmcBannerListeners (Get-KmcBannerPhase $b $phaseName).world "Phase $phaseName" }
         Step "values $phaseName" { Assert-KmcBannerValues (Get-KmcBannerPhase $b $phaseName) (Get-Sources) ([string]$f.control) }
     }
     Step 'main unchanged' {
@@ -448,6 +603,30 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         if ((Get-KmcBannerActiveIds $p $s20Horse (Get-Sources)) -cne $s20) { throw "S20's Horse is not under S20 alone." }
         Assert-KmcBannerObservedIs $p $s20Horse ([ordered]@{ fear = 5; charm = 2; compulsion = 2; fearCompulsion = 5; charge = 4; opportunity = 0 }) 'P7 (fear and compulsion once)'
     }
+    Step 'P8 blinded source' {
+        $inj = @($b.injections | Where-Object { [string]$_.phase -ceq 'P8' -and [string]$_.unit -ceq $s5 -and [string]$_.condition -ceq 'Blindness' })
+        if ($inj.Count -ne 1 -or (Get-KmcBannerBool $inj[0].before 'source blind before') -or !(Get-KmcBannerBool $inj[0].during 'source blind during') -or (Get-KmcBannerBool $inj[0].after 'source blind after')) { throw 'The source Blindness injection was not recorded as added and removed.' }
+        $p = Get-KmcBannerPhase $b 'P8'
+        $source = Get-KmcBannerSource $p $s5
+        if (!(Get-KmcBannerBool (Get-KmcBannerById $p.world $s5 'P8 world').blind 'P8 source blind') -or !$source.conscious -or !$source.aura -or (Get-KmcBannerEffects $p $s5 $s5).Count -ne 1) { throw 'The blinded source is not a conscious member of its own area.' }
+        # The charter's "allies who can see it" for the source itself: its own Banner gives it nothing while it is blinded.
+        Assert-KmcBannerObservedIs $p $s5 (Get-KmcBannerZero) 'P8 (blinded source, own Banner)'
+        # Its sighted members keep the Banner: the source's own blindness never decides an ally's benefit.
+        foreach ($id in @($f.rider,$f.horse,$s5Horse)) { if (!(Test-KmcBannerSameObserved $p (Get-KmcBannerPhase $b 'P1') $id)) { throw "$id lost the blinded source's Banner." } }
+    }
+    $edgeResults = @{}
+    foreach ($edgeName in @($script:KmcBannerEdgePhases.Keys)) {
+        Step "edge $edgeName" { $edgeResults[$edgeName] = Assert-KmcBannerEdge (Get-KmcBannerPhase $b $edgeName) $script:KmcBannerEdgePhases[$edgeName] ([string]$f.horse) $s5 (Get-KmcBannerLimit $b) }
+    }
+    Step 'edges straddle' {
+        foreach ($edgeName in @($script:KmcBannerEdgePhases.Keys)) { if (!$edgeResults.ContainsKey($edgeName)) { throw "Edge $edgeName was not read." } }
+        if (!$edgeResults.Ein.member -or $edgeResults.Eout.member -or !($edgeResults.Ein.margin -gt $edgeResults.Eon.margin -and $edgeResults.Eon.margin -gt $edgeResults.Eout.margin)) { throw 'The edge observations do not straddle the boundary.' }
+        if (!(Test-KmcBannerSameObserved (Get-KmcBannerPhase $b 'Ein') (Get-KmcBannerPhase $b 'P1') ([string]$f.horse))) { throw 'The Horse just inside does not hold the P1 Banner values.' }
+        Assert-KmcBannerObservedIs (Get-KmcBannerPhase $b 'Eout') ([string]$f.horse) (Get-KmcBannerZero) 'Eout (just outside)'
+        $on = Get-KmcBannerPhase $b 'Eon'
+        if ($edgeResults.Eon.member) { if (!(Test-KmcBannerSameObserved $on (Get-KmcBannerPhase $b 'P1') ([string]$f.horse))) { throw 'The Horse on the edge is a member without the Banner values.' } }
+        else { Assert-KmcBannerObservedIs $on ([string]$f.horse) (Get-KmcBannerZero) 'Eon (on the edge, outside natively)' }
+    }
     Step 'final' {
         $final = $b.final
         if ($final.settle.settled -isnot [bool] -or !$final.settle.settled) { throw 'The final wait did not settle.' }
@@ -462,9 +641,141 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
         foreach ($u in @($final.world)) {
             if ((Get-KmcBannerBool $u.blind "$($u.id) blind") -or (Get-KmcBannerBool $u.sleeping "$($u.id) sleeping") -or (Get-KmcBannerBool $u.prone "$($u.id) prone")) { throw "$($u.id) kept an injected condition or lies prone." }
         }
+        Assert-KmcBannerForeign $final (Get-Sources) (Get-Observed) 'Final'
+        Assert-KmcBannerListeners $final.world 'Final'
         if ([string[]]@($final.party) -cnotcontains $s5 -or [string[]]@($final.party) -cnotcontains $s20) { throw 'A hire left the party.' }
     }
 
     if ($failures.Count -ne 0) { throw ('Banner evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
+    if ($PassThru) { return ,($passed.ToArray()) }
+}
+
+# cavalier-banner-charge. The Sprint 02 strike reader (Assert-KmcCavalierCombatFixtureEvidence) has already read the fixture, the
+# mounted pair, the paid charge and its Pounce follow-ups. This reader attributes each recorded native charge roll's terms from their
+# native sources and derives the expectations from the recorded membership and the Banner table at the source's level:
+#   stock charge: the native charge buff's attack modifier, +2 on the charging unit's rolls while its charge buff lasts;
+#   Cavalier's Charge: the Charge feature's native bonus source, +2 on the Cavalier's first charge roll only (level 3 and above);
+#   Banner: one morale modifier from the source's Banner effect, +1 at level 6, exactly on charge rolls (never an attack of
+#   opportunity) by a member who can see it; armour: 0 for the Cavalier (Cavalier's Charge), -2 for the ordinary ally.
+function Get-KmcBannerChargeExpected($Row, [string]$Source, [long]$Level) {
+    $member = @($Row.effects | Where-Object { [string]$_.caster -ceq $Source }).Count -eq 1
+    if ((Get-KmcBannerBool $Row.charge 'roll charge') -and !(Get-KmcBannerBool $Row.opportunity 'roll opportunity') -and $member -and !(Get-KmcBannerBool $Row.blind 'roll blind')) {
+        return (Get-KmcBannerChargeValue $Level)
+    }
+    return 0L
+}
+
+function Assert-KmcBannerChargeRoll($Row, [string]$Source, [long]$Level, [long]$Stock, [long]$Cavalier, [long]$Armor, [string]$Label) {
+    foreach ($field in @('roll','attack','d20','attackBonus')) { $null = Get-KmcBannerInt $Row.$field "$Label $field" }
+    if ($Row.stock -isnot [array] -or $Row.cavalier -isnot [array] -or $Row.banner -isnot [array] -or $Row.morale -isnot [array] -or $Row.bannerStats -isnot [array]) { throw "$Label lacks its recorded terms." }
+    $stockSum = 0L; foreach ($v in @($Row.stock)) { $stockSum += Get-KmcBannerInt $v "$Label stock" }
+    if ($Row.stock.Count -gt 1 -or $stockSum -ne $Stock) { throw "$Label stock charge term is +$stockSum, expected +$Stock." }
+    $cc = 0L; foreach ($v in @($Row.cavalier)) { $cc += Get-KmcBannerInt $v "$Label Cavalier's Charge" }
+    if ($Row.cavalier.Count -gt 1 -or $cc -ne $Cavalier) { throw "$Label Cavalier's Charge term is +$cc, expected +$Cavalier." }
+    $expected = Get-KmcBannerChargeExpected $Row $Source $Level
+    $banner = @($Row.banner)
+    if ($expected -eq 0) { if ($banner.Count -ne 0) { throw "$Label carries a Banner modifier on a roll that is not a member's charge." } }
+    else {
+        if ($banner.Count -ne 1 -or (Get-KmcBannerInt $banner[0].value "$Label Banner value") -ne $expected -or [string]$banner[0].descriptor -cne 'Morale' -or
+            [string]$banner[0].caster -cne $Source -or $banner[0].component -isnot [string] -or [string]::IsNullOrWhiteSpace($banner[0].component)) { throw "$Label Banner term differs from one morale +$expected from $Source." }
+        $highest = 0L; foreach ($m in @($Row.morale)) { $highest = [Math]::Max($highest, (Get-KmcBannerInt $m.value "$Label morale")) }
+        if ($highest -lt $expected) { throw "$Label morale modifiers do not include the Banner value." }
+    }
+    if (@($Row.bannerStats | Where-Object { [string]$_ -cnotmatch '^AdditionalAttackBonus:Morale:\d+$' }).Count -ne 0 -or $Row.bannerStats.Count -ne $banner.Count) { throw "$Label holds a Banner modifier outside the roll's attack bonus." }
+    if ((Get-KmcBannerInt $Row.ac "$Label armour") -ne $Armor) { throw "$Label charge armour is $($Row.ac), expected $Armor." }
+    $n = @($Row.effects).Count
+    if ((Get-KmcBannerInt $Row.listeners.save "$Label save listeners") -ne $n -or (Get-KmcBannerInt $Row.listeners.attack "$Label attack listeners") -ne $n) { throw "$Label holds a duplicate or missing Banner listener." }
+    Assert-KmcBannerIcons $Row.effects $Label
+    return [pscustomobject]@{ stock = $stockSum; cavalier = $cc; banner = $expected }
+}
+
+function Assert-KmcBannerChargeClean($Rows, [string]$Source, [string[]]$Ids, [string]$Label) {
+    if ($Rows -isnot [array] -or (@($Rows | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne ((@($Ids) | Sort-Object) -join ',')) { throw "$Label does not cover the observed units." }
+    foreach ($u in @($Rows)) {
+        if ($u.bannerStats -isnot [array] -or $u.bannerStats.Count -ne 0) { throw "$Label $($u.id) keeps a Banner stat modifier (" + (@($u.bannerStats) -join ',') + ')' }
+        if ((Get-KmcBannerInt $u.chargeBuff "$Label charge buff") -ne 0 -or (Get-KmcBannerInt $u.ac "$Label armour") -ne 0) { throw "$Label $($u.id) keeps a charge buff or its armour." }
+        if (@($u.effects | Where-Object { [string]$_.caster -cne $Source }).Count -ne 0 -or @($u.effects).Count -gt 1) { throw "$Label $($u.id) holds a foreign or duplicate Banner effect." }
+    }
+    Assert-KmcBannerListeners $Rows $Label
+}
+
+function Assert-KmcCavalierBannerChargeEvidence($Request, $Cold, [switch]$PassThru) {
+    $failures = New-Object 'System.Collections.Generic.List[string]'
+    $passed = New-Object 'System.Collections.Generic.List[string]'
+    function Step([string]$Name, [scriptblock]$Body) {
+        try { $null = & $Body; $passed.Add($Name) }
+        catch { $failures.Add($Name + ': ' + $_.Exception.Message) }
+    }
+    $f = $Cold.combatFixture
+    $c = $null; $s = $null
+    try { $c = $f.bannerCharge; $s = $f.strike } catch { }
+    $rider = [string]$f.rider; $horse = [string]$f.horse; $main = [string]$f.control
+    $ids = [string[]]@($rider, $horse, $main)
+    $level = 6L
+    function Get-Part([string]$Part) { return ,@($c.rolls | Where-Object { [string]$_.part -ceq $Part }) }
+
+    Step 'identity' {
+        if ($Request.scenario -cne 'cavalier-banner-charge' -or $Request.runId -cnotin @('cav03-banner-charge-01','cav03-banner-charge-02') -or $f.runId -cne $Request.runId -or
+            @($ids | Select-Object -Unique).Count -ne 3 -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Banner charge run or actors differ.' }
+        if ($c.errors -isnot [array] -or $c.errors.Count -ne 0) { throw ('The Banner charge observer faulted: ' + (@($c.errors) -join ' | ')) }
+    }
+    Step 'source' {
+        $o = $c.source
+        if ([string]$o.id -cne $rider -or (Get-KmcBannerInt $o.cavalier 'source level') -ne $level -or !(Get-KmcBannerBool $o.banner 'source Banner') -or
+            !(Get-KmcBannerBool $o.aura 'source aura') -or (Get-KmcBannerBool $o.greater 'source Greater Banner') -or !(Get-KmcBannerBool $o.conscious 'source conscious')) { throw 'The charging Cavalier is not a conscious level 6 Banner source.' }
+        foreach ($set in @($c.areasBefore,$c.areasAfter)) {
+            $live = @($set | Where-Object { $_.ended -is [bool] -and !$_.ended })
+            if ($set -isnot [array] -or @($set | Where-Object { [string]$_.caster -cne $rider }).Count -ne 0 -or $live.Count -ne 1) { throw 'The Banner areas are not exactly the source''s one live area.' }
+        }
+    }
+    Step 'before' {
+        foreach ($u in @($c.before)) {
+            if ($u.bannerStats -isnot [array] -or $u.bannerStats.Count -ne 0 -or (Get-KmcBannerInt $u.chargeBuff 'charge buff before') -ne 0) { throw "$($u.id) starts with a Banner stat modifier or a charge buff." }
+        }
+        Assert-KmcBannerListeners $c.before 'Before'
+    }
+    Step 'rolls' {
+        $parts = @($c.rolls | ForEach-Object { [string]$_.part } | Sort-Object -Unique)
+        if (@($parts | Where-Object { $_ -cnotin @('cavalier','ally') }).Count -ne 0) { throw ('Rolls outside the charges: ' + ($parts -join ',')) }
+        if (@($c.rolls | Where-Object { [string]$_.target -cne [string]$f.foe.id }).Count -ne 0) { throw 'A recorded roll targets another unit.' }
+    }
+    Step 'Cavalier charge' {
+        $rows = Get-Part 'cavalier'
+        if ($rows.Count -lt 2 -or @($rows | Where-Object { [string]$_.actor -cne $rider }).Count -ne 0) { throw 'The Cavalier''s charge and its follow-ups are not the rider''s own rolls.' }
+        if ((@($rows | ForEach-Object { [long]$_.roll }) -join ',') -cne (@($s.rolls | ForEach-Object { [long]$_.roll }) -join ',')) { throw 'The Banner rolls are not the strike''s own rolls.' }
+        if (!(Get-KmcBannerBool $rows[0].charge 'first roll charge')) { throw 'The first roll is not a charge roll.' }
+        if ((Get-KmcBannerInt $rows[0].chargeBuff 'first roll charge buff') -eq 0) { throw 'The first roll was made without the native charge buff.' }
+        for ($k = 0; $k -lt $rows.Count; $k++) {
+            # The stock term follows the native charge buff the roll was made under; Cavalier's Charge only on the first roll; the
+            # Cavalier's charge armour is 0 throughout (Cavalier's Charge removes the stock -2, as the strike reader also requires).
+            $stock = if ((Get-KmcBannerInt $rows[$k].chargeBuff "roll $k charge buff") -ne 0) { 2L } else { 0L }
+            $r = Assert-KmcBannerChargeRoll $rows[$k] $rider $level $stock $(if ($k -eq 0) { 2L } else { 0L }) 0L "Cavalier roll $k"
+            if ($k -eq 0 -and $r.banner -ne 1) { throw 'The Cavalier''s own Banner did not add +1 to its charge roll.' }
+        }
+    }
+    Step 'ally charge' {
+        $a = $c.ally
+        $rows = Get-Part 'ally'
+        if ($rows.Count -ne 1 -or [string]$rows[0].actor -cne $main -or [string]$a.result -cne 'Success' -or !(Get-KmcBannerBool $a.acted 'ally acted') -or
+            $a.rolls -isnot [array] -or $a.rolls.Count -ne 1 -or [long]$a.rolls[0] -ne [long]$rows[0].roll) { throw 'The ordinary ally did not make exactly one successful charge roll.' }
+        if ((Get-KmcBannerNumber $a.lane.sourceDistance 'lane source distance') -gt ($script:KmcBannerLimit - 2) -or !(Get-KmcBannerBool $a.before.range.inRange 'ally in range') -or
+            !(Get-KmcBannerBool $a.before.range.los 'ally line of sight') -or !(Get-KmcBannerBool $a.before.range.ally 'ally') -or @($a.before.effects | Where-Object { [string]$_.caster -ceq $rider }).Count -ne 1) { throw 'The ordinary ally did not start inside the Banner.' }
+        $r = Assert-KmcBannerChargeRoll $rows[0] $rider $level 2L 0L (-2L) 'Ally charge roll'
+        if ($r.banner -ne 1 -or !(Get-KmcBannerBool $rows[0].charge 'ally roll charge')) { throw 'The ordinary ally''s charge roll did not carry the Banner.' }
+        if ((Get-KmcBannerInt $a.handed 'ally charge buff') -eq 0 -or (Get-KmcBannerInt $a.terminalAC 'ally armour') -ne -2) { throw 'The ordinary ally''s charge armour was not the stock -2.' }
+        Assert-KmcBannerChargeClean @($a.after) $rider @($main) 'Ally after'
+    }
+    Step 'cancelled charge' {
+        $x = $c.cancel
+        if (!(Test-KmcBannerHas $x 'stop') -or (Get-KmcBannerNumber $x.stop.moved 'cancel travel') -lt 1 -or $x.rolls -isnot [array] -or $x.rolls.Count -ne 0 -or (Get-Part 'cancel').Count -ne 0) { throw 'The charge was not cancelled mid-approach without a roll.' }
+        if (!(Get-KmcBannerBool $x.before.range.inRange 'cancel in range') -or @($x.before.effects | Where-Object { [string]$_.caster -ceq $rider }).Count -ne 1) { throw 'The cancelled charge did not start inside the Banner.' }
+        Assert-KmcBannerChargeClean @($x.after) $rider @($main) 'Cancel after'
+    }
+    Step 'cleanup' {
+        Assert-KmcBannerChargeClean $c.cleanup $rider $ids 'Cleanup'
+        foreach ($row in @($c.census)) { if ([string]$row.id -cnotin $ids -or @($row.effects | Where-Object { [string]$_.caster -cne $rider }).Count -ne 0) { throw "Census: $($row.id) holds a Banner effect outside the observed party or source." } }
+    }
+
+    if ($failures.Count -ne 0) { throw ('Banner charge evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     if ($PassThru) { return ,($passed.ToArray()) }
 }
