@@ -88,6 +88,7 @@ Known limits after R3:
 - The first valid add-if-absent source wins the reconciled grant. Native `ShareFeaturesWithCompanion.OnTurnOn` checks only the pet's feature collection, so a feat reconciled into `Logic` for an `AddTemporaryFeat` and a companion share turned on later can leave the pet with a second fact of the feat (native behaviour without the share too).
 - The prior set is read from `Game.Instance.State.Units`. A share of this caster on a unit outside it (another area) is not captured as prior, is not replaced by the recast and lasts until it expires.
 - The transaction, the reconciliation and the source reading are offline evidence only (model and detached native types); no native run has yet recast a share successfully, failed a delivery or reconciled an independent grant.
+- A dead recipient is never reconciled. If its add-if-absent source (for example an `AddTemporaryFeat` buff with `StayOnDeath`) survives death and the unit is resurrected, that source lacks the feat until it activates again.
 - A holder suspended by a level-up that threw recovers its fact at the next `TurnOn` or suspension of that unit, possibly not before its share expires.
 - If every native teamwork feat were missing, an existing Cavalier's obligatory Tactician selection would have no option; the class is then not offered.
 - Older hidden Cavaliers (above level 1 before Sprint 03) never received the level 1 tier or its pool: at 9 they receive a swift form without uses. Hidden class only; recorded, no migration.
