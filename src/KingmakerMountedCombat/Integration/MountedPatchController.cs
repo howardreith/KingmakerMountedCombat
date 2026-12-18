@@ -544,6 +544,7 @@ namespace KingmakerMountedCombat.Integration
             PatchBridge.RangedProvocation = null;
             DivineMountCallLogic.IsMountedPairMember = null;
             DivineMountSmiteLogic.IsMountedMount = null;
+            CavalierLionLiege.MountOf = null;
             DivineMountSmiteLogic.ReportLateRefusal = null;
                 }
                 throw;

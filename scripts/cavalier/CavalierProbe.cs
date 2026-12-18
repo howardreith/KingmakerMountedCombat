@@ -294,6 +294,13 @@ public static class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
+        // Sprint 05B: the Order of the Lion's icon donors.
+        foreach (string donor in new[] { "ChallengeIconGuid", "CallIconGuid", "KingIconGuid", "LiegeIconGuid" })
+        {
+            BlueprintFeature lionIcon = New<BlueprintFeature>("Lion" + donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(lionIcon, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierLionBlueprints"), donor), lionIcon);
+        }
         return n;
     }
 
@@ -2920,7 +2927,8 @@ public static class CavalierChassisProbe
         foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
         {
             LevelEntry[] entries = pair.Value.LevelEntries;
-            Check(entries.Length == 1 && entries[0].Level == 1 && entries[0].Features.Single() == (pair.Key == "Paw" ? pawBond : bond) && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
+            // An implemented order adds its own features after the bond choice, which stays first and is the only one at any level.
+            Check(entries[0].Level == 1 && entries[0].Features[0] == (pair.Key == "Paw" ? pawBond : bond) && entries.SelectMany(e => e.Features).Count(f => f == bond || f == pawBond) == 1 && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
                 "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
         }
         string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
@@ -3089,7 +3097,7 @@ public static class CavalierChassisProbe
         // A complete path: an order the character may take (Paw only for halflings), whose own level 1 bond choice offers at least
         // one companion the character may legally take.
         Func<UnitDescriptor, bool> completePath = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u) &&
-            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single()).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single(), choice, u)));
+            pair.Value.LevelEntries.Single(e => e.Level == 1).Features.OfType<BlueprintFeatureSelection>().Single().AllFeatures.Any(choice => Offers(pair.Value.LevelEntries.Single(e => e.Level == 1).Features.OfType<BlueprintFeatureSelection>().Single(), choice, u)));
         UnitDescriptor humanLinkedHorse = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureHorsePath", a.HorseUnit, true)); LinkPet(humanLinkedHorse, a.HorseUnit);
         UnitDescriptor halflingLinkedDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogPath", a.DogUnit, true)); LinkPet(halflingLinkedDog, a.DogUnit);
         UnitDescriptor humanLinkedWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolfPath", a.WolfUnit, false)); LinkPet(humanLinkedWolf, a.WolfUnit);
@@ -3734,7 +3742,7 @@ public static class CavalierChassisProbe
         second.Features.Add(a.LevelRank);
         bool caughtProgression = rankOf("CC") != 2 && rankOf("PPPPPCC") != 7;
         second.Features.RemoveAt(second.Features.Count - 1);
-        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features.Single();
+        BlueprintFeatureSelection bondChoice = lion.LevelEntries.Single(e => e.Level == 1).Features.OfType<BlueprintFeatureSelection>().Single();
         BlueprintComponent[] original = bondChoice.ComponentsArray;
         AddFeatureOnApply extra = New<AddFeatureOnApply>("$DuplicatedRank"); extra.Feature = a.LevelRank;
         bondChoice.ComponentsArray = original.Concat(new BlueprintComponent[] { extra }).ToArray();

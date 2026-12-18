@@ -112,6 +112,7 @@ namespace KingmakerMountedCombat
                 DivineMountCallLogic.IsMountedPairMember = actor => world.ForActor(actor) != null;
                 DivineMountSmiteLogic.ReportLateRefusal = actor => world.ForActor(actor)?.Combat.ReportMountedSmiteRefusal(null, true);
                 DivineMountSmiteLogic.IsMountedMount = actor => { var pair = world.ForActor(actor); return pair != null && pair.Relationship.State == RelationshipState.Mounted && pair.Relationship.Mount == actor; };
+                KingmakerMountedCombat.Integration.CavalierLionLiege.MountOf = actor => { var pair = world.ForActor(actor); return pair != null && pair.Relationship.State == RelationshipState.Mounted && pair.Relationship.Rider == actor ? pair.Relationship.Mount : null; };
                 runtimeAutomation = RuntimeAutomationHost.CreateFromCommandLine(
                     logger,
                     loadedModId,
