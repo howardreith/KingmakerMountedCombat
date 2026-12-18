@@ -33,6 +33,8 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         private readonly JObject tactician = new JObject();
+        // 2 (review R4): fact instances, variant feats, the cast variant and command, the rest actor, fault and interruption always written.
+        private const int TacticianRecordVersion = 2;
         private bool tacticianHoldPause;
         private UnitEntityData[] tacticianHired;
 
@@ -44,7 +46,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var feat in d.Progression.GetSelections(graph.TacticianSelection, level)) picks.Add(level + ":" + feat.AssetGuid);
             var feats = new JArray(graph.TeamworkFeats.Where(f => !ReferenceEquals(f, null) && d.Progression.Features.HasFact(f))
                 .Select(f => f.AssetGuid + "/" + RuntimeHelpers.GetHashCode(d.Progression.Features.GetFact(f))));
+            // Record version 2 (review R4): every teamwork fact instance (feats above is one lookup per blueprint, so it can never
+            // show a duplicate), and each visible variant with the feat its earned-visibility component names and its native action.
+            var teamwork = new HashSet<BlueprintFeature>(graph.TeamworkFeats.Where(f => !ReferenceEquals(f, null)));
+            var featFacts = new JArray(d.Progression.Features.RawFacts.Where(fact => fact?.Blueprint is BlueprintFeature bf && teamwork.Contains(bf))
+                .Select(fact => fact.Blueprint.AssetGuid + "/" + RuntimeHelpers.GetHashCode(fact)));
             var visible = new JArray();
+            var variantFeats = new JArray();
             foreach (var parent in new[] { graph.TacticianAbility, graph.TacticianSwiftAbility })
             {
                 var fact = d.Abilities.GetAbility(parent);
@@ -53,14 +61,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var variant in graph.TacticianVariants.Where(v => ReferenceEquals(v.Parent, parent)))
                 {
                     var data = new AbilityData(fact.Data, variant);
-                    if (data.IsVisible()) visible.Add(variant.AssetGuid + (data.IsAvailableForCast ? ":castable" : ":unavailable"));
+                    if (!data.IsVisible()) continue;
+                    var state = data.IsAvailableForCast ? "castable" : "unavailable";
+                    visible.Add(variant.AssetGuid + ":" + state);
+                    variantFeats.Add(new JObject { ["variant"] = variant.AssetGuid, ["parent"] = parent.AssetGuid,
+                        ["feat"] = variant.GetComponent<CavalierTacticianEarned>()?.Feat?.AssetGuid, ["action"] = variant.ActionType.ToString(), ["state"] = state });
                 }
             }
             return new JObject { ["id"] = unit.UniqueId, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["character"] = d.Progression.CharacterLevel,
                 ["tactician"] = d.Progression.Features.HasFact(graph.Tactician), ["greater"] = d.Progression.Features.HasFact(graph.GreaterTactician),
                 ["master"] = d.Progression.Features.HasFact(graph.MasterTactician), ["pool"] = d.Resources.GetResourceAmount(graph.TacticianResource),
-                ["poolMax"] = graph.TacticianResource.GetMaxAmount(d), ["picks"] = picks, ["feats"] = feats, ["shares"] = TacticianShares(unit),
-                ["visible"] = visible, ["standard"] = unit.CombatState.Cooldown.StandardAction, ["swift"] = unit.CombatState.Cooldown.SwiftAction,
+                ["poolMax"] = graph.TacticianResource.GetMaxAmount(d), ["picks"] = picks, ["feats"] = feats, ["featFacts"] = featFacts, ["shares"] = TacticianShares(unit),
+                ["visible"] = visible, ["variantFeats"] = variantFeats, ["standard"] = unit.CombatState.Cooldown.StandardAction, ["swift"] = unit.CombatState.Cooldown.SwiftAction,
                 ["conscious"] = d.State.IsConscious, ["position"] = new JArray(unit.Position.x, unit.Position.y, unit.Position.z) };
         }
 
@@ -269,6 +281,13 @@ namespace KingmakerMountedCombat.Diagnostics
             into["gameSecondsBefore"] = game.TimeController.GameTime.TotalSeconds;
             var command = new UnitUseAbility(data, new TargetWrapper(caster));
             into["commandAction"] = command.Type.ToString();
+            // Record version 2: the variant asked for, its earned feat and native action; the run fault and the forced interruption
+            // are always written (null / false when they did not happen) instead of only when they happen.
+            into["variant"] = variant.AssetGuid;
+            into["variantFeat"] = variant.GetComponent<CavalierTacticianEarned>()?.Feat?.AssetGuid;
+            into["variantAction"] = variant.ActionType.ToString();
+            into["runFault"] = JValue.CreateNull();
+            into["interruptedUnfinished"] = false;
             try { caster.Commands.Run(command); }
             catch (Exception error) { into["runFault"] = error.GetType().Name + ": " + error.Message; }
             var started = elapsedSeconds;
@@ -276,6 +295,8 @@ namespace KingmakerMountedCombat.Diagnostics
             into["acted"] = command.IsActed;
             into["finished"] = command.IsFinished;
             into["result"] = command.Result.ToString();
+            into["commandSpell"] = command.Spell?.Blueprint?.AssetGuid;
+            into["commandExecutor"] = command.Executor?.UniqueId;
             if (!command.IsFinished)
             {
                 caster.Commands.InterruptAll();
@@ -327,6 +348,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator TacticianShare(Game game, CavalierClassGraph graph)
         {
             fixtureEvidence["tactician"] = tactician;
+            tactician["recordVersion"] = TacticianRecordVersion;
             var owner = fixtureAdmission.Rider;
             var horse = fixtureAdmission.Horse;
             var main = game.Player.MainCharacter.Value;
@@ -421,6 +443,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator TacticianSwift(Game game, CavalierClassGraph graph)
         {
             fixtureEvidence["tactician"] = tactician;
+            tactician["recordVersion"] = TacticianRecordVersion;
             var owner = fixtureAdmission.Rider;
             var main = game.Player.MainCharacter.Value;
             tactician["olderCheckpoint"] = TacticianFacts(owner, graph);
@@ -430,7 +453,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var a = tacticianHired[0];
             var all = new[] { owner, fixtureAdmission.Horse, a, a.Descriptor.Pet, main };
             // Levelling raises the native maximum without filling the pool; one native rest fills it (recorded, as Demanding does).
-            var rest = new JObject { ["poolBefore"] = a.Descriptor.Resources.GetResourceAmount(graph.TacticianResource) };
+            // Record version 2: the rested actor and its maximum are recorded, so one actor and pool run from level 20 through the cast.
+            var rest = new JObject { ["id"] = a.UniqueId, ["poolBefore"] = a.Descriptor.Resources.GetResourceAmount(graph.TacticianResource),
+                ["poolMax"] = graph.TacticianResource.GetMaxAmount(a.Descriptor) };
             Kingmaker.Controllers.Rest.RestController.ApplyRest(a.Descriptor);
             rest["poolAfter"] = a.Descriptor.Resources.GetResourceAmount(graph.TacticianResource);
             tactician["rest"] = rest;

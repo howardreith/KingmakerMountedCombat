@@ -114,3 +114,21 @@ Batch `tactician1-20261217` is exhausted (two attempts). The changed experiment 
 | `Test-DiagnosticRecordShapes.ps1` (direct) | 12/0 |
 
 These are development runs outside the ledger. Qualification runs through `Test-Tiers.ps1` on the ledger.
+
+## Reader R4 replay
+
+Review R4 (Pro) strengthened `Assert-KmcCavalierTacticianEvidence` and the driver (record version 2). The original verdicts stand: rows 28 and 30 PASSED under the reader of `662f0763` (replayed again here: share-04 25/25, swift-01 39/39). The stronger reader is reported separately and never rewrites them.
+
+- Paid casts (A, B and swift): the same caster before and after, visible and available, the expected command, acted, finished `Success`, no run fault or forced interruption, exactly one use spent and an unchanged maximum; the refused control stays separate. Record version 2 adds the cast variant, its earned feat and action, the command's ability and executor.
+- Binding: every visible variant is the shown form's product variant (identity table checked against `CavalierBlueprintIds.cs`); keys appear exactly at 1, 9 and 17; the key added at 17 and each hire's variant equal the key of the share buff actually delivered for that pick. Version 2 records each variant's earned feat.
+- Continuity: one actor, pool and fact instances from the level records through the rest, the cast and every later snapshot (pool 1 while levelling, rest 1 to the level-20 maximum 5, cast 5 to 4).
+- Named recipient: the untrained foundation owner, admitted by both casters, holding both shares with one carrier; present exactly once in each of exactly two expiry records (one for swift), the surviving fact the same instance, then removed.
+- Expiry clock: lag = recorded expiry time - (cast record time + recorded remaining) must lie in [0, 1/12 s + 1 ms]. Native: `Runner.Update` calls `Game.Tick` once per frame; `TimeController.Tick` adds `Min(PlayerTimeScale * DebugTimeScale / 12, Time.deltaTime)` through `TimeSpan.FromSeconds` (ms rounding); `UnitBuffsController` (registered after it) runs `BuffCollection.Tick`, removing a buff in the first tick with `GameTime >= EndTime`. A larger time scale only lengthens ticks, so the bound cannot falsely pass.
+- Fact instances: version 2 records every teamwork fact instance (`featFacts`); `feats` is one lookup per blueprint and could never show a duplicate.
+
+| Receipt | Stronger reader | Fails (all "not recorded by this driver version") | Lags |
+| --- | --- | --- | --- |
+| `cav03-tactician-share-04` | FAIL 30/33 | share cast command, share second command, share fact instances | A 0.012 s, B 0.001 s |
+| `cav03-tactician-swift-01` | FAIL 44/48 | swift cast command, swift rest actor, swift variant feats, swift fact instances | 0.025 s |
+
+What the old receipts still prove: share-04, both paid standard casts (same caster, Success, no fault or interruption, one use each), the separate native `Fail` refusal, the Tandem Trip variant bound to its delivered buff, pool continuity, the owner shared by both casters with one carried fact handed over as the same instance at the first expiry and removed at the second, both expiries within one native tick, and every earlier check. swift-01, one actor and pool through twenty levels, rest and cast; the forms and keys at every level, the third pick bound to the delivered Coordinated Defense buff; the paid swift cast; the owner's expiry within one tick. Not proven (need a version 2 run): which variant each command ran, the earned feat named by every variant (the level 1 and 9 picks in swift), the rested actor's identity, and the absence of duplicate fact instances.

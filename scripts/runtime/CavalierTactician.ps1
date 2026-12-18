@@ -5,9 +5,187 @@
 # Challenge cast, debit or mark. Every assertion reads the recorded evidence (combatFixture.tactician). Each check
 # runs on its own and every failure is reported together, so a failed action never hides an effect or a cleanup.
 # Recipients are re-derived here from the recorded native facts of each range row, independently of the product's refusal.
+# Review R4 strengthened the paid casts, the variant binding, the actor and pool continuity, the named recipient through each
+# expiry and the expiry clock. A check that needs a field only record version 2 writes fails on an earlier receipt with the
+# distinct message 'not recorded by this driver version'; it never passes.
 
 $script:KmcTacticianStandardParent = 'f7b00160924a01a3b4abe63e91a3b2d4'
 $script:KmcTacticianSwiftParent = '69cd01dcac2541e62de735eb8ae366b0'
+
+# Review R4. The product's Tactician identities (CavalierBlueprintIds.cs: Tactician.<Key>.Standard, .Swift and .Buff; the
+# reserved Volley Fire is excluded), so every visible variant and every share buff names its feat key and form. The self-test
+# compares this table with the source.
+$script:KmcTacticianIdentities = @(
+    'Outflank|6d371f856985ec3212b6381f86128f4d|9232c700560df7468c9d6578676bb8c1|d43627e1ca57cb5b9cd47bd854b277e2'
+    'TandemTrip|79c04afbdb3e34079666087082c4721d|815aa2a7834186dbacc8a68c88482f61|dcfb8dcde6d6a4e72e6216b4be920ebd'
+    'CoordinatedDefense|77bb483b8a035460eea2df1f55b65f3a|86f47a7d1ff686f2802c2fefb48e8812|49fa1aaa57e7c0b1364b8950c7e9d09e'
+    'ShieldedCaster|eef07597fc7900343dd8d386d71f1616|c7379a0217346eedbf6d74c99119b622|ecdbbee148c77d7e0e647f5d6078851a'
+    'CoordinatedManeuvers|ab64b00d8f53cd91d59f354fad1cfa66|b4a78944510f1774b2809af4b7df48bc|177454335270efb2af1bd5008aa9d0e7'
+    'ShakeItOff|0cf3203cafa7ddf3508d3142c745e265|27c39c34084ff94c462cee0fa057445f|2b725dc651ddffaf8a57668d3cfdc435'
+    'SiezeTheMoment|44d23585326fb9fa2656ad294ff4f897|1348236d7e70e3e0d24a6d2e1a9917ad|4e905840356d6bd2dcebd1b860f9dd24'
+    'PreciseStrike|67d9ab4e3157180aebe4e3377a58cd78|e0772ac821d515b2af9c5f624e19ceac|6adb20e161903f14eae0075faf0d4715'
+    'ShieldWall|980645efe3eedc66dbb4bc97992e385e|ad30da49e96fa55e990f6288ad073853|5c59b6528e9bf130b956d3676b93d39c'
+    'BackToBack|e3c9f22bce7b63d63e1342d0e4b149cb|0d6f7f870111f1195637f7e372f30af9|716a064c8f0b02d4eead4cd6524eb107'
+    'AlliedSpellcaster|94e7584da78c520b5f7908bb3436bdc7|cb567cefbd20bfdbef41419ce5e731f0|b34c680e00fca056a4b8907c91784681'
+)
+$script:KmcTacticianVariantKey = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+$script:KmcTacticianVariantForm = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+$script:KmcTacticianBuffKey = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+foreach ($line in $script:KmcTacticianIdentities) {
+    $parts = $line.Split('|')
+    $script:KmcTacticianVariantKey[$parts[1]] = $parts[0]; $script:KmcTacticianVariantForm[$parts[1]] = 'Standard'
+    $script:KmcTacticianVariantKey[$parts[2]] = $parts[0]; $script:KmcTacticianVariantForm[$parts[2]] = 'Swift'
+    $script:KmcTacticianBuffKey[$parts[3]] = $parts[0]
+}
+
+# Review R4 expiry clock. Native 2.1.7b: Runner.Update calls Game.Tick once per frame; TimeController.Tick (registered first
+# for the Default mode in GameModesFactory) advances Player.GameTime by DeltaTime = Min(PlayerTimeScale * DebugTimeScale / 12,
+# Time.deltaTime) through TimeSpan.FromSeconds (millisecond rounding); UnitBuffsController, registered after it, runs
+# BuffCollection.Tick, which removes a buff in the first tick whose GameTime >= Buff.EndTime. A share therefore ends no earlier
+# than its record time plus its recorded remaining time and at most one tick later: 1/12 s at time scale 1, plus 1 ms rounding.
+# A larger time scale only lengthens the tick, so this bound can falsely fail and never falsely pass.
+$script:KmcTacticianTickSeconds = 1.0 / 12.0
+$script:KmcTacticianClockSlack = 0.001
+$script:KmcTacticianNotRecorded = 'not recorded by this driver version'
+# The fields record version 2 adds (the self-test checks that the driver writes each one).
+$script:KmcTacticianV2Fields = @('recordVersion','featFacts','variantFeats','variant','variantFeat','variantAction','commandSpell','commandExecutor','runFault','interruptedUnfinished','id','poolMax')
+
+function Test-KmcTacticianHas($Object, [string]$Name) { return $null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name] }
+
+# Record version 2 (review R4) is marked by tactician.recordVersion; receipts from the earlier driver have none.
+function Test-KmcTacticianV2($T) { return (Test-KmcTacticianHas $T 'recordVersion') -and (Test-KmcManifestJsonInteger $T.recordVersion) -and [long]$T.recordVersion -ge 2 }
+
+# A field the earlier driver never wrote: its value when present; on an earlier receipt an explicit not-recorded failure (never a
+# pass); on a version 2 receipt an ordinary missing-field failure.
+function Get-KmcTacticianRecorded($T, $Object, [string]$Name, [string]$Label) {
+    if (Test-KmcTacticianHas $Object $Name) { return ,($Object.$Name) }
+    if (!(Test-KmcTacticianV2 $T)) { throw "$Label $($script:KmcTacticianNotRecorded) (pre-R4 receipt, no recordVersion)." }
+    throw "$Label is missing from a recordVersion $($T.recordVersion) record."
+}
+
+function Get-KmcTacticianVariantKey([string]$Guid, [string]$Form) {
+    if (!$script:KmcTacticianVariantForm.ContainsKey($Guid)) { throw "Variant $Guid is not a Tactician variant." }
+    if ($script:KmcTacticianVariantForm[$Guid] -cne $Form) { throw "Variant $Guid is the $($script:KmcTacticianVariantForm[$Guid]) form, not $Form." }
+    return $script:KmcTacticianVariantKey[$Guid]
+}
+
+# The feat keys of a record's visible variants, each of the given form and each once.
+function Get-KmcTacticianVariantKeys($Record, [string]$Form) {
+    $keys = @(foreach ($v in (Get-KmcTacticianVariants $Record)) { Get-KmcTacticianVariantKey (([string]$v).Split(':')[0]) $Form })
+    if (@($keys | Select-Object -Unique).Count -ne $keys.Count) { throw 'A feat has two visible variants.' }
+    return ,([string[]]$keys)
+}
+
+# The feat key of the one share buff that a caster's shares in a snapshot use; every such share names the given feat.
+function Get-KmcTacticianShareBuffKey($Every, [string]$Caster, [string]$Feat) {
+    $shares = @(@($Every) | ForEach-Object { @($_.shares) } | Where-Object { [string]$_.caster -ceq $Caster })
+    if ($shares.Count -eq 0) { throw "No share from $Caster to bind." }
+    $buffs = @($shares | ForEach-Object { [string]$_.buff } | Select-Object -Unique)
+    if ($buffs.Count -ne 1 -or !$script:KmcTacticianBuffKey.ContainsKey($buffs[0])) { throw "The shares from $Caster are not one Tactician share buff." }
+    if (@($shares | Where-Object { [string]$_.feat -cne $Feat }).Count -ne 0) { throw "A share from $Caster names another feat than $Feat." }
+    return $script:KmcTacticianBuffKey[$buffs[0]]
+}
+
+# The paid cast (review R4): the same caster before and after, the visible and available variant, the expected native command
+# that acted and finished Success without a run fault or forced interruption, and exactly one use spent. The earlier driver
+# wrote runFault and interruptedUnfinished only when they happened (so their absence there means neither did); version 2 always
+# writes both.
+function Assert-KmcTacticianPaid($T, $C, [string]$Caster, [string]$Action, [long]$PoolBefore) {
+    if ([string]::IsNullOrEmpty($Caster)) { throw 'The expected caster is unreadable.' }
+    if ([string]$C.before.id -cne $Caster) { throw 'The record before the cast is not the expected caster.' }
+    if ([string]$C.after.id -cne $Caster) { throw 'The record after the cast is not the caster before it.' }
+    if ($C.available -isnot [bool] -or !$C.available) { throw 'The variant was not available.' }
+    if ($C.visible -isnot [bool] -or !$C.visible) { throw 'The variant was not visible.' }
+    if ([string]$C.commandAction -cne $Action) { throw "The command was $($C.commandAction), not $Action." }
+    if ($C.acted -isnot [bool] -or !$C.acted) { throw 'The command never acted.' }
+    if ($C.finished -isnot [bool] -or !$C.finished) { throw 'The command never finished.' }
+    if ([string]$C.result -cne 'Success') { throw "The command finished $($C.result), not Success." }
+    foreach ($name in @('runFault','interruptedUnfinished')) {
+        if (!(Test-KmcTacticianHas $C $name) -and (Test-KmcTacticianV2 $T)) { throw "$name is missing from a recordVersion $($T.recordVersion) cast." }
+    }
+    if ((Test-KmcTacticianHas $C 'runFault') -and $null -ne $C.runFault) { throw "The command run faulted: $($C.runFault)." }
+    if ((Test-KmcTacticianHas $C 'interruptedUnfinished') -and ($C.interruptedUnfinished -isnot [bool] -or $C.interruptedUnfinished)) { throw 'The command was interrupted unfinished.' }
+    $before = Get-KmcTacticianInt $C.before.pool 'pool before'
+    $after = Get-KmcTacticianInt $C.after.pool 'pool after'
+    if ($before -ne $PoolBefore) { throw "The pool before the cast was $before, not $PoolBefore." }
+    if ($after -ne $before - 1) { throw "The cast spent $($before - $after) uses, not exactly one." }
+    if ((Get-KmcTacticianInt $C.after.poolMax 'pool maximum after') -ne (Get-KmcTacticianInt $C.before.poolMax 'pool maximum before')) { throw 'The pool maximum changed across the cast.' }
+}
+
+# Record version 2: the command ran the variant of the expected form for the expected earned feat, executed by the caster.
+function Assert-KmcTacticianCommand($T, $C, [string]$Caster, [string]$Action, [string]$Feat) {
+    $variant = [string](Get-KmcTacticianRecorded $T $C 'variant' 'The cast variant')
+    $variantFeat = [string](Get-KmcTacticianRecorded $T $C 'variantFeat' "The cast variant's feat")
+    $variantAction = [string](Get-KmcTacticianRecorded $T $C 'variantAction' "The cast variant's action")
+    $spell = [string](Get-KmcTacticianRecorded $T $C 'commandSpell' "The command's ability")
+    $executor = [string](Get-KmcTacticianRecorded $T $C 'commandExecutor' "The command's executor")
+    $null = Get-KmcTacticianVariantKey $variant $Action
+    if ($variantAction -cne $Action) { throw "The cast variant's native action is $variantAction, not $Action." }
+    if ([string]::IsNullOrEmpty($Feat) -or $variantFeat -cne $Feat) { throw "The cast variant names $variantFeat, not the earned $Feat." }
+    if ($spell -cne $variant) { throw "The command ran $spell, not the variant $variant." }
+    if ($executor -cne $Caster) { throw "The command's executor $executor is not the caster." }
+    if (@($C.before.visible | Where-Object { [string]$_ -ceq "${variant}:castable" }).Count -ne 1) { throw 'The cast variant was not castable on the caster before the cast.' }
+}
+
+# Record version 2: each visible variant names the feat its earned-visibility component checks, its parent and native action;
+# each is of the shown form and names an earned pick, and the variants name every pick exactly once.
+function Assert-KmcTacticianVariantFeats($T, $Record, [string]$Form, [string]$Parent) {
+    $entries = Get-KmcTacticianRecorded $T $Record 'variantFeats' "Variant feats of $($Record.id)"
+    if ($entries -isnot [array]) { throw "Variant feats of $($Record.id) are not an array." }
+    $variants = Get-KmcTacticianVariants $Record
+    if ($entries.Count -ne $variants.Count) { throw 'variantFeats does not list every visible variant once.' }
+    $picks = @($Record.picks | ForEach-Object { ([string]$_).Split(':')[1] })
+    foreach ($v in $variants) {
+        $guid = ([string]$v).Split(':')[0]; $state = ([string]$v).Split(':')[1]
+        $e = @($entries | Where-Object { [string]$_.variant -ceq $guid })
+        if ($e.Count -ne 1) { throw "Visible variant $guid has $($e.Count) feat records." }
+        $null = Get-KmcTacticianVariantKey $guid $Form
+        if ([string]$e[0].state -cne $state -or [string]$e[0].action -cne $Form -or [string]$e[0].parent -cne $Parent) { throw "Variant $guid is not recorded as the shown $Form form." }
+        if ([string]$e[0].feat -cnotin $picks) { throw "Variant $guid names $($e[0].feat), not an earned pick." }
+    }
+    $feats = @($entries | ForEach-Object { [string]$_.feat })
+    if (@($feats | Select-Object -Unique).Count -ne $feats.Count -or $feats.Count -ne $picks.Count) { throw 'The variants do not name each earned pick exactly once.' }
+    return ,$entries
+}
+
+function Get-KmcTacticianFactHash($Unit, [string]$Guid) { return (Get-KmcTacticianFeatEntry $Unit $Guid).Split('/')[1] }
+
+# Record version 2: the recorded fact instances of one feat on one unit (feats is one lookup per blueprint and cannot show two).
+function Get-KmcTacticianInstances($T, $Unit, [string]$Guid) {
+    $facts = Get-KmcTacticianRecorded $T $Unit 'featFacts' "Fact instances of $($Unit.id)"
+    if ($facts -isnot [array]) { throw "Fact instances of $($Unit.id) are not an array." }
+    return ,([string[]]@($facts | Where-Object { (Get-KmcTacticianFeatGuid ([string]$_)) -ceq $Guid }))
+}
+
+# Each unit of a snapshot holds the feat as at most one fact instance: the given owners exactly one (the same instance as their
+# feats entry); any other unit exactly as many as it has carrying shares of the feat (0 or 1), that instance being the carried one.
+function Assert-KmcTacticianInstances($T, $World, [string]$Guid, [string[]]$Owners, [string]$Label) {
+    foreach ($unit in @($World)) {
+        $instances = Get-KmcTacticianInstances $T $unit $Guid
+        if ($Owners -ccontains [string]$unit.id) {
+            if ($instances.Count -ne 1 -or $instances[0] -cne (Get-KmcTacticianFeatEntry $unit $Guid)) { throw "$Label : owner $($unit.id) does not hold its own feat as exactly one instance." }
+            continue
+        }
+        $carriers = @($unit.shares | Where-Object { [string]$_.feat -ceq $Guid -and $_.carries -is [bool] -and $_.carries })
+        if ($instances.Count -ne $carriers.Count -or $instances.Count -gt 1) { throw "$Label : $($unit.id) holds $($instances.Count) instances with $($carriers.Count) carriers." }
+        if ($instances.Count -eq 1 -and $instances[0].Split('/')[1] -cne [string]$carriers[0].carried) { throw "$Label : $($unit.id) holds another instance than the carried one." }
+    }
+}
+
+# An observed end against the native clock: no earlier than the recorded end and at most one native tick later.
+function Assert-KmcTacticianLag($Observed, [double]$End, [string]$Label) {
+    if (!(Test-KmcTacticianNumber $Observed)) { throw "$Label has no game time." }
+    $lag = [double]$Observed - $End
+    if ($lag -lt -0.000001) { throw ("$Label was recorded {0:0.000} s before the recorded end." -f (-$lag)) }
+    if ($lag -gt $script:KmcTacticianTickSeconds + $script:KmcTacticianClockSlack) { throw ("$Label was recorded {0:0.000} s after the recorded end (late; one native tick is at most {1:0.000} s)." -f $lag, ($script:KmcTacticianTickSeconds + $script:KmcTacticianClockSlack)) }
+}
+
+# The remaining time of the one share from a caster on a unit in a snapshot.
+function Get-KmcTacticianRemaining($World, [string]$Id, [string]$Caster) {
+    $shares = @((Get-KmcTacticianUnit $World $Id).shares | Where-Object { [string]$_.caster -ceq $Caster })
+    if ($shares.Count -ne 1 -or !(Test-KmcTacticianNumber $shares[0].remaining)) { throw "$Id does not hold exactly one timed share from $Caster." }
+    return [double]$shares[0].remaining
+}
 
 function Test-KmcTacticianNumber($Value) {
     return (Test-KmcManifestJsonInteger $Value) -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single]
@@ -186,13 +364,49 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             $ids = @($f.rider,$f.horse,$f.control,[string]$t.hire0[0].id,[string]$t.hire1[0].id)
             if (@($ids | Select-Object -Unique).Count -ne 5 -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count) { throw 'Hire identities are not distinct.' }
         }
-        Step 'share cast action' {
-            $c = $t.cast
-            if ($c.available -isnot [bool] -or !$c.available -or $c.visible -isnot [bool] -or !$c.visible -or $c.commandAction -cne 'Standard' -or
-                $c.acted -isnot [bool] -or !$c.acted -or $c.finished -isnot [bool] -or !$c.finished -or $c.before.id -cne $a) { throw 'The paid standard cast did not act.' }
-            $before = Get-KmcTacticianInt $c.before.pool 'pool before'
-            $after = Get-KmcTacticianInt $c.after.pool 'pool after'
-            if ($after -ne $before - 1 -or $after -ne 0) { throw 'The cast did not spend exactly its one use.' }
+        Step 'share cast action' { Assert-KmcTacticianPaid $t $t.cast $a 'Standard' 1 }
+        Step 'share cast command' { Assert-KmcTacticianCommand $t $t.cast $a 'Standard' $guid }
+        # Each hire's one visible variant is the standard form of the key whose share buff its own cast delivered, naming its pick.
+        Step 'share variant binding' {
+            foreach ($side in @(@{ record = 'hire0'; every = $t.cast.everyAfter; caster = $a }, @{ record = 'hire1'; every = $t.second.everyAfter; caster = $b })) {
+                $r = @($t.($side.record))[0]
+                $variants = Get-KmcTacticianVariants $r
+                if ($variants.Count -ne 1) { throw "$($side.record) does not show exactly one variant." }
+                $key = Get-KmcTacticianVariantKey (([string]$variants[0]).Split(':')[0]) 'Standard'
+                if ([string]::IsNullOrEmpty($guid) -or ([string]$r.picks[0]).Split(':')[1] -cne $guid) { throw "$($side.record) did not pick the shared feat." }
+                $shared = Get-KmcTacticianShareBuffKey $side.every $side.caster $guid
+                if ($shared -cne $key) { throw "$($side.record) shows the $key variant but its cast delivered the $shared share." }
+                if (Test-KmcTacticianV2 $t) { $null = Assert-KmcTacticianVariantFeats $t $r 'Standard' $script:KmcTacticianStandardParent }
+            }
+        }
+        # One continuous caster and pool from each hire's level record through its casts to the final snapshot.
+        Step 'share continuity' {
+            $h0 = @($t.hire0)[0]; $h1 = @($t.hire1)[0]
+            foreach ($pair in @(@($h0,$a),@($h1,$b))) {
+                $r = $pair[0]; $id = [string]$pair[1]
+                if ([string]::IsNullOrEmpty($id) -or [string]::IsNullOrEmpty($guid)) { throw 'The hire or feat is unreadable.' }
+                $entry = Get-KmcTacticianFeatEntry $r $guid
+                foreach ($snapshot in @($t.beforeShare, $t.final)) {
+                    if ((Get-KmcTacticianFeatEntry (Get-KmcTacticianUnit $snapshot $id) $guid) -cne $entry) { throw "Hire $id does not keep one fact of its pick from its level record on." }
+                }
+            }
+            $poolA = Get-KmcTacticianInt $h0.pool 'hire A pool'
+            foreach ($value in @((Get-KmcTacticianUnit $t.beforeShare $a).pool, $t.cast.before.pool)) {
+                if ((Get-KmcTacticianInt $value 'A pool before the cast') -ne $poolA) { throw 'Hire A pool changed between its level record and its cast.' }
+            }
+            $spentA = Get-KmcTacticianInt $t.cast.after.pool 'A pool after the cast'
+            foreach ($value in @((Get-KmcTacticianUnit $t.cast.world $a).pool, (Get-KmcTacticianUnit $t.afterMovement $a).pool, $t.refused.before.pool, $t.refused.after.pool,
+                    (Get-KmcTacticianUnit $t.second.world $a).pool, (Get-KmcTacticianUnit $t.final $a).pool)) {
+                if ((Get-KmcTacticianInt $value 'A pool after the cast') -ne $spentA) { throw 'Hire A pool changed after its cast (refill, refund or second spend).' }
+            }
+            $poolB = Get-KmcTacticianInt $h1.pool 'hire B pool'
+            foreach ($value in @((Get-KmcTacticianUnit $t.beforeShare $b).pool, (Get-KmcTacticianUnit $t.refused.world $b).pool, $t.second.before.pool)) {
+                if ((Get-KmcTacticianInt $value 'B pool before its cast') -ne $poolB) { throw 'Hire B pool changed before its cast.' }
+            }
+            $spentB = Get-KmcTacticianInt $t.second.after.pool 'B pool after its cast'
+            foreach ($value in @((Get-KmcTacticianUnit $t.second.world $b).pool, (Get-KmcTacticianUnit $t.final $b).pool)) {
+                if ((Get-KmcTacticianInt $value 'B pool after its cast') -ne $spentB) { throw 'Hire B pool changed after its cast.' }
+            }
         }
         Step 'share product refusal' {
             Assert-KmcTacticianRefusals $t.range $a
@@ -255,7 +469,7 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
         }
         Step 'share refused' {
             $r = $t.refused
-            if ($r.available -isnot [bool] -or $r.available -or $r.before.id -cne $a -or $r.finished -isnot [bool]) { throw 'The cast without a use was available.' }
+            if ($r.available -isnot [bool] -or $r.available -or $r.before.id -cne $a -or $r.after.id -cne $a -or $r.finished -isnot [bool]) { throw 'The cast without a use was available or not the first caster.' }
             # Native: UnitUseAbility.OnAction returns Fail for an unavailable spell and the command finishes. A command that had to be
             # interrupted shows nothing was spent, not that the game refused it, so it is inconclusive (a failure here).
             if (!$r.finished) { throw 'The refused cast never finished (interrupted: inconclusive).' }
@@ -265,11 +479,8 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if ((Get-KmcTacticianSources $r.everyAfter) -cne (Get-KmcTacticianSources $r.everyBefore)) { throw 'The refused cast changed a share somewhere.' }
             if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $r.everyAfter $a) (Get-CastSet))) { throw 'The earlier share did not stay.' }
         }
-        Step 'share second action' {
-            $s = $t.second
-            if ($s.before.id -cne $b -or $s.acted -isnot [bool] -or !$s.acted -or $s.finished -isnot [bool] -or !$s.finished -or
-                (Get-KmcTacticianInt $s.before.pool 'second pool before') -ne 1 -or (Get-KmcTacticianInt $s.after.pool 'second pool after') -ne 0) { throw 'The second source did not spend its use.' }
-        }
+        Step 'share second action' { Assert-KmcTacticianPaid $t $t.second $b 'Standard' 1 }
+        Step 'share second command' { Assert-KmcTacticianCommand $t $t.second $b 'Standard' $guid }
         Step 'share second refusal' { Assert-KmcTacticianRefusals $t.second.range $b }
         Step 'share second recipients' {
             if ((Get-SetB).Count -eq 0) { throw 'No unit is admitted to the second source.' }
@@ -281,8 +492,8 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if (!(Test-KmcTacticianSameSet (Get-KmcTacticianShareSet $t.second.everyAfter $a) (Get-CastSet))) { throw "The second cast changed the first source's recipients." }
         }
         Step 'share second world' {
+            # feats is one lookup per blueprint and cannot show a duplicate fact; duplicates are read from featFacts in 'share fact instances'.
             foreach ($unit in @($t.second.world)) {
-                if (@($unit.feats | Where-Object { (Get-KmcTacticianFeatGuid ([string]$_)) -ceq $guid }).Count -gt 1) { throw "$($unit.id) holds the feat twice." }
                 $fromA = @($unit.shares | Where-Object { [string]$_.caster -ceq $a }).Count
                 $fromB = @($unit.shares | Where-Object { [string]$_.caster -ceq $b }).Count
                 if ($fromA -gt 0 -and $fromB -gt 0 -and (Get-KmcTacticianCarriers $unit) -ne 1) { throw "$($unit.id) has two sources but not exactly one carrier." }
@@ -298,13 +509,75 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             $firstGone = @($t.expiries | Where-Object { (Get-KmcTacticianShareSet $_.world $a).Count -eq 0 } | Select-Object -First 1)
             if ($firstGone.Count -ne 1) { throw "The first source's share never expired." }
             $world = $firstGone[0].world
+            # Review R4: every second-source recipient must be present (exactly once) at the first expiry; none is skipped.
             foreach ($id in (Get-SetB)) {
-                $unit = @($world | Where-Object { [string]$_.id -ceq $id })
-                if ($unit.Count -eq 0) { continue }
-                if (@($unit[0].shares | Where-Object { [string]$_.caster -ceq $b }).Count -eq 0) { throw "The second source's share on $id ended with the first." }
+                $unit = Get-KmcTacticianUnit $world $id
+                if (@($unit.shares | Where-Object { [string]$_.caster -ceq $b }).Count -eq 0) { throw "The second source's share on $id ended with the first." }
                 if (Test-KmcTacticianHasFeat (Get-KmcTacticianUnit $t.beforeShare $id) $guid) { continue }
-                if (!(Test-KmcTacticianHasFeat $unit[0] $guid) -or (Get-KmcTacticianCarriers $unit[0]) -ne 1) { throw "The carried fact on $id was lost at the first expiry." }
+                if (!(Test-KmcTacticianHasFeat $unit $guid) -or (Get-KmcTacticianCarriers $unit) -ne 1) { throw "The carried fact on $id was lost at the first expiry." }
             }
+        }
+        # Review R4: the named untrained recipient (the foundation owner) admitted by both casters and holding both shares with one
+        # carried fact, the same instance from the first cast on.
+        $recipient = [string]$f.rider
+        Step 'share shared recipient' {
+            if ([string]::IsNullOrEmpty($recipient) -or [string]::IsNullOrEmpty($guid)) { throw 'The recipient or feat is unreadable.' }
+            if ([string]$t.olderCheckpoint.id -cne $recipient -or @($t.olderCheckpoint.picks).Count -ne 0 -or (Test-KmcTacticianHasFeat $t.olderCheckpoint $guid)) { throw 'The named recipient is not the untrained foundation owner.' }
+            $prior = Get-KmcTacticianUnit $t.beforeShare $recipient
+            if ((Test-KmcTacticianHasFeat $prior $guid) -or @($prior.shares).Count -ne 0) { throw 'The named recipient held the feat or a share before the first cast.' }
+            if ((Get-CastSet) -cnotcontains $recipient -or (Get-SetB) -cnotcontains $recipient) { throw 'The named recipient is not admitted by both casters.' }
+            $cast = Get-KmcTacticianUnit $t.cast.world $recipient
+            $fromA = @($cast.shares | Where-Object { [string]$_.caster -ceq $a })
+            if (@($cast.shares).Count -ne 1 -or $fromA.Count -ne 1 -or $fromA[0].carries -isnot [bool] -or !$fromA[0].carries -or [string]$fromA[0].feat -cne $guid) { throw 'After the first cast the recipient does not carry the feat from the first caster alone.' }
+            $hash = Get-KmcTacticianFactHash $cast $guid
+            if ([string]$fromA[0].carried -cne $hash) { throw 'The first share does not carry the fact the recipient holds.' }
+            foreach ($snapshot in @($t.second.world, $t.second.everyAfter)) {
+                $unit = Get-KmcTacticianUnit $snapshot $recipient
+                if (@($unit.shares | Where-Object { [string]$_.caster -ceq $a }).Count -ne 1 -or @($unit.shares | Where-Object { [string]$_.caster -ceq $b }).Count -ne 1 -or @($unit.shares).Count -ne 2) { throw 'After the second cast the recipient does not hold exactly one share from each caster.' }
+                $carriers = @($unit.shares | Where-Object { $_.carries -is [bool] -and $_.carries })
+                if ($carriers.Count -ne 1 -or [string]$carriers[0].carried -cne $hash) { throw 'After the second cast the recipient does not have exactly one carrier of the first fact.' }
+            }
+            if ((Get-KmcTacticianFactHash (Get-KmcTacticianUnit $t.second.world $recipient) $guid) -cne $hash) { throw 'The second cast replaced the recipient fact.' }
+        }
+        # Review R4: the recipient through each expiry. Exactly two expiry records (one per source; a missing one is absent, an extra
+        # one a duplicate), the recipient exactly once in each; at the first the surviving fact is the same instance, carried by the
+        # second share alone; at the second the share and the fact are gone (final removal).
+        Step 'share recipient expiries' {
+            if ([string]::IsNullOrEmpty($recipient) -or [string]::IsNullOrEmpty($guid)) { throw 'The recipient or feat is unreadable.' }
+            $records = @($t.expiries)
+            if ($records.Count -lt 2) { throw "Only $($records.Count) expiry record(s): an expiry is absent." }
+            if ($records.Count -gt 2) { throw "$($records.Count) expiry records: a duplicate or extra record." }
+            $hash = Get-KmcTacticianFactHash (Get-KmcTacticianUnit $t.cast.world $recipient) $guid
+            $first = Get-KmcTacticianUnit $records[0].world $recipient
+            if (@($records[0].world | Where-Object { @($_.shares | Where-Object { [string]$_.caster -ceq $a }).Count -gt 0 }).Count -ne 0) { throw "The first expiry record still holds the first source's share." }
+            $fromB = @($first.shares | Where-Object { [string]$_.caster -ceq $b })
+            if (@($first.shares).Count -ne 1 -or $fromB.Count -ne 1 -or $fromB[0].carries -isnot [bool] -or !$fromB[0].carries) { throw 'At the first expiry the second share does not carry the recipient fact alone.' }
+            if ((Get-KmcTacticianFactHash $first $guid) -cne $hash -or [string]$fromB[0].carried -cne $hash) { throw 'At the first expiry the surviving fact is not the instance the first cast created.' }
+            $last = Get-KmcTacticianUnit $records[1].world $recipient
+            if (@($last.shares).Count -ne 0 -or (Test-KmcTacticianHasFeat $last $guid)) { throw 'At the second expiry the recipient still holds a share or the fact.' }
+            if (@($records[1].world | Where-Object { @($_.shares).Count -gt 0 }).Count -ne 0) { throw 'The second expiry record still holds a share.' }
+            $final = Get-KmcTacticianUnit $t.final $recipient
+            if (@($final.shares).Count -ne 0 -or (Test-KmcTacticianHasFeat $final $guid)) { throw 'The final snapshot recipient still holds a share or the fact.' }
+        }
+        # Review R4: each expiry record against the native clock (see KmcTacticianTickSeconds): the recorded game time minus (the
+        # cast's record time plus the recipient's recorded remaining time) lies in [0, one tick].
+        Step 'share expiry timing' {
+            $records = @($t.expiries)
+            if ($records.Count -ne 2) { throw 'Not exactly two expiry records to time.' }
+            if (!(Test-KmcTacticianNumber $t.cast.gameSecondsAfter) -or !(Test-KmcTacticianNumber $t.second.gameSecondsAfter)) { throw 'A cast has no recorded game time.' }
+            $endA = [double]$t.cast.gameSecondsAfter + (Get-KmcTacticianRemaining $t.cast.everyAfter $recipient $a)
+            $endB = [double]$t.second.gameSecondsAfter + (Get-KmcTacticianRemaining $t.second.everyAfter $recipient $b)
+            Assert-KmcTacticianLag $records[0].gameSeconds $endA 'The first expiry'
+            Assert-KmcTacticianLag $records[1].gameSeconds $endB 'The second expiry'
+        }
+        # Record version 2: actual fact instances in every snapshot. The hires hold their own pick as one instance; any other unit
+        # holds the feat exactly as often as it has a carrying share (never two facts from two sources).
+        Step 'share fact instances' {
+            if ([string]::IsNullOrEmpty($guid)) { throw 'The feat is unreadable.' }
+            $named = @(@{ n = 'beforeShare'; w = $t.beforeShare }, @{ n = 'cast'; w = $t.cast.world }, @{ n = 'afterMovement'; w = $t.afterMovement },
+                @{ n = 'pause'; w = $t.pause.after }, @{ n = 'refused'; w = $t.refused.world }, @{ n = 'second'; w = $t.second.world }, @{ n = 'final'; w = $t.final })
+            $i = 0; foreach ($e in @($t.expiries)) { $named += @{ n = "expiry $i"; w = $e.world }; $i++ }
+            foreach ($s in $named) { Assert-KmcTacticianInstances $t $s.w $guid @($a,$b) $s.n }
         }
         Step 'share final' {
             if ($t.everyFinal -isnot [array] -or $t.everyFinal.Count -ne 0) { throw 'A share remains somewhere in the area.' }
@@ -371,11 +644,90 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
         Step "swift rest (pool before $poolBefore)" {
             if ((Get-KmcTacticianInt $t.rest.poolBefore 'rest pool before') -lt 0 -or (Get-KmcTacticianInt $t.rest.poolAfter 'rest pool after') -ne 5) { throw 'The native rest did not fill the five uses.' }
         }
-        Step 'swift cast' {
-            $c = $t.cast
-            if ($c.commandAction -cne 'Swift' -or $c.acted -isnot [bool] -or !$c.acted -or $c.available -isnot [bool] -or !$c.available -or $c.before.id -cne $a) { throw 'The swift cast did not act.' }
-            $before = Get-KmcTacticianInt $c.before.pool 'pool before'
-            if ($before -ne 5 -or (Get-KmcTacticianInt $c.after.pool 'pool after') -ne $before - 1) { throw 'The swift cast did not spend one of five uses.' }
+        Step 'swift cast' { Assert-KmcTacticianPaid $t $t.cast $a 'Swift' 5 }
+        Step 'swift cast command' { Assert-KmcTacticianCommand $t $t.cast $a 'Swift' $guid }
+        # Review R4: one continuous actor and pool across the twenty level records, the rest and the cast. Levelling raises the
+        # maximum without filling or spending the pool; the rest fills exactly the level-20 maximum; the cast starts from it.
+        Step 'swift continuity' {
+            if ($records -isnot [array] -or $records.Count -ne 20 -or [string]::IsNullOrEmpty($a)) { throw 'The level records are unreadable.' }
+            if (@($records | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne 1) { throw 'The level records are not one actor.' }
+            $pool = Get-KmcTacticianInt $records[0].pool 'level 1 pool'
+            if ($pool -ne 1 -or (Get-KmcTacticianInt $records[0].poolMax 'level 1 maximum') -ne 1) { throw 'Level 1 does not start with its one use.' }
+            for ($i = 1; $i -lt 20; $i++) {
+                if ((Get-KmcTacticianInt $records[$i].pool 'level pool') -ne $pool) { throw "The pool changed during levelling at level $($i + 1)." }
+                $kept = @($records[$i - 1].feats | Where-Object { [string]$_ -cnotin @($records[$i].feats) })
+                if ($kept.Count -ne 0) { throw "Level $($i + 1) does not keep the earlier fact instances." }
+            }
+            $top = $records[19]; $max = Get-KmcTacticianInt $top.poolMax 'level 20 maximum'
+            if ((Get-KmcTacticianInt $t.rest.poolBefore 'rest pool before') -ne $pool) { throw 'The rest did not start from the levelled pool.' }
+            $rested = Get-KmcTacticianInt $t.rest.poolAfter 'rest pool after'
+            if ($rested -ne $max) { throw 'The rest did not fill exactly the level-20 maximum.' }
+            $feats = (@($top.feats) -join '|')
+            foreach ($u in @($t.cast.before, (Get-KmcTacticianUnit $t.beforeShare $a))) {
+                if ([string]$u.id -cne $a -or (Get-KmcTacticianInt $u.pool 'pool before the cast') -ne $rested -or (Get-KmcTacticianInt $u.poolMax 'maximum before the cast') -ne $max -or
+                    (@($u.feats) -join '|') -cne $feats) { throw 'The caster before the cast is not the rested level-20 actor.' }
+            }
+            $spent = Get-KmcTacticianInt $t.cast.after.pool 'pool after the cast'
+            $later = @($t.cast.world, $t.final) + @(@($t.expiries) | ForEach-Object { ,$_.world })
+            foreach ($w in $later) {
+                $u = Get-KmcTacticianUnit $w $a
+                if ((Get-KmcTacticianInt $u.pool 'pool after the cast') -ne $spent -or (@($u.feats) -join '|') -cne $feats) { throw 'The caster pool or facts changed after the cast.' }
+            }
+        }
+        # Record version 2: the rest names the levelled actor and its maximum.
+        Step 'swift rest actor' {
+            $id = [string](Get-KmcTacticianRecorded $t $t.rest 'id' 'The rested actor')
+            $max = Get-KmcTacticianRecorded $t $t.rest 'poolMax' "The rested actor's maximum"
+            if ([string]::IsNullOrEmpty($a) -or $id -cne $a) { throw 'The rest was applied to another actor than the levelled hire.' }
+            if ((Get-KmcTacticianInt $max 'rest maximum') -ne (Get-KmcTacticianInt $records[19].poolMax 'level 20 maximum')) { throw 'The rested maximum is not the level-20 maximum.' }
+        }
+        # Review R4: every visible variant at every level is the shown form's variant of a distinct feat key, one per pick; a key is
+        # added exactly at 9 and 17 and never lost (the 8->9 change keeps the level-1 key in the swift form).
+        Step 'swift variant form' {
+            if ($records -isnot [array] -or $records.Count -ne 20) { throw 'The level records are unreadable.' }
+            $prev = $null
+            for ($i = 0; $i -lt 20; $i++) {
+                $L = $i + 1
+                $keys = Get-KmcTacticianVariantKeys $records[$i] $(if ($L -lt 9) { 'Standard' } else { 'Swift' })
+                if ($keys.Count -ne @($records[$i].picks).Count) { throw "Level $L shows $($keys.Count) variants for $(@($records[$i].picks).Count) picks." }
+                if ($null -ne $prev) {
+                    if (@($prev | Where-Object { $_ -cnotin $keys }).Count -ne 0) { throw "Level $L lost a variant." }
+                    $added = @($keys | Where-Object { $_ -cnotin $prev }).Count
+                    if ($added -ne $(if ($L -in @(9,17)) { 1 } else { 0 })) { throw "Level $L added $added variants." }
+                }
+                $prev = $keys
+            }
+        }
+        # Review R4: the third pick. The variant key added at 17 is the key of the share buff the swift cast delivered, and that
+        # share names the level-17 pick.
+        Step 'swift third pick binding' {
+            if ($records -isnot [array] -or $records.Count -ne 20 -or [string]::IsNullOrEmpty($guid)) { throw 'The level records or the level-17 pick are unreadable.' }
+            $k17 = @((Get-KmcTacticianVariantKeys $records[16] 'Swift') | Where-Object { $_ -cnotin (Get-KmcTacticianVariantKeys $records[15] 'Swift') })
+            if ($k17.Count -ne 1) { throw 'Level 17 did not add exactly one variant.' }
+            $shared = Get-KmcTacticianShareBuffKey $t.cast.everyAfter $a $guid
+            if ($shared -cne $k17[0]) { throw "The variant added at 17 is $($k17[0]) but the swift cast delivered the $shared share." }
+        }
+        # Record version 2: each visible variant names an earned pick in the shown form, each key keeps its feat across levels, and
+        # each pick's variant appears exactly at its level (1, 9 and 17, the third included).
+        Step 'swift variant feats' {
+            if ($records -isnot [array] -or $records.Count -ne 20) { throw 'The level records are unreadable.' }
+            $keyFeat = @{}
+            for ($i = 0; $i -lt 20; $i++) {
+                $L = $i + 1
+                $form = if ($L -lt 9) { 'Standard' } else { 'Swift' }
+                $entries = Assert-KmcTacticianVariantFeats $t $records[$i] $form $(if ($L -lt 9) { $script:KmcTacticianStandardParent } else { $script:KmcTacticianSwiftParent })
+                foreach ($e in $entries) {
+                    $key = $script:KmcTacticianVariantKey[[string]$e.variant]
+                    if ($keyFeat.ContainsKey($key) -and $keyFeat[$key] -cne [string]$e.feat) { throw "The $key variant changed its feat at level $L." }
+                    $keyFeat[$key] = [string]$e.feat
+                }
+            }
+            foreach ($pick in @($records[19].picks)) {
+                $level = [int]([string]$pick).Split(':')[0]; $feat = ([string]$pick).Split(':')[1]
+                $at = @($records[$level - 1].variantFeats | Where-Object { [string]$_.feat -ceq $feat }).Count
+                $before = if ($level -gt 1) { @($records[$level - 2].variantFeats | Where-Object { [string]$_.feat -ceq $feat }).Count } else { 0 }
+                if ($at -ne 1 -or $before -ne 0) { throw "The variant of the level-$level pick did not appear at level $level." }
+            }
         }
         Step 'swift product refusal' { Assert-KmcTacticianRefusals $t.range $a }
         Step 'swift recipients' {
@@ -384,13 +736,54 @@ function Assert-KmcCavalierTacticianEvidence($Request, $Cold, [switch]$PassThru)
             if (!(Test-KmcTacticianSameSet $actual (Get-SwiftSet))) { throw ('Recipients in the area (' + ($actual -join ',') + ') differ from the derived set (' + ((Get-SwiftSet) -join ',') + ').') }
             Assert-KmcTacticianDurations $t.cast.everyAfter $a 75 78.5 $guid
         }
+        $recipient = [string]$f.rider
         Step 'swift recipient' {
             $null = Get-SwiftSet
             $u = $t.cast.recipient
-            if ($u.id -cne $f.rider) { throw 'The recipient is not the foundation owner.' }
+            if ([string]::IsNullOrEmpty($recipient) -or $u.id -cne $recipient) { throw 'The recipient is not the foundation owner.' }
+            # Review R4: named, untrained and admitted, holding one carried fact of the level-17 pick.
+            if ([string]$t.olderCheckpoint.id -cne $recipient -or @($t.olderCheckpoint.picks).Count -ne 0 -or (Test-KmcTacticianHasFeat $t.olderCheckpoint $guid)) { throw 'The named recipient is not the untrained foundation owner.' }
+            $prior = Get-KmcTacticianUnit $t.beforeShare $recipient
+            if ((Test-KmcTacticianHasFeat $prior $guid) -or @($prior.shares).Count -ne 0) { throw 'The named recipient held the feat or a share before the cast.' }
+            if ((Get-SwiftSet) -cnotcontains $recipient) { throw 'The named recipient is not admitted.' }
             $shares = @($u.shares | Where-Object { [string]$_.caster -ceq $a })
             if ($shares.Count -ne 1 -or [string]$shares[0].feat -cne $guid -or !(Test-KmcTacticianNumber $shares[0].remaining) -or
                 [double]$shares[0].remaining -lt 75 -or [double]$shares[0].remaining -gt 78.5 -or !(Test-KmcTacticianHasFeat $u $guid)) { throw 'The recipient does not hold thirteen rounds of the feat.' }
+            if ($shares[0].carries -isnot [bool] -or !$shares[0].carries -or [string]$shares[0].carried -cne (Get-KmcTacticianFactHash $u $guid)) { throw 'The share does not carry the fact the recipient holds.' }
+            if ((Get-KmcTacticianFactHash (Get-KmcTacticianUnit $t.cast.world $recipient) $guid) -cne (Get-KmcTacticianFactHash $u $guid)) { throw 'The world snapshot and the recipient record differ.' }
+        }
+        # Review R4: the swift expiry must have evidence. Exactly one expiry record (none is absent, two a duplicate), the recipient
+        # exactly once in it without a share or the fact, and no share from the caster anywhere in the observed world.
+        Step 'swift expiry' {
+            $records = @($t.expiries)
+            if ($records.Count -eq 0) { throw 'No expiry record: the swift expiry is absent.' }
+            if ($records.Count -gt 1) { throw "$($records.Count) expiry records: a duplicate or extra record." }
+            $u = Get-KmcTacticianUnit $records[0].world $recipient
+            if (@($u.shares).Count -ne 0 -or [string]::IsNullOrEmpty($guid) -or (Test-KmcTacticianHasFeat $u $guid)) { throw 'At the expiry the recipient still holds a share or the fact.' }
+            if (@($records[0].world | Where-Object { @($_.shares).Count -gt 0 }).Count -ne 0) { throw 'The expiry record still holds a share.' }
+        }
+        Step 'swift expiry timing' {
+            $records = @($t.expiries)
+            if ($records.Count -ne 1) { throw 'Not exactly one expiry record to time.' }
+            if (!(Test-KmcTacticianNumber $t.cast.gameSecondsAfter)) { throw 'The cast has no recorded game time.' }
+            $end = [double]$t.cast.gameSecondsAfter + (Get-KmcTacticianRemaining $t.cast.everyAfter $recipient $a)
+            Assert-KmcTacticianLag $records[0].gameSeconds $end 'The swift expiry'
+        }
+        # Record version 2: actual fact instances. The caster holds each of its three picks as one instance; any other unit holds
+        # the shared feat exactly as often as it has a carrying share.
+        Step 'swift fact instances' {
+            if ([string]::IsNullOrEmpty($guid) -or [string]::IsNullOrEmpty($a)) { throw 'The hire or level-17 pick is unreadable.' }
+            $named = @(@{ n = 'beforeShare'; w = $t.beforeShare }, @{ n = 'cast'; w = $t.cast.world }, @{ n = 'recipient'; w = @($t.cast.recipient) }, @{ n = 'final'; w = $t.final })
+            $i = 0; foreach ($e in @($t.expiries)) { $named += @{ n = "expiry $i"; w = $e.world }; $i++ }
+            foreach ($s in $named) { Assert-KmcTacticianInstances $t $s.w $guid @($a) $s.n }
+            foreach ($pick in @($records[19].picks)) {
+                $feat = ([string]$pick).Split(':')[1]
+                foreach ($s in $named) {
+                    if (@($s.w | Where-Object { [string]$_.id -ceq $a }).Count -eq 0) { continue }
+                    $own = Get-KmcTacticianInstances $t (Get-KmcTacticianUnit $s.w $a) $feat
+                    if ($own.Count -ne 1) { throw "$($s.n): the caster holds its pick $feat as $($own.Count) instances." }
+                }
+            }
         }
         Step 'swift final' {
             $null = Get-SwiftSet
