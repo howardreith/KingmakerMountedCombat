@@ -1,5 +1,16 @@
 # Cavalier current status · 18 December 2026
 
+## Sprint 03A re-frozen after Pro's second review · 18 December 2026
+
+**Frozen 03A source H = `c9a78484a26585ffabcc59a6a8d497208aae2fff`** (this records commit follows it); it supersedes `c075b443` below. Windows Candidate on H: **26/26** in 8.5 minutes (ledger `cavalier-sprint03-20261217` row 38; adds the combat lease probe), log SHA-256 `d88f3870d8c5c698b17b7b20795fa89339b796161c48c51ba93e4fbac2fcf73d`, Release DLL `9a419fe9d6f2dcf620a5ebb6a018c9b4bd38dd262d81b1efac0373e2beff1a4f`, 10,415,104 bytes (70,656 below 10 MiB). Validation spent 187.12 of 420 minutes.
+
+- **F1** a feat held only through a share never passes to a pet: the entitlement check, the native `ShareFeaturesWithCompanion.OnTurnOn` (load, area change) and the level-up preview copy.
+- **F2** the combat scenario declares its own commands to the party lease, judges a refused command as the engine marks it, and keeps the main character outside both casters' range.
+- **F3** a hire's level-1 Tactician pick is consumed once.
+- Two audits asked whether genuine lifecycle and combat runs could pass; their findings are corrected (native final death, native base CMD total, layout record). A replay on the hub's shipped navigation graphs fits both layouts from 82 of 82 starts (`analysis-cache/cavalier-sprint03-20261217/navmesh/`).
+
+Offline only: no package, WhatIf or game run; live work stays paused at the owner's direction. [Sprint 03A record](docs/missions/cavalier/SPRINT-03A-TACTICIAN.md)
+
 ## Sprint 03A frozen for Pro's review · 18 December 2026
 
 **Frozen 03A source H = `c075b4435273894c14dca6ff09792e89add80ab9`** (this records commit follows it). Windows Candidate on H: **25/25** in 8.45 minutes (ledger `cavalier-sprint03-20261217` row 35; focused selections incl. the Tactician, lifecycle and combat readers, Challenge and Display), log SHA-256 `cf55a9ba3aa9604efec3082e8932bd4fcc29c52bc9591e3d96b5b4efa03cce0`, Release DLL `0be4e52a67b4328318a466b9985655be83976b53b7bcf8fcda7b9c28c71eb743`, 10,404,864 bytes (80,896 below 10 MiB). Validation spent 157.85 of 420 minutes. After the freeze review (FREEZE WITH NOTES) the branch added offline share persistence (`319846a6`, load repays a dropped carried fact), the level-up copy strip that native copies need (`f5b1cb04`: preview and plan units carry no buffs) and a strip retry (`c075b443`); each reviewed. Earlier Candidates on `114e6ad0` (row 32) and `dff8c69a` (row 34) are superseded; the one on `4700f71f` was stopped (void). No package, WhatIf or game run since the owner's decline; nothing in this section is native evidence. 03B carries H by merge.
