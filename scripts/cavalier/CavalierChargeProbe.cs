@@ -77,6 +77,8 @@ public static class CavalierChargeProbe
     static BlueprintActivatableAbility tripToggle, pushToggle;
     static string preference = "Off";
     static bool hasMighty = true, sight = true;
+    // Reach the wielder's equipment adds to his weapons, as the native ReachRange counts it.
+    static int addedReach;
     static readonly HashSet<object> unconscious = new HashSet<object>(), cannotFall = new HashSet<object>(), friends = new HashSet<object>(), gone = new HashSet<object>(), unhandled = new HashSet<object>();
     static readonly Dictionary<object, int> values = new Dictionary<object, int>();
     static readonly Dictionary<object, float> bodies = new Dictionary<object, float>();
@@ -136,9 +138,9 @@ public static class CavalierChargeProbe
         object progression = Blank(typeof(UnitDescriptor).GetField("Progression", F).FieldType); Set(progression, "CharacterLevel", 20); Set(descriptor, "Progression", progression);
         Set(progression, "Features", Collection(typeof(FeatureCollection))); Set(descriptor, "Buffs", Collection(typeof(BuffCollection))); Set(descriptor, "Logic", Collection(typeof(UnitDescriptor).GetField("Logic", F).FieldType));
         var parts = Blank<UnitPartsManager>(); Set(parts, "m_Parts", new Dictionary<Type, UnitPart>()); Set(descriptor, "m_Parts", parts);
-        var stats = Blank<CharacterStats>(); Set(stats, "HitPoints", Blank<ModifiableValueHitPoints>()); Set(stats, "DamageNonLethal", Blank<ModifiableValue>()); Set(stats, "BaseAttackBonus", Blank<ModifiableValue>());
+        var stats = Blank<CharacterStats>(); Set(stats, "HitPoints", Blank<ModifiableValueHitPoints>()); Set(stats, "DamageNonLethal", Blank<ModifiableValue>()); Set(stats, "BaseAttackBonus", Blank<ModifiableValue>()); Set(stats, "Reach", Blank<ModifiableValue>());
         Set(stats, "Constitution", Blank<ModifiableValueAttributeStat>()); Set(descriptor, "Stats", stats);
-        values[stats.HitPoints] = 20; values[stats.Constitution] = 14; values[stats.BaseAttackBonus] = 20;
+        values[stats.HitPoints] = 20; values[stats.Constitution] = 14; values[stats.BaseAttackBonus] = 20; values[stats.Reach] = 5;
         return actor;
     }
     static void Harm(UnitEntityData unit, int damage) { Set(unit.Descriptor, "m_Damage", damage); }
@@ -169,8 +171,8 @@ public static class CavalierChargeProbe
         // admission (1.4 m of bodies), outside the rider's own footprint (1.0 m).
         public Strike()
         {
-            float reach = Reach;
-            Rider = Unit("rider", 0.5f, 0f); Mount = Unit("mount", 0.9f, 0f); Target = Unit("target", 0.5f, reach + 1.3f);
+            Rider = Unit("rider", 0.5f, 0f); Mount = Unit("mount", 0.9f, 0f); Target = Unit("target", 0.5f, Reach + addedReach.Feet().Meters + 1.3f);
+            values[Rider.Stats.Reach] = 5 + addedReach;
             Type pair = K("Integration.MountedPairAttackCommand");
             Command = (UnitAttack)Blank(pair);
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", Target);
@@ -199,7 +201,7 @@ public static class CavalierChargeProbe
         {
             var weapon = held ?? Weapon(edge, WeaponReachFeet);
             var blow = new Blow { Stats = Blank<RuleCalculateWeaponStats>(), Attack = Blank<RuleAttackWithWeapon>(), Roll = Blank<RuleAttackRoll>(), Bonus = Blank<RuleCalculateAttackBonus>() };
-            Set(blow.Stats, "Weapon", weapon); blow.Stats.DoubleCriticalEdge = keen;
+            Set(weapon, "Wielder", Rider.Descriptor); Set(blow.Stats, "Weapon", weapon); blow.Stats.DoubleCriticalEdge = keen;
             Set(blow.Attack, "Weapon", weapon); Set(blow.Attack, "WeaponStats", blow.Stats); Set(blow.Attack, "IsCharge", isCharge); Set(blow.Attack, "IsAttackOfOpportunity", opportunity);
             Set(blow.Roll, "WeaponStats", blow.Stats); Set(blow.Roll, "RuleAttackWithWeapon", blow.Attack); Set(blow.Attack, "AttackRoll", blow.Roll);
             var inner = Blank<RuleCalculateAttackBonusWithoutTarget>(); Set(inner, "Weapon", weapon); Set(inner, "BonusSources", new List<BonusSource>()); Set(blow.Bonus, "m_InnerRule", inner);
@@ -220,7 +222,7 @@ public static class CavalierChargeProbe
     static void Reset(string choice)
     {
         foreach (var set in new[] { unconscious, cannotFall, friends, gone, unhandled }) set.Clear();
-        maneuvers.Clear(); during = null; preference = choice; hasMighty = true; sight = true; cavalierLevel = 11; hasCapstone = false;
+        maneuvers.Clear(); during = null; preference = choice; hasMighty = true; sight = true; cavalierLevel = 11; addedReach = 0; hasCapstone = false;
         saves.Clear(); durations.Clear(); applied.Clear(); log.Clear(); resists.Clear(); conditions.Clear(); saveRoll = 1; durationRoll = 1;
     }
     // The charge strike and then a second swing of the same command, both hitting; returns every maneuver either of them caused.
@@ -254,6 +256,8 @@ public static class CavalierChargeProbe
             stub(typeof(UnitEntityData).GetMethod("HasLOS", F, null, new[] { typeof(UnitEntityData) }, null), "Sight");
             stub(typeof(EntityDataBase).GetMethod("get_IsInGame", F), "InGame"); stub(typeof(UnitEntityData).GetMethod("IsEnemy", F), "Enemy");
             stub(typeof(UnitHelper).GetMethod("CanBeKnockedOff", F), "Knock");
+            // The product's own patch on the genuine native calculation, as MountedPatchController installs it.
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculating", F)), new Harmony12.HarmonyMethod(hooks.GetMethod("CavalierCalculated", F)), null);
             stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits");
             stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
             stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
@@ -329,6 +333,8 @@ public static class CavalierChargeProbe
                 expect("on an unconscious target", 0, s => unconscious.Add(s.Target.Descriptor.State));
                 expect("on a target that left the game", 0, s => gone.Add(s.Target));
                 expect("once either has moved out of the strike's mounted reach", 0, s => Set(s.Target, "m_Position", new UnityEngine.Vector3(Reach + 1.6f, 0f, 0f)));
+                Check(Run(kind, AttackResult.Hit, null, () => addedReach = 5).Count == 1, "C04A-2 " + kind + " uses the whole reach of the strike, what the rider's equipment adds to the weapon included");
+                Check(Run(kind, AttackResult.Hit, s => Set(s.Target, "m_Position", new UnityEngine.Vector3(Reach + 5.Feet().Meters + 1.6f, 0f, 0f)), () => addedReach = 5).Count == 0, "C04A-2 " + kind + " never beyond that added reach");
                 expect("without a clear line", 0, s => sight = false);
                 expect("by a rider whose own weapon dropped it this instant", 0, s => Harm(s.Rider, 20));
                 expect("by a rider already fallen", 0, s => unconscious.Add(s.Rider.Descriptor.State));
@@ -367,25 +373,27 @@ public static class CavalierChargeProbe
     sealed class Hit
     {
         public bool Threat, Confirmed, Charge = true, OtherDamage; public Kingmaker.Enums.WeaponCategory Category = Sword; public string Choice = "Off";
-        public Func<UnitEntityData, object[]> Defenses; public Action<Strike> Outcome; public int? Foreign;
+        public Func<UnitEntityData, object[]> Defenses; public Action<Strike> Outcome; public int? Foreign; public string ForeignPlace; public bool Again;
     }
-    sealed class Trace { public Strike Strike; public int Before, After, Weapon; public int? Modifier; public List<string> Chunks; public string Text { get { return string.Join(" + ", Chunks.ToArray()) + " = " + Before; } } }
-    // Another mod's own multiplier on the weapon damage, written before the capstone sees it.
+    sealed class Trace { public Trace Second; public Strike Strike; public int Before, After, Weapon; public int? Modifier; public List<string> Chunks; public string Text { get { return string.Join(" + ", Chunks.ToArray()) + " = " + Before; } } }
+    // Another mod's own multiplier on the weapon damage: as a global handler it writes before the target's immunities, as a handler of the
+    // attacker after them, and in the did-trigger phase after the calculation.
     public sealed class ForeignMultiplier : IGlobalRulebookHandler<RuleCalculateDamage>
     {
         public int Value;
         public void OnEventAboutToTrigger(RuleCalculateDamage evt) { evt.DamageBundle.WeaponDamage.CriticalModifier = Value; }
         public void OnEventDidTrigger(RuleCalculateDamage evt) { }
     }
+    public sealed class ForeignAttacker : IInitiatorRulebookHandler<RuleCalculateDamage>
+    {
+        public int Value; public bool Late; public UnitEntityData Unit;
+        public UnitEntityData GetSubscribingUnit() { return Unit; }
+        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { if (!Late) evt.DamageBundle.WeaponDamage.CriticalModifier = Value; }
+        public void OnEventDidTrigger(RuleCalculateDamage evt) { if (Late) evt.DamageBundle.WeaponDamage.CriticalModifier = Value; }
+    }
     static PhysicalDamage Physical(int dice, int bonus, bool precision)
     {
         var damage = new PhysicalDamage(new DiceFormula(dice, DiceType.One), Kingmaker.Enums.Damage.PhysicalDamageForm.Slashing); damage.AddBonus(bonus); damage.Precision = precision; damage.Maximized = true; return damage;
-    }
-    static GameLogicComponent Capstone(UnitEntityData owner)
-    {
-        var source = capstoneBlueprint.ComponentsArray[0]; var component = (GameLogicComponent)Blank(source.GetType());
-        foreach (FieldInfo field in source.GetType().GetFields()) if (!field.IsStatic) field.SetValue(component, field.GetValue(source));
-        Set(component, "Owner", owner.Descriptor); return component;
     }
     // 10 eligible (5 dice, 5 flat), 4 precision, 3 energy and 2 from an independent physical die, as a real bundle of the strike.
     static Trace Land(Hit hit, int independent = 0)
@@ -394,7 +402,11 @@ public static class CavalierChargeProbe
         var weapon = Weapon(19, WeaponReachFeet); Set(weapon.Blueprint.Type, "Category", hit.Category);
         if (hit.Category == Spear) Set(weapon.Blueprint.Type, "m_CriticalModifier", Kingmaker.Enums.Damage.DamageCriticalModifierType.X3);
         var strike = new Strike(); Trace trace = null;
-        strike.Act(hit.Confirmed ? AttackResult.CriticalHit : AttackResult.Hit, 19, hit.Charge, false, false, s =>
+        var mine = RulebookEventBus.InitiatorRulebookSubscribers.Sure(strike.Rider); var theirs = RulebookEventBus.TargetRulebookSubscribers.Sure(strike.Target);
+        if (hit.Defenses != null) foreach (object defense in hit.Defenses(strike.Target)) theirs.Subscribe((ITargetRulebookSubscriber)defense);
+        var foreign = hit.Foreign.HasValue && hit.ForeignPlace == null ? new ForeignMultiplier { Value = hit.Foreign.Value } : null; if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Subscribe(foreign);
+        if (hit.Foreign.HasValue && hit.ForeignPlace != null) mine.Subscribe(new ForeignAttacker { Value = hit.Foreign.Value, Late = hit.ForeignPlace == "late", Unit = strike.Rider });
+        Action<Strike> deal = s =>
         {
             var blow = s.Blows.Last(); Set(blow.Roll, "IsCriticalRoll", hit.Threat || hit.Confirmed); Set(blow.Roll, "IsCriticalConfirmed", hit.Confirmed);
             var first = Physical(5, 5, false); if (hit.Confirmed) first.CriticalModifier = blow.Stats.CriticalMultiplier;
@@ -402,27 +414,29 @@ public static class CavalierChargeProbe
             bundle.Add(Physical(0, 4, true));
             var energy = new EnergyDamage(new DiceFormula(0, DiceType.Zero), Kingmaker.Enums.Damage.DamageEnergyType.Fire); energy.AddBonus(3); bundle.Add(energy);
             if (independent > 0) bundle.Add(Physical(independent, 0, false));
-            var deal = new RuleDealDamage(s.Rider, s.Target, bundle) { AttackRoll = blow.Roll, Reason = blow.Attack };
-            Set(blow.Attack, "MeleeDamage", hit.OtherDamage ? null : deal);
-            var mine = RulebookEventBus.InitiatorRulebookSubscribers.Sure(s.Rider); var theirs = RulebookEventBus.TargetRulebookSubscribers.Sure(s.Target);
-            if (hasCapstone) mine.Subscribe((IInitiatorRulebookSubscriber)Capstone(s.Rider));
-            if (hit.Defenses != null) foreach (object defense in hit.Defenses(s.Target)) theirs.Subscribe((ITargetRulebookSubscriber)defense);
-            var foreign = hit.Foreign.HasValue ? new ForeignMultiplier { Value = hit.Foreign.Value } : null; if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Subscribe(foreign);
-            try
-            {
-                // The preparation rule's own body only adds sneak attack and precise strike dice (none here, and it reads the whole sheet): its handlers run.
-                var prepare = new RulePrepareDamage(deal); RulebookEventBus.OnEventAboutToTrigger(prepare); RulebookEventBus.OnEventDidTrigger(prepare);
-                var calculation = Rulebook.Trigger(new RuleCalculateDamage(deal));
-                trace = new Trace { Strike = s, Before = calculation.CalculatedDamage.Sum(v => v.ValueWithoutReduction), After = calculation.CalculatedDamage.Where(v => !v.Source.Immune).Sum(v => v.FinalValue), Weapon = calculation.CalculatedDamage[0].ValueWithoutReduction,
+            var damage = new RuleDealDamage(s.Rider, s.Target, bundle) { AttackRoll = blow.Roll, Reason = blow.Attack };
+            Set(blow.Attack, "MeleeDamage", hit.OtherDamage ? null : damage);
+            // The preparation rule's own body only adds sneak attack and precise strike dice (none here, and it reads the whole sheet): its handlers run.
+            var prepare = new RulePrepareDamage(damage); RulebookEventBus.OnEventAboutToTrigger(prepare); RulebookEventBus.OnEventDidTrigger(prepare);
+            var calculation = Rulebook.Trigger(new RuleCalculateDamage(damage));
+            var made = new Trace { Strike = s, Before = calculation.CalculatedDamage.Sum(v => v.ValueWithoutReduction), After = calculation.CalculatedDamage.Where(v => !v.Source.Immune).Sum(v => v.FinalValue), Weapon = calculation.CalculatedDamage[0].ValueWithoutReduction,
                     Modifier = first.CriticalModifier, Chunks = calculation.CalculatedDamage.Select(v => v.Source.Type + (v.Source.Precision ? "/precision" : "") + "=" + v.ValueWithoutReduction).ToList() };
-            }
-            finally { if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(foreign); RulebookEventBus.InitiatorRulebookSubscribers.Remove(s.Rider); RulebookEventBus.TargetRulebookSubscribers.Remove(s.Target); }
+            if (trace == null) trace = made; else trace.Second = made;
             if (hit.Outcome != null) hit.Outcome(s);
-        }, weapon);
+        };
+        try
+        {
+            for (int swing = 0; swing < (hit.Again ? 2 : 1); swing++) strike.Act(hit.Confirmed ? AttackResult.CriticalHit : AttackResult.Hit, 19, hit.Charge, false, false, deal, weapon);
+        }
+        finally { if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(foreign); RulebookEventBus.InitiatorRulebookSubscribers.Remove(strike.Rider); RulebookEventBus.TargetRulebookSubscribers.Remove(strike.Target); }
         return trace;
     }
     static int level = 20, nextSave = 1, nextDuration = 1; static bool capstoneOwned = true; static string[] nextResists = new string[0];
-    static T Defense<T>(UnitEntityData target) where T : GameLogicComponent { var made = Blank<T>(); Set(made, "Owner", target.Descriptor); return made; }
+    // A native immunity: a fact of the target whose component is also its rule handler.
+    static T Defense<T>(UnitEntityData target) where T : GameLogicComponent
+    {
+        var made = Blank<T>(); Set(made, "Owner", target.Descriptor); var fact = Blank<Feature>(); Set(fact, "m_Components", new List<GameLogicComponent> { made }); Set(fact, "Active", true); Facts(target).Add(fact); return made;
+    }
     static object[] CriticalImmunity(UnitEntityData target) { return new object[] { Defense<AddImmunityToCriticalHits>(target) }; }
     static object[] Incorporeal(UnitEntityData target) { return new object[] { Defense<GhostCriticalAndPrecisionImmunity>(target) }; }
     // Native damage reduction held by a genuine UnitPartDamageReduction.
@@ -470,15 +484,26 @@ public static class CavalierChargeProbe
         }
         var reduced = Land(new Hit { Defenses = t => new[] { Reduction(t, 5, false) } });
         Check(reduced.Before == 10 * charge + 7 && reduced.After == reduced.Before - 5, id + " damage reduction 5/- is applied once, after the multiplication: " + reduced.Before + " to " + reduced.After);
-        foreach (bool confirmed in new[] { false, true })
-        {
-            expectedReports++;
-            var foreign = Land(new Hit { Confirmed = confirmed, Foreign = 7 });
-            Check(foreign.Weapon == 70 && foreign.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)), id + " another effect's own x7 on a " + (confirmed ? "confirmed critical" : "hit") + " stands alone, unfolded and reported");
-            foreignSaves = saves.Count; Check(foreignSaves == (confirmed && capstoneKey == "SupremeCharge" ? 1 : 0), id + " and it " + (confirmed ? "does not change" : "never invents") + " the critical effect");
-        }
+        foreach (string place in new[] { "global", "attacker" })
+            foreach (var kind in new[] { new { name = "a hit", confirmed = false, defenses = (Func<UnitEntityData, object[]>)null }, new { name = "a confirmed critical", confirmed = true, defenses = (Func<UnitEntityData, object[]>)null },
+                new { name = "a critical an incorporeal target cancels", confirmed = true, defenses = (Func<UnitEntityData, object[]>)Incorporeal } })
+            {
+                // Written before the target's immunity, the foreign multiplier is cleared with the critical and the charge applies as usual.
+                bool cleared = kind.defenses != null && place == "global"; if (!cleared) expectedReports++;
+                var foreign = Land(new Hit { Confirmed = kind.confirmed, Foreign = 7, ForeignPlace = place == "global" ? null : place, Defenses = kind.defenses });
+                string seen = id + " another effect's own x7 (" + place + " handler) on " + kind.name;
+                if (cleared) Check(foreign.Modifier == null && log.SequenceEqual(new[] { capstoneKey + " x" + charge }) && saves.Count == 0, seen + " is cleared with it, the charge multiplier applies");
+                else Check(foreign.Weapon == 70 && foreign.Modifier == 7 && log.All(line => !line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) && foreign.Chunks.Count == 3 + ExtraChunks(kind.confirmed && kind.defenses == null), seen + " stands alone, unfolded and reported: " + foreign.Text);
+                Check(saves.Count == (kind.confirmed && kind.defenses == null && capstoneKey == "SupremeCharge" ? 1 : 0), seen + (kind.confirmed && kind.defenses == null ? " does not change" : " never invents") + " a critical effect");
+            }
+        var late = Land(new Hit { Foreign = 7, ForeignPlace = "late" });
+        Check(late.Modifier == 7 && late.Weapon == 10 * charge && log.SequenceEqual(new[] { capstoneKey + " x" + charge }) && saves.Count == 0, id + " a modifier another effect writes after the calculation stays its own, and the log names only the charge's x" + charge);
+        var twice = Land(new Hit { Confirmed = true, Again = true, Choice = "Trip" });
+        Check(twice.Second.Before == 27 && twice.Second.Modifier == 2 && twice.Second.Chunks.Count == 3 && maneuvers.Count == 1 && log.Count(line => line.StartsWith(capstoneKey + " x", StringComparison.Ordinal)) == 1 && saves.Count == (capstoneKey == "SupremeCharge" ? 1 : 0) && applied.Count == saves.Count,
+            id + " a second confirmed critical of the same command is an ordinary x2 (" + twice.Second.Text + ") with no second maneuver, save, condition or log line");
     }
-    static int foreignSaves;
+    // Chunks a capstone itself adds to a genuine critical.
+    static int ExtraChunks(bool critical) { return 0; }
 
     public static int RunSupreme(Assembly product)
     {
@@ -522,8 +547,6 @@ public static class CavalierChargeProbe
             Action<Strike> watch = s => during = rule => order.Add("maneuver after " + saves.Count + " saves");
             var both = Land(new Hit { Confirmed = true, Choice = "Trip", Outcome = watch });
             Check(order.SequenceEqual(new[] { "maneuver after 0 saves" }) && maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1 && both.Weapon == 30, "C04B-3 one strike: its damage, one free maneuver, then one save and one condition");
-            both.Strike.Act(AttackResult.CriticalHit, 19, true, false, false, null);
-            Check(maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1, "C04B-3 the second swing of the same command adds nothing");
         });
     }
     static UnitPart Spent(UnitEntityData unit)
