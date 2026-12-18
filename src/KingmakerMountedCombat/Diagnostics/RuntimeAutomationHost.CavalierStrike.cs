@@ -643,7 +643,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         ["autoHit"] = roll.AutoHit, ["autoMiss"] = roll.AutoMiss,
                         ["defenseRule"] = StrikeId(roll.ACRule), ["calculatedAC"] = roll.ACRule?.TargetAC,
                         ["adjustment"] = host.strikeDefense != null && roll.Target.Stats.AC.Modifiers.Contains(host.strikeDefense)
-                            ? StrikeId(host.strikeDefense) : 0
+                            ? StrikeId(host.strikeDefense) : 0,
+                        // Since the Sprint 03B Banner (level 5): the attacker's Banner effects with their sources' Cavalier levels, its
+                        // blindness, and the Banner's roll-scoped morale modifiers, so the reader attributes the Banner term.
+                        ["bannerEffects"] = StrikeBannerEffects(roll.Initiator, graph),
+                        ["bannerBlind"] = roll.Initiator.Descriptor.State.HasCondition(UnitCondition.Blindness),
+                        ["banner"] = StrikeBannerModifiers(roll.Initiator, graph)
                     };
                     if (host.fixtureAdmission.Multi)
                     {
@@ -672,6 +677,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 catch (Exception e) { host.challengeRollErrors.Add(e.ToString()); }
             }
         }
+
+        private static JArray StrikeBannerEffects(UnitEntityData actor, CavalierClassGraph graph) => new JArray(actor.Descriptor.Buffs.Enumerable
+            .Where(b => ReferenceEquals(b.Blueprint, graph.BannerEffect)).Select(b => new JObject { ["caster"] = b.Context?.MaybeCaster?.UniqueId,
+                ["level"] = b.Context?.MaybeCaster?.Descriptor.Progression.GetClassLevel(graph.Class) ?? 0 }));
+
+        private static JArray StrikeBannerModifiers(UnitEntityData actor, CavalierClassGraph graph) => new JArray(actor.Stats.AdditionalAttackBonus.Modifiers
+            .Where(m => ReferenceEquals(m.Source?.Blueprint, graph.BannerEffect)).Select(m => new JObject { ["value"] = m.ModValue,
+                ["descriptor"] = m.ModDescriptor.ToString(), ["caster"] = (m.Source as Buff)?.Context?.MaybeCaster?.UniqueId }));
 
         private Vector3 StrikeSide(UnitEntityData rider, UnitEntityData mark, UnitEntityData horse)
         {

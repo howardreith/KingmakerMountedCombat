@@ -179,15 +179,17 @@ function ChargeRoll([string]$Part, [string]$Actor, [int]$Roll, [bool]$Charge, [i
     $mods = @(if ($Banner) { [ordered]@{ value=$Banner; descriptor='Morale'; caster='rider'; component='$KMC_Cavalier_Banner_Bonus' } })
     [ordered]@{ part=$Part; frame=3000 + $Roll; actor=$Actor; target='foe'; roll=$Roll; attack=$Roll + 500; charge=$Charge; opportunity=$false; d20=11; hit=$true
         attackBonus=9; calculation=[ordered]@{ innerResult=9; result=9; concealment=0; flanking=0; shootIntoCombat=0; bab=6; playerFaction=$true; trueDeath=$false }
-        stock=@($Stock); cavalier=@($Cavalier); banner=$mods; morale=@(if ($Banner) { [ordered]@{ value=$Banner; source=('d'*32) } })
+        stock=@($Stock); cavalier=@($Cavalier); banner=$mods; morale=@(if ($Banner) { [ordered]@{ value=$Banner; source=('d'*32); banner=$true } })
         effects=$e; listeners=[ordered]@{save=1;attack=1}; blind=$false; ac=$Ac; chargeBuff=$Buff; bannerStats=@(if ($Banner) { "AdditionalAttackBonus:Morale:$Banner" }) }
 }
-function ChargePart([bool]$Cancel) {
-    $p = [ordered]@{ ability='c78506dd0e14f7c45a599990e4e65038'; lane=[ordered]@{ point=@(8,0,0); radius=8.0; angle=90; tried=1; sourceDistance=7.6; targetDistance=8.0 }
-        before=(ChargeActor 'main' 1 0 0 $true); click=4000; shell=41; acts=@(); terminal=4100; result=$(if ($Cancel) { 'Interrupt' } else { 'Success' }); acted=$true; travel=$(if ($Cancel) { 1.4 } else { 6.6 })
-        rolls=@(if (!$Cancel) { 31 }); handed=$(if ($Cancel) { 0 } else { 77 }); terminalAC=$(if ($Cancel) { 0 } else { -2 }); expiry=4300; after=(ChargeActor 'main' 1 0 0 $true) }
-    if ($Cancel) { $p.stop = [ordered]@{ frame=4050; moved=1.2; charging=$true; buff=0; ac=0; standard=6.0; commands=1 } }
-    $p
+function ChargePart {
+    [ordered]@{ ability='c78506dd0e14f7c45a599990e4e65038'; lane=[ordered]@{ point=@(8,0,0); radius=8.0; angle=90; tried=1; sourceDistance=7.6; targetDistance=8.0 }
+        before=(ChargeActor 'main' 1 0 0 $true); click=4000; shell=41; acts=@(); terminal=4100; result='Success'; acted=$true; travel=6.6
+        rolls=@(31); handed=77; terminalAC=-2; expiry=4300; after=(ChargeActor 'main' 1 0 0 $true) }
+}
+function StrikeRow([int]$Roll, [bool]$Charge) {
+    [ordered]@{ roll=$Roll; charge=$Charge; opportunity=$false; bannerEffects=@([ordered]@{ caster='rider'; level=6 }); bannerBlind=$false
+        banner=@(if ($Charge) { [ordered]@{ value=1; descriptor='Morale'; caster='rider' } }) }
 }
 $chargeAreas = @([ordered]@{ id='area-rider'; caster='rider'; ended=$false; units=@('rider','horse','main') })
 $bannerCharge = [ordered]@{
@@ -196,78 +198,145 @@ $bannerCharge = [ordered]@{
     before=@((ChargeActor 'rider' 1 0 0 $true),(ChargeActor 'horse' 1 0 0 $true),(ChargeActor 'main' 1 0 0 $true)); areasBefore=$chargeAreas; errors=@()
     rolls=@((ChargeRoll 'cavalier' 'rider' 21 $true @(2) @(2) 1 0 66),(ChargeRoll 'cavalier' 'rider' 22 $false @(2) @() 0 0 66),(ChargeRoll 'ally' 'main' 31 $true @(2) @() 1 -2 77))
     afterCavalier=@((ChargeActor 'rider' 1 0 0 $true),(ChargeActor 'horse' 1 0 0 $true),(ChargeActor 'main' 1 0 0 $true))
-    ally=(ChargePart $false); cancel=(ChargePart $true)
+    ally=(ChargePart)
     cleanup=@((ChargeActor 'rider' 1 0 0 $true),(ChargeActor 'horse' 1 0 0 $true),(ChargeActor 'main' 1 0 0 $true))
     census=@(foreach ($u in 'rider','horse','main') { [ordered]@{ id=$u; effects=@(EffectRow 'rider' (200 + [array]::IndexOf(@('rider','horse','main'), $u))) } }); areasAfter=$chargeAreas
 }
-$chargeValid = Copy-Evidence ([ordered]@{ combatFixture=[ordered]@{ runId='cav03-banner-charge-01'; rider='rider'; horse='horse'; control='main'; foe=[ordered]@{ id='foe' }
-    strike=[ordered]@{ rolls=@([ordered]@{roll=21},[ordered]@{roll=22}) }; bannerCharge=$bannerCharge }; owner=[ordered]@{id='rider'} })
+$chargeValid = Copy-Evidence ([ordered]@{ combatFixture=[ordered]@{ runId='cav03-banner-charge-01'; rider='rider'; horse='horse'; control='main'
+    foe=[ordered]@{ id='foe'; blueprint=('e'*32) }
+    strike=[ordered]@{ rolls=@((StrikeRow 21 $true),(StrikeRow 22 $false)) }; bannerCharge=$bannerCharge }; owner=[ordered]@{id='rider'} })
 $chargeReq = Copy-Evidence ([ordered]@{runId='cav03-banner-charge-01';scenario='cavalier-banner-charge';commit=('a' * 40);dllSha256=('b' * 64);cavalierCold=$src})
 
 # --- Writer/reader agreement: every object kind of both records has exactly the fields the driver writes (its JObject initializers
-# and keyed assignments, read from the driver source), and every writer in the Banner driver files is covered by a kind.
-function Get-KmcWriterShapes([string[]]$Paths) {
-    $inits = New-Object 'System.Collections.Generic.List[object]'
-    $assigns = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($path in $Paths) {
-        $text = [IO.File]::ReadAllText($path)
-        $methods = @([regex]::Matches($text, '(?m)^ {8}(?:private|internal|public)[^\r\n=;]*?\s(\w+)\s*\(') | ForEach-Object { [pscustomobject]@{ at=$_.Index; name=$_.Groups[1].Value } })
-        function MethodAt([int]$Index) { $m = @($methods | Where-Object { $_.at -le $Index } | Select-Object -Last 1); if ($m.Count) { $m[0].name } else { '' } }
-        $count = @{}
-        foreach ($match in [regex]::Matches($text, 'new JObject \{')) {
-            $i = $match.Index + $match.Length - 1; $depth = 0; $keys = New-Object 'System.Collections.Generic.List[string]'
-            while ($i -lt $text.Length) {
-                $c = $text[$i]
-                if ($c -eq '[' -and $depth -eq 1 -and $text[$i + 1] -eq '"') {
-                    $end = $text.IndexOf('"]', $i + 2); $keys.Add($text.Substring($i + 2, $end - $i - 2)); $i = $end + 2; continue
-                }
-                if ($c -eq '"') { $i++; while ($text[$i] -ne '"') { if ($text[$i] -eq '\') { $i++ }; $i++ }; $i++; continue }
-                if ($c -eq "'") { $i++; while ($text[$i] -ne "'") { if ($text[$i] -eq '\') { $i++ }; $i++ }; $i++; continue }
-                if ($c -eq '{') { $depth++ } elseif ($c -eq '}') { $depth--; if ($depth -eq 0) { break } }
-                $i++
-            }
-            $method = MethodAt $match.Index
-            $n = if ($count.ContainsKey($method)) { $count[$method] } else { 0 }; $count[$method] = $n + 1
-            $inits.Add([pscustomobject]@{ id = "$method#$n"; keys = @($keys) })
-        }
-        foreach ($match in [regex]::Matches($text, '\b(\w+)\["(\w+)"\]\s*=(?!=)')) {
-            $assigns.Add([pscustomobject]@{ id = (MethodAt $match.Index) + ':' + $match.Groups[1].Value; key = $match.Groups[2].Value })
-        }
+# and keyed assignments, read from the driver source, with the JSON type of each value where the writing expression shows it), every
+# writer in the Banner driver files is covered by a kind, the dynamic keys (the save kinds, the hire records) come from the driver's
+# own lists, and the foreign records the readers read (the strike rows and their Banner fields, the foe) carry only their writers' fields.
+# The scan runs in compiled code (C# 5, Add-Type): every JObject initializer's top-level keys with their value expressions, every keyed
+# assignment with its expression, each attributed to the enclosing method (declared at class-member indentation) and numbered per method.
+if (-not ('KmcWriterShapeScanner' -as [type])) {
+    Add-Type -TypeDefinition @"
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+public sealed class KmcWriterInit { public string Id; public List<string> Keys = new List<string>(); public Dictionary<string, string> Exprs = new Dictionary<string, string>(); }
+public sealed class KmcWriterAssign { public string Id; public string Key; public string Expr; }
+public static class KmcWriterShapeScanner {
+    static string MethodAt(List<KeyValuePair<int, string>> methods, int index) {
+        string name = ""; foreach (var m in methods) { if (m.Key <= index) name = m.Value; else break; } return name;
     }
-    return [pscustomobject]@{ inits = $inits; assigns = $assigns }
+    public static void Scan(string text, List<KmcWriterInit> inits, List<KmcWriterAssign> assigns) {
+        var methods = new List<KeyValuePair<int, string>>();
+        foreach (Match m in Regex.Matches(text, @"(?m)^ {8}(?:private|internal|public)[^\r\n=;]*?\s(\w+)\s*\(")) methods.Add(new KeyValuePair<int, string>(m.Index, m.Groups[1].Value));
+        var count = new Dictionary<string, int>();
+        foreach (Match match in Regex.Matches(text, @"new JObject \{")) {
+            int i = match.Index + match.Length - 1, depth = 0, paren = 0, from = -1; string key = null;
+            var init = new KmcWriterInit();
+            while (i < text.Length) {
+                char c = text[i];
+                if (c == '[' && depth == 1 && paren == 0 && text[i + 1] == '"') {
+                    int end = text.IndexOf("\"]", i + 2); key = text.Substring(i + 2, end - i - 2); init.Keys.Add(key);
+                    from = text.IndexOf('=', end) + 1; i = from; continue;
+                }
+                if (c == '/' && text[i + 1] == '/') { i = text.IndexOf('\n', i); continue; }
+                if (c == '"' || c == '\'') { char q = c; i++; while (text[i] != q) { if (text[i] == '\\') i++; i++; } i++; continue; }
+                if (c == '(') paren++;
+                else if (c == ')') paren--;
+                else if (c == '{') depth++;
+                else if (c == '}') { depth--; if (depth == 0) { if (key != null) init.Exprs[key] = text.Substring(from, i - from).Trim(); break; } }
+                else if (c == ',' && depth == 1 && paren == 0 && key != null) { init.Exprs[key] = text.Substring(from, i - from).Trim(); key = null; }
+                i++;
+            }
+            string method = MethodAt(methods, match.Index);
+            int n; count.TryGetValue(method, out n); count[method] = n + 1;
+            init.Id = method + "#" + n;
+            inits.Add(init);
+        }
+        foreach (Match match in Regex.Matches(text, @"\b(\w+)\[""(\w+)""\]\s*=(?!=)([^;]*);"))
+            assigns.Add(new KmcWriterAssign { Id = MethodAt(methods, match.Index) + ":" + match.Groups[1].Value, Key = match.Groups[2].Value, Expr = match.Groups[3].Value.Trim() });
+    }
+}
+"@
+}
+function Get-KmcWriterShapes([string[]]$Paths) {
+    $inits = New-Object 'System.Collections.Generic.List[KmcWriterInit]'
+    $assigns = New-Object 'System.Collections.Generic.List[KmcWriterAssign]'
+    foreach ($path in $Paths) { [KmcWriterShapeScanner]::Scan([IO.File]::ReadAllText($path), $inits, $assigns) }
+    return [pscustomobject]@{ inits = @($inits | ForEach-Object { [pscustomobject]@{ id = $_.Id; keys = @($_.Keys); exprs = $_.Exprs } })
+        assigns = @($assigns | ForEach-Object { [pscustomobject]@{ id = $_.Id; key = $_.Key; expr = $_.Expr } }) }
+}
+# The JSON type a writing expression produces, where it is evident; '' when it is not (that field's type is then not checked).
+function Get-KmcExprType([string]$Expr) {
+    $e = ($Expr -replace '\s+', ' ').Trim()
+    if ($e -match '^(new JArray|BannerVector\(|BannerEffectRows\(|BannerAreas\(|BannerCensus\(|BannerMorale\(|BannerResidual\(|StrikeBannerEffects\(|StrikeBannerModifiers\(|act\.Acts$|rolls\.Rows$|phases$)') { return 'array' }
+    if ($e -match '^(new JObject|BannerFacts\(|BannerRange\(|BannerListeners\(|BannerSideState\(|BannerPlanRecord\(|BannerChargeActor\(|BannerChargeLane\(|BannerSave\(|BannerAttack\(|BannerEdgeObserve|NativeAttackBonusEvidence\.Capture\()') { return 'object' }
+    if ($e -match '^(true|false)$|\.HasFact\(|\.HasCondition\(|^BannerConscious\(|ReferenceEquals\(|\.IsCharge\b|\.IsAttackOfOpportunity\b|\.IsTriggererd$|\.IsHit$|IsUnitInRange\(|CheckLOS\(|\.IsAlly\(|\.IsEnded$|\.Active$|IsHiddenInUI$|\.IsActed$|\.IsCharging$|Prone\.Active$|!= null$|<=|>=|&&|\|\||^!|\.Contains\(') { return 'bool' }
+    if ($e -match '^(StrikeId\(|StrikeArmor\(|Time\.frameCount$|\(int\)|\(long\)|BannerDistance\(|RuntimeHelpers\.GetHashCode\(|elapsedSeconds|limit$|plan\.(Limit|Away|EdgeBearing)$|BannerHumanoidCorpulenceBound$|BannerHorseCorpulenceBound$|(owner|horse|main)Corp$|candidates$|bystanders$|tried$|crowded$|aim$|attempts$|corpulence$|radius$|angle$|frames$|gameSeconds$)|\.Corpulence$|\.TotalSeconds$|GetClassLevel\(|\.CharacterLevel$|\.ModifiedValue|\.ModValue$|\.Bonus$|\.AttackBonus$|\.StatValue$|\.HPLeft$|\.Count$|\.StandardAction$') { return 'number' }
+    if ($e -match '\.UniqueId$|\.AssetGuid$|\.ToString\(\)$|^"|^(name|intended|unit|source|area|part)$|\.Name$|SourceComponent$') { return 'string' }
+    return ''
+}
+function Test-KmcJsonType($Value, [string]$Type) {
+    switch ($Type) {
+        'array' { return $Value -is [array] }
+        'object' { return $null -eq $Value -or $Value -is [pscustomobject] }
+        'bool' { return $Value -is [bool] }
+        'number' { return (Test-KmcBannerNumber $Value) }
+        'string' { return $null -eq $Value -or $Value -is [string] }
+    }
+    return $true
 }
 $diag = Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics'
 $bannerWriters = @((Join-Path $diag 'RuntimeAutomationHost.CavalierBanner.cs'), (Join-Path $diag 'RuntimeAutomationHost.CavalierBannerCharge.cs'))
-$shapes = Get-KmcWriterShapes ($bannerWriters + @((Join-Path $diag 'RuntimeAutomationHost.CavalierTactician.cs'), (Join-Path $diag 'NativeAttackBonusEvidence.cs')))
-# Kind: the writers (initializers 'Method#n', assignments 'Method:variable'), the fields a writer adds only on one path, and the objects.
+$shapes = Get-KmcWriterShapes ($bannerWriters + @((Join-Path $diag 'RuntimeAutomationHost.CavalierTactician.cs'), (Join-Path $diag 'NativeAttackBonusEvidence.cs'),
+    (Join-Path $diag 'RuntimeAutomationHost.CavalierStrike.cs'), (Join-Path $diag 'RuntimeAutomationHost.CavalierChallengeFixture.cs')))
+# Foreign writers, found by their own fields: the Sprint 02 strike roll row and the fixture's foe record.
+function Get-KmcInitBySignature([string[]]$Keys, [string]$Label) {
+    $found = @($shapes.inits | Where-Object { $init = $_; @($Keys | Where-Object { $init.keys -cnotcontains $_ }).Count -eq 0 })
+    if ($found.Count -ne 1) { throw "The $Label writer is not found exactly once in the driver source." }
+    return $found[0].id
+}
+$strikeRowWriter = Get-KmcInitBySignature @('roll','attackBonus','stock','sources','bannerEffects','banner') 'strike roll'
+$foeWriter = Get-KmcInitBySignature @('id','blueprint','group','noLoot') 'foe'
+# Dynamic keys from the driver's own lists: the save kinds (into[BannerSaveKinds[i].Key]) and one hire record per ceiling (into["hire" + i]).
+$bannerText = [IO.File]::ReadAllText($bannerWriters[0])
+$saveKinds = @([regex]::Matches($bannerText, 'new KeyValuePair<string, SpellDescriptor>\("(\w+)"') | ForEach-Object { $_.Groups[1].Value })
+$ceilings = [regex]::Match($bannerText, 'CavalierHires\(game, graph, new\[\] \{([^}]*)\}')
+$hireKeys = @(for ($i = 0; $i -lt @($ceilings.Groups[1].Value -split ',').Count; $i++) { "hire$i" })
+Check ($saveKinds.Count -eq 5 -and $ceilings.Success -and $hireKeys.Count -eq 2) "the driver's dynamic keys are read from its own lists (saves: $($saveKinds -join ','); $($hireKeys -join ','))"
+# Kind: the writers (initializers 'Method#n', assignments 'Method:variable'), explicit dynamic keys (x), the fields a writer adds only on
+# one path (o), and subset kinds (s: foreign records the synthetic carries only in part). Where several writers build one record (the
+# geometry, a phase, the final, a unit row, the injection, the Banner record), every writer's own fields are required in that record.
 $kinds = [ordered]@{
     effect = @{ w=@('BannerEffectRows#0') }; listeners = @{ w=@('BannerListeners#0') }; facts = @{ w=@('BannerFacts#0') }; range = @{ w=@('BannerRange#0') }
     area = @{ w=@('BannerAreas#0') }; census = @{ w=@('BannerCensus#0') }
     unit = @{ w=@('BannerMeasureUnit#0','BannerMeasureUnit:row'); o=@('saves','savesSkipped','target','weapon','attacks','attackSkipped') }
-    morale = @{ w=@('BannerMeasureUnit#1') }; attacks = @{ w=@('BannerMeasureUnit#2') }; side = @{ w=@('BannerSideState#0') }
+    morale = @{ w=@('BannerMeasureUnit#1') }; attacks = @{ w=@('BannerMeasureUnit#2') }; saves = @{ w=@(); x=$saveKinds }; side = @{ w=@('BannerSideState#0') }
     save = @{ w=@('BannerSave#0') }; swing = @{ w=@('BannerAttack#0') }; settle = @{ w=@('BannerSettle#0') }
     plan = @{ w=@('BannerPlanRecord#0') }; search = @{ w=@('BannerSearchRecord:search') }; edge = @{ w=@('BannerEdgeRecord#0') }
     geometry = @{ w=@('BannerGeometryRecord#0','BannerAura:geometry','BannerGeometryPlanned:geometry','BannerGeometryHires:geometry'); o=@('error') }
     phase = @{ w=@('BannerPhase#0','BannerPhase:phase','BannerSettle:into'); o=@('edge') }
     final = @{ w=@('BannerAura:final','BannerSettle:into') }
     injection = @{ w=@('BannerInject#0','BannerInject:row','BannerRelease:row') }
-    banner = @{ w=@('BannerAura:banner','CavalierHires:into'); d='^hire\d+$' }
+    banner = @{ w=@('BannerAura:banner','CavalierHires:into'); x=$hireKeys }
     hires = @{ w=@('BannerAura#0') }; guard = @{ w=@('BannerAura#1') }
     chargeRow = @{ w=@('BannerChargeRow#0') }; chargeBanner = @{ w=@('BannerChargeRow#1') }; chargeMorale = @{ w=@('BannerChargeRow#2') }
-    actor = @{ w=@('BannerChargeActor#0') }; lane = @{ w=@('BannerChargeLane#0') }; stop = @{ w=@('BannerAllyCharge#0') }
-    ally = @{ w=@('BannerAllyCharge:into'); o=@('stop') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge') }; calculation = @{ w=@('Capture#0') }
+    actor = @{ w=@('BannerChargeActor#0') }; lane = @{ w=@('BannerChargeLane#0') }
+    ally = @{ w=@('BannerAllyCharge:into') }; bannerCharge = @{ w=@('BannerCharge:bannerCharge') }; calculation = @{ w=@('Capture#0') }
+    strikeRow = @{ w=@($strikeRowWriter); s=$true }; strikeBannerEffect = @{ w=@('StrikeBannerEffects#0') }; strikeBannerModifier = @{ w=@('StrikeBannerModifiers#0') }
+    foe = @{ w=@($foeWriter); s=$true }
 }
 # Every writer of the two Banner driver files must belong to a kind, except the attachment of each record to the fixture evidence.
 $bannerShapes = Get-KmcWriterShapes $bannerWriters
 $exempt = '^\w+:fixtureEvidence$'
 function Get-KmcKindKeys($Spec) {
     $keys = New-Object 'System.Collections.Generic.List[string]'
+    $types = @{}
     foreach ($w in $Spec.w) {
         $init = @($shapes.inits | Where-Object { $_.id -ceq $w }); $assign = @($shapes.assigns | Where-Object { $_.id -ceq $w })
         if ($init.Count -eq 0 -and $assign.Count -eq 0) { throw "Writer $w is not in the driver source." }
-        foreach ($k in @($init | ForEach-Object { $_.keys }) + @($assign | ForEach-Object { $_.key })) { if (!$keys.Contains($k)) { $keys.Add($k) } }
+        foreach ($i in $init) { foreach ($k in $i.keys) { if (!$keys.Contains($k)) { $keys.Add($k) }; if ($i.exprs.ContainsKey($k)) { $types[$k] = Get-KmcExprType $i.exprs[$k] } } }
+        foreach ($a in $assign) { if (!$keys.Contains($a.key)) { $keys.Add($a.key) }; if (!$types.ContainsKey($a.key) -or $types[$a.key] -eq '') { $types[$a.key] = Get-KmcExprType $a.expr } }
     }
-    return ,$keys.ToArray()
+    if ($Spec.ContainsKey('x')) { foreach ($k in $Spec.x) { if (!$keys.Contains($k)) { $keys.Add($k) } } }
+    return [pscustomobject]@{ keys = $keys.ToArray(); types = $types }
 }
 function Get-KmcEvidenceKinds($Valid, $Charge) {
     $k = [ordered]@{}; foreach ($name in $kinds.Keys) { $k[$name] = New-Object 'System.Collections.Generic.List[object]' }
@@ -284,7 +353,7 @@ function Get-KmcEvidenceKinds($Valid, $Charge) {
     Add 'final' $b.final
     foreach ($p in @($b.phases)) {
         Add 'phase' $p; if ($null -ne $p.PSObject.Properties['edge']) { Add 'edge' $p.edge }
-        foreach ($u in @($p.units)) { Add 'unit' $u; Add 'morale' $u.morale; Add 'side' $u.before; Add 'side' $u.after; Add 'attacks' $u.attacks
+        foreach ($u in @($p.units)) { Add 'unit' $u; Add 'morale' $u.morale; Add 'side' $u.before; Add 'side' $u.after; Add 'attacks' $u.attacks; Add 'saves' $u.saves
             foreach ($s in $u.saves.PSObject.Properties) { Add 'save' $s.Value }; foreach ($s in $u.attacks.PSObject.Properties) { Add 'swing' $s.Value }; Add 'effect' $u.effects }
     }
     $c = $Charge.combatFixture.bannerCharge
@@ -292,8 +361,10 @@ function Get-KmcEvidenceKinds($Valid, $Charge) {
     foreach ($r in @($c.census)) { Add 'census' $r; Add 'effect' $r.effects }
     function AddActor($Rows) { foreach ($r in @($Rows)) { Add 'actor' $r; Add 'range' $r.range; Add 'effect' $r.effects; Add 'effect' $r.range.effects; Add 'listeners' $r.listeners } }
     AddActor $c.before; AddActor $c.afterCavalier; AddActor $c.cleanup
-    foreach ($part in @($c.ally, $c.cancel)) { Add 'ally' $part; Add 'lane' $part.lane; AddActor $part.before; AddActor $part.after; if ($null -ne $part.PSObject.Properties['stop']) { Add 'stop' $part.stop } }
+    Add 'ally' $c.ally; Add 'lane' $c.ally.lane; AddActor $c.ally.before; AddActor $c.ally.after
     foreach ($r in @($c.rolls)) { Add 'chargeRow' $r; Add 'chargeBanner' $r.banner; Add 'chargeMorale' $r.morale; Add 'effect' $r.effects; Add 'listeners' $r.listeners; Add 'calculation' $r.calculation }
+    foreach ($r in @($Charge.combatFixture.strike.rolls)) { Add 'strikeRow' $r; Add 'strikeBannerEffect' $r.bannerEffects; Add 'strikeBannerModifier' $r.banner }
+    Add 'foe' $Charge.combatFixture.foe
     return $k
 }
 function Test-KmcWriterAgreement($Valid, $Charge) {
@@ -306,9 +377,10 @@ function Test-KmcWriterAgreement($Valid, $Charge) {
         if ($objects[$name].Count -eq 0) { $problems.Add("$name has no object in the records"); continue }
         foreach ($o in $objects[$name]) {
             $have = @($o.PSObject.Properties | ForEach-Object { $_.Name })
-            $extra = @($have | Where-Object { $writer -cnotcontains $_ -and !($spec.ContainsKey('d') -and $_ -cmatch $spec.d) })
-            $missing = @($writer | Where-Object { $have -cnotcontains $_ -and $optional -cnotcontains $_ })
-            if ($extra.Count -or $missing.Count) { $problems.Add("$name extra (" + ($extra -join ',') + ') missing (' + ($missing -join ',') + ')'); break }
+            $extra = @($have | Where-Object { $writer.keys -cnotcontains $_ })
+            $missing = @(if (!$spec.ContainsKey('s')) { $writer.keys | Where-Object { $have -cnotcontains $_ -and $optional -cnotcontains $_ } })
+            $mistyped = @($have | Where-Object { $writer.types.ContainsKey($_) -and $writer.types[$_] -ne '' -and !(Test-KmcJsonType $o.$_ $writer.types[$_]) } | ForEach-Object { "$_ ($($writer.types[$_]))" })
+            if ($extra.Count -or $missing.Count -or $mistyped.Count) { $problems.Add("$name extra (" + ($extra -join ',') + ') missing (' + ($missing -join ',') + ') mistyped (' + ($mistyped -join ',') + ')'); break }
         }
     }
     # Every writer of the Banner driver files belongs to a kind.
@@ -334,7 +406,7 @@ foreach ($name in @('banner 4->5','greater 13->14','placement P1','geometry','P2
     Check ($passed -ccontains $name) "the check '$name' ran on the valid evidence"
 }
 $chargePassed = Assert-KmcCavalierBannerChargeEvidence $chargeReq $chargeValid -PassThru
-Check ($chargePassed.Count -eq 8) "valid Banner charge evidence passes every check ($($chargePassed.Count))"
+Check ($chargePassed.Count -eq 7) "valid Banner charge evidence passes every check ($($chargePassed.Count))"
 
 # Each targeted mutation must fail, and fail by the named check.
 function Expect-Failure([string]$Check, [string]$Label, [scriptblock]$Mutate, $Request = $req, $Evidence = $valid, [string]$Reader = 'Assert-KmcCavalierBannerEvidence') {
@@ -428,9 +500,39 @@ Expect-ChargeFailure 'ally charge' 'Cavalier''s Charge on the ordinary ally' { p
 Expect-ChargeFailure 'ally charge' 'the ordinary ally without the stock -2 armour' { param($c) $c.rolls[2].ac = 0 }
 Expect-ChargeFailure 'ally charge' 'the ordinary ally outside the Banner' { param($c) $c.ally.before.range.inRange = $false }
 Expect-ChargeFailure 'ally charge' 'a duplicate Banner listener on the charging ally' { param($c) $c.rolls[2].listeners.attack = 2 }
-Expect-ChargeFailure 'cancelled charge' 'a roll during the cancelled charge' { param($c) $c.cancel.rolls = @(32) }
-Expect-ChargeFailure 'cancelled charge' 'a charge never stopped' { param($c) $c.cancel.PSObject.Properties.Remove('stop') }
-Expect-ChargeFailure 'cancelled charge' 'a residual Banner modifier after the cancelled charge' { param($c) $c.cancel.after.bannerStats = @('AdditionalAttackBonus:Morale:1') }
+Expect-ChargeFailure 'ally charge' 'a residual Banner modifier after the ally''s charge' { param($c) $c.ally.after.bannerStats = @('AdditionalAttackBonus:Morale:1') }
+Expect-ChargeFailure 'ally charge' 'a cancelled native charge recorded (the engine cannot interrupt it)' { param($c) $c | Add-Member NoteProperty cancel ([pscustomobject]@{ result = 'Interrupt' }) }
+Expect-ChargeFailure 'Cavalier charge' 'another morale modifier as large as the Banner' { param($c) $c.rolls[0].morale = @($c.rolls[0].morale) + @([pscustomobject]@{ value=1; source=('f'*32); banner=$false }) }
+Expect-ChargeFailure 'Cavalier charge' 'the Banner absent from the roll''s morale list' { param($c) $c.rolls[0].morale = @() }
+Expect-ChargeFailure 'Cavalier charge' 'the strike row without the Banner term' { param($c, $x) $x.combatFixture.strike.rolls[0].banner = @() }
+Expect-ChargeFailure 'Cavalier charge' 'the strike row with only part of its Banner evidence' { param($c, $x) $x.combatFixture.strike.rolls[0].PSObject.Properties.Remove('bannerBlind') }
+
+# The Banner term of a Sprint 02 strike roll (Assert-KmcStrikeBannerTerm, called by the strike reader for every roll).
+function StrikeTerm($Row) { try { [string](Assert-KmcStrikeBannerTerm (Copy-Evidence $Row) 'roll') } catch { 'refused' } }
+$old = [ordered]@{ roll=1; charge=$true; opportunity=$false }
+Check ((StrikeTerm $old) -ceq '0') 'a receipt recorded before the Banner (no Banner fields) reads as before: no Banner term'
+Check ((StrikeTerm (StrikeRow 1 $true)) -ceq '1' -and (StrikeTerm (StrikeRow 2 $false)) -ceq '0') 'a level 6 owner''s Banner: +1 morale on its charge roll, nothing on a follow-up that is not a charge'
+$r = StrikeRow 1 $true; $r.banner = @()
+Check ((StrikeTerm $r) -ceq 'refused') 'a charge roll under a Banner without its morale term is refused'
+$r = StrikeRow 2 $false; $r.banner = @([ordered]@{ value=1; descriptor='Morale'; caster='rider' })
+Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term on a roll that is not a charge is refused'
+$r = StrikeRow 1 $true; $r.opportunity = $true
+Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term on a charged attack of opportunity is refused'
+$r = StrikeRow 1 $true; $r.bannerBlind = $true
+Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term for a blinded attacker is refused'
+$r = StrikeRow 1 $true; $r.bannerEffects = @([ordered]@{ caster='rider'; level=12 }); $r.banner = @([ordered]@{ value=2; descriptor='Morale'; caster='rider' })
+Check ((StrikeTerm $r) -ceq '2') 'a level 12 owner (strike-high, strike-dual): +2 morale'
+$r = StrikeRow 1 $true; $r.bannerEffects = @([ordered]@{ caster='rider'; level=12 },[ordered]@{ caster='second'; level=12 })
+$r.banner = @([ordered]@{ value=2; descriptor='Morale'; caster='rider' },[ordered]@{ value=2; descriptor='Morale'; caster='second' })
+Check ((StrikeTerm $r) -ceq '2') 'two Banners (strike-dual): one modifier from each, applied once (+2)'
+$r = StrikeRow 1 $true; $r.bannerEffects = @(); $r.banner = @([ordered]@{ value=1; descriptor='Morale'; caster='rider' })
+Check ((StrikeTerm $r) -ceq 'refused') 'a Banner term without a Banner effect is refused'
+$r = StrikeRow 1 $true; $r.bannerEffects = @([ordered]@{ caster='rider'; level=3 }); $r.banner = @()
+Check ((StrikeTerm $r) -ceq '0') 'an effect from a source below 5 gives nothing'
+$r = StrikeRow 1 $true; $r.Remove('bannerBlind')
+Check ((StrikeTerm $r) -ceq 'refused') 'a roll with only part of its Banner evidence is refused'
+$strikeReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1'))
+Check ($strikeReader.Contains("        Assert-StrikeTotal `$r`r`n        `$null = Assert-KmcStrikeBannerTerm `$r `"Strike roll `$k`"")) 'the strike reader attributes the Banner term on every strike roll'
 Expect-ChargeFailure 'cleanup' 'a residual charge buff' { param($c) $c.cleanup[2].chargeBuff = 5 }
 Expect-ChargeFailure 'cleanup' 'a duplicate listener at cleanup' { param($c) $c.cleanup[0].listeners.save = 2 }
 Expect-ChargeFailure 'cleanup' 'a foreign Banner effect at cleanup' { param($c) $c.cleanup[1].effects = @([pscustomobject]@{caster='s9';area='a';instance=1;icon=$true;name='Banner';hidden=$false}); $c.cleanup[1].listeners.save = 1; $c.cleanup[1].listeners.attack = 1 }
@@ -439,10 +541,13 @@ Expect-ChargeFailure 'source' 'a second live Banner area' { param($c) $c.areasAf
 Expect-ChargeFailure 'rolls' 'a roll outside the charges' { param($c) $r = Copy-Evidence $c.rolls[1]; $r.part = 'between'; $c.rolls = @($c.rolls) + @($r) }
 Expect-ChargeFailure 'identity' 'an observer fault' { param($c) $c.errors = @('boom') }
 
-# --- R2 against the reader of 8a37f976, kept as git history: on a record in the 8a37f976 driver's own shape (its ten phases, the plan
-# under geometry) the old reader fails 'placement P1'; given the self-test's manufactured placement sibling it passed.
-$oldReader = (& git -C $repoRoot show '8a37f976:scripts/runtime/CavalierBanner.ps1') -join "`r`n"
-if ($LASTEXITCODE -ne 0 -or !$oldReader.Contains('$b.placement.limit')) { throw 'The 8a37f976 reader is not available from git.' }
+# --- R2 against the reader of 8a37f976, kept as a test fixture (scripts/cavalier/fixtures/CavalierBanner-8a37f976.ps1.txt, git blob
+# 91f776c4 of scripts/runtime/CavalierBanner.ps1 at 8a37f976): on a record in that driver's own shape (its ten phases, the plan under
+# geometry) the old reader fails 'placement P1'; given the self-test's manufactured placement sibling it passed.
+$oldReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'cavalier\fixtures\CavalierBanner-8a37f976.ps1.txt')).Replace("`r`n", "`n")
+$oldHash = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($oldReader)) | ForEach-Object { $_.ToString('x2') })
+Check ($oldHash -ceq '52ac07e5fdf766d98bd6ac875c69d34404c3bd7ee8b263457b8e6ca65964298c' -and $oldReader.Contains('$b.placement.limit')) 'the 8a37f976 reader fixture is byte-identical to that commit''s reader (line endings normalized)'
+$oldReader = $oldReader.Replace("`n", "`r`n")
 $oldReader = $oldReader.Replace(". (Join-Path `$PSScriptRoot 'CavalierControlEvidence.ps1')", ". '" + (Join-Path $PSScriptRoot 'runtime\CavalierControlEvidence.ps1') + "'")
 function Invoke-OldReader($Request, $Evidence) {
     $ps = [PowerShell]::Create()

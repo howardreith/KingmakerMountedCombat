@@ -307,7 +307,8 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierBannerCharge.cs",
         "scripts/Test-CavalierBanner.ps1",
         "scripts/runtime/CavalierBanner.ps1",
-        "scripts/Test-CavalierBannerReader.ps1"
+        "scripts/Test-CavalierBannerReader.ps1",
+        "scripts/cavalier/fixtures/CavalierBanner-8a37f976.ps1.txt"
       ],
       "focusedTests": [
         "Test-CavalierBanner.ps1",

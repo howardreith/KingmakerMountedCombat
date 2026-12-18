@@ -27,8 +27,10 @@ namespace KingmakerMountedCombat.Diagnostics
     // strike path, unchanged: the foundation owner levelled to 6 through the real level-up path (its own Banner arrives at 5), mounted
     // on its Horse, casts Challenge and makes a real native mounted charge with Pounce (the paid mark removed first, as in
     // cavalier-strike-pounce), so the charge attack is followed by the full attack's follow-up attacks. The ordinary main character,
-    // inside the owner's Banner, then makes a real native stock charge (one declared lease command) and a second native charge that is
-    // cancelled by interrupting its commands mid-approach (the second declared command). Every attack roll by the observed units is
+    // inside the owner's Banner, then makes a real native stock charge (one declared lease command). No cancelled charge is driven: the
+    // stock ChargeAbility (AbilityCustomCharge) is an engage-unit ability, so UnitUseAbility.IsInterruptible is false while it runs and
+    // UnitCommands.InterruptAll skips it (the reason MountedChargeAbilityLogic keeps IsEngageUnit false); a cancelled mod-owned paired
+    // charge under the Banner is deferred (the Sprint 02 cavalier-strike-stop route needs its own run). Every attack roll by the observed units is
     // recorded at the native rule's DidTrigger (temporary modifiers still applied): the stock charge modifier (the native charge buff's
     // attack modifier), the Cavalier's Charge term (the native bonus source of the Charge feature), the Banner's morale modifiers
     // (source effect, caster, value), every morale modifier, the attacker's Banner effects and listeners, and its charge armour. The
@@ -90,7 +92,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["value"] = m.ModValue, ["descriptor"] = m.ModDescriptor.ToString(), ["caster"] = (m.Source as Buff)?.Context?.MaybeCaster?.UniqueId,
                     ["component"] = m.SourceComponent })),
                 ["morale"] = new JArray(extra.Where(m => m.ModDescriptor == ModifierDescriptor.Morale).Select(m => new JObject {
-                    ["value"] = m.ModValue, ["source"] = m.Source?.Blueprint?.AssetGuid })),
+                    ["value"] = m.ModValue, ["source"] = m.Source?.Blueprint?.AssetGuid, ["banner"] = ReferenceEquals(m.Source?.Blueprint, graph.BannerEffect) })),
                 ["effects"] = BannerEffectRows(actor, graph), ["listeners"] = BannerListeners(actor),
                 ["blind"] = actor.Descriptor.State.HasCondition(UnitCondition.Blindness), ["ac"] = StrikeArmor(actor), ["chargeBuff"] = StrikeId(StrikeBuff(actor)),
                 ["bannerStats"] = BannerResidual(actor, graph) };
@@ -152,10 +154,9 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No clear ordinary charge lane inside the Banner");
         }
 
-        // One native stock charge by the ordinary ally as one declared lease command; when cancelled, its commands are interrupted
-        // once it has moved at least a metre on its charge and before any attack roll.
+        // One native stock charge by the ordinary ally as one declared lease command.
         private IEnumerator BannerAllyCharge(CavalierClassGraph graph, UnitEntityData ally, UnitEntityData target, UnitEntityData source,
-            BannerChargeRolls rolls, JObject into, bool cancel)
+            BannerChargeRolls rolls, JObject into)
         {
             var started = elapsedSeconds;
             while (!ally.Commands.Empty || ally.AreHandsBusyWithAnimation || ally.CombatState.Cooldown.StandardAction > 0f ||
@@ -171,7 +172,7 @@ namespace KingmakerMountedCombat.Diagnostics
             into["lane"] = BannerChargeLane(ally, target, source, ability);
             var settle = TacticianFrames(10); while (settle.MoveNext()) yield return null;
             into["before"] = BannerChargeActor(graph, ally, source);
-            if (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(ally, DeclaredMemberCommandPolicy.MaximumSequentialSameMember))
+            if (!fixtureTargets.NonPairPartyAiLease.BeginDeclaredMemberCommand(ally))
                 throw new InvalidOperationException("The ordinary charge lease could not open: " + fixtureTargets.NonPairPartyAiLease.LastError);
             var command = new UnitUseAbility(ability, new TargetWrapper(target));
             var first = rolls.Rows.Count;
@@ -185,15 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 started = elapsedSeconds;
                 do
                 {
-                    BannerChargeTick(started, 30, cancel ? "cancelled charge" : "ordinary charge");
-                    if (cancel && into["stop"] == null && rolls.Rows.Count == first && ally.View.AgentASP.IsReallyMoving &&
-                        BannerDistance(start, ally.Position) >= 1f)
-                    {
-                        into["stop"] = new JObject { ["frame"] = Time.frameCount, ["moved"] = BannerDistance(start, ally.Position),
-                            ["charging"] = ally.View.AgentASP.IsCharging, ["buff"] = StrikeId(StrikeBuff(ally)), ["ac"] = StrikeArmor(ally),
-                            ["standard"] = ally.CombatState.Cooldown.StandardAction, ["commands"] = ally.Commands.Raw.Count(c => c != null) };
-                        ally.Commands.InterruptAll();
-                    }
+                    BannerChargeTick(started, 30, "ordinary charge");
                     yield return null;
                 }
                 while (!command.IsFinished || !ally.Commands.Empty);
@@ -245,13 +238,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var ally = new JObject();
                     bannerCharge["ally"] = ally;
                     rolls.Part = "ally";
-                    var step = BannerAllyCharge(graph, main, target, rider, rolls, ally, false);
-                    try { while (step.MoveNext()) yield return null; }
-                    finally { (step as IDisposable)?.Dispose(); }
-                    var cancelled = new JObject();
-                    bannerCharge["cancel"] = cancelled;
-                    rolls.Part = "cancel";
-                    step = BannerAllyCharge(graph, main, target, rider, rolls, cancelled, true);
+                    var step = BannerAllyCharge(graph, main, target, rider, rolls, ally);
                     try { while (step.MoveNext()) yield return null; }
                     finally { (step as IDisposable)?.Dispose(); }
                     rolls.Part = "after";

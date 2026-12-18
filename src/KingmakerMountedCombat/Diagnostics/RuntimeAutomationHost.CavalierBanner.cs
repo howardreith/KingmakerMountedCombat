@@ -200,12 +200,15 @@ namespace KingmakerMountedCombat.Diagnostics
             throw new InvalidOperationException("No walkable Banner point for " + label + " beyond " + atLeast + " m");
         }
 
-        // An exact point on walkable ground: the horizontal coordinates as asked (never a navmesh node centre), the ground height of
-        // the nearest walkable node within half a metre; null when there is none.
+        // An exact point on the navmesh: the native movement graph (ObstacleAnalyzer.GetNearestNode, graphs[0] under its navmesh
+        // constraint) must return the asked horizontal coordinates themselves (within 1 mm; native IsPointInsideNavMesh allows 1 cm) on
+        // a walkable node, never a node centre; the ground height is the graph's. Null when the point is off the navmesh.
+        internal const float BannerExactGap = 0.001f;
+
         private static Vector3? BannerExact(Vector3 wanted)
         {
-            var nearest = global::AstarPath.active.GetNearest(wanted);
-            if (nearest.node == null || !nearest.node.Walkable || BannerDistance(nearest.clampedPosition, wanted) > 0.5f) return null;
+            var nearest = Kingmaker.View.ObstacleAnalyzer.GetNearestNode(wanted);
+            if (nearest.node == null || !nearest.node.Walkable || BannerDistance(nearest.clampedPosition, wanted) > BannerExactGap) return null;
             return new Vector3(wanted.x, nearest.clampedPosition.y, wanted.z);
         }
 
@@ -496,23 +499,27 @@ namespace KingmakerMountedCombat.Diagnostics
             phase["units"] = new JArray(all.Select(u => BannerMeasureUnit(graph, u, ReferenceEquals(u, main) ? owner : main, probes, saves, attacks)));
         }
 
-        // Teleport the unit to the aimed margin from the source area's live centre (exact horizontal coordinates on walkable ground),
-        // wait ten frames and re-aim from the realized margin until its class is the intended one (at most three attempts).
+        // Teleport the unit to the aimed margin from the source area's live centre (exact horizontal coordinates on the navmesh), wait
+        // ten frames and, while the realized class is not the intended one, re-aim by the realized error (the unit's own settling and
+        // the centre's are corrected together), at most three attempts.
         private IEnumerator BannerEdgePlace(CavalierClassGraph graph, UnitEntityData unit, UnitEntityData source, Vector3 direction, float aim, string intended, int[] attempts)
         {
+            var correction = 0.0;
             for (var attempt = 1; attempt <= 3; attempt++)
             {
                 attempts[0] = attempt;
                 var area = BannerAreaOf(graph, source);
                 var center = area.View.transform.position;
                 var radius = ((ScriptZoneCylinder)area.View.Shape).Radius;
-                var exact = BannerExact(center + direction * (radius + unit.View.Corpulence - aim));
-                if (exact == null) throw new InvalidOperationException("The Banner edge point left walkable ground");
+                var exact = BannerExact(center + direction * (float)(radius + unit.View.Corpulence - aim + correction));
+                if (exact == null) throw new InvalidOperationException("The Banner edge point left the navmesh");
                 unit.Position = exact.Value;
                 var wait = TacticianFrames(10); while (wait.MoveNext()) yield return null;
                 area = BannerAreaOf(graph, source);
                 var realized = BannerMargin(area.View.transform.position, unit.Position, ((ScriptZoneCylinder)area.View.Shape).Radius, unit.View.Corpulence);
                 if (BannerEdgeClass(realized) == intended) yield break;
+                // Realized deeper inside than aimed: move outward by the difference (and inward when it settled further out).
+                correction += realized - aim;
             }
         }
 

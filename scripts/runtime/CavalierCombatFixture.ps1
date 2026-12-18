@@ -979,6 +979,7 @@ function Assert-KmcCavalierCombatFixtureEvidence($Request, $Cold) {
             throw 'Wrong charge participants or result.'
         }
         Assert-StrikeTotal $r
+        $null = Assert-KmcStrikeBannerTerm $r "Strike roll $k"
         if ($ordinary -or $foot -or $dual -or $company -or $miss) {
             $packet=$r.PSObject.Properties['packet']
             if ($r.hit) {

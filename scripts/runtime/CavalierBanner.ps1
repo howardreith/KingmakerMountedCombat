@@ -14,6 +14,7 @@
 #   attack of opportunity.
 # cavalier-banner-charge: a Sprint 02 strike run (its Challenge fixture reader runs first) whose Banner evidence
 # (combatFixture.bannerCharge) attributes the stock charge, Cavalier's Charge and Banner terms of every real charge roll.
+# Sprint 02 strike rolls: Assert-KmcStrikeBannerTerm attributes the Banner term where the roll records its Banner evidence.
 
 $script:KmcBannerPhaseNames = @('P1','P2','P3','P4','P4restored','P5','P5restored','P6out','P6back','P7','P8','Ein','Eon','Eout')
 $script:KmcBannerEdgePhases = [ordered]@{ Ein = 'in'; Eon = 'on'; Eout = 'out' }
@@ -650,6 +651,32 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     if ($PassThru) { return ,($passed.ToArray()) }
 }
 
+# The Banner term of a Sprint 02 strike roll (Assert-KmcCavalierCombatFixtureEvidence calls this for every strike roll). Since the
+# Sprint 03B Banner the driver records the attacker's Banner effects with their sources' Cavalier levels (bannerEffects), its blindness
+# and the Banner's morale modifiers on the roll (banner); the expectation is derived from them: on a charge roll that is not an attack
+# of opportunity by a sighted attacker, one morale modifier per effect, valued at the Banner table for its source's level; nothing on
+# any other roll. Receipts recorded before the Banner carry none of the three fields and read exactly as before (term 0). Returns the
+# applied Banner value (the highest, morale not stacking).
+function Assert-KmcStrikeBannerTerm($Row, [string]$Label) {
+    $fields = @(foreach ($name in @('bannerEffects','bannerBlind','banner')) { if (Test-KmcBannerHas $Row $name) { $name } })
+    if ($fields.Count -eq 0) { return 0L }
+    if ($fields.Count -ne 3) { throw "$Label records only part of its Banner evidence (" + ($fields -join ',') + ')' }
+    if ($Row.bannerEffects -isnot [array] -or $Row.banner -isnot [array]) { throw "$Label Banner evidence is not a list." }
+    $qualifies = (Get-KmcBannerBool $Row.charge "$Label charge") -and !(Get-KmcBannerBool $Row.opportunity "$Label opportunity") -and !(Get-KmcBannerBool $Row.bannerBlind "$Label blind")
+    $expected = @(foreach ($e in @($Row.bannerEffects)) {
+        if ($e.caster -isnot [string] -or [string]::IsNullOrWhiteSpace($e.caster)) { throw "$Label holds a Banner effect without a caster." }
+        $value = Get-KmcBannerChargeValue (Get-KmcBannerInt $e.level "$Label Banner source level")
+        if ($qualifies -and $value -gt 0) { "$($e.caster):$value" }
+    }) | Sort-Object
+    $actual = @(foreach ($m in @($Row.banner)) {
+        if ([string]$m.descriptor -cne 'Morale') { throw "$Label holds a Banner modifier that is not morale." }
+        "$($m.caster):$(Get-KmcBannerInt $m.value "$Label Banner value")"
+    }) | Sort-Object
+    if ((@($expected) -join '|') -cne (@($actual) -join '|')) { throw ("$Label Banner terms (" + (@($actual) -join ',') + ') differ from the expected (' + (@($expected) -join ',') + ').') }
+    $applied = 0L; foreach ($m in @($Row.banner)) { $applied = [Math]::Max($applied, [long]$m.value) }
+    return $applied
+}
+
 # cavalier-banner-charge. The Sprint 02 strike reader (Assert-KmcCavalierCombatFixtureEvidence) has already read the fixture, the
 # mounted pair, the paid charge and its Pounce follow-ups. This reader attributes each recorded native charge roll's terms from their
 # native sources and derives the expectations from the recorded membership and the Banner table at the source's level:
@@ -678,8 +705,12 @@ function Assert-KmcBannerChargeRoll($Row, [string]$Source, [long]$Level, [long]$
     else {
         if ($banner.Count -ne 1 -or (Get-KmcBannerInt $banner[0].value "$Label Banner value") -ne $expected -or [string]$banner[0].descriptor -cne 'Morale' -or
             [string]$banner[0].caster -cne $Source -or $banner[0].component -isnot [string] -or [string]::IsNullOrWhiteSpace($banner[0].component)) { throw "$Label Banner term differs from one morale +$expected from $Source." }
-        $highest = 0L; foreach ($m in @($Row.morale)) { $highest = [Math]::Max($highest, (Get-KmcBannerInt $m.value "$Label morale")) }
-        if ($highest -lt $expected) { throw "$Label morale modifiers do not include the Banner value." }
+        # The Banner is the roll's strictly highest morale source, so its whole value is applied (native morale does not stack).
+        $own = @($Row.morale | Where-Object { (Get-KmcBannerBool $_.banner "$Label morale origin") })
+        if ($own.Count -ne 1 -or (Get-KmcBannerInt $own[0].value "$Label Banner morale") -ne $expected) { throw "$Label morale modifiers do not hold the Banner value once." }
+        foreach ($m in @($Row.morale | Where-Object { !$_.banner })) {
+            if ((Get-KmcBannerInt $m.value "$Label morale") -ge $expected) { throw "$Label holds another morale modifier (+$($m.value)) that absorbs the Banner." }
+        }
     }
     if (@($Row.bannerStats | Where-Object { [string]$_ -cnotmatch '^AdditionalAttackBonus:Morale:\d+$' }).Count -ne 0 -or $Row.bannerStats.Count -ne $banner.Count) { throw "$Label holds a Banner modifier outside the roll's attack bonus." }
     if ((Get-KmcBannerInt $Row.ac "$Label armour") -ne $Armor) { throw "$Label charge armour is $($Row.ac), expected $Armor." }
@@ -742,6 +773,11 @@ function Assert-KmcCavalierBannerChargeEvidence($Request, $Cold, [switch]$PassTh
     Step 'Cavalier charge' {
         $rows = Get-Part 'cavalier'
         if ($rows.Count -lt 2 -or @($rows | Where-Object { [string]$_.actor -cne $rider }).Count -ne 0) { throw 'The Cavalier''s charge and its follow-ups are not the rider''s own rolls.' }
+        # The strike's own rows carry the same Banner term (attributed there by Assert-KmcStrikeBannerTerm).
+        for ($k = 0; $k -lt $rows.Count; $k++) {
+            $strikeRow = @($s.rolls)[$k]
+            if ((Assert-KmcStrikeBannerTerm $strikeRow "Strike roll $k") -ne (Get-KmcBannerChargeExpected $rows[$k] $rider $level)) { throw "Strike roll $k Banner term differs from the Banner record." }
+        }
         if ((@($rows | ForEach-Object { [long]$_.roll }) -join ',') -cne (@($s.rolls | ForEach-Object { [long]$_.roll }) -join ',')) { throw 'The Banner rolls are not the strike''s own rolls.' }
         if (!(Get-KmcBannerBool $rows[0].charge 'first roll charge')) { throw 'The first roll is not a charge roll.' }
         if ((Get-KmcBannerInt $rows[0].chargeBuff 'first roll charge buff') -eq 0) { throw 'The first roll was made without the native charge buff.' }
@@ -764,12 +800,8 @@ function Assert-KmcCavalierBannerChargeEvidence($Request, $Cold, [switch]$PassTh
         if ($r.banner -ne 1 -or !(Get-KmcBannerBool $rows[0].charge 'ally roll charge')) { throw 'The ordinary ally''s charge roll did not carry the Banner.' }
         if ((Get-KmcBannerInt $a.handed 'ally charge buff') -eq 0 -or (Get-KmcBannerInt $a.terminalAC 'ally armour') -ne -2) { throw 'The ordinary ally''s charge armour was not the stock -2.' }
         Assert-KmcBannerChargeClean @($a.after) $rider @($main) 'Ally after'
-    }
-    Step 'cancelled charge' {
-        $x = $c.cancel
-        if (!(Test-KmcBannerHas $x 'stop') -or (Get-KmcBannerNumber $x.stop.moved 'cancel travel') -lt 1 -or $x.rolls -isnot [array] -or $x.rolls.Count -ne 0 -or (Get-Part 'cancel').Count -ne 0) { throw 'The charge was not cancelled mid-approach without a roll.' }
-        if (!(Get-KmcBannerBool $x.before.range.inRange 'cancel in range') -or @($x.before.effects | Where-Object { [string]$_.caster -ceq $rider }).Count -ne 1) { throw 'The cancelled charge did not start inside the Banner.' }
-        Assert-KmcBannerChargeClean @($x.after) $rider @($main) 'Cancel after'
+        # No cancelled native charge is driven (the stock charge is an engage-unit ability the engine does not interrupt); deferred.
+        if (Test-KmcBannerHas $c 'cancel') { throw 'A cancelled native charge was recorded, which this run does not drive.' }
     }
     Step 'cleanup' {
         Assert-KmcBannerChargeClean $c.cleanup $rider $ids 'Cleanup'
