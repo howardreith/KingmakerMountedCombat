@@ -91,6 +91,10 @@ namespace KingmakerMountedCombat.Integration
             spawn.AreaEffect = area;
             aura.ComponentsArray = new BlueprintComponent[] { spawn };
             CavalierClassBlueprints.Present(aura, "KMC.Cavalier.Banner", icon, host);
+            // Hidden as the native Aura of Courage's own buff is: the source shows only its member effect, one Banner icon.
+            var flags = typeof(BlueprintBuff).GetField("m_Flags", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (flags != null && flags.FieldType.IsEnum) flags.SetValue(aura, Enum.Parse(flags.FieldType, "HiddenInUi"));
+            if (!aura.IsHiddenInUI) graph.Warnings.Add("the Banner aura's own buff could not be hidden; its source shows two Banner icons");
 
             var feature = host.Create<BlueprintFeature>("CavalierBannerFeature");
             CavalierClassBlueprints.InitializeFeature(feature, "Banner.Feature", "KMC.Cavalier.Banner", icon, host);

@@ -1110,8 +1110,8 @@ public static class CavalierChassisProbe
         Func<BlueprintUnitFact, object> iconOf = fact => typeof(BlueprintUnitFact).GetField("m_Icon", F).GetValue(fact);
         object nativeIcon = iconOf(n.IconDonor);
         Check(nativeIcon != null && new BlueprintUnitFact[] { feature, greater, aura, effect }.All(fact => ReferenceEquals(iconOf(fact), nativeIcon)) &&
-            typeof(BlueprintCharacterClass).GetField("m_Icon", F).GetValue(n.Fighter) == null && !effect.IsHiddenInUI,
-            "life-01: the Banner, its aura and its member effect carry the native Aura of Courage icon (a native class has none to borrow)");
+            typeof(BlueprintCharacterClass).GetField("m_Icon", F).GetValue(n.Fighter) == null && !effect.IsHiddenInUI && aura.IsHiddenInUI && !aura.StayOnDeath,
+            "life-01: the Banner, its aura and its member effect carry the native Aura of Courage icon (a native class has none to borrow); only the member effect is shown, so its source shows one");
         Natives bare = NativeLibrary();
         bare.ById.Remove((string)Get(banner, "IconDonorGuid")); bare.All.Remove(bare.IconDonor);
         object without = Register(bare.ById, bare.All);

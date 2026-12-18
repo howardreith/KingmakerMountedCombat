@@ -462,6 +462,14 @@ Check ($passed.Count -ge 80) "valid Banner evidence (production-written geometry
 foreach ($name in @('banner 4->5','greater 13->14','placement P1','geometry','P2 max morale','P3 restored once','P4 blind','P5 asleep','P6 re-entry','P7 once','P8 blinded source','edge Ein','edge Eon','edge Eout','edges straddle','final','membership P1','values P2','foreign P1','listeners Eon')) {
     Check ($passed -ccontains $name) "the check '$name' ran on the valid evidence"
 }
+# As the real strike runs recorded it (cav02-strike-pounce-01, cav02-strike-miss-01): Pounce's second roll is a charge roll too.
+$pounce = Copy-Evidence $chargeValid; $second = $pounce.combatFixture.bannerCharge.rolls[1]
+$second.charge = $true; $second.banner = $pounce.combatFixture.bannerCharge.rolls[0].banner; $second.morale = $pounce.combatFixture.bannerCharge.rolls[0].morale
+$second.bannerStats = $pounce.combatFixture.bannerCharge.rolls[0].bannerStats; $pounce.combatFixture.strike.rolls[1] = [pscustomobject](StrikeRow 22 $true)
+Check ((Assert-KmcCavalierBannerChargeEvidence $chargeReq (Copy-Evidence $pounce) -PassThru).Count -eq 9) 'a Pounce whose second roll is a charge roll with the Banner passes'
+# The lab save plays True Death, where the native difficulty floor does not apply (recorded null).
+$noFloor = Copy-Evidence $valid; foreach ($state in @($noFloor.combatFixture.banner.phases) + @('rejoinedOut','rejoinedIn','cleaned' | ForEach-Object { $noFloor.combatFixture.banner.ends.$_ })) { foreach ($u in $state.units) { $u.attackFloor = $null } }
+Check ((Assert-KmcCavalierBannerEvidence $req $noFloor -PassThru).Count -eq $passed.Count) 'a run without a native attack floor (True Death) passes'
 $chargePassed = Assert-KmcCavalierBannerChargeEvidence $chargeReq $chargeValid -PassThru
 Check ($chargePassed.Count -eq 9) "valid Banner charge evidence passes every check ($($chargePassed.Count))"
 
