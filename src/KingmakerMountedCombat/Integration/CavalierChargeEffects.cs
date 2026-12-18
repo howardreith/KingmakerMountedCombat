@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Entities;
@@ -41,6 +43,8 @@ namespace KingmakerMountedCombat.Integration
         internal int Critical = 1;
         // Transfixing Charge's one extra roll of the weapon's dice, when the hit was a confirmed critical.
         internal Kingmaker.RuleSystem.Rules.Damage.BaseDamage ExtraDice;
+        // The multiplier applied to this strike, or 0 when none was.
+        internal int Multiplier;
     }
 
     internal sealed class CavalierChargeEffects
@@ -245,6 +249,11 @@ namespace KingmakerMountedCombat.Integration
         private bool Standing(UnitEntityData target) =>
             live() && StaysConscious(rider) && StaysConscious(mount) && target != null && target.IsInGame && !target.Destroyed && !target.ShouldBeDestroyed &&
             StaysConscious(target) && rider.IsEnemy(target);
+
+        // The components of every active fact of a unit, whatever gave it: a feature, a buff or an item's enchantment.
+        internal static IEnumerable<T> Active<T>(UnitEntityData unit) where T : class =>
+            unit.Descriptor.Progression.Features.RawFacts.Concat(unit.Descriptor.Buffs.RawFacts).Concat(unit.Descriptor.Logic.RawFacts)
+                .Where(fact => fact.Active).SelectMany(fact => fact.SelectComponents<T>());
 
         // The inputs of the native UnitLifeController tick, read without starting Ferocity.
         internal static bool StaysConscious(UnitEntityData unit)
