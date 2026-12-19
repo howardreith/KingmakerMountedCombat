@@ -243,7 +243,10 @@ Refuse $supreme 'multiplies damage beside the weapon' 'multiplied fire' { param(
 Defect 'supreme-l20' 'no-condition' 'did not become Stunned' 'the target takes the buff and not the condition'
 Defect 'supreme-l20' 'brief-condition' 'did not last its rounds' 'the condition ends at once'
 Accept (New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' 'natural-expiry') 'a one-round Staggered that runs out within the step'
-Defect 'supreme-l20' 'suppressed-condition' 'did not last its rounds' 'the condition is suppressed after one second and its buff removed on time'
+Accept (New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' 'late-expiry') 'one that the engine ends a tick late'
+Defect 'supreme-l20' 'suppressed-condition' 'did not end once, with its buff' 'the condition is suppressed after one second and its buff removed on time'
+Defect 'supreme-l20' 'late-suppression' 'did not end once, with its buff' 'the condition ends half a second before its buff'
+Defect 'supreme-l20' 'permanent-condition' 'will not last its rounds' 'the buff is made permanent just before it would expire'
 Defect 'supreme-l20' 'shortened-condition' 'will not last its rounds' 'the buff''s remaining time is shortened'
 Defect 'supreme-l20' 'surviving-condition' 'did not end once, with its buff' 'the condition outlives its buff'
 Refuse $supreme 'case C04B-2 a failed save' 'a stun of the wrong length' { param($p) (At $p 'charge-critical' 'buff+').seconds = 18 }

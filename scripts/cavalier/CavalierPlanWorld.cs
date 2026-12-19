@@ -81,12 +81,14 @@ public static partial class CavalierChargeProbe
     // The one round of Staggered running out while the charge step still lasts: as the engine ends it, and three ways it must not be read as that.
     static void RunOut(Action<double> pass)
     {
-        if (stagger == null || Array.IndexOf(new[] { "natural-expiry", "suppressed-condition", "shortened-condition", "surviving-condition" }, planFault) < 0) return;
+        if (stagger == null || Array.IndexOf(new[] { "natural-expiry", "late-expiry", "suppressed-condition", "late-suppression", "shortened-condition", "permanent-condition", "surviving-condition" }, planFault) < 0) return;
         var buff = stagger; stagger = null; var state = buff.Owner.State;
         if (planFault == "shortened-condition") { Set(buff, "m_EndTime", (TimeSpan?)(Game.Instance.Player.GameTime + TimeSpan.FromSeconds(3))); return; }
-        pass(planFault == "suppressed-condition" ? 1 : 6);
+        if (planFault == "permanent-condition") { pass(5.75); Set(buff, "m_EndTime", null); return; }
+        pass(planFault == "suppressed-condition" ? 1 : planFault == "late-suppression" ? 5.53 : planFault == "late-expiry" ? 6.3 : 6);
         if (planFault != "surviving-condition") state.RemoveCondition(UnitCondition.Staggered);
         if (planFault == "suppressed-condition") pass(5);
+        if (planFault == "late-suppression") pass(0.53);
         ((FactCollection)buff.Owner.Buffs).RawFacts.Remove(buff); EventBus.RaiseEvent<IUnitBuffHandler>(h => h.HandleBuffDidRemoved(buff));
     }
     // Every call of a listed getter or of the engine's die inside the patched native methods goes to its stub: small getters are compiled
@@ -315,7 +317,7 @@ public static partial class CavalierChargeProbe
     // One plan (its JSON text) played to its end. fault names one deliberate defect for the readers to refuse, or is empty.
     public static string PlayPlan(Assembly product, string text, string fault)
     {
-        kmc = product; planFault = fault ?? ""; var plan = JObject.Parse(text); const string owner = "kmc.test.cavalier.planworld";
+        kmc = product; planFault = fault ?? ""; stagger = null; var plan = JObject.Parse(text); const string owner = "kmc.test.cavalier.planworld";
         effects = K("Integration.CavalierChargeEffects"); hooks = K("Integration.MountedPatchController+PatchMethods");
         Reset("Off"); hands.Clear(); assetNames.Clear(); reported.Clear(); delivered = null;
         var harmony = HarmonyInstance.Create(owner); Func<string, MethodInfo> own = name => typeof(CavalierChargeProbe).GetMethod(name, F);
