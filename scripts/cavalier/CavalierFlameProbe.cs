@@ -402,11 +402,11 @@ public static partial class CavalierChassisProbe
         public override Feet GetSpreadSpeed() { return 0.Feet(); }
         public override IEnumerable<TargetWrapper> Select(AbilityExecutionContext context, TargetWrapper anchor) { return Units.Select(u => new TargetWrapper(u)); }
     }
-    static Kingmaker.ElementsSystem.ActionList FlameOnePoint()
+    static Kingmaker.ElementsSystem.ActionList FlameOnePoint(int points = 1)
     {
         var deal = New<Kingmaker.UnitLogic.Mechanics.Actions.ContextActionDealDamage>("$Splash");
         deal.DamageType = new DamageTypeDescription { Type = DamageType.Energy, Energy = Kingmaker.Enums.Damage.DamageEnergyType.Acid };
-        deal.Value = new ContextDiceValue { DiceType = DiceType.Zero, DiceCountValue = new ContextValue(), BonusValue = new ContextValue { Value = 1 } };
+        deal.Value = new ContextDiceValue { DiceType = DiceType.Zero, DiceCountValue = new ContextValue(), BonusValue = new ContextValue { Value = points } };
         return new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { deal } };
     }
     // The engine's own step after a projectile arrives, with the acid flask's shape: an effect and a miss effect, both on every selected target.
@@ -418,9 +418,13 @@ public static partial class CavalierChassisProbe
         var select = New<FlameAround>("$Around"); select.Units = around;
         ability.ComponentsArray = new BlueprintComponent[] { effect, select, miss };
         var roll = FlameBlank<RuleAttackRoll>(); FlameField(roll, "Initiator", thrower); FlameField(roll, "Target", main); var flask = FlameBlank<RuleCalculateWeaponStats>(); FlameField(flask, "Weapon", FlameWeapon(false)); FlameField(roll, "WeaponStats", flask); roll.SetFake(hit ? AttackResult.Hit : AttackResult.Miss);
+        FlameApply(FlameContext(thrower, ability), new AbilityDeliveryTarget(new TargetWrapper(main)) { AttackRoll = roll }, effect, select);
+    }
+    static void FlameApply(AbilityExecutionContext context, AbilityDeliveryTarget delivered, AbilityApplyEffect effect, AbilitySelectTarget select)
+    {
         Type process = typeof(Kingmaker.Controllers.AbilityExecutionProcess);
         process.GetMethods(F).Single(m => m.Name == "ApplyEffect" && m.GetParameters()[1].ParameterType == typeof(AbilityDeliveryTarget))
-            .Invoke(null, new object[] { FlameContext(thrower, ability), new AbilityDeliveryTarget(new TargetWrapper(main)) { AttackRoll = roll }, effect, select });
+            .Invoke(null, new object[] { context, delivered, effect, select });
     }
     static AbilityExecutionContext FlameContext(UnitEntityData rider, BlueprintAbility ability)
     {

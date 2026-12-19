@@ -47,8 +47,10 @@ public static partial class CavalierChassisProbe
     public static bool BlazeSight(UnitEntityData __instance, ref bool __result) { __result = !blazeBlocked.Contains(__instance); return false; }
     public static bool BlazeTerrain(UnitEntityData __instance, ref float __result) { if (!blazePenalty.TryGetValue(__instance, out __result)) __result = 1f; if (__instance.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain)) __result *= 0.5f; return false; }
     // RuleSkillCheck.OnTrigger draws from the engine's random source: its own arithmetic with the probe's die, for the native Demoralize.
+    static readonly List<UnitEntityData> blazeAsked = new List<UnitEntityData>();
     static RuleSkillCheck BlazeCheck(MechanicsContext context, RuleSkillCheck check)
     {
+        blazeAsked.Add(check.Initiator);
         FlameField(check, "StatValue", check.Initiator.Stats.GetStat(check.StatType).ModifiedValue); FlameField(check, "D20", (RulebookEvent.RollEntry)blazeDie);
         return check;
     }
@@ -176,6 +178,7 @@ public static partial class CavalierChassisProbe
             BlazeDefenseCases();
             BlazeMoveCases();
             BlazeDauntingCases();
+            BlazeTouchCases();
             BlazeGloryCases();
             BlazeChargeCases();
             BlazePersistenceCases();
@@ -374,6 +377,59 @@ public static partial class CavalierChassisProbe
         var roll = FlameBlank<RuleAttackRoll>(); FlameField(roll, "Initiator", attacker); FlameField(roll, "Target", target); FlameField(roll, "IsCriticalConfirmed", confirmed); roll.SetFake(hit ? AttackResult.CriticalHit : AttackResult.MirrorImage);
         var rule = FlameBlank<RuleAttackWithWeapon>(); FlameField(rule, "Initiator", attacker); FlameField(rule, "Target", target); FlameField(rule, "Weapon", FlameWeapon(melee)); FlameField(rule, "AttackRoll", roll);
         RulebookEventBus.OnEventDidTrigger(rule);
+    }
+    // A touch spell's delivery: a roll of its own, or the roll of the weapon attack that carries it, found by the engine's touch delivery.
+    static void BlazeTouch(UnitEntityData caster, UnitEntityData target, bool confirmed, bool melee, RuleAttackWithWeapon carrier = null, int damage = 0, bool shot = false)
+    {
+        blazeDie = 20;
+        var roll = FlameBlank<RuleAttackRoll>(); FlameField(roll, "Initiator", caster); FlameField(roll, "Target", target); FlameField(roll, "IsCriticalConfirmed", confirmed); roll.SetFake(confirmed ? AttackResult.CriticalHit : AttackResult.Hit);
+        var stats = FlameBlank<RuleCalculateWeaponStats>(); FlameField(stats, "Weapon", FlameWeapon(melee)); FlameField(roll, "WeaponStats", stats);
+        var ability = New<BlueprintAbility>("Touch"); var effect = New<AbilityEffectRunAction>("$Touch"); effect.Actions = FlameOnePoint(damage); ability.ComponentsArray = new BlueprintComponent[] { effect };
+        AbilityExecutionContext context = FlameContext(caster, ability);
+        var delivered = new AbilityDeliveryTarget(new Kingmaker.Utility.TargetWrapper(target)) { AttackRoll = roll };
+        if (carrier != null)
+        {
+            var around = new RulebookEventContext(); around.PushEvent(carrier); FlameField(context, "RulebookContext", around);
+            IEnumerator<AbilityDeliveryTarget> deliver = New<AbilityDeliverTouch>("$Deliver").Deliver(context, new Kingmaker.Utility.TargetWrapper(target));
+            if (!deliver.MoveNext() || !ReferenceEquals(deliver.Current.AttackRoll, carrier.AttackRoll)) throw new InvalidOperationException("the engine did not use the carrying attack's roll");
+            delivered = deliver.Current;
+        }
+        if (shot) delivered.Projectile = FlameBlank<Kingmaker.Controllers.Projectiles.Projectile>();
+        FlameApply(context, delivered, effect, null);
+    }
+    static void BlazeTouchCases()
+    {
+        Check(AttackType.Touch.IsMelee() && !AttackType.RangedTouch.IsMelee(), "C07B-2 the engine counts a touch attack as melee and a ranged touch attack as ranged");
+        UnitEntityData near, other, rider = BlazeDaring(out near, out other); blazeAsked.Clear(); BlazeTouch(rider, near, true, true);
+        Check(blazeAsked.Count == 2 && blazeAsked.All(unit => ReferenceEquals(unit, rider)) && BlazeShakenBy(near) && BlazeShakenBy(other) && BlazeCooldown(rider) == 6 && !BlazeHas(rider, blazeReaction), "C07B-2 a touch spell's confirmed critical: one attempt on each of two foes for one immediate action and the one use");
+        rider.CombatState.Cooldown.SwiftAction = 0f; rider.Descriptor.Buffs.RemoveFact(blazeWindow); BlazeTouch(rider, near, true, true); BlazeCritical(rider, near);
+        Check(blazeAsked.Count == 2 && BlazeCooldown(rider) == 0, "C07B-2 a second one, by touch or by weapon, does nothing more in that fight");
+        foreach (string shape in new[] { "unconfirmed touch", "ranged touch", "touch attack shot as a projectile", "touch of an ally", "touch carried by a weapon attack, on its own" })
+        {
+            rider = BlazeDaring(out near, out other); blazeAsked.Clear(); UnitEntityData caster = shape.EndsWith("ally") ? FlameUnit("assist", false, 0, 30, 0) : rider;
+            BlazeTouch(caster, near, shape != "unconfirmed touch", shape != "ranged touch", shape.Contains("carried") ? BlazeCarrier(rider, near) : null, 0, shape.Contains("projectile"));
+            Check(blazeAsked.Count == 0 && BlazeCooldown(rider) == 0 && BlazeHas(rider, blazeReaction), "C07B-2 " + shape + ": nothing is asked or spent");
+        }
+        rider = BlazeDaring(out near, out other); blazeAsked.Clear(); RuleAttackWithWeapon carrier = BlazeCarrier(rider, near);
+        RulebookEventBus.OnEventDidTrigger(carrier); BlazeTouch(rider, near, true, true, carrier);
+        Check(blazeAsked.Count == 2 && BlazeCooldown(rider) == 6 && !BlazeHas(rider, blazeReaction), "C07B-2 a weapon critical that carries a touch asks each foe once and pays once");
+        rider = BlazeDaring(out near, out other); blazeAsked.Clear(); carrier = BlazeCarrier(rider, near); rider.CombatState.Cooldown.SwiftAction = 3f; RulebookEventBus.OnEventDidTrigger(carrier);
+        rider.CombatState.Cooldown.SwiftAction = 0f; BlazeTouch(rider, near, true, true, carrier);
+        Check(blazeAsked.Count == 0 && BlazeHas(rider, blazeReaction), "C07B-2 when that attack could not be paid for, its touch afterwards is no second chance");
+        // Turn-based, off his turn.
+        rider = BlazeDaring(out near, out other); blazeAsked.Clear(); FlameModeSwitch(true); FlameTurn(near); BlazeTouch(rider, near, true, true);
+        Check(blazeAsked.Count == 2 && FlameBuff(rider, blazeOwed) != null, "C07B-2 turn-based, another unit's turn: a touch critical borrows the next swift action");
+        // The touch that also fells the mark.
+        rider = BlazeDaring(out near, out other); FlameOpener(rider, near); near.Descriptor.Damage = 9; blazeAsked.Clear(); BlazeTouch(rider, near, true, true, null, 1);
+        Check(near.HPLeft <= 0 && blazeAsked.Count == 1 && BlazeShakenBy(other) && !BlazeShakenBy(near) && FlameOffered(rider) && FlameMayTake(rider, other) && rider.CombatState.HasCooldownForCommand(UnitCommand.CommandType.Swift),
+            "C07B-2 a touch critical that also fells the mark: its damage comes first, the standing foe alone is asked, the challenge is offered and must wait for the spent swift action");
+    }
+    static RuleAttackWithWeapon BlazeCarrier(UnitEntityData rider, UnitEntityData target)
+    {
+        var carrier = FlameBlank<RuleAttackWithWeapon>(); var roll = FlameBlank<RuleAttackRoll>(); var stats = FlameBlank<RuleCalculateWeaponStats>();
+        FlameField(stats, "Weapon", FlameWeapon(true)); FlameField(roll, "WeaponStats", stats); FlameField(roll, "Initiator", rider); FlameField(roll, "Target", target); FlameField(roll, "IsCriticalConfirmed", true); roll.SetFake(AttackResult.CriticalHit);
+        FlameField(carrier, "Initiator", rider); FlameField(carrier, "Target", target); FlameField(carrier, "Weapon", FlameWeapon(true)); FlameField(carrier, "AttackRoll", roll); roll.RuleAttackWithWeapon = carrier;
+        return carrier;
     }
     static UnitEntityData BlazeDaring(out UnitEntityData near, out UnitEntityData other)
     {
