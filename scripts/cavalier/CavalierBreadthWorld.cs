@@ -7,6 +7,10 @@ using Kingmaker.EntitySystem.Stats;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.Items;
+using Kingmaker.RuleSystem.Rules.Abilities;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.RuleSystem.Rules;
@@ -59,6 +63,8 @@ public static partial class CavalierChassisProbe
     static void BreadthEffects(Natives n)
     {
         var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
+        var stuns = New<AddCondition>("$Stunned"); stuns.Condition = UnitCondition.Stunned; ((BlueprintBuff)n.ById["09d39b38bb7c6014394b6daced9bacd3"]).ComponentsArray = orderFault == "stun-hollow" ? new BlueprintComponent[0] : new BlueprintComponent[] { stuns };
+        var ability = New<BlueprintAbility>("KMC_MountedChargeAbility"); ability.ComponentsArray = new BlueprintComponent[0]; n.Add("d79eaec224a7a832e738eb81baef9d49", ability);
         var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank); n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
     }
 
@@ -83,6 +89,7 @@ public static partial class CavalierChassisProbe
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
             var attack = evt.RuleAttackWithWeapon; if (attack == null || !At(evt.Initiator, "rider")) return;
+            if (Is("banner-more") && attack.IsCharge && !attack.IsFirstAttack) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(4, (Fact)null, "defect", ModifierDescriptor.Morale)); if (Is("pounce-less") && attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -1, null);
             if (Is("pounce-all") && attack.IsCharge && !attack.IsFirstAttack || Is("charge-lasts") && OrderStubs.TurnBased && !attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 2, null);
         }
         public void OnEventDidTrigger(RuleAttackRoll evt)
@@ -118,10 +125,23 @@ public static partial class CavalierChassisProbe
         UnitEntityData Mover(string name) { return Riding && name == "rider" || coupled && name == "second" ? units[name + "Mount"] : units[name]; }
         void Couple(bool on) { coupled = on; if (on) Place(units["second"], units["secondMount"].Position.x); }
         void Carry(string name, float x) { if (coupled && (name == "second" || name == "secondMount")) { Place(units["second"], x); Place(units["secondMount"], x); } }
-        // The later swings of a charge with Pounce, on the one command.
-        void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } if (order.Count > 1) Phase(order.Command, false, UnitCommand.ResultType.Success); }
-        // A full-round action takes the standard and the move action of a turn.
-        void Whole(string by) { if (OrderStubs.TurnBased && orderFault != "charge-short") units[by].CombatState.Cooldown.MoveAction = 3f; }
+        // The rest of a charge with Pounce, on its one command, which ends once.
+        void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } Phase(order.Command, false, UnitCommand.ResultType.Success); }
+        // The ability of a mounted charge: it starts, acts and ends at once and pays the whole full-round action (the move action is written in turn-based
+        // combat only); the order it gave pays nothing (native IgnoreCooldown). "late" lets that order begin a second afterwards.
+        void Ordered(UnitUseAbility shell, UnitCommand order)
+        {
+            Phase(shell, true, UnitCommand.ResultType.None); Act(shell, UnitCommand.ResultType.Success); var c = shell.Executor.CombatState.Cooldown; if (orderFault != "shell-free") { c.StandardAction = 6f; if (OrderStubs.TurnBased && orderFault != "charge-short") c.MoveAction = 3f; }
+            Phase(shell, false, UnitCommand.ResultType.Success); if (orderFault != "shell-free" && orderFault != "shell-twice") order.IgnoreCooldown(); traceType.GetMethod("Flush", F).Invoke(trace, null); if (orderFault == "charge-late") Pass(1);
+        }
+        // The fighter of the foundation holds a rapier.
+        ItemEntityWeapon Rapier() { var rapier = Make("StandardRapier", 18); CavalierChassisProbe.Put(rapier.Blueprint.Type, "Category", WeaponCategory.Rapier); CavalierChassisProbe.Put(rapier.Blueprint.Type, "m_BaseDamage", new DiceFormula(1, DiceType.D6)); return rapier; }
+        // The ordinary control as the fixture records it before the plan and after it: what he holds of features, in their order.
+        JObject Control()
+        {
+            var held = units["main"].Descriptor.Progression.Features.RawFacts.Select(f => names[f.Blueprint]).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            return new JObject { { "id", units["main"].UniqueId }, { "hasPet", false }, { "cavalierLevel", 0 }, { "featureCount", held.Length }, { "features", new JArray(held) }, { "featureIdentities", new JArray(held.Select(n => "offline|1||" + n).ToArray()) } };
+        }
         bool Feature(JObject step, string on)
         {
             var features = units[on].Descriptor.Progression.Features; var given = step["fact"] == null ? null : Print(step["fact"]) as BlueprintFeature; if (given != null) { features.AddFeature(given); return true; }

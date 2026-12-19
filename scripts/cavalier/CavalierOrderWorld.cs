@@ -236,7 +236,7 @@ public static partial class CavalierChassisProbe
             var s = d.Stats; foreach (var stat in s.Attributes) stat.BaseValue = 10; s.Strength.BaseValue = 18; s.Dexterity.BaseValue = 14; s.Charisma.BaseValue = 14; s.HitPoints.BaseValue = 400; s.BaseAttackBonus.BaseValue = Math.Max(1, cavalier); s.Reach.BaseValue = 5; s.Speed.BaseValue = body > 0.8f ? 50 : 30; s.SkillPersuasion.BaseValue = Math.Max(1, cavalier);
             CavalierChassisProbe.Put(unit, typeof(UnitCombatState), new UnitCombatState(unit)); CavalierChassisProbe.Put(unit, typeof(UnitCommands), new UnitCommands(unit)); unit.CombatState.AttackOfOpportunityCount = 1;
             var view = (UnitEntityView)NewNative(typeof(UnitEntityView), null); OrderStubs.Bodies[view] = body; typeof(EntityDataBase).GetProperty("View", F).GetSetMethod(true).Invoke(unit, new object[] { view });
-            units.Add(name, unit); field.Add(unit); game.State.Units.All.Add(unit); Place(unit, x); OrderStubs.Hands[unit] = Make("StandardLongsword", 19);
+            units.Add(name, unit); field.Add(unit); game.State.Units.All.Add(unit); Place(unit, x); OrderStubs.Hands[unit] = name == "main" ? Rapier() : Make("StandardLongsword", 19);
             if (!name.StartsWith("t-")) Recruit(unit);
             if (name == "owner" || name == "rider" || name == "second") unit.Stats.AC.AddModifier(2, (Fact)null, "shield", ModifierDescriptor.Shield);   // the class's starting kit
         }
@@ -346,12 +346,12 @@ public static partial class CavalierChassisProbe
         // From the start of an order to its first act, as the native strikes of the first records took; a cast with its full animation is slower.
         const double Strikes = 0.75, ChargeStrike = 0.65, Casts = 2.0;
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
-        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); if (charge) Pounce(order); }
+        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); }
         void Finish(Order order, string by, JObject result)
         {
             bool charge = order.Charge; Strike(order); result["acted"] = true;
             // A single attack has ended with its act; the rest of a mounted pair's full attack is stopped, or goes on while the order is held.
-            if (order.Index < order.Count) { if (holding != null && by == "rider") held = order; else Phase(order.Command, false, UnitCommand.ResultType.Interrupt); } else if (!charge) Phase(order.Command, false, UnitCommand.ResultType.Success);
+            if (charge) Pounce(order); else if (order.Index < order.Count) { if (holding != null && by == "rider") held = order; else Phase(order.Command, false, UnitCommand.ResultType.Interrupt); } else Phase(order.Command, false, UnitCommand.ResultType.Success);
         }
         // A charge runs twice as fast as the mover's combat speed, for a mounted pair as the product measures it.
         void Dash(string by, string at, JObject result)
@@ -368,6 +368,7 @@ public static partial class CavalierChassisProbe
             object acted; try { acted = order.Action.Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             // The native action controller charges the action at the first act of a command only.
             order.Index++; Act(command, order.Charge && order.Count == 1 ? UnitCommand.ResultType.Success : order.Charge ? order.Index == order.Count ? UnitCommand.ResultType.Success : UnitCommand.ResultType.None : (UnitCommand.ResultType)acted); delivering = null;
+            if (command.IsIgnoreCooldown) return;
             if (index == 0 || orderFault == "paid-again") order.Actor.CombatState.Cooldown.StandardAction = orderFault == "unpaid" && index == 0 ? 0f : index > 0 ? 6f : Pay(order.Started);
         }
         float Pay(TimeSpan started) { return 6f - (OrderStubs.TurnBased ? 0f : (float)(game.Player.GameTime - started).TotalSeconds); }
@@ -390,9 +391,9 @@ public static partial class CavalierChassisProbe
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); int swings = (charge ? actor.Descriptor.State.Features.Pounce : Riding && by == "rider") ? 1 + Math.Max(0, (actor.Stats.BaseAttackBonus.BaseValue - 1) / 5) : 1; for (int i = 0; i < swings; i++) planned.Add(System.Runtime.Serialization.FormatterServices.GetUninitializedObject(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
             if (charge)
             {
-                var shell = (UnitUseAbility)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitUseAbility)); CavalierChassisProbe.Put(shell, "Executor", actor); CavalierChassisProbe.Put(shell, "Target", wrapper); SetMember(shell, "Spell", new AbilityData((BlueprintAbility)Print("Challenge.Ability"), actor.Descriptor));
+                var shell = (UnitUseAbility)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitUseAbility)); CavalierChassisProbe.Put(shell, "Executor", actor); CavalierChassisProbe.Put(shell, "Target", wrapper); SetMember(shell, "Spell", new AbilityData((BlueprintAbility)Print(Riding ? "d79eaec224a7a832e738eb81baef9d49" : "Challenge.Ability"), actor.Descriptor));
                 // The stock charge of a unit on foot acts without a result yet (AbilityCustomCharge.IsEngageUnit).
-                Act(shell, Riding ? UnitCommand.ResultType.Success : UnitCommand.ResultType.None); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = Riding;
+                if (Riding) Ordered(shell, command); else Act(shell, UnitCommand.ResultType.None); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = Riding;
                 actor.Descriptor.Buffs.AddBuff((BlueprintBuff)Print("f36da144a379d534cad8e21667079066"), actor, TimeSpan.FromSeconds(6));
             }
             else if (!(Riding && by == "rider") && result["command"] == null) result["command"] = Id(command);
@@ -465,7 +466,7 @@ public static partial class CavalierChassisProbe
         public JObject Play()
         {
             var rows = new JArray(); string[] injected = { "arena", "equip", "inject", "spawn", "place", "rest" };
-            game.Player.GameTime = TimeSpan.FromSeconds(1000);
+            game.Player.GameTime = TimeSpan.FromSeconds(1000); var control = Control();
             trace = Activator.CreateInstance(traceType, F, null, new object[] { typeof(OrderStubs).GetMethod("Die", F), (Func<UnitEntityData, string>)Who, (Func<int>)(() => frame), (Func<bool>)(() => true), units.Values, (Func<RuleAttackWithWeapon, UnitCommand>)OrderOf }, null);
             banner.Level = () => new[] { "rider", "second" }.Where(units.ContainsKey).Max(n => units[n].Descriptor.Progression.CharacterLevel); RulebookEventBus.GlobalRulebookSubscribers.Subscribe(banner);
             if (orderFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(meddler);
@@ -485,7 +486,7 @@ public static partial class CavalierChassisProbe
                     switch (kind)
                     {
                         case "arena": To("rider", 0f); Place(units["riderMount"], 0f); break;
-                        case "mount": if (actor == "second") { Couple(true); result["pair"] = new JObject(); break; } Ride(true); To("rider", units["riderMount"].Position.x); Guarded(); result["pair"] = new JObject(); break;
+                        case "mount": result["pair"] = new JObject { { "id", "00000000-0000-4000-8000-000000000001" }, { "generation", 1 }, { "rider", units[actor].UniqueId }, { "mount", units[actor + "Mount"].UniqueId } }; if (actor == "second") { Couple(true); break; } Ride(true); To("rider", units["riderMount"].Position.x); Guarded(); break;
                         case "dismount": if (actor == "second") Couple(false); else Ride(false); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
@@ -509,7 +510,7 @@ public static partial class CavalierChassisProbe
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Ready(actor, false, false); var walks = new JArray(); result["walks"] = walks; Walk(actor, (float?)step["lane"] ?? 0f, walks); result["orders"] = 1; Pass(0.5); break;
                         case "cast": CastAbility(step, result); break;
-                        case "charge": if (Refused(step, result)) break; Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Whole(actor); Pass(0.3); break;
+                        case "charge": if (Refused(step, result)) break; Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             Ready(actor, false, false); if (step["also"] != null) Ready((string)step["also"], false, false); Pass(0.5);
@@ -537,7 +538,7 @@ public static partial class CavalierChassisProbe
                 }
             }
             finally { EventBus.Unsubscribe(flame); EventBus.Unsubscribe(breadth); ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(banner); CavalierChassisProbe.Ride(null, null, null); }
-            return new JObject { { "steps", rows }, { "events", Events }, { "forced", (JArray)Get(trace, "Forced") }, { "errors", (JArray)Get(trace, "Errors") }, { "mode", Returned() }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Get(trace, "DiceReleased") },
+            return new JObject { { "control", new JArray(control, Control()) }, { "steps", rows }, { "events", Events }, { "forced", (JArray)Get(trace, "Forced") }, { "errors", (JArray)Get(trace, "Errors") }, { "mode", Returned() }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Get(trace, "DiceReleased") },
                 { "units", new JObject(units.Select(u => new JProperty(u.Key, new JObject { { "id", u.Value.UniqueId }, { "blueprint", "offline" }, { "body", OrderStubs.Bodies[u.Value.View] } })).ToArray()) }, { "own", own }, { "reports", new JArray(reported.Concat(CockatriceStubs.Faults).ToArray()) } };
         }
         static JObject Returned() { return new JObject { { "turnBased", OrderStubs.TurnBased }, { "modeRestored", true }, { "autoEndRestored", true } }; }

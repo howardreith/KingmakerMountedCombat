@@ -306,17 +306,18 @@ function Get-KmcPlanState($Run, [string]$Step, [string]$Unit, [switch]$Before) {
 }
 
 # The strike of a step (by default the rider's charge; with Charge false the actor's first ordinary attack): its order, weapon statistics,
-# roll, calculation and delivery bound into one native chain in that step, the hit points it took, and what followed it.
-function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$To, [bool]$Charge = $true, [switch]$Opportunity) {
+# roll, calculation and delivery bound into one native chain in that step, the hit points it took, and what followed it. Of a charge with Pounce
+# (Several) the swing At.
+function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$To, [bool]$Charge = $true, [switch]$Opportunity, [switch]$Several, [int]$At = 0) {
     $row = Get-KmcPlanRow $Run $Step
     if (-not $To) { $To = [string](@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].target) }
     $attacks = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity -eq [bool]$Opportunity })
-    if ($attacks.Count -eq 0 -or (($Charge -or $Opportunity) -and $attacks.Count -ne 1) -or $attacks[0].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
-    $attack = $attacks[0]
+    if ($attacks.Count -le $At -or (($Charge -or $Opportunity) -and $attacks.Count -ne 1 -and -not $Several) -or $attacks[$At].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
+    $attack = $attacks[$At]
     if ($attack.charge -ne $Charge) { throw "The attack of step $Step is $(if ($Charge) { 'no' } else { 'a' }) charge." }
-    if (-not $Opportunity -and ($attack.first -ne $true -or $attack.number -ne 0 -or $attack.order -eq 0) -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not the first of its own order." }
+    if (-not $Opportunity -and ($attack.first -ne ($At -eq 0) -or $attack.number -ne $At -or $attack.order -eq 0) -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not number $At of its own order." }
     # The product marks the one strike its charge effects act on: a mounted charge's.
-    Assert-KmcPlanEqual $attack.qualifies ($Charge -and (Get-KmcPlanField $row.result 'mounted') -ne $false) "$Step qualifying strike"
+    Assert-KmcPlanEqual $attack.qualifies ($Charge -and $At -eq 0 -and (Get-KmcPlanField $row.result 'mounted') -ne $false) "$Step qualifying strike"
     $one = { param($Kind, [scriptblock]$Match) $all = @($Run.events | Where-Object { $_.k -ceq $Kind } | Where-Object $Match)
         if ($all.Count -ne 1 -or $all[0].step -cne $Step -or $all[0].by -cne $By) { throw "Step $Step does not bind one $Kind to its attack." }; $all[0] }
     $roll = & $one 'roll' { $_.id -eq $attack.roll -and $_.attack -eq $attack.id }
@@ -339,8 +340,8 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     $hp = [int](Get-KmcPlanState $Run $Step $To -Before).hp
     foreach ($e in @(Get-KmcPlanEvents $Run $Step 'deal' @{ to = $To } | Where-Object { -not $_.fake })) { $hp -= [int]$e.damage; Assert-KmcPlanEqual $e.hp $hp "$Step hit points after delivery $($e.n)" }
     Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step $To).hp $hp "$Step hit points"
-    # The declared dice decided this strike and no other rule.
-    foreach ($e in @(Get-KmcPlanEvents $Run $Step 'die' @{ by = $By } | Where-Object { -not $Opportunity -and $null -ne (Get-KmcPlanField $_ 'forced') -and $_.roll -cin @('attack','confirm','damage') })) {
+    # The declared dice decided this strike and no other rule; of several swings each roll shows its own.
+    foreach ($e in @(Get-KmcPlanEvents $Run $Step 'die' @{ by = $By } | Where-Object { -not $Opportunity -and -not $Several -and $null -ne (Get-KmcPlanField $_ 'forced') -and $_.roll -cin @('attack','confirm','damage') })) {
         Assert-KmcPlanEqual $e.rule $(if ($e.roll -ceq 'damage') { if ($calc) { $calc.id } else { 0 } } else { $roll.id }) "$Step owner of the declared $($e.roll) die"
     }
     return [pscustomobject]@{ step = $row; attack = $attack; roll = $roll; weapon = $weapon; deal = $deal; calc = $calc
@@ -684,6 +685,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $paid = @($acts1 | ForEach-Object { , (Get-KmcPlanField $_ 'paid') }); $begun = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $group.Group[0].command })
             if (@($paid | Where-Object { $null -eq $_ }).Count) { if ([string]$Request.runId -clike 'cav04-*') { continue }; throw "Command $($group.Name) does not show what it paid." }
             if ($begun.Count -ne 1) { throw "Command $($group.Name) has no single start." }
+            # A charge was paid by the ability that gave the order, in the same step before it; its own command pays nothing.
+            if ($swings[0].charge) { $begun = @($every | Where-Object { $_.type -ceq 'UnitUseAbility' -and $_.unit -ceq $begun[0].unit -and $_.step -ceq $begun[0].step -and $_.n -lt $begun[0].n }); if ($begun.Count -ne 1) { throw "Command $($group.Name) is a charge that no one ability paid." } }
             if ($null -ne (Get-KmcPlanField $begun[0] 'turn')) { if ([double]$paid[0][0] -le 0) { throw "Command $($group.Name) did not pay at its first swing." } }
             elseif ([Math]::Abs([double]$paid[0][0] - 6 + [double]$acts1[0].t - [double]$begun[0].t) -gt 0.3) { throw "Command $($group.Name) did not pay at its first swing." }
             for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }

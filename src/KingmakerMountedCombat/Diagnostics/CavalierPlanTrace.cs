@@ -636,6 +636,8 @@ namespace KingmakerMountedCombat.Diagnostics
             row["action"] = command.Type.ToString();
             row["to"] = Who(command.Target?.Unit);
             row["ability"] = Of((command as UnitUseAbility)?.Spell?.Blueprint);
+            // Native charges such a command nothing: something else has paid for it.
+            row["free"] = command.IsIgnoreCooldown;
             row["result"] = command.Result.ToString();
             if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
             if (!(command is UnitAttackOfOpportunity reaction)) return;

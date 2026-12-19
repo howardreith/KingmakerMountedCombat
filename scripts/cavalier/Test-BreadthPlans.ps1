@@ -17,14 +17,26 @@ Wide 'marks-l12' 'stand-unpaid' 'opportunities after it' 'the answer in the host
 Alter 'marks-l12' 'standing casters who threaten' 'a penalty although nobody near is recorded' { param($p) (At $p 'main-away' 'attack').threats = @('main') }
 Alter 'marks-l12' 'The two marks are one buff' 'one mark for both casters' { param($p) (At $p 'mark-second' 'buff+').instance = (At $p 'mark' 'buff+').instance }
 Alter 'marks-l12' 'did not fall once, unconscious' 'a caster who died' { param($p) @($p.events | Where-Object { $_.k -ceq 'life' -and $_.unit -ceq 'second' })[0].state = 'Dead' }
-Wide 'charge-tb' 'pounce-all' 'bonus of swing 1' 'the later swings of a Pounce have the first one''s bonus'
-Wide 'charge-tb' 'charge-short' 'the move action, charge-first after' 'a charge leaves the move action'
+Wide 'charge-tb' 'pounce-all' 'the whole attack bonus of swing 1' 'the later swings of a Pounce have the first one''s bonus'
+Wide 'charge-tb' 'banner-more' 'swing 1 morale' 'the Banner gives the later swings more'
+Wide 'charge-tb' 'pounce-less' 'the whole attack bonus of' 'every charged swing has one less'
+Wide 'charge-tb' 'shell-free' 'which command native charges' 'the ability pays nothing and the first swing pays'
+Wide 'charge-tb' 'shell-twice' 'which command native charges' 'the first swing writes the cooldown again'
+Wide 'charge-tb' 'charge-short' 'The ability of charge-first paid' 'a charge leaves the move action'
 Wide 'charge-tb' 'guard-silent' 'The charge met 0 requests' 'nobody answers the pair that leaves its reach'
 Wide 'charge-tb' 'guard-twice' 'The charge met 2 requests' 'one hostile answers twice'
-Wide 'charge-tb' 'charge-lasts' 'the bonus without the charge''s own' 'the charge''s bonus lasts into the next turn'
+Wide 'charge-tb' 'charge-lasts' 'the whole attack bonus of' 'the charge''s bonus lasts into the next turn'
+Wide 'charge-tb' 'stun-hollow' 'holds the buff and is not stunned' 'the stun has no effect'
+Check ($null -eq (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'charge-late') $null)) 'OFFLINE charge-tb: a paid ability whose order begins a second later is accepted'
 Alter 'charge-tb' 'was not before' 'a mount that was not first' { param($p) @($p.events | Where-Object { $_.step -ceq 'spawn-last' -and $_.k -ceq 'init' -and $_.by -ceq 'riderMount' })[0].result = -90 }
 Alter 'charge-tb' 'The mount moved' 'a charge in which the mount stood still' { param($p) (Seen $p 'charge-low' 'riderMount').at = (Seen $p 'charge-low' 'riderMount' 'before').at }
-Alter 'charge-tb' 'ownership of swing 1' 'a second swing that owns the charge''s effects' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-pounce' -and $_.k -ceq 'attack' })[1].qualifies = $true }
+Alter 'charge-tb' 'qualifying strike' 'a second swing that owns the charge''s effects' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-pounce' -and $_.k -ceq 'attack' })[1].qualifies = $true }
+Alter 'charge-tb' 'holds 2 deliveries for 3 hits' 'a second swing whose damage is missing' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'charge-pounce' -and $_.k -ceq 'attack' })[1]; @($p.events | Where-Object { $_.k -ceq 'deal' -and $_.id -eq $a.deal })[0].fake = $true }
+Alter 'charge-tb' 'phases of the order' 'an order that was interrupted and went on' { param($p) $o = (Row $p 'charge-pounce').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[1].phase = 'end' }
+Alter 'charge-tb' 'phases of the order' 'swings without their acts' { param($p) $o = (Row $p 'charge-pounce').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[2].command = 999999 }
+Alter 'charge-tb' 'against the charged foe' 'a trip of somebody else' { param($p) (At $p 'charge-pounce' 'maneuver').to = 'main' }
+Alter 'charge-tb' 'Act 0 of charge-low left' 'a cooldown written anew at the strike' { param($p) $o = (Row $p 'charge-low').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[0].paid[0] = 5.9 }
+Alter 'charge-tb' 'the difficulty class' 'a save against another difficulty' { param($p) (At $p 'charge-last' 'save').dc -= 1 }
 Wide 'orders-gendarme' 'mastery-twice' 'charge-sword' 'the mount''s Strength counts twice'
 Wide 'orders-gendarme' 'glory-self' 'holds not exactly one attack of second' 'his own critical hit gives him another attack'
 Wide 'orders-gendarme' 'immune-ignored' 'his opportunity attacks and requests' 'he attacks a foe that was immune'
@@ -50,17 +62,17 @@ Wide 'paw-reaction' 'debt-kept' 'was not paid at the start of his turn' 'the deb
 Alter 'paw-reaction' 'result is' 'a checked hit that stood' { param($p) (At $p 'hit-checked' 'roll').result = 'Hit' }
 # The engine's own verdict on a mounted charge: the compiled method that PlanCharge asks, on the traces recorded above and on the same ones altered.
 $decides = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost').GetMethod('PlanOneCharge', [Reflection.BindingFlags]'Static,NonPublic')
-function Charged([string]$Step, [bool]$Pounce, [bool]$Accepted, [string]$Name, [scriptblock]$Edit) {
+function Charged([string]$Step, [bool]$Pounce, [bool]$Accepted, [string]$Name, [scriptblock]$Edit, [string]$Foe = $Step.Replace('charge-', 't-')) {
     $p = (ConvertFrom-Json -InputObject $breadth['charge-tb']).game.cavalierIsolatedCold.combatFixture.plan; $r = (Row $p $Step).result; $rows = New-Object Collections.ArrayList; foreach ($e in $p.events) { if ($e.step -ceq $Step) { [void]$rows.Add($e) } }
     if ($Edit) { $null = & $Edit $rows $r }; $list = [Newtonsoft.Json.Linq.JArray]::Parse((ConvertTo-Json -InputObject $rows.ToArray() -Depth 20))
-    $said = $decides.Invoke($null, [object[]]@($list, 'rider', $Step.Replace('charge-', 't-'), [int]$r.command, [int]$r.order, $Pounce)); Check ($said -eq $Accepted) "the engine $(if ($Accepted) { 'accepts' } else { 'refuses' }) $Name"
+    $said = $decides.Invoke($null, [object[]]@($list, 'rider', $Foe, [int]$r.command, [int]$r.order, $Pounce)); Check ($said -eq $Accepted) "the engine $(if ($Accepted) { 'accepts' } else { 'refuses' }) $Name"
 }
 function Swing($Rows, [int]$At) { return @($Rows | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[$At] }
 function Shell($Rows) { return @($Rows | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitUseAbility' })[0] }
 function Again($Row) { return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Row -Depth 20) }
 Charged 'charge-low' $false $true 'one strike of one charge'
 Charged 'charge-pounce' $true $true 'the three swings of one charge of a rider with Pounce'
-Charged 'charge-first' $false $true 'a charge on whose way a hostile made an opportunity attack'
+Charged 'charge-guarded' $false $true 'a charge on whose way a hostile made an opportunity attack' -Foe 't-far'
 Charged 'charge-pounce' $false $false 'three swings of a rider without Pounce'
 Charged 'charge-pounce' $true $false 'a second ability act of the rider in the same charge' { param($Rows) $two = Again (Shell $Rows); $two.command = 999999; [void]$Rows.Add($two) }
 Charged 'charge-pounce' $true $false 'the charge''s ability paid twice' { param($Rows) [void]$Rows.Add((Again (Shell $Rows))) }
@@ -69,6 +81,9 @@ Charged 'charge-low' $false $false 'a charge without its paid ability' { param($
 Charged 'charge-pounce' $true $false 'a later swing of another command' { param($Rows) (Swing $Rows 2).order = 999999 }
 Charged 'charge-pounce' $true $false 'a later swing that is no charge' { param($Rows) (Swing $Rows 1).charge = $false }
 Charged 'charge-pounce' $true $false 'a later swing at somebody else' { param($Rows) (Swing $Rows 1).to = 't-other' }
+Charged 'charge-pounce' $true $false 'an order that was interrupted and went on' { param($Rows, $Result) $two = Again @($Rows | Where-Object { $_.k -ceq 'command' -and $_.command -eq $Result.order -and $_.phase -ceq 'end' })[0]; $two.result = 'Interrupt'; $Rows.Insert($Rows.IndexOf((Swing $Rows 1)), $two) }
+Charged 'charge-pounce' $true $false 'swings without one of their acts' { param($Rows, $Result) $Rows.Remove(@($Rows | Where-Object { $_.k -ceq 'command' -and $_.command -eq $Result.order -and $_.phase -ceq 'act' })[1]) }
+Charged 'charge-low' $false $false 'an order that did not end in success' { param($Rows, $Result) @($Rows | Where-Object { $_.k -ceq 'command' -and $_.command -eq $Result.order -and $_.phase -ceq 'end' })[0].result = 'Interrupt' }
 Charged 'charge-low' $false $false 'a charge without a strike' { param($Rows) $Rows.Remove((Swing $Rows 0)) }
 $asks = [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs')), 'PlanVerdict\(order != null && order\.IsActed && \(int\)result\["admissions"\] == 1 && PlanOneCharge\(planTrace\.Events\.Skip\(since\), PlanName\(actor\), PlanName\(target\), \(int\)result\["command"\], \(int\)result\["order"\],\s+actor\.Descriptor\.State\.Features\.Pounce\), refuse, result, "The mounted charge"\)')
 Check ($asks.Count -eq 1) 'PlanCharge gives that method its own events, shell, order and the rider''s Pounce, beside one admission'

@@ -632,12 +632,16 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // What the trace must hold of one mounted charge: the rider's one ability act, the order's own, and at least one swing at the target, every one
-        // of the rider's charged and by that order; more than one only by a rider with Pounce. His opportunity attacks are not the charge's.
+        // of the rider's charged and by that order; more than one only by a rider with Pounce. The order started once, acted once for each swing and
+        // ended once, in success. His opportunity attacks are not the charge's.
         private static bool PlanOneCharge(IEnumerable<JToken> rows, string rider, string target, int shell, int order, bool pounce)
         {
             var spent = rows.Where(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["unit"] == rider && (string)row["type"] == nameof(UnitUseAbility)).ToArray();
             var swings = rows.Where(row => (string)row["k"] == "attack" && (string)row["by"] == rider && !(bool)row["opportunity"]).ToArray();
+            var ran = rows.Where(row => (string)row["k"] == "command" && (int)row["command"] == order).ToArray();
+            int Phase(string phase) => ran.Count(row => (string)row["phase"] == phase);
             return spent.Length == 1 && (int)spent[0]["command"] == shell && (swings.Length == 1 || swings.Length > 1 && pounce) &&
+                Phase("start") == 1 && Phase("act") == swings.Length && Phase("end") == 1 && (string)ran.Last()["phase"] == "end" && (string)ran.Last()["result"] == "Success" &&
                 swings.All(row => (bool)row["charge"] && (string)row["to"] == target && (int)row["order"] == order);
         }
 
