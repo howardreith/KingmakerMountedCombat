@@ -218,6 +218,17 @@ public static partial class CavalierChassisProbe
             if (holding == null || held == null || held.Actor != units["rider"] || held.Index < held.Count || units["riderMount"].CombatState.Cooldown.StandardAction > 0f) return;
             biting = Begin("riderMount", holding, false, new JObject());
         }
+        // Native lies down at the next tick and gets up three seconds later, which everyone engaged may answer with an opportunity attack.
+        readonly Dictionary<UnitEntityData, TimeSpan> lying = new Dictionary<UnitEntityData, TimeSpan>();
+        void Lie(UnitEntityData unit)
+        {
+            var prone = unit.Descriptor.State.Prone; TimeSpan since;
+            if (prone.ShouldBeActive && !prone.Active) { prone.Active = true; lying[unit] = game.Player.GameTime; }
+            prone.ShouldBeActive = false;
+            if (!prone.Active || !lying.TryGetValue(unit, out since) || (game.Player.GameTime - since).TotalSeconds < 3) return;
+            game.CombatEngagementController.HandleUnitWillGetUp(unit); prone.Active = false; lying.Remove(unit);
+        }
+        static bool Lies(UnitEntityData unit, string condition) { if (condition != "Prone") throw new InvalidOperationException("The offline world waits for no " + condition); return unit.Descriptor.State.Prone.Active; }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
         // A retraining: every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.

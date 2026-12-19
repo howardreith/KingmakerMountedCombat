@@ -9,9 +9,9 @@
     { "name": "lion-shield", "sha256": "0718a128e468910635676ee2a6cd43a74546daca725672df6786c0f0174e4a86", "runs": ["cav05-plan-lion-shield-01", "cav05-plan-lion-shield-02"] },
     { "name": "cockatrice-l8", "sha256": "9c9d089331e4d8aeb9c98ee3715a7e0b1c24bf0045309e4f94f1ed6ab97f13b7", "runs": ["cav05-plan-cockatrice-l8-01", "cav05-plan-cockatrice-l8-02"] },
     { "name": "cockatrice-l15", "sha256": "1d7ea83ce253b76ae79189fb7044b458fa0a3351a875e892acadc5066e74b42e", "runs": ["cav05-plan-cockatrice-l15-01", "cav05-plan-cockatrice-l15-02"] },
-    { "name": "shroud-l15", "sha256": "3841a208c3c355a150b4c5eb7bc4c9b3f5c92b22979917fcc3b07a6a6504190e", "runs": ["cav06-plan-shroud-l15-01", "cav06-plan-shroud-l15-02"] },
-    { "name": "paw-l15", "sha256": "f9b8a87bda8c49f72093fcc5cfdb80a8e9bd91fdc47e12f8badf2602a4fe8230", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
+    { "name": "shroud-l15", "sha256": "67b2fe80b7343516a66746dbf958db990ae550b3622dee19b0c6194e788c43b9", "runs": ["cav06-plan-shroud-l15-01", "cav06-plan-shroud-l15-02"] },
+    { "name": "paw-l15", "sha256": "93e0f7637e8b246e16df68cae43295b4a150922e368c1d7387342f888c360026", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
     { "name": "paw-turns", "sha256": "99cfa07f1e76453d47d287154e23543b40c4cf648d96c4ca38655eb097410fa6", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
-    { "name": "paw-base", "sha256": "4fcd1e936af2f0ed068671bfbff0a5c19601424222d270a31cf895b25cf21560", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] }
+    { "name": "paw-base", "sha256": "3755798ee209c1b23e7eec9b3e79528562dd993c59acd019c75146ae0180b350", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] }
   ]
 }

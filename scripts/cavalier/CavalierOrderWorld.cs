@@ -273,7 +273,7 @@ public static partial class CavalierChassisProbe
                 {
                     var unit = units[name]; var state = unit.CombatState; var c = state.Cooldown;
                     if (!OrderStubs.TurnBased) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; }
-                    unit.Descriptor.Buffs.Tick(); unit.Descriptor.State.Prone.Active = unit.Descriptor.State.Prone.ShouldBeActive;
+                    unit.Descriptor.Buffs.Tick(); Lie(unit);
                 }
                 if (OrderStubs.Fighting) { Frame(); Bite(); Hold(); }
                 traceType.GetMethod("Flush", F).Invoke(trace, null);
@@ -478,6 +478,7 @@ public static partial class CavalierChassisProbe
                 case "idle": for (int i = 0; i < count; i++) Pass(0.03); return;
                 case "turn": TurnTo(on); return;
                 case "event": done = () => Events.Skip(since).Count(e => (string)e["k"] == (string)step["event"] && ((string)e["by"] == on || (string)e["unit"] == on)) >= count; break;
+                case "condition": done = () => ((bool?)step["present"] != false) == Lies(units[on], (string)step["condition"]); break;
                 case "fact": var fact = (BlueprintFact)Print(step["fact"]); var caster = step["caster"] == null ? null : units[(string)step["caster"]]; done = () => ((bool?)step["present"] != false) == units[on].Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, fact) && (caster == null || ReferenceEquals(b.Context.MaybeCaster, caster))); break;
                 default: throw new InvalidOperationException("The offline world waits for no " + step["for"]);
             }
