@@ -156,7 +156,11 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!publicClosed) { PublicClosed(service); publicClosed = true; createStageStarted = elapsedSeconds; }
             // The window leaves the screen a little later than it closes; the record is taken back in ordinary play.
             if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default && elapsedSeconds - createStageStarted < 10) return;
-            if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default && publicRows["problem"] == null) publicRows["problem"] = "The window did not close: " + game.CurrentMode + ".";
+            if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default)
+            {
+                publicRows["stillOpen"] = game.CurrentMode.ToString();
+                if (publicRows["problem"] == null) publicRows["problem"] = "The window did not close: " + game.CurrentMode + ".";
+            }
             FinishCavalierIsolatedCreate(service);
         }
 

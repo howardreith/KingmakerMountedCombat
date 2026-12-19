@@ -47,7 +47,7 @@ Then, after the save, the native level-up window: the class row is there and can
 nothing, the redrawn window has no such row.
 
 **The window's rows are reported apart.** The final reader prints `proved` or `not shown: <why>`. A failure there does not fail the run, because two other runs need its campaign,
-and it is never counted as shown.
+and it is never counted as shown. If the window itself stays open, the run may end in that window's own mode, and in no other than that or ordinary play.
 
 A class that another mod adds to the list meanwhile stays there, and the run says `INCONCLUSIVE`. It is no fault of the class, and no proof either.
 
@@ -68,7 +68,8 @@ ability of the class on a bar says the same about the slots.
 
 **REM-ABSENT.** The existing observer starts the game with the mod taken out of the staged copy and loads that save: same campaign, the main character and both retrained ones in the
 party, both Fighters of level 2 without a companion, the two old companions nowhere, no unit or patch of the mod, ordinary movement. The observer looks for every identity the
-removed build registers, as that build listed them in REM: the game looked up none of them. It refuses any save before it begins. In the save only the header's count of loads changed.
+removed build registers: the game looked up none of them, answered or not. That list is pinned by its digest in `CavalierPublic.ps1` and compared with the compiled product, with REM,
+with the observer's request and with the set the observer really used. A branch that adds identities needs a new pin. It refuses any save before it begins. In the save only the header's count of loads changed.
 
 ## What removal costs the player
 
@@ -94,7 +95,7 @@ Retraining is the game's own rebuild. It keeps the character, his experience, hi
 `Test-CavalierPublic.ps1` runs the compiled host's own update, frame by frame, from the main menu to the result. Real in it: the host's stages, steps, custody and ending, over real
 lock files and save authorities; the class service, class list, removal scan and the memory of the action bars; the manager's own switch with the product's answer to it; the
 genuine level-up of the game. Each run is given up by the launcher, and stopped by a message box, at every place it can be in, also while it loads and while a save is still being
-written. The readers accept these records and refuse about 200 altered ones. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
+written. The readers accept these records and refuse about 280 altered ones. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
 and the observer's guard is asked over real lock files.
 
 The host's own time limit (600 seconds), its constructor and the observer's frames are only read, not played.

@@ -297,7 +297,7 @@ namespace KmcRemovalObserver
             Check(moved >= 1.5f && !game.Player.IsInCombat && game.CurrentMode == GameModeType.Default, "the-main-character-moved-through-ordinary-native-input-without-KMC");
             if (cavalier != null)
             {
-                Check(cavalier.Missed.Length == 0, "the-game-looked-for-no-identity-of-KMC");
+                Check(cavalier.Missed.Length == 0 && cavalier.Found.Length == 0, "the-game-looked-for-no-identity-of-KMC");
                 Check(cavalier.RefusedSaves.Length == 0, "the-game-asked-for-no-save");
             }
             var after = Sha256File(archivePath);
@@ -323,7 +323,7 @@ namespace KmcRemovalObserver
             completed = true;
             Application.logMessageReceived -= HandleLog;
             chargeProbe?.Dispose();
-            if (cavalier != null) observations["absent"] = new JObject { ["missed"] = new JArray(cavalier.Missed), ["missedBeforeLoad"] = new JArray(cavalier.MissedBefore), ["refusedSaves"] = new JArray(cavalier.RefusedSaves), ["identities"] = request.KmcBlueprintGuids.Length };
+            if (cavalier != null) observations["absent"] = new JObject { ["missed"] = new JArray(cavalier.Missed), ["found"] = new JArray(cavalier.Found), ["lookedBeforeLoad"] = new JArray(cavalier.Before), ["registry"] = cavalier.Registry, ["refusedSaves"] = new JArray(cavalier.RefusedSaves), ["identities"] = request.KmcBlueprintGuids.Length };
             observations["log"] = new JObject { ["errors"] = logErrors, ["exceptions"] = logExceptions, ["loadWindowErrors"] = loadWindowErrors,
                 ["loadWindowExceptions"] = loadWindowExceptions, ["first"] = new JArray(firstLogErrors), ["kmcRelated"] = new JArray(kmcRelatedLog) };
             var passed = checks.Count(c => (bool)c["passed"]);
