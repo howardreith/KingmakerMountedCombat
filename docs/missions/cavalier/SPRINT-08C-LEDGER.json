@@ -239,6 +239,13 @@
       "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
+      "selection": "plan/glory-pair",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
       "selection": "plan/lion-call",
       "status": "NOT RUN",
       "attempts": [],
@@ -366,12 +373,6 @@
       "cause": "technical",
       "reason": "Plan lion-call stands no ally on the 60 foot edge.",
       "next": "One ally just inside and one just outside 60 feet of Lion's Call."
-    },
-    {
-      "point": "Q07.recursion",
-      "cause": "technical",
-      "reason": "No plan has two Cockatrices near one foe. orders-gendarme shows only his own critical hit.",
-      "next": "A second Cockatrice with Steal Glory beside the foe, and a critical hit in the dice of the first one's answer."
     },
     {
       "point": "Q07.critimmune",

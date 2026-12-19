@@ -3,12 +3,17 @@
 **State: HOLD. This is a skeleton.** It holds what is known on 19 December 2026 (UTC). Every "TO FILL IN" waits for the frozen candidate. No case of
 the matrix has run on a candidate with all orders and the public offer, because that candidate does not exist yet. Nothing below is a pass.
 
-The ledger [SPRINT-08C-LEDGER.json](SPRINT-08C-LEDGER.json) carries the claims and the hashes, and `scripts/Test-CavalierVerdict.ps1` decides what they are
-worth. If this text and the ledger differ, the ledger counts.
+| Document | What it holds |
+| --- | --- |
+| [SPRINT-08C-MATRIX.md](SPRINT-08C-MATRIX.md) | What must have been seen: 149 points of the charter's matrix, what shows each, and which records a run must leave |
+| [SPRINT-08C-LEDGER.json](SPRINT-08C-LEDGER.json) | What has been seen: every case with its runs and hashes, the older runs, the reviews and the open issues |
+| [SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md) | What only a person can see |
+| This page | Where things stand, and what a player has to know |
 
-**The validator recommends nothing.** Its answer is HOLD, or at best "COMPLETE: READY FOR INDEPENDENT REVIEW": the evidence is whole and fits together. Whether the Cavalier is good enough is
-decided by the independent review of the frozen evidence and by the owner. Each answer lists what was asked and what it does not say: whether the contract asks the right questions, whether
-records were forged to agree, what was lost without any trace, what a person sees when playing, and whether to publish.
+If the texts differ, the ledger counts.
+
+**Nothing here recommends a release.** The best state these documents can reach is that the evidence is whole and fits together. Whether the Cavalier is good enough is decided by the independent review
+of the frozen evidence and by the owner.
 
 ## 1 · The candidate
 
@@ -25,44 +30,28 @@ records were forged to agree, what was lost without any trace, what a person see
 | Plan list and reader version | The ones in the candidate's own source; plan list SHA-256 TO FILL IN |
 | Game, mod manager | Earlier runs used Kingmaker 2.1.7b and Unity Mod Manager 0.33.0; the candidate's TO FILL IN |
 
-## 2 · How the verdict is made
+## 2 · How the evidence is judged
 
-- The contract, `scripts/cavalier/cavalier-verdict-contract.json`, has 149 points: 137 for the charter's rows Q01 to Q12 and 12 for the pairs of path and order (C12). 51 are negative
-  controls. Each point quotes its row's setup and pass signal word for word, and the gate refuses a contract that quotes wrongly or leaves a part of a row out.
-- Each point names what shows it: a plan or scenario **and the assertions of that run's reader**. A run's PASS alone shows nothing. The readers are the candidate's own, taken from its
-  source and asked again about the recorded evidence. Scenarios whose readers name no assertions have named observations of single values, looked at only after their reader has accepted
-  the record. Where several runs can show a point, any one will do. The start without the mod is judged by its observer's
-  two files, from which the record is composed again. If the game ended before the observer wrote, the run is a failure and shows nothing.
-- The outcome of a run is the launcher's last word, the closed entry of the workflow budget, not the result file written before it. Every launch since the package was built is
-  listed once, also one refused before it touched anything.
+These rules hold for whoever judges it. A reviewer can follow them with the matrix, the ledger and the lab alone. Where the source tree also has `scripts/Test-CavalierVerdict.ps1`, that program
+asks the same questions; its own page says how.
+
+- **A point is shown by named assertions, never by a run's PASS.** The matrix names for each point the plan or scenario and the assertions of that run's reader. The readers are the candidate's own,
+  asked again about the recorded evidence. Where several runs can show a point, any one will do.
+- **The last word about a run is its closed entry in the workflow budget**, not a result file written before it. The last attempt on the candidate decides, and every earlier one stays listed with its
+  cause. Every launch since the package was built is listed once.
+- **The lab is read from both sides.** Every launch is listed, and every file, receipt and folder in the lab belongs to one listed run, or shows that it is of another build or older than the package.
+- **A record counts for what it says, not for being there.** It is of this very run (run ID, transaction, process, or its hash in another record), and it says of itself that it ended well. The
+  matrix lists all records of a run with both. What a record leaves out is never read in the run's favor.
+- **Every launch is settled**: Mods, saves and profile put back, or recovered from that run's own snapshot, whatever its result was. A launch that failed under its lock before its transactions has no
+  receipt to show that nothing was touched; it stays open until a new package or a reviewed ruling. A run of an older package with the same DLL is history: settled like any other, and it earns
+  nothing.
+- **The candidate** is the reviewed source with one line changed, and every run must have staged the package built from it. Each child of the program needs a preserved acceptance, and so does the combined
+  source under the switch. A blocking issue closes only by the condition the ledger or the matrix sets for it.
+- **States.** A case is PASS, FAIL, BLOCKED or NOT RUN. A row is PASS when all its points are. Anything open is HOLD.
+- **What a person plays** counts only inside a guarded session that keeps his own saves out of reach. There is none, so steps M1 to M3 are blocked
+  ([SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md), "What is missing").
 - **What this protects against:** stale, foreign, incomplete, lost or contradictory evidence, and mistakes in the ledger. It does not claim to find out somebody who deliberately forges several
   records of this lab and their hashes so that they agree; the records are not signed.
-- The lab is read from both sides. Every launch in a budget since the package is listed, and every file, receipt and folder that lies in the lab belongs to one listed run, or shows that it is of
-  another build or older than the package.
-- Every pass needs each file that its kind of run leaves, and each file is tied to that very run: by its run ID, transaction and process, or by its hash in another record. The table is in
-  `scripts/cavalier/CavalierVerdict.ps1`, `$KmcVerdictFiles`. The minimal installation also needs both records of its isolation.
-- A failure needs a real cause. `-DescribeRun` leaves it empty, and the ledger is refused while any text in it still says that it is to be written.
-- A record belongs to a launch by its time, not by the run ID it lies under, so a launch refused under an old ID has an entry of its own. A refusal holds only if nothing
-  at all lies under its run ID, or if every file there is shown to be another launch's. What a record leaves out is never read in the run's favor.
-- Every run that opened its transactions needs both restoration receipts and a settlement, or a recovery from that run's own snapshot and settings, whatever its verdict. A launch that
-  failed under its lock before them, on a changed display or on another run's lock, has no receipt to show that. It is listed as a failure and keeps the verdict at HOLD; only a new package or a
-  reviewed ruling ends that. Three old receipts without either are named
-  in the contract, bound to their bytes, each with the one fault it is excused from. A run of an older package with the same DLL is history: it is settled like any other and earns nothing.
-- The candidate is the reviewed source with one line changed. The package is opened and its files are hashed, and every run must have staged that very package. A review counts with the
-  reviewer's preserved text on that child and the commit he was given. For the six children of Sprints 01 to 03 the contract names the owner's merge of each. A blocking issue closes only by the condition the contract sets for it. The combined source under the switch needs a review of its own.
-- A case is PASS, FAIL, BLOCKED or NOT RUN. The last attempt on the candidate decides, and every earlier one stays listed with its cause. A row is PASS when all its points are. Anything open
-  is HOLD, and the validator prints each gap with its next step.
-- What a person plays counts only inside a guarded session that keeps his own saves out of reach. There is none, so steps M1 to M3 are blocked
-  ([SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md), "What is missing").
-
-```powershell
-.\scripts\Test-CavalierVerdict.ps1             # the gate, in four parts that can run at the same time
-.\scripts\Test-CavalierVerdictRefusals.ps1
-.\scripts\Test-CavalierVerdictEvidence.ps1
-.\scripts\Test-CavalierVerdictWalk.ps1         # a whole honest candidate, and one thing lost at each place, as tables
-.\scripts\Test-CavalierVerdict.ps1 -DescribeRun cav08-public-create-01   # one run's entry for the ledger, with its launch and hashes
-.\scripts\Test-CavalierVerdict.ps1 -Ledger docs\missions\cavalier\SPRINT-08C-LEDGER.json
-```
 
 ### Disputed readings, as the second review settled them
 
@@ -77,11 +66,11 @@ records were forged to agree, what was lost without any trace, what a person see
   continuation and Daunting Success nothing counts the turns yet. A creature in the way and a wall are two points.
 - **Q11.** One save from before any Cavalier is enough. The lab's holds nothing of the mod, so an older mounted pair has a point of its own, which only step M3 can show.
 
-The case names in the contract are the plans' own. The gate reads them in the plans, at the commits the contract names or in its own tree once they are merged, so a renamed or removed case fails the gate.
+The case names in the matrix are the plans' own, at the commits it names. If a plan changes its names, the matrix has to follow.
 
 ## 3 · Coverage
 
-Status on the candidate: **nothing has run.** The last column lists the 24 points nothing written so far can show; the ledger gives the reason and the next step for each.
+Status on the candidate: **nothing has run.** The last column lists the 23 points nothing written so far can show; the ledger gives the reason and the next step for each.
 
 | Row | Status | Points shown | Can be shown by | Nothing written can show yet |
 | --- | --- | --- | --- | --- |
@@ -91,13 +80,13 @@ Status on the candidate: **nothing has run.** The last column lists the 24 point
 | Q04 charge | NOT RUN | 0 of 12 | `cavalier-strike-low`, `cavalier-strike-base`, `charge-tb`, `mighty-l11`, `cavalier-strike-stop`, `cavalier-strike-pounce`, `cavalier-strike-rider`, `cavalier-strike-horse`, `cavalier-strike-ranger` | - |
 | Q05 capstones | BLOCKED | 0 of 12 | `supreme-l20`, `gendarme-l20`, `orders-gendarme`, `sword-l20`, `charge-tb` | the packets of a base capstone strike before and after damage reduction; a Gendarme of the Sword: an unconfirmed threat, and a strike with precision and energy damage beside the order's own part |
 | Q06 Lion, shares | BLOCKED | 0 of 13 | `lion-share`, `cavalier-tactician-share`, `lion-shield`, `lion-call`, `cavalier-tactician-life`, `cavalier-banner-aura`, `gendarme-l20` | Lion's Call reaches just inside 60 feet and not just outside |
-| Q07 Cockatrice | BLOCKED | 0 of 14 | `cockatrice-l8`, `orders-gendarme`, `cockatrice-l15` | a second Cockatrice who threatens the same foe does not answer the critical hit of the first one's answer; Moment of Triumph confirms nothing against a foe immune to critical hits |
+| Q07 Cockatrice | BLOCKED | 0 of 14 | `cockatrice-l8`, `orders-gendarme`, `glory-pair`, `cockatrice-l15` | Moment of Triumph confirms nothing against a foe immune to critical hits |
 | Q08 Shroud | NOT RUN | 0 of 8 | `shroud-l15`, `marks-l12` | - |
 | Q09 Paw | NOT RUN | 0 of 11 | `paw-l15`, `paw-turns`, `paw-reaction`, `paw-base` | - |
 | Q10 Flame | BLOCKED | 0 of 16 | `flame-l15`, `flame-kills`, `flame-l5`, `flame-pair`, `flame-blaze`, `flame-turns` | neither a continuation nor Daunting Success gives the pair a second turn in the round; a wall in the way still refuses the charge under Blaze of Glory |
 | Q11 saves, removal | BLOCKED | 0 of 15 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-removal`, `cavalier-removal-absent` | every chosen feat of a new save, the game's own and the mod's, with its parameter and rank, before and after a cold start; spent uses stay spent; the mounted pair and its preferences come back; a running effect comes back with the time it had left; a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart; a Cavalier and his animal left behind and taken back; the pair through a change of area; the pair after an interrupted session |
 | Q12 other mods | BLOCKED | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `cavalier-strike-ranger` | the exact version of every active mod, recorded by the run; a pet and a charge on Call of the Wild's own paths beside the Cavalier's; the pair's own cover and opportunity attacks under Proper Flanking 2; cover from a unit that is no partner is the same as without a Cavalier; the applicable load orders of the installed partners; an ordinary fighter on foot on the candidate |
-| C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `paw-l15`, `flame-pair` | - |
+| C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `glory-pair`, `paw-l15`, `flame-pair` | - |
 
 ### By order, path and mode
 
@@ -105,12 +94,12 @@ Status on the candidate: **nothing has run.** The last column lists the 24 point
 | --- | --- | --- | --- | --- |
 | Sword | `mighty-l11`, `supreme-l20`, `sword-l20`, the charge scenarios | `cavalier-strike-rider`, `cavalier-strike-horse` | `marks-l12`, `orders-gendarme` | `marks-l12` |
 | Lion | `lion-call`, `lion-shield`, `lion-share`, `charge-tb` | `lion-call`, `charge-tb` | `gendarme-l20`, the charge only | none |
-| Cockatrice | `cockatrice-l8`, `cockatrice-l15` | `cockatrice-l15` | `orders-gendarme` | none |
+| Cockatrice | `cockatrice-l8`, `cockatrice-l15` | `cockatrice-l15` | `orders-gendarme`, `glory-pair` | none |
 | Shroud | `shroud-l15`, `marks-l12` | `marks-l12` | `shroud-l15` | none |
 | Paw | `paw-base` | `paw-turns`, `paw-reaction` | `paw-l15`, `paw-base` | none |
 | Flame | `flame-l5`, `flame-kills`, `flame-l15`, `flame-blaze` | `flame-turns` | none | `flame-pair` |
 
-The contract does not ask for a Gendarme in turn-based combat: the charter wants each order on both paths and the high-risk behavior in both modes, not every
+The matrix does not ask for a Gendarme in turn-based combat: the charter wants each order on both paths and the high-risk behavior in both modes, not every
 combination. The planned `ROSTER` case would play the missing pairs at level 2 only. The level records (12 pairs, 20 levels, 240 records) are checked offline by
 `Test-CavalierCatalog.ps1`, which the Candidate gate must have run on the candidate.
 
@@ -172,13 +161,13 @@ acceptance to a preserved record: for Sprints 01 to 03 the owner's merge into ma
 | 07B Rush, Success, Blaze | `66c45d6b` | `flame-codex-r05` |
 | 08A public offer | `38799969` | `publish-codex-r04`, with two minor findings, corrected in `b71a20a4` |
 | 08B scenarios | - | TO FILL IN |
-| The combined source under the switch | - | TO FILL IN. Without it the ledger stays at HOLD |
+| The combined source under the switch | - | TO FILL IN. Without it the state stays HOLD |
 | 08C this verdict | - | TO FILL IN, outside its own review |
 
 Supporting work: plan engine and Sprint 04 plans, 8 rounds, accepted at `b6febe99`; Sprint 04 exit, 5 rounds, accepted at `eec0e7ef` on the condition that its three
 plans pass again on that exact build, which they did; smaller DLL, 1 round, accepted with one minor finding; patch policy of the orders, 1 round, accepted; Sprint 05 plans, 5 rounds, accepted with findings at
 `605b533b`; Sprint 06 plans, 3 rounds, accepted at `0901af26`; Sprint 07 plans, 4 rounds, accepted with minor findings at `dd3f72b3`; merged Sprint 07 candidate, 2 rounds, accepted at `d9362309`; breadth plans, 2 rounds, changes required, corrected at
-`6e1a6c67`.
+`7e474245`, with a seventh plan, `glory-pair`.
 
 ## 7 · Known issues
 
