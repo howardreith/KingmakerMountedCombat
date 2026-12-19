@@ -21,8 +21,8 @@ namespace KingmakerMountedCombat.Domain
         // Inclusive, measured between centers and allowing for both footprints as native ranges do.
         internal static bool Within(int feet, float centers, float footprints) { return centers <= feet * MetersPerFoot + footprints + 0.001f; }
 
-        // The cavalier's own attack took a conscious marked foe from positive hit points to 0 or below. Damage over time, areas and
-        // effects without an attack roll are not his personal blow.
+        // The cavalier's own attack took a conscious marked foe from positive hit points to 0 or below. The splash of his attack carries its
+        // roll and counts, after a miss too. Damage over time and effects without an attack roll of his are not his personal blow.
         internal static bool IsDrop(bool ownAttackRoll, bool fake, bool overTime, int damage, int before, int after)
         {
             return ownAttackRoll && !fake && !overTime && damage > 0 && before > 0 && after <= 0;

@@ -35,11 +35,16 @@ namespace KingmakerMountedCombat.Integration
         private Vector3 last;
         private float walked;
         private bool walking;
+        private bool voluntary;
         internal UnitEntityData Mover { get; private set; }
 
         // Whether a unit follows a path of its own: an order, an approach or a charge, whoever gave it and however it ends. A push moves
         // the unit without one. Replaced only by the detached gate, which has no views.
         internal static Func<UnitEntityData, bool> Walks = unit => unit.View != null && unit.View.AgentASP != null && unit.View.AgentASP.IsReallyMoving;
+
+        // What the engine marks as not the player's to command: flight from fear, and the control it withholds for confusion, for attacking
+        // the nearest and for a changed side. It moves such a unit by ordinary commands along ordinary paths.
+        internal static bool Forced(UnitEntityData unit) => unit.Descriptor.State.IsPanicked || unit.PreventDirectControl;
 
         // The mover has walked and stopped again.
         internal bool FirstMoveDone => !walking && Walked;
@@ -53,14 +58,15 @@ namespace KingmakerMountedCombat.Integration
             Follow();
         }
 
-        // Every frame of ordinary play (CompositionRoot.Update): mounting and dismounting move the bonus, never double it.
+        // Every frame of ordinary play (CompositionRoot.Update): mounting and dismounting move the bonus, never double it. Forced movement
+        // neither has the Rush's bonus nor counts as its first move.
         internal static void Reconcile()
         {
             for (var index = live.Count - 1; index >= 0; index--)
             {
                 var speed = live[index];
                 speed.Follow();
-                var walks = Walks(speed.Mover);
+                var walks = speed.voluntary && Walks(speed.Mover);
                 var place = speed.Mover.Position;
                 // The step that ends a path is still the path's.
                 if (walks || speed.walking) speed.walked += (place - speed.last).magnitude;
@@ -73,13 +79,19 @@ namespace KingmakerMountedCombat.Integration
         private void Follow()
         {
             var now = MountedPatchController.MountOf(owner.Unit) ?? owner.Unit;
-            if (ReferenceEquals(now, Mover)) return;
+            voluntary = !(source is CavalierRush) || !Forced(owner.Unit) && !Forced(now);
+            if (!voluntary) walking = false;
+            if (voluntary == (modifier != null) && ReferenceEquals(now, Mover)) return;
             modifier?.Remove();
-            Mover = now;
-            // What was walked stays counted: the bonus is for one first move, not for one on each mover.
-            last = now.Position;
-            walking = false;
-            modifier = now.Stats.Speed.AddModifier(CavalierFlameRules.SpeedBonusFeet, source, ModifierDescriptor.None);
+            modifier = null;
+            if (!ReferenceEquals(now, Mover))
+            {
+                Mover = now;
+                // What was walked stays counted: the bonus is for one first move, not for one on each mover.
+                last = now.Position;
+                walking = false;
+            }
+            if (voluntary) modifier = now.Stats.Speed.AddModifier(CavalierFlameRules.SpeedBonusFeet, source, ModifierDescriptor.None);
         }
 
         internal void Close()
@@ -147,7 +159,7 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandleUnitCommandDidStart(UnitCommand command)
         {
-            if (!ReferenceEquals(command.Executor, Owner.Unit) || command is UnitAttackOfOpportunity) return;
+            if (!ReferenceEquals(command.Executor, Owner.Unit) || command is UnitAttackOfOpportunity || CavalierMoverSpeed.Forced(Owner.Unit)) return;
             Acted = true;
             End();
         }

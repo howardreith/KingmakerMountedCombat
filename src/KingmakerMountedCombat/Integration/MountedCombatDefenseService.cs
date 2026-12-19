@@ -52,7 +52,7 @@ namespace KingmakerMountedCombat.Integration
     // Policy lives in MountedCombatDefensePolicy; this reads native facts and carries out what it decides. The transpiled
     // hook runs inside RuleAttackRoll.OnTrigger after the result and any native parry, before the sneak-attack mask and
     // the IAttackHandler event, so no damage, on-hit effect or log entry has seen the hit.
-    internal sealed class MountedCombatDefenseService : IUnitNewCombatRoundHandler, IUnitCombatHandler, IUnitInitiativeHandler, IDisposable
+    internal sealed class MountedCombatDefenseService : IUnitNewCombatRoundHandler, IUnitCombatHandler, IDisposable
     {
         private static readonly System.Reflection.MethodInfo CriticalConfirmed = NativeSetter("IsCriticalConfirmed", 0x0600713C);
         private static readonly System.Reflection.MethodInfo CriticalRoll = NativeSetter("IsCriticalRoll", 0x0600713A);
@@ -286,22 +286,23 @@ namespace KingmakerMountedCombat.Integration
 
         private bool Apply(UnitEntityData rider, MountedCombatDefenseState before, MountedCombatDefenseTransition transition)
         {
+            // A debt that stays owed beside its window has the same end.
+            var due = transition.ChargeSwift;
+            transition = MountedCombatDefensePolicy.Settle(transition, Fighting(rider));
+            var held = due && !transition.ChargeSwift;
             var after = transition.State;
+            if (held && before.Owed) { rider.Descriptor.Buffs.RemoveFact(blueprints.MountedCombatOwedBuff); before.Owed = false; }
             if (!SetBuff(rider, blueprints.MountedCombatSpentBuff, before.Spent, after.Spent, null) ||
-                !SetBuff(rider, blueprints.MountedCombatOwedBuff, before.Owed, after.Owed, null) ||
+                !SetBuff(rider, blueprints.MountedCombatOwedBuff, before.Owed, after.Owed, held ? TimeSpan.FromSeconds(SwiftRoundSeconds) : (TimeSpan?)null) ||
                 !SetBuff(rider, blueprints.MountedCombatWindowBuff, before.Window, after.Window, TimeSpan.FromSeconds(SwiftRoundSeconds)))
                 return false;
-            if (transition.ChargeSwift) ChargeSwift(rider);
+            if (transition.ChargeSwift)
+            {
+                // The unit's own native writer, as a Swift command's start would call it.
+                rider.UpdateCooldowns(new MountedCombatReactionCommand());
+                SwiftChargeCount++;
+            }
             return true;
-        }
-
-        // The unit's own native writer, as a Swift command's start would call it. Only in combat: outside it the engine never counts the
-        // cooldown down, and it clears every cooldown when the next fight is prepared. The window carries the use across (below).
-        private void ChargeSwift(UnitEntityData unit)
-        {
-            if (!unit.IsInCombat) return;
-            unit.UpdateCooldowns(new MountedCombatReactionCommand());
-            SwiftChargeCount++;
         }
 
         private bool SetBuff(UnitEntityData rider, BlueprintBuff blueprint, bool present, bool wanted, TimeSpan? duration)
@@ -326,13 +327,31 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!RealTimeObservable) return;
             var state = ReadState(rider);
-            if (state.Spent || state.Owed) Apply(rider, state, MountedCombatDefensePolicy.RealTimeObserved(state));
+            if (state.Spent || state.Owed) Apply(rider, state, MountedCombatDefensePolicy.RealTimeObserved(state, Fighting(rider)));
+        }
+
+        // A combatant whose fight the engine has prepared (cooldowns cleared, initiative rolled).
+        private static bool Fighting(UnitEntityData unit) => unit.IsInCombat && unit.CombatState.Prepared;
+
+        // The exact moments such state meets a real-time fight, before any command of it: the fight was just prepared for this unit, or the
+        // mode changed for everyone. Both come from native methods this mod already observes; Update covers what is left (a loaded world).
+        internal void ObserveFight(UnitEntityData unit) => Observe(() => { if (unit?.Descriptor != null) ObserveRealTime(unit); });
+        internal void ObserveMode() => Observe(() => { if (Game.Instance.Player != null && RealTimeObservable) ObserveUnits(); });
+
+        private void Observe(Action settle)
+        {
+            if (!Ready) return;
+            try { settle(); }
+            catch (Exception exception) { logger.Exception("Mounted Combat fight state", exception); }
         }
 
         // Turn-based state carried into real time needs its window started; nothing else depends on this cadence.
         internal void Update()
         {
-            if (!Ready || Time.frameCount < nextObservationFrame) return;
+            if (!Ready) return;
+            // A restored world is looked at as soon as it is whole.
+            if (restorationPending()) nextObservationFrame = 0;
+            if (Time.frameCount < nextObservationFrame) return;
             nextObservationFrame = Time.frameCount + RealTimeObservationFrames;
             if (Game.Instance?.Player != null && RealTimeObservable) ObserveUnits();
         }
@@ -365,24 +384,15 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandleUnitJoinCombat(UnitEntityData unit) { }
 
-        // A real-time fight was just prepared, which cleared every cooldown: a use whose window still runs takes this fight's Swift action,
-        // as it takes the first prepared turn's in turn-based combat.
-        public void HandleUnitRollsInitiative(RuleInitiativeRoll rule)
-        {
-            var unit = rule?.Initiator;
-            if (!Ready || unit?.Descriptor == null || CombatController.IsInTurnBasedCombat() || restorationPending()) return;
-            if (ReadState(unit).Window && unit.HasSwiftAction()) ChargeSwift(unit);
-        }
-
-        // Leaving combat is no renewal: a rejoin or the next encounter can start within the same six seconds. What is owed becomes
-        // a use that runs its native window. A world being replaced is the archive's, not this rider's.
+        // Leaving combat is no renewal: a rejoin or the next encounter can start within the same six seconds. What is owed stays
+        // owed beside a native window. A world being replaced is the archive's, not this rider's.
         public void HandleUnitLeaveCombat(UnitEntityData unit)
         {
             if (!Ready || unit?.Descriptor == null || restorationPending() || LoadingProcess.Instance?.IsLoadingInProcess == true) return;
             try
             {
                 var state = ReadState(unit);
-                if (state.Spent || state.Owed) Apply(unit, state, MountedCombatDefensePolicy.RealTimeObserved(state));
+                if (state.Spent || state.Owed) Apply(unit, state, MountedCombatDefensePolicy.RealTimeObserved(state, false));
             }
             catch (Exception exception) { logger.Exception("Mounted Combat combat-end state", exception); }
         }

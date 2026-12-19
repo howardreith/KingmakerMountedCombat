@@ -21,7 +21,7 @@ foreach ($level in 1..20) {
 Check ($R::ChallengeDodge(0, $true) -eq 0 -and $R::ChallengeDodge(40, $true) -eq 6 -and $R::CallRounds(-1) -eq 0 -and $R::CallRounds(40) -eq 20) 'C05B-1 no level, no bonus; capped at 20'
 Check ($R::Charisma(-3) -eq 0 -and $R::Charisma(0) -eq 0 -and $R::Charisma(4) -eq 4) 'C05B-1 Charisma never counts below 0'
 Check ($R::FearSaveBonus(4, $true, $false) -eq 4 -and $R::FearSaveBonus(4, $false, $true) -eq 4 -and $R::FearSaveBonus(4, $false, $false) -eq 0 -and $R::FearSaveBonus(-1, $true, $true) -eq 0) 'C05B-1 the save bonus: fear or a frightening effect only'
-Check ($R::RollsTwice($true, 0) -and -not $R::RollsTwice($false, 0) -and -not $R::RollsTwice($true, 1)) 'C05B-1 one extra roll at most'
+Check ($R::MayRollTwice($true, 0) -and -not $R::MayRollTwice($false, 0) -and -not $R::MayRollTwice($true, 1)) 'C05B-1 one extra roll at most, on the original die only'
 Check ($R::Receives($true, $true, $true) -and -not $R::Receives($false, $true, $true) -and -not $R::Receives($true, $false, $true) -and -not $R::Receives($true, $true, $false)) 'C05B-1 a conscious ally in range'
 Check ($R::CallRangeFeet -eq 60 -and $R::CallAttackBonus -eq 1 -and $R::KingRangeFeet -eq 30 -and $R::KingRounds -eq 1 -and $R::KingUsesPerCombat -eq 1) 'C05B-2 60 and 30 feet, +1, one round, one use per combat'
 Check ($R::RenewsOnJoin($true, $false) -and -not $R::RenewsOnJoin($true, $true) -and -not $R::RenewsOnJoin($false, $false)) 'C05B-2 a join renews only for its owner, entering a combat the party is not in yet'

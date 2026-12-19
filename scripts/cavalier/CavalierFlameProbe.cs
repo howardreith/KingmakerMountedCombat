@@ -77,7 +77,7 @@ public static partial class CavalierChassisProbe
         FlameField(fact, "IsDisposed", true); FlameField(fact, "Active", false);
     }
     static void FlamePlayHit(RuleDealDamage rule) { }
-    static void FlameLeave(UnitEntityData unit) { FlameField(unit.CombatState, "m_InCombat", false); }
+    static void FlameLeave(UnitEntityData unit) { FlameField(unit.CombatState, "m_InCombat", false); unit.CombatState.Prepared = false; }
     static void FlameDeath(UnitEntityData unit, bool alreadyDead) { }
     static int flameSeams;
     static void FlameSeam(MethodBase method, int expected)
@@ -143,6 +143,7 @@ public static partial class CavalierChassisProbe
 
         FlameStub(typeof(GameDifficulty).GetProperty("StatsAdjustmentsType").GetGetMethod(), "FlameNoAdjustment");
         FlameStub(typeof(GameDifficulty).GetProperty("CritsOnParty").GetGetMethod(), "FlameNormalCrits");
+        FlameStub(typeof(RuleRollD20).GetMethod("Roll", F), "BlazeRoll");
         FlameStub(typeof(GameDifficulty).GetProperty("TrueDeath").GetGetMethod(), "FlameYes");
         FlameStub(typeof(GameDifficulty).GetProperty("DamageToParty").GetGetMethod(), "FlameFull");
         FlameStub(typeof(UnitEntityData).GetMethod("IsEnemy", new[] { typeof(UnitEntityData) }), "FlameHostile");
@@ -229,8 +230,8 @@ public static partial class CavalierChassisProbe
         unit.Stats.HitPoints.BaseValue = hitPoints;
         unit.Stats.Speed.BaseValue = 30;
         unit.State.LifeState = UnitLifeState.Conscious;
-        FlameField(entity, "CombatState", new UnitCombatState(entity));
-        FlameField(entity.CombatState, "m_InCombat", true);
+        FlameField(entity, "CombatState", new UnitCombatState(entity)); FlameField(entity, "PreventDirectControl", new CountableFlag());
+        FlameField(entity.CombatState, "m_InCombat", true); entity.CombatState.Prepared = true;
         FlameField(entity, "Commands", new UnitCommands(entity));
         FlameField(entity, "m_IsInGame", true);
         FlameMove(entity, feetAway);
@@ -310,7 +311,7 @@ public static partial class CavalierChassisProbe
         if (attackRoll)
         {
             var roll = FlameBlank<RuleAttackRoll>();
-            FlameField(roll, "Initiator", attacker); FlameField(roll, "Target", target);
+            FlameField(roll, "Initiator", attacker); FlameField(roll, "Target", target); roll.SetFake(AttackResult.Hit);
             rule.AttackRoll = roll;
         }
         if (shape != null) shape(rule);
@@ -389,12 +390,45 @@ public static partial class CavalierChassisProbe
     }
     static bool FlameDeliver(UnitEntityData rider, BlueprintAbility ability, UnitEntityData target)
     {
-        var context = FlameBlank<AbilityExecutionContext>();
-        var like = new MechanicsContext(rider, rider.Descriptor, ability);
-        foreach (FieldInfo field in typeof(MechanicsContext).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) field.SetValue(context, field.GetValue(like));
+        AbilityExecutionContext context = FlameContext(rider, ability);
         bool delivered = false;
         for (var step = ability.ComponentsArray.OfType<AbilityCustomLogic>().Single().Deliver(context, new TargetWrapper(target)); step.MoveNext();) delivered |= step.Current != null;
         return delivered;
+    }
+    // The targets around the main one, as the engine's selector hands them on; its own search needs the area's units.
+    public sealed class FlameAround : AbilitySelectTarget
+    {
+        public UnitEntityData[] Units;
+        public override Feet GetSpreadSpeed() { return 0.Feet(); }
+        public override IEnumerable<TargetWrapper> Select(AbilityExecutionContext context, TargetWrapper anchor) { return Units.Select(u => new TargetWrapper(u)); }
+    }
+    static Kingmaker.ElementsSystem.ActionList FlameOnePoint()
+    {
+        var deal = New<Kingmaker.UnitLogic.Mechanics.Actions.ContextActionDealDamage>("$Splash");
+        deal.DamageType = new DamageTypeDescription { Type = DamageType.Energy, Energy = Kingmaker.Enums.Damage.DamageEnergyType.Acid };
+        deal.Value = new ContextDiceValue { DiceType = DiceType.Zero, DiceCountValue = new ContextValue(), BonusValue = new ContextValue { Value = 1 } };
+        return new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { deal } };
+    }
+    // The engine's own step after a projectile arrives, with the acid flask's shape: an effect and a miss effect, both on every selected target.
+    static void FlameFlask(UnitEntityData thrower, UnitEntityData main, bool hit, params UnitEntityData[] around)
+    {
+        var ability = New<BlueprintAbility>("Flask");
+        var effect = New<Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction>("$Effect"); effect.Actions = FlameOnePoint();
+        var miss = New<Kingmaker.UnitLogic.Abilities.Components.AbilityEffectMiss>("$Miss"); miss.UseTargetSelector = true; miss.MissAction = FlameOnePoint();
+        var select = New<FlameAround>("$Around"); select.Units = around;
+        ability.ComponentsArray = new BlueprintComponent[] { effect, select, miss };
+        var roll = FlameBlank<RuleAttackRoll>(); FlameField(roll, "Initiator", thrower); FlameField(roll, "Target", main); var flask = FlameBlank<RuleCalculateWeaponStats>(); FlameField(flask, "Weapon", FlameWeapon(false)); FlameField(roll, "WeaponStats", flask); roll.SetFake(hit ? AttackResult.Hit : AttackResult.Miss);
+        Type process = typeof(Kingmaker.Controllers.AbilityExecutionProcess);
+        process.GetMethods(F).Single(m => m.Name == "ApplyEffect" && m.GetParameters()[1].ParameterType == typeof(AbilityDeliveryTarget))
+            .Invoke(null, new object[] { FlameContext(thrower, ability), new AbilityDeliveryTarget(new TargetWrapper(main)) { AttackRoll = roll }, effect, select });
+    }
+    static AbilityExecutionContext FlameContext(UnitEntityData rider, BlueprintAbility ability)
+    {
+        var context = FlameBlank<AbilityExecutionContext>();
+        var like = new MechanicsContext(rider, rider.Descriptor, ability);
+        foreach (FieldInfo field in typeof(MechanicsContext).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) field.SetValue(context, field.GetValue(like));
+        FlameField(context, "Ability", FlameCast(rider, ability)); FlameField(context, "FxSpawners", new List<AbilitySpawnFx>());
+        return context;
     }
     static Buff FlameBuff(UnitEntityData unit, BlueprintBuff blueprint) { return unit.Descriptor.Buffs.GetBuff(blueprint); }
     static object FlamePart(UnitEntityData unit, BlueprintBuff blueprint)
@@ -554,7 +588,14 @@ public static partial class CavalierChassisProbe
         s = FlameStart(); FlameKill(s.Rider, s.Foe); // control of the three shapes below
         Check(FlameOffered(s.Rider), "C07A-3 control: his own attack");
         s = FlameStart(); FlameHit(s.Rider, s.Foe, 30, false); FlameLife(s.Foe);
-        Check(s.Foe.Descriptor.State.IsDead && !FlameOffered(s.Rider), "C07A-3 damage without his attack roll (an area, a lingering effect) is not his personal blow");
+        Check(s.Foe.Descriptor.State.IsDead && !FlameOffered(s.Rider), "C07A-3 damage without his attack roll (a lingering area or effect) is not his personal blow");
+        // A thrown flask as the engine resolves one: one attack roll against the main target, and its damage on every creature around it.
+        foreach (string shape in new[] { "a direct hit", "the splash of a hit on the foe beside it", "the splash of a miss on the foe beside it", "the splash of a miss on itself", "an ally's splash" })
+        {
+            s = FlameStart(); UnitEntityData main = shape.EndsWith("beside it") || shape.StartsWith("an ally") ? s.Near : s.Foe, thrower = shape.StartsWith("an ally") ? FlameUnit("assist", false, 0, 30, 0) : s.Rider;
+            s.Foe.Descriptor.Damage = 9; FlameFlask(thrower, main, !shape.Contains("miss"), s.Foe, s.Near); FlameLife(s.Foe);
+            Check(s.Foe.HPLeft == 0 && s.Near.HPLeft == 9 && FlameOffered(s.Rider) == (thrower == (object)s.Rider), "C07A-3 the mark brought down by " + shape + (thrower == (object)s.Rider ? " is his personal blow" : " is not his"));
+        }
         s = FlameStart(); FlameHit(s.Rider, s.Foe, 30, true, rule => rule.Reason = new MechanicsContext(s.Rider, s.Rider.Descriptor, flameSpree)); FlameLife(s.Foe);
         Check(s.Foe.Descriptor.State.IsDead && !FlameOffered(s.Rider), "C07A-3 damage over time is not his personal blow");
         s = FlameStart(); FlameHit(s.Rider, s.Foe, 30, true, rule => rule.IsFake = true); s.Foe.Descriptor.State.MarkedForDeath = true; FlameLife(s.Foe);
@@ -607,7 +648,7 @@ public static partial class CavalierChassisProbe
     {
         // C07A-2: the whole chain, with the ordinary Challenge's own bonus on the same rider.
         FlameScene s = FlameStart();
-        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40); int plain = 0;
+        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40);
         for (int n = 0; n <= 5; n++)
         {
             Check(FlameStrikeBonus(s.Rider, marked) == 5 + 2 * n && FlameArmor(s.Rider, marked) == -2 * n && FlameArmor(s.Rider, bystander) == -2 - 2 * n,
@@ -625,8 +666,7 @@ public static partial class CavalierChassisProbe
                 UnitEntityData cleaved = FlameUnit("cleaved" + n, true, 0, 10, 5); int inner = -1, left = -1; FlameScene probe = FlameChain(n);
                 cleaved = FlameUnit("cleaved", true, 0, 10, 5);
                 int outer = FlameStrikeBonus(probe.Rider, probe.Foe, true, () => { FlameHit(probe.Rider, probe.Foe, 30); inner = FlameStrikeBonus(probe.Rider, cleaved); left = FlameArmor(probe.Rider, cleaved); });
-                if (n == 0) plain = inner;
-                Check(outer == 5 + 2 * n && inner == plain && left == 0 && probe.Rider.Stats.AdditionalDamage.ModifiedValue == 0, "C07A-2 n = " + n + ": an attack nested in the marked strike gets none of its Glorious damage, and no penalty is left after the drop");
+                Check(outer == 5 + 2 * n && inner == 0 && left == 0 && probe.Rider.Stats.AdditionalDamage.ModifiedValue == 0, "C07A-2 n = " + n + ": an attack nested in the marked strike gets none of its +" + (5 + 2 * n) + " damage, and no penalty is left after the drop");
                 s = FlameChain(n); marked = s.Foe; bystander = FlameUnit("bystander", true, 0, 10, 40);
             }
             if (n == 5) break;
@@ -736,7 +776,15 @@ public static partial class CavalierChassisProbe
         harmony.Patch(typeof(Fact).GetMethod("TurnOn"), null, null, mine("TurnOnSeams"));
         persistLibrary = new Dictionary<string, BlueprintScriptableObject>(flameNatives.ById);
     }
-    // One unit's buffs through the game's own save settings and back onto it in the native order: turned off, saved, written, read,
+    static T FlameRoundTrip<T>(UnitEntityData unit, T held)
+    {
+        JsonSerializer writer = JsonSerializer.Create(GameSaveSettings()); writer.ReferenceResolver = new SliceReferences(unit.Descriptor);
+        var text = new System.IO.StringWriter(CultureInfo.InvariantCulture);
+        using (var json = new JsonTextWriter(text)) writer.Serialize(json, held);
+        JsonSerializer reader = JsonSerializer.Create(GameSaveSettings()); reader.ReferenceResolver = new SliceReferences(unit.Descriptor);
+        using (var json = new JsonTextReader(new System.IO.StringReader(text.ToString()))) return reader.Deserialize<T>(json);
+    }
+    // One unit's buffs and ability resources through the game's own save settings and back onto it in the native order: turned off, saved, written, read,
     // PostLoad, turned on (see PersistenceChecks). The marks on other units belong to those units and are not in this slice; the new
     // session's challenge ledger is empty.
     static void FlameReload(UnitEntityData unit)
@@ -745,12 +793,8 @@ public static partial class CavalierChassisProbe
         held.TurnOff(false);
         foreach (Fact fact in held.RawFacts) NativePreSave(fact);
         if (blazeSaved != null) blazeSaved();
-        JsonSerializer writer = JsonSerializer.Create(GameSaveSettings()); writer.ReferenceResolver = new SliceReferences(unit.Descriptor);
-        var text = new System.IO.StringWriter(CultureInfo.InvariantCulture);
-        using (var json = new JsonTextWriter(text)) writer.Serialize(json, held);
-        JsonSerializer reader = JsonSerializer.Create(GameSaveSettings()); reader.ReferenceResolver = new SliceReferences(unit.Descriptor);
-        BuffCollection loaded;
-        using (var json = new JsonTextReader(new System.IO.StringReader(text.ToString()))) loaded = reader.Deserialize<BuffCollection>(json);
+        BuffCollection loaded = FlameRoundTrip(unit, held);
+        FlameField(unit.Descriptor, "Resources", FlameRoundTrip(unit, unit.Descriptor.Resources));
         FlameField(unit.Descriptor, "Buffs", loaded);
         InvokeOn(Get(flameService, "Ledger"), "Reset");
         loaded.PostLoad(unit.Descriptor);

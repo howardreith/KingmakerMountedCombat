@@ -140,7 +140,7 @@ public static class CavalierPawProbe
         }
     }
     // Scripted d20 results in order (10 when none is left); every other die is maximized by its own rule.
-    public static bool Roll(DiceFormula formula, ref int __result) { if (formula.Dice != DiceType.D20) throw new InvalidOperationException("unexpected " + formula); rolled++; __result = dice.Count > 0 ? dice.Dequeue() : 10; return false; }
+    public static bool Roll(DiceFormula formula, ref int __result) { if (formula.Dice != DiceType.D20) throw new InvalidOperationException("unexpected " + formula); rolled++; __result = dice.Count > 0 ? dice.Dequeue() : 10; if (__result < 0) throw new InvalidOperationException("injected die fault"); return false; }
     public static bool Flat(RuleCheckTargetFlatFooted __instance) { Set(__instance, "IsFlatFooted", flat); return false; }
     public static bool Ally(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = enemies.Contains(__instance) == enemies.Contains(unit); return false; }
     public static bool Enemy(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = enemies.Contains(__instance) != enemies.Contains(unit); return false; }
@@ -215,7 +215,7 @@ public static class CavalierPawProbe
         Set(d, "Stats", stats);
         foreach (ModifiableValueAttributeStat stat in stats.Attributes) stat.BaseValue = 10;
         Set(unit.CombatState, "Unit", unit);
-        Set(unit.CombatState, "m_InCombat", true);
+        Set(unit.CombatState, "m_InCombat", true); unit.CombatState.Prepared = true;
         Set(unit.CombatState, "m_EngagedUnits", new Dictionary<UnitEntityData, TimeSpan>()); Set(unit.CombatState, "m_EngagedBy", new Dictionary<UnitEntityData, TimeSpan>());
         Set(unit.CombatState, "DisengageAttackTargets", new List<UnitEntityData>());
         var view = New<UnitEntityView>(id + "-view"); Set(unit, "View", view); bodies[view] = 0.5f;
@@ -319,9 +319,9 @@ public static class CavalierPawProbe
             Set(player, "ExCompanions", new List<UnitReference>()); Set(game, "m_SceneLoader", Blank(Field(typeof(Game), "m_SceneLoader").FieldType));
             Set(game, "TimeController", Blank<TimeController>()); Set(game, "m_GameModes", Activator.CreateInstance(Field(typeof(Game), "m_GameModes").FieldType)); Set(game, "TurnBasedCombatController", Blank<CombatController>());
             current.SetValue(null, game);
-            foreach (MethodBase caller in new MethodBase[] { K("Integration.CavalierPawChallenge").GetMethod("OnEventAboutToTrigger", F), K("Integration.CavalierSaveReroll").GetMethod("Reroll", F),
+            foreach (MethodBase caller in new MethodBase[] { K("Integration.CavalierPawChallenge").GetMethod("OnEventAboutToTrigger", F), K("Integration.CavalierSaveReroll").GetMethod("Statistic", F), typeof(AddStatBonus).GetMethod("OnTurnOn", F),
                 K("Integration.CavalierChallengeBonus").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleCalculateWeaponStats) }) }) calls(caller);
-            Check(renamed == 3, "each of the three product modifiers on this route names its own component (" + renamed + ")");
+            Check(renamed >= 4, "each of the three product modifiers on this route names its own component, as the native stat bonus does (" + renamed + ")");
             foreach (MethodInfo caller in typeof(ModifiableValue).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(ModifiableValue))).Select(t => t.GetMethod("UpdateInternalModifiers", F | BindingFlags.DeclaredOnly)).Where(m => m != null)) calls(caller);
             calls(typeof(RuleCalculateDamage).GetMethod("CountDamageValue", F));
             // This order's one patch, of the native saving throw, as MountedPatchController installs it.
@@ -377,15 +377,16 @@ public static class CavalierPawProbe
             Set(companions, "mountedCombatFeature", ((BlueprintFeature[])Get(natives, "MountedFeats"))[0]);
             // Its world: no pair takes part in a turn until a check arranges one.
             turns = Blank(K("Integration.UnifiedMountedTurnCoordinator")); Set(turns, "participants", Activator.CreateInstance(Field(turns.GetType(), "participants").FieldType));
-            object world = Blank(K("Integration.MountedWorldService")); Set(world, "UnifiedTurn", turns); Set(defense, "world", world);
+            object world = Blank(K("Integration.MountedWorldService")); Set(world, "UnifiedTurn", turns); Set(world, "pairs", Activator.CreateInstance(Field(world.GetType(), "pairs").FieldType)); Set(defense, "world", world);
             Set(defense, "blueprints", companions); Set(defense, "restorationPending", (Func<bool>)(() => false)); Set(defense, "Enabled", true);
             Field(reaction, "Current").SetValue(null, defense);
+            FieldInfo hooks = K("Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Defense", F); hooks.SetValue(null, defense);
             log.GetField("Write", F).SetValue(null, (Action<string>)(line => lines.Add(line)));
             var english = (IReadOnlyDictionary<string, string>)K("Integration.CavalierPawBlueprints").GetField("EnglishText", F).GetValue(null);
             FieldInfo key = typeof(Kingmaker.Localization.LocalizedString).GetField("m_Key", F);
             log.GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(value => { string line; return english.TryGetValue((string)key.GetValue(value), out line) ? line : "other"; }));
 
-            foreach (Action part in new Action[] { DogDefense, Recipients, Wards, Order, Dice, Nested, Reaction, Traps, ModeChange, DogTurn, Source, Choice, Control, Persistence, Ferocity, Slayer })
+            foreach (Action part in new Action[] { DogDefense, Recipients, Wards, Order, Dice, Nested, Reaction, Traps, ModeChange, DogTurn, Source, Consent, Faults, AlteredBody, WithLion, Choice, Control, Persistence, Ferocity, Slayer })
             {
                 try { part(); }
                 catch (Exception error) { Check(false, part.Method.Name + " stopped: " + error); }
@@ -398,7 +399,7 @@ public static class CavalierPawProbe
         {
             if (game != null) game.State.Units.All.Clear();
             service.GetMethod("Stop", F).Invoke(null, new object[] { null });
-            Field(reaction, "Current").SetValue(null, null); log.GetField("Write", F).SetValue(null, write); log.GetField("Read", F).SetValue(null, readText);
+            K("Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Defense", F).SetValue(null, null); Field(reaction, "Current").SetValue(null, null); log.GetField("Write", F).SetValue(null, write); log.GetField("Read", F).SetValue(null, readText);
             Ride(null, null);
             attackRolls.UnpatchAll("kmc.test.cavalier.paw.attack"); harmony.UnpatchAll("kmc.test.cavalier.paw"); current.SetValue(null, prior);
         }
@@ -794,7 +795,7 @@ public static class CavalierPawProbe
         ally.Descriptor.State.LifeState = UnitLifeState.Unconscious; bool asleep = answers(ally, SavingThrowType.Will); ally.Descriptor.State.LifeState = UnitLifeState.Conscious;
         Check(waiting && !early && !bound && !asleep && Held(ally, "Will") == 1 && Swift(ally) == 0f, "C06B-3 no reaction before its initiative, helpless or unconscious; nothing is spent");
         Set(ally.CombatState, "m_InCombat", false);
-        Check(answers(ally, SavingThrowType.Will) && Swift(ally) == 0f && Debt(ally) == "Window", "C06B-3 outside combat (a trap) it can react, on the six-second window alone");
+        Check(answers(ally, SavingThrowType.Will) && Swift(ally) == 0f && Debt(ally) == "Owed+Window", "C06B-3 outside combat (a trap) it can react, on the six-second window alone");
         Set(defense, "Enabled", false); bool off = answers(both("disabled"), SavingThrowType.Will); Set(defense, "Enabled", true);
         Check(!off, "C06B-3 no free reroll while the mod's reaction service is off");
     }
@@ -802,7 +803,7 @@ public static class CavalierPawProbe
     static bool Answers(UnitEntityData unit, SavingThrowType type) { Throw(unit, type, 2, 20); return rolled == 2; }
     static UnitEntityData Doubly(UnitEntityData caster, string id) { UnitEntityData unit = Warded(caster, id, "Will"); Ward(unit, caster, "Reflex"); return unit; }
     static void NativeClear(UnitEntityData unit) { typeof(UnitCombatState.Cooldowns).GetMethod("Clear", F).Invoke(unit.CombatState.Cooldown, null); }
-    static void Fight(UnitEntityData unit, bool joins) { Set(unit.CombatState, "m_InCombat", joins); }
+    static void Fight(UnitEntityData unit, bool joins) { Set(unit.CombatState, "m_InCombat", joins); if (!joins) unit.CombatState.Prepared = false; }
     static void Tell(string handler, object argument) { defense.GetType().GetMethod(handler, F).Invoke(defense, new[] { argument }); }
 
     // C06B-3 outside combat, where the engine runs no cooldown, and across the edge of a fight. No state is cleared by hand.
@@ -813,7 +814,7 @@ public static class CavalierPawProbe
         Func<string, UnitEntityData> trapped = id => { UnitEntityData unit = Doubly(caster, id); Fight(unit, false); return unit; };
         UnitEntityData ally = trapped("soon");
         bool first = Answers(ally, SavingThrowType.Will); Pass(5.9, ally);
-        Check(first && Swift(ally) == 0f && Debt(ally) == "Window" && !Answers(ally, SavingThrowType.Reflex) && Held(ally, "Reflex") == 1, "C06B-3 a second trap within six seconds finds the reaction used; the ward is kept");
+        Check(first && Swift(ally) == 0f && Debt(ally) == "Owed+Window" && !Answers(ally, SavingThrowType.Reflex) && Held(ally, "Reflex") == 1, "C06B-3 a second trap within six seconds finds the reaction used; the ward is kept");
         Pass(0.2, ally);
         Check(Debt(ally) == "" && Answers(ally, SavingThrowType.Reflex), "C06B-3 one after six seconds is answered");
 
@@ -827,22 +828,164 @@ public static class CavalierPawProbe
         Func<double, string> feat = wait =>
         {
             turnBased = true; UnitEntityData knight = Person("knight-" + wait, 0, 0f, false); knight.Descriptor.AddBuff(debts[0], knight, null); knight.Descriptor.AddBuff(debts[1], knight, null);
-            Fight(knight, false); NativeClear(knight); turnBased = false; Tell("HandleUnitLeaveCombat", knight); string left = Debt(knight) + " " + Swift(knight); Pass(wait, knight);
-            Fight(knight, true); NativeClear(knight); Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(knight, null));
+            turnBased = false; Leave(knight); string left = Debt(knight) + " " + Swift(knight); Pass(wait, knight); Enter(knight);
             return left + ", then " + Swift(knight);
         };
         string quick = feat(2), slow = feat(7);
-        Check(quick == "Window 0, then 6" && slow == "Window 0, then 0", "C06B-3 the Mounted Combat check's debt crosses the same edge: it is paid in a fight that begins inside its window, and never as a cooldown that stands still (" + quick + "; " + slow + ")");
+        Check(quick == "Owed+Window 0, then 6" && slow == "Owed+Window 0, then 0", "C06B-3 the Mounted Combat check's debt crosses the same edge: it is paid in a fight that begins inside its window, and never as a cooldown that stands still (" + quick + "; " + slow + ")");
 
         // Into a fight inside the window, as the engine prepares it: cooldowns cleared, then the initiative event.
         ally = trapped("ambushed"); Answers(ally, SavingThrowType.Will); Pass(2, ally);
-        Fight(ally, true); NativeClear(ally); Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(ally, null));
+        Enter(ally);
         Check(Swift(ally) == 6f && !Answers(ally, SavingThrowType.Reflex), "C06B-3 a real-time fight that starts inside the window costs this fight's swift action");
         UnitEntityData late = trapped("rested"); Answers(late, SavingThrowType.Will); Pass(6.1, late);
-        Fight(late, true); Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(late, null));
-        ally = trapped("turned"); Answers(ally, SavingThrowType.Will); Fight(ally, true); turnBased = true; Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(ally, null));
+        Enter(late);
+        ally = trapped("turned"); Answers(ally, SavingThrowType.Will); turnBased = true; Enter(ally);
         float before = Swift(ally); Tell("HandleNewCombatRound", ally);
         Check(Swift(late) == 0f && before == 0f && Swift(ally) == 6f && Debt(ally) == "", "C06B-3 one that starts later costs nothing, and a turn-based one is paid once, at the first prepared turn");
+        turnBased = false;
+
+        // Review r02: what a use costs is charged once, however often fights end and begin inside its window. Native charges are counted.
+        Func<int> charges = () => (int)Get(defense, "SwiftChargeCount");
+        Type policy = K("Domain.MountedCombatDefensePolicy"); object fresh = Activator.CreateInstance(K("Domain.MountedCombatDefenseState"));
+        Action<UnitEntityData, string> check = (unit, commitment) =>
+        {
+            object transition = policy.GetMethod("Commit", F).Invoke(null, new object[] { fresh, Enum.Parse(K("Domain.MountedCombatDefenseCommitment"), commitment) });
+            defense.GetType().GetMethod("Apply", F).Invoke(defense, new object[] { unit, fresh, transition });
+        };
+        Func<string, Action<UnitEntityData>, bool, string> cross = (id, use, peace) =>
+        {
+            UnitEntityData unit = Doubly(caster, id); Fight(unit, !peace); int start = charges(); use(unit); int paid = charges() - start;
+            turnBased = false; if (!peace) { Pass(1, unit); Leave(unit); } Pass(1, unit);
+            Enter(unit); int first2 = charges() - start; string state = Debt(unit); float swift = Swift(unit); Pass(1, unit); Leave(unit); Enter(unit); int again = charges() - start; bool held = !Answers(unit, SavingThrowType.Reflex);
+            Pass(3.1, unit); string over = Debt(unit); Pass(3, unit);
+            return paid + "," + first2 + "," + again + " " + state + " " + swift + " " + held + " '" + over + "' " + Swift(unit);
+        };
+        Action<UnitEntityData> ward = unit => Answers(unit, SavingThrowType.Will);
+        var rows = new[]
+        {
+            new { Name = "the Mounted Combat check in real time", Got = cross("paid-rt", unit => check(unit, "RealTimeWindow"), false), Want = "1,1,1 Window 0 True '' 0" },
+            new { Name = "a ward in real time", Got = cross("ward-rt", ward, false), Want = "1,1,1 Window 0 True '' 0" },
+            new { Name = "the check on its own turn", Got = cross("paid-own", unit => { turnBased = true; check(unit, "SpendCurrentSwift"); }, false), Want = "1,1,1 Window 0 True 'Window' 0" },
+            new { Name = "the check borrowed off-turn", Got = cross("borrowed", unit => { turnBased = true; check(unit, "BorrowNextSwift"); }, false), Want = "0,1,1 Window 6 True 'Window' 0" },
+            new { Name = "a trap outside combat", Got = cross("trap", ward, true), Want = "0,1,1 Window 6 True 'Window' 0" },
+            new { Name = "a window saved before this change", Got = cross("saved", unit => unit.Descriptor.AddBuff(debts[2], unit, TimeSpan.FromSeconds(6)), true), Want = "0,0,0 Window 0 True 'Window' 0" },
+        };
+        // Review r03: a turn-based fight begins inside the window and the mode changes before this unit's first turn.
+        Func<string, Action<UnitEntityData>, bool, string> switched = (id, use, peace) =>
+        {
+            // The switch concerns every unit: what earlier checks left is settled first.
+            turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false);
+            UnitEntityData unit = Doubly(caster, id); Fight(unit, !peace); int start = charges(); use(unit); if (!peace) { turnBased = false; Leave(unit); }
+            int before2 = charges() - start; Pass(2, unit); turnBased = true; Enter(unit); int began = charges() - start;
+            turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false); int after = charges() - start; float swift = Swift(unit);
+            double left = On(unit, debts[2]).Single().TimeLeft.TotalSeconds; Patched("ChargeModeBoundaryPostfix", false, false); Patched("InitiativePrefix", new RuleInitiativeRoll(unit, null)); int again = charges() - start;
+            return before2 + "," + began + "," + after + "," + again + " " + Debt(unit) + " " + swift + " " + left;
+        };
+        string trap2 = switched("trap-switched", ward, true), debt2 = switched("debt-switched", unit => { turnBased = true; check(unit, "BorrowNextSwift"); }, false), paid2 = switched("paid-switched", unit => check(unit, "RealTimeWindow"), false);
+        Check(trap2 == "0,0,1,1 Window 6 4" && debt2 == "0,0,1,1 Window 6 4" && paid2 == "1,1,1,1 Window 0 4", "C06B-3 a turn-based fight switched to real time before the first turn: an unpaid trap reaction and the check's debt are charged once at the switch, a paid one never, and the window keeps its end (" + trap2 + "; " + debt2 + "; " + paid2 + ")");
+        // In combat, but the fight not prepared yet: the engine would clear the charge.
+        UnitEntityData early = trapped("early"); Fight(early, true); int none = charges(); bool used = Answers(early, SavingThrowType.Will); bool kept = charges() == none && Debt(early) == "Owed+Window"; Enter(early);
+        Check(used && kept && charges() == none + 1 && Swift(early) == 6f && Debt(early) == "Window", "C06B-3 a reaction in the moment before the fight is prepared is charged when it is");
+        foreach (var row in rows) Check(row.Got == row.Want, "C06B-3 fights that end and begin inside the window of " + row.Name + ": native charges after the use, the first and the second entry, and the swift action then (" + row.Got + ")");
+    }
+
+    static void Leave(UnitEntityData unit) { Fight(unit, false); unit.CombatState.Prepared = false; NativeClear(unit); Tell("HandleUnitLeaveCombat", unit); }
+    // A fight as the engine prepares it: cooldowns cleared, the unit marked, then the initiative event.
+    static void Enter(UnitEntityData unit) { Fight(unit, true); NativeClear(unit); unit.CombatState.Prepared = true; Patched("InitiativePrefix", new RuleInitiativeRoll(unit, null)); }
+    // The product's own hooks at the native initiative and mode changes, through the bridge the patches use.
+    static void Patched(string hook, params object[] args) { K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod(hook, F).Invoke(null, args); }
+
+    // C06B-2, review r02: consent belongs to the grant it was given to.
+    static void Consent()
+    {
+        Clock(10000);
+        BlueprintFeature feature = Granted(2);
+        UnitEntityData caster = Cavalier("retrainee"), other = Cavalier("witness"), ally = Person("consenting", 0, 3f, false);
+        Action retrain = () => { Forget(caster, caster.Descriptor.Progression.Features.Enumerable.Single(f => ReferenceEquals(f.Blueprint, feature))); Learn(caster, feature); };
+        Ward(ally, caster, "Will"); ToggleOf(ally).IsOn = true; retrain(); Pass(61, ally, caster);
+        bool gone = ToggleOf(ally) == null; Ward(ally, caster, "Will");
+        Check(gone && !ToggleOf(ally).IsOn && !Answers(ally, SavingThrowType.Will) && Swift(ally) == 0f && Held(ally, "Will") == 1, "C06B-2 a ward that outlives its grant leaves no consent behind when it expires: the new grant's ward starts off and spends nothing");
+        // The new grant's ward while the void one still stands with its toggle on.
+        ToggleOf(ally).IsOn = true; retrain(); Ward(ally, caster, "Reflex");
+        Check(!ToggleOf(ally).IsOn && !Answers(ally, SavingThrowType.Reflex), "C06B-2 nor does it lend its toggle while it still stands");
+        ToggleOf(ally).IsOn = true; Pass(61, ally);
+        Ward(ally, caster, "Fortitude");
+        Check(ToggleOf(ally).IsOn, "C06B-2 consent given to the new grant is remembered for it");
+
+        // A valid second source beside the void ward.
+        UnitEntityData shared = Person("shared-consent", 0, 3f, false); Ward(shared, caster, "Will"); Ward(shared, other, "Will"); ToggleOf(shared).IsOn = true; retrain();
+        bool kept = ToggleOf(shared).IsOn; Ward(shared, caster, "Reflex"); bool still = ToggleOf(shared).IsOn && Answers(shared, SavingThrowType.Will) && Held(shared, "Will") == 1;
+        Check(kept && still, "C06B-2 a valid ward of another cavalier keeps the toggle it shares, and answers");
+    }
+
+    // C06B-2, review r02: an engine fault at either die.
+    static void Faults()
+    {
+        Clock(11000);
+        UnitEntityData caster = Cavalier("unlucky"), ally = Warded(caster, "faulted", "Will");
+        int report0 = reports.Count;
+        // Only the fault injected here may leave the log of the whole run.
+        Func<int> injected = () => logged.RemoveAll(entry => entry.StartsWith("System.InvalidOperationException: injected die fault"));
+        Throw(ally, SavingThrowType.Will, -1); bool contained = injected() >= 1 && reports.Count == report0 && Held(ally, "Will") == 1 && Swift(ally) == 0f;
+        RuleSavingThrow save = Throw(ally, SavingThrowType.Will, 2, 20);
+        Check(contained && save.IsPassed && Held(ally, "Will") == 0, "C06B-2 a fault at the save's own die leaves the ward unspent, and the next save is answered as usual");
+        ally = Warded(caster, "half-paid", "Will"); lines.Clear();
+        save = Throw(ally, SavingThrowType.Will, 3, -1);
+        bool told = reports.Count == report0 + 1 && reports[report0].Contains("Danger Ward failed on half-paid"); reports.RemoveRange(report0, reports.Count - report0);
+        Check(told && !save.IsPassed && save.D20.Value == 3 && save.StatValue == 0 && Held(ally, "Will") == 0 && ToggleOf(ally) == null && Swift(ally) == 6f && lines.Count == 0 && !ally.Stats.SaveWill.Modifiers.Any(m => m.ModDescriptor == ModifierDescriptor.Competence),
+            "C06B-2 a fault after the payment: action and ward are spent together, the save keeps its first result, nothing stays on the unit, and it is reported");
+        logged.Add("an earlier, unexpected error"); injected(); bool survives = logged.Remove("an earlier, unexpected error");
+        Check(survives, "the run's other native errors stay in its log, which the last check reads");
+    }
+
+    // Review r02: a native body that another mod changed.
+    static void AlteredBody()
+    {
+        MethodInfo die = typeof(RulebookEvent.Dice).GetProperty("D20").GetGetMethod(), settled = typeof(RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true), transpiler = K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("CavalierSaveTranspiler", F);
+        MethodInfo native = typeof(RuleSavingThrow).GetMethod("OnTrigger", F), start = K("Integration.CavalierPatchPolicy").GetMethod("Start", F); var heard = new List<string>();
+        var outcomes2 = new List<string>();
+        try
+        {
+            foreach (var calls2 in new[] { new[] { die, settled }, new[] { settled }, new[] { die }, new[] { die, die, settled }, new[] { die, settled, settled }, new[] { settled, die } })
+            {
+                var body = calls2.Select(call => new Harmony12.CodeInstruction(System.Reflection.Emit.OpCodes.Call, call)).ToList(); heard.Clear(); start.Invoke(null, new object[] { (Action<string>)heard.Add, null });
+                var made = ((IEnumerable<Harmony12.CodeInstruction>)transpiler.Invoke(null, new object[] { body.ToList(), native })).ToList();
+                int warnings = heard.Count(line => line.Contains("RuleSavingThrow.OnTrigger") && line.Contains("The native saving throw is not in its known form; Danger Ward rerolls no save."));
+                outcomes2.Add(made.Count == calls2.Length + 3 ? "patched" + warnings : made.Select(i => i.operand).SequenceEqual(calls2.Cast<object>()) ? "left" + warnings : "broken");
+            }
+        }
+        finally { start.Invoke(null, new object[] { null, null }); }
+        Check(string.Join(" ", outcomes2.ToArray()) == "patched0 left1 left1 left1 left1 left1", "C06B-2 only the one die followed by the one statistic is patched; a missing, doubled or reversed place leaves the body alone with one warning, and nothing throws (" + string.Join(" ", outcomes2.ToArray()) + ")");
+    }
+
+    // Lion's Call beside a ward: its better-of-two die is a reroll, its single die is not.
+    static void WithLion()
+    {
+        Clock(12000);
+        UnitEntityData caster = Cavalier("pawfriend"), lion = Person("lion", 2, 0f, false), foe = Person("dreadful", 0, 5f, true);
+        object content = ((IDictionary)Get(graph, "OrderContents"))[Enum.Parse(K("Domain.CavalierOrder"), "Lion")];
+        var call = (BlueprintAbility)((BlueprintFeature)((IEnumerable)content.GetType().GetMethod("At", F).Invoke(content, new object[] { 2 })).Cast<object>().First()).ComponentsArray.OfType<AddFacts>().Single().Facts.Single();
+        var courage = (BlueprintBuff)Get(call.ComponentsArray.Single(c => c.GetType().Name == "CavalierLionRally"), "Buff");
+        var frightened = New<BlueprintBuff>("Frightened"); var imposes = New<AddCondition>("$frightened"); imposes.Condition = UnitCondition.Frightened; frightened.ComponentsArray = new BlueprintComponent[] { imposes };
+        var shaken = New<BlueprintBuff>("Shaken"); var unnerves = New<AddCondition>("$shaken"); unnerves.Condition = UnitCondition.Shaken; shaken.ComponentsArray = new BlueprintComponent[] { unnerves };
+        Func<BlueprintBuff, Kingmaker.ElementsSystem.ActionList> apply = buff => { var a = New<Kingmaker.UnitLogic.Mechanics.Actions.ContextActionApplyBuff>("$apply"); a.Buff = buff; return new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { a } }; };
+        Func<string, BlueprintBuff, int[], RuleSavingThrow> play = (name, failed, faces) =>
+        {
+            var saved = New<Kingmaker.UnitLogic.Mechanics.Actions.ContextActionConditionalSaved>("$saved"); saved.Failed = apply(failed); saved.Succeed = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[0] };
+            var run = New<AbilityEffectRunAction>("$run"); run.SavingThrowType = SavingThrowType.Will; run.Actions = new Kingmaker.ElementsSystem.ActionList { Actions = new Kingmaker.ElementsSystem.GameAction[] { saved } };
+            var descriptor = New<Kingmaker.Blueprints.Classes.Spells.SpellDescriptorComponent>("$descriptor"); descriptor.Descriptor = Kingmaker.Blueprints.Classes.Spells.SpellDescriptor.Fear | Kingmaker.Blueprints.Classes.Spells.SpellDescriptor.MindAffecting;
+            var spell = New<BlueprintAbility>(name); spell.ComponentsArray = new BlueprintComponent[] { run, descriptor };
+            UnitEntityData ally = Warded(caster, "called-" + name, "Will"); ally.Descriptor.AddBuff(courage, new MechanicsContext(lion, lion.Descriptor, call, null, null), TimeSpan.FromMinutes(1));
+            var save = new RuleSavingThrow(ally, SavingThrowType.Will, 15) { Reason = new MechanicsContext(foe, null, spell, null, null) };
+            K("Integration.CavalierFright").GetMethod("From", F).Invoke(null, new object[] { save, run });
+            dice.Clear(); foreach (int face in faces) dice.Enqueue(face); rolled = 0;
+            return Rulebook.Trigger(save);
+        };
+        RuleSavingThrow fear = play("Fear", frightened, new[] { 3, 7, 20 });
+        Check(!fear.IsPassed && rolled == 2 && fear.D20.RollHistory.SequenceEqual(new[] { 3, 7 }) && Held(fear.Initiator, "Will") == 1 && Swift(fear.Initiator) == 0f, "C06B-3 with Lion's Call, a Fear save rolls its two dice and the ward leaves it alone, unspent");
+        RuleSavingThrow doom = play("Doom", shaken, new[] { 3, 12, 20 });
+        Check(doom.IsPassed && rolled == 2 && doom.D20.RollHistory.SequenceEqual(new[] { 3, 12 }) && doom.D20.RerollSource == objectNames[WardBuff("Will")] && Held(doom.Initiator, "Will") == 0, "C06B-3 a Doom save rolls one die, which the ward answers");
     }
 
     // C06B-3, the mode changes while nobody tries to react: party, pet and an allied stranger alike.
@@ -853,7 +996,7 @@ public static class CavalierPawProbe
         Ward(npc, caster, "Will"); Ward(npc, caster, "Reflex");
         var all = new[] { friend, pet, npc };
         turnBased = true; bool borrowed = all.All(unit => Answers(unit, SavingThrowType.Will) && Debt(unit) == "Owed");
-        turnBased = false; defense.GetType().GetMethod("ObserveUnits", F).Invoke(defense, null);
+        turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false);
         bool charged = all.All(unit => Swift(unit) == 6f && Debt(unit) == "Window");
         Pass(6.1, all);
         Check(borrowed && charged && all.All(unit => Swift(unit) == 0f && Debt(unit) == "") && all.All(unit => Answers(unit, SavingThrowType.Reflex)), "C06B-3 real time charges each borrowed swift action when the mode changes, for a party member, a pet and an ally alike, so a later save is answered");
@@ -913,8 +1056,8 @@ public static class CavalierPawProbe
         caster.Descriptor.State.LifeState = UnitLifeState.Conscious; Rested(ally); Ward(ally, caster, "Will"); ToggleOf(ally).IsOn = true;
         Forget(caster, learned(caster)); bool without = Answers(ally, SavingThrowType.Will); Learn(caster, feature); bool again = Answers(ally, SavingThrowType.Will);
         Check(!without && !again && Swift(ally) == 0f && Held(ally, "Will") == 1, "C06B-2 losing Danger Ward voids its wards, and learning it again does not bring them back");
-        Ward(ally, caster, "Will");
-        Check(Answers(ally, SavingThrowType.Will) && Held(ally, "Will") == 1, "C06B-2 a ward of the new grant answers beside the void one");
+        Ward(ally, caster, "Will"); ToggleOf(ally).IsOn = true;
+        Check(Answers(ally, SavingThrowType.Will) && Held(ally, "Will") == 1, "C06B-2 a ward of the new grant, opted in again, answers beside the void one");
         Fact kept = learned(caster); string grant = (string)Get(SourceOf(caster), "Grant");
         ((Feature)kept).Reapply();
         Check(!string.IsNullOrEmpty(grant) && (string)Get(SourceOf(caster), "Grant") == grant, "C06B-2 the engine's own reapplication at a level-up keeps the grant");
@@ -923,7 +1066,7 @@ public static class CavalierPawProbe
         Set(gone, "Destroyed", true); ((Dictionary<string, UnitEntityData>)Field(typeof(EntityPool<UnitEntityData>), "m_EntitiesById").GetValue(game.State.Units)).Remove("dismissed"); game.State.Units.All.Remove(gone);
         bool orphan = Answers(friend, SavingThrowType.Will);
         Check(!orphan && Swift(friend) == 0f && Held(friend, "Will") == 1, "C06B-2 the ward of a cavalier who was dismissed spends nothing");
-        Ward(friend, other, "Will");
+        Ward(friend, other, "Will"); ToggleOf(friend).IsOn = true;
         Check(Answers(friend, SavingThrowType.Will) && Held(friend, "Will") == 1, "C06B-2 and another cavalier's ward on the same recipient is independent of it");
     }
 
@@ -1148,6 +1291,13 @@ public static class CavalierPawProbe
             NativeClear(ally); bool blocked = !Answers(unit1, SavingThrowType.Reflex); Tell("HandleNewCombatRound", unit1); float once = Swift(unit1);
             NativeClear(ally); Tell("HandleNewCombatRound", unit1);
             Check(blocked && once == 6f && Swift(unit1) == 0f && Answers(unit1, SavingThrowType.Reflex) && Held(unit1, "Reflex") == 0 && Debt(unit1) == "Owed", "C06B-3 the restored debt still blocks and is paid once; then the restored ward answers, bound to its cavalier's grant");
+            // A trap's unpaid window, saved two seconds in: both halves keep their end, and the next fight is charged once.
+            turnBased = false; UnitEntityData trapped = Warded(caster, "trapped", "Will"); Fight(trapped, false); Answers(trapped, SavingThrowType.Will); Pass(2, trapped);
+            UnitDescriptor loaded3 = reload(trapped); UnitEntityData unit3 = loaded3.Unit; Set(loaded3, "Stats", trapped.Descriptor.Stats); Set(loaded3, "State", trapped.Descriptor.State); Set(unit3, "CombatState", trapped.CombatState);
+            string both = string.Join(",", loaded3.Buffs.Enumerable.Select(b => objectNames[b.Blueprint] + " " + b.TimeLeft.TotalSeconds).OrderBy(x => x).ToArray());
+            int start = (int)Get(defense, "SwiftChargeCount"); Enter(unit3); Enter(unit3);
+            Check(both == "MountedCombatOwedBuff 4,MountedCombatWindowBuff 4" && (int)Get(defense, "SwiftChargeCount") == start + 1 && Debt(unit3) == "Window", "C06B-3 an unpaid window is saved as a debt beside it with the same end (" + both + "), and is paid once after the load");
+            turnBased = true; Clock(4020);
             // The second ward's end returns the choice to the cavalier; that memory is saved with his feature.
             Clock(4061); Tick(ally);
             // The native grants beside it are left out: their own facts live in collections outside the slice.

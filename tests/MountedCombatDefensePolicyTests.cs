@@ -14,6 +14,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted combat debt is charged once at the next preparation and then renews", DebtAndRenewal);
             runner.Run("mounted combat real time spends one window", RealTime);
             runner.Run("mounted combat mode changes refund nothing", ModeChanges);
+            runner.Run("the reaction state's whole transition table", TransitionTable);
+            runner.Run("no order of events charges a reaction twice or lets an owed one go", DebtNeverEscapes);
             runner.Run("a class reaction shares the Swift budget and debt, not the feat's use", ClassReaction);
         }
 
@@ -113,6 +115,85 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(MountedCombatDefensePolicy.Evaluate(Eligible(false, false, false), out commitment) == MountedCombatDefenseRefusal.SwiftUnavailable, "A running Swift cooldown refuses.");
         }
 
+        // Every state (feat use Spent, debt Owed, running Window) and everything that can happen to it. "+" is one native Swift charge.
+        // Outside combat and before a fight is prepared the engine keeps no cooldown, so nothing is charged there.
+        //   away:     real time outside combat (a trap, leaving a fight, a loaded world at peace)
+        //   joining:  in combat, the fight not prepared yet
+        //   fight:    real time in a prepared fight (it was just prepared, the mode changed, a world was loaded into it)
+        //   turn:     the native preparation of the unit's turn
+        //   expire:   six seconds passed
+        private static readonly string[,] Transitions =
+        {
+            // state   away   joining fight  turn   expire
+            { "-",     "-",   "-",    "-",   "-",   "-" },
+            { "S",     "W",   "W",    "W",   "-",   "S" },
+            { "O",     "OW",  "OW",   "W+",  "-+",  "O" },
+            { "SO",    "OW",  "OW",   "W+",  "-+",  "SO" },
+            { "W",     "W",   "W",    "W",   "-+",  "-" },
+            { "OW",    "OW",  "OW",   "W+",  "-+",  "-" }
+        };
+        private static readonly string[] Events = { "away", "joining", "fight", "turn", "expire" };
+
+        private static string Name(MountedCombatDefenseState state)
+        {
+            var name = (state.Spent ? "S" : "") + (state.Owed ? "O" : "") + (state.Window ? "W" : "");
+            return name.Length == 0 ? "-" : name;
+        }
+
+        private static MountedCombatDefenseState Parse(string name) =>
+            new MountedCombatDefenseState { Spent = name.Contains("S"), Owed = name.Contains("O"), Window = name.Contains("W") };
+
+        // One event as the service carries it out; a window ends with the debt beside it.
+        private static MountedCombatDefenseTransition Happen(MountedCombatDefenseState state, string happening)
+        {
+            switch (happening)
+            {
+                case "turn": return MountedCombatDefensePolicy.Settle(MountedCombatDefensePolicy.RiderTurnPrepared(state), true);
+                case "expire": return new MountedCombatDefenseTransition { State = state.Window ? default(MountedCombatDefenseState) : state };
+                default: return MountedCombatDefensePolicy.Settle(MountedCombatDefensePolicy.RealTimeObserved(state, happening == "fight"), happening == "fight");
+            }
+        }
+
+        private static void TransitionTable()
+        {
+            for (var row = 0; row < Transitions.GetLength(0); row++)
+                for (var column = 0; column < Events.Length; column++)
+                {
+                    var next = Happen(Parse(Transitions[row, 0]), Events[column]);
+                    TestRunner.Equal(Transitions[row, column + 1], Name(next.State) + (next.ChargeSwift ? "+" : ""), Transitions[row, 0] + " " + Events[column]);
+                }
+        }
+
+        // Each use, then every order of five events. A due action is charged at most once before a turn's preparation, which clears the
+        // cooldown it was paid with and charges a running window anew; it is charged at the first moment the engine can keep it; and only a
+        // window that ended first lets it go.
+        private static void DebtNeverEscapes()
+        {
+            var uses = new[]
+            {
+                new { State = "S", Due = false }, new { State = "SO", Due = true }, new { State = "O", Due = true },
+                new { State = "W", Due = false }, new { State = "OW", Due = true }
+            };
+            var orders = 0;
+            foreach (var use in uses)
+                for (var order = 0; order < 3125; order++, orders++)
+                {
+                    var state = Parse(use.State); var due = use.Due; var path = use.State;
+                    for (int step = 0, rest = order; step < 5; step++, rest /= 5)
+                    {
+                        var happening = Events[rest % 5]; var before = state;
+                        var next = Happen(state, happening); state = next.State; path += " " + happening;
+                        var payable = happening == "fight" || happening == "turn";
+                        if (happening == "turn") TestRunner.True(next.ChargeSwift == (due || before.Window) && !state.Any, path + ": a prepared turn settles everything");
+                        else TestRunner.True(next.ChargeSwift == (due && payable), path + ": charged exactly when it is due and can be kept");
+                        if (next.ChargeSwift || happening == "expire" && before.Window) due = false;
+                        TestRunner.Equal(due, state.Owed, path + ": the debt is recorded while it is due");
+                        if (due && happening != "expire") TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, false, true, state, out _) == MountedCombatDefenseRefusal.SwiftOwed, path + ": and blocks another reaction");
+                    }
+                }
+            TestRunner.Equal(15625, orders, "every order was tried");
+        }
+
         private static void ClassReaction()
         {
             MountedCombatDefenseCommitment commitment;
@@ -145,13 +226,13 @@ namespace KingmakerMountedCombat.Tests
         private static void ModeChanges()
         {
             var borrowed = MountedCombatDefensePolicy.Commit(default(MountedCombatDefenseState), MountedCombatDefenseCommitment.BorrowNextSwift).State;
-            var toRealTime = MountedCombatDefensePolicy.RealTimeObserved(borrowed);
+            var toRealTime = MountedCombatDefensePolicy.RealTimeObserved(borrowed, true);
             TestRunner.True(toRealTime.ChargeSwift && toRealTime.State.Window && !toRealTime.State.Owed && !toRealTime.State.Spent, "A borrowed Swift carried into real time is charged, and the use runs a window.");
             var own = MountedCombatDefensePolicy.Commit(default(MountedCombatDefenseState), MountedCombatDefenseCommitment.SpendCurrentSwift).State;
-            var ownToRealTime = MountedCombatDefensePolicy.RealTimeObserved(own);
+            var ownToRealTime = MountedCombatDefensePolicy.RealTimeObserved(own, true);
             TestRunner.True(!ownToRealTime.ChargeSwift && ownToRealTime.State.Window, "An own-turn use keeps its use across the change and owes nothing.");
             var window = new MountedCombatDefenseState { Window = true };
-            TestRunner.True(!MountedCombatDefensePolicy.RealTimeObserved(window).ChargeSwift && MountedCombatDefensePolicy.RealTimeObserved(window).State.Window, "A running window is left to its native duration.");
+            TestRunner.True(!MountedCombatDefensePolicy.RealTimeObserved(window, true).ChargeSwift && MountedCombatDefensePolicy.RealTimeObserved(window, true).State.Window, "A running window is left to its native duration.");
             TestRunner.True(MountedCombatDefensePolicy.RiderTurnPrepared(window).ChargeSwift, "A window carried into turn-based combat spends the first turn's Swift.");
         }
     }
