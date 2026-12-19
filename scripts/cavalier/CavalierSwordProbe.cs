@@ -684,7 +684,10 @@ public static partial class CavalierChassisProbe
 
         Type builder = K("KingmakerMountedCombat.Diagnostics.Sprint8Build"); var patched = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.builder"); var rename = new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("EngineNames", F));
         foreach (var feat in new BlueprintFeature[] { power, greater, focus, grace, finesse }) if (string.IsNullOrEmpty(feat.AssetGuid)) feat.AssetGuid = "probe-" + names[feat];
-        patched.Patch(builder.GetMethod("Choose", F), null, null, rename);
+        // The choice itself and the small functions the compiler took out of it.
+        MethodInfo engineName = typeof(UnityEngine.Object).GetProperty("name").GetGetMethod();
+        Func<MethodInfo, bool> names1 = method => { byte[] body = method.GetMethodBody() == null ? new byte[0] : method.GetMethodBody().GetILAsByteArray(); for (int i = 0; i + 4 < body.Length; i++) if (body[i] == 0x6F) { try { if (Equals(method.Module.ResolveMethod(BitConverter.ToInt32(body, i + 1)), engineName)) return true; } catch (Exception) { } } return false; };
+        foreach (MethodInfo method in builder.GetNestedTypes(F).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly)).Where(m => m.Name.Contains("<Choose>") && !m.IsGenericMethodDefinition && names1(m)).Concat(new[] { builder.GetMethod("Choose", F) }).ToArray()) patched.Patch(method, null, null, rename);
         try
         {
             string refusedList = names[slot] + "IllegalAttempts"; LevelUp pinned = start(1, new[] { combat, archery, shield, n.ShieldFocus }); JObject record = Built(builder, graph, pinned.Controller, pinned.Open(slot), focus);
