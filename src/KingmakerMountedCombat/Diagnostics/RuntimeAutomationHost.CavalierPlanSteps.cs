@@ -619,7 +619,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
             result["attacks"] = PlanAttacks(actor, target, since, true);
-            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && PlanOneCharge(planTrace.Events.Skip(since), PlanName(actor), PlanName(target), CavalierPlanTrace.Id(shell), CavalierPlanTrace.Id(order),
+            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && PlanOneCharge(planTrace.Events.Skip(since), PlanName(actor), PlanName(target), (int)result["command"], (int)result["order"],
                 actor.Descriptor.State.Features.Pounce), refuse, result, "The mounted charge");
         }
 

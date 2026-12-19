@@ -504,11 +504,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally
                 {
                     splash["events"] = areaTrace.EventsSince(eventOffset);
-                    selection.MultiSelect(prior.Select(u => u.View), false);
-                    splash["selectionAfter"] = new JArray(selection.SelectedUnits.Select(u => u.UniqueId));
-                    if (!selection.SelectedUnits.SequenceEqual(prior))
-                        throw new InvalidOperationException("Flask selection not restored");
+                    ReturnWhenClear("Flask selection", () =>
+                    {
+                        selection.MultiSelect(prior.Select(u => u.View), false);
+                        splash["selectionAfter"] = new JArray(selection.SelectedUnits.Select(u => u.UniqueId));
+                        if (!selection.SelectedUnits.SequenceEqual(prior))
+                            throw new InvalidOperationException("Flask selection not restored");
+                    });
                 }
+                if (heldReturns.Count != 0) throw new InvalidOperationException("Flask selection kept: the run was stopped");
                 ReleaseCavalierAreaItem();
                 {
                     var item = challengeTypes["item"];

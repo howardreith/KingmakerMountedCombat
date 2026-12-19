@@ -295,15 +295,19 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                try { autoEnd?.Dispose(); }
-                finally
+                party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, false, false);
+                ReturnWhenClear("Turn-based mode", () =>
                 {
-                    var modeRestored = TurnModeRestored(mode);
-                    party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, modeRestored,
-                        autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal);
-                    // Never restore an unpaused state into live combat: the finish keeps the game paused while the party is in combat.
-                    if (game.Player.IsInCombat) game.IsPaused = (coldPause = true).Value;
-                }
+                    try { autoEnd?.Dispose(); }
+                    finally
+                    {
+                        var modeRestored = TurnModeRestored(mode);
+                        party["mode"] = new JArray(mode.OriginalValue, mode.TemporaryValue, modeRestored,
+                            autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal);
+                    }
+                });
+                // Never restore an unpaused state into live combat: the finish keeps the game paused while the party is in combat.
+                if (game.Player.IsInCombat) game.IsPaused = (coldPause = true).Value;
             }
         }
     }
