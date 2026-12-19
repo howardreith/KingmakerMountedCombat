@@ -20,7 +20,7 @@ if ($switch.Count -ne 1) { throw 'The public switch is not the one line it must 
 # A patch only the Cavalier needs goes through the policy that can leave it out, whichever order adds it.
 $patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
 $hard = @([regex]::Matches($patches, 'PatchExact\(typeof[^;]*?nameof\(PatchMethods\.(Cavalier|Tactician|SaveActions|ApplyChargeArmor)\w*') | ForEach-Object { $_.Value.Substring(0, 90) })
-if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\((null|CavalierPatchPolicy\.\w+), typeof').Count -lt 23) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
+if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\((null|CavalierPatchPolicy\.\w+), typeof').Count -lt 24) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
 # Patches that depend on each other name one group, and the group is settled after the last registration.
 $groups = @{}; [regex]::Matches($patches, 'PatchCavalier\(CavalierPatchPolicy\.(\w+), typeof') | ForEach-Object { $groups[$_.Groups[1].Value]++ }
 if ($groups.Tactician -ne 8 -or $groups.BonusFeat -ne 2 -or $groups.ChargeDamage -ne 1 -or $groups.StealGlory -ne 1 -or

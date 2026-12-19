@@ -353,6 +353,10 @@
       "id": "cavalier-charges",
       "title": "Cavalier Mighty Charge and the level 20 capstones (Sprint 04)",
       "paths": [
+        "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
+        "src/KingmakerMountedCombat/Integration/MountedChargeGeometry.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierChargeEffects.cs",
         "src/KingmakerMountedCombat/Domain/CavalierChargeRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierMightyCharge.cs",
         "src/KingmakerMountedCombat/Integration/CavalierCapstones.cs",
@@ -361,7 +365,9 @@
         "scripts/Test-CavalierSupreme.ps1",
         "scripts/Test-CavalierGendarme.ps1",
         "scripts/cavalier/CavalierChargeProbe.cs",
-        "scripts/cavalier/Load-CavalierProbe.ps1"
+        "scripts/cavalier/Load-CavalierProbe.ps1",
+        "src/KingmakerMountedCombat/Integration/CavalierPatchPolicy.cs",
+        "scripts/cavalier/CavalierPolicyProbe.cs"
       ],
       "focusedTests": [
         "Test-CavalierMighty.ps1",
@@ -526,6 +532,44 @@
       "safetyChecks": [
         "morale stacking is native: two Banners give the higher value once, never the sum",
         "a sleeping, unconscious or unseen source and a blinded member give no bonus; the aura grants no action or resource"
+      ]
+    },
+    {
+      "id": "cavalier-plan",
+      "title": "Cavalier native plan engine, reviewed plans and their readers (Sprints 04 to 08)",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs",
+        "scripts/runtime/CavalierPlan.ps1",
+        "scripts/runtime/cavalier-plans/*",
+        "scripts/cavalier/CavalierPlanProbe.cs",
+        "scripts/cavalier/CavalierPlanWorld.cs",
+        "scripts/cavalier/Start-CavalierGate.ps1",
+        "scripts/cavalier/New-CavalierPlanSample.ps1",
+        "scripts/Test-CavalierPlan.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierPlan.ps1",
+        "Test-CavalierIsolatedCreate.ps1",
+        "Test-CavalierPublicationScenario.ps1",
+        "Test-CavalierPublicationProfileProtection.ps1",
+        "Test-CavalierTacticianCombatReader.ps1",
+        "Test-CavalierPartyReader.ps1",
+        "Test-CavalierChallengeFixture.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice) and no save"
+      ],
+      "neighbors": [
+        "the Challenge combat fixture, its admission, the diagnostic target service and the private publication (cavalier-tactician and cavalier-party families)",
+        "the native die method RulebookEvent.Dice.D and the damage count RuleCalculateDamage.CountDamageValue, patched only while a plan runs",
+        "Mighty Charge and the capstones with their probe CavalierChargeProbe.cs, which the offline plan world shares"
+      ],
+      "safetyChecks": [
+        "only a plan listed by name, hash and run in the reviewed manifest is admitted, by the launcher, the request readers and the engine",
+        "every injected position, stat, fact, item and die is marked in the record; a native order never is",
+        "no plan writes a save; the dice patch, the turn-based preference, the AI flags and the selection return on every path"
       ]
     },
     {
