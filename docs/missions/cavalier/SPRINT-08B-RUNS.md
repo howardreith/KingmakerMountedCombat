@@ -34,7 +34,7 @@ The host never publishes the class itself. The record names the route, and the r
 
 A run that has to stop closes the offer and takes the class back in the same frame. It pauses an ordinary world; an open level-up window stays open, because closing it would let
 the world under it go on. It gives no further order. Its result comes only when the game is neither loading nor saving: no loading process, no commit to disk, no save worker, no
-routine of a save that has not ended, no unclosed write, no pending menu callback, no removal check. The first four are waited for without a limit, the others 150 seconds. The
+routine of a save that has not ended, no unclosed write, no pending menu callback, no removal check. The first four are waited for without a limit, the others 150 seconds from when those are over. The
 launcher's own limit stands behind both. The native plans end through the same wait (`RuntimeAutomationHost.SaveDrain.cs`).
 A setting that cannot be given back fails the run it was changed in.
 

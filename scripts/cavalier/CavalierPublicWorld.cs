@@ -67,7 +67,7 @@ public static partial class CavalierChassisProbe
     // The request returns at once; the worker's file is there only when its commit ends.
     static void PublicWrite(SaveInfo saved, string leaf, Action callback, Action settled)
     {
-        publicJob = new PublicJob { Loading = 6, CommitFrom = 4, CommitTo = 60, Closed = 63, Callback = callback, Written = () => {
+        int busy = PublicHas("slowWriter") ? 3400 : 60; publicJob = new PublicJob { Loading = 6, CommitFrom = 4, CommitTo = busy, Closed = busy + 3, Callback = callback, Written = () => {
             string path = Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf); File.WriteAllText(path, "saved " + leaf); SetMember(saved, "FolderName", path); ((List<SaveInfo>)publicNow["saveList"]).Add(saved);
             Put(publicNow["scope"], "admittedNativeWriteRequests", (int)Get(publicNow["scope"], "admittedNativeWriteRequests") + 1); if (settled != null) settled(); } };
     }
@@ -157,6 +157,9 @@ public static partial class CavalierChassisProbe
             var run = play(scenario, host => { at(scenario, "", () => { })(host); if (asked == 0 && PublicStageNow(host, scenario).Contains(place)) { asked = publicFrame; before = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf)); PublicCall(host, "Abort", new InvalidOperationException("an update failed")); } if (asked != 0) there = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf)); });
             Check(asked != 0 && !before && there && failed() && publicFrame > asked + 20 && said(run).Contains("an update failed"), "08B " + scenario + " aborted while its save is being written: the file is finished first, then comes the failed result, " + (publicFrame - asked) + " frames later: " + said(run));
         }
+        // 3400 frames are 170 seconds: the worker alone outlasts the 150 the rest may take, and the write is closed after that.
+        bool slowLost = false; var slow = play("cavalier-public-create", host => { publicNow["slowWriter"] = true; if (!slowLost && PublicStageNow(host, "cavalier-public-create").Contains("stage 8 (writing)")) { slowLost = true; ((PublicLab)publicNow["lab"]).Phase.Dispose(); } });
+        Check(slowLost && failed() && !said(slow).Contains("Not settled"), "08B a writer that takes longer than the limit for the rest is waited for, and the rest still gets its own time: " + said(slow));
         var human = play("cavalier-removal", host => publicNow["badRespec"] = true); Check(failed() && !Directory.Exists(((PublicLab)publicNow["lab"]).Saves) && publicDone.Count(d => d.EndsWith(":Begin")) == 1 && (string)human["step"] == "acceptance" && said(human).Contains("both are retrained") && human["removal"]["acceptance"] == null,
             "08B REM with a retraining that ended at the wrong level asks for no cleanup save: " + said(human));
         var stuck = play("cavalier-public-cold", host => publicNow["levelStuck"] = true); Check(failed() && said(stuck).Contains("Automatic level-up could not be restored"), "08B PUB-COLD fails when the automatic level-up setting cannot be given back: " + said(stuck));
