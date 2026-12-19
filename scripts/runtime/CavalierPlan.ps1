@@ -691,8 +691,6 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             elseif ([Math]::Abs([double]$paid[0][0] - 6 + [double]$acts1[0].t - [double]$begun[0].t) -gt 0.3) { throw "Command $($group.Name) did not pay at its first swing." }
             for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [Math]::Max(0.0, [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t)) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
         }
-        # What the engine counted of a mounted charge is what the record holds of it.
-        foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'charge' -and $_.result.acted })) { $swung = @($run.events | Where-Object { $_.step -ceq $row.id -and $_.k -ceq 'attack' -and $_.charge -and $_.order -eq $row.result.order }).Count; if ($row.result.attacks -ne $swung) { throw "Step $($row.id) counts $($row.result.attacks) charged attacks and holds $swung." } }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
         $holders = @{}; $held = $null
@@ -714,6 +712,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             }
             if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target -and ($want.do -cne 'charge' -or $_.charge -eq $true) }).Count -eq 0) { throw "Step $($row.id) holds no $(if ($want.do -ceq 'charge') { 'charged ' })attack of its actor." }
         }
+        # What the engine counted of a mounted charge is what the record holds of it.
+        foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'charge' -and $_.result.acted })) { $swung = @($run.events | Where-Object { $_.step -ceq $row.id -and $_.k -ceq 'attack' -and $_.charge -and $_.order -eq $row.result.order }).Count; if ($row.result.attacks -ne $swung) { throw "Step $($row.id) counts $($row.result.attacks) charged attacks and holds $swung." } }
     }
     Step 'arithmetic' {
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
