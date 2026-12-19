@@ -132,6 +132,16 @@ public static partial class CavalierChargeProbe
     public static void Postfix_after(RuleCalculateDamage __instance) { Compete("postfix after", __instance); }
     public static void Prefix_last(RuleCalculateDamage __instance) { Compete("prefix last", __instance); }
     public static void Postfix_last(RuleCalculateDamage __instance) { }
+    static int forwarded;
+    public static void Forward(List<DamageValue> values, int index, IEnumerable<DamageValue> computed) { forwarded++; values.InsertRange(index, computed); }
+    public static IEnumerable<Harmony12.CodeInstruction> Forwarding(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (Equals(instruction.operand, typeof(List<DamageValue>).GetMethod("InsertRange"))) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChargeProbe).GetMethod("Forward", F); }
+            yield return instruction;
+        }
+    }
     // Two other mods' transpilers of the same method, one before the product's and one after, both writing at its entry.
     public static void Entry_before(RuleCalculateDamage rule) { Compete("transpiler before", rule); }
     public static void Entry_after(RuleCalculateDamage rule) { Compete("transpiler after", rule); }
@@ -642,6 +652,17 @@ public static partial class CavalierChargeProbe
             Action<Strike> watch = s => during = rule => order.Add("maneuver after " + saves.Count + " saves");
             var both = Land(new Hit { Confirmed = true, Choice = "Trip", Outcome = watch });
             Check(order.SequenceEqual(new[] { "maneuver after 0 saves" }) && maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1 && both.Weapon == 30, "C04B-3 one strike: its damage, one free maneuver, then one save and one condition");
+
+            // Exit review F1: another mod computes the damage through its own method, so the charge multiplier has no place.
+            var other = Harmony12.HarmonyInstance.Create("kmc.test.other.forward");
+            other.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Forwarding", F)) { prioritiy = 800 });
+            try
+            {
+                forwarded = 0; var hit = Land(new Hit()); int once = forwarded; var critical = Land(new Hit { Confirmed = true });
+                Check(once == 1 && forwarded == 2 && hit.Weapon == 10 && critical.Weapon == 20 && hit.Chunks.Count == 3 && critical.Chunks.Count == 3 && critical.Modifier == 2, "F1 the damage is computed exactly once and is the ordinary one, no charge multiplier: " + hit.Text + ", critical " + critical.Text);
+            }
+            finally { other.UnpatchAll("kmc.test.other.forward"); }
+            var again = Land(new Hit { Confirmed = true }); Check(again.Weapon == 30, "F1 without that mod the charge multiplies again: " + again.Text);
         });
     }
     public static int RunGendarme(Assembly product)
@@ -655,6 +676,10 @@ public static partial class CavalierChargeProbe
             var spear = Land(new Hit { Confirmed = true, Category = Spear });
             Check(spear.Weapon == 60 && spear.Before == 72 && spear.Chunks.SequenceEqual(new[] { "Physical=60", "Physical/precision=4", "Energy=3", "Physical=5" }), "C04C-3 the charter example, 10 eligible x6, 4 precision, 3 energy and a bonus die of 5: " + spear.Text);
             Check(saves.Count == 0 && applied.Count == 0 && durations.Count == 0 && log.SequenceEqual(new[] { "TransfixingCharge x6" }), "C04C-3 a confirmed critical of a gendarme asks for no save and stuns or staggers nobody");
+            // The patch that multiplies the damage also takes the extra roll back from an immune target: without it there is none at all.
+            Type policy = K("Integration.CavalierPatchPolicy"); policy.GetMethod("Apply", F).Invoke(null, new object[] { "charge damage", "RuleCalculateDamage.OnTrigger", (Action)(() => { throw new InvalidOperationException("changed"); }), null });
+            var without = Land(new Hit { Confirmed = true }); policy.GetMethod("Start", F).Invoke(null, new object[] { null, null });
+            Check(without.Chunks.Count == 3, "C08A-2 with the charge damage patch lost a confirmed critical gets no extra dice: " + without.Text);
             var reduced = Land(new Hit { Confirmed = true, Defenses = t => new[] { Reduction(t, 5, false) } });
             Check(reduced.Before == 52 && reduced.After == 47, "C04C-3 damage reduction 5/- is applied once across the weapon and its extra dice: " + reduced.Before + " to " + reduced.After);
             var magic = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, true) } });

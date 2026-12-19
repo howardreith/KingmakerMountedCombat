@@ -1,0 +1,229 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.Serialization;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic;
+
+// A patch only the Cavalier needs never stops Mounted Combat (exit review of Sprint 04, finding F1). The whole start is the product's own:
+// the constructor of MountedPatchController registers every patch on the installed game's methods, with and without another mod on them.
+public static partial class CavalierChassisProbe
+{
+    // Another mod's equivalent of the one native call that computes the damage.
+    public static void SomebodyElsesInsert(List<DamageValue> values, int index, IEnumerable<DamageValue> computed) { values.InsertRange(index, computed); }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesDamage(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var native = typeof(List<DamageValue>).GetMethod("InsertRange");
+        foreach (var instruction in instructions)
+        {
+            if (Equals(instruction.operand, native)) { instruction.opcode = OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesInsert", F); }
+            yield return instruction;
+        }
+    }
+    // Keeps the attack roll's behavior, but not the one place the Cavalier's charge bonus is added at.
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesAttackRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo && ((MethodInfo)instruction.operand).Name == "set_AttackBonusRule") yield return new Harmony12.CodeInstruction(OpCodes.Nop);
+            yield return instruction;
+        }
+    }
+    // As strict about the attack bonus as the product itself: the rule must be triggered right after it is made. It observes there.
+    public static void SomebodyWatches() { }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesStrictRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var code = instructions.ToList(); int at = Enumerable.Range(1, code.Count - 1).Single(i => code[i - 1].opcode == OpCodes.Newobj && ((ConstructorInfo)code[i - 1].operand).DeclaringType == typeof(RuleCalculateAttackBonus) && code[i].opcode == OpCodes.Call && ((MethodInfo)code[i].operand).Name == "Trigger");
+        code.Insert(at + 1, new Harmony12.CodeInstruction(OpCodes.Call, typeof(CavalierChassisProbe).GetMethod("SomebodyWatches", F))); return code;
+    }
+    // Takes away the place the Mounted Combat defense needs.
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSneakAttack(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo && ((MethodInfo)instruction.operand).Name == "set_IsSneakAttack") yield return new Harmony12.CodeInstruction(OpCodes.Nop);
+            yield return instruction;
+        }
+    }
+    static string[] hooksInRoll = new string[0];
+    public static IEnumerable<Harmony12.CodeInstruction> ReadRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var list = instructions.ToList(); hooksInRoll = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (m.Name == "CavalierRoll" || m.Name == "MountedCombatDefense" || m.Name == "SomebodyWatches")).Select(m => m.Name).ToArray(); return list;
+    }
+    // The same save, made through a method of its own.
+    public static RuleSavingThrow SomebodyElsesSavingThrow(Kingmaker.EntitySystem.Entities.UnitEntityData unit, Kingmaker.EntitySystem.Stats.SavingThrowType type, int difficulty) { return new RuleSavingThrow(unit, type, difficulty); }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSaves(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, typeof(RuleSavingThrow).GetConstructors().Single())) { instruction.opcode = OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesSavingThrow", F); }
+            yield return instruction;
+        }
+    }
+    static string[] callsIn = new string[0];
+    public static IEnumerable<Harmony12.CodeInstruction> ReadCalls(IEnumerable<Harmony12.CodeInstruction> instructions)
+    { var list = instructions.ToList(); callsIn = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (ReferenceEquals(m.DeclaringType.Assembly, kmc) || m.Name.StartsWith("SomebodyElses"))).Select(m => m.Name).ToArray(); return list; }
+    // A transpiler that works once: whoever patches the method next gets its failure.
+    static int onceRuns;
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesOnce(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        if (++onceRuns > 1) throw new InvalidOperationException("somebody else's patch works only once");
+        return instructions;
+    }
+
+    // A few methods call the engine's own code, and the desktop runtime refuses to compile them, patched or not. Their registration, which
+    // found its exact method, is noted and answered for; every other failure is the product's.
+    static readonly Dictionary<MethodBase, MethodInfo[][]> engineOnly = new Dictionary<MethodBase, MethodInfo[][]>();
+    public static Exception PolicyEngineOnly(Exception __exception, Type type, int expectedToken, string prefixName, string postfixName, string transpilerName)
+    {
+        for (var cause = __exception; cause != null; cause = cause.InnerException)
+            if (cause.Message.Contains("ECall"))
+            {
+                Type hooks = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F);
+                engineOnly[type.Module.ResolveMethod(expectedToken)] = new[] { prefixName, postfixName, transpilerName }.Select(hook => hook == null ? new MethodInfo[0] : new[] { hooks.GetMethod(hook, F) }).ToArray();
+                return null;
+            }
+        return __exception;
+    }
+    static string policyOwner;
+    public static bool PolicyNoted(MethodBase method, ref Harmony12.Patches __result)
+    {
+        MethodInfo[][] noted; if (!engineOnly.TryGetValue(method, out noted)) return true;
+        var made = noted.Select(hooks => hooks.Select(hook => new Harmony12.Patch(hook, 0, policyOwner, 400, new string[0], new string[0])).ToArray()).ToArray();
+        __result = new Harmony12.Patches(made[0], made[1], made[2]); return false;
+    }
+    static string[] HooksOf(Harmony12.HarmonyInstance harmony, string owner)
+    {
+        return harmony.GetPatchedMethods().Concat(engineOnly.Keys).Distinct().ToArray().SelectMany(method => { var info = harmony.GetPatchInfo(method); return info == null ? new string[0] :
+            info.Prefixes.Concat(info.Postfixes).Concat(info.Transpilers).Where(patch => patch.owner == owner).Select(patch => method.DeclaringType.Name + "." + method.Name + "|" + patch.patch.Name).ToArray(); })
+            .OrderBy(hook => hook, StringComparer.Ordinal).ToArray();
+    }
+    static readonly List<string> policyLines = new List<string>();
+    sealed class PolicyLog : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        public PolicyLog(Type type) : base(type) { }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
+        {
+            var call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message; policyLines.Add(string.Join(" ", call.InArgs.Select(x => x == null ? "" : x.ToString()).ToArray()));
+            return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+        }
+    }
+    static string[] hooksInDamage = new string[0];
+    public static IEnumerable<Harmony12.CodeInstruction> ReadDamage(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var list = instructions.ToList(); hooksInDamage = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (m.Name.EndsWith("Calculate") || m.Name == "InsertRange" || m.Name == "SomebodyElsesInsert")).Select(m => m.Name).ToArray(); return list;
+    }
+
+    public static int RunPolicy(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Type type = K("KingmakerMountedCombat.Integration.MountedPatchController"), policy = kmc.GetType("KingmakerMountedCombat.Integration.CavalierPatchPolicy", false);
+        string owner = (string)type.GetField("HarmonyId", F).GetRawConstantValue();
+        var theirs = Harmony12.HarmonyInstance.Create("somebody.else"); var lab = new HarmonyLib.Harmony("probe.policy");
+        lab.Patch(type.GetMethod("PatchExact", F), null, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicyEngineOnly", F)));
+        policyOwner = owner; lab.Patch(typeof(Harmony12.HarmonyInstance).GetMethod("GetPatchInfo", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicyNoted", F)));
+        // The integrations with other mods have gates of their own.
+        lab.Patch(type.GetMethod("StartOptionalIntegrations", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicySkip", F)));
+        var lines = new List<string>(); object logger = new PolicyLog(K("KingmakerMountedCombat.Logging.IModLogger")).GetTransparentProxy(); string failure = null; object controller = null;
+        Func<string[]> start = () =>
+        {
+            engineOnly.Clear(); policyLines.Clear(); failure = null; controller = null;
+            var constructor = type.GetConstructors(F).Single(c => !c.IsStatic);
+            var arguments = constructor.GetParameters().Select(p => p.ParameterType.IsInstanceOfType(logger) ? logger : FormatterServices.GetUninitializedObject(p.ParameterType)).ToArray();
+            try { controller = constructor.Invoke(arguments); } catch (TargetInvocationException error) { failure = error.InnerException.Message; }
+            lines = policyLines.Where(line => line.Contains("Cavalier's patch")).ToList();
+            return HooksOf(theirs, owner);
+        };
+        Action stop = () => { Harmony12.HarmonyInstance.Create(owner).UnpatchAll(owner); theirs.UnpatchAll("somebody.else"); };
+        Func<string> problem = () => policy == null ? null : (string)Get(policy, "Problem");
+        Func<string, Harmony12.HarmonyMethod> foreign = name => new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+        MethodInfo damage = typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), roll = typeof(RuleAttackRoll).GetMethod("OnTrigger", F), add = typeof(FeatureCollection).GetMethods(F).Single(m => m.MetadataToken == 0x06001E3B);
+        Natives n = NativeLibrary(); object service = NewService(false); var list = new[] { n.Fighter }; Func<BlueprintCharacterClass[]> read = () => list; Action<BlueprintCharacterClass[]> write = value => list = value;
+        InvokeOn(service, "TryRegister", n.ById, n.All, Host(), n.Animal, BondInputs(n));
+        try
+        {
+            string[] whole = start();
+            Check(failure == null && problem() == null && lines.Count == 0 && whole.Length > 200, "control: the product starts with all " + whole.Length + " hooks of its own and no Cavalier warning (" + engineOnly.Count + " on methods only the engine can compile)" + (failure == null ? "" : ": " + failure));
+            Check(Publish(service, read, write) == null && list.Length == 2 && Withdraw(service) == null, "control: with every patch in place the private publication is accepted");
+            var tactician = whole.Where(hook => hook.Contains("|Tactician")).ToArray();
+
+            // Another mod was there first and forwards the one native call through its own method.
+            stop(); theirs.Patch(damage, null, null, foreign("SomebodyElsesDamage")); string[] first = start();
+            theirs.Patch(damage, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadDamage", F)) { prioritiy = 0 });
+            Check(failure == null && whole.Except(first).All(hook => hook == "RuleCalculateDamage.OnTrigger|CavalierCalculationTranspiler") && first.Except(whole).Count() == 0, "F1 another mod forwards the damage calculation first: the product starts and keeps every hook of its own" + (failure == null ? "" : ": " + failure));
+            Check(hooksInDamage.SequenceEqual(new[] { "SomebodyElsesInsert" }), "F1 the method computes the damage once, through the other mod's call: " + string.Join("+", hooksInDamage));
+            Check(lines.Count == 1 && lines[0].Contains("RuleCalculateDamage.OnTrigger") && lines[0].Contains("owners somebody.else") && lines[0].Contains("SomebodyElsesDamage"), "F1 one log line names the method, the other mod and its patch: " + string.Join(" / ", lines));
+            string refused = Publish(service, read, write);
+            Check(refused != null && refused.Contains("RuleCalculateDamage.OnTrigger") && list.Length == 1, "F1 the private publication is refused with that reason: " + refused);
+            Check(Get(service, "State").ToString() == "Registered" && ((IEnumerable)Get(Get(service, "Graph"), "Registered")).Cast<BlueprintScriptableObject>().All(b => ReferenceEquals(n.ById[b.AssetGuid], b)), "F1 every identity a saved Cavalier names stays registered");
+
+            // The other mod comes later, with a higher priority, so Harmony asks ours again after it.
+            stop(); start(); theirs.Patch(damage, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("SomebodyElsesDamage", F)) { prioritiy = 800 });
+            theirs.Patch(damage, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadDamage", F)) { prioritiy = 0 });
+            lines = policyLines.Where(line => line.Contains("Cavalier's patch")).ToList();
+            Check(hooksInDamage.SequenceEqual(new[] { "SomebodyElsesInsert" }) && lines.Count == 1 && lines[0].Contains(owner) && problem() != null, "F1 the other mod after us gets its patch too, the damage is computed once, and one log line says so");
+            theirs.UnpatchAll("somebody.else"); Check(problem() == null && Publish(service, read, write) == null && Withdraw(service) == null, "F1 without it the patch fits again and the publication is accepted");
+
+            // The attack roll carries two hooks: the charge bonus is the Cavalier's, the defense Mounted Combat's own.
+            stop(); theirs.Patch(roll, null, null, foreign("SomebodyElsesAttackRoll")); string[] half = start();
+            Check(failure == null && half.SequenceEqual(whole) && problem() != null && problem().Contains("RuleAttackRoll.OnTrigger") && lines.Count == 1, "F1 an attack roll changed where only the charge bonus goes: the mounted defense stays, the Cavalier is unavailable" + (failure == null ? "" : ": " + failure));
+
+            // Another mod's observer there runs last and is as strict as ours: it fits the game's method, not one the Cavalier has changed.
+            stop(); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("SomebodyElsesStrictRoll", F)) { prioritiy = 0 }); string[] watched = start();
+            theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = -5 });
+            Check(failure == null && whole.Except(watched).SequenceEqual(new[] { "RuleAttackRoll.OnTrigger|CavalierRollTranspiler" }) && watched.Except(whole).Count() == 0, "F1 a strict observer of the attack bonus was there first: the product starts and leaves out only the charge bonus" + (failure == null ? "" : ": " + failure));
+            Check(hooksInRoll.SequenceEqual(new[] { "SomebodyWatches", "MountedCombatDefense" }) && lines.Count == 1 && lines[0].Contains("RuleAttackRoll.OnTrigger") && lines[0].Contains("somebody.else") && problem() != null && Publish(service, read, write) != null,
+                "F1 the observer and the one mounted defense stand in the method, one log line says what is missing, the Cavalier is unavailable: " + string.Join("+", hooksInRoll));
+            stop(); start(); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = -5 });
+            Check(hooksInRoll.SequenceEqual(new[] { "CavalierRoll", "MountedCombatDefense" }), "control: alone, the attack roll holds the charge bonus and the mounted defense once each");
+            stop(); theirs.Patch(roll, null, null, foreign("SomebodyElsesSneakAttack")); start();
+            var left = theirs.GetPatchedMethods().Where(method => !engineOnly.ContainsKey(method) && theirs.GetPatchInfo(method).Owners.Contains(owner)).Select(method => method.DeclaringType.Name + "." + method.Name).ToArray();
+            Check(failure != null && failure.Contains("RuleAttackRoll.OnTrigger") && left.Length == 0, "control: without a place for the mounted defense, which Mounted Combat itself needs, the start is still refused as a whole: " + failure + " left " + string.Join(", ", left));
+
+            // Another mod makes one patch impossible: its whole group is taken back, every other hook and the other mod's patch stay.
+            Action<string, MethodBase, string[]> impossible = (what, method, group) =>
+            {
+                stop(); onceRuns = 0; theirs.Patch(method, null, null, foreign("SomebodyElsesOnce")); string[] without = start(); string name = method.DeclaringType.Name + "." + method.Name;
+                Check(failure == null && group.Length > 0 && whole.Except(without).OrderBy(x => x).SequenceEqual(group.OrderBy(x => x)) && without.Except(whole).Count() == 0 && theirs.GetPatchInfo(method).Owners.SequenceEqual(new[] { "somebody.else" }) &&
+                    lines.Count == 1 && lines[0].Contains(name) && lines[0].Contains("owners somebody.else") && problem().Contains(name), "F1 " + what + " made impossible by another mod: exactly " + string.Join(", ", group) + " left out, the other mod's patch stays, one log line" + (failure == null ? "" : ": " + failure));
+            };
+            // Another mod keeps the method's behavior but not the place ours stands at: ours stays registered and changes nothing there.
+            Action<string, MethodBase, string, string> stepsBack = (what, method, change, ours) =>
+            {
+                Action readCalls = () => theirs.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadCalls", F)) { prioritiy = 0 });
+                stop(); start(); readCalls(); string alone = string.Join("+", callsIn); string name = method.DeclaringType.Name + "." + method.Name;
+                stop(); theirs.Patch(method, null, null, foreign(change)); string[] beside = start(); readCalls(); string both = string.Join("+", callsIn.Distinct().ToArray());
+                Check(failure == null && alone == ours && both.StartsWith("SomebodyElses") && !both.Contains("+") && beside.SequenceEqual(whole) && lines.Count == 1 && lines[0].Contains(name) && lines[0].Contains("owners somebody.else") && problem().Contains(name),
+                    "F1 " + what + " rewritten by another mod: its own call stays (" + both + "), ours (" + alone + ") is left out, every hook of the product is in place, one log line" + (failure == null ? "" : ": " + failure));
+            };
+            Func<string, string[]> hooks = part => whole.Where(hook => hook.Contains(part)).ToArray();
+            impossible("the bonus feat's second choice", typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature).GetMethod("Check", F), hooks("|CavalierBonusFeat"));
+            impossible("the bonus feat's open step", typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState).GetMethod("CanSelectAnything", F), hooks("|CavalierBonusFeat"));
+            Check(hooks("|CavalierBonusFeat").Length == 2 && tactician.Length >= 8, "F1 the bonus feat's two hooks are one group, the Tactician's " + tactician.Length + " another");
+            // Order of the Lion: two places that make a save for a list of actions, each on its own.
+            MethodInfo action = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow).GetMethod("RunAction", F), effect = typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction).GetMethod("Apply", F);
+            stepsBack("the save an action makes", action, "SomebodyElsesSaves", "From"); stepsBack("the save an ability makes", effect, "SomebodyElsesSaves", "From");
+            impossible("the Lion's patch of the action", action, new[] { "ContextActionSavingThrow.RunAction|SaveActionsTranspiler" }); impossible("the Lion's patch of the ability", effect, new[] { "AbilityEffectRunAction.Apply|SaveActionsTranspiler" });
+            // Order of the Cockatrice: the record of a demoralization, and the one answer of Steal Glory.
+            impossible("the demoralization record", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction", F), new[] { "Demoralize.RunAction|CavalierDemoralizePostfix" });
+            impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" });
+            Check((bool)Invoke(policy, "Lost", "Steal Glory"), "F1 Steal Glory then knows that its patch is lost");
+            // Last: the Tactician group stays lost for the check after it.
+            impossible("a Tactician patch", add, tactician);
+            Check(policy != null && (bool)Get(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), "Inert"), "F1 without that group nobody is lent a feat");
+        }
+        finally { stop(); lab.UnpatchAll("probe.policy"); if (policy != null) Invoke(policy, "Start", null, null); }
+        Console.WriteLine("  Cavalier patch policy probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+    public static bool PolicySkip() { return false; }
+}

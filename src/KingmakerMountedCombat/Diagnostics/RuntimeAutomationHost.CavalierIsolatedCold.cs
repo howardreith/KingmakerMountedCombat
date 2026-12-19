@@ -143,6 +143,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (service.State == CavalierClassState.Pending || horseCompanion.State == HorseCompanionBlueprintState.Pending) return;
                         if (service.State != CavalierClassState.Registered || horseCompanion.State != HorseCompanionBlueprintState.Registered)
                         { coldFailures.Add("The Cavalier or Horse service is not registered: " + service.State + " / " + horseCompanion.State); return; }
+                        // A lab run on a Cavalier whose patches are not all in place would measure something else.
+                        if (CavalierPatchPolicy.Problem is string unfit) { coldFailures.Add("The Cavalier is unavailable: " + unfit + "."); return; }
                         if (!CreateMenuIdle(game)) return;
                         coldIsolation = new IsolatedCampaignColdIsolation(request, saveAuthorization);
                         coldStage = 1; coldStageStarted = elapsedSeconds;

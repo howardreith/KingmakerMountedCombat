@@ -306,9 +306,9 @@ public static partial class CavalierChassisProbe
             stub(typeof(BlueprintParametrizedFeature).GetProperty("Items", F).GetGetMethod(), "StubItems");
             stub(typeof(FeatureCollection).GetMethod("CreateFact", F), "StubFeature");
             stub(typeof(UnitProgressionData).GetMethod("ReapplyFeaturesOnLevelUp", F), "StubSkip");
-            // The product's own transpiler, at the native call it patches in the game.
-            harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(
-                K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("MountedCombatDefenseTranspiler", F)));
+            // The product's own two transpilers, at the native calls they patch in the game.
+            foreach (string hook in new[] { "MountedCombatDefenseTranspiler", "CavalierRollTranspiler" }) harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(
+                K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod(hook, F)));
             harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("StubCalls", F)));
             // The level 20 multiplier and the second step of a bonus feat, as the product installs them.
             Type hooks = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchMethods", F), log = K("KingmakerMountedCombat.Integration.CavalierCombatLog");
