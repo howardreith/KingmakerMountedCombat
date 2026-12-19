@@ -52,13 +52,14 @@ So the narrow way in is the exact append-only lease the lab runs have used since
 
 ## Patches only the Cavalier needs
 
-`CavalierPatchPolicy` is the one rule for them. Twenty-three registrations (class list, class rows, Challenge, Tactician, charge, bonus feat, Lion, Cockatrice, Paw) go through
+`CavalierPatchPolicy` is the one rule for them. Twenty-four registrations (class list, class rows, Challenge, Tactician, charge, bonus feat, Lion, Cockatrice, Paw) go through
 `PatchCavalier`, and the transpilers go through `CavalierPatchPolicy.Change`. Where another mod changed the method, it stays as it is. One log line
 names the method, the cause and the patches already on it. The class is then not offered, or is withdrawn if it was, with the method as the
 reason. Saved Cavaliers load with what remains. When the method fits again, the class returns.
 
 - Harmony runs a transpiler again for every later patch of the same method. A misfit therefore never fails the other mod's patch either.
-- The attack roll carries two patches in one method. The charge bonus is the Cavalier's and may be left out; the Mounted Combat defense is not.
+- The attack roll carries two patches, registered one after the other: first Mounted Combat's own defense, which must fit, then the Cavalier's charge
+  bonus, which may be left out. Another mod's strict check of the same place meets the game's method, not one the Cavalier changed, and stays.
 - Every other patch keeps the old rule: if it does not fit, Mounted Combat does not start.
 - **Patches that depend on each other form a group.** If one is lost, the others are taken back.
 

@@ -85,7 +85,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL grows by about 37 KB to 10,403,328 bytes. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
+The DLL grows by about 38 KB, to 10,409,984 bytes with the final order stack (`c258a8ca`) merged. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
 
 ## OWN, for the plan engine
 

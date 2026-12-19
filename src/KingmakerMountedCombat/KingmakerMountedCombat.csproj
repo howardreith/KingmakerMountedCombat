@@ -273,6 +273,9 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBannerCharge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierParty.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
+    <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />

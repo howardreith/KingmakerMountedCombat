@@ -24,7 +24,7 @@ that roll a save for a list of actions (see below); everything else is component
   triggers, Banshee Blast two saves). The two native methods that roll a save for a list, `AbilityEffectRunAction.Apply` and
   `ContextActionSavingThrow.RunAction`, therefore hand that list over as they make the save (`MountedPatchController`,
   `SaveActionsTranspiler`: one call after the one `new RuleSavingThrow`). A component handler cannot see it, hence the patch. If another mod
-  has changed a method so that this is not plain, it is left alone, a warning is logged and its saves get no second die.
+  has changed a method so that this is not plain, it is left alone and its saves get no second die ("A patch that does not fit" below).
 - Only that list is read. A buff counts when it imposes `UnitCondition.Frightened` (`AddCondition`, `BuffStatusCondition`) or applies such a
   buff at once. Native conditions are asked in the effect's own data scope about the recipient, as the effect will ask them. No action runs
   and no rule is triggered.
@@ -149,3 +149,13 @@ the component runner pass.
 - The native teamwork feats that say "adjacent" use a radius of 5 metres, not 5 feet: their integer `Radius` of 5 binds to the metre
   overload of `GameHelper.GetTargetsAround`. This order does not copy that.
 - The call is heard, so a blinded ally receives it, unlike the Banner and Tactician.
+
+## A patch that does not fit
+
+Both patches of this order go through `CavalierPatchPolicy` (Sprint 04 exit review, F1; the rule is in `SPRINT-04B-SUPREME.md`). Another mod that changed one of the methods no longer stops Mounted Combat.
+
+| Patch | Rule |
+| --- | --- |
+| `ContextActionSavingThrow.RunAction`, `AbilityEffectRunAction.Apply` | Independent: each names only the saves it makes itself. Without it those saves name no list and earn no second die; the native save is untouched, and the saves of the other place still count. |
+
+`SaveActionsTranspiler` no longer logs on its own. If the one `new RuleSavingThrow` is not there, the policy returns the body unchanged, writes the one log line and makes the hidden class unavailable. `Test-CavalierSupreme.ps1` shows both places beside a mod that makes the save through its own method, and with each patch made impossible: only that one hook is missing.

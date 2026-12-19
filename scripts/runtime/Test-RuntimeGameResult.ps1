@@ -169,7 +169,7 @@ if ($schemaVersion -eq 1) {
     if ((Test-KmcPublicScenario ([string]$request.scenario) 'Create') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
     if ((Test-KmcPublicScenario ([string]$request.scenario) 'Cold') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
-    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
 }
 elseif ($schemaVersion -eq 2) {
@@ -221,7 +221,7 @@ if ($schemaVersion -eq 1) {
     $pawCase = [string]$game.scenario -ceq 'cavalier-isolated-paw'
     # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners, a dog continued by Paw and a Horse refused by Paw.
     $paladinCase = [string]$game.scenario -ceq 'cavalier-isolated-paladin'
-    $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')
+    $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')
     $publicScenario = Test-KmcPublicScenario ([string]$game.scenario) 'Game'
     if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $publicScenario -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
@@ -270,6 +270,8 @@ if ($schemaVersion -eq 1) {
             if ($request.scenario -ceq 'cavalier-banner-charge') { Assert-KmcCavalierBannerChargeEvidence $request $co }
             # The party pair (Sprint 03): the save run and the cold run each have their own reader.
             if ($request.scenario -ceq 'cavalier-party-save') { Assert-KmcCavalierPartySaveEvidence $request $co }
+            # A native plan (Sprints 04 to 08): the generic plan reader, then the plan's own assertions.
+            if ($request.scenario -ceq 'cavalier-plan') { Assert-KmcCavalierPlanEvidence $request $co }
             if ($request.scenario -ceq 'cavalier-party-cold') { Assert-KmcCavalierPartyColdEvidence $request $co }
             if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne [int]($request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save')) -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make the declared native load and write count in its loaded world.' }
@@ -563,6 +565,11 @@ if ($schemaVersion -eq 1) {
             $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount',
                 'registeredRelationshipShellCount','relationshipProcessBindingCount') })
         }
+        # A native plan's counters reconcile with its own finished mounts and charges.
+        if ($request.scenario -ceq 'cavalier-plan' -and $game.status -ceq 'PASS') {
+            Assert-KmcPlanFinalControls $game
+            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount','registeredRelationshipShellCount','relationshipProcessBindingCount') })
+        }
         # The mounted controls per owner (controlOwners, the control service's own population and lease policy at the finish, when
         # the aggregate counters were taken): every fact exactly as the policy decides, the aggregates equal to the rows, no
         # duplicate; the one Cavalier owner holds exactly MountCompanion and MountState while movement is enabled (none when
@@ -574,6 +581,7 @@ if ($schemaVersion -eq 1) {
                 elseif ($request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat')) { Get-KmcTacticianControlOwners $request $holder }
                 elseif ($request.scenario -ceq 'cavalier-banner-aura') { Get-KmcBannerControlOwners $request $holder }
                 elseif ($request.scenario -cin @('cavalier-party-save','cavalier-party-cold')) { Get-KmcPartyControlOwners $request $holder }
+                elseif ($request.scenario -ceq 'cavalier-plan') { Get-KmcPlanControlOwners $request $holder }
                 else { [string]$holder.owner.id })
             $ownerId = [string]$ownerIds[0]
             $controlId = if ($createScenario) { [string]$holder.control.before.id } else { [string]$holder.world.mainActor }

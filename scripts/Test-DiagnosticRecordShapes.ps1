@@ -199,5 +199,59 @@ foreach ($original in $originals) {
             $original.Record + ' sample ' + $sampleIndex + ' serializes byte-for-byte like the original typed anonymous record through ' + $original.Writer + ' with the product settings')
     }
 }
+# A third step (Sprint 08 capacity) turned the automatic properties of plain evidence records into public fields. The member names,
+# types and order of each record's serializer contract, and the JSON of one filled instance, are pinned by the SHA-256 that the
+# property form of 66c45d6b gave through this same function (which fills properties and fields alike).
+function Set-RecordMember($Record, [Type]$Type, [string]$Name, $Value) {
+    $field = $Type.GetField($Name, $flags); if ($null -eq $field) { $field = $Type.GetField('<' + $Name + '>k__BackingField', $flags) }
+    if ($null -ne $field) { $field.SetValue($Record, $Value) } # a computed member has no field; the contract still pins it
+}
+function Get-RecordImage([Type]$Type) {
+    $settings = New-Object Newtonsoft.Json.JsonSerializerSettings
+    $settings.ContractResolver = New-Object Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver
+    $members = @($settings.ContractResolver.ResolveContract($Type).Properties)
+    $record = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($Type); $index = 0
+    foreach ($member in $members) {
+        $index++; $kind = [Nullable]::GetUnderlyingType($member.PropertyType); if ($null -eq $kind) { $kind = $member.PropertyType }
+        $value = if ($kind -eq [string]) { 'text-' + $index } elseif ($kind -eq [bool]) { $index % 3 -ne 0 } elseif ($kind -eq [string[]]) { ,[string[]]@('a', $null, ('b' + $index)) }
+            elseif ($kind.IsEnum) { [Enum]::ToObject($kind, 1) } elseif ($kind.IsPrimitive) { [Convert]::ChangeType($index + 0.375, $kind) } else { $null }
+        if ($null -ne $value -and ($kind -eq $member.PropertyType -or $index % 4 -ne 0)) { Set-RecordMember $record $Type $member.UnderlyingName $value }
+    }
+    $shape = @($members | ForEach-Object { $_.UnderlyingName + ':' + $_.PropertyType.ToString() }) -join ';'
+    return [pscustomobject]@{ Count = $members.Count; Sha = Get-NameSha @($shape, [Newtonsoft.Json.JsonConvert]::SerializeObject($record, $Type, $settings)) }
+}
+$fieldRecords = [ordered]@{
+    'RuntimeCombatControlScenarioEngine+ControlEvidenceRecord' = @(26, '611DA297C48DEB9301D436465A0879BA378807A72517AC83058563D3CA4791AC')
+    'RuntimeCombatControlScenarioEngine+ControlObservations' = @(30, 'D82F74AEC630D7F38C1FBBF3DE0C641D6D9410777E747E042B7F6E187AD7D2CE')
+    'RuntimeCombatControlScenarioEngine+ControlResourceEvidence' = @(8, '77D78ABA48E8A7C55C999C64504607D9CBCFC67874BDD148DE4907779D4CC6AF')
+    'RuntimeCombatControlScenarioEngine+ControlCleanupEvidence' = @(7, '6C0971CA2140FFF750B1992F0EA68ED8505633F49B45FE71E9EED5940A899B5F')
+    'RuntimeManualReviewSession+ManualReviewReadyEvidence' = @(42, 'C98F869921881264E8424C4CCB9B3FF4E93B5549339A263FCA47E47235983D99')
+    'RuntimeManualReviewSession+ManualReviewFailureEvidence' = @(9, '6B17459127E369C28E60F7141E2F3591A8CAACB35D9D866392B03E1210A7DC61')
+    'RuntimeMovementScenarioEngine+CleanupStateEvidence' = @(31, 'D7363D40BBF68A86996C18287A96AF11C153417344AC5CAE83CAF82FAE512EDE')
+    'RuntimeMovementScenarioEngine+EquipmentSetEvidence' = @(12, '665D464B055BAA7B7B2CD5F3C796654CE3B79EFD68F04DB035B4C6B7B676259B')
+    'RuntimeMovementScenarioEngine+UiOwnershipEvidence' = @(11, '1235EC2D9D323627B542EBAA5D193F453A0AE825698F7FAE5190FC4EF0CA1DA6')
+    'RuntimeMovementScenarioEngine+ScreenshotEvidence' = @(4, '0D5420A5C63BB10D42616AB302E80151141915E4BE78609772124554B066EB78')
+    'MovementTelemetryWriter+VectorEvidence' = @(3, 'C51268724109BEB467DC634C2EDEB8D2CC86CA0B172711E6677311335FC3BB7A')
+    'NativeMountedAbilityActivationRecord' = @(33, '04ABF63CCBED1E7BC9B2CA522983746B91C7475160D662B2CD6DECD319BF1B36')
+    'MountedCombatRuleProbeEvent' = @(23, 'A521FD84703A0895F21CF79C5EBCE5C8D5143A23EC684BA7FB0DC02A2B078E0B')
+    'PresentationOverlayEvidence' = @(10, 'F93C4E599D806F478B43692F75B6A4991E2B6B5A0018023D694323062C45118A')
+    'RuntimeBoundaryScenarioEngine+FileIdentitySnapshot' = @(3, '067B15492C2BF9534479168CA2327261863300B756B4F3D17244F86310E33F87')
+}
+foreach ($name in $fieldRecords.Keys) {
+    $type = $product.GetType('KingmakerMountedCombat.Diagnostics.' + $name, $false); $image = if ($null -ne $type) { Get-RecordImage $type }
+    Check ($null -ne $image -and $image.Count -eq $fieldRecords[$name][0] -and $image.Sha -ceq $fieldRecords[$name][1]) ("$name writes the same " + $fieldRecords[$name][0] + ' members, types, order and JSON as its former property form')
+    Check ($null -ne $type -and @($type.GetFields($flags) | Where-Object { $_.Name -like '<*' }).Count -eq 0) ("$name keeps no automatic property")
+}
+# The authority counters that nine fixture scenarios write through one helper: the scenario's head, the ten counters, its tail.
+$evidenceType = $product.GetType('KingmakerMountedCombat.Diagnostics.Chunk7ScenarioEvidence', $false)
+$authorityMethod = if ($null -ne $evidenceType) { $evidenceType.GetMethod('Authority', $flags) }
+$counted = @(foreach ($name in 'PersistenceSaveAuthorization', 'RuntimeSaveAuthorization') {
+    $type = $product.GetType('KingmakerMountedCombat.Diagnostics.' + $name, $true); $value = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($type)
+    foreach ($field in $type.GetFields($flags)) { if ($field.FieldType -eq [object] -and -not $field.IsStatic) { $field.SetValue($value, (New-Object object)) } }
+    $value })
+$head = [Newtonsoft.Json.Linq.JObject]::Parse('{"root":"r","generation":7}'); $tail = [Newtonsoft.Json.Linq.JObject]::Parse('{"manualNumber":3,"outputLeaf":null}')
+$written = if ($null -ne $authorityMethod) { $authorityMethod.Invoke($null, @($head, $counted[0], $counted[1], $tail)).ToString([Newtonsoft.Json.Formatting]::None) }
+Check ($written -ceq ('{"root":"r","generation":7,"maximumNativeLoads":null,"maximumNativeWrites":null,"admittedNativeLoads":0,"admittedNativeWrites":0,' +
+    '"authorizedLoads":0,"authorizedWrites":0,"unauthorizedLoads":0,"unauthorizedWrites":0,"fatalViolations":0,"suppressedWrites":0,"manualNumber":3,"outputLeaf":null}')) 'the shared authority evidence keeps head, counter and tail order'
 Write-Output ("  Diagnostic record shapes: PASS=$($script:pass) FAIL=$($script:fail); compiled shape and serializer equivalence, not scenario execution")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

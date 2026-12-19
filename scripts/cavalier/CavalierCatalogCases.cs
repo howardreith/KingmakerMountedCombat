@@ -134,7 +134,7 @@ public static partial class CavalierChassisProbe
 
             // One method, two patches: the charge bonus is the Cavalier's, the defense Mounted Combat's.
             Invoke(policy, "Start", (Action<string>)lines.Add, null); lines.Clear();
-            Func<string> hooks = () => { InvokeOn(controller, "PatchExact", typeof(RuleAttackRoll), "OnTrigger", 0x06007173, rule, null, null, "MountedCombatDefenseTranspiler"); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = 0 }); return Sorted(rollHooks); };
+            Func<string> hooks = () => { InvokeOn(controller, "PatchExact", typeof(RuleAttackRoll), "OnTrigger", 0x06007173, rule, null, null, "MountedCombatDefenseTranspiler"); InvokeOn(controller, "PatchCavalier", null, typeof(RuleAttackRoll), "OnTrigger", 0x06007173, rule, null, null, "CavalierRollTranspiler"); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = 0 }); return Sorted(rollHooks); };
             string whole = hooks(); theirs.UnpatchAll("somebody.else"); ours.UnpatchAll(ours.Id);
             theirs.Patch(roll, null, null, mine("SomebodyElsesRoll")); string half = hooks();
             Check(whole == "CavalierRoll+MountedCombatDefense" && half == "MountedCombatDefense" && problem().Contains("RuleAttackRoll.OnTrigger") && lines.Count == 1, "C08A-2 an attack roll changed where only the charge bonus goes: the Mounted Combat defense stays, the Cavalier is not offered");
