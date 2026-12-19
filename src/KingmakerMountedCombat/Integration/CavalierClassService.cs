@@ -17,6 +17,8 @@ namespace KingmakerMountedCombat.Integration
     // native class list, which character creation, mercenaries, level-up and respec all read: an exact lease, taken by the isolated test
     // registration or, behind the one switch below, by Offer. The registered blueprints stay in the library while the process lives, so a
     // save that names them still loads whether or not the class is offered (charter safety rule 4).
+    // A withdrawal does not wait for an open level-up screen, which the game's six screens give no one way to see: a level already being
+    // built is applied as that of a listed class (CavalierClassList), whole, whenever the player completes it.
     internal sealed class CavalierClassService : IDisposable
     {
         // THE PUBLIC SWITCH (charter 08A): true offers the class in ordinary play once the whole graph validates.
@@ -35,6 +37,9 @@ namespace KingmakerMountedCombat.Integration
         private IDictionary<string, BlueprintScriptableObject> libraryById;
         private IList<BlueprintScriptableObject> libraryAll;
         private object publishedTarget;
+        // The progression root the game reads now; only an offer into the game's own root sets it.
+        private Func<Kingmaker.Blueprints.Root.ProgressionRoot> activeRoot;
+        private int nextIdentity;
         private Action<BlueprintCharacterClass[]> writeClasses;
 
         internal CavalierClassService(IModLogger logger, HorseCompanionBlueprintService companions)
@@ -189,7 +194,8 @@ namespace KingmakerMountedCombat.Integration
             if (root == null) { error = "The native class list is unavailable."; return false; }
             // Only into the library the graph was registered in.
             if (!ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, libraryById)) { error = "The blueprint library changed since the Cavalier registered; it is not offered."; return false; }
-            return PublishPrivately(() => root.CharacterClasses, value => root.CharacterClasses = value, root, out error, beforeWrite);
+            activeRoot = () => Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
+            return PublishPrivately(() => root.CharacterClasses, value => CavalierClassList.Write(root, value), root, out error, beforeWrite);
         }
 
         internal bool PublishPrivately(Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write, object target, out string error, Func<bool> beforeWrite = null)
@@ -250,6 +256,15 @@ namespace KingmakerMountedCombat.Integration
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
 
+        // Whether a level of Cavalier is being built right now. The mouse screen clears its session when it closes; the gamepad's last one counts
+        // until another begins, as the game keeps no sign of its end.
+        internal static bool BeingTaken()
+        {
+            var ui = Kingmaker.Game.Instance?.UI;
+            var session = ui?.CharacterBuildController != null ? ui.CharacterBuildController.LevelUpController : ui?.LevelUpController;
+            return session?.State?.SelectedClass?.AssetGuid == CavalierBlueprintIds.Guid("Class") && session.Preview?.Unit?.Destroyed != true;
+        }
+
         // Withdraws the private publication from the list it was made in. Another mod's later change stays; only the Cavalier
         // entry is taken out, so the unfinished class never remains selectable (disable and teardown included).
         // Every withdrawal call, whichever caller makes it (the lab-only scenario's evidence records the real count).
@@ -260,29 +275,39 @@ namespace KingmakerMountedCombat.Integration
             WithdrawCalls++;
             nextOfferUtc = default(DateTime);
             error = null;
-            if (publication == null) return true;
-            var current = readClasses();
-            if (publication.TryRestore(current, out var restored, out var leaseError)) writeClasses(restored);
-            else
+            if (publication != null)
             {
-                error = "The native class list changed after the private publication (" + leaseError + "); the other changes were kept and only the Cavalier entry was withdrawn.";
-                if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) writeClasses(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
+                var current = readClasses();
+                if (publication.TryRestore(current, out var restored, out var leaseError)) writeClasses(restored);
+                else
+                {
+                    error = "The native class list changed after the private publication (" + leaseError + "); the other changes were kept and only the Cavalier entry was withdrawn.";
+                    if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) writeClasses(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
+                }
+                publication = null; readClasses = null; writeClasses = null; publishedTarget = null;
             }
-            publication = null; readClasses = null; writeClasses = null; publishedTarget = null;
+            // A root that was replaced by a copy holds the entry too.
+            var root = activeRoot?.Invoke();
+            if (root?.CharacterClasses != null && Graph != null && Array.IndexOf(root.CharacterClasses, Graph.Class) >= 0)
+                CavalierClassList.Write(root, root.CharacterClasses.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
             return error == null;
         }
 
-        // Ordinary play, every frame while the services run: offered once everything about the class validates, and kept in the list the game
-        // reads now (a reload can replace it, another mod can rewrite it). A refusal leaves the list as it was, is logged once per reason,
-        // and is tried again at most every RetrySeconds.
+        // Ordinary play, every frame while the services run: offered once everything about the class validates, and held in exactly one entry of
+        // the list the game reads now (a reload can replace it, another mod can rewrite it). An offer that is no longer sound ends at once; the
+        // next one is made at most RetrySeconds after the last. A refusal leaves the list as it was and is logged once per reason.
         internal void Offer()
         {
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
             if (State != CavalierClassState.Registered || root?.CharacterClasses == null) return;
-            if (publication != null && ReferenceEquals(root, publishedTarget) && Array.IndexOf(root.CharacterClasses, Graph.Class) >= 0 || DateTime.UtcNow < nextOfferUtc) return;
+            if (publication != null && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
             string problem;
             try
             {
+                var next = nextOfferUtc;
+                if (publication != null) WithdrawPrivatePublication(out _);
+                nextOfferUtc = next;
+                if (DateTime.UtcNow < next) return;
                 WithdrawPrivatePublication(out _);
                 problem = CavalierOrderBlueprints.Unfinished() is string unfinished ? "The Cavalier class is not offered: " + unfinished + "." : PublishPrivately(out var refusal) ? null : refusal;
             }
@@ -295,6 +320,18 @@ namespace KingmakerMountedCombat.Integration
                 reportedRefusal = problem;
             }
             catch { }
+        }
+
+        // One entry of the class and no other class with its identity; and one registered identity each frame, the whole graph in seconds.
+        private bool Sound(BlueprintCharacterClass[] classes)
+        {
+            var own = 0;
+            foreach (var item in classes)
+                if (ReferenceEquals(item, Graph.Class)) own++;
+                else if (!ReferenceEquals(item, null) && item.AssetGuid == Graph.Class.AssetGuid) return false;
+            nextIdentity = (nextIdentity + 1) % Graph.Registered.Count;
+            var blueprint = Graph.Registered[nextIdentity];
+            return own == 1 && libraryById.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint);
         }
 
         public void Dispose()
@@ -370,5 +407,43 @@ namespace KingmakerMountedCombat.Integration
             value.hideFlags = HideFlags.HideAndDontSave;
             return value;
         }, value => value == null ? "<destroyed>" : value.name, NewText);
+    }
+
+    // The game's class list for the length of one native call that reads it for something else than a choice of class. Both directions leave
+    // every other entry and its place alone, and what the call itself changed stays.
+    internal sealed class CavalierClassList
+    {
+        private static readonly string Cavalier = CavalierBlueprintIds.Guid("Class");
+        private readonly Kingmaker.Blueprints.Root.ProgressionRoot root;
+        private readonly BlueprintCharacterClass[] before, during;
+
+        private CavalierClassList(Kingmaker.Blueprints.Root.ProgressionRoot root, BlueprintCharacterClass[] during)
+        {
+            this.root = root; before = root.CharacterClasses; this.during = during;
+            Write(root, during);
+        }
+
+        // The one place that writes the native list.
+        internal static void Write(Kingmaker.Blueprints.Root.ProgressionRoot root, BlueprintCharacterClass[] classes) => root.CharacterClasses = classes;
+
+        // Null when the list already is as asked.
+        internal static CavalierClassList With(BlueprintCharacterClass taken)
+        {
+            if (ReferenceEquals(taken, null) || taken.AssetGuid != Cavalier) return null;
+            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression;
+            return Array.IndexOf(root.CharacterClasses, taken) >= 0 ? null : new CavalierClassList(root, root.CharacterClasses.Concat(new[] { taken }).ToArray());
+        }
+
+        internal static CavalierClassList Without()
+        {
+            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression;
+            var rest = root.CharacterClasses.Where(item => ReferenceEquals(item, null) || item.AssetGuid != Cavalier).ToArray();
+            return rest.Length == root.CharacterClasses.Length ? null : new CavalierClassList(root, rest);
+        }
+
+        internal void Restore()
+        {
+            if (ReferenceEquals(root.CharacterClasses, during)) Write(root, before);
+        }
     }
 }

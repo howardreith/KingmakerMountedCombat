@@ -179,7 +179,7 @@ public static partial class CavalierChassisProbe
         for (int level = 1; level <= 20; level++)
         {
             Action<bool, string> need = (ok, text) => { if (!ok) walk.Wrong.Add("level " + level + ": " + text); };
-            var choices = new Dictionary<string, int>();
+            var choices = new Dictionary<string, int>(); var uses = walk.Unit.Resources.PersistantResources.ToDictionary(p => p.Blueprint, p => p.Amount);
             CatalogTake(walk, graph, level, choices);
             string[] now = CatalogFacts(walk.Unit); var gained = new List<string>(now); foreach (string old in owned) gained.Remove(old); owned = now;
 
@@ -218,6 +218,12 @@ public static partial class CavalierChassisProbe
             need(StatTypeHelper.Skills.All(s => (bool)stats.GetStat<ModifiableValueSkill>(s).ClassSkill == skills.Contains(s)), "class skills " + string.Join(",", StatTypeHelper.Skills.Where(s => (bool)stats.GetStat<ModifiableValueSkill>(s).ClassSkill).Select(s => s.ToString()).ToArray()));
             need(walk.Unit.Progression.Features.GetRank(n.LevelRank) == level && catalogPets.Count == 1 && catalogPets[0] == names[walk.Order == "Paw" ? n.DogUnit : n.HorseUnit], "one " + (walk.Order == "Paw" ? "Riding Dog" : "Horse") + " at rank " + level);
             var pools = walk.Unit.Resources.PersistantResources.Select(r => r.Blueprint).Cast<BlueprintAbilityResource>().ToDictionary(r => r, r => r.GetMaxAmount(walk.Unit));
+            // A new pool starts full; a level alone refills nothing; a rest fills it to the new maximum.
+            foreach (var pool in walk.Unit.Resources.PersistantResources)
+            {
+                int had; need(pool.Amount == (uses.TryGetValue(pool.Blueprint, out had) ? had : pool.GetMaxAmount(walk.Unit)), "the pool " + TextOf(((BlueprintAbilityResource)pool.Blueprint).LocalizedName.Key) + " holds " + pool.Amount);
+                walk.Unit.Resources.Restore(pool.Blueprint); need(pool.Amount == pool.GetMaxAmount(walk.Unit), "the pool is not full after a rest");
+            }
             var counts = pools.Select(p => TextOf(p.Key.LocalizedName == null ? null : p.Key.LocalizedName.Key) + "=" + p.Value).ToList();
             need(counts.Remove("Challenge=" + CatalogChallenges(level)), "Challenge uses, pools " + string.Join(", ", counts.ToArray()));
             if (!walk.Gendarme) need(counts.Remove("Tactician=" + CatalogTacticians(level)), "Tactician uses");
@@ -453,10 +459,10 @@ public static partial class CavalierChassisProbe
                     if (reported.Count > 0) { Check(false, walk.Name + " fault: " + reported[0]); reported.Clear(); }
                 }
             Check(records == 20 * 2 * finished.Length, "C08A-1 " + records + " complete level records on the paths of " + finished.Length + " finished orders (240 with all six)");
-            CatalogFighter(n);
             CatalogPreviews(n, graph);
             CatalogTabs(n, graph);
             CatalogRemoval(n, graph);
+            CatalogBars(n, graph);
             Check(reported.Count == 0, "no native or product fault was logged" + (reported.Count == 0 ? "" : ": " + reported[0]));
         }
         finally { instance.SetValue(null, held); library.SetValue(null, heldLibrary); harmony.UnpatchAll("probe.cavalier.catalog"); }

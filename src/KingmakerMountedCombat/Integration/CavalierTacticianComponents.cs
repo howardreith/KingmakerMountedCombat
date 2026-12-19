@@ -46,8 +46,11 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
+        // Without its patches a lent feat could reach a permanent choice: nothing is lent then, and what a save still lends stays away.
+        internal static bool Inert => CavalierPatchPolicy.Lost(CavalierPatchPolicy.Tactician);
+
         internal static bool MayShare(UnitDescriptor unit, BlueprintFeature feat) =>
-            CavalierTacticianRules.MayShare(Earned(unit, feat), unit != null && unit.Progression.Features.HasFact(feat));
+            !Inert && CavalierTacticianRules.MayShare(Earned(unit, feat), unit != null && unit.Progression.Features.HasFact(feat));
 
         internal static int Level(UnitDescriptor unit)
         {
@@ -302,7 +305,7 @@ namespace KingmakerMountedCombat.Integration
         [ThreadStatic] internal static bool Mutating;
 
         internal static bool IsSuspended(UnitDescriptor unit) =>
-            unit != null && suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == Frame();
+            unit != null && (Inert || suspended.TryGetValue(unit, out var depth) && depth.Value > 0 && depth.Frame == Frame());
 
         // Kept out of line, like ReadName: the engine frame counter is bound only where a suspension is recorded, so the holder code
         // that asks about a unit with none never binds it (the offline persistence probe compiles that code on the desktop runtime).
@@ -461,6 +464,7 @@ namespace KingmakerMountedCombat.Integration
         // that carries its fact, or whose feat another holder or source supplies, is unchanged.
         public override void OnTurnOn()
         {
+            if (CavalierTacticianService.Inert) { if (Carries) SuspendCarrier(); return; }
             if ((m_Suspended || loaded) && !ReferenceEquals(Feat, null) && !CavalierTacticianService.IsSuspended(Owner))
             {
                 loaded = false;

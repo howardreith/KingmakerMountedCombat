@@ -360,6 +360,8 @@ namespace KingmakerMountedCombat.Integration
         // Whether this strike is, or now becomes, this unit's one guarded response.
         private bool Answers(RuleAttackRoll evt)
         {
+            // Without the prefix below, the native answer and this one would both come.
+            if (CavalierPatchPolicy.Lost(CavalierPatchPolicy.StealGlory)) return false;
             var self = Owner.Unit;
             var target = evt.Target;
             if (answered.TryGetValue(evt, out var units) && units.Contains(self)) return true;

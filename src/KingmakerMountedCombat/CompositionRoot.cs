@@ -479,6 +479,9 @@ namespace KingmakerMountedCombat
             {
                 return;
             }
+            // The unload takes away the patch that applies a level of a withdrawn class whole (a switch-off does not).
+            if (CavalierClassService.BeingTaken())
+                throw new InvalidOperationException("A level of Cavalier is being chosen; complete or close the level-up screen, then unload.");
             // The Cavalier is withdrawn from the class list before anything is torn down; if it cannot be, the unload is refused and nothing
             // is disposed, so the withdrawal can be tried again.
             if (cavalierClass != null && cavalierClass.PrivatelyPublished)

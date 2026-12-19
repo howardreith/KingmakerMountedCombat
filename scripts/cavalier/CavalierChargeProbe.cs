@@ -641,6 +641,10 @@ public static class CavalierChargeProbe
             var spear = Land(new Hit { Confirmed = true, Category = Spear });
             Check(spear.Weapon == 60 && spear.Before == 72 && spear.Chunks.SequenceEqual(new[] { "Physical=60", "Physical/precision=4", "Energy=3", "Physical=5" }), "C04C-3 the charter example, 10 eligible x6, 4 precision, 3 energy and a bonus die of 5: " + spear.Text);
             Check(saves.Count == 0 && applied.Count == 0 && durations.Count == 0 && log.SequenceEqual(new[] { "TransfixingCharge x6" }), "C04C-3 a confirmed critical of a gendarme asks for no save and stuns or staggers nobody");
+            // The patch that multiplies the damage also takes the extra roll back from an immune target: without it there is none at all.
+            Type policy = K("Integration.CavalierPatchPolicy"); policy.GetMethod("Apply", F).Invoke(null, new object[] { "charge damage", "RuleCalculateDamage.OnTrigger", (Action)(() => { throw new InvalidOperationException("changed"); }), null });
+            var without = Land(new Hit { Confirmed = true }); policy.GetMethod("Start", F).Invoke(null, new object[] { null, null });
+            Check(without.Chunks.Count == 3, "C08A-2 with the charge damage patch lost a confirmed critical gets no extra dice: " + without.Text);
             var reduced = Land(new Hit { Confirmed = true, Defenses = t => new[] { Reduction(t, 5, false) } });
             Check(reduced.Before == 52 && reduced.After == 47, "C04C-3 damage reduction 5/- is applied once across the weapon and its extra dice: " + reduced.Before + " to " + reduced.After);
             var magic = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, true) } });

@@ -155,7 +155,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Proficiencies.Name", "Cavalier Proficiencies" },
             { "KMC.Cavalier.Proficiencies.Description", "A cavalier is proficient with all simple and martial weapons, with all types of armor (heavy, light and medium) and with shields (except tower shields)." },
             { "KMC.Cavalier.Order.Name", "Order" },
-            { "KMC.Cavalier.Order.Description", "At 1st level, a cavalier pledges to one order. The order grants additional class skills now and its own abilities at higher levels. A cavalier belongs to exactly one order; the choice can only be changed by retraining." },
+            { "KMC.Cavalier.Order.Description", "At 1st level, a cavalier pledges to one order. Most orders grant additional class skills, and every order changes his challenge and grants its own abilities at higher levels. A cavalier belongs to exactly one order; the choice can only be changed by retraining." },
             { "KMC.Cavalier.CombatSelection.Name", "Bonus Combat Feat" },
             { "KMC.Cavalier.CombatSelection.Description", "The cavalier gains a bonus combat feat in addition to the feats gained from normal advancement. He must meet its prerequisites." },
             { "KMC.Cavalier.NotPet", "Not an animal companion" },

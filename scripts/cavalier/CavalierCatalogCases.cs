@@ -75,7 +75,7 @@ public static partial class CavalierChassisProbe
         InvokeOn(service, "Offer"); Check(offered(root.CharacterClasses), "C08A-2 switching it on again offers the class at once");
         ((IDisposable)service).Dispose(); Check(root.CharacterClasses.SequenceEqual(original), "C08A-2 an unload gives the list back too");
         object second = CatalogService(n); CatalogOffer(second); Check(ReferenceEquals(Get(second, "Graph"), graph) && offered(root.CharacterClasses), "C08A-2 a new service of the same process adopts the registered class and offers it again");
-        current = n; CatalogPatches(second, graph);
+        current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);
     }
 
     // ---- Another mod changes a method only the Cavalier patches (CavalierPatchPolicy), through the product's own registration.
@@ -109,7 +109,7 @@ public static partial class CavalierChassisProbe
         var lines = new List<string>(); Invoke(policy, "Start", (Action<string>)lines.Add, Delegate.CreateDelegate(typeof(Func<MethodBase, string>), controller, type.GetMethod("DescribePatches", F)));
         Func<string> problem = () => (string)Get(policy, "Problem"); Func<string, Harmony12.HarmonyMethod> mine = name => new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
         Type[] rule = { typeof(RulebookEventContext) }; MethodInfo save = typeof(RuleSavingThrow).GetMethod("OnTrigger", F), roll = typeof(RuleAttackRoll).GetMethod("OnTrigger", F);
-        Action<string, int> patchSave = (register, token) => InvokeOn(controller, register, typeof(RuleSavingThrow), "OnTrigger", token, rule, null, null, "CavalierSaveTranspiler");
+        Action<string, int> patchSave = (register, token) => { if (register == "PatchExact") InvokeOn(controller, register, typeof(RuleSavingThrow), "OnTrigger", token, rule, null, null, "CavalierSaveTranspiler"); else InvokeOn(controller, register, null, typeof(RuleSavingThrow), "OnTrigger", token, rule, null, null, "CavalierSaveTranspiler"); };
         var root = catalogRoot.Progression; var held = root.CharacterClasses; var without = held.Where(x => !ReferenceEquals(x, Get(graph, "Class"))).ToArray();
         try
         {
@@ -305,6 +305,22 @@ public static partial class CavalierChassisProbe
         Check(held.Length > 15 && missed.Length == 0 && lines[0] == "has Cavalier class levels", "C08A-3 the removal check names the class and all " + held.Length + " features, abilities, toggles and pools of a level 20 " + walk.Name + ", with no pair present" +
             (missed.Length == 0 ? "" : ": not " + string.Join(", ", missed)));
 
+        // Each pool is full when granted and after a rest, its own ability spends one use through the native logic, and a use of one fight
+        // returns with the end of the fight.
+        var wrong = new List<string>(); var pools = unit.Resources.PersistantResources.ToDictionary(p => p.Blueprint, p => p); int spends = 0;
+        foreach (var ability in unit.Abilities.Enumerable.Select(a => a.Blueprint).SelectMany(a => a.Variants == null ? new[] { a } : a.Variants))
+            foreach (var logic in ability.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Where(x => x.IsSpendResource))
+            {
+                var pool = pools[logic.RequiredResource]; int full = pool.Amount; logic.Spend(new AbilityData(ability, unit)); int left = pool.Amount; unit.Resources.Restore(logic.RequiredResource); spends++;
+                if (full != pool.GetMaxAmount(unit) || full < 1 || left != full - 1 || pool.Amount != full) wrong.Add(Shown(ability) + " " + full + " > " + left + " > " + pool.Amount);
+            }
+        foreach (var renew in CatalogGraph(graph).OfType<BlueprintFeature>().Where(f => unit.Progression.Features.HasFact(f)).SelectMany(f => f.ComponentsArray).Where(x => x.GetType().Name == "CavalierCombatUse"))
+        {
+            var copy = (GameLogicComponent)typeof(object).GetMethod("MemberwiseClone", F).Invoke(renew, null); Put(copy, "Owner", unit); var pool = pools[(BlueprintAbilityResource)Get(copy, "Resource")]; unit.Resources.Spend(pool.Blueprint, 1); int left = pool.Amount;
+            InvokeOn(copy, "HandlePartyCombatStateChanged", false); if (left != 0 || pool.Amount != 1) wrong.Add(KeyOf(pool.Blueprint) + " is not renewed");
+        }
+        Check(wrong.Count == 0 && spends > 0, "C08A-1 a level 20 " + walk.Name + " spends " + spends + " abilities, one use each from a full pool, and has them back" + (wrong.Count == 0 ? "" : ": " + string.Join(", ", wrong.ToArray())));
+
         // Saved with the game's own serializer settings with a spent use in each pool, and read back while the class is not offered.
         foreach (var pool in unit.Resources.PersistantResources) pool.Amount = Math.Max(0, pool.GetMaxAmount(unit) - 1);
         var list = catalogRoot.Progression.CharacterClasses; catalogRoot.Progression.CharacterClasses = list.Where(x => !ReferenceEquals(x, Get(graph, "Class"))).ToArray();
@@ -353,13 +369,5 @@ public static partial class CavalierChassisProbe
         Put(afraid, "Blueprint", shaken); Put(afraid, "m_Context", new MechanicsContext(victim.Unit, victim, cause).CloneFor(shaken, victim)); victim.Buffs.RawFacts.Add(afraid);
         Check(CatalogReferences(victim).SequenceEqual(new[] { "carries an effect caused by the KMC Cavalier " + KeyOf(cause) }) && CatalogReferences(CatalogUnit(n.Human, "clean")).Length == 0,
             "C08A-3 a native effect a Cavalier ability caused is named by its cause; a character without Cavalier content has none");
-
-        // Retrained: the native respec keeps the action bar's memory of what it placed. Only the abilities that are gone are forgotten.
-        var retrained = CatalogUnit(n.Human, "retrained"); FieldInfo placed = typeof(UnitUISettings).GetField("m_AlreadyAutomaniclyAdded", F), toggled = typeof(UnitUISettings).GetField("m_ActivatableAbilityAlreadyAutomaniclyAdded", F);
-        var mine = CatalogGraph(graph).OfType<BlueprintAbility>().ToArray(); var toggle = CatalogGraph(graph).OfType<BlueprintActivatableAbility>().First();
-        placed.SetValue(retrained.UISettings, new List<BlueprintAbility>(mine) { n.Vanguard }); toggled.SetValue(retrained.UISettings, new List<BlueprintActivatableAbility> { toggle });
-        var kept = Blank<Ability>(); Put(kept, "Blueprint", mine[0]); retrained.Abilities.RawFacts.Add(kept); Invoke(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "ForgetLostAbilities", retrained);
-        Check(((List<BlueprintAbility>)placed.GetValue(retrained.UISettings)).SequenceEqual(new[] { mine[0], n.Vanguard }) && ((List<BlueprintActivatableAbility>)toggled.GetValue(retrained.UISettings)).Count == 0,
-            "C08A-3 before the cleanup save the action bar forgets the Cavalier abilities a retrained character lost, and keeps what it has and what others gave");
     }
 }

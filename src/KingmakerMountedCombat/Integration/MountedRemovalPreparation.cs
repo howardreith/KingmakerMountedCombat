@@ -64,7 +64,9 @@ namespace KingmakerMountedCombat.Integration
         private int failedSavesAtRequest;
         private DateTime saveRequestedAtUtc;
 
-        internal RemovalPreparationState State { get; private set; }
+        private RemovalPreparationState state;
+        // Every way out of Saving gives the action bars their own memory back.
+        internal RemovalPreparationState State { get => state; private set { state = value; if (value != RemovalPreparationState.Saving) RestoreMemory(); } }
         internal string Status { get; private set; } = "Not prepared. Prepare before disabling or removing KMC to write a clean save.";
         internal string CleanupSavePath { get; private set; }
         internal string CleanupSaveLeaf { get; private set; }
@@ -151,6 +153,7 @@ namespace KingmakerMountedCombat.Integration
                     facts.ResetToMainMenuPending = persistence.ResetToMainMenuPending;
                     facts.DefaultMode = game.CurrentMode == Kingmaker.GameModes.GameModeType.Default;
                     facts.SaveAllowed = game.SaveManager.IsSaveAllowed();
+                    facts.OnlyOneSave = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.OnlyOneSave.CurrentValue;
                 }
             }
             catch (Exception exception)
@@ -232,7 +235,7 @@ namespace KingmakerMountedCombat.Integration
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Mounted Shield feat");
                 // Cavalier Sprint 01: class levels and every active Cavalier fact, on any unit the scan reaches (the loaded party
                 // and benched companions alike), so the live assessment refuses before any cleanup or save.
-                foreach (var cavalierReference in CavalierReferences(descriptor))
+                foreach (var cavalierReference in CavalierReferences(descriptor).Concat(StaleSlots(descriptor)))
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] " + cavalierReference);
             }
             return references;
@@ -248,16 +251,58 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo[] AutoPlaced = new[] { "m_AlreadyAutomaniclyAdded", "m_ActivatableAbilityAlreadyAutomaniclyAdded" }
             .Select(name => typeof(UnitUISettings).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)).Where(field => field != null).ToArray();
 
+        private sealed class Memory { internal UnitUISettings Bar; internal FieldInfo Field; internal IList Own, Written; }
+        private readonly List<Memory> memories = new List<Memory>();
+
         // The native action bar saves the name of every ability it ever placed by itself, and keeps it through a respec or after a lent
-        // toggle is gone. What the unit no longer has is forgotten, or no save of this campaign could ever be opened without KMC.
-        internal static void ForgetLostAbilities(UnitDescriptor descriptor)
+        // toggle is gone. While the cleanup save is written each bar holds a copy without what its unit no longer has; its own list is not
+        // touched and comes back with RestoreMemory.
+        internal void WriteWithoutLostAbilities(UnitDescriptor descriptor)
         {
             if (descriptor?.UISettings == null) return;
-            var own = new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal);
-            foreach (var placed in AutoPlaced.Select(field => field.GetValue(descriptor.UISettings)).OfType<IList>())
-                for (var index = placed.Count - 1; index >= 0; index--)
-                    if (placed[index] is BlueprintUnitFact ability && own.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null) placed.RemoveAt(index);
+            foreach (var field in AutoPlaced)
+            {
+                if (!(field.GetValue(descriptor.UISettings) is IList own) || !own.OfType<BlueprintUnitFact>().Any(ability => IsLost(descriptor, ability))) continue;
+                var written = (IList)Activator.CreateInstance(own.GetType());
+                foreach (var ability in own) if (!IsLost(descriptor, ability as BlueprintUnitFact)) written.Add(ability);
+                memories.Add(new Memory { Bar = descriptor.UISettings, Field = field, Own = own, Written = written });
+                field.SetValue(descriptor.UISettings, written);
+            }
         }
+
+        // What a bar placed while the save was written is kept too.
+        internal void RestoreMemory()
+        {
+            foreach (var memory in memories)
+            {
+                if (!ReferenceEquals(memory.Field.GetValue(memory.Bar), memory.Written)) continue;
+                foreach (var ability in memory.Written) if (!memory.Own.Contains(ability)) memory.Own.Add(ability);
+                memory.Field.SetValue(memory.Bar, memory.Own);
+            }
+            memories.Clear();
+        }
+
+        // Of this mod and gone from the unit. The Mount controls are not among them: their rows are kept out of the cleanup save already.
+        private static bool IsLost(UnitDescriptor descriptor, BlueprintUnitFact ability) =>
+            ability != null && Lendable.Value.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null;
+        private static readonly Lazy<HashSet<string>> Lendable = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids.Except(new[]
+        {
+            NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid, NativeMountedControlService.RiderPrimaryAbilityGuid,
+            NativeMountedControlService.MountPrimaryAbilityGuid, NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
+        }), StringComparer.Ordinal));
+
+        // A slot keeps an ability that is gone until its character is next selected, and the save would name it.
+        private static IEnumerable<string> StaleSlots(UnitDescriptor descriptor)
+        {
+            var slots = descriptor?.UISettings?.Slots ?? new MechanicActionBarSlot[0];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                var ability = (slots[index] as MechanicActionBarSlotAbility)?.Ability?.Blueprint ?? (BlueprintUnitFact)(slots[index] as MechanicActionBarSlotActivableAbility)?.ActivatableAbility?.Blueprint;
+                if (IsLost(descriptor, ability)) yield return "still shows \"" + Title(ability) + "\", which is gone, on action bar slot " + (index + 1) + " (select the character once to clear it)";
+            }
+        }
+
+        internal static Func<BlueprintUnitFact, string> Title = ability => ability.Name;
 
         internal static IEnumerable<string> CavalierReferences(UnitDescriptor descriptor)
         {
@@ -322,7 +367,6 @@ namespace KingmakerMountedCombat.Integration
                 logger.Error(Status);
                 return false;
             }
-            foreach (var unit in LoadedUnits(Game.Instance)) ForgetLostAbilities(unit.Descriptor);
             // Exploration repair: a removal save never carries retained mounted intent (its pairs are already dismounted).
             persistence.DropRetainedIntent("removal preparation started");
             var game = Game.Instance;
@@ -350,7 +394,17 @@ namespace KingmakerMountedCombat.Integration
             CleanupScannedMembers = 0; CleanupScannedBytes = 0; CleanupReferenceHits = new string[0]; CleanupBinding = null;
             State = RemovalPreparationState.Saving;
             Status = "Writing the cleanup save " + CleanupSaveName + "...";
-            game.SaveGame(descriptor, () => saveCallback = true);
+            try
+            {
+                foreach (var unit in LoadedUnits(game)) WriteWithoutLostAbilities(unit.Descriptor);
+                game.SaveGame(descriptor, () => saveCallback = true);
+            }
+            catch (Exception exception)
+            {
+                logger.Exception("Prepare-to-disable cleanup save", exception);
+                Fail("the cleanup save could not be started (" + exception.GetType().Name + ").");
+                return false;
+            }
             return true;
         }
 

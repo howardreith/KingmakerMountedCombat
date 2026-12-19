@@ -4,7 +4,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # The compiled product registers the class in a library of genuine Kingmaker objects and offers it in the genuine class list. The genuine
 # LevelUpController takes all twelve class and order paths from level 1 to 20, and every level is compared with a table transcribed from
 # the charter (scripts/cavalier/CavalierCatalogProbe.cs). The cases around it (CavalierCatalogCases.cs) cover the offer and its refusals,
-# the level-up screen with choices taken back, the character sheet, saving and the removal check.
+# the level-up screen with choices taken back, the character sheet, saving and the removal check; CavalierCatalogSafety.cs covers an offer
+# that ends during a level-up, patches that stand or fall together, a rewritten class list, the dungeon's class boon and the action bars.
 # An order without its abilities is reported as INCOMPLETE, apart from failures, and the gate then exits with 3: it never passes without all six.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -19,8 +20,8 @@ if ($switch.Count -ne 1) { throw 'The public switch is not the one line it must 
 # A patch only the Cavalier needs goes through the policy that can leave it out, whichever order adds it.
 $patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
 $hard = @([regex]::Matches($patches, 'PatchExact\(typeof[^;]*?nameof\(PatchMethods\.(Cavalier|Tactician|SaveActions|ApplyChargeArmor)\w*') | ForEach-Object { $_.Value.Substring(0, 90) })
-if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\(typeof').Count -lt 18) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
-. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs
+if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\((null|CavalierPatchPolicy\.\w+), typeof').Count -lt 20) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs, CavalierCatalogSafety.cs
 Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
 try { exit ([CavalierChassisProbe]::RunCatalog($kmc, $dump, $prior)) }
 catch { Write-Output $_.Exception.ToString(); exit 1 }
