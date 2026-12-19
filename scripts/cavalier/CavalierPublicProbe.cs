@@ -141,6 +141,15 @@ public static partial class CavalierChassisProbe
         var strangers = new[] { new[] { "cavalier-public-create", "cav08-public-create-03" }, new[] { "cavalier-public-create", "cav08-public-cold-01" }, new[] { "cavalier-public-create", "" }, new[] { "cavalier-isolated-create", "cav08-public-create-01" }, new[] { "mod-load-smoke", "cav08-public-create-01" }, new[] { null, (string)null }, new[] { "Cavalier-Public-Create", "cav08-public-create-01" } };
         Check(strangers.All(s => { object one = offer(s[0], s[1], new[] { true, true, true }); InvokeOn(one, "Open"); return !admits(one) && refusal(one).Contains("not declared"); }), "08B no other scenario, run id or spelling gets it");
 
+        // The one write of the removal run belongs to that run, the Manual of a public campaign, and the preparation's own name.
+        using (var lab = new PublicLab("cav08-removal-01")) using (var cold = new PublicLab("cav08-public-cold-01"))
+        {
+            Type scopes = K("KingmakerMountedCombat.Diagnostics.PersistenceSaveAuthorization"), kind = K("KingmakerMountedCombat.Diagnostics.RuntimeSaveDescriptor"); Func<PublicLab, string, object> manual = (at, leaf) => { string path = Path.Combine(at.Saves, leaf); foreach (string old in Directory.GetFiles(at.Saves)) File.Delete(old); File.WriteAllText(path, "x");
+                return new JObject { { "FileName", leaf }, { "InternalName", "KMC_CAV" }, { "Sha256", PublicHash(path) }, { "Length", 1 }, { "GameId", "9f8b9852-3134-4548-b4f4-0b1626d539d4" }, { "GameName", "Baron" }, { "Area", "c49315fe499f0e5468af6f19242499a2" } }.ToObject(kind); };
+            Func<PublicLab, string, string> make = (at, leaf) => { try { object scope = Invoke(scopes, "ForRemovalCleanup", Path.GetDirectoryName(at.Saves), at.Run, manual(at, leaf)); return (string)Get(scope, "CheckpointLeaf") + "|" + Get(scope, "CheckpointName"); } catch (ArgumentException) { return "refused"; } };
+            Check(make(lab, "Manual_1_KMC_CAV.zks") == "Manual_2_KMC_CLEANUP.zks|KMC_CLEANUP" && make(cold, "Manual_1_KMC_CAV.zks") == "refused" && make(lab, "Manual_9_OTHER.zks") == "refused", "08B only the removal run may write, only beside the Manual of a public campaign, and only the cleanup save");
+        }
+
         // The host's own gate over real files, a real save authority and the real switch.
         using (var lab = new PublicLab("cav08-public-create-01"))
         {
@@ -383,6 +392,7 @@ public static partial class CavalierChassisProbe
         Check(PublicOlderSample["failures"].Count() == 0 && (int)PublicOlderSample["passes"] == 4, "08B PRE plays through: an older campaign holds nothing of the mod: " + PublicOlderSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicOlderSample["step"]);
         PublicRemovalSample = PublicLoaded(n, service, graph, "cavalier-removal", null);
         Check(PublicRemovalSample["failures"].Count() == 0 && (int)PublicRemovalSample["passes"] == 9, "08B REM plays through: refused, open level, retrained, one cleanup save, switched off: " + PublicRemovalSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicRemovalSample["step"]);
+        Check(new[] { "retrainedHuman", "retrainedHalfling" }.All(who => PublicRemovalSample["removal"][who].All(level => level["FighterFeatSelectionAvoidedOptions"] != null && level["FighterFeatSelectionAvoidedOptions"].Any(feat => (string)feat == "MountedCombatFeature"))), "08B the retraining never takes a feat of the mod, which would hold the removal up");
         foreach (string scenario in new[] { "cavalier-public-cold", "cavalier-removal" }) PublicGivenUp(graph, "08B " + scenario, between => PublicLoaded(n, service, graph, scenario, between));
         Action<string, string, string, bool> wrong = (what, key, at, files) => { var run = PublicLoaded(n, service, graph, "cavalier-removal", host => { if (key != null) publicNow[key] = true; }); var said = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray());
             Check(run["failures"].Count() != 0 && (string)run["step"] == at && (run["removal"]["cleanup"] == null), "08B REM stops at \"" + at + "\" when " + what + ": " + said); };
