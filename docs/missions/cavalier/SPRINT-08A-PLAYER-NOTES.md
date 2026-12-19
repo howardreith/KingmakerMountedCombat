@@ -55,8 +55,8 @@ These differ from the printed rules on purpose:
   - **"not registered"**: for example another mod uses the same identifiers. The class then does not exist in the game, and **a save with a
     cavalier in it does not load**. Do not save over it. Go back to the set of mods it was made with, then load it.
 - While the mod is switched off in the mod manager, nobody can begin a cavalier level, and the class is not listed on the character sheet. It
-  returns when you switch the mod on. While a level-up with a choice from this mod is open, the mod cannot be switched off: complete or
-  cancel the level first.
+  returns when you switch the mod on. While a level-up is open for a character who has anything of this mod, the mod cannot be switched
+  off: complete or cancel the level first.
 - The random class bonus of a dungeon run is never drawn for the cavalier.
 
 ## Removing the mod

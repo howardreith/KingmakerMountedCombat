@@ -9,6 +9,7 @@ using Kingmaker;
 using Kingmaker.Assets.UI.LevelUp;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Prerequisites;
 using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Root;
@@ -18,6 +19,8 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UI.LevelUp;
 using Kingmaker.UI.LevelUp.Phase;
 using Kingmaker.UI.UnitSettings;
+using Kingmaker.UI._ConsoleUI.CharGen.Phases.Base;
+using Kingmaker.UI._ConsoleUI.CharGen.Phases.Class;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
@@ -47,6 +50,8 @@ public static partial class CavalierChassisProbe
             new CatalogPatch { Group = "bonus mounted feat", Type = typeof(FeatureSelectionState), Name = "CanSelectAnything", Token = 0x06002828, Parameters = state, Postfix = "CavalierBonusFeatUnfinished" },
             new CatalogPatch { Type = typeof(ApplyClassMechanics), Name = "Apply", Token = 0x060028A8, Parameters = state, Prefix = "CavalierClassListedPrefix", Postfix = "CavalierClassListPostfix" },
             new CatalogPatch { Type = typeof(SelectClass), Name = "Check", Token = 0x060028DB, Parameters = state, Postfix = "CavalierClassAdmission" },
+            new CatalogPatch { Type = typeof(CharacterBuildController), Name = "SetClass", Token = 0x060039CA, Parameters = new[] { typeof(BlueprintCharacterClass) }, Prefix = "CavalierClassRowPrefix" },
+            new CatalogPatch { Type = typeof(CharGenClassPhaseVM), Name = "OnSelectorClassChanged", Token = 0x0600698B, Parameters = new[] { typeof(BlueprintCharacterClass) }, Prefix = "CavalierClassPadRowPrefix" },
             new CatalogPatch { Type = typeof(BoonLogicPartyBuff), Name = "GetCharacterClass", Token = 0x060084EE, Parameters = new[] { typeof(int) }, Prefix = "CavalierClassUnlistedPrefix", Postfix = "CavalierClassListPostfix" }
         };
     }
@@ -128,18 +133,70 @@ public static partial class CavalierChassisProbe
 
             // The native rule alone lets an old row in.
             Withdraw(service); Check(open().SelectClass(c), "control: without the offer the native rule still admits a new Cavalier from an old row"); CatalogOffer(service);
-            CatalogPolicy(null); foreach (int i in new[] { 6, 7 }) CatalogInstall(controller, CatalogRegistrations()[i], CatalogRegistrations()[i].Token);
+            CatalogPolicy(null); foreach (int i in new[] { 6, 7, 8, 9 }) CatalogInstall(controller, CatalogRegistrations()[i], CatalogRegistrations()[i].Token);
             var reference = open(); reference.SelectClass(c); finish(reference); typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(reference, new object[] { reference.Unit }); string whole = CatalogState(reference.Unit); int points = HitPoints(reference.Unit);
             var taken = open(); bool accepted = taken.SelectClass(c); var left = open(); left.SelectClass(c); finish(left); Withdraw(service);
-            var late = open(); bool refused = !late.SelectClass(c) && late.State.SelectedClass == null, fighter = late.SelectClass(n.Fighter) && !late.SelectClass(c) && late.State.SelectedClass == null && late.SelectClass(n.Fighter) && late.State.SelectedClass == n.Fighter;
+            var late = open(); bool refused = !late.SelectClass(c) && late.State.SelectedClass == null, fighter = late.SelectClass(n.Fighter) && late.State.SelectedClass == n.Fighter;
             // The other mod puts its old array back while Mounted Combat is off and nobody takes the class out of it.
             root.CharacterClasses = list; var stale = open(); refused &= !stale.SelectClass(c); root.CharacterClasses = without;
             Check(accepted && refused && fighter, "C08A-2 once the offer has ended a new Cavalier level is refused on every screen, also from an old row or an old list, and the fighter is not");
             bool done = finish(taken); typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(taken, new object[] { taken.Unit });
             bool away = left.SelectClass(n.Fighter) && !left.SelectClass(c); CatalogOffer(service); bool again = left.SelectClass(c) && finish(left);
             Check(done && CatalogState(taken.Unit) == whole && HitPoints(taken.Unit) == points && away && again, "C08A-2 a Cavalier level accepted before can be finished and completed whole; left for another class it is not taken again until the class is offered");
+            CatalogClicks(n, service, c, window, open);
         }
-        finally { ours.UnpatchAll(ours.Id); Put(Game.Instance, "UI", held); if (!(bool)Get(service, "PrivatelyPublished")) { root.CharacterClasses = without; CatalogOffer(service); } }
+        finally { n.Fighter.Archetypes = new BlueprintArchetype[0]; ours.UnpatchAll(ours.Id); Put(Game.Instance, "UI", held); if (!(bool)Get(service, "PrivatelyPublished")) { root.CharacterClasses = without; CatalogOffer(service); } }
+    }
+
+    // What a subscriber of the gamepad's chosen row sees, as the native phase subscribes itself.
+    sealed class RowObserver : IObserver<CharGenClassSelectorItemVM>
+    {
+        public Action<CharGenClassSelectorItemVM> Next;
+        public void OnNext(CharGenClassSelectorItemVM value) { Next(value); }
+        public void OnError(Exception error) { throw error; }
+        public void OnCompleted() { }
+    }
+    // A rejected click on an old row, on both interfaces: what was chosen before stays.
+    static void CatalogClicks(Natives n, object service, BlueprintCharacterClass c, CharacterBuildController window, Func<LevelUpController> open)
+    {
+        var archetype = New<BlueprintArchetype>("FighterArchetype"); var trick = New<BlueprintFeature>("ArchetypeTrick"); trick.Ranks = 1; trick.ComponentsArray = new BlueprintComponent[0]; archetype.AddFeatures = new[] { new LevelEntry { Level = 1, Features = new List<BlueprintFeatureBase> { trick } } }; archetype.RemoveFeatures = new LevelEntry[0]; archetype.ComponentsArray = new BlueprintComponent[0]; n.Fighter.Archetypes = new[] { archetype };
+        Func<LevelUpController> fighter = () => { var screen = open(); if (!screen.SelectClass(n.Fighter) || !screen.AddArchetype(archetype) || !Choose(screen, "FighterFeatSelection", null)) throw new InvalidOperationException("fighter"); return screen; };
+        Func<LevelUpController, string> all = s => CatalogState(s.Preview) + " / " + string.Join("+", s.LevelUpActions.Select(a => a.GetType().Name).ToArray()) + " / " + s.State.RemainingSelections();
+        CatalogOffer(service); var mouse = fighter(); var pad = fighter(); string before = all(mouse); Withdraw(service); var native = fighter(); bool cleared = !native.SelectClass(c) && native.State.SelectedClass == null;
+        Check(cleared && before.Contains("FighterClass1*") && before.EndsWith(" / 0"), "control: the game gives the earlier class up before it asks about the new one");
+
+        Put(window, "LevelUpController", mouse); object preview = mouse.Preview; string fault = ""; try { window.SetClass(c); } catch (Exception error) { fault = error.GetType().Name; }
+        Check(fault == "" && all(mouse) == before && ReferenceEquals(mouse.Preview, preview), "C08A-2 the mouse window: a click on a Cavalier row that outlived the offer changes nothing, the fighter, his archetype, feat and preview stay (" + before.Split('/')[0].Trim() + ")");
+        Put(window, "LevelUpController", null);
+
+        var phase = (CharGenClassPhaseVM)FormatterServices.GetUninitializedObject(typeof(CharGenClassPhaseVM)); Func<BlueprintCharacterClass, CharGenClassSelectorItemVM> row = taken => { var made = (CharGenClassSelectorItemVM)FormatterServices.GetUninitializedObject(typeof(CharGenClassSelectorItemVM)); Put(made, "Class", taken); return made; };
+        CharGenClassSelectorItemVM cavalierRow = row(c), fighterRow = row(n.Fighter); var rows = new List<CharGenClassSelectorItemVM> { fighterRow, cavalierRow }; Put(phase, "m_ClassesForListSelector", rows); Put(phase, "m_LevelUpController", pad);
+        FieldInfo available = typeof(CharGenPhaseBaseVM).GetField("m_IsAvailable", F), chosenField = typeof(CharGenClassPhaseVM).GetField("ChosenClass", F); Put(phase, "m_IsAvailable", Activator.CreateInstance(available.FieldType, new object[] { true }));
+        object chosen = Activator.CreateInstance(chosenField.FieldType); Put(phase, "ChosenClass", chosen); PropertyInfo value = chosenField.FieldType.GetProperty("Value"); value.SetValue(chosen, fighterRow, null); preview = pad.Preview; int calls = 0;
+        ((IObservable<CharGenClassSelectorItemVM>)chosen).Subscribe(new RowObserver { Next = item => { if (calls++ > 0) phase.OnSelectorClassChanged(item == null ? null : item.Class); } });
+        value.SetValue(chosen, cavalierRow, null); bool same = all(pad) == before && ReferenceEquals(pad.Preview, preview), back = ReferenceEquals(value.GetValue(chosen, null), fighterRow);
+        CatalogOffer(service); value.SetValue(chosen, cavalierRow, null); bool later = pad.State.SelectedClass == c; Withdraw(service); value.SetValue(chosen, fighterRow, null); bool away = pad.State.SelectedClass == n.Fighter;
+        Check(same && back && later && away, "C08A-2 the gamepad: the same click changes nothing and the fighter's row is the chosen one again; with the offer back the class is taken as usual, and another class can always be");
+    }
+
+    // A foreign class that has the Cavalier's identity, in a library where the Cavalier therefore did not register.
+    static void CatalogForeign(Natives n, object service, object graph)
+    {
+        var c = (BlueprintCharacterClass)Get(graph, "Class"); ProgressionRoot root = catalogRoot.Progression; var list = root.CharacterClasses; int units = 0; Harmony12.HarmonyInstance ours; object controller = CatalogController(out ours); var lines = new HarmonyLib.Harmony("probe.foreign");
+        var twin = New<BlueprintCharacterClass>("SameIdentity"); foreach (var field in typeof(BlueprintCharacterClass).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) field.SetValue(twin, field.GetValue(n.Fighter));
+        twin.AssetGuid = c.AssetGuid; twin.ComponentsArray = new BlueprintComponent[0]; var boon = New<BoonLogicPartyBuff>("Boon"); var state = Blank<PlayerDungeonState>(); Put(state, "m_Seed", 4711); Put(Game.Instance.Player, "DungeonState", state); MethodInfo native = typeof(BoonLogicPartyBuff).GetMethod("GetCharacterClass", F);
+        Func<BlueprintCharacterClass[]> draw = () => Enumerable.Range(1, 60).Select(stage => (BlueprintCharacterClass)native.Invoke(boon, new object[] { stage })).ToArray();
+        try
+        {
+            Natives taken = CatalogNatives(); taken.Add(c.AssetGuid, twin); object rootAnimal = rootAnimalOverride; rootAnimalOverride = taken.Animal; bool registered = Refusal(taken.ById, taken.All) == null; rootAnimalOverride = rootAnimal;
+            Withdraw(service); lines.Patch(native, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("BoonNames", F)));
+            root.CharacterClasses = new[] { n.Fighter, n.Wizard, twin }; var plain = draw(); CatalogPolicy(null); foreach (int i in new[] { 6, 7, 8, 9, 10 }) CatalogInstall(controller, CatalogRegistrations()[i], CatalogRegistrations()[i].Token);
+            var screen = CatalogScreen(() => CatalogUnit(n.Human, "foreign-" + units++), LevelUpState.CharBuildMode.CharGen); bool done = screen.SelectClass(twin) && screen.State.SelectedClass == twin && screen.State.RemainingSelections() == 0;
+            screen.SelectName("again"); typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(screen, new object[] { screen.Unit }); bool whole = screen.Unit.Progression.GetClassLevel(twin) == 1 && screen.Unit.Stats.BaseAttackBonus.BaseValue == 1;
+            root.CharacterClasses = new[] { n.Fighter, n.Wizard, twin, c }; var both = draw(); root.CharacterClasses = new[] { n.Fighter, n.Wizard, twin }; var shown = draw(); bool mine = !CatalogScreen(() => CatalogUnit(n.Human, "foreign-" + units++), LevelUpState.CharBuildMode.CharGen).SelectClass(c);
+            Check(!registered && plain.Contains(twin) && shown.SequenceEqual(plain) && both.SequenceEqual(plain) && done && whole && mine, "C08A-2 a foreign class with the Cavalier's identity, which keeps ours from registering, stays fully usable: chosen, replayed, completed and drawn for a dungeon boon as without us, while our own is refused and never drawn");
+        }
+        finally { lines.UnpatchAll("probe.foreign"); ours.UnpatchAll(ours.Id); root.CharacterClasses = list.Where(x => !ReferenceEquals(x, c)).ToArray(); CatalogOffer(service); }
     }
 
     // ---- The real switch-off with a level open: CompositionRoot.SetEnabled(false), its sequence, the class service and the companion service
@@ -191,6 +248,8 @@ public static partial class CavalierChassisProbe
                 restart(); var canceled = complete(); ui.LevelUpController = canceled; bool free = off(); commit(canceled);
                 Check(free && !canceled.Unit.Progression.Features.HasFact(combat), "control: a canceled level, which the game still names as its last, does not hold the switch-off up; completed after one it would have lost the feat");
             }
+            CatalogContinue(n, graph, companions, window, ui, off, on, restart, commit, pending);
+            CatalogManager(n, composed, window, off, restart, fighterless => CatalogScreen(() => CatalogUnit(n.Human, "manager-" + units++), LevelUpState.CharBuildMode.CharGen), c);
             restart(); Func<string, LevelUpController> fighter = feat => { var screen = CatalogScreen(() => CatalogUnit(n.Human, "fighter-" + units++), LevelUpState.CharBuildMode.LevelUp); if (!screen.SelectClass(n.Fighter) || !Choose(screen, "FighterFeatSelection", feat)) throw new InvalidOperationException("fighter"); return screen; };
             Put(window, "LevelUpController", fighter(Shown(combat))); bool needs = pending(); Put(window, "LevelUpController", fighter(Shown(original[1]))); bool unrelated = !pending(); Put(window, "LevelUpController", null);
             Check(needs && unrelated, "C08A-2 the same rule for every class: a fighter's level with Mounted Combat holds the switch-off up, one with another feat does not");
@@ -212,6 +271,60 @@ public static partial class CavalierChassisProbe
         {
             ours.UnpatchAll(ours.Id); world.UnpatchAll("probe.disable"); Put(Game.Instance, "UI", held); Put(Game.Instance, "m_RootUiContext", contexts); n.CombatPick.AllFeatures = feats; if (!(bool)Get(service, "PrivatelyPublished")) CatalogOffer(service);
         }
+    }
+
+    // The native "Continue" choice of a companion class, whose mixed-class list (Call of the Wild's) admits the mod's companions only by the
+    // entries the companion service leases there. The fighter stands for that class.
+    static void CatalogContinue(Natives n, object graph, object companions, CharacterBuildController window, Kingmaker.UI.UIAccess ui, Func<bool> off, Func<bool> on, Action restart, Action<LevelUpController> commit, Func<bool> pending)
+    {
+        var c = (BlueprintCharacterClass)Get(graph, "Class"); int units = 0; var stock = New<BlueprintFeature>("StockWolf"); stock.Ranks = 1; stock.ComponentsArray = new BlueprintComponent[0];
+        var filter = New<PrerequisiteFeaturesFromList>("$Companions"); filter.Features = new[] { stock }; filter.Amount = 1; var empty = New<BlueprintFeature>("AnimalCompanionEmptyCompanion"); empty.Ranks = 1; empty.Groups = new FeatureGroup[0]; empty.ComponentsArray = new BlueprintComponent[] { filter };
+        var pick = New<BlueprintFeatureSelection>("CompanionSelection"); pick.AllFeatures = new[] { empty }; pick.Mode = SelectionMode.Default; pick.Ranks = 1; pick.Groups = new FeatureGroup[0]; pick.ComponentsArray = new BlueprintComponent[0];
+        var items = new[] { (BlueprintFeature)Get(graph, "BondHorse"), (BlueprintFeature)Get(graph, "BondRidingDog") }; var lease = K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature));
+        Put(companions, "emptyCompanionList", filter); Put(companions, "emptyCompanionItems", items); Put(companions, "emptyCompanionLease", lease.GetConstructor(new[] { typeof(BlueprintFeature[]), typeof(BlueprintFeature[]) }).Invoke(new object[] { filter.Features, items })); Put(companions, "cavalierOwnsEmptyLease", true);
+        var first = n.Fighter.Progression.LevelEntries.Single(e => e.Level == 1); first.Features.Add(pick);
+        try
+        {
+            foreach (var path in new[] { new { Race = n.Human, Order = "Sword", Mount = "horse" }, new { Race = n.Halfling, Order = "Paw", Mount = "riding dog" }, new { Race = n.Human, Order = (string)null, Mount = "stock companion and nothing of the mod" } })
+            {
+                Func<UnitDescriptor> make = () => { var unit = CatalogUnit(path.Race, "continue-" + units++); if (path.Order != null) CatalogAdvance(unit, c, "Order of the " + path.Order); else unit.AddFact(stock); return unit; };
+                Func<LevelUpController> complete = () => { var screen = CatalogScreen(make, LevelUpState.CharBuildMode.LevelUp); if (!screen.SelectClass(n.Fighter) || !Choose(screen, Shown(pick), Shown(empty)) || !Choose(screen, "FighterFeatSelection", Shown(n.CombatPick.AllFeatures[1])) || screen.State.RemainingSelections() != 0) throw new InvalidOperationException("continue"); return screen; };
+                Func<UnitDescriptor, bool> keeps = unit => unit.Progression.Features.HasFact(empty) && unit.Progression.GetSelections(pick, 1).SequenceEqual(new[] { empty }) && unit.Progression.GetClassLevel(n.Fighter) == 1;
+                restart(); var session = complete(); Put(window, "LevelUpController", session); ui.LevelUpController = session; bool held = pending(), answered = off(), still = on(); commit(session); bool kept = keeps(session.Unit); Put(window, "LevelUpController", null);
+                if (path.Order == null) { Check(!held && answered && !still && kept, "control: a level of a character with a " + path.Mount + " does not hold the switch-off up, and his Continue choice survives it"); continue; }
+                bool then = off() && !on(); restart(); var canceled = complete(); ui.LevelUpController = canceled; bool free = off(); commit(canceled);
+                Check(held && !answered && still && kept && then, "C08A-2 a Cavalier with the mod's " + path.Mount + " takes a companion class and its native Continue: the switch-off is refused until the level is completed with the choice and its record, and then succeeds");
+                Check(free && !keeps(canceled.Unit) && canceled.Unit.Progression.GetClassLevel(n.Fighter) == 1, "control: canceled, the same level frees the switch-off; completed after one it would have lost the choice and kept the level");
+            }
+        }
+        finally { first.Features.Remove(pick); Put(companions, "cavalierOwnsEmptyLease", false); Put(companions, "emptyCompanionList", null); Put(companions, "emptyCompanionLease", null); }
+    }
+
+    // The mod manager's own switch, as its window works it: it writes its setting first, then asks the mod through the registered callback.
+    // The setting goes through the manager's own saved form in memory; its Params.xml is never read or written.
+    static void CatalogManager(Natives n, object composed, CharacterBuildController window, Func<bool> off, Action restart, Func<object, LevelUpController> open, BlueprintCharacterClass c)
+    {
+        Type main = K("KingmakerMountedCombat.Main"); FieldInfo registered = main.GetField("OnToggle", F), root = main.GetField("root", F); MethodInfo toggle = main.GetMethod("OnToggle", F); Type entryType = toggle.GetParameters()[0].ParameterType, manager = entryType.DeclaringType, param = manager.GetNestedType("Param", F), saved = param.GetNestedType("Mod", F);
+        Version version = manager.Assembly.GetName().Version; FieldInfo enabled = entryType.GetField("Enabled", F); MethodInfo setActive = entryType.GetProperty("Active", F).GetSetMethod();
+        var body = HarmonyLib.PatchProcessor.GetOriginalInstructions(manager.GetNestedType("UI", F).GetMethod("DrawTab", F)).ToList(); int writes = body.FindIndex(i => i.opcode == System.Reflection.Emit.OpCodes.Stfld && Equals(i.operand, enabled)), asks = body.FindIndex(i => Equals(i.operand, setActive));
+        Check(writes >= 0 && asks > writes && body.Skip(writes).Take(asks - writes).Count() < 40 && body.Count(i => i.opcode == System.Reflection.Emit.OpCodes.Stfld && Equals(i.operand, enabled)) == 1, "control: the installed mod manager " + version + " writes its setting before it asks the mod, and once");
+        Func<object> make = () => { object made = FormatterServices.GetUninitializedObject(entryType), info = Activator.CreateInstance(entryType.Assembly.GetType(manager.FullName + "+ModInfo", true)); SetMember(info, "Id", "KingmakerMountedCombat"); SetMember(info, "AssemblyName", "KingmakerMountedCombat.dll"); Put(made, "Info", info); Put(made, "Enabled", true); Put(made, "Logger", Activator.CreateInstance(entryType.GetNestedType("ModLogger", F), "KingmakerMountedCombat")); return made; };
+        object entry = make(); Put(entry, "mStarted", true); Put(entry, "mActive", true); FieldInfo callback = entryType.GetField("OnToggle", F); callback.SetValue(entry, Delegate.CreateDelegate(callback.FieldType, toggle)); object heldRoot = root.GetValue(null);
+        Action<bool> click = value => { Put(entry, "Enabled", value); setActive.Invoke(entry, new object[] { value }); }; Func<bool> active = () => (bool)Get(entry, "Active"), setting = () => (bool)enabled.GetValue(entry);
+        // Param.Save's own copy of the setting, the manager's serializer, and ReadModParams of the next start.
+        Type serializer = Type.GetType("System.Xml.Serialization.XmlSerializer, System.Xml, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true);
+        Func<bool> nextStart = () =>
+        {
+            object settings = Activator.CreateInstance(param), mod = Activator.CreateInstance(saved); Put(mod, "Id", "KingmakerMountedCombat"); Put(mod, "Enabled", setting()); ((IList)Get(settings, "ModParams")).Add(mod); object xml = Activator.CreateInstance(serializer, param); var text = new StringWriter(); serializer.GetMethod("Serialize", new[] { typeof(TextWriter), typeof(object) }).Invoke(xml, new object[] { text, settings });
+            object read = serializer.GetMethod("Deserialize", new[] { typeof(TextReader) }).Invoke(xml, new object[] { new StringReader(text.ToString()) }), next = make(); var all = (IList)manager.GetField("modEntries", F).GetValue(null); all.Add(next); try { InvokeOn(read, "ReadModParams"); } finally { all.Remove(next); } return (bool)enabled.GetValue(next);
+        };
+        try
+        {
+            root.SetValue(null, composed); restart(); var session = open(null); session.SelectClass(c); Put(window, "LevelUpController", session); click(false); bool refused = active() && setting() && nextStart();
+            click(false); refused &= active() && setting(); Put(window, "LevelUpController", null); click(false); bool done = !active() && !setting() && !nextStart();
+            Check(refused && done, "C08A-2 a refused switch-off leaves the mod manager's own setting on, also for the next start; once the level is gone the same switch turns the mod off, and that is kept");
+        }
+        finally { root.SetValue(null, heldRoot); }
     }
 
     // ---- 2. Patches that depend on each other: all or none, and the lent feat never reaches a permanent choice without them.
@@ -319,7 +432,7 @@ public static partial class CavalierChassisProbe
         {
             names2.Patch(native, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("BoonNames", F)));
             root.CharacterClasses = list.Where(x => !ReferenceEquals(x, c)).ToArray(); var without = draw(); root.CharacterClasses = list; var unprotected = draw();
-            CatalogPolicy(lines); var patch = CatalogRegistrations()[8]; CatalogInstall(controller, patch, patch.Token); var drawn = draw(); state.BoonClass = drawn[59]; componentNames[state.BoonClass] = "DrawnClass";
+            CatalogPolicy(lines); var patch = CatalogRegistrations()[10]; CatalogInstall(controller, patch, patch.Token); var drawn = draw(); state.BoonClass = drawn[59]; componentNames[state.BoonClass] = "DrawnClass";
             var text = new StringWriter(); JsonSerializer.Create(GameSaveSettings()).Serialize(text, new SavedBoon { BoonClass = state.BoonClass });
             Check(lines.Count == 0 && unprotected.Contains(c) && drawn.SequenceEqual(without) && ReferenceEquals(root.CharacterClasses, list) && !text.ToString().Contains(c.AssetGuid), "C08A-3 the dungeon's random class boon draws the same class at each of 60 stages as without the Cavalier, where it would have named him at " + unprotected.Count(x => ReferenceEquals(x, c)) + "; the list itself is as before");
         }

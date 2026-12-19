@@ -133,6 +133,10 @@ namespace KingmakerMountedCombat.Integration
                 // A row of the class that a screen kept from an earlier offer admits nobody; a choice already made stays.
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass), "Check", 0x060028DB,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierClassAdmission));
+                PatchCavalier(null, typeof(Kingmaker.UI.LevelUp.CharacterBuildController), "SetClass", 0x060039CA,
+                    new[] { typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass) }, nameof(PatchMethods.CavalierClassRowPrefix));
+                PatchCavalier(null, typeof(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM), "OnSelectorClassChanged", 0x0600698B,
+                    new[] { typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass) }, nameof(PatchMethods.CavalierClassPadRowPrefix));
                 // Order of the Lion: the two native places that roll a save for a list of actions name that list (CavalierFright.From).
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
@@ -2105,6 +2109,16 @@ namespace KingmakerMountedCombat.Integration
             internal static void CavalierClassAdmission(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass __instance, ref bool __result)
             {
                 if (__result) __result = CavalierLevelSessions.Admits(__instance);
+            }
+            internal static bool CavalierClassRowPrefix(Kingmaker.UI.LevelUp.CharacterBuildController __instance, Kingmaker.Blueprints.Classes.BlueprintCharacterClass characterClass)
+            {
+                try { return CavalierLevelSessions.Takes(__instance, characterClass); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier class rows", error); return false; }
+            }
+            internal static bool CavalierClassPadRowPrefix(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM __instance, Kingmaker.Blueprints.Classes.BlueprintCharacterClass charClass)
+            {
+                try { return CavalierLevelSessions.Takes(__instance, charClass); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier class rows", error); return false; }
             }
             internal static void CavalierClassListPostfix(CavalierClassList __state) => __state?.Restore();
 

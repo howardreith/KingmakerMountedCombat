@@ -75,7 +75,7 @@ public static partial class CavalierChassisProbe
         InvokeOn(service, "Offer"); Check(offered(root.CharacterClasses), "C08A-2 switching it on again offers the class at once");
         ((IDisposable)service).Dispose(); Check(root.CharacterClasses.SequenceEqual(original), "C08A-2 an unload gives the list back too");
         object second = CatalogService(n); CatalogOffer(second); Check(ReferenceEquals(Get(second, "Graph"), graph) && offered(root.CharacterClasses), "C08A-2 a new service of the same process adopts the registered class and offers it again");
-        current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogRows(n, second, graph); CatalogDisable(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);
+        current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogRows(n, second, graph); CatalogForeign(n, second, graph); CatalogDisable(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);
     }
 
     // ---- Another mod changes a method only the Cavalier patches (CavalierPatchPolicy), through the product's own registration.

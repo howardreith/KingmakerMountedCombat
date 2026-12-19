@@ -90,13 +90,16 @@ namespace KingmakerMountedCombat
                     return false;
                 }
 
-                return root.SetEnabled(enabled);
+                if (root.SetEnabled(enabled)) return true;
             }
             catch (Exception exception)
             {
                 modEntry.Logger.LogException("OnToggle", exception);
-                return false;
             }
+            // The manager writes its own setting before it asks, and saves it at exit: after a refused switch-off the mod would stay away from the
+            // next start, and from the save made meanwhile.
+            if (!enabled) modEntry.Enabled = true;
+            return false;
         }
 
         private static bool OnUnload(UnityModManager.ModEntry modEntry)

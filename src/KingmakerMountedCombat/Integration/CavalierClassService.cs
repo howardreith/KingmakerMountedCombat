@@ -419,7 +419,6 @@ namespace KingmakerMountedCombat.Integration
     // every other entry and its place alone, and what the call itself changed stays.
     internal sealed class CavalierClassList
     {
-        private static readonly string Cavalier = CavalierBlueprintIds.Guid("Class");
         private readonly Kingmaker.Blueprints.Root.ProgressionRoot root;
         private readonly BlueprintCharacterClass[] before, during;
 
@@ -432,10 +431,18 @@ namespace KingmakerMountedCombat.Integration
         // The one place that writes the native list.
         internal static void Write(Kingmaker.Blueprints.Root.ProgressionRoot root, BlueprintCharacterClass[] classes) => root.CharacterClasses = classes;
 
+        // The class object this mod registered (or adopted from its own earlier service), never a foreign class that has its identity.
+        internal static bool IsOwn(BlueprintCharacterClass item)
+        {
+            if (ReferenceEquals(item, null)) return false;
+            foreach (var graph in CavalierClassBlueprints.RetainedGraphs) if (ReferenceEquals(graph.Class, item)) return true;
+            return false;
+        }
+
         // Null when the list already is as asked.
         internal static CavalierClassList With(BlueprintCharacterClass taken)
         {
-            if (ReferenceEquals(taken, null) || taken.AssetGuid != Cavalier) return null;
+            if (!IsOwn(taken)) return null;
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression;
             return Array.IndexOf(root.CharacterClasses, taken) >= 0 ? null : new CavalierClassList(root, root.CharacterClasses.Concat(new[] { taken }).ToArray());
         }
@@ -443,7 +450,7 @@ namespace KingmakerMountedCombat.Integration
         internal static CavalierClassList Without()
         {
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression;
-            var rest = root.CharacterClasses.Where(item => ReferenceEquals(item, null) || item.AssetGuid != Cavalier).ToArray();
+            var rest = root.CharacterClasses.Where(item => !IsOwn(item)).ToArray();
             return rest.Length == root.CharacterClasses.Length ? null : new CavalierClassList(root, rest);
         }
 
