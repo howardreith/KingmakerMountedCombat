@@ -21,6 +21,14 @@ if ($switch.Count -ne 1) { throw 'The public switch is not the one line it must 
 $patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
 $hard = @([regex]::Matches($patches, 'PatchExact\(typeof[^;]*?nameof\(PatchMethods\.(Cavalier|Tactician|SaveActions|ApplyChargeArmor)\w*') | ForEach-Object { $_.Value.Substring(0, 90) })
 if ($hard.Count -ne 0 -or [regex]::Matches($patches, 'PatchCavalier\((null|CavalierPatchPolicy\.\w+), typeof').Count -lt 20) { throw ('A Cavalier patch would stop Mounted Combat: ' + ($hard -join '; ')) }
+# Patches that depend on each other name one group, and the group is settled after the last registration.
+$groups = @{}; [regex]::Matches($patches, 'PatchCavalier\(CavalierPatchPolicy\.(\w+), typeof') | ForEach-Object { $groups[$_.Groups[1].Value]++ }
+if ($groups.Tactician -ne 8 -or $groups.BonusFeat -ne 2 -or $groups.ChargeDamage -ne 1 -or $groups.StealGlory -ne 1 -or
+    [regex]::Matches($patches, 'PatchCavalier\([^;]*?nameof\(PatchMethods\.Tactician').Count -ne 8 -or
+    $patches.LastIndexOf('CavalierPatchPolicy.Settle();') -lt $patches.LastIndexOf('PatchCavalier(CavalierPatchPolicy.')) { throw 'Cavalier patches that depend on each other are not registered as one group.' }
+# An unload is refused while a Cavalier level is open, before the class is withdrawn and anything is disposed.
+$root = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs')); $unload = $root.IndexOf('public void Dispose()')
+$open = $root.IndexOf('if (CavalierClassService.BeingTaken())', $unload); if ($open -lt 0 -or $open -gt $root.IndexOf('cavalierClass.WithdrawPrivatePublication', $unload)) { throw 'An unload does not wait for an open Cavalier level.' }
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs, CavalierCatalogSafety.cs
 Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
 try { exit ([CavalierChassisProbe]::RunCatalog($kmc, $dump, $prior)) }
