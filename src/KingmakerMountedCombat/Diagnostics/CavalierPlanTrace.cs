@@ -335,6 +335,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["standing"] = Standing();
                     // Who threatens the target at this strike: the native test of reach, body, sight and weapon, for each named unit.
                     row["threats"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEngage(attack.Target)), unit => name(unit));
+                    // The attacker's preferences as they stand at this strike: switched on and running are two native states.
+                    row["toggles"] = Rows(attack.Initiator.Descriptor.ActivatableAbilities.Enumerable.Where(a => a.IsOn || a.IsRunning), a => new JArray(Of(a.Blueprint), a.IsOn, a.IsRunning));
                     return;
                 case "roll":
                     var roll = (RuleAttackRoll)rule;

@@ -122,7 +122,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $false; $arena = $false
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -132,6 +132,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if (-not $script:KmcPlanShapes.Contains($do)) { Fail "$where is outside the vocabulary." }
         $shape = $script:KmcPlanShapes[$do]
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
+        if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
         foreach ($key in 'actor','unit','of','caster') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
@@ -147,7 +148,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         switch ($do) {
             'arena' { $arena = $true }
             'move' { if (-not $arena) { Fail "$where needs an arena." } }
-            'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = $step.turnBased }
+            'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
@@ -300,6 +301,11 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
         $calc = & $one 'calc' { $_.id -eq $deal.calc -and $_.deal -eq $deal.id }
         if ($calc.to -cne $To -or $roll.n -ge $calc.n -or $calc.n -ge $deal.n -or $deal.n -ge $attack.n) { throw "Step $Step does not bind its calculation and delivery." }
     }
+    # Every delivery of the step, by anyone to anyone, is one attack's own: one for each attack that hit, none beside them.
+    $hits = @(Get-KmcPlanEvents $Run $Step 'attack' | Where-Object { $a = $_; @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll -and $_.hit }).Count })
+    $real = @(Get-KmcPlanEvents $Run $Step 'deal' | Where-Object { -not $_.fake })
+    foreach ($e in $real) { if (@($hits | Where-Object { $_.deal -eq $e.id -and $_.id -eq $e.attack -and $_.by -ceq $e.by }).Count -ne 1) { throw "Step $Step holds a delivery of $($e.damage) by $($e.by) that no attack made." } }
+    if ($real.Count -ne $hits.Count) { throw "Step $Step holds $($real.Count) deliveries for $($hits.Count) hits." }
     # The target lost exactly what was delivered to it in this step.
     $hp = [int](Get-KmcPlanState $Run $Step $To -Before).hp
     foreach ($e in @(Get-KmcPlanEvents $Run $Step 'deal' @{ to = $To } | Where-Object { -not $_.fake })) { $hp -= [int]$e.damage; Assert-KmcPlanEqual $e.hp $hp "$Step hit points after delivery $($e.n)" }
@@ -506,9 +512,12 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     Step 'restored' {
         if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
         if ($p.diceReleased -ne $true -or $null -ne (Get-KmcPlanField $p 'abortedMode')) { throw 'The dice patch or the mode was not released in order.' }
-        $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' }); $ends = @(Get-KmcPlanField $run.finish 'mode' | Where-Object { $null -ne $_ })
-        foreach ($want in @($modes | Where-Object { -not $_.turnBased })) { $ends += (Get-KmcPlanRow $run $want.id).result.restored }
-        if ($ends.Count -ne @($modes | Where-Object { $_.turnBased }).Count -or @($ends | Where-Object { $_.modeRestored -ne $true -or $_.autoEndRestored -ne $true }).Count) { throw 'The turn-based preference was not returned exactly.' }
+        # Each mode step returns the one before it, and the finish the last: every one the plan set, in order.
+        $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' }); $ends = @(@($modes | Select-Object -Skip 1 | ForEach-Object { Get-KmcPlanField (Get-KmcPlanRow $run $_.id).result 'restored' }) + @(Get-KmcPlanField $run.finish 'mode') | Where-Object { $null -ne $_ })
+        if ($ends.Count -ne $modes.Count -or @($ends | Where-Object { $_.modeRestored -ne $true -or $_.autoEndRestored -ne $true }).Count -or
+            (@($ends | ForEach-Object { [bool]$_.turnBased }) -join ',') -cne (@($modes | ForEach-Object { [bool]$_.turnBased }) -join ',')) { throw 'The turn-based preference was not returned exactly.' }
+        $turns = $false
+        foreach ($want in $plan.steps) { if ($want.do -ceq 'mode') { $turns = [bool]$want.turnBased }; if (-not $turns -and @($run.events | Where-Object { $_.step -ceq $want.id -and $null -ne (Get-KmcPlanField $_ 'turn') }).Count) { throw "Step $($want.id) ran in turn-based combat." } }
         $c = $f.cleanup; $fields = @('pairAiRestored','pauseRestored')
         if (@($plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count) { $fields += @('targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored') }
         foreach ($field in $fields) { if ($c.$field -isnot [bool] -or -not $c.$field) { throw "Cleanup did not record $field." } }

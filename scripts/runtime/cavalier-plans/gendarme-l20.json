@@ -23,6 +23,7 @@
     "sealed": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 19}, "facts": ["ced0f4e5d02d5914a9f9ff74acacf26d"]}
   },
   "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "weapon-19", "do": "equip", "actor": "rider", "item": "308494efb0fdf5c4a9043abb4ea49893"},
     {"id": "arena-19", "do": "arena", "actor": "rider"},
     {"id": "mount-19", "do": "mount", "actor": "rider"},

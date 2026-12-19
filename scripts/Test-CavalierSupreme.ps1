@@ -7,6 +7,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 #     genuine target immunities and damage reduction; the save's, duration's and maneuver's dice are stubbed by name in the probe.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

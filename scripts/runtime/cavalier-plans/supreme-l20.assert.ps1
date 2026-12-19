@@ -18,7 +18,7 @@ function Unaffected([string]$Step) {
     foreach ($state in @((Get-KmcPlanRow $Run $Step).after)) { Assert-KmcPlanEqual (Conditions $state) '' "$Step condition of $($state.unit)" }
 }
 # One Will save and one duration, both by the capstone. The target really takes the one condition, from one buff of the rider's that lasts the
-# rolled rounds and is still there when the strike has ended.
+# rolled rounds and is still there when the strike has ended, unless those rounds have run out by then.
 function Resolved([string]$Step, [bool]$Passed, [string]$Guid, [string]$Condition, [int]$Rounds) {
     $s = Get-KmcPlanStrike $Run $Step; $to = [string]$s.attack.to
     if (@(Get-KmcPlanEvents $Run $Step 'save').Count -ne 1 -or $s.saves.Count -ne 1) { throw "Not exactly one save in $Step." }
@@ -30,8 +30,11 @@ function Resolved([string]$Step, [bool]$Passed, [string]$Guid, [string]$Conditio
     if ($own.Count -ne 1 -or $own[0].unit -cne $to -or (Get-KmcPlanGuid $own[0].buff) -cne $Guid -or $own[0].caster -cne 'rider' -or [string]$own[0].source -cnotlike 'CavalierSupremeChargeFeature:*') { throw "The target did not take exactly the one condition in $Step." }
     Assert-KmcPlanEqual $own[0].seconds (6 * $Rounds) 'duration in seconds'
     $changes = @(Get-KmcPlanEvents $Run $Step 'cond' | Where-Object { $_.condition -cin @('Stunned','Staggered') })
+    $changes = @($changes | Where-Object { $_.on }) + @($changes | Where-Object { -not $_.on -and @(Get-KmcPlanEvents $Run $Step 'buff-').Count -eq 0 })
     if ($changes.Count -ne 1 -or $changes[0].unit -cne $to -or $changes[0].condition -cne $Condition -or $changes[0].on -ne $true -or $changes[0].n -le $save.n -or $save.n -le $s.attack.n) { throw "The target did not become $Condition from the save of $Step." }
     Assert-KmcPlanEqual (Conditions (Get-KmcPlanState $Run $Step $to -Before)) '' 'condition before'; $after = Get-KmcPlanState $Run $Step $to
+    $ended = @(Get-KmcPlanEvents $Run $Step 'buff-' @{ unit = $to } | Where-Object { $_.instance -eq $own[0].instance })
+    if ($ended.Count) { if ($ended.Count -ne 1 -or [Math]::Abs([double]$ended[0].t - [double]$own[0].t - 6 * $Rounds) -gt 0.5) { throw "The condition of $Step did not last its rounds." }; return }
     Assert-KmcPlanEqual (Conditions $after) $Condition 'condition after'
     $held = @($after.buffs | Where-Object { $_.instance -eq $own[0].instance })
     if ($held.Count -ne 1 -or [double]$held[0].seconds -le 0 -or [double]$held[0].seconds -gt 6 * $Rounds) { throw "The condition of $Step did not last." }
@@ -52,6 +55,6 @@ Case 'C04B-1 critical immunity stays at 2' { $s = Hit 'charge-immune' 2 $false; 
 Case 'C04B-1 a longspear hit triples' { $s = Hit 'charge-spearhit' 3 $false; Assert-KmcPlanTrue ([string]$s.weapon.weapon -clike 'Longspear*') 'The weapon is not a longspear.' }
 Case 'C04B-1 a longspear critical multiplies by 5' { $s = Hit 'charge-spearcritical' 5 $true; Assert-KmcPlanEqual $s.roll.multiplier 3 'weapon multiplier' }
 Case 'C04B-2 a failed save stuns for the rolled rounds' { Resolved 'charge-critical' $false $stunned 'Stunned' 4; Resolved 'charge-spearcritical' $false $stunned 'Stunned' 2 }
-Case 'C04B-2 a passed save staggers for the rolled rounds' { Resolved 'charge-resisted' $true $staggered 'Staggered' 3 }
+Case 'C04B-2 a passed save staggers for the rolled rounds' { Resolved 'charge-resisted' $true $staggered 'Staggered' 1 }
 Case 'C04B-2 only a confirmed critical is resisted' { foreach ($step in @($Run.steps | Where-Object { $_.do -ceq 'charge' -and $_.id -cnotin @('charge-critical','charge-resisted','charge-spearcritical') })) { Unaffected $step.id } }
 Case 'C04B-3 an ordinary critical of the same rider is the native one' { $s = Hit 'strike-ordinary' 2 $true $false; Assert-KmcPlanEqual $s.roll.multiplier 2 'weapon multiplier'; Unaffected 'strike-ordinary' }

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "plans": [
-    { "name": "mighty-l11", "sha256": "322fc870ca0c3be29615bbce736aaaf48b88cbb695d0c3765b748a79764b6888", "runs": ["cav04-plan-mighty-l11-01", "cav04-plan-mighty-l11-02"] },
-    { "name": "supreme-l20", "sha256": "6b4bd8784337d06debca39cd06b229106ad4f2c511cd1413a913005e4a66d682", "runs": ["cav04-plan-supreme-l20-01", "cav04-plan-supreme-l20-02"] },
-    { "name": "gendarme-l20", "sha256": "974a909675d1a9b939b2d927f7e2f47c1de71710f665f02c06e39236359c5104", "runs": ["cav04-plan-gendarme-l20-01", "cav04-plan-gendarme-l20-02"] },
+    { "name": "mighty-l11", "sha256": "1690f8fd52d90b3e1a906334edd77a7fc08fc6b0384792f08803da5ecd991412", "runs": ["cav04-plan-mighty-l11-01", "cav04-plan-mighty-l11-02"] },
+    { "name": "supreme-l20", "sha256": "fdc9295adff638ec0909bb8bc269f9a3a3360ddf630b99b74106c02b1aa95a28", "runs": ["cav04-plan-supreme-l20-01", "cav04-plan-supreme-l20-02"] },
+    { "name": "gendarme-l20", "sha256": "4f8d8e8a2ce0f5bdc5f4c23ced10623f2dd77a8a343b407cadd818cfa697be1e", "runs": ["cav04-plan-gendarme-l20-01", "cav04-plan-gendarme-l20-02"] },
     { "name": "sword-l20", "sha256": "3a91ca5e374ad863c2325b74a52ba572f6757b619efc5d8a452a29f80ba50f6d", "runs": ["cav05-plan-sword-l20-01", "cav05-plan-sword-l20-02"] },
     { "name": "lion-call", "sha256": "e739ae663afef8695645718d1eb126f78f835ea7829d1fb1f304e9232c831cb2", "runs": ["cav05-plan-lion-call-01", "cav05-plan-lion-call-02"] },
     { "name": "lion-shield", "sha256": "1223f02daaac99681505d8904877a18b8b5b4de2209592eaa572c0e788624a82", "runs": ["cav05-plan-lion-shield-01", "cav05-plan-lion-shield-02"] },
