@@ -299,12 +299,30 @@ function Get-KmcPlanState($Run, [string]$Step, [string]$Unit, [switch]$Before) {
 
 # The strike of a step (by default the rider's charge; with Charge false the actor's first ordinary attack): its order, weapon statistics,
 # roll, calculation and delivery bound into one native chain in that step, the hit points it took, and what followed it.
+# The end of an attack order that never began: finished by the game without a start event. Native does that in turn-based combat when the standard action is
+# used up or the unit cannot act, or when the approach stands still (UnitActionController.TickCommandTurnBased).
+function Get-KmcPlanUnstarted($Events, [string]$Step, [string]$By) {
+    foreach ($end in @($Events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'command' -and $_.phase -ceq 'end' -and -not $_.ability -and (-not $By -or $_.unit -ceq $By) })) {
+        if (@($Events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $end.command }).Count -eq 0) { return $end }
+    }
+    return $null
+}
+# One more sentence for a plan that the game itself failed on such an order: what its stopped step shows, and whether the walk used up the turn. It never
+# judges; a record it cannot read gives nothing.
+function Get-KmcPlanStopNote($Game) {
+    try {
+        $plan = $Game.cavalierIsolatedCold.combatFixture.plan; $row = @($plan.steps)[-1]; $stopped = Get-KmcPlanField $row 'stopped'; if ($null -eq $stopped) { return '' }
+        $end = Get-KmcPlanUnstarted @($plan.events) ([string]$row.id) ''; if ($null -eq $end -or @($plan.events | Where-Object { $_.step -ceq $row.id -and $_.k -ceq 'attack' -and $_.by -ceq $end.unit }).Count) { return '' }
+        $unit = @($stopped.units | Where-Object { $_.unit -ceq $end.unit })[0]; $moved = [double]$unit.actions[1]
+        $why = if ($stopped.turnBased -ne $true) { 'not in turn-based combat' } elseif ($moved -gt 3) { 'above one move action of three seconds, so no standard action was left' } else { 'within one move action, so the walk is not the reason' }
+        return (" [step $($row.id): the game finished the order of $($end.unit) without a start and without a blow; move action used $($moved.ToString('0.##', [Globalization.CultureInfo]::InvariantCulture)) s, $why]")
+    } catch { return '' }
+}
 function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$To, [bool]$Charge = $true, [switch]$Opportunity) {
     $row = Get-KmcPlanRow $Run $Step
     if (-not $To) { $To = [string](@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].target) }
     $attacks = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity -eq [bool]$Opportunity })
-    # In turn-based combat native ends an order as a success, without a start or a blow, when the walk to the foe took more than one move action (three seconds).
-    if ($attacks.Count -eq 0) { foreach ($end in @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $By; phase = 'end' } | Where-Object { -not $_.ability })) { if (@($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $end.command }).Count -eq 0) { throw "The game ended the order of step $Step before it began: no standard action was left after the walk." } } }
+    if ($attacks.Count -eq 0 -and $null -ne (Get-KmcPlanUnstarted $Run.events $Step $By)) { throw "The game finished the order of $By in step $Step without a start and without a blow." }
     if ($attacks.Count -eq 0 -or (($Charge -or $Opportunity) -and $attacks.Count -ne 1) -or $attacks[0].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
     $attack = $attacks[0]
     if ($attack.charge -ne $Charge) { throw "The attack of step $Step is $(if ($Charge) { 'no' } else { 'a' }) charge." }
