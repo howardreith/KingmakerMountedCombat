@@ -38,9 +38,21 @@ routine of a save that has not ended, no save that the mod holds back or has adm
 150 seconds from the first frame that finds only them, the others without a limit. The launcher's own limit stands behind both. The native plans end through the same wait
 (`RuntimeAutomationHost.SaveDrain.cs`).
 
-If an update of the mod failed, the order is fixed: the save settles, the composition root cleans up once, the run gives its result and quits. The run asks the root before its result
-(`RootCleanupPending`), and from the failure on no pair gets an ordinary update. A cleanup that something holds back is tried again and has 150 seconds, then the result names it. Without
-a failed update the run waits for no cleanup.
+If an update of the mod failed, the order is fixed: the save settles, the composition root cleans up once, the run gives its result and quits. One state says where that stands
+(`Domain/GuardedFailureCleanup.cs`); the declared scenario makes it, so it also holds in the first frame, before there is an offer. From the failure on the whole ordinary update of the mod is
+replaced by what ends the save and the cleanup. Ordinary play and every other run have no such state and keep the older handling.
+
+| State | Update failure | Save settles | Cleanup returns | Cleanup throws | Bound reached | Quit requested |
+| --- | --- | --- | --- | --- | --- | --- |
+| None (no declared scenario) | older handling | - | - | - | - | older handling |
+| Not needed | outstanding | not needed | never asked | never asked | no clock | granted |
+| Outstanding | outstanding | clock starts, first attempt | succeeded | outstanding, tried again after half a second | failed | refused by the run |
+| Succeeded | succeeded | succeeded | never asked | never asked | no clock | granted |
+| Failed | failed | failed | never asked | never asked | no clock | granted; the result names it |
+
+The bound is 150 seconds without an outstanding save. What forbids an attempt (an owned save or load, a pair held by its stick movement, a question that fails) uses up the same time. The
+record has the state, the number of attempts and the last obstacle (`cleanup`). A quit from outside goes the ordinary way of the session's end and leaves no result. The component tests play every
+cell of the state; the gate plays them through the real root, with the failure in the first frame, before and behind the old place of the cleanup, and in the pairs.
 
 A setting that cannot be given back fails the run it was changed in.
 
@@ -144,7 +156,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL has 10,434,560 bytes with the final order stack (`c258a8ca`) merged, about 60 KB of it for these runs. The limit is 10,485,760. In ordinary play these runs change nothing: what they add to the composition root applies to a guarded run alone.
+The DLL has 10,436,608 bytes with the final order stack (`c258a8ca`) merged, about 60 KB of it for these runs. The limit is 10,485,760. In ordinary play these runs change nothing: what they add to the composition root applies to a guarded run alone.
 
 ## OWN, for the plan engine
 

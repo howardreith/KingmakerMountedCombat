@@ -175,8 +175,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 return;
             }
 
-            // An update that fails every time before it reaches this host is no reason to wait without an end.
-            if (runtimeClock != null) elapsedSeconds = runtimeClock.Elapsed.TotalSeconds;
             TryCompleteFailure(exception ?? new InvalidOperationException("Runtime automation was aborted after an unspecified update failure."));
         }
 
@@ -678,7 +676,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A public run ends here even while it loads, and gives its result only when nothing is loading or saving any more.
-                    if (publicOffer != null || savesWaiting)
+                    if (CavalierPublic.Is(request.Scenario) || savesWaiting)
                     {
                         if (!runEnding) PublicFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
                         if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold();

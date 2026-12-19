@@ -619,6 +619,7 @@
     <Compile Include="Domain\AnimatedSaddleCalibration.cs" />
     <Compile Include="Domain\HorseInheritedFactRepairPolicy.cs" />
     <Compile Include="Domain\HorseTripRepairPolicy.cs" />
+    <Compile Include="Domain\GuardedFailureCleanup.cs" />
     <Compile Include="Domain\ServiceLifecycleSequence.cs" />
     <Compile Include="Domain\MountedWorldWriteGate.cs" />
     <Compile Include="Domain\HorseStrikeDiagnostic.cs" />

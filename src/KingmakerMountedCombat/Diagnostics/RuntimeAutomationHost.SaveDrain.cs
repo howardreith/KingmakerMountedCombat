@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Kingmaker;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
+using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 
@@ -14,32 +15,25 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         private const double SaveDrainSeconds = 150;
-        // runEnding from the first finish on; savesWaiting only while something is outstanding.
-        private bool runEnding, savesWaiting, savesGivenUp, rootAwaited, savesDrained;
+        // runEnding from the first finish on; savesWaiting while a save or the root's cleanup is outstanding; savesGivenUp once a
+        // save's time is over; savesDrained once the finish has gone on.
+        private bool runEnding, savesWaiting, savesGivenUp, savesDrained;
         private double runEndingSince;
         // Since when only records have been outstanding: from the first frame that finds them alone, and anew after every frame that still works.
         private double? savesLeftSince;
 
-        private bool DrainsSaves => publicOffer != null || request.Scenario == RuntimeRequest.CavalierPlanScenario;
+        // By the declared scenario: a public run has its offer only after its first stages.
+        private bool DrainsSaves => CavalierPublic.Is(request.Scenario) || request.Scenario == RuntimeRequest.CavalierPlanScenario;
 
         // Only the finish is called any more. A plan has its own cleanup after the wait, which a later frame may still have to continue.
-        private bool OnlyFinish => savesWaiting || publicOffer != null && runEnding;
+        private bool OnlyFinish => savesWaiting || runEnding && CavalierPublic.Is(request.Scenario);
 
-        // After an update failure the composition root and the run end in this order: the save settles, the root's own cleanup runs once, the
-        // run gives its result and the game may quit. WaitsForSave is asked anew every time, so the root cleans up in the first frame without a
-        // save; RootCleanupPending is the root's answer, which the finish waits for. Null: no update has failed, and no cleanup will come.
-        internal bool WaitsForSave => DrainsSaves && runEnding && !savesGivenUp && !savesDrained && SavesOutstanding(out _) != null;
-        internal Func<bool> RootCleanupPending { get; set; }
-        // From such a failure on no ordinary pair update follows, whatever is still waited for.
-        internal bool EndsAfterFailure => DrainsSaves && RootCleanupPending != null;
-
-        // The root has handled the failure. If its cleanup is done, the run ends here: a next frame may fail again before it reaches the run.
-        internal void AfterRootCleanup()
-        {
-            if (disposed || completed || !EndsAfterFailure || !runEnding || RootCleanupPending()) return;
-            try { if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold(); }
-            catch (Exception exception) { logger.Exception("The end of a failed run", exception); }
-        }
+        // The composition root's cleanup after a failed update, which the result waits for; null for a run that does not drain its saves.
+        internal GuardedFailureCleanup GuardedCleanup => DrainsSaves ? guardedCleanup ?? (guardedCleanup = new GuardedFailureCleanup()) : null;
+        private GuardedFailureCleanup guardedCleanup;
+        // The root's question before that cleanup, asked anew every time.
+        internal bool WaitsForSave => DrainsSaves && !savesGivenUp && SavesOutstanding(out _) != null;
+        internal double Now => runtimeClock == null ? elapsedSeconds : runtimeClock.Elapsed.TotalSeconds;
 
         // What a save or a load still has to do, null when nothing is left; also a question for a step that has asked for a save itself. The
         // first six (working) can still change a file and are waited for without a limit; the launcher's own limit stands behind them. The
@@ -67,7 +61,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // True while the run that ends has to wait. A public offer ends with the first call, whatever else is still going on.
         private bool SavesDraining(CavalierClassService service, List<string> failures, JObject evidence)
         {
-            if (!DrainsSaves || savesDrained) return false;
+            if (!DrainsSaves) return false;
             if (!runEnding)
             {
                 runEnding = true;
@@ -79,27 +73,30 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!WithdrawCreatePublication(service)) failures.Add("The class could not be taken back at the end.");
                 }
             }
-            var working = false;
-            var waits = savesGivenUp ? null : SavesOutstanding(out working);
-            if (waits == null && RootCleanupPending?.Invoke() == true)
-            {
-                waits = "the mod's own cleanup after the update failure";
-                if (!rootAwaited) { rootAwaited = true; savesLeftSince = null; }
-            }
-            savesWaiting = waits != null;
-            if (failures.Count != 0 && (publicOffer != null || savesWaiting)) HoldWorld(evidence);
-            if (!savesWaiting) { savesDrained = true; return false; }
+            // Once over, the saves are asked again only for the root's cleanup, which may not touch a world that is being written.
+            string waits = null;
+            if (!savesGivenUp && (!savesDrained || !GuardedCleanup.MayEnd)) waits = SavesOutstanding(out var working) is string found ? SavesLeft(found, working, failures, evidence) : null;
+            // The save first, then the root's cleanup, if an update has failed; its own state says when that is over.
+            savesWaiting = waits != null || !GuardedCleanup.MayEnd;
+            if (!savesWaiting) savesDrained = true;
+            if (failures.Count != 0 && (savesWaiting || publicOffer != null)) HoldWorld(evidence);
+            if (GuardedCleanup.State != GuardedCleanupState.NotNeeded)
+                evidence["cleanup"] = new JObject { ["state"] = GuardedCleanup.State.ToString(), ["attempts"] = GuardedCleanup.Attempts, ["last"] = GuardedCleanup.Last };
+            if (GuardedCleanup.State == GuardedCleanupState.Failed)
+                AbortedOnce(failures, "The mod's own cleanup after the failed update did not succeed in " + GuardedFailureCleanup.BoundSeconds + " seconds: " + GuardedCleanup.Last);
+            return savesWaiting;
+        }
+
+        // What is still waited for, or null once its time is over: then it is a failure of the run.
+        private string SavesLeft(string waits, bool working, List<string> failures, JObject evidence)
+        {
             var seconds = Math.Round(elapsedSeconds - runEndingSince, 1);
             evidence["drain"] = new JObject { ["last"] = waits, ["seconds"] = seconds };
             savesLeftSince = working ? (double?)null : savesLeftSince ?? elapsedSeconds;
-            if (working || elapsedSeconds - savesLeftSince.Value < SaveDrainSeconds) return true;
+            if (working || elapsedSeconds - savesLeftSince.Value < SaveDrainSeconds) return waits;
             failures.Add("Not settled " + seconds + " seconds after the end: " + waits + ".");
-            // The root's cleanup still comes before the result, and has the same time of its own.
             savesGivenUp = true;
-            if (!rootAwaited && RootCleanupPending?.Invoke() == true) { rootAwaited = true; savesLeftSince = null; return true; }
-            savesDrained = true;
-            savesWaiting = false;
-            return false;
+            return null;
         }
 
         // A failed run leaves the world standing as it is: an open level-up window already holds it, an ordinary world is paused. Only a save

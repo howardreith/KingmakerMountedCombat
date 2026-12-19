@@ -52,8 +52,6 @@ namespace KingmakerMountedCombat
         // An update failure whose destructive cleanup was deferred because an
         // owned save was in flight; consumed by Update once that save settles.
         private bool failureCleanupPending;
-        // While HandleUpdateFailure runs, its own cleanup may still follow.
-        private bool handlingUpdateFailure;
 
         public CompositionRoot(IModLogger logger, string loadedModId)
         {
@@ -351,56 +349,94 @@ namespace KingmakerMountedCombat
         public void HandleUpdateFailure(Exception exception)
         {
             ThrowIfDisposed();
+            if (GuardedCleanup != null) { HandleGuardedFailure(exception); return; }
             Exception first = null;
-            // A guarded run that drains its saves gives its result, and lets the game end, only after this cleanup.
-            handlingUpdateFailure = true;
-            if (runtimeAutomation != null) runtimeAutomation.RootCleanupPending = () => handlingUpdateFailure || failureCleanupPending;
-            try
+            try { runtimeAutomation?.Abort(exception); }
+            catch (Exception abortException) { first = abortException; }
+
+            if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
             {
-                try { runtimeAutomation?.Abort(exception); }
-                catch (Exception abortException) { first = abortException; }
+                logger.Warning("Save-backed update failure is latched until the active Kingmaker loading pipeline stops; relationship cleanup and process completion remain deferred.");
+                return;
+            }
 
-                if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
-                {
-                    logger.Warning("Save-backed update failure is latched until the active Kingmaker loading pipeline stops; relationship cleanup and process completion remain deferred.");
-                    return;
-                }
-
-                // Update-failure cleanup is a full mounted cleanup over the exact live
-                // graphs an owned archive worker may be serializing. While an owned
-                // save is in flight it is latched, not skipped: persistence.Update
-                // runs first in every frame and keeps draining, and the cleanup runs
-                // on the first frame after the save settles.
-                // The same for an owned load (supplemental review PN4-F1): the pair cleanup would dismount pairs, and release
-                // Mounted Shield contributions, in the outgoing world. The retry below waits for the load to settle.
-                // And for the save of a guarded run that has failed while it was still on its way: that run waits for it first.
-                if (persistence.SaveSuspended || persistence.LoadInFlight || runtimeAutomation?.WaitsForSave == true)
-                {
-                    failureCleanupPending = true;
-                    logger.Warning("Update failure latched: an owned save or load is still in flight; mounted cleanup runs once it settles.");
-                    if (first != null)
-                    {
-                        throw new InvalidOperationException("Runtime update failure could not be handled without residue.", first);
-                    }
-                    return;
-                }
-
-                try { PerformFailureCleanup(); failureCleanupPending = false; }
-                catch (Exception cleanupException)
-                {
-                    first = first ?? cleanupException;
-                }
-
+            // Update-failure cleanup is a full mounted cleanup over the exact live
+            // graphs an owned archive worker may be serializing. While an owned
+            // save is in flight it is latched, not skipped: persistence.Update
+            // runs first in every frame and keeps draining, and the cleanup runs
+            // on the first frame after the save settles.
+            // The same for an owned load (supplemental review PN4-F1): the pair cleanup would dismount pairs, and release
+            // Mounted Shield contributions, in the outgoing world. The retry below waits for the load to settle.
+            if (persistence.SaveSuspended || persistence.LoadInFlight)
+            {
+                failureCleanupPending = true;
+                logger.Warning("Update failure latched: an owned save or load is still in flight; mounted cleanup runs once it settles.");
                 if (first != null)
                 {
                     throw new InvalidOperationException("Runtime update failure could not be handled without residue.", first);
                 }
+                return;
             }
-            finally
+
+            try { PerformFailureCleanup(); }
+            catch (Exception cleanupException)
             {
-                handlingUpdateFailure = false;
-                runtimeAutomation?.AfterRootCleanup();
+                first = first ?? cleanupException;
             }
+
+            if (first != null)
+            {
+                throw new InvalidOperationException("Runtime update failure could not be handled without residue.", first);
+            }
+        }
+
+        // ---- A failed update in a guarded run that drains its saves (GuardedFailureCleanup has the states). From the failure on, this replaces
+        // the whole ordinary update: no service is taken up again, only what brings the save and the cleanup to their end, and then the host.
+        private GuardedFailureCleanup GuardedCleanup => runtimeAutomation?.GuardedCleanup;
+
+        private void HandleGuardedFailure(Exception exception)
+        {
+            GuardedCleanup.UpdateFailed();
+            try { runtimeAutomation.Abort(exception); }
+            catch (Exception abortException) { logger.Exception("The end of a failed guarded run", abortException); }
+            StepGuardedCleanup();
+        }
+
+        private void UpdateFailedGuardedRun(float deltaTime)
+        {
+            Contained(persistence.Update);
+            Contained(removal.Update);
+            if (!GuardedCleanup.MayEnd)
+            {
+                // The retries of pair cleanup that the ordinary update makes ahead of its gates, under their guards.
+                Contained(() => { if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup()); });
+                Contained(() => { if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Relationship.RecoverContinuousDriveCleanup()); });
+                Contained(() => MountedServiceTeardownSequence.RetryWhileDisabled(teardownSteps));
+                StepGuardedCleanup();
+            }
+            runtimeAutomation.ObserveStartupPreHostEnd();
+            runtimeAutomation.Update(deltaTime);
+        }
+
+        // What fails here as well goes into the run's result, once for each reason, and keeps nothing after it from its turn.
+        private void Contained(Action update)
+        {
+            try { update(); }
+            catch (Exception exception) { runtimeAutomation.Abort(exception); }
+        }
+
+        private void StepGuardedCleanup()
+        {
+            var saves = false;
+            string held;
+            try
+            {
+                saves = runtimeAutomation.WaitsForSave;
+                held = persistence.SaveSuspended ? "an owned save is not over" : persistence.LoadInFlight ? "an owned load is not over" :
+                    world.AnyContinuousDriveCleanupPending ? "a pair is still held by its stick movement" : null;
+            }
+            catch (Exception exception) { held = "not known whether it may run: " + exception.GetType().Name + ": " + exception.Message; }
+            GuardedCleanup.Step(runtimeAutomation.Now, saves, held, PerformFailureCleanup);
         }
 
         private void PerformFailureCleanup() => ServiceLifecycleSequence.FailureCleanup(lifecycleBoundary);
@@ -427,6 +463,7 @@ namespace KingmakerMountedCombat
         {
             runtimeAutomation?.ObserveStartupPreHostStart();
             ThrowIfDisposed();
+            if (GuardedCleanup != null && GuardedCleanup.State != GuardedCleanupState.NotNeeded) { UpdateFailedGuardedRun(deltaTime); return; }
             // Proper Flanking 2 compatibility: binds the mod when it loaded after this one (never throws).
             patches.PollOptionalIntegrations();
             horseCompanion.Update();
@@ -453,8 +490,7 @@ namespace KingmakerMountedCombat
             // A latched update-failure cleanup runs on the first frame after the
             // owned save that deferred it has settled, and after retained
             // stick-movement cleanup that held it back is established.
-            if (failureCleanupPending && !persistence.SaveSuspended && !world.AnyContinuousDriveCleanupPending && !persistence.LoadInFlight &&
-                runtimeAutomation?.WaitsForSave != true)
+            if (failureCleanupPending && !persistence.SaveSuspended && !world.AnyContinuousDriveCleanupPending && !persistence.LoadInFlight)
             {
                 failureCleanupPending = false;
                 PerformFailureCleanup();
@@ -473,8 +509,6 @@ namespace KingmakerMountedCombat
             {
                 movementTelemetry?.Update(deltaTime);
             }
-            // A runtime that has failed is not taken up again while such a run still waits for its save or for the cleanup above.
-            if (runtimeAutomation?.EndsAfterFailure == true) return;
             if (!IsEnabled)
             {
                 return;
