@@ -52,6 +52,8 @@ namespace KingmakerMountedCombat
         // An update failure whose destructive cleanup was deferred because an
         // owned save was in flight; consumed by Update once that save settles.
         private bool failureCleanupPending;
+        // While HandleUpdateFailure runs, its own cleanup may still follow.
+        private bool handlingUpdateFailure;
 
         public CompositionRoot(IModLogger logger, string loadedModId)
         {
@@ -136,19 +138,7 @@ namespace KingmakerMountedCombat
                     () => movementTelemetry);
                 // The lab-only Cavalier publication scenarios (a guarded runtime request only) reach the class service here.
                 if (runtimeAutomation != null) runtimeAutomation.CavalierClass = cavalierClass;
-                // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
-                // Sprint 4 ordinary-control rows never select them.
-                nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&
-                    runtimeAutomation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
-                    !Diagnostics.RuntimeRequest.IsCavalierStrike(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint6FeatScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint7ChargeScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint8PaladinScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize2ControlsScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize3EconomyScenario(runtimeAutomation.Request.Scenario) &&
-                    runtimeAutomation.Request.Finalize2Controls != true;
+                nativeControls.RetiredPrimaryHelpersSelected = SelectsRetiredHelpers(runtimeAutomation);
                 if (runtimeAutomation != null && !runtimeAutomation.IsManualReview)
                 {
                     movementTelemetry = new MovementTelemetryWriter(
@@ -342,47 +332,74 @@ namespace KingmakerMountedCombat
             public void DropRetainedIntent(string reason) => root.persistence.DropRetainedIntent(reason);
         }
 
+        // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
+        // Sprint 4 ordinary-control rows never select them, nor do the public Cavalier runs, which play as a player does.
+        private static bool SelectsRetiredHelpers(RuntimeAutomationHost automation) =>
+            automation != null && !automation.IsManualReview &&
+            automation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
+            !Diagnostics.CavalierPublic.Is(automation.Request.Scenario) &&
+            !Diagnostics.RuntimeRequest.IsCavalierStrike(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint6FeatScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint7ChargeScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint8PaladinScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize2ControlsScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize3EconomyScenario(automation.Request.Scenario) &&
+            automation.Request.Finalize2Controls != true;
+
         public void HandleUpdateFailure(Exception exception)
         {
             ThrowIfDisposed();
             Exception first = null;
-            try { runtimeAutomation?.Abort(exception); }
-            catch (Exception abortException) { first = abortException; }
-
-            if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
+            // A guarded run that drains its saves gives its result, and lets the game end, only after this cleanup.
+            handlingUpdateFailure = true;
+            if (runtimeAutomation != null) runtimeAutomation.RootCleanupPending = () => handlingUpdateFailure || failureCleanupPending;
+            try
             {
-                logger.Warning("Save-backed update failure is latched until the active Kingmaker loading pipeline stops; relationship cleanup and process completion remain deferred.");
-                return;
-            }
+                try { runtimeAutomation?.Abort(exception); }
+                catch (Exception abortException) { first = abortException; }
 
-            // Update-failure cleanup is a full mounted cleanup over the exact live
-            // graphs an owned archive worker may be serializing. While an owned
-            // save is in flight it is latched, not skipped: persistence.Update
-            // runs first in every frame and keeps draining, and the cleanup runs
-            // on the first frame after the save settles.
-            // The same for an owned load (supplemental review PN4-F1): the pair cleanup would dismount pairs, and release
-            // Mounted Shield contributions, in the outgoing world. The retry below waits for the load to settle.
-            // And for the save of a guarded run that has failed while it was still on its way: that run waits for it first.
-            if (persistence.SaveSuspended || persistence.LoadInFlight || runtimeAutomation?.WaitsForSave == true)
-            {
-                failureCleanupPending = true;
-                logger.Warning("Update failure latched: an owned save or load is still in flight; mounted cleanup runs once it settles.");
+                if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
+                {
+                    logger.Warning("Save-backed update failure is latched until the active Kingmaker loading pipeline stops; relationship cleanup and process completion remain deferred.");
+                    return;
+                }
+
+                // Update-failure cleanup is a full mounted cleanup over the exact live
+                // graphs an owned archive worker may be serializing. While an owned
+                // save is in flight it is latched, not skipped: persistence.Update
+                // runs first in every frame and keeps draining, and the cleanup runs
+                // on the first frame after the save settles.
+                // The same for an owned load (supplemental review PN4-F1): the pair cleanup would dismount pairs, and release
+                // Mounted Shield contributions, in the outgoing world. The retry below waits for the load to settle.
+                // And for the save of a guarded run that has failed while it was still on its way: that run waits for it first.
+                if (persistence.SaveSuspended || persistence.LoadInFlight || runtimeAutomation?.WaitsForSave == true)
+                {
+                    failureCleanupPending = true;
+                    logger.Warning("Update failure latched: an owned save or load is still in flight; mounted cleanup runs once it settles.");
+                    if (first != null)
+                    {
+                        throw new InvalidOperationException("Runtime update failure could not be handled without residue.", first);
+                    }
+                    return;
+                }
+
+                try { PerformFailureCleanup(); failureCleanupPending = false; }
+                catch (Exception cleanupException)
+                {
+                    first = first ?? cleanupException;
+                }
+
                 if (first != null)
                 {
                     throw new InvalidOperationException("Runtime update failure could not be handled without residue.", first);
                 }
-                return;
             }
-
-            try { PerformFailureCleanup(); }
-            catch (Exception cleanupException)
+            finally
             {
-                first = first ?? cleanupException;
-            }
-
-            if (first != null)
-            {
-                throw new InvalidOperationException("Runtime update failure could not be handled without residue.", first);
+                handlingUpdateFailure = false;
+                runtimeAutomation?.AfterRootCleanup();
             }
         }
 
@@ -456,6 +473,8 @@ namespace KingmakerMountedCombat
             {
                 movementTelemetry?.Update(deltaTime);
             }
+            // A runtime that has failed is not taken up again while such a run still waits for its save or for the cleanup above.
+            if (runtimeAutomation?.EndsAfterFailure == true) return;
             if (!IsEnabled)
             {
                 return;

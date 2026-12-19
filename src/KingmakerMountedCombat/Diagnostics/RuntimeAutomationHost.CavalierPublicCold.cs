@@ -36,6 +36,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var graph = service.Graph;
             var source = request.CavalierCold;
             var units = PublicUnits(game);
+            publicEvidence["world"] = PublicWorld(game);
+            PublicParty(source.OwnerId, source.PawOwnerId);
             if (request.Scenario == CavalierPublic.Older)
             {
                 var found = MountedRemovalPreparation.FindPermanentReferences(game, horseCompanion);
@@ -61,6 +63,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         PublicBuild(graph, sword.Progression.Race, sword.CharacterName, CavalierOrder.Sword, swordRow).CommitOwnLevel(sword);
                     });
                     Then("Horse", () => PublicSettled(sword, horseCompanion.HorseUpgrade, swordRow), 20);
+                    Then("world read", () => publicEvidence["worldAdvanced"] = PublicWorld(game));
                     Then("human read", () => PublicAssert(PublicPair(sword, graph, swordRow, "advanced", 2, horseCompanion.HorseUnit, 3) && sword.Pet.UniqueId == source.PetId, "Cavalier 2, the Horse"));
                 }
             }
@@ -172,9 +175,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 into["cast"]["acted"] = cast.IsActed;
                 into["cast"]["executor"] = cast.Executor?.UniqueId;
                 into["cast"]["ability"] = cast.Spell?.Blueprint.name;
+                into["cast"]["abilityId"] = cast.Spell?.Blueprint.AssetGuid;
                 return cast.IsFinished && PublicLent(main);
             }, 30);
-            Then("select main", () => { into["wards"] = PublicWards(game); into["wardedNoAlly"] = PublicWardedNoAlly(game, paw); into["cast"]["poolsAfter"] = CavalierPublicSteps.Identity(paw, graph)["pools"]; PublicSelect(main.Unit); });
+            Then("select main", () => { into["wards"] = PublicWards(game); into["wardedNoAlly"] = PublicWardedNoAlly(game, paw); into["worldWithWard"] = PublicWorld(game); into["cast"]["poolsAfter"] = CavalierPublicSteps.Identity(paw, graph)["pools"]; PublicSelect(main.Unit); });
             // A player may have the automatic filling off, or no free slot: then nothing is shown about a kept slot, and the record says why.
             Then("toggle on the bar", () => {
                 if ((into["barWithWard"] = CavalierPublicSteps.Bar(main)).Any()) return true;
@@ -192,6 +196,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var refusal = check();
                 into["refusal"] = refusal;
                 refusal["mounted"] = PublicMounted(sword);
+                refusal["world"] = PublicWorld(game);
                 refusal["filesBefore"] = files;
                 refusal["filesAfter"] = PublicFiles();
                 PublicAssert(!refusal.Value<bool>("accepted") && refusal["references"].Any() && !refusal["worldReasons"].Any() && PublicMounted(sword), "refused, still mounted");
@@ -244,6 +249,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 into["memoryBefore"] = memories();
                 PublicMay("the cleanup save");
                 coldIsolation.Authority.ReserveCavalierSpentManual(request.CavalierCold.Manual, game.SaveManager.FindUnusedSaveNumber(SaveInfo.SaveType.Manual));
+                into["worldRetrained"] = PublicWorld(game);
                 into["acceptance"] = check();
             });
             Then("cleanup save", () => { into["writing"] = removal.PendingDiagnostics; return removal.State != RemovalPreparationState.Saving && !NativePersistenceIsolation.HasPendingWrites; }, 150);

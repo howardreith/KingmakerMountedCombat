@@ -61,6 +61,7 @@ $observerRequest = Read-KmcJson $ObserverRequestPath
 $absent = [string]$request.scenario -ceq 'cavalier-removal-absent'
 $load = if ($absent) { $request.cavalierCold.manual } else { $request.persistenceLoad }
 $case = if ($absent) { '' } else { [string]$request.persistenceCase }
+if ($absent) { Assert-KmcPublicObserverRequest $request $observerRequest (Get-KmcLabRoot) }
 if (-not $absent -and ([string]$request.scenario -cne 'persistence-p07-load' -or [string]$request.persistenceCase -cnotin @('removal-no-dll','mounted-charge-removal-no-dll'))) { throw 'The observer result belongs only to the no-DLL removal case.' }
 Assert-KmcExactProperties $result @('schemaVersion','evidenceKind','runId','transactionToken','processId','startedAtUtc','completedAtUtc','status',
     'observerVersion','observerAssembly','requestSha256','stage','checks','checkPassCount','checkFailCount','errors','observations') 'observer result'

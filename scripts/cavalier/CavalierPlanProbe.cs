@@ -646,7 +646,9 @@ public static class CavalierPlanProbe
             harmony.Patch(type.GetMethod("UpdateCavalierIsolatedCold", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("FixtureHere", F))); stub(targets.GetMethod("Dispose", F), "Skip");
             string phaseLock = System.IO.Path.Combine(state, "cavalier-publication-live.lock"); Action hold = () => locks.Add(new System.IO.FileStream(phaseLock, System.IO.FileMode.Create, System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite)); hold();
             MethodInfo update = type.GetMethod("UpdateCavalierIsolatedCold", F); object host8 = null, root8 = null; double clock = 0; System.Threading.Tasks.TaskCompletionSource<bool> worker = null;
-            Func<int, bool> frames = count => { for (int i = 0; i < count && ended == null; i++) { Set(host8, "elapsedSeconds", ++clock); update.Invoke(host8, null); LoaderTicks(); } return ended == null; };
+            // What the root's own update does before the run in each frame: a cleanup it has put off is run once the save has ended.
+            Action rootFrame = () => { if (root8 == null || !(bool)Get(root8, "failureCleanupPending") || (bool)Get(host8, "WaitsForSave") || (bool)Get(saving, "SaveSuspended")) return; Set(root8, "failureCleanupPending", false); K("CompositionRoot").GetMethod("PerformFailureCleanup", F).Invoke(root8, null); };
+            Func<int, bool> frames = count => { for (int i = 0; i < count && ended == null; i++) { Set(host8, "elapsedSeconds", ++clock); rootFrame(); update.Invoke(host8, null); LoaderTicks(); } return ended == null; };
             Func<string, bool> begin = phase =>
             {
                 host8 = start(scenario); Admit(host8, game, rider, root); clock = 0; writesAsked = targetsGone = 0; acts.Clear(); rootCleans = 0; heldSave = null; Set(loader, "m_CurrentProcess", null); loadingNow = leasedNow = writtenNow = false; worker = new System.Threading.Tasks.TaskCompletionSource<bool>(); saving = Blank(K("Integration.MountedPersistenceService"));
@@ -676,7 +678,7 @@ public static class CavalierPlanProbe
                     foreach (string later in new[] { "queued", "writing", "routine" }) if (phase == "queued" || later == "routine") { SaveIs(later, worker); still &= frames(5) && untouched8(); }
                     SaveIs("lease", worker); still &= frames(5) && untouched8(); SaveIs("over", worker);
                 }
-                string before = seen8(); still &= rootCleans == 0; bool goes = !frames(12);
+                string before = seen8(); still &= rootCleans == 0; bool goes = !frames(12) && rootCleans == (fault == "the abort from outside" ? 1 : 0);
                 Check(on && none && whole && still && goes && targetsGone > 0 && (pausedNow || held8) && !(bool)Get(host8, "WaitsForSave") && writesAsked == 1 && acts.Count(a => a == "poll" || a == "state") == 1 && ended.StartsWith("FAIL") && ended.Contains(first) && (string)((JObject)Get(host8, "coldEvidence"))["drain"]["last"] == (held8 ? "the game is loading or saving" : "a save is not closed"),
                     fault + " while the save is " + phase + ": no order, no resumed time, no target removed and no result until it has ended, then one failed result and no second request: " + first + " | " + before + " | " + seen8());
             }

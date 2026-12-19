@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using Harmony12;
 using Kingmaker;
 using Kingmaker.Blueprints;
@@ -41,7 +43,7 @@ namespace KmcRemovalObserver
         private static CavalierAbsence current;
         private readonly ObserverCavalier expected;
         private readonly HashSet<string> identities;
-        private readonly HashSet<string> missed = new HashSet<string>(StringComparer.Ordinal), missedBefore = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> missed = new HashSet<string>(StringComparer.Ordinal), found = new HashSet<string>(StringComparer.Ordinal), before = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> refusedSaves = new List<string>();
         private readonly Func<bool> dialog, working;
         private HarmonyInstance harmony;
@@ -90,20 +92,33 @@ namespace KmcRemovalObserver
 
         private static void LookupPostfix(string assetId, BlueprintScriptableObject __result)
         {
-            if (current != null && ReferenceEquals(__result, null)) current.Looked(assetId);
+            if (current != null) current.Looked(assetId, !ReferenceEquals(__result, null));
         }
 
         // Set as the save is loaded. Before that another mod may ask whether this one is there, which says nothing about the save.
         internal volatile bool Loading;
 
-        internal void Looked(string identity)
+        // Every lookup of an identity of the mod counts, also one that something in this process answers.
+        internal void Looked(string identity, bool answered)
         {
             if (identity == null || !identities.Contains(identity)) return;
-            lock (missed) (Loading ? missed : missedBefore).Add(identity);
+            lock (missed) (!Loading ? before : answered ? found : missed).Add(identity);
         }
 
-        internal string[] Missed { get { lock (missed) return missed.OrderBy(id => id, StringComparer.Ordinal).ToArray(); } }
-        internal string[] MissedBefore { get { lock (missed) return missedBefore.OrderBy(id => id, StringComparer.Ordinal).ToArray(); } }
+        private string[] Sorted(HashSet<string> set) { lock (missed) return set.OrderBy(id => id, StringComparer.Ordinal).ToArray(); }
+        internal string[] Missed => Sorted(missed);
+        internal string[] Found => Sorted(found);
+        internal string[] Before => Sorted(before);
+
+        // The digest of the set this observer really looks for, as the launcher computes it for the candidate's list.
+        internal string Registry
+        {
+            get
+            {
+                using (var sha = SHA256.Create())
+                    return BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes(string.Join("\n", identities.OrderBy(id => id, StringComparer.Ordinal).ToArray())))).Replace("-", string.Empty).ToLowerInvariant();
+            }
+        }
         internal string[] RefusedSaves => refusedSaves.ToArray();
 
         // Whether a line of the engine's log speaks of the mod by one of its identities.

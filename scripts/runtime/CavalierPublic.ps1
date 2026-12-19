@@ -132,7 +132,7 @@ function Get-KmcPublicSource([string]$LabRoot, $BudgetRecord, [string]$Scenario,
     $path = Join-Path $saves $leaf
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-KmcSha256 $path) -cne $ExpectedSha256) { throw 'The producer save is not the pinned one.' }
     $registered = @()
-    if ($absent) { $public = $game.cavalierIsolatedCold.public; $saved = $public.removal.cleanup; $ids = $request.cavalierCold; Assert-KmcPublicRegistered $public.removal.registered; $registered = @($public.removal.registered) }
+    if ($absent) { $public = $game.cavalierIsolatedCold.public; $saved = $public.removal.cleanup; $ids = Get-KmcPublicPeople $game; Assert-KmcPublicSamePeople $ids $request.cavalierCold; Assert-KmcPublicRegistered $public.removal.registered; $registered = @($public.removal.registered) }
     else { $created = $game.cavalierIsolatedCreate; $saved = $created.manual }
     if (-not $older -and [string]$saved.sha256 -cne $ExpectedSha256) { throw 'The producer recorded another save than the pinned one.' }
     $manual = [ordered]@{ internalName = $(if ($older) { Get-KmcPublicSaveName $path } elseif ($absent) { 'KMC_CLEANUP' } else { 'KMC_CAV' }); fileName = $leaf; sha256 = $ExpectedSha256; length = [long](Get-Item -LiteralPath $path).Length; lastWriteTimeUtcTicks = 0
@@ -154,6 +154,16 @@ function Get-KmcPublicSaveName([string]$Path) {
         $reader = New-Object IO.StreamReader($zip.GetEntry('header.json').Open())
         try { return [string]($reader.ReadToEnd() | ConvertFrom-Json).Name } finally { $reader.Dispose() }
     } finally { $zip.Dispose() }
+}
+
+# The main character, the two Cavaliers and their companions as a removal run itself loaded them. Its request named them before; the two must agree.
+function Get-KmcPublicPeople($Game) {
+    $cold = Read-KmcPublic $Game 'cavalierIsolatedCold'
+    return [pscustomobject]@{ mainId = [string](Read-KmcPublic $cold 'world.mainActor'); ownerId = [string](Read-KmcPublic $cold 'public.sword.loaded.id'); petId = [string](Read-KmcPublic $cold 'public.sword.loaded.pet.id')
+        pawOwnerId = [string](Read-KmcPublic $cold 'public.paw.loaded.id'); pawPetId = [string](Read-KmcPublic $cold 'public.paw.loaded.pet.id') }
+}
+function Assert-KmcPublicSamePeople($People, $Named) {
+    foreach ($name in @('mainId','ownerId','petId','pawOwnerId','pawPetId')) { Assert-KmcPublic (-not [string]::IsNullOrWhiteSpace($People.$name) -and (Read-KmcPublic $Named $name) -ceq $People.$name) ('the request names another ' + $name + ' than the removal run loaded') }
 }
 
 # Both questions at once, before anything is recorded, and the same once more under the lock: this package is the private candidate, and the run
@@ -259,6 +269,7 @@ function Assert-KmcPublicPair($Row, [ValidateSet('Sword','Paw')][string]$Order, 
     $paw = $Order -ceq 'Paw'; $mount = if ($paw) { 'RidingDog' } else { 'Horse' }
     Assert-KmcPublic ((Read-KmcPublic $Row 'race') -ceq $(if ($paw) { 'Halfling' } else { 'Human' })) ($What + ': race')
     Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Row 'classes') @("CavalierClass:$Level" + $(if ($paw) { '/CavalierGendarmeArchetype' } else { '' }))) ($What + ': class, level or archetype')
+    Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Row 'classIds') @($KmcPublicIds['Class'] + ":$Level" + $(if ($paw) { '/' + $KmcPublicIds['Archetype.Gendarme'] } else { '' }))) ($What + ': class, level or archetype by its identity')
     Read-KmcPublicNumber $Row 'level' $Level
     Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Row 'orders') @($Order)) ($What + ': not exactly its one order')
     Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Row 'bonds') @($mount)) ($What + ': not exactly its one mount bond')
@@ -312,7 +323,61 @@ function Get-KmcPublicChoice($Level, [string]$Selection) {
     Assert-KmcPublic ($made.Count -eq 1) ('the choice ' + $Selection + ' was made ' + $made.Count + ' times')
     return ([string]$made[0]).Substring($Selection.Length + 1)
 }
-function Assert-KmcPublicFeat($Row, [string]$Feat, [string]$What) { Assert-KmcPublic ($Feat.Length -gt 0 -and @(@(Read-KmcPublicRows $Row 'features') | Where-Object { ([string]$_).StartsWith($Feat + ':', [StringComparison]::Ordinal) }).Count -eq 1) ($What + ': the Gendarme feat ' + $Feat + ' is missing') }
+# A feat he chose for the class is on him exactly once, at rank one; what other mods or the game add beside it is no question here.
+function Assert-KmcPublicFeat($Row, [string]$Feat, [string]$What) {
+    $held = @(@(Read-KmcPublicRows $Row 'features') | Where-Object { ([string]$_).StartsWith($Feat + ':', [StringComparison]::Ordinal) })
+    Assert-KmcPublic ($Feat.Length -gt 0 -and $held.Count -eq 1 -and $held[0] -ceq ($Feat + ':1')) ($What + ': the chosen feat ' + $Feat + ' is not there exactly once at rank one, but as: ' + ($held -join ', '))
+}
+
+# The choices of the mod as the game files them (Domain/CavalierBlueprintIds.cs), and the eleven native teamwork feats, as Cavalier Tactician pins
+# them (CavalierTactician.ps1).
+$KmcPublicChoices = @{ Order = 'e693019104b2ceeed95524e6c57757be'; Tactician = '0067e86b72d5971a30deeedbd6229b4e'; Combat = 'af40636dca86e435b03900a3c4d4b67c'; Mount = 'ae01aac3ed65d90e7acc46b66356e0cd'; PawMount = '89cf56b0a158b32424dbc8fcf6f23a66'
+    HonorAlignment = '6532012e7da0e3868cdd31aa560a92c9'; HonorSave = '3530f3f3c8c483567aa9b8c1704b9362' }
+$KmcPublicChosen = @{ Sword = '1584aaa4ad32ff2b3f86e5513b84759a'; Paw = '0d0cbac4f09f70ecf4c9a4d8ba2dec59'; Horse = 'b9cfcda10883b8e6a33f85f7ba829127'; RidingDog = 'ddc68d9a8dd9645929f41037a8efdb9d' }
+$KmcPublicTeamwork = [ordered]@{ AlliedSpellcaster = '9093ceeefe9b84746a5993d619d7c86f'; BackToBack = 'c920f2cd2244d284aa69a146aeefcb2c'; CoordinatedDefense = '992fd59da1783de49b135ad89142c6d7'; CoordinatedManeuvers = 'b186cea78dce3a04aacff0a81786008c'
+    Outflank = '422dab7309e1ad343935f33a4d6e9f11'; PreciseStrike = '5662d1b793db90c4b9ba68037fd2a768'; ShakeItOff = '6337b37f2a7c11b4ab0831d6780bce2a'; ShieldedCaster = '0b707584fc2ea724aa72c396c2230dc7'; ShieldWall = '8976de442862f82488a4b138a0a89907'
+    SiezeTheMoment = '1191ef3065e6f8e4f9fbe1b7e3c0f760'; TandemTrip = 'd26eb8ab2aabd0e45a4d7eec0340bbce' }
+
+$KmcPublicHonor = [ordered]@{ CavalierHonorLawfulGood = '8f2dd3b21869b8876685eb79e96c6884'; CavalierHonorNeutralGood = '87c062ec570a5549ce96481eabab7dae'; CavalierHonorChaoticGood = 'd4228d8438054780d136796e94111ab4'; CavalierHonorLawfulNeutral = '74b80a78b2173906e8f5a97fc5303197'
+    CavalierHonorTrueNeutral = 'fc7a9fa74f1df84a98ea1095aeece70f'; CavalierHonorChaoticNeutral = 'e52a73e3ac24c8c554cd626e77e37baf'; CavalierHonorLawfulEvil = '67e7715e7b53896c29ecb0bf79e65cc8'; CavalierHonorNeutralEvil = '92f258fa6c636fcbdceb5edff26cda69'; CavalierHonorChaoticEvil = 'ac364eb7592ec7e352c4a85dd1483b16' }
+$KmcPublicHonorSave = [ordered]@{ CavalierHonorFortitude = 'a4591ccb2c194181ed982a7f776d4f73'; CavalierHonorReflex = '2fd555bd47aa5717a77208f8482167d4'; CavalierHonorWill = '697fb24ca65502ce3f53a70916019f13' }
+
+# The other identities the readers judge by (Domain/CavalierBlueprintIds.cs and the companion service); the gate compares all of them with the product.
+$KmcPublicIds = @{ 'Class' = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; 'Archetype.Gendarme' = '25d03c8015ffc2c5485ec5a7251a176b'; 'Progression' = '61b188a84459c0b2da215abe64d116bf'; 'Proficiencies' = 'd5c8e0ca898382ba8f1015019d2bec25'; 'OrderSelection' = 'e693019104b2ceeed95524e6c57757be'
+    'Challenge.Feature' = '9fbfdc4497a6bfc289c20381bf90dd31'; 'Challenge.Ability' = 'baafaf605cf7ae6d09d4f054690406c5'; 'Challenge.Resource' = '41793a4d36279bbceeca0b2d0a3eaa6f'
+    'Tactician.Feature' = '7f5fd6c77bd7ac53d3446e43acb9f243'; 'Tactician.Selection' = '0067e86b72d5971a30deeedbd6229b4e'; 'Tactician.Ability' = 'f7b00160924a01a3b4abe63e91a3b2d4'; 'Tactician.Resource' = '6fcc16a6de4db5a16f804dfad3dcc7d8'
+    'Gendarme.CombatSelection' = 'af40636dca86e435b03900a3c4d4b67c'; 'Bond.Selection' = 'ae01aac3ed65d90e7acc46b66356e0cd'; 'Bond.PawSelection' = '89cf56b0a158b32424dbc8fcf6f23a66'; 'Bond.Progression' = 'a1762daa510ac89e28120399e864437e'; 'Bond.Horse' = 'b9cfcda10883b8e6a33f85f7ba829127'; 'Bond.RidingDog' = 'ddc68d9a8dd9645929f41037a8efdb9d'
+    'Order.Sword' = '1584aaa4ad32ff2b3f86e5513b84759a'; 'Order.Sword.Challenge' = '5105103b59d4c14a34fa43a983300c39'; 'Order.Sword.Ability2' = 'b0a50be9f9dc1b1a3e470aa59831ae6e'; 'Order.Sword.HonorAlignmentSelection' = '6532012e7da0e3868cdd31aa560a92c9'; 'Order.Sword.HonorSaveSelection' = '3530f3f3c8c483567aa9b8c1704b9362'
+    'Order.Paw' = '0d0cbac4f09f70ecf4c9a4d8ba2dec59'; 'Order.Paw.Challenge' = 'fc48ae0eca1db8dffa215a6ba501a0ef'; 'Order.Paw.Ability2' = 'c6d94fe98dff6025d151debee6554fab'; 'Order.Paw.Ward.Ability' = '69b3dc7581a7b1d9c24e3f5e97155a0d'
+    'Order.Paw.Ward.Fortitude.Resource' = '3a7d7dd08a79c2c5e9825287f9efda2b'; 'Order.Paw.Ward.Reflex.Resource' = '5140e4036be8d5accbc3a3409346a376'; 'Order.Paw.Ward.Will.Resource' = '81b4ed99145b35d86b933c1410d50ea4'
+    'Order.Paw.Ward.Will.Ability' = '9891e03ee2d31edd10a36cf70fca7396'; 'Order.Paw.Ward.Will.Buff' = '32856f6bc8ed6614615c215071957a9d'; 'Order.Paw.Ward.Toggle' = '3153e7c406cf55eea13e28bfc307300b'; 'Order.Paw.Ward.ToggleBuff' = '8ed41dab8e42b64cb5709668cde42ed3' }
+$KmcPublicControls = @{ MountCompanion = 'f053faad986631688defa003cd7bda0e'; MountState = '26151090ad4744ea96dbb7e0537a4a7f'; Dismount = '3af2b81f4d72bbb30501fa730fcdf36e'; MountedCharge = 'd79eaec224a7a832e738eb81baef9d49' }
+$KmcPublicDogSize = '92fb07c3d6e14a58bd23c8e1f47a0d69'
+$KmcPublicFighter = '48ac8db94d5de7645906c7d0ad3bcfbd'
+
+# The feat a Cavalier chose at level 1, with its identity: one the choice offered him, and for the Tactician one of the eleven.
+function Get-KmcPublicPick($Unit, [string]$Order) {
+    $selection = if ($Order -ceq 'Paw') { 'CavalierCombatFeatSelection' } else { 'CavalierTacticianSelection' }
+    $name = Get-KmcPublicChoice @(Read-KmcPublicRows $Unit 'builder')[0] $selection
+    $offered = @(@(Read-KmcPublicRows $Unit 'offered') | Where-Object { [string]$_.name -ceq $name })
+    Assert-KmcPublic ($offered.Count -eq 1 -and [string]$offered[0].feature -cmatch '^[0-9a-f]{32}$') ('the feat ' + $name + ' was not offered by ' + $selection)
+    $feature = [string]$offered[0].feature
+    Assert-KmcPublic ($Order -ceq 'Paw' -or ($KmcPublicTeamwork.Contains($name) -and $KmcPublicTeamwork[$name] -ceq $feature)) ('the feat ' + $name + ' is no native teamwork feat')
+    return [pscustomobject]@{ name = $name; feature = $feature }
+}
+# Every choice of the class is on file exactly once, at its level, and gave its feature at rank one; nothing of the mod is on file beside them.
+function Assert-KmcPublicChosen($Row, [string]$Order, $Pick, [string]$What, [string[]]$Honor = @(), [bool]$Gendarme = ($Order -ceq 'Paw')) {
+    $mount = if ($Order -ceq 'Paw') { @('PawMount','RidingDog') } else { @('Mount','Horse') }
+    $expected = @(@{ s = 'Order'; l = 1; f = $KmcPublicChosen[$Order] }, @{ s = $(if ($Gendarme) { 'Combat' } else { 'Tactician' }); l = 1; f = $Pick.feature }, @{ s = $mount[0]; l = 1; f = $KmcPublicChosen[$mount[1]] })
+    if ($Honor.Count -eq 2) { $expected += @(@{ s = 'HonorAlignment'; l = 2; f = $KmcPublicHonor[$Honor[0]]; n = $Honor[0] }, @{ s = 'HonorSave'; l = 2; f = $KmcPublicHonorSave[$Honor[1]]; n = $Honor[1] }) }
+    $rows = @(Read-KmcPublicRows $Row 'selections')
+    foreach ($one in $expected) {
+        $mine = @($rows | Where-Object { [string]$_.selection -ceq $KmcPublicChoices[$one.s] })
+        Assert-KmcPublic ($mine.Count -eq 1 -and [long]$mine[0].level -eq $one.l -and -not [string]::IsNullOrEmpty($one.f) -and [string]$mine[0].feature -ceq $one.f -and (-not $one.ContainsKey('n') -or [string]$mine[0].name -ceq $one.n) -and (@($mine[0].held) -join ',') -ceq '1') ($What + ': the choice ' + $one.s + ' is not on file exactly once at level ' + $one.l + ' with its feature held, but as: ' + (@($mine | ForEach-Object { [string]$_.level + '/' + $_.name + '/' + $_.feature + '/held ' + (@($_.held) -join ',') }) -join '; '))
+    }
+    Assert-KmcPublic ($rows.Count -eq $expected.Count) ($What + ': ' + $rows.Count + ' choices of the mod are on file, not ' + $expected.Count)
+    Assert-KmcPublicFeat $Row $Pick.name $What
+}
 
 # What a run could not show, although nothing was wrong: printed with its verdict, never counted as shown.
 $script:KmcPublicNotes = New-Object 'System.Collections.Generic.List[string]'
@@ -348,8 +413,9 @@ function Assert-KmcPublicCreated($Request, $Holder) {
     Read-KmcPublicFlag $paw[0] 'archetypeAdded' $true
     Assert-KmcPublicLevel $paw[1] 2 'CavalierClass' @()
     Assert-KmcPublic ((Read-KmcPublic $public 'paw.created.id') -ceq (Read-KmcPublic $public 'paw.advanced.id') -and (Read-KmcPublic $public 'paw.created.pet.id') -ceq (Read-KmcPublic $public 'paw.advanced.pet.id')) 'the second level changed the halfling or his Riding Dog for another'
-    $feat = Get-KmcPublicChoice $paw[0] 'CavalierCombatFeatSelection'
-    foreach ($row in @('created','advanced')) { Assert-KmcPublicFeat (Read-KmcPublic $public ('paw.' + $row)) $feat ('the halfling, ' + $row) }
+    $feat = Get-KmcPublicPick (Read-KmcPublic $public 'paw') 'Paw'; $teamwork = Get-KmcPublicPick (Read-KmcPublic $public 'sword') 'Sword'
+    foreach ($row in @('sword.created','saved.sword')) { Assert-KmcPublicChosen (Read-KmcPublic $public $row) 'Sword' $teamwork ('the human, ' + $row) }
+    foreach ($row in @('paw.created','paw.advanced','saved.paw')) { Assert-KmcPublicChosen (Read-KmcPublic $public $row) 'Paw' $feat ('the halfling, ' + $row) }
     Assert-KmcPublic (@(Read-KmcPublicRows $public 'paw.advanced.mounts').Count -eq 2 -and (Test-KmcPublicSame (Read-KmcPublic $public 'paw.created.mounts') (Read-KmcPublic $public 'paw.advanced.mounts'))) 'the mounts in the world are not the same two before and after the second level'
     # The Paw, the Sword instead, the Paw again: each state whole, the third exactly the first.
     $states = @(Read-KmcPublicRows $public 'paw.switch')
@@ -360,17 +426,18 @@ function Assert-KmcPublicCreated($Request, $Holder) {
         Assert-KmcPublic ((Test-KmcPublicList (Read-KmcPublic $state 'orders') @($order)) -and (Test-KmcPublicList (Read-KmcPublic $state 'bonds') @($(if ($index -eq 1) { 'Horse' } else { 'RidingDog' }))) -and
             $features -ccontains ('CavalierOrder' + $order + 'Progression:1') -and @($features | Where-Object { $_ -cmatch ('^Cavalier(Order)?' + $other) -or $_ -cmatch $(if ($index -eq 1) { 'RidingDog' } else { 'MountHorse' }) }).Count -eq 0) ('state ' + ($index + 1) + ' of the changed order keeps something of the other one')
         Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $state 'ofMod') @(Get-KmcPublicFeatures $order $true 1)) ('state ' + ($index + 1) + ' of the changed order has something missing or twice')
-        Assert-KmcPublicFeat $state $feat ('state ' + ($index + 1) + ' of the changed order')
+        Assert-KmcPublicChosen $state $order $feat ('state ' + ($index + 1) + ' of the changed order') @() $true
     }
     # The order's skill goes and comes with it, whatever else gives the same skill.
     foreach ($row in @(@('SkillLoreReligion',1),@('SkillLoreNature',-1))) { Assert-KmcPublic ([long](Read-KmcPublic $states[1] ('skillGrants.' + $row[0])) -eq [long](Read-KmcPublic $states[0] ('skillGrants.' + $row[0])) + $row[1]) ('the class skill ' + $row[0] + ' does not follow the order') }
     foreach ($pair in @(@('sword','created'),@('paw','advanced'))) {
         $grown = Read-KmcPublic $public ($pair[0] + '.' + $pair[1]); $saved = Read-KmcPublic $public ('saved.' + $pair[0])
-        foreach ($name in @('id','classes','orders','bonds','ofMod','skills','pools','abilities')) { Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $grown $name) (Read-KmcPublic $saved $name)) ('the saved ' + $pair[0] + ' is not the one that was built: ' + $name) }
+        foreach ($name in @('id','classIds','orders','bonds','ofMod','selections','pools','abilities')) { Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $grown $name) (Read-KmcPublic $saved $name)) ('the saved ' + $pair[0] + ' is not the one that was built: ' + $name) }
         Assert-KmcPublic ((Read-KmcPublic $grown 'pet.id') -ceq (Read-KmcPublic $saved 'pet.id')) 'the saved pet is another one'
-        if ($pair[0] -ceq 'paw') { Assert-KmcPublicPair $saved 'Paw' 2 'the saved halfling'; Assert-KmcPublicFeat $saved $feat 'the saved halfling' } else { Assert-KmcPublicPair $saved 'Sword' 1 'the saved human' }
+        if ($pair[0] -ceq 'paw') { Assert-KmcPublicPair $saved 'Paw' 2 'the saved halfling' } else { Assert-KmcPublicPair $saved 'Sword' 1 'the saved human' }
     }
     Assert-KmcPublic (@((Read-KmcPublic $public 'saved.sword.id'),(Read-KmcPublic $public 'saved.paw.id'),(Read-KmcPublic $public 'saved.sword.pet.id'),(Read-KmcPublic $public 'saved.paw.pet.id'),(Read-KmcPublic $Holder 'world.mainActor') | Sort-Object -Unique).Count -eq 5) 'the five characters are not distinct'
+    Assert-KmcPublicWorld (Read-KmcPublic $public 'saved.world') (Get-KmcPublicWorldOf (Get-KmcPublicFive $public 'saved') $teamwork $feat) 'the world right before the save' @([string](Read-KmcPublic $Holder 'world.mainActor'))
     Assert-KmcPublic (Test-KmcCavalierControlUnchanged (Read-KmcPublic $Holder 'control.before') (Read-KmcPublic $Holder 'control.after')) 'the main character changed'
     Assert-KmcPublic ((Read-KmcPublic $Holder 'manual.fileName') -ceq 'Manual_1_KMC_CAV.zks' -and (Read-KmcPublic $Holder 'manual.gameId') -ceq (Read-KmcPublic $Holder 'world.gameId') -and (Read-KmcPublic $Holder 'manual.sha256') -cmatch '^[0-9a-f]{64}$') 'the Manual is not the declared one'
     Read-KmcPublicNumber $Holder 'world.autosaveWrites' 1
@@ -379,11 +446,14 @@ function Assert-KmcPublicCreated($Request, $Holder) {
 
 # A loaded character against the producer's own record of it right before the save. The bar may gain slots when a character is first shown.
 function Assert-KmcPublicReload($Loaded, $Saved, [string]$What) {
-    foreach ($name in @('id','level','experience','race','classes','orders','bonds','ofMod','skills','pools','abilities','toggles','benefits','ownedPets','rank','mounts')) {
+    foreach ($name in @('id','level','experience','race','classIds','orders','bonds','ofMod','selections','pools','abilities','toggles','benefits','ownedPets','rank','mounts')) {
         Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $Loaded $name) (Read-KmcPublic $Saved $name)) ($What + ' came back with another ' + $name)
     }
     # A feature of the game or of another mod may join when a save is loaded; none may be lost.
-    $now = @(Read-KmcPublicRows $Loaded 'features'); $lost = @(@(Read-KmcPublicRows $Saved 'features') | Where-Object { $now -cnotcontains $_ }); Assert-KmcPublic ($now.Count -gt 0 -and $lost.Count -eq 0) ($What + ' lost features: ' + ($lost -join ', '))
+    foreach ($kind in @('featureIds','skills')) {
+        $now = New-Object 'System.Collections.Generic.List[string]'; foreach ($name in @(Read-KmcPublicRows $Loaded $kind)) { $now.Add([string]$name) }
+        $lost = @(@(Read-KmcPublicRows $Saved $kind) | Where-Object { -not $now.Remove([string]$_) }); Assert-KmcPublic ($lost.Count -eq 0) ($What + ' lost ' + $kind + ': ' + ($lost -join ', '))
+    }
     if (@(Read-KmcPublicRows $Saved 'bar').Count -eq 0) { $script:KmcPublicNotes.Add($What + ': no ability of the class stood on the saved action bar, so nothing is shown about its slots') }
     foreach ($name in @('id','blueprint','master','characterLevel','classLevel','canLevelUp')) { Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $Loaded ('pet.' + $name)) (Read-KmcPublic $Saved ('pet.' + $name))) ($What + ' came back with another pet ' + $name) }
     foreach ($slot in @(Read-KmcPublicRows $Saved 'bar')) { Assert-KmcPublic (@(Read-KmcPublicRows $Loaded 'bar') -ccontains $slot) ($What + ' lost the action bar slot ' + $slot) }
@@ -399,7 +469,9 @@ function Assert-KmcPublicLoaded($Request, $Holder, $Producer) {
     Assert-KmcPublic (@($files.PSObject.Properties).Count -eq $expected.Count -and @($expected.Keys | Where-Object { $null -eq $files.PSObject.Properties[$_] -or [string]$files.$_ -cne $expected[$_] }).Count -eq 0) 'the run root holds other saves than declared'
     if ([string]$Request.scenario -ceq 'cavalier-public-pre') {
         $older = Read-KmcPublic $public 'older'; $found = Read-KmcPublic $older 'references'
-        Assert-KmcPublic ($found -is [array] -and @($found).Count -eq 0 -and [long](Read-KmcPublic $older 'units') -ge 1) ('the older campaign names the mod: ' + (@($found) -join '; '))
+        Assert-KmcPublic ([long](Read-KmcPublic $older 'units') -ge 1) 'the older campaign has nobody in it'
+        Assert-KmcPublic ($found -is [array] -and @($found).Count -eq 0) ('the older campaign names the mod: ' + (@($found) -join '; '))
+        Assert-KmcPublicWorld (Read-KmcPublic $public 'world') @{} 'the older world' @([string]$source.mainId)
         $was = Read-KmcPublic $Producer 'cavalierIsolatedCreate.control.before'
         foreach ($name in @('id','blueprint','characterLevel','classes')) { Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $older ('main.' + $name)) (Read-KmcPublic $was $name)) ('the older main character came back with another ' + $name) }
         $now = New-Object 'System.Collections.Generic.List[string]'; foreach ($name in @(Read-KmcPublicRows $older 'main.features')) { $now.Add([string]$name) }
@@ -417,24 +489,30 @@ function Assert-KmcPublicLoaded($Request, $Holder, $Producer) {
         Assert-KmcPublicPair $loaded $pair[1] $pair[2] $pair[3]
         Assert-KmcPublicReload $loaded (Read-KmcPublic $Producer ('cavalierIsolatedCreate.public.saved.' + $pair[0])) $pair[3]
     }
-    $hire = @(Read-KmcPublicRows $Producer 'cavalierIsolatedCreate.public.paw.builder')[0]; Assert-KmcPublicFeat (Read-KmcPublic $public 'paw.loaded') (Get-KmcPublicChoice $hire 'CavalierCombatFeatSelection') 'the loaded halfling'
+    $teamwork = Get-KmcPublicPick (Read-KmcPublic $Producer 'cavalierIsolatedCreate.public.sword') 'Sword'; $feat = Get-KmcPublicPick (Read-KmcPublic $Producer 'cavalierIsolatedCreate.public.paw') 'Paw'
+    Assert-KmcPublicChosen (Read-KmcPublic $public 'sword.loaded') 'Sword' $teamwork 'the loaded human'
+    Assert-KmcPublicChosen (Read-KmcPublic $public 'paw.loaded') 'Paw' $feat 'the loaded halfling'
+    $five = [pscustomobject]@{ mainId = [string]$source.mainId; ownerId = [string]$source.ownerId; petId = [string]$source.petId; pawOwnerId = [string]$source.pawOwnerId; pawPetId = [string]$source.pawPetId }
+    Assert-KmcPublicWorld (Read-KmcPublic $public 'world') (Get-KmcPublicWorldOf $five $teamwork $feat) 'the loaded world' @($five.mainId) @() $false '' $true
     Assert-KmcPublic ((Read-KmcPublic $public 'sword.loaded.id') -ceq [string]$source.ownerId -and (Read-KmcPublic $public 'sword.loaded.pet.id') -ceq [string]$source.petId -and (Read-KmcPublic $public 'paw.loaded.id') -ceq [string]$source.pawOwnerId -and (Read-KmcPublic $public 'paw.loaded.pet.id') -ceq [string]$source.pawPetId) 'the request names other characters'
-    if ($removal) { Assert-KmcPublicRemoval $Request $public }
+    if ($removal) { Assert-KmcPublicRemoval $Request $public $five $teamwork $feat }
     else {
         $levels = @(Read-KmcPublicRows $public 'sword.builder'); Assert-KmcPublic ($levels.Count -eq 1) 'not exactly one level was taken'
         $honor = @((Get-KmcPublicChoice $levels[0] 'CavalierHonorAlignmentSelection'),(Get-KmcPublicChoice $levels[0] 'CavalierHonorSaveSelection'))
-        Assert-KmcPublic ($honor[0] -cmatch '^CavalierHonorLawful' -and $honor[1] -cmatch '^CavalierHonor(Fortitude|Reflex|Will)$') 'By My Honor was filled with something else'
+        Assert-KmcPublic ($KmcPublicHonor.Contains($honor[0]) -and $KmcPublicHonorSave.Contains($honor[1])) 'By My Honor was filled with something else'
         Assert-KmcPublicPair (Read-KmcPublic $public 'sword.advanced') 'Sword' 2 'the human at level 2' $honor
+        Assert-KmcPublicChosen (Read-KmcPublic $public 'sword.advanced') 'Sword' $teamwork 'the human at level 2' $honor
+        Assert-KmcPublicWorld (Read-KmcPublic $public 'worldAdvanced') (Get-KmcPublicWorldOf $five $teamwork $feat $honor) 'the world after the level' @($five.mainId)
         Assert-KmcPublic ((Read-KmcPublic $public 'sword.advanced.id') -ceq [string]$source.ownerId -and (Read-KmcPublic $public 'sword.advanced.pet.id') -ceq [string]$source.petId) 'the level changed the human or the Horse for another'
         Assert-KmcPublicLevel $levels[0] 2 'CavalierClass' @()
     }
 }
 
-function Assert-KmcPublicRemoval($Request, $Public) {
+function Assert-KmcPublicRemoval($Request, $Public, $Five, $Teamwork, $Feat) {
     $source = $Request.cavalierCold; $removal = Read-KmcPublic $Public 'removal'; $main = [string]$source.mainId
     # The halfling's own cast of the Will ward, successful, for exactly one use of it; it stood on him and on the main character, once on each.
     $cast = Read-KmcPublic $removal 'cast'; $halfling = [string]$source.pawOwnerId
-    Assert-KmcPublic ((Read-KmcPublic $cast 'result') -ceq 'Success' -and (Read-KmcPublic $cast 'ability') -ceq 'CavalierPawWardWillAbility') 'the Will ward was not cast successfully'
+    Assert-KmcPublic ((Read-KmcPublic $cast 'result') -ceq 'Success' -and (Read-KmcPublic $cast 'ability') -ceq 'CavalierPawWardWillAbility' -and (Read-KmcPublic $cast 'abilityId') -ceq $KmcPublicIds['Order.Paw.Ward.Will.Ability']) 'the Will ward was not cast successfully'
     Read-KmcPublicFlag $cast 'acted' $true
     Assert-KmcPublic ((Read-KmcPublic $cast 'caster') -ceq $halfling -and (Read-KmcPublic $cast 'executor') -ceq $halfling) 'somebody else cast the ward'
     $had = @(Read-KmcPublicRows $cast 'poolsBefore'); $spent = @($had | ForEach-Object { if ($_ -ceq 'CavalierPawWardWillResource:1/1') { 'CavalierPawWardWillResource:0/1' } else { $_ } })
@@ -447,26 +525,27 @@ function Assert-KmcPublicRemoval($Request, $Public) {
     $bar = @(Read-KmcPublicRows $removal 'barWithWard')
     if ($bar.Count -eq 0) { $filling = Read-KmcPublic $removal 'barFilling'; Assert-KmcPublic ($filling -is [bool]) 'the record does not say why the bar stayed empty'; $script:KmcPublicNotes.Add('the kept action bar slot: the bar took no toggle (automatic filling ' + $(if ($filling) { 'on' } else { 'off' }) + ')') }
     else { Assert-KmcPublic ($bar.Count -eq 1 -and $bar[0] -cmatch '^[1-9][0-9]*:CavalierPawWardReactionToggle$') 'his action bar did not show the one toggle' }
-    # Refused, with everything that is left by name, and nothing done.
+    # While it stands, every unit it protects carries the one ward and the one toggle it lends, and nobody else carries anything new.
+    $whole = Get-KmcPublicWorldOf $Five $Teamwork $Feat @() '0/1'; $wardWorld = Read-KmcPublic $removal 'worldWithWard'; $lentTo = @(Get-KmcPublicWarded $wardWorld)
+    Assert-KmcPublic ((@($lentTo | Sort-Object) -join '|') -ceq (@($wards | ForEach-Object { $_.Substring(0, $_.LastIndexOf(':')) } | Sort-Object) -join '|')) 'the wards are not on the units the run named'
+    foreach ($id in $lentTo) { $whole[$id] = @($whole[$id] | Where-Object { $_ }) + @(('buff:' + $KmcPublicIds['Order.Paw.Ward.Will.Buff'])) }
+    Assert-KmcPublicWorld $wardWorld $whole 'the world under the ward' @($Five.mainId) $lentTo
+    # Refused, with everything that is left by name, and nothing done. The ward is over by then: nobody carries it or its toggle any more.
+    $whole = Get-KmcPublicWorldOf $Five $Teamwork $Feat @() '0/1'; $refused = Read-KmcPublic $removal 'refusal.world'
+    $stale = Assert-KmcPublicWorld $refused $whole 'the world at the refusal' @($Five.mainId) @() $true $Five.ownerId
     $refusal = Read-KmcPublic $removal 'refusal'; $names = @(Read-KmcPublicRows $refusal 'references')
     Read-KmcPublicFlag $refusal 'accepted' $false
     Assert-KmcPublic ((Read-KmcPublic $refusal 'state') -ceq 'Refused' -and -not [string]::IsNullOrWhiteSpace([string](Read-KmcPublic $refusal 'status'))) 'the preparation does not say that it refused'
     foreach ($id in @($source.ownerId,$source.pawOwnerId)) { Assert-KmcPublic (@($names | Where-Object { $_.Contains('[' + $id + '] has Cavalier class levels') }).Count -eq 1) ('the refusal does not name the Cavalier ' + $id) }
     foreach ($row in @(@($source.petId,'Horse'),@($source.pawPetId,'Riding Dog'))) { Assert-KmcPublic (@($names | Where-Object { $_.EndsWith('[' + $row[0] + '] is the KMC ' + $row[1], [StringComparison]::Ordinal) }).Count -eq 1) ('the refusal does not name the companion ' + $row[0] + ' as the ' + $row[1]) }
-    # Everything each of the two was loaded with: his features, abilities and uses.
-    foreach ($row in @(@('sword',$source.ownerId),@('paw',$source.pawOwnerId))) {
-        $loaded = Read-KmcPublic $Public ($row[0] + '.loaded'); $his = @($names | Where-Object { $_.Contains('[' + $row[1] + '] ') })
-        foreach ($part in @(@('ofMod','has the KMC Cavalier fact '),@('abilities','carries the KMC Cavalier effect or ability '),@('pools','has the KMC Cavalier pool '))) {
-            $named = @($his | Where-Object { $_.Contains('] ' + $part[1]) }).Count; $held = @(Read-KmcPublicRows $loaded $part[0]).Count
-            Assert-KmcPublic ($held -gt 0 -and $(if ($part[0] -ceq 'abilities') { $named -ge $held } else { $named -eq $held })) ('the refusal names ' + $named + ' of the ' + $held + ' ' + $part[0] + ' of ' + $row[1])
-        }
-    }
+    # Everything of every unit in the world, by its own identity and as often as it is there; no line is left over.
+    Assert-KmcPublicNamed $names $Five $refused $stale (Read-KmcPublic $removal 'toggleTitle')
     # Nothing else stood in the way: the one reason is the content, and the world itself was ready.
     $reasons = @(Read-KmcPublicRows $refusal 'reasons')
     Assert-KmcPublic ($reasons.Count -eq 1 -and $reasons[0].StartsWith('This campaign still uses KMC content', [StringComparison]::Ordinal) -and @(Read-KmcPublicRows $refusal 'worldReasons').Count -eq 0) ('the preparation was refused for another reason: ' + ($reasons -join ' '))
     # The slot is named exactly when the bar still holds it.
-    $kept = @(Read-KmcPublicRows $removal 'barAfterWard'); $slots = @($names | Where-Object { $_.Contains('[' + $main + ']') })
-    Assert-KmcPublic ($slots.Count -eq $kept.Count -and $kept.Count -le 1 -and ($kept.Count -eq 0 -or ($kept[0] -ceq $bar[0] -and $slots[0].Contains('still shows "' + (Read-KmcPublic $removal 'toggleTitle') + '", which is gone, on action bar slot ' + $kept[0].Split(':')[0] + ' ')))) 'the refusal and the action bar differ about the kept slot'
+    $kept = @(Read-KmcPublicRows $removal 'barAfterWard'); $slots = @($stale | Where-Object { $_ -and $_.StartsWith($main + '|', [StringComparison]::Ordinal) })
+    Assert-KmcPublic ($slots.Count -eq $kept.Count -and $kept.Count -le 1 -and ($kept.Count -eq 0 -or ($kept[0] -ceq $bar[0] -and $slots[0] -ceq ($main + '|' + $kept[0].Split(':')[0])))) 'the refusal and the action bar differ about the kept slot'
     Read-KmcPublicFlag $refusal 'mounted' $true
     $manual = [pscustomobject]@{ 'Manual_1_KMC_CAV.zks' = [string]$source.manual.sha256 }
     Assert-KmcPublic ((Test-KmcPublicSame (Read-KmcPublic $refusal 'filesBefore') $manual) -and (Test-KmcPublicSame (Read-KmcPublic $refusal 'filesAfter') $manual)) 'a refused preparation wrote or changed a save'
@@ -480,10 +559,11 @@ function Assert-KmcPublicRemoval($Request, $Public) {
         $levels = @(Read-KmcPublicRows $removal ('retrained' + $race)); Assert-KmcPublic ($levels.Count -eq 2) ('the ' + $race + ' was not rebuilt to level 2')
         Assert-KmcPublic ([string]$levels[0].class -ceq 'FighterClass' -and [string]$levels[1].class -ceq 'FighterClass' -and [long]$levels[0].nextLevel -eq 1 -and [long]$levels[1].nextLevel -eq 2) ('the ' + $race + ' was not rebuilt as a Fighter')
     }
+    Assert-KmcPublicWorld (Read-KmcPublic $removal 'worldRetrained') @{} 'the world after the retraining' @($Five.mainId,$Five.ownerId,$Five.pawOwnerId)
     foreach ($row in @(@('sword',$source.ownerId),@('paw',$source.pawOwnerId))) {
         $unit = Read-KmcPublic $removal $row[0]
-        Assert-KmcPublic ((Read-KmcPublic $unit 'id') -ceq [string]$row[1] -and (Test-KmcPublicList (Read-KmcPublic $unit 'classes') @('FighterClass:2'))) ('the ' + $row[0] + ' is not the same character, now a Fighter 2')
-        foreach ($name in @('orders','bonds','ofMod','pools','abilities','toggles','benefits','bar')) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $unit $name) @()) ('the retrained ' + $row[0] + ' keeps ' + $name) }
+        Assert-KmcPublic ((Read-KmcPublic $unit 'id') -ceq [string]$row[1] -and (Test-KmcPublicList (Read-KmcPublic $unit 'classIds') @($KmcPublicFighter + ':2'))) ('the ' + $row[0] + ' is not the same character, now a Fighter 2')
+        foreach ($name in @('orders','bonds','ofMod','selections','pools','abilities','toggles','benefits','bar')) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $unit $name) @()) ('the retrained ' + $row[0] + ' keeps ' + $name) }
     }
     # Accepted: one save of the preparation's own name, checked by it, and the bars' own memory back.
     Read-KmcPublicFlag $removal 'acceptance.accepted' $true
@@ -500,6 +580,105 @@ function Assert-KmcPublicRemoval($Request, $Public) {
     Assert-KmcPublicRegistered (Read-KmcPublic $removal 'registered')
 }
 
+# The identities of the mod that a Cavalier of the two holds, as the charter gives them: the human Sword of level 1 and the halfling Gendarme of the
+# Paw of level 2.
+$KmcPublicHeld = @{
+    Sword = @{ fact = @('Progression','Proficiencies','OrderSelection','Challenge.Feature','Tactician.Feature','Tactician.Selection','Order.Sword','Order.Sword.Challenge','Bond.Selection','Bond.Progression','Bond.Horse')
+        ability = @('Challenge.Ability','Tactician.Ability'); pool = @('Challenge.Resource','Tactician.Resource') }
+    Paw = @{ fact = @('Progression','Proficiencies','OrderSelection','Challenge.Feature','Gendarme.CombatSelection','Order.Paw','Order.Paw.Challenge','Order.Paw.Ability2','Bond.PawSelection','Bond.Progression','Bond.RidingDog')
+        ability = @('Challenge.Ability','Order.Paw.Ward.Ability'); pool = @('Challenge.Resource','Order.Paw.Ward.Fortitude.Resource','Order.Paw.Ward.Reflex.Resource','Order.Paw.Ward.Will.Resource') }
+}
+function Get-KmcPublicFive($Public, [string]$Path) {
+    return [pscustomobject]@{ mainId = ''; ownerId = [string](Read-KmcPublic $Public ($Path + '.sword.id')); petId = [string](Read-KmcPublic $Public ($Path + '.sword.pet.id')); pawOwnerId = [string](Read-KmcPublic $Public ($Path + '.paw.id')); pawPetId = [string](Read-KmcPublic $Public ($Path + '.paw.pet.id')) }
+}
+# Everything of the mod that may be in the world of these runs, unit by unit and identity by identity: the two Cavaliers and their two companions.
+# With $Honor the human has level 2; $Will is what the halfling has left of the Will ward.
+function Get-KmcPublicWorldOf($Five, $Teamwork, $Feat, [string[]]$Honor = @(), [string]$Will = '1/1') {
+    $ids = $KmcPublicIds; $held = @{}
+    foreach ($row in @(@('Sword',$Five.ownerId,$(if ($Honor.Count) { 2 } else { 1 })),@('Paw',$Five.pawOwnerId,2))) {
+        $order = $row[0]; $paw = $order -ceq 'Paw'; $has = @('class:' + $ids['Class'] + ':' + $row[2] + $(if ($paw) { '/' + $ids['Archetype.Gendarme'] } else { '' }))
+        $has += @($KmcPublicHeld[$order].fact | ForEach-Object { 'fact:' + $ids[$_] + ':1' }) + @($KmcPublicHeld[$order].ability | ForEach-Object { 'ability:' + $ids[$_] })
+        $has += @($KmcPublicHeld[$order].pool | ForEach-Object { 'pool:' + $ids[$_] + ':' + $(if ($_ -ceq 'Order.Paw.Ward.Will.Resource') { $Will } else { '1/1' }) })
+        $has += @(('choice:' + $ids['OrderSelection'] + ':1:' + $ids["Order.$order"]), $(if ($paw) { 'choice:' + $ids['Gendarme.CombatSelection'] + ':1:' + $Feat.feature } else { 'choice:' + $ids['Tactician.Selection'] + ':1:' + $Teamwork.feature }),
+            $(if ($paw) { 'choice:' + $ids['Bond.PawSelection'] + ':1:' + $ids['Bond.RidingDog'] } else { 'choice:' + $ids['Bond.Selection'] + ':1:' + $ids['Bond.Horse'] }))
+        if (-not $paw -and $Honor.Count) {
+            $alignment = $KmcPublicHonor[$Honor[0]]; $save = $KmcPublicHonorSave[$Honor[1]]
+            $has += @('Order.Sword.Ability2','Order.Sword.HonorAlignmentSelection','Order.Sword.HonorSaveSelection' | ForEach-Object { 'fact:' + $ids[$_] + ':1' }) + @(('fact:' + $alignment + ':1'),('fact:' + $save + ':1'),('choice:' + $ids['Order.Sword.HonorAlignmentSelection'] + ':2:' + $alignment),('choice:' + $ids['Order.Sword.HonorSaveSelection'] + ':2:' + $save))
+        }
+        $held[$row[1]] = $has
+    }
+    $held[$Five.petId] = @('unit:' + $KmcPublicMounts.Horse); $held[$Five.pawPetId] = @('unit:' + $KmcPublicMounts.RidingDog)
+    return $held
+}
+# The units of a recorded world that carry the Will ward.
+function Get-KmcPublicWarded($World) { return @(@(Read-KmcPublicRows $World 'held') | Where-Object { @($_.has) -ccontains ('buff:' + $KmcPublicIds['Order.Paw.Ward.Will.Buff']) } | ForEach-Object { [string]$_.id }) }
+
+# What gave a native feature to a Cavalier or a companion: something he holds himself, or that the companion's own rider holds. The companion is
+# the one his rider's bond names.
+function Get-KmcPublicSources($Held, [string]$Id) {
+    $bond = if (@($Held[$Id]) -ccontains ('unit:' + $KmcPublicMounts.Horse)) { 'Bond.Horse' } elseif (@($Held[$Id]) -ccontains ('unit:' + $KmcPublicMounts.RidingDog)) { 'Bond.RidingDog' } else { '' }
+    $from = if ($bond) { @($Held.Keys | Where-Object { @($Held[$_]) -ccontains ('fact:' + $KmcPublicIds[$bond] + ':1') }) } else { @($Id) }
+    return @($from | ForEach-Object { $Held[$_] } | Where-Object { $_ -cmatch '^(class|fact):' } | ForEach-Object { $_.Split(':')[1] })
+}
+
+# A recorded world against what may be in it, over all its units. Nothing may be missing, doubled or more, on anybody. Apart from that only these
+# are possible, each on those who may have it: the mounted controls of a rider (NativeMountedControlPolicy.ShouldLease; the two to mount with on
+# one who is not mounted, the three of a mounted one on $Mounted), never on a companion, and all of them unless $Loading: right after a load the
+# mod may not have given them yet; the source of a native feature; the Riding Dog's size;
+# the lent toggle, off, on a warded character; and slots of an action bar. A slot shows what its character has; one that shows the lent toggle
+# after the ward is stale, and is returned ("unit|slot") where $Stale allows it.
+function Assert-KmcPublicWorld($World, $Held, [string]$What, [string[]]$Present = @(), [string[]]$Lent = @(), [bool]$Stale = $false, [string]$Mounted = '', [bool]$Loading = $false) {
+    $units = @(Read-KmcPublicRows $World 'units'); $rows = @(Read-KmcPublicRows $World 'held'); $kept = @(); $toggle = $KmcPublicIds['Order.Paw.Ward.Toggle']
+    Assert-KmcPublic ($units.Count -gt 0 -and @($units | Sort-Object -Unique).Count -eq $units.Count -and @($rows | ForEach-Object { [string]$_.id } | Sort-Object -Unique).Count -eq $rows.Count) ($What + ': its units were not each read once')
+    foreach ($row in $rows) { Assert-KmcPublic ($units -ccontains [string]$row.id -and @($row.has).Count -gt 0) ($What + ': ' + $row.id + ' is recorded with things of the mod, but is not among the units') }
+    foreach ($id in @($Present) + @($Held.Keys) | Where-Object { $_ }) { Assert-KmcPublic ($units -ccontains $id) ($What + ': ' + $id + ' is not in it') }
+    foreach ($id in $Held.Keys) { Assert-KmcPublic (@($rows | Where-Object { [string]$_.id -ceq $id }).Count -eq 1) ($What + ': ' + $id + ' has nothing of the mod') }
+    foreach ($row in $rows) {
+        $id = [string]$row.id; $expected = [string[]]@($Held[$id] | Where-Object { $_ }); $has = @($row.has); $left = New-Object 'System.Collections.Generic.List[string]'
+        $rider = @($expected | Where-Object { $_.StartsWith('class:', [StringComparison]::Ordinal) }).Count -ne 0; $sources = if ($expected.Count) { @(Get-KmcPublicSources $Held $id) } else { @() }
+        $controls = @($(if (-not $rider) { } elseif ($id -ceq $Mounted) { 'MountState','Dismount','MountedCharge' } else { 'MountState','MountCompanion' }) | ForEach-Object { 'control:' + $KmcPublicControls[$_] })
+        if (-not $Loading) { $gone = @($controls | Where-Object { $has -cnotcontains $_ }); Assert-KmcPublic ($gone.Count -eq 0) ($What + ': ' + $id + ' lacks the mounted control ' + (@($gone | ForEach-Object { $it = $_; @($KmcPublicControls.Keys | Where-Object { 'control:' + $KmcPublicControls[$_] -ceq $it }) }) -join ', ')) }
+        foreach ($one in $has) {
+            $part = ([string]$one).Split(':')
+            if ($part[0] -ceq 'control') {
+                Assert-KmcPublic (@($expected | Where-Object { $_ -cmatch '^(class|unit):' }).Count -ne 0) ($What + ': ' + $id + ', who is no Cavalier of this run, holds the mounted control ' + $part[1] + '. Either the mod gave it to a wrong unit, or he has a supported mount of his own: then this party does not fit the run')
+                if ($controls -ccontains $one -and -not $left.Contains($one) -and @($has | Where-Object { $_ -ceq $one }).Count -eq 1) { continue }
+            }
+            if ($part[0] -ceq 'granted' -and $sources -ccontains $part[1]) { continue }
+            if ($one -ceq ('fact:' + $KmcPublicDogSize + ':1') -and $expected -ccontains ('unit:' + $KmcPublicMounts.RidingDog) -and -not $left.Contains($one)) { continue }
+            if ($Lent -ccontains $id -and $one -ceq ('toggle:' + $toggle) -and @($has | Where-Object { $_ -ceq $one }).Count -eq 1) { continue }
+            if ($part[0] -ceq 'bar' -and $part.Count -eq 3) {
+                if ($has -ccontains ('ability:' + $part[2]) -or $has -ccontains ('toggle:' + $part[2])) { continue }
+                if ($Stale -and $part[2] -ceq $toggle) { $kept += ($id + '|' + $part[1]); continue }
+            }
+            $left.Add([string]$one)
+        }
+        $now = $left.ToArray(); [Array]::Sort($now, [StringComparer]::Ordinal); [Array]::Sort($expected, [StringComparer]::Ordinal)
+        Assert-KmcPublic (($now -join '|') -ceq ($expected -join '|')) ($What + ': ' + $id + ' has other things of the mod than it may: ' + (@(Compare-Object @($expected) @($now) | ForEach-Object { $_.SideIndicator + $_.InputObject }) -join ', '))
+    }
+    if ($Stale) { return ,[string[]]$kept }
+}
+
+# The refusal, line by line: each belongs to a unit and an identity, every one that has to be there is, as often as it has to be, and no other.
+# What gave a native feature is named once for each feature, as the world read at the same moment has it ($World, judged before).
+function Assert-KmcPublicNamed([string[]]$References, $Five, $World, [string[]]$Stale, [string]$ToggleTitle) {
+    $expected = New-Object 'System.Collections.Generic.List[string]'; $keys = @{}; foreach ($key in @('Class') + $KmcPublicHeld.Sword.fact + $KmcPublicHeld.Paw.fact) { $keys[$KmcPublicIds[$key]] = $key }
+    foreach ($row in @(@('Sword',$Five.ownerId,$Five.petId,'Horse'),@('Paw',$Five.pawOwnerId,$Five.pawPetId,'Riding Dog'))) {
+        $held = $KmcPublicHeld[$row[0]]; $expected.Add($row[1] + '|has Cavalier class levels'); $expected.Add($row[2] + '|is the KMC ' + $row[3])
+        foreach ($key in $held.fact) { $expected.Add($row[1] + '|has the KMC Cavalier fact ' + $key) }; foreach ($key in $held.pool) { $expected.Add($row[1] + '|has the KMC Cavalier pool ' + $key) }; foreach ($key in $held.ability) { $expected.Add($row[1] + '|carries the KMC Cavalier effect or ability ' + $key) }
+    }
+    foreach ($row in @(Read-KmcPublicRows $World 'held')) { foreach ($one in @($row.has)) { if ($one -cmatch '^granted:(.+)$') { $expected.Add([string]$row.id + '|has a fact granted by the KMC Cavalier ' + $keys[$Matches[1]]) } } }
+    foreach ($slot in @($Stale | Where-Object { $_ })) { $expected.Add($slot.Split('|')[0] + '|still shows "' + $ToggleTitle + '", which is gone, on action bar slot ' + $slot.Split('|')[1] + ' (select the character once to clear it)') }
+    $named = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($line in $References) {
+        $match = [regex]::Match([string]$line, '^(?:character|unit) .*\[(?<id>[^\[\]]+)\] (?<what>(?:is|has|carries|still shows) .+)$'); Assert-KmcPublic $match.Success ('the refusal has a line of another kind: ' + $line)
+        $id = $match.Groups['id'].Value; $text = $match.Groups['what'].Value
+        $named.Add($id + '|' + $text)
+    }
+    $want = $expected.ToArray(); $now = $named.ToArray(); [Array]::Sort($want, [StringComparer]::Ordinal); [Array]::Sort($now, [StringComparer]::Ordinal)
+    Assert-KmcPublic (($now -join "`n") -ceq ($want -join "`n")) ('the refusal does not name exactly what is there: ' + (@(Compare-Object $want $now | ForEach-Object { $_.SideIndicator + $_.InputObject }) -join ', '))
+}
+
 # Every bar has what it remembered before, in whatever order the units and entries come; what it placed meanwhile may be there too.
 function Assert-KmcPublicMemory($Before, $After) {
     Assert-KmcPublic ($Before -is [array] -and $After -is [array] -and @($Before).Count -ge 3) 'the action bars were not read'
@@ -510,11 +689,22 @@ function Assert-KmcPublicMemory($Before, $After) {
     }
 }
 
-# The identities the mod registers, as the running build lists them: the start without the mod looks for each of them.
-$KmcPublicKnownIds = @('4016c7db400ab721ff125aef9e65e202','b7a14f25d3c94e0d8e6f1a2c5d90e431','a6e90935699aeabbd4a3f3b15fe9f5f0','f053faad986631688defa003cd7bda0e','3153e7c406cf55eea13e28bfc307300b','32856f6bc8ed6614615c215071957a9d')
+# The identities the mod registers: the start without the mod looks for each of them. The candidate's own list is pinned here by its digest, in the
+# commit the candidate is built from; Test-CavalierPublic.ps1 compares the pin with the compiled product. The removal run, the observer's request
+# and the set the observer really used all have to be this list.
+$KmcPublicRegistry = 'b0b3e5e5bd6f23a092a788faf60e83f4cfc844c55eb75487655d60876c9607fb'
+function Get-KmcPublicRegistry($Ids) {
+    $sorted = [string[]]@($Ids); [Array]::Sort($sorted, [StringComparer]::Ordinal); $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes(($sorted -join "`n")))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+}
 function Assert-KmcPublicRegistered($Ids) {
-    Assert-KmcPublic ($Ids -is [array] -and @($Ids).Count -ge 100 -and @($Ids | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[0-9a-f]{32}$' }).Count -eq 0 -and @($Ids | Sort-Object -Unique).Count -eq @($Ids).Count -and
-        @($KmcPublicKnownIds | Where-Object { $Ids -cnotcontains $_ }).Count -eq 0) 'the list of the mod''s own identities is not whole'
+    Assert-KmcPublic ($Ids -is [array] -and @($Ids | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[0-9a-f]{32}$' }).Count -eq 0 -and (Get-KmcPublicRegistry $Ids) -ceq $KmcPublicRegistry) 'the list of the mod''s own identities is not the one of this candidate'
+}
+# What the observer was told: the whole list, the launcher's two locks, and the people of this run.
+function Assert-KmcPublicObserverRequest($Request, $ObserverRequest, [string]$LabRoot) {
+    Assert-KmcPublicRegistered (Read-KmcPublic $ObserverRequest 'kmcBlueprintGuids')
+    $told = Read-KmcPublic $ObserverRequest 'cavalier'; $expected = Get-KmcPublicObserver $LabRoot ([pscustomobject]@{ request = $Request.cavalierCold })
+    Assert-KmcPublic ((ConvertTo-Json $told -Depth 4 -Compress) -ceq (ConvertTo-Json ([pscustomobject]$expected) -Depth 4 -Compress)) 'the observer was told other locks or other people'
 }
 
 # The mounted controls of every character as the product's own policy decides them, the totals with them, and the commands the run gave.
@@ -528,10 +718,11 @@ function Assert-KmcPublicControls($Request, $Game, $Holder) {
         $slots += [long]$row.hotbarSlots; $kinds = @()
         foreach ($fact in @($row.facts)) {
             Assert-KmcPublic ($fact.desired -is [bool] -and (Test-KmcManifestJsonInteger $fact.count) -and [long]$fact.count -eq $(if ($fact.desired) { 1 } else { 0 })) ('a mounted control of ' + $row.unit + ' is not as the policy decides')
+            Assert-KmcPublic ([string]$fact.guid -cmatch '^[0-9a-f]{32}$' -and (-not $fact.desired -or [string]$fact.guid -ceq $KmcPublicControls[[string]$fact.kind])) ('a mounted control of ' + $row.unit + ' is another ability than its kind: ' + $fact.kind)
             $facts += [long]$fact.count; if ($fact.desired) { $kinds += [string]$fact.kind }
         }
         $expected = if (@($owners) -cnotcontains [string]$row.unit) { '' } elseif ($Game.movementExperimentEnabled -eq $true) { 'MountCompanion|MountState' } else { 'MountState' }
-        Assert-KmcPublic ((@($kinds | Sort-Object) -join '|') -ceq $expected -and ($expected -cne '' -or [long]$row.hotbarSlots -eq 0)) ('the mounted controls of ' + $row.unit + ' are ' + ($kinds -join ', ') + ', not ' + $(if ($expected) { $expected } else { 'none' }))
+        Assert-KmcPublic ((@($kinds | Sort-Object) -join '|') -ceq $expected -and ($expected -cne '' -or [long]$row.hotbarSlots -eq 0)) ('the mounted controls of ' + $row.unit + ' are ' + ($kinds -join ', ') + ', not ' + $(if ($expected) { $expected } else { 'none (one who has a supported mount of his own does not fit these runs)' }))
     }
     foreach ($id in $people) { Assert-KmcPublic (@($rows | Where-Object { [string]$_.unit -ceq $id }).Count -eq 1) ('the mounted controls of ' + $id + ' were not read once') }
     Read-KmcPublicNumber $Game 'managedControlFactCount' $facts
@@ -565,8 +756,10 @@ function Assert-KmcPublicGame($Request, $Game, $Producer) {
     if ($create) { Assert-KmcPublicCreated $Request $holder } else { Read-KmcPublicNumber $holder 'stage' 7; Assert-KmcPublicLoaded $Request $holder $Producer }
     Assert-KmcPublicControls $Request $Game $holder
     $rows = if ($create) { Get-KmcPublicRows $holder.public } else { '' }
-    # Back in ordinary play; only a window that was not shown as it should be may still stand open at the end of PUB or BASE.
-    Assert-KmcPublic ((Read-KmcPublic $Game 'currentGameMode') -ceq 'Default' -or ($create -and $rows -cne 'proved')) ('it ended in the mode ' + $Game.currentGameMode)
+    # Back in ordinary play. Only the level-up window of PUB and BASE may still stand open, shown with the level of the human in it, and then its rows are not proved.
+    $mode = Read-KmcPublic $Game 'currentGameMode'; $open = if ($create) { $holder.public.classRows.PSObject.Properties['stillOpen'] } else { $null }
+    $own = $null -ne $open -and $open.Value -is [Management.Automation.PSCustomObject] -and $open.Value.mode -ceq 'FullScreenUi' -and $open.Value.shown -eq $true -and $open.Value.ownLevel -eq $true -and [string]$open.Value.unit -ceq [string]$holder.public.saved.sword.id
+    Assert-KmcPublic ($mode -ceq 'Default' -or ($rows -cne 'proved' -and $mode -ceq 'FullScreenUi' -and $own)) ('it ended in the mode ' + $mode)
     return $rows
 }
 
@@ -609,8 +802,8 @@ function Assert-KmcPublicAbsent($Request, $Game) {
     foreach ($name in @('formerPets','modUnits')) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Game ('observations.people.' + $name)) @()) 'a companion of the mod is still in the world' }
     foreach ($id in @($source.petId,$source.pawPetId)) { Assert-KmcPublic (@(Read-KmcPublicRows $world 'partyIds') -cnotcontains [string]$id) 'a former companion is in the party' }
     # Looked for by every identity the removed build registers; the game asked for none of them, and for no save.
-    Assert-KmcPublic ([long](Read-KmcPublic $Game 'observations.absent.identities') -ge 100) 'the observer did not look for the whole list of identities'
-    foreach ($name in @('missed','refusedSaves')) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Game ('observations.absent.' + $name)) @()) ('the game asked for something of the mod, or for a save: ' + $name) }
+    Assert-KmcPublic ((Read-KmcPublic $Game 'observations.absent.registry') -ceq $KmcPublicRegistry) 'the observer did not look for the whole list of identities'
+    foreach ($name in @('missed','found','refusedSaves')) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Game ('observations.absent.' + $name)) @()) ('the game asked for something of the mod, or for a save: ' + $name) }
     Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $Game 'observations.log.kmcRelated') @()) 'the engine spoke of the mod'
     Assert-KmcPublic (@(Read-KmcPublicRows $Game 'archiveMembers.changed' | Where-Object { $_ -cne 'header.json' }).Count -eq 0 -and @(Read-KmcPublicRows $Game 'archiveMembers.missing').Count -eq 0 -and @(Read-KmcPublicRows $Game 'archiveMembers.added').Count -eq 0) 'the game changed the cleanup save'
     # A load counts itself in the save's header; nothing else there may change.
@@ -639,6 +832,7 @@ function Assert-KmcPublicResult($Request, $Result) {
         Assert-KmcPublic ([string]$before.status -ceq 'PASS' -and [string]$before.gameResultSha256 -ceq (Get-KmcSha256 (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$Request.cavalierCold.producerRunId)) 'runtime-game-result.json'))) 'its producer did not pass or changed'
         if ($scenario -cne 'cavalier-public-pre') { Assert-KmcPublic ([string]$before.commit -ceq [string]$Request.commit -and [string]$before.dllSha256 -ceq [string]$Request.dllSha256) 'its producer ran another candidate' }
     }
+    if ($absent) { Assert-KmcPublicSamePeople (Get-KmcPublicPeople $producer) $Request.cavalierCold }
     $rows = if ($absent) { Assert-KmcPublicAbsent $Request $game; '' } else { Assert-KmcPublicGame $Request $game $producer }
     $root = Read-KmcJson (Join-Path $evidence 'isolated-campaign-root.json'); $leaves = @($root.savedGames); $inputLeaf = Get-KmcPublicInputLeaf $scenario
     $expected = [ordered]@{}

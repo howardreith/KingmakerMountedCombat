@@ -178,12 +178,13 @@ public static partial class CavalierChassisProbe
     // ---- The stages. One call is one frame: the host first, then the offer, as the composition root does.
     static object PublicStartRun(PublicLab lab, string scenario, Natives n, object service, JObject source)
     {
-        foreach (string key in new[] { "completed", "early", "unbound", "savePath", "lateClick", "windowShut", "seconds", "world", "paused", "dialog", "source", "lent", "mounted", "switchedOff", "refuses", "accepts", "wardStays", "dirty", "badRespec", "levelStuck", "loseAtCallback", "rowDisabled", "noFilling", "switchedOn", "removal" }) publicNow.Remove(key); publicNow["enumerating"] = true; publicJob = null; publicEnter = null; publicNow["saveList"] = new List<SaveInfo>(); Put(publicNow["window"], "LevelUpController", null);
-        publicUnits.Clear(); publicPets.Clear(); Withdraw(service); object host = PublicHost(lab, scenario, service, PublicCompanions(n), source); publicNow["host"] = host; publicNow["lab"] = lab; publicNow["main"] = PublicMain(n);
+        foreach (string key in new[] { "completed", "early", "unbound", "savePath", "lateClick", "windowShut", "seconds", "world", "paused", "dialog", "source", "lent", "mounted", "switchedOff", "refuses", "accepts", "wardStays", "dirty", "badRespec", "levelStuck", "loseAtCallback", "slowWriter", "heldSave", "stuckWindow", "otherWindow", "rowDisabled", "noFilling", "root", "mammoth", "stranger", "switchedOn", "removal" }) publicNow.Remove(key); publicNow["enumerating"] = true; publicJob = null; publicEnter = null; publicNow["saveList"] = new List<SaveInfo>(); Put(publicNow["window"], "LevelUpController", null);
+        publicUnits.Clear(); publicPets.Clear(); Withdraw(service); object host = PublicHost(lab, scenario, service, PublicCompanions(n), source); publicNow["host"] = host; publicNow["lab"] = lab; publicNow["main"] = PublicMain(n); Put(host, "nativeControls", FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.NativeMountedControlService")));
         if (source == null) { Put(host, "createStageStarted", -1.0); Put(host, "createIsolation", null); } else { publicNow["source"] = Get(Get(host, "coldIsolation"), "Source"); Put(host, "coldIsolation", null); } return host;
     }
     static UnitEntityData PublicPet(Natives n, UnitDescriptor owner)
     {
+        object strange; if (PublicHas("mammoth") && ReferenceEquals(((UnitEntityData)(publicNow.TryGetValue("stranger", out strange) ? strange : publicNow["main"])).Descriptor, owner)) { var wild = New<BlueprintUnit>("AnimalCompanionUnitMammoth"); Put(wild, "m_AssetGuid", "e7aa96d15a45238438ae4cfb476f6bb9"); var large = CatalogUnit(n.Human, "main-pet"); Put(large, "Blueprint", wild); Put(large, "Master", Ref(owner.Unit, owner.Unit.UniqueId)); return large.Unit; }
         var graph = publicNow["graph"]; var bonds = new[] { "BondHorse", "BondRidingDog" }.Where(b => owner.Progression.Features.HasFact((BlueprintFeature)Get(graph, b))).ToArray(); if (bonds.Length != 1) { publicPets.Remove(owner); return null; }
         UnitEntityData pet; if (publicPets.TryGetValue(owner, out pet)) { SetMember(pet.Descriptor.Progression, "CharacterLevel", owner.Progression.CharacterLevel + 1); return pet; }
         var beast = CatalogUnit(n.Human, owner.Unit.UniqueId + "-pet"); Put(beast, "Blueprint", bonds[0] == "BondHorse" ? n.HorseUnit : n.DogUnit); Put(beast, "Master", Ref(owner.Unit, owner.Unit.UniqueId)); publicPets[owner] = beast.Unit; return PublicPet(n, owner);
@@ -217,10 +218,43 @@ public static partial class CavalierChassisProbe
         var answer = kind.GetField("OnToggle"); answer.SetValue(entry, Delegate.CreateDelegate(answer.FieldType, main.GetMethod("OnToggle", F)));
         main.GetField("root", F).SetValue(null, FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.CompositionRoot")));
     }
+    // The ward itself is stood in for, so the product's own reading of the world gets its buff and the lent toggle here, on the three who have them.
+    // What the stand-ins have no facts for: the mounted controls, as the product's own policy leases them, and the ward with the toggle it lends.
+    public static void PublicStanding(JObject __result)
+    {
+        Type policy = K("KingmakerMountedCombat.Domain.NativeMountedControlPolicy"), kinds = K("KingmakerMountedCombat.Domain.NativeMountedControlKind"), service = K("KingmakerMountedCombat.Integration.NativeMountedControlService"); var lease = policy.GetMethods(F).Single(m => m.Name == "ShouldLease" && m.GetParameters().Length == 10);
+        bool helpers = (bool)Invoke(K("KingmakerMountedCombat.CompositionRoot"), "SelectsRetiredHelpers", publicNow["host"]);
+        foreach (string rider in new[] { "hire-0", "hire-1" }) foreach (string id in new[] { rider, rider + "-pet" })
+        {
+            if (!__result["units"].Any(x => (string)x == rider + "-pet")) continue; bool mounted = rider == "hire-0" && PublicHas("mounted"), mount = id != rider;
+            PublicHolds(__result, id, Enum.GetValues(kinds).Cast<object>().Where(kind => kind.ToString() != "None" && (bool)lease.Invoke(null, new object[] { kind, true, true, !mount, mounted, false, mounted && !mount, mounted && mount, true, helpers }))
+                .Select(kind => "control:" + (string)service.GetField((kind.ToString() == "MountCompanion" ? "Mount" : kind.ToString()) + "AbilityGuid", F).GetValue(null)).ToArray());
+        }
+        PublicUnderWard(__result);
+    }
+    static void PublicHolds(JObject world, string id, string[] more)
+    {
+        if (more.Length == 0) return; var held = (JArray)world["held"]; var row = held.FirstOrDefault(x => (string)x["id"] == id); if (row == null) held.Add(row = new JObject { { "id", id }, { "has", new JArray() } });
+        row["has"] = new JArray(row["has"].Select(x => (string)x).Concat(more).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+    }
+    static void PublicUnderWard(JObject __result)
+    {
+        if (!publicNow.ContainsKey("lent") || !(bool)PublicRemovalActs(current, "PublicLent", null)) return; var ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        foreach (string id in new[] { "main", "hire-0", "hire-1" }) PublicHolds(__result, id, new[] { "buff:" + Invoke(ids, "Guid", "Order.Paw.Ward.Will.Buff"), "toggle:" + Invoke(ids, "Guid", "Order.Paw.Ward.Toggle") });
+    }
+    // The native requirements of the teamwork feats (2.1.7b), which a character of level 1 meets or not.
+    static void PublicTeamwork(Natives n)
+    {
+        Func<StatType, int, BlueprintComponent> stat = (type, value) => { var rule = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteStatValue>("$" + type); rule.Stat = type; rule.Value = value; return rule; };
+        Func<string, BlueprintComponent> feat = name => { var rule = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteFeature>("$" + name); rule.Feature = New<BlueprintFeature>(name); return rule; };
+        var needs = new Dictionary<string, BlueprintComponent[]> { { "Outflank", new[] { stat(StatType.BaseAttackBonus, 4) } }, { "PreciseStrike", new[] { stat(StatType.Dexterity, 13), stat(StatType.BaseAttackBonus, 1) } }, { "BackToBack", new[] { stat(StatType.SkillPerception, 3) } },
+            { "SiezeTheMoment", new[] { feat("CombatReflexes") } }, { "TandemTrip", new[] { feat("ImprovedTrip") } } };
+        foreach (var known in n.Teamwork) { BlueprintComponent[] rules; if (needs.TryGetValue(names[known], out rules)) known.ComponentsArray = rules; }
+    }
     static UnitEntityData PublicMain(Natives n) { var main = CatalogUnit(n.Human, "main").Unit; var view = Blank<Kingmaker.View.UnitEntityView>(); Put(view, "AgentASP", Blank<Kingmaker.View.UnitMovementAgent>()); Put(main, "View", view); Put(Game.Instance.Player, "GameId", "9f8b9852-3134-4548-b4f4-0b1626d539d4"); Put(Game.Instance.Player, "m_MainCharacter", Ref(main, "main")); Put(Game.Instance.Player, "PartyCharacters", new List<UnitReference> { (UnitReference)Ref(main, "main") }); return main; }
 
     public static string PublicNoFilling = "not played";
-    public static JObject PublicSample, PublicBase, PublicColdSample, PublicRemovalSample, PublicOlderSample;
+    public static JObject PublicStuck, PublicSample, PublicBase, PublicColdSample, PublicRemovalSample, PublicOlderSample;
     static bool publicOn;
     public static int RunPublic(Assembly product, string[] prior, bool on)
     {
@@ -232,24 +266,25 @@ public static partial class CavalierChassisProbe
     {
         CatalogFighter(n); current = n; publicNow.Clear(); publicNow["graph"] = graph; n.Add("0a5d473ead98b0646b94495af250fdc4", n.Human); n.Human.RaceId = Race.Human; n.Halfling.RaceId = Race.Halfling;
         foreach (var known in new Dictionary<string, BlueprintScriptableObject> { { "4016c7db400ab721ff125aef9e65e202", n.HorseUnit }, { "b7a14f25d3c94e0d8e6f1a2c5d90e431", n.DogUnit }, { "ba34257984f4c41408ce1dc2004e342e", n.Wizard } }) Put(known.Value, "m_AssetGuid", known.Key);
-        var world = new HarmonyLib.Harmony("probe.public"); Type host = HostType, steps = K("KingmakerMountedCombat.Diagnostics.CavalierPublicSteps"), build = K("KingmakerMountedCombat.Diagnostics.Sprint8Build"), facts = K("KingmakerMountedCombat.Diagnostics.Sprint8Facts"), isolation = K("KingmakerMountedCombat.Integration.NativePersistenceIsolation");
+        PublicTeamwork(n); var world = new HarmonyLib.Harmony("probe.public"); Type host = HostType, steps = K("KingmakerMountedCombat.Diagnostics.CavalierPublicSteps"), build = K("KingmakerMountedCombat.Diagnostics.Sprint8Build"), facts = K("KingmakerMountedCombat.Diagnostics.Sprint8Facts"), isolation = K("KingmakerMountedCombat.Integration.NativePersistenceIsolation");
         var ui = Blank<Kingmaker.UI.UIAccess>(); var window = New<CharacterBuildController>("Window"); ui.CharacterBuildController = window; ui.MainMenu = Blank<Kingmaker.MainMenu>(); object heldUi = Game.Instance.UI; Put(Game.Instance, "UI", ui); publicNow["window"] = window;
         var opened = new PublicWindow(); Kingmaker.PubSubSystem.EventBus.Subscribe(opened); Put(Game.Instance.Player, "ExperienceRatePercent", 100); Put(Game.Instance, "SaveManager", Blank<SaveManager>()); var listed = catalogRoot.Progression.CharacterClasses;
         try
         {
             publicAct = (name, args) => PublicActs(n, name, args);
-            foreach (string method in new[] { "PublicCloseBuilder", "PublicQuietLevels", "CreateControlFacts", "PublicSettled", "PublicUnits", "PublicSelect", "PublicClick", "PublicCast", "PublicLent", "PublicWards", "PublicWardedNoAlly", "PublicMounted", "PublicBelongings", "PublicBarFilling", "ChallengeControlCounters", "CaptureControlOwners" }) PublicStandIn(world, host.GetMethod(method, F));
+            foreach (string method in new[] { "PublicCloseBuilder", "PublicQuietLevels", "CreateControlFacts", "PublicSettled", "PublicUnits", "PublicSelect", "PublicClick", "PublicCast", "PublicLent", "PublicWards", "PublicWardedNoAlly", "PublicMounted", "PublicWindowShown", "PublicBelongings", "PublicBarFilling", "ChallengeControlCounters", "CaptureControlOwners" }) PublicStandIn(world, host.GetMethod(method, F)); PublicStandIn(world, K("KingmakerMountedCombat.Integration.NativeMountedControlService").GetMethod("CandidateUnits", F));
             foreach (string method in new[] { "StartHire", "StartRespec", "CommitOwnLevel", "BringToField" }) PublicStandIn(world, build.GetMethod(method, F));
             PublicStandIn(world, facts.GetMethod("Owner", F)); PublicStandIn(world, steps.GetMethod("Rows", F)); PublicStandIn(world, steps.GetMethod("Click", F)); PublicStandIn(world, steps.GetMethod("Clickable", F)); PublicStandIn(world, isolation.GetMethod("IsExactAuthority", F)); PublicStandIn(world, isolation.GetMethod("get_HasPendingWrites", F));
             PublicStandIn(world, typeof(CharacterBuildController).GetMethod("Commit", F)); PublicStandIn(world, typeof(CharacterBuildController).GetMethod("SetClass", F));
             PublicStandIn(world, typeof(LevelUpController).GetMethod("Cancel", F)); PublicStandIn(world, typeof(SaveManager).GetMethod("get_SavePath", F)); PublicStandIn(world, typeof(UnitDescriptor).GetMethod("get_Pet", F)); PublicStandIn(world, K("KingmakerMountedCombat.Diagnostics.CavalierBenefitObservation").GetMethod("Observe", F));
             world.Patch(typeof(LevelUpState).GetConstructors(F).Single(x => !x.IsStatic), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicFace", F)));
-            PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
+            PublicStandIn(world, typeof(Player).GetMethod("get_AllCharacters", F)); world.Patch(host.GetMethod("PublicWorld", F), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicStanding", F))); PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
             PublicStandIn(world, typeof(Kingmaker.Blueprints.Facts.BlueprintUnitFact).GetMethod("get_Name", F));
             PublicAdmission(n, service);
             if (!publicOn) return;
             PublicCreation(n, service, graph);
             PublicLoads(n, service, graph, world);
+            PublicRooted(n, service, graph);
             PublicSafety(n, service, graph);
         }
         finally { Kingmaker.PubSubSystem.EventBus.Unsubscribe(opened); world.UnpatchAll("probe.public"); Put(Game.Instance, "UI", heldUi); catalogRoot.Progression.CharacterClasses = listed; }
@@ -270,7 +305,7 @@ public static partial class CavalierChassisProbe
             case "CaptureControlOwners": return PublicControls(graphNow: publicNow["graph"]);
             case "CreateControlFacts": return new JObject { { "id", "main" }, { "blueprint", "b5625271e8820de42ae05f1e5d05ec9b" }, { "characterLevel", 1 }, { "classes", new JArray("48ac8db94d5de7645906c7d0ad3bcfbd:1") }, { "featureCount", 3 }, { "features", new JArray("Dodge", "FighterProgression", "WeaponFinesse") }, { "cavalierLevel", 0 }, { "hasPet", false } };
             case "PublicSettled": return PublicPet(n, (UnitDescriptor)args[1]) != null;
-            case "Complete": publicNow["completed"] = args[1]; publicNow["early"] = PublicBusy; return null;
+            case "Complete": RootWrote("result"); publicNow["completed"] = args[1]; publicNow["early"] = PublicBusy; return null;
             case "StartHire":
                 var race = (BlueprintRace)Get(args[0], "Race"); var unit = PublicNew(race, "hire-" + publicUnits.Count); publicUnits.Add(unit); SetMember(args[0], "Hired", unit); PublicOpenSession(window, unit); return null;
             case "CommitOwnLevel": PublicLevel(args[0], (UnitDescriptor)args[1]); return null;
@@ -278,7 +313,9 @@ public static partial class CavalierChassisProbe
                 if (built.Progression.Experience >= catalogRoot.Progression.XPTable.GetBonus(built.Progression.CharacterLevel + 1)) PublicOpenSession(window, built); return null;
             case "PublicQuietLevels": if (PublicHas("levelStuck")) Put(args[0], "createAutoLevelOriginal", Kingmaker.UI.SettingsUI.AutolevelupState.Companions); return null;
             case "BringToField": return null;
-            case "PublicCloseBuilder": Put(window, "LevelUpController", null); return null;
+            case "get_AllCharacters": return new List<UnitEntityData>();
+            case "PublicWindowShown": return window.LevelUpController != null;
+            case "PublicCloseBuilder": if (PublicHas("stuckWindow")) return null; Put(window, "LevelUpController", null); return null;
             case "Owner":
                 var owner = (UnitDescriptor)args[2]; var pet = PublicPet(n, owner); int rank = owner.Progression.Features.GetRank(n.LevelRank);
                 return new JObject { { "id", owner.Unit.UniqueId }, { "ownedPets", pet == null ? 0 : 1 }, { "rank", rank }, { "pet", pet == null ? null : new JObject { { "id", pet.UniqueId }, { "blueprint", pet.Blueprint.AssetGuid }, { "master", owner.Unit.UniqueId }, { "characterLevel", pet.Descriptor.Progression.CharacterLevel }, { "classLevel", pet.Descriptor.Progression.CharacterLevel }, { "canLevelUp", false } } } };
@@ -294,7 +331,8 @@ public static partial class CavalierChassisProbe
             case "Clickable": return !PublicHas("rowDisabled");
             case "Click": var clicked = ((CharBuildSelectorItem)args[1]).CharacterClass; if (PublicHas("lateClick") || (bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierLevelSessions"), "Admits", new Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass(clicked))) window.LevelUpController.SelectClass(clicked); return null;
             case "SetClass": window.LevelUpController.SelectClass((BlueprintCharacterClass)args[1]); return null;
-            case "PublicUnits": return publicUnits.Select(u => u.Unit).Concat(publicPets.Values.Where(p => p != null)).Concat(publicNow.ContainsKey("main") ? new[] { (UnitEntityData)publicNow["main"] } : new UnitEntityData[0]).ToArray();
+            case "PublicUnits": return publicUnits.Select(u => u.Unit).Concat(publicPets.Values.Where(p => p != null)).Concat(publicNow.ContainsKey("main") ? new[] { (UnitEntityData)publicNow["main"] } : new UnitEntityData[0]).Concat(publicNow.ContainsKey("stranger") ? new[] { (UnitEntityData)publicNow["stranger"] } : new UnitEntityData[0]).ToArray();
+            case "CandidateUnits": return ((UnitEntityData[])PublicActs(n, "PublicUnits", null)).Where(u => !publicNow.ContainsKey("stranger") || !ReferenceEquals(u, publicNow["stranger"])).ToList();
             case "CavalierDialogShown": case "CreateMenuIdle": case "IsLoadingProcessActive": case "get_IsLoadingInProcess": case "SaveWaits": case "SaveCommitting": case "get_HasPendingWrites": case "get_Instance": case "get_CurrentlyLoadedArea": case "get_CurrentMode": case "get_CutsceneLock": case "IsModeActive": case "get_IsPaused": case "set_IsPaused":
             case "Resolve": case "TryPrepare": case "EnterGame": case "LoadNewGame": case "LoadGameFromMainMenu": case "IsSaveAllowed": case "CreateNewSave": case "SaveGame": case "EnableNativeSlotRotation": case "DisableNativeSlotRotation": return PublicWorldActs(n, name, args);
             default: return PublicRemovalActs(n, name, args);
@@ -312,7 +350,7 @@ public static partial class CavalierChassisProbe
     static LevelUpController PublicSession(UnitDescriptor unit)
     {
         var graph = publicNow["graph"]; var had = unit.Progression; var orders = (IDictionary)Get(graph, "Orders"); object order = orders.Keys.Cast<object>().SingleOrDefault(o => had.Features.HasFact((BlueprintFeature)orders[o])); var taken = had.Classes.SingleOrDefault(); int level = had.CharacterLevel;
-        var screen = CatalogScreen(() => { var copy = PublicNew(had.Race, unit.Unit.UniqueId); for (int i = 0; i < level; i++) CatalogAdvance(copy, taken.CharacterClass, "Order of the " + order, taken.Archetypes.SingleOrDefault()); return copy; }, LevelUpState.CharBuildMode.LevelUp);
+        var screen = CatalogScreen(() => { var copy = PublicNew(had.Race, unit.Unit.UniqueId); for (int i = 0; i < level; i++) CatalogAdvance(copy, taken.CharacterClass, "Order of the " + order, taken.Archetypes.SingleOrDefault(), true); return copy; }, LevelUpState.CharBuildMode.LevelUp);
         Put(screen, "Unit", unit); return screen;
     }
     static void PublicOpenSession(CharacterBuildController window, UnitDescriptor unit) { Put(window, "LevelUpController", PublicSession(unit)); Put(window, "Unit", unit); }
@@ -338,6 +376,9 @@ public static partial class CavalierChassisProbe
         if (PublicSample["failures"].Count() != 0) return;
         PublicBase = PublicCreated(n, service, "cavalier-public-base", new[] { "KingmakerMountedCombat" }, null, null); Check(PublicBase["failures"].Count() == 0, "08B BASE plays through the same stages");
         var gray = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["rowDisabled"] = true, null); Check(gray["failures"].Count() == 0 && ((string)gray["classRows"]["problem"]).Contains("cannot be clicked"), "08B a class row that is shown gray is reported as not shown, and costs no campaign: " + gray["classRows"]["problem"]);
+        var stuck = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["stuckWindow"] = true, null); Check(stuck["failures"].Count() == 0 && (string)stuck["classRows"]["stillOpen"]["mode"] == "FullScreenUi" && (bool)stuck["classRows"]["stillOpen"]["shown"] && (bool)stuck["classRows"]["stillOpen"]["ownLevel"] && (string)stuck["classRows"]["stillOpen"]["unit"] == "hire-0" && ((string)stuck["classRows"]["problem"]).Contains("did not close"), "08B a level-up window that stays open is on record in its own mode, and its rows are not proved: " + stuck["classRows"]["problem"]);
+        PublicStuck = stuck;
+        var screen = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["otherWindow"] = true, null); Check(screen["failures"].Count() == 1 && ((string)screen["failures"][0]).Contains("not in its own level-up window") && !(bool)screen["classRows"]["stillOpen"]["shown"] && !(bool)screen["classRows"]["stillOpen"]["ownLevel"], "08B another full-screen window of the game at the end, with the level-up window closed, is no excuse: " + screen["failures"].ToString(Newtonsoft.Json.Formatting.None));
         var alien = New<BlueprintCharacterClass>("AlienClass"); Put(alien, "m_AssetGuid", new string('7', 32)); bool added = false; var foreign = PublicCreated(n, service, "cavalier-public-create", full, host => { if (!added && PublicStageNow(host, "cavalier-public-create").Contains("halfling field")) { added = true; catalogRoot.Progression.CharacterClasses = catalogRoot.Progression.CharacterClasses.Concat(new[] { alien }).ToArray(); } }, null);
         Check(added && catalogRoot.Progression.CharacterClasses.Contains(alien) && !catalogRoot.Progression.CharacterClasses.Contains(c) && foreign["failures"].Any(x => ((string)x).Contains("INCONCLUSIVE")) && !foreign["failures"].Any(x => ((string)x).Contains("not restored")), "08B a class another mod adds during the run stays, and the run says that it is inconclusive, not that the class is at fault: " + foreign["failures"].ToString(Newtonsoft.Json.Formatting.None)); catalogRoot.Progression.CharacterClasses = list;
         var shut = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["windowShut"] = true, null); var late = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["lateClick"] = true, null);
@@ -347,7 +388,7 @@ public static partial class CavalierChassisProbe
     // ---- A loaded campaign: the two characters as PUB left them, the copied save as a file, and the product's own steps after the load.
     static UnitDescriptor PublicGrown(Natives n, object graph, bool paw)
     {
-        var unit = PublicNew(paw ? n.Halfling : n.Human, paw ? "hire-1" : "hire-0"); for (int i = 0; i < (paw ? 2 : 1); i++) CatalogAdvance(unit, (BlueprintCharacterClass)Get(graph, "Class"), "Order of the " + (paw ? "Paw" : "Sword"), paw ? (BlueprintArchetype)Get(graph, "Gendarme") : null);
+        var unit = PublicNew(paw ? n.Halfling : n.Human, paw ? "hire-1" : "hire-0"); for (int i = 0; i < (paw ? 2 : 1); i++) CatalogAdvance(unit, (BlueprintCharacterClass)Get(graph, "Class"), "Order of the " + (paw ? "Paw" : "Sword"), paw ? (BlueprintArchetype)Get(graph, "Gendarme") : null, true);
         Put(unit.Progression, "Experience", paw ? 2000 : 1000); return unit;
     }
     static JObject PublicLoaded(Natives n, object service, object graph, string scenario, Action<object> between)
@@ -379,6 +420,23 @@ public static partial class CavalierChassisProbe
         Check(PublicRemovalSample["failures"].Count() == 0 && (int)PublicRemovalSample["passes"] == 11, "08B REM plays through: refused, open level, retrained, one cleanup save, switched off: " + PublicRemovalSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicRemovalSample["step"]);
         Check(new[] { "retrainedHuman", "retrainedHalfling" }.All(who => PublicRemovalSample["removal"][who].All(level => level["FighterFeatSelectionAvoidedOptions"] != null && level["FighterFeatSelectionAvoidedOptions"].Any(feat => (string)feat == "MountedCombatFeature"))), "08B the retraining never takes a feat of the mod, which would hold the removal up");
         foreach (string scenario in new[] { "cavalier-public-cold", "cavalier-public-pre", "cavalier-removal" }) PublicLeaves(graph, "08B " + scenario, scenario, between => PublicLoaded(n, service, graph, scenario, between));
+        // A druid with a mammoth in the party, for one: he has the mounted controls by right, and no run of these can judge them.
+        foreach (string scenario in new[] { "cavalier-public-create", "cavalier-public-base", "cavalier-public-cold", "cavalier-public-pre", "cavalier-removal" })
+        {
+            bool create = scenario.EndsWith("-create") || scenario.EndsWith("-base"); Action<object> druid = host => publicNow["mammoth"] = true; var full = scenario.EndsWith("-base") ? new[] { "KingmakerMountedCombat" } : new[] { "CallOfTheWild", "KingmakerGunslinger", "KingmakerMountedCombat", "ProperFlanking2" };
+            var run = create ? PublicCreated(n, service, scenario, full, druid, null) : PublicLoaded(n, service, graph, scenario, druid); string said = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray());
+            Check(run["failures"].Count() == 1 && said.Contains("INCONCLUSIVE, not a fault of the class: this party does not fit the run: main [main] has a mount of his own, AnimalCompanionUnitMammoth") && run["step"] == null, "08B " + scenario + " says that a party with another mount does not fit, before its first step: " + said);
+        }
+        // The same beast with somebody who only stands on the map: he gets no control of the mod, and no run stops for him.
+        foreach (string scenario in new[] { "cavalier-public-create", "cavalier-public-cold", "cavalier-public-pre", "cavalier-removal" })
+        {
+            Action<object> hermit = host => { if (PublicHas("mammoth")) return; publicNow["mammoth"] = true; publicNow["stranger"] = CatalogUnit(n.Human, "hermit").Unit; }; var run = scenario.EndsWith("-create") ? PublicCreated(n, service, scenario, new[] { "CallOfTheWild", "KingmakerGunslinger", "KingmakerMountedCombat", "ProperFlanking2" }, hermit, null) : PublicLoaded(n, service, graph, scenario, hermit);
+            var seen = (scenario.EndsWith("-create") ? run["saved"] : run)["world"]; Check(run["failures"].Count() == 0 && seen != null && seen["units"].Any(x => (string)x == "hermit"), "08B " + scenario + " goes on when a stranger on the map has a mammoth: " + run["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + run["step"]);
+        }
+        // The one line that gives the retired helpers to a run, in the constructor of the composition root, asks the question the records above are made with.
+        Type root = K("KingmakerMountedCombat.CompositionRoot"); var made = HarmonyLib.PatchProcessor.ReadMethodBody(root.GetConstructors(F).Single(x => !x.IsStatic)).ToArray(); var given = Enumerable.Range(0, made.Length).Where(i => made[i].Value is MethodInfo && ((MethodInfo)made[i].Value).Name == "set_RetiredPrimaryHelpersSelected").ToArray(); var question = root.GetMethod("SelectsRetiredHelpers", F);
+        Func<string, bool, bool> selects = (scenario, alone) => { if (alone) return (bool)Invoke(root, "SelectsRetiredHelpers", new object[] { null }); object host = FormatterServices.GetUninitializedObject(HostType), request = Activator.CreateInstance(K("KingmakerMountedCombat.Diagnostics.RuntimeRequest")); SetMember(request, "Scenario", scenario); Put(host, "request", request); return (bool)Invoke(root, "SelectsRetiredHelpers", host); };
+        Check(given.Length == 1 && Equals(made[given[0] - 1].Value, question) && !selects(null, true) && new[] { "cavalier-public-create", "cavalier-public-base", "cavalier-public-cold", "cavalier-public-pre", "cavalier-removal" }.All(s => !selects(s, false)) && selects("cavalier-isolated-create", false), "08B the composition root selects the retired helpers for an older diagnostic run, but neither for ordinary play nor for any public run");
         Action<string, string, string, bool> wrong = (what, key, at, files) => { var run = PublicLoaded(n, service, graph, "cavalier-removal", host => { if (key != null) publicNow[key] = true; }); var said = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray());
             Check(run["failures"].Count() != 0 && (string)run["step"] == at && (run["removal"]["cleanup"] == null), "08B REM stops at \"" + at + "\" when " + what + ": " + said); };
         var bare = PublicLoaded(n, service, graph, "cavalier-removal", host => publicNow["noFilling"] = true); PublicNoFilling = bare["failures"].Count() == 0 && !bare["removal"]["barWithWard"].Any() && (bool?)bare["removal"]["barFilling"] == false ? "plays through, with the reason on record" : bare["failures"].ToString(Newtonsoft.Json.Formatting.None);

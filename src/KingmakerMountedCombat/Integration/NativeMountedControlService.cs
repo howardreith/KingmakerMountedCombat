@@ -1222,6 +1222,8 @@ namespace KingmakerMountedCombat.Integration
         // Diagnostics only, read-only: per candidate unit (the population CaptureSnapshot counts), every managed control ability
         // the lease policy wants or the unit holds, with the policy's own decision and the unit's fact count, and its managed
         // hotbar slots. Lets a reader check each owner's facts against the production policy instead of an aggregate bound.
+        internal IList<UnitEntityData> CandidateUnits() => CollectCandidateUnits();
+
         internal List<NativeMountedControlOwnerObservation> CaptureOwnerObservations()
         {
             var rows = new List<NativeMountedControlOwnerObservation>();

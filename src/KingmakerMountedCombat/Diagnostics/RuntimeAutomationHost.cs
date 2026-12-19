@@ -175,6 +175,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 return;
             }
 
+            // An update that fails every time before it reaches this host is no reason to wait without an end.
+            if (runtimeClock != null) elapsedSeconds = runtimeClock.Elapsed.TotalSeconds;
             TryCompleteFailure(exception ?? new InvalidOperationException("Runtime automation was aborted after an unspecified update failure."));
         }
 
@@ -2424,6 +2426,9 @@ namespace KingmakerMountedCombat.Diagnostics
             };
         }
 
+        // An update can fail in every frame of a wait; the result names each reason once.
+        private static void AbortedOnce(List<string> failures, string reason) { if (!failures.Contains(reason)) failures.Add(reason); }
+
         private void TryCompleteFailure(Exception exception)
         {
             // A Cavalier publication run withdraws (and verifies the restoration) before its failure is committed.
@@ -2434,13 +2439,13 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (IsCavalierIsolatedColdScenario(request.Scenario) && !coldFinished)
             {
-                coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
+                AbortedOnce(coldFailures, "Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCold();
                 if (completed || OnlyFinish) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {
-                createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
+                AbortedOnce(createFailures, "Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCreate(CavalierClass);
                 if (completed || OnlyFinish) return;
             }

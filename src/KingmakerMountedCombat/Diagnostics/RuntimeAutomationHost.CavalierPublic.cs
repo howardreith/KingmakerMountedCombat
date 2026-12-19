@@ -5,6 +5,7 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI.SettingsUI;
 using Kingmaker.UnitLogic;
@@ -31,6 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly Queue<PublicStep> publicSteps = new Queue<PublicStep>();
         private double publicStepSince = -1;
         private JObject publicRows;
+        private LevelUpController publicSession;
         private bool publicClosed;
 
         internal bool AdmitsPublicOffer => publicOffer != null && publicOffer.Admits();
@@ -156,9 +158,21 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!publicClosed) { PublicClosed(service); publicClosed = true; createStageStarted = elapsedSeconds; }
             // The window leaves the screen a little later than it closes; the record is taken back in ordinary play.
             if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default && elapsedSeconds - createStageStarted < 10) return;
-            if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default && publicRows["problem"] == null) publicRows["problem"] = "The window did not close: " + game.CurrentMode + ".";
+            if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default)
+            {
+                // Many windows of the game share this mode: only the run's own level-up window, still shown with the run's own level in it, is no
+                // fault of the campaign.
+                var window = game.UI.CharacterBuildController;
+                var open = new JObject { ["mode"] = game.CurrentMode.ToString(), ["shown"] = PublicWindowShown(window), ["ownLevel"] = publicSession != null && ReferenceEquals(window.LevelUpController, publicSession),
+                    ["unit"] = window.Unit?.Unit.UniqueId };
+                publicRows["stillOpen"] = open;
+                if (!open.Value<bool>("shown") || !open.Value<bool>("ownLevel")) throw new InvalidOperationException("The run does not end in ordinary play, and not in its own level-up window: " + open.ToString(Newtonsoft.Json.Formatting.None));
+                if (publicRows["problem"] == null) publicRows["problem"] = "The window did not close.";
+            }
             FinishCavalierIsolatedCreate(service);
         }
+
+        private static bool PublicWindowShown(Kingmaker.UI.LevelUp.CharacterBuildController window) => window.IsShow && new[] { window }.All(shown => shown.gameObject.activeInHierarchy);
 
         private void PublicClosed(CavalierClassService service)
         {
@@ -168,14 +182,20 @@ namespace KingmakerMountedCombat.Diagnostics
             PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back");
         }
 
+        // The mod's own three feats stand in the same lists; a run about the class takes a native one.
+        private static readonly string[] OwnFeats = { HorseCompanionBlueprintService.MountedCombatFeatureGuid, HorseCompanionBlueprintService.MountedArcheryFeatureGuid, HorseCompanionBlueprintService.MountedShieldFeatureGuid };
+
         // The builder keeps what it did for the failure record; every order the character may take or not is read from the choice itself.
         private Sprint8Build PublicBuild(CavalierClassGraph graph, BlueprintRace race, string name, CavalierOrder order, JObject into)
         {
-            var build = new Sprint8Build(logger) { Race = race, ClassFor = level => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption };
+            var build = new Sprint8Build(logger) { Race = race, ClassFor = level => graph.Class, Name = name, AvoidOption = feature => CreateFaultingForeignOption(feature) || OwnFeats.Contains(feature.AssetGuid) };
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
             build.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
             build.Choices[graph.BondPawSelection.AssetGuid] = graph.BondRidingDog.AssetGuid;
-            build.OnSelection = (controller, state, record) => { if (ReferenceEquals(state.Selection, graph.OrderSelection)) into["ladder"] = CavalierPublicSteps.Ladder(controller, state, graph); };
+            build.OnSelection = (controller, state, record) => {
+                if (ReferenceEquals(state.Selection, graph.OrderSelection)) into["ladder"] = CavalierPublicSteps.Ladder(controller, state, graph);
+                if (ReferenceEquals(state.Selection, graph.TacticianSelection) || ReferenceEquals(state.Selection, graph.CombatSelection)) into["offered"] = CavalierPublicSteps.Offered(controller, state);
+            };
             into["builder"] = build.Levels;
             return build;
         }
@@ -183,6 +203,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PublicCreateSteps(CavalierClassService service, Game game)
         {
             var graph = service.Graph;
+            PublicParty();
             JObject sword = new JObject(), paw = new JObject();
             var calls = 0;
             Action change = () => {
@@ -236,7 +257,21 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Right before the save, so the run that loads it compares like with like.
         private void PublicBeforeSave(CavalierClassGraph graph) =>
-            publicEvidence["saved"] = new JObject { ["sword"] = PublicIdentity(createHired, graph), ["paw"] = PublicIdentity(pawHired, graph) };
+            publicEvidence["saved"] = new JObject { ["sword"] = PublicIdentity(createHired, graph), ["paw"] = PublicIdentity(pawHired, graph), ["world"] = PublicWorld(Game.Instance) };
+
+        private static JObject PublicWorld(Game game) => CavalierPublicSteps.World(PublicEveryone(game));
+
+        private static IEnumerable<UnitEntityData> PublicEveryone(Game game) => PublicUnits(game).Concat(game.Player.AllCharacters.Where(unit => unit?.Descriptor != null)).Distinct();
+
+        // The mounted controls are judged as those of the run's own Cavaliers. Anybody else with a mount the mod supports (a druid's mammoth, for
+        // one) has them too, and by right: that party does not fit the run, and the run says so before it does anything. Who can have them is the
+        // controls' own question: somebody who only stands on the map with such a beast gets none and is no obstacle.
+        private void PublicParty(params string[] own)
+        {
+            var other = nativeControls.CandidateUnits().FirstOrDefault(unit => !own.Contains(unit.UniqueId) && unit.Descriptor?.Pet != null && SupportedMountedProfiles.IsSupported(unit.Descriptor.Pet));
+            if (other != null) throw new InvalidOperationException(PublicInconclusive + "this party does not fit the run: " + other.CharacterName + " [" + other.UniqueId + "] has a mount of his own, " + other.Descriptor.Pet.Blueprint.name +
+                " [" + other.Descriptor.Pet.Blueprint.AssetGuid + "], and with it the mounted controls. Use a campaign without one.");
+        }
 
         private JObject PublicIdentity(UnitDescriptor unit, CavalierClassGraph graph)
         {
@@ -293,6 +328,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Then("window", () => {
                 if (window.LevelUpController != null || window.HideInterface) throw new InvalidOperationException("The level-up window is busy or hidden.");
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(unit(), null, null, LevelUpState.CharBuildMode.LevelUp));
+                publicSession = window.LevelUpController;
             });
             Then("window rows", () => {
                 publicEvidence["window"] = window.CurrentPhase + "/" + (window.LevelUpController != null) + "/" + CavalierPublicSteps.Rows(window).Length;
