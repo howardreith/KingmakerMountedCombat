@@ -595,7 +595,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
             result["attacks"] = PlanAttacks(actor, target, since, true);
-            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && (int)result["attacks"] == 1, refuse, result, "The mounted charge");
+            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && ((int)result["attacks"] == 1 || (int)result["attacks"] > 1 && actor.Descriptor.State.Features.Pounce), refuse, result, "The mounted charge");
         }
 
         // ---- time and turns

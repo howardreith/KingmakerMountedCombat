@@ -5,7 +5,11 @@ using System.Reflection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic;
+using Kingmaker.Blueprints.Classes;
 using Kingmaker.Controllers.Combat;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.UnitLogic.FactLogic;
 using Newtonsoft.Json.Linq;
 
 // What the Sprint 08 breadth plans need of CavalierOrderWorld beside the orders' own: a second mounted pair, a party member who falls and is healed by
@@ -15,6 +19,14 @@ public static partial class CavalierChassisProbe
     // What a fall and a return show on the model.
     static void BreadthCalls(Action<string, Type, string> call) { call("UnitEntityData.set_IsDeathRevealed", typeof(CavalierChassisProbe), "Revealed"); }
     static void Revealed(UnitEntityData unit, bool shown) { }
+    // Leaving the reach of a unit that stands still provokes it (native asks this for a hostile engaged with one unit, and always with the turn-based
+    // preference on); the older plans stand without it.
+    static bool leaving;
+    public static bool Leaves(UnitCombatState __instance, ref bool __result) { __result = leaving && !FlameWorld.Walking.Contains(ReferenceEquals(__instance.Unit, ridingIt) ? ridden : __instance.Unit); return false; }
+    static void BreadthEffects(Natives n)
+    {
+        var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
+    }
 
     sealed partial class OrderPlay
     {
@@ -25,6 +37,15 @@ public static partial class CavalierChassisProbe
         UnitEntityData Mover(string name) { return Riding && name == "rider" || coupled && name == "second" ? units[name + "Mount"] : units[name]; }
         void Couple(bool on) { coupled = on; if (on) Place(units["second"], units["secondMount"].Position.x); }
         void Carry(string name, float x) { if (coupled && (name == "second" || name == "secondMount")) { Place(units["second"], x); Place(units["secondMount"], x); } }
+        // The later swings of a charge with Pounce, on the one command.
+        void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } if (order.Count > 1) Phase(order.Command, false, UnitCommand.ResultType.Success); }
+        // A full-round action takes the standard and the move action of a turn.
+        void Whole(string by) { if (OrderStubs.TurnBased) units[by].CombatState.Cooldown.MoveAction = 3f; }
+        bool Feature(JObject step, string on)
+        {
+            var features = units[on].Descriptor.Progression.Features; var given = step["fact"] == null ? null : Print(step["fact"]) as BlueprintFeature; if (given != null) { features.AddFeature(given); return true; }
+            if (step["remove"] == null) return false; features.RemoveFact((BlueprintFeature)Print(step["remove"])); return true;
+        }
         // Healed above nothing, he stands again and comes back into the fight with a place of his own in its order.
         void Rise(UnitEntityData unit)
         {

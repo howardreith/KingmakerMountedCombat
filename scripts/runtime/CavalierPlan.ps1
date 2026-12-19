@@ -602,9 +602,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $every = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' }); $acts = @($every | Where-Object { $party -ccontains [string]$_.unit })
         foreach ($group in @($every | Group-Object command)) {
             if ($group.Count -eq 1) { continue }
-            # Native raises one act for each swing of a full attack, on the same command: without a result until the last.
+            # Native raises one act for each swing of a full attack (a charge with Pounce makes one too), on the same command: without a result until the last.
             $swings = @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $group.Group[0].command } | Sort-Object n); $acts1 = @($group.Group | Sort-Object n); $last = $acts1.Count - 1
-            if ([string]$acts1[0].type -cnotin @('UnitAttack','MountedPairAttackCommand') -or $swings.Count -ne $acts1.Count -or @($swings | Where-Object { -not $_.full -or $_.charge -or $_.opportunity -or $_.by -cne $acts1[0].unit -or $_.count -ne $swings[0].count -or $_.count -lt $acts1.Count }).Count) { throw "Command $($group.Name) acted $($group.Count) times." }
+            if ([string]$acts1[0].type -cnotin @('UnitAttack','MountedPairAttackCommand') -or $swings.Count -ne $acts1.Count -or @($swings | Where-Object { -not $_.full -or $_.charge -ne $swings[0].charge -or $_.opportunity -or $_.by -cne $acts1[0].unit -or $_.count -ne $swings[0].count -or $_.count -lt $acts1.Count }).Count) { throw "Command $($group.Name) acted $($group.Count) times." }
             for ($i = 0; $i -le $last; $i++) {
                 if ($swings[$i].number -ne $i -or $swings[$i].n -gt $acts1[$i].n -or ($i -gt 0 -and $swings[$i].n -lt $acts1[$i - 1].n) -or $acts1[$i].result -cne $(if ($i -eq $swings[0].count - 1) { 'Success' } else { 'None' })) { throw "Command $($group.Name) did not swing in its native order." }
             }

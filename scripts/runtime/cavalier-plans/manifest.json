@@ -17,6 +17,7 @@
     { "name": "paw-l15", "sha256": "528d40e6bb73dfc4dceebf6f2d0abaeff47452db635f9040a3fcbe0834927a94", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
     { "name": "paw-turns", "sha256": "99cfa07f1e76453d47d287154e23543b40c4cf648d96c4ca38655eb097410fa6", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
     { "name": "paw-base", "sha256": "65d54554e171388859e5e521e4e315d397ff2687da0fee87540c0253449701ba", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] },
-    { "name": "marks-l12", "sha256": "4b8201f8897011ef0da70fe0e6b97ba3b186f64e4944ca2390cc9a9b6199c89b", "runs": ["cav08-plan-marks-l12-01", "cav08-plan-marks-l12-02"] }
+    { "name": "marks-l12", "sha256": "4b8201f8897011ef0da70fe0e6b97ba3b186f64e4944ca2390cc9a9b6199c89b", "runs": ["cav08-plan-marks-l12-01", "cav08-plan-marks-l12-02"] },
+    { "name": "charge-tb", "sha256": "25ed3992cad6403d6afed721159ebb667ebe3f394ebce3b16dad00dd7e4ac3ef", "runs": ["cav08-plan-charge-tb-01", "cav08-plan-charge-tb-02"] }
   ]
 }
