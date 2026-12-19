@@ -34,12 +34,28 @@ The bonus needs the Cavalier to threaten the mark and nobody else to. "Nobody el
 - **A critical hit is settled once.** Another unit's confirmed critical hit is settled for a unit with Steal Glory at the moment it is made, native triggers included. Seize the Moment, Outflank, Opportunist on its damage and Steal Glory ask one after another, in any order and some of them later; the first makes the one request, with its second look and its recursion guard, and the rest are answered by it. With no opportunity left at that moment the hit stays unanswered for good: native gives a round's opportunities back before its next engagement tick and would then pay for every request still in its list. Where Steal Glory has no say itself (a foe engaged but out of reach at the hit, a hit that goes back to Steal Glory) the first native trigger makes the request. Everything else (an own, unconfirmed or ordinary hit, another foe, a maneuver, no strike) keeps the native queue untouched, and so does every unit without Steal Glory.
 - **The native list still shows who has an opportunity.** Proper Flanking 2's Paired Opportunists passes every forced opportunity on to a neighbour with the same feat, by a postfix on `ForceAttackOfOpportunity` that calls the method again for anyone the native list does not name yet. A postfix runs even when a prefix skips the method, so two neighbouring Cavaliers with Steal Glory, whose requests the list never named, made it call for ever, until the game ran out of stack. `CavalierOpportunity.Stand` puts the settled pair into that list, as native would have, unless native already holds one for the same two, and the service takes exactly that one out at the start of the very tick that would work it off (Mounted Combat's existing prefix of that tick). The order of other mods' postfixes and a failure in one of them do not matter: the pair goes at that tick, or with the requests when the fight is left. It is never an opportunity of its own. What native queued itself stays, in its own order: which of two equal pairs is taken decides whom the last opportunity strikes.
 - **Hold stays.** A reaction the player did not order does not end his Hold order. Only commands this service asked for are exempt; an ordinary native opportunity still ends it.
-- **Recursion guard.** A critical hit of an attack that goes back to Steal Glory never earns Steal Glory, for anyone. An attack goes back to it when Steal Glory gave it, or when native gave it on the same foe because of such an attack: to another Cavalier, whose teamwork feats then earn him exactly one opportunity, or to an ordinary ally, through the Cavalier's Outflank with Solo Tactics or a feat of his own. The ally's opportunity stays native's in every respect, its entitlement, its price and its place in the queue; only its origin is kept, on the exact native command, for this one question. Teamwork feats that both sides know may go on answering each other's critical hits as in the stock game, one opportunity each time. Every independent critical hit does trigger Steal Glory, an ordinary ally's later opportunity included.
+- **Recursion guard.** A critical hit of an attack that goes back to Steal Glory never earns Steal Glory, for anyone. Which attacks go back to it is one rule, in the next section. Native may give an opportunity on the same foe because of such an attack: to another Cavalier, whose teamwork feats then earn him exactly one, or to an ordinary ally, through the Cavalier's Outflank with Solo Tactics or a feat of his own. The ally's opportunity stays native's in every respect, its entitlement, its price and its place in the queue; only its origin is kept, on the exact native command, for this one question. Teamwork feats that both sides know may go on answering each other's critical hits as in the stock game, one opportunity each time. Every independent critical hit does trigger Steal Glory, an ordinary ally's later opportunity included.
 - **A request waits at most three seconds of game time**, then is dropped unspent. It never replaces or clears another order of its actor, which a native opportunity does; an actor who keeps an order queued that long therefore loses it.
 - **Braggart's bonus needs a foe**: none against a demoralized companion, as when confused.
 - **Automatic hits are not confirmed.** The native automatic-hit path ignores critical immunity.
 - C is zero, never negative; the confirmation applies even when C is zero.
 - Native maneuver checks read the attack stat, so they receive C as well.
+
+## What goes back to Steal Glory
+
+An attack goes back to Steal Glory if its own delivery does, or if the attack that its native reason names, on the same foe, does, and so on up that chain (at most eight links; an attack that names itself ends it). Nothing else does. Its own delivery does when Steal Glory earned the opportunity, or when native gave it because of an attack that goes back. Who delivers an opportunity is another question: one that only a teamwork feat earned (a foe out of reach at the hit) is also delivered by `CavalierOpportunity`, with its second look and its single payment, but goes back to nothing, so its critical hit is answered like any other.
+
+| What makes an attack, or asks for one, out of an attack | Goes back |
+| --- | --- |
+| Bashing Finish's shield bash (the only native attack that names another attack as its reason) | Yes on the same foe; no on another |
+| Outflank, Seize the Moment, Opportunist; Call of the Wild's multiple Opportunist, its "provokes from owners of a feat" and "attack of opportunity" actions; Proper Flanking 2's Outflank and Paired Opportunists | Yes, when asked during an attack that goes back and against its target |
+| The generic "provokes from caster" action | The same rule; the one native feature with it, the swordlord's Counterattack, answers the attacker: no |
+| The duelist's riposte; Call of the Wild's Come and Get Me, Counterstrike and Broken Wing Gambit | No: they answer the attacker, who is not the attack's target |
+| A companion's maneuver, the Magus's Counterstrike; Call of the Wild's Vicious Stomp after a trip and its Spellbreaker | No: a maneuver or a spell is the cause, not a strike |
+| The native melee attack action (Cleaving Finish on the next foe, the swordlord's Disarming Strike after a disarm) | No: its reason is the ability, not an attack |
+| Call of the Wild's attack actions (Hurtful, Target of Opportunity, Opening Strike, attack abilities) | No: the same, and most cost an action of their own |
+
+The last two rows are decided by the reason alone. Such an attack can follow on the same foe from one that goes back to Steal Glory (Hurtful, when that hit demoralizes), and its critical hit is then answered as independent; what it costs (a swift action) bounds it. Gunslinger's attacks are orders of their own.
 
 ## Every way into the native list
 
@@ -53,11 +69,17 @@ The bonus needs the Cavalier to threaten the mark and nobody else to. "Nobody el
 | During it, for another foe or inside a maneuver | Native's |
 | After it, independent | Native's, behind the shown pair; that pair is taken out, native's stay in order |
 | No opportunity at the hit, given back before the tick (cooldown, or the own turn in turn-based combat) | The hit stays unanswered; the next one is answered |
-| Out of reach at the hit | One request of the native trigger, paid only if the foe is in reach and hostile when it is delivered |
+| Out of reach at the hit | One request of the native trigger, paid only if the foe is in reach and hostile when it is delivered. Steal Glory did not earn it, so it goes back to nothing |
 | For an ordinary ally, because of an attack that goes back to Steal Glory | Native's; its critical hit earns no Steal Glory. An equal request of his own in the same tick is told apart by its place |
 | Passed on by another mod's postfix during it | The same rules for the neighbour; the call finds the pair and ends |
-| Cavalier, ally or foe dead, the fight or the area left, before the tick | Request and shown pair go unpaid; native refuses its own |
-| Another mod cuts the tick short | Native works the same list in the next tick; the shown pair does not come back, origins are kept |
+| Cavalier, ally or foe dead, the fight or the area left, before the tick | Request and shown pair go unpaid. Native refuses its own for the dead; after a fight only for a unit that may not act before its initiative (Combat Reflexes may) |
+| A fault cuts the tick short | Native works the same list in the next tick; the shown pair does not come back, origins are kept |
+
+Three things the table does not say:
+
+- The last row holds for a tick that ends in a fault. If another mod skips the native tick as a whole, the end of it still runs here: native keeps its requests, and the origins of those are forgotten. The critical hit of such an ally's opportunity is then answered once.
+- "Nothing is spent" for a foe that leaves reach is about the guarded request. Native itself may give an opportunity because he leaves, and spends one for it; the probe replaces that refresh.
+- What native still holds when a fight ends is judged by native, as in the last row but one.
 
 ## Known limits
 
@@ -81,5 +103,6 @@ Both hooks of this order go through `CavalierPatchPolicy` (Sprint 04 exit review
 | --- | --- |
 | `Demoralize.RunAction` | Independent. Without it no demoralization is recorded and Braggart's attack bonus never applies; the demoralization itself is native. |
 | `UnitCombatEngagementController.ForceAttackOfOpportunity` | Named "Steal Glory". Without it the native answer to a strike and the order's own would both come, so Steal Glory then gives none. The native answer stays. |
+| `UnitCombatEngagementController.m_ForceAttackOfOpportunity`, its pair type and that type's constructor | The same group; no patch, but private members the patch needs to show its pairs. If one is missing or of another shape the patch above is taken back. |
 
-The wrapper that `CavalierOpportunity` uses on `UnitCommand.Start` replaced a hook Mounted Combat has had for its saves, so that registration stays a requirement of the start. `Test-CavalierSupreme.ps1` makes each of the two patches impossible: only that hook is missing. `Test-CavalierCockatrice.ps1` shows that Steal Glory then spends and strikes nothing.
+The wrapper that `CavalierOpportunity` uses on `UnitCommand.Start` replaced a hook Mounted Combat has had for its saves, so that registration stays a requirement of the start. `Test-CavalierSupreme.ps1` makes each of the two patches impossible: only that hook is missing. It also starts the product with a list, pair or constructor that is missing or different. `Test-CavalierCockatrice.ps1` shows that Steal Glory then spends and strikes nothing.
