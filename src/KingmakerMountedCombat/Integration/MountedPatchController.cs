@@ -227,9 +227,9 @@ namespace KingmakerMountedCombat.Integration
                 PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion), "OnTurnOn", 0x060088DF, Type.EmptyTypes,
                     nameof(PatchMethods.TacticianCompanionSharePrefix), nameof(PatchMethods.TacticianCompanionSharePostfix));
                 // Cavalier Sprint 05C: which Shaken is a demoralization, and one answer per strike for a unit with Steal Glory.
-                PatchExact(typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", 0x060023DF, Type.EmptyTypes,
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", 0x060023DF, Type.EmptyTypes,
                     null, nameof(PatchMethods.CavalierDemoralizePostfix));
-                PatchExact(typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
+                PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
                     nameof(PatchMethods.CavalierForcedOpportunityPrefix));
                 PatchCavalier(null, typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));

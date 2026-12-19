@@ -51,3 +51,14 @@ The bonus needs the Cavalier to threaten the mark and nobody else to. "Nobody el
 ## Correction to Sprint 02 (the Challenge's own damage)
 
 The review's nested-attack finding also held for the base Challenge: `CavalierChallengeBonus` added its level to `Stats.AdditionalDamage` for the whole outer `RuleAttackWithWeapon`, so an attack made from that rule's completion (native Bashing Finish) on an unmarked foe read it. It is now added inside the attack's own weapon statistics, like the order's bonus. The value, its source, descriptor and multiplication are unchanged. The lab's observers read the term at the attack roll, after it is gone, so they now take it from `CavalierDamageTerms`, which records each attack's terms when its statistics complete; the recorded rows and their readers keep their form.
+
+## A patch that does not fit
+
+Both hooks of this order go through `CavalierPatchPolicy` (Sprint 04 exit review, F1; the rule is in `SPRINT-04B-SUPREME.md`). Another mod that changed one of the methods no longer stops Mounted Combat.
+
+| Patch | Rule |
+| --- | --- |
+| `Demoralize.RunAction` | Independent. Without it no demoralization is recorded and Braggart's attack bonus never applies; the demoralization itself is native. |
+| `UnitCombatEngagementController.ForceAttackOfOpportunity` | Named "Steal Glory". Without it the native answer to a strike and the order's own would both come, so Steal Glory then gives none. The native answer stays. |
+
+The wrapper that `CavalierOpportunity` uses on `UnitCommand.Start` replaced a hook Mounted Combat has had for its saves, so that registration stays a requirement of the start. `Test-CavalierSupreme.ps1` makes each of the two patches impossible: only that hook is missing. `Test-CavalierCockatrice.ps1` shows that Steal Glory then spends and strikes nothing.
