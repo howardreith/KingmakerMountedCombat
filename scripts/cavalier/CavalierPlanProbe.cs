@@ -291,6 +291,15 @@ public static class CavalierPlanProbe
         Check(((JArray)Get(trace, "Events")).Count == after, "a disposed trace observes nothing");
     }
 
+    // Identities: the runtime's own hash repeats among short-lived objects (a native run had two commands with one); the trace's numbers never do.
+    static void Numbers()
+    {
+        var id = (Func<object, int>)Delegate.CreateDelegate(typeof(Func<object, int>), K("Diagnostics.CavalierPlanTrace").GetMethod("Id", F));
+        var seen = new HashSet<int>(); var held = new object(); int first = id(held), made = 200000;
+        for (int i = 0; i < made; i++) { seen.Add(id(new object())); if (i % 50000 == 0) GC.Collect(); }
+        Check(seen.Count == made && !seen.Contains(first) && id(held) == first && id(null) == 0, "the trace gives " + made + " short-lived objects as many numbers, and a living one keeps its own");
+    }
+
     public static int Run(Assembly product)
     {
         kmc = product; passed = 0; failed = 0; faults.Clear();
@@ -311,7 +320,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
+            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);
