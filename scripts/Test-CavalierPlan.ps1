@@ -242,6 +242,10 @@ Refuse $supreme 'multiplies damage beside the weapon' 'multiplied precision dama
 Refuse $supreme 'multiplies damage beside the weapon' 'multiplied fire' { param($p) @((At $p 'charge-critical' 'calc').chunks | Where-Object { $_.type -ceq 'Fire' })[0].critical = 3 }
 Defect 'supreme-l20' 'no-condition' 'did not become Stunned' 'the target takes the buff and not the condition'
 Defect 'supreme-l20' 'brief-condition' 'did not last its rounds' 'the condition ends at once'
+Accept (New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' 'natural-expiry') 'a one-round Staggered that runs out within the step'
+Defect 'supreme-l20' 'suppressed-condition' 'did not last its rounds' 'the condition is suppressed after one second and its buff removed on time'
+Defect 'supreme-l20' 'shortened-condition' 'will not last its rounds' 'the buff''s remaining time is shortened'
+Defect 'supreme-l20' 'surviving-condition' 'did not end once, with its buff' 'the condition outlives its buff'
 Refuse $supreme 'case C04B-2 a failed save' 'a stun of the wrong length' { param($p) (At $p 'charge-critical' 'buff+').seconds = 18 }
 Refuse $supreme 'is not one d4' 'a duration of 2d4' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-critical' -and $_.k -ceq 'die' -and $_.roll -ceq 'dice' })[0].rolls = 2 }
 Refuse $supreme 'case C04B-2 a failed save' 'the wrong difficulty' { param($p) (At $p 'charge-critical' 'save').dc = 29 }

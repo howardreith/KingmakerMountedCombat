@@ -46,6 +46,7 @@ public static partial class CavalierChargeProbe
     static readonly Dictionary<string, MethodInfo> redirected = new Dictionary<string, MethodInfo>();
     static BlueprintFeature chargeBlueprint;
     static string planFault = "";
+    static Buff stagger;
 
     // ---- stubs of the unloaded world
     public static string NameOf(BlueprintScriptableObject asset) { string name; return assetNames.TryGetValue(asset, out name) ? name : "unnamed"; }
@@ -74,7 +75,19 @@ public static partial class CavalierChargeProbe
         if (planFault != "no-condition") _this.State.AddCondition(condition);
         EventBus.RaiseEvent<IUnitBuffHandler>(h => h.HandleBuffDidAdded(buff));
         if (planFault == "brief-condition") { _this.State.RemoveCondition(condition); held.Remove(buff); EventBus.RaiseEvent<IUnitBuffHandler>(h => h.HandleBuffDidRemoved(buff)); }
+        if (blueprint == staggered) stagger = buff;
         __result = buff; return false;
+    }
+    // The one round of Staggered running out while the charge step still lasts: as the engine ends it, and three ways it must not be read as that.
+    static void RunOut(Action<double> pass)
+    {
+        if (stagger == null || Array.IndexOf(new[] { "natural-expiry", "suppressed-condition", "shortened-condition", "surviving-condition" }, planFault) < 0) return;
+        var buff = stagger; stagger = null; var state = buff.Owner.State;
+        if (planFault == "shortened-condition") { Set(buff, "m_EndTime", (TimeSpan?)(Game.Instance.Player.GameTime + TimeSpan.FromSeconds(3))); return; }
+        pass(planFault == "suppressed-condition" ? 1 : 6);
+        if (planFault != "surviving-condition") state.RemoveCondition(UnitCondition.Staggered);
+        if (planFault == "suppressed-condition") pass(5);
+        ((FactCollection)buff.Owner.Buffs).RawFacts.Remove(buff); EventBus.RaiseEvent<IUnitBuffHandler>(h => h.HandleBuffDidRemoved(buff));
     }
     // Every call of a listed getter or of the engine's die inside the patched native methods goes to its stub: small getters are compiled
     // into their callers, where a patch of the getter itself is never reached.
@@ -243,6 +256,7 @@ public static partial class CavalierChargeProbe
             if (planFault == "extra-delivery" && charge && delivered.AttackRoll.IsHit) Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(weapon, Size.Medium, new PhysicalDamage(new DiceFormula(1, DiceType.D8)))) { AttackRoll = delivered.AttackRoll });
             // A native damage rule of the rider's own that no attack roll belongs to, with its own natural die and real hit points.
             if (planFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
+            RunOut(Pass);
             foreach (var toggle in toggles) { Set(toggle, "IsRunning", true); Set(toggle, "m_IsOn", true); }
             Act(command); delivering = null; Pass(0.5); result["attacks"] = 1; result["acted"] = true;
         }
