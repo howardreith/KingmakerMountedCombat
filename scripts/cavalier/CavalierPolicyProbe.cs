@@ -35,6 +35,19 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    // The same save, made through a method of its own.
+    public static RuleSavingThrow SomebodyElsesSavingThrow(Kingmaker.EntitySystem.Entities.UnitEntityData unit, Kingmaker.EntitySystem.Stats.SavingThrowType type, int difficulty) { return new RuleSavingThrow(unit, type, difficulty); }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSaves(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, typeof(RuleSavingThrow).GetConstructors().Single())) { instruction.opcode = OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesSavingThrow", F); }
+            yield return instruction;
+        }
+    }
+    static string[] callsIn = new string[0];
+    public static IEnumerable<Harmony12.CodeInstruction> ReadCalls(IEnumerable<Harmony12.CodeInstruction> instructions)
+    { var list = instructions.ToList(); callsIn = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (ReferenceEquals(m.DeclaringType.Assembly, kmc) || m.Name.StartsWith("SomebodyElses"))).Select(m => m.Name).ToArray(); return list; }
     // A transpiler that works once: whoever patches the method next gets its failure.
     static int onceRuns;
     public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesOnce(IEnumerable<Harmony12.CodeInstruction> instructions)
@@ -150,10 +163,23 @@ public static partial class CavalierChassisProbe
                 Check(failure == null && group.Length > 0 && whole.Except(without).OrderBy(x => x).SequenceEqual(group.OrderBy(x => x)) && without.Except(whole).Count() == 0 && theirs.GetPatchInfo(method).Owners.SequenceEqual(new[] { "somebody.else" }) &&
                     lines.Count == 1 && lines[0].Contains(name) && lines[0].Contains("owners somebody.else") && problem().Contains(name), "F1 " + what + " made impossible by another mod: exactly " + string.Join(", ", group) + " left out, the other mod's patch stays, one log line" + (failure == null ? "" : ": " + failure));
             };
+            // Another mod keeps the method's behavior but not the place ours stands at: ours stays registered and changes nothing there.
+            Action<string, MethodBase, string, string> stepsBack = (what, method, change, ours) =>
+            {
+                Action readCalls = () => theirs.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadCalls", F)) { prioritiy = 0 });
+                stop(); start(); readCalls(); string alone = string.Join("+", callsIn); string name = method.DeclaringType.Name + "." + method.Name;
+                stop(); theirs.Patch(method, null, null, foreign(change)); string[] beside = start(); readCalls(); string both = string.Join("+", callsIn.Distinct().ToArray());
+                Check(failure == null && alone == ours && both.StartsWith("SomebodyElses") && !both.Contains("+") && beside.SequenceEqual(whole) && lines.Count == 1 && lines[0].Contains(name) && lines[0].Contains("owners somebody.else") && problem().Contains(name),
+                    "F1 " + what + " rewritten by another mod: its own call stays (" + both + "), ours (" + alone + ") is left out, every hook of the product is in place, one log line" + (failure == null ? "" : ": " + failure));
+            };
             Func<string, string[]> hooks = part => whole.Where(hook => hook.Contains(part)).ToArray();
             impossible("the bonus feat's second choice", typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature).GetMethod("Check", F), hooks("|CavalierBonusFeat"));
             impossible("the bonus feat's open step", typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState).GetMethod("CanSelectAnything", F), hooks("|CavalierBonusFeat"));
             Check(hooks("|CavalierBonusFeat").Length == 2 && tactician.Length >= 8, "F1 the bonus feat's two hooks are one group, the Tactician's " + tactician.Length + " another");
+            // Order of the Lion: two places that make a save for a list of actions, each on its own.
+            MethodInfo action = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow).GetMethod("RunAction", F), effect = typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction).GetMethod("Apply", F);
+            stepsBack("the save an action makes", action, "SomebodyElsesSaves", "From"); stepsBack("the save an ability makes", effect, "SomebodyElsesSaves", "From");
+            impossible("the Lion's patch of the action", action, new[] { "ContextActionSavingThrow.RunAction|SaveActionsTranspiler" }); impossible("the Lion's patch of the ability", effect, new[] { "AbilityEffectRunAction.Apply|SaveActionsTranspiler" });
             // Last: the Tactician group stays lost for the check after it.
             impossible("a Tactician patch", add, tactician);
             Check(policy != null && (bool)Get(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), "Inert"), "F1 without that group nobody is lent a feat");
