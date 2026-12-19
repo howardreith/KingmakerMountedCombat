@@ -27,27 +27,27 @@ namespace KingmakerMountedCombat.Diagnostics
             subscription = EventBus.Subscribe(this);
         }
 
-        public int AttackRuleCount { get; private set; }
+        public int AttackRuleCount;
 
-        public int AttackRollCount { get; private set; }
+        public int AttackRollCount;
 
-        public int DamageRuleCount { get; private set; }
+        public int DamageRuleCount;
 
-        public int UnexpectedPairAttackCount { get; private set; }
+        public int UnexpectedPairAttackCount;
 
-        public int ForcedD20Count { get; private set; }
+        public int ForcedD20Count;
 
-        public int? ForcedD20 { get; private set; }
+        public int? ForcedD20;
 
-        public int TotalDamage { get; private set; }
+        public int TotalDamage;
 
-        public string LastInitiatorId { get; private set; }
+        public string LastInitiatorId;
 
-        public string LastTargetId { get; private set; }
+        public string LastTargetId;
 
-        public string LastAttackResult { get; private set; }
+        public string LastAttackResult;
 
-        public bool? LastAttackHit { get; private set; }
+        public bool? LastAttackHit;
 
         public void Arm(
             UnitEntityData exactRider,
