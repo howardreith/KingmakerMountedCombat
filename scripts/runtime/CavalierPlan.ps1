@@ -258,8 +258,8 @@ function Assert-KmcPlanRoll($Run, $Event) {
             if ($Run.party -ccontains [string]$Event.to) { return }
             Assert-KmcPlanEqual $Event.threat ($hit -and -not $Event.immuneCritical -and $die -ge [int]$Event.edge) "$what threat"
             # A native automatic confirmation shows a 20 that nobody rolled.
-            if ($Event.autoConfirm) { if ($Event.threat) { Assert-KmcPlanEqual (Get-KmcPlanDie $Event.confirmRoll) 20 "$what automatic confirmation" } }
-            $confirmed = $Event.threat -and ($Event.autoConfirm -or (Get-KmcPlanDie $Event.confirmRoll) + [int]$Event.bonus + [int]$Event.confirmBonus -ge [int]$Event.confirmAC)
+            if ((Get-KmcPlanField $Event 'autoConfirm')) { if ($Event.threat) { Assert-KmcPlanEqual (Get-KmcPlanDie $Event.confirmRoll) 20 "$what automatic confirmation" } }
+            $confirmed = $Event.threat -and ((Get-KmcPlanField $Event 'autoConfirm') -or (Get-KmcPlanDie $Event.confirmRoll) + [int]$Event.bonus + [int]$Event.confirmBonus -ge [int]$Event.confirmAC)
             if ([int]$Event.fortification[0] -eq 0) { Assert-KmcPlanEqual $Event.confirmed ([bool]$confirmed) "$what confirmation" }
         }
         'save' {
@@ -558,7 +558,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             if ($value -eq 0) { continue }
             $thrown = @($run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 }); $again = $null -ne (Get-KmcPlanField $e 'final')
             foreach ($each in @($e.d20)) { if (@($thrown | Where-Object { ($again -or $_.roll -ceq $name) -and $_.value -eq $each }).Count -eq 0) { throw "$($e.k) $($e.n) shows a d20 of $each that was never rolled." } }
-            if ($e.k -ceq 'roll' -and $e.threat -and $e.autoConfirm) { if (@($thrown | Where-Object { $_.roll -ceq 'confirm' }).Count) { throw "roll $($e.n) rolled for its automatic confirmation." } }
+            if ($e.k -ceq 'roll' -and $e.threat -and (Get-KmcPlanField $e 'autoConfirm')) { if (@($thrown | Where-Object { $_.roll -ceq 'confirm' }).Count) { throw "roll $($e.n) rolled for its automatic confirmation." } }
             elseif ($e.k -ceq 'roll' -and $e.threat -and @($thrown | Where-Object { ($again -or $_.roll -ceq 'confirm') -and $_.value -eq (Get-KmcPlanDie $e.confirmRoll) }).Count -eq 0) { throw "roll $($e.n) confirms with a die that was never rolled." }
         }
     }
