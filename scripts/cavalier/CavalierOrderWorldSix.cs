@@ -134,9 +134,9 @@ public static partial class CavalierChassisProbe
         {
             if (Is("stand-unpaid") && evt.IsAttackOfOpportunity) evt.Initiator.CombatState.AttackOfOpportunityCount++;
             var rider = field.FirstOrDefault(Cavalier);
-            if (Is("stand-far") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Math.Abs(evt.Target.Position.x - rider.Position.x) > 3f) rider.CombatState.AttackOfOpportunity(evt.Initiator, false);
+            if (Is("stand-far") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Ground.Apart(evt.Target, ridden ?? rider) > 3f) rider.CombatState.AttackOfOpportunity(evt.Initiator, false);
             // Asked for and paid for, and interrupted before it is delivered.
-            if (Is("stand-interrupted") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Math.Abs(evt.Target.Position.x - rider.Position.x) > 3f && rider.CombatState.AttackOfOpportunity(evt.Initiator, false)) rider.Commands.Free.Interrupt();
+            if (Is("stand-interrupted") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Ground.Apart(evt.Target, ridden ?? rider) > 3f && rider.CombatState.AttackOfOpportunity(evt.Initiator, false)) rider.Commands.Free.Interrupt();
         }
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
@@ -148,7 +148,7 @@ public static partial class CavalierChassisProbe
         public void OnEventDidTrigger(RuleAttackRoll evt) { }
         public void OnEventAboutToTrigger(RuleCalculateAC evt)
         {
-            if ((evt.Target.Blueprint.AssetGuid ?? "").Length == 32 && Ours(evt.Target)) { if (Is("dodge-always") && !field.Any(u => Marks(u) && Math.Abs(u.Position.x - evt.Target.Position.x) < 3f)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.Dodge); if (Is("dodge-mark-only") && !Marks(evt.Initiator) && field.Any(u => Marks(u) && Math.Abs(u.Position.x - evt.Target.Position.x) < 3f)) Extra(evt, evt.Target.Stats.AC, -4, ModifierDescriptor.Penalty); }
+            if ((evt.Target.Blueprint.AssetGuid ?? "").Length == 32 && Ours(evt.Target)) { if (Is("dodge-always") && !field.Any(u => Marks(u) && Ground.Apart(u, evt.Target) < 3f)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.Dodge); if (Is("dodge-mark-only") && !Marks(evt.Initiator) && field.Any(u => Marks(u) && Ground.Apart(u, evt.Target) < 3f)) Extra(evt, evt.Target.Stats.AC, -4, ModifierDescriptor.Penalty); }
             if (Is("confirm-ally") && evt.IsCritical && Ours(evt.Target) && !Cavalier(evt.Target)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.UntypedStackable);
             if (!Cavalier(evt.Target)) return; bool late = Marks(evt.Initiator) && (Game.Instance.Player.GameTime - marked).TotalSeconds > 60;
             if (Is("shield-all") && !Marks(evt.Initiator)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.Deflection);
@@ -201,7 +201,7 @@ public static partial class CavalierChassisProbe
             if ((string)spec["race"] == "halfling") Field(units[name].Descriptor.State, "m_Size", Size.Small);
             units[name + "Mount"].Descriptor.Blueprint.AssetGuid = (string)Integration("HorseCompanionBlueprintService").GetField((string)spec["mount"] == "RidingDog" ? "RidingDogUnitGuid" : "UnitGuid", F).GetRawConstantValue();
             if ((string)spec["mount"] != "RidingDog") { Field(units[name + "Mount"].Descriptor.State, "m_Size", Size.Large); return; }
-            var dog = units[name + "Mount"]; OrderStubs.Bodies[dog.View] = 0.7f; dog.Descriptor.Progression.Features.AddFeature((BlueprintFeature)Print("f957b4444b6fb404e84ae2a5765797bb"));
+            var dog = units[name + "Mount"]; dog.Stats.Reach.BaseValue = 5; OrderStubs.Bodies[dog.View] = orderFault == "dog-wide" ? 0.7f : 0.5f; dog.Descriptor.Progression.Features.AddFeature((BlueprintFeature)Print("f957b4444b6fb404e84ae2a5765797bb"));
             var bite = Make("WolfBite", 20); CavalierChassisProbe.Put(bite.Blueprint.Type, "Category", WeaponCategory.Bite); OrderStubs.Hands[dog] = bite; dog.Stats.BaseAttackBonus.BaseValue = 9;
         }
         // A stock hostile: the unarmed skeleton is undead and resists all but blunt weapons. Its declared facts are features or abilities.
@@ -222,18 +222,9 @@ public static partial class CavalierChassisProbe
             if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var kept = units[(string)step["actor"]].Descriptor.Buffs; bool there = kept.RawFacts.Any(b => ReferenceEquals(b.Blueprint, blueprint.Buff)); if (on && !there) kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); else if (!on && there) kept.RemoveFact(blueprint.Buff); if (!on && orderFault == "preference-ignored") kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); }
             result["acted"] = own != null && own.IsOn == on;
         }
-        // The product's own free place on the line: within the first band, and within the second as far as a line allows.
-        float Beside(JObject step)
-        {
-            float of = units[(string)step["of"]].Position.x, min = (float)step["min"], max = (float)step["max"];
-            float by = units[(string)step["beside"]].Position.x, least = (float)step["least"], most = (float)step["most"];
-            foreach (bool whole in new[] { true, false }) for (float at = of - max + 0.05f; at < of + max; at += 0.1f) { float first = Math.Abs(at - of), second = Math.Abs(at - by); if (second <= most && (!whole || first >= min && second >= least) && (whole || first > 0.4f && second > 0.4f)) return at; }
-            throw new InvalidOperationException("No place for " + step["id"]);
-        }
-        // An ordinary opportunity attack of the unit's own, outside any ability of this mod.
         void Opportunity(string by, string at, JObject result)
         {
-            int since = Events.Count; Frame(); result["reactions"] = units[by].CombatState.AttackOfOpportunityCount; bool asked = units[by].CombatState.AttackOfOpportunity(units[at], false); Pass(0.5);
+            int since = Events.Count; Frame(); if (!units[by].CombatState.IsEngage(units[at])) throw new InvalidOperationException("waited 20 s for the threatened target: " + at + " is " + Ground.Apart(units[by], units[at]) + " m from " + by); result["reactions"] = units[by].CombatState.AttackOfOpportunityCount; bool asked = units[by].CombatState.AttackOfOpportunity(units[at], false); Pass(0.5);
             result["attacks"] = Events.Skip(since).Count(e => (string)e["k"] == "attack" && (string)e["by"] == by); result["acted"] = asked && (int)result["attacks"] != 0;
         }
         // The companion's own part of a maintained order, after its rider's full attack.
@@ -264,6 +255,7 @@ public static partial class CavalierChassisProbe
         static bool AllyLast { get { return orderFault == "main-late" || orderFault == "main-unwaited"; } }
         void Late()
         {
+            if (orderFault == "rider-late" && !OrderStubs.TurnBased) units["rider"].CombatState.Cooldown.Initiative = 5.9f;
             if (!AllyLast || OrderStubs.TurnBased) return; units["main"].CombatState.Cooldown.Initiative = 5.2f;
             foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && !gone.Contains(u.Key)).Select(u => u.Value.CombatState.Cooldown)) foe.Initiative = Math.Min(foe.Initiative, 0.3f);
         }
@@ -277,7 +269,7 @@ public static partial class CavalierChassisProbe
             foreach (var resource in d.Resources.PersistantResources.ToArray()) d.Resources.Remove(resource.Blueprint);
             foreach (var worn in unit.Stats.AC.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
             field.Remove(old); game.State.Units.All.Remove(old); SetMember(old, "HoldingState", null); units.Remove(name + "Mount");
-            var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; Add(name + "Mount", 0.9f, unit.Position.x, 0, 9000 + units.Count); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
+            var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; var stood = unit.Position; Add(name + "Mount", 0.9f, 0f, 0, 9000 + units.Count); Put(name + "Mount", stood); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
             result["mount"] = new JArray(old.UniqueId, units[name + "Mount"].UniqueId);
         }
     }

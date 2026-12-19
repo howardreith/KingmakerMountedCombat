@@ -16,7 +16,7 @@ Six 'shroud-l15' 'stand-far' 'opportunities at the hit on the distant ally' 'a h
 Six 'shroud-l15' 'stand-plain' 'the attack bonus of the answer' 'the answer lists its bonus without effect'
 Six 'shroud-l15' 'confirm-double' 'hit-rider confirmation armor class' 'the deflection counts twice on a confirmation'
 Six 'shroud-l15' 'confirm-ally' 'hit-near confirmation armor class' 'an ally has it on a confirmation too'
-Refuse $shroud 'is not the one answer of' 'an opportunity attack that another rule gave' { param($p) @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' })[0].source = $null }
+Refuse $shroud 'is not the one answer of' 'an opportunity attack that another rule gave' { param($p) @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $_.unit -ceq 'rider' })[0].source = $null }
 Refuse $shroud 'did not lie on either side of the minute' 'a late attack inside the minute' { param($p) @($p.events | Where-Object { $_.step -ceq 'challenge' -and $_.k -ceq 'buff+' })[0].t += 40 }
 Refuse $shroud 'lacks the reduction' 'a hostile without its declared reduction' { param($p) (Row $p 'spawn-marked').result.target.features = @() }
 Six 'paw-l15' 'dodge-always' 'dog-far armor class over the dog''s own' 'the dog has its dodge bonus without threatening the mark'
@@ -63,7 +63,7 @@ Refuse $pawBase 'could not react at the save of flare-old' 'a recipient who coul
 Six 'shroud-l15' 'alignment-ally' 'The other fighter''s hit counts as Good' 'the ally''s weak hit carries the rider''s alignment under the skeleton''s own reduction'
 Six 'shroud-l15' 'stand-interrupted' 'opportunities at the hit on the distant ally' 'an attack for the distant ally is paid and then interrupted'
 Six 'shroud-l15' 'ordinary-plus' 'the attack bonus of the ordinary opportunity attack' 'the ordinary opportunity attack has the 2 without naming it'
-Refuse $shroud 'asked for and paid 4 opportunities' 'one more request with no delivery of its own' { param($p) $a = @($p.events | Where-Object { $_.k -ceq 'aoo' })[0]; $e = @($p.events | Where-Object { $_.step -ceq 'hit-far' -and $_.k -ceq 'command' })[0]; $e.k = 'aoo'; foreach ($f in 'unit','to','left') { Put $e $f $a.$f } }
+Refuse $shroud 'asked for and paid 4 opportunities' 'one more request with no delivery of its own' { param($p) $a = @($p.events | Where-Object { $_.k -ceq 'aoo' -and $_.unit -ceq 'rider' })[0]; $e = @($p.events | Where-Object { $_.step -ceq 'hit-far' -and $_.k -ceq 'command' })[0]; $e.k = 'aoo'; foreach ($f in 'unit','to','left') { Put $e $f $a.$f } }
 Refuse $shroud 'opportunities long after the hit on the distant ally' 'an opportunity gone after the hit on the distant ally' { param($p) @((Row $p 'settle-far').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[3] = 0 }
 foreach ($sample in @($pawDay,'dog-near'), @($pawBase,'dog-mark')) {
     Refuse $sample[0] "$($sample[1]) threat of the dog on the mark" "a dodge bonus while only the rider threatens the mark ($($sample[1]))" { param($p) $r = At $p $sample[1] 'roll'; $r.around.riderThreatens = @('t-mark'); $r.around.mountThreatens = @() }
@@ -100,6 +100,17 @@ Six 'paw-base' 'slayer-cancelled' 'slay additional damage' 'the other channel ta
 Six 'paw-base' 'slayer-always' 'bite additional damage' 'every attack he is compared with has the 7 as well'
 Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward that leaves a standard action spent outside combat' { param($p) @((Row $p 'ward-old').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[0] = 6 }
 Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward charged outside combat at its act' { param($p) if (@((Row $p 'ward-old').before | Where-Object { $_.unit -ceq 'rider' })[0].combat) { throw 'The old ward is cast in combat.' }; @($p.events | Where-Object { $_.step -ceq 'ward-old' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[0] = 6 }
+# The ground of these worlds, with the numbers of the first native records: places that do not hold there are refused, and what differed between those runs changes nothing.
+function Played([string]$Plan, [scriptblock]$Edit) {
+    $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "../runtime/cavalier-plans/$Plan.json")) | ConvertFrom-Json; & $Edit $text
+    try { return [CavalierChassisProbe]::PlayOrderPlan($kmc, (ConvertTo-Json $text -Depth 20), '') } catch { $said = $_.Exception; while ($said.InnerException) { $said = $said.InnerException }; return $said.Message }
+}
+foreach ($variant in 'saddle-short','dog-wide','rider-late','lane-30','lane-105','lane-210','lane-270') { foreach ($plan in 'shroud-l15','paw-l15','paw-base') { Same $plan $variant "in the world '$variant'" } }
+Refused (Played 'cockatrice-l15' { param($p) (Of $p 'spawn-turns').lane = 5 }) 'rider walks more than one move action' 'a foe 7.2 m from a rider on foot in his turn (cockatrice-l15-01)'
+Refused (Played 'shroud-l15' { param($p) $s = Of $p 'main-far'; $s.min = 1.4; $s.max = 2.2; $s.least = 3.3 }) 'waited 20 s for the threatened target' 'a distant ally whom the mark has to step to (shroud-l15-01)'
+$loose = Played 'paw-l15' { param($p) $near = Of $p 'dog-near'; $list = [Collections.ArrayList]@($p.steps); $list.Remove($near); $list.Insert($list.IndexOf((Of $p 'dog-mark')), $near); $p.steps = @($list) } | ConvertFrom-Json
+Check (@(@($loose.events | Where-Object { $_.step -ceq 'dog-near' -and $_.k -ceq 'roll' })[0].around.mountThreatens) -cnotcontains 't-mark') 'OFFLINE a mark placed 2.0 to 2.5 m from the dog is out of its reach until it has walked up itself'
+Refuse $shroud 'He did not threaten the mark' 'a mark that had stepped out of his reach before it hit the distant ally' { param($p) $at = (At $p 'hit-far' 'attack').standing; $at.'t-marked'[0] = [double]$at.rider[0] + ([double]$at.'t-marked'[0] - [double]$at.rider[0]) * 1.2; $at.'t-marked'[1] = [double]$at.rider[1] + ([double]$at.'t-marked'[1] - [double]$at.rider[1]) * 1.2 }
 # The vocabulary added for them.
 $kept = $good; $good = (Get-KmcCavalierPlanSelection 'cav06-plan-shroud-l15-01').text
 Broken { param($p) (Of $p 'main-near').PSObject.Properties.Remove('most') } 'a second band without its end'
