@@ -27,12 +27,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool OwnReload => request?.Scenario == RuntimeRequest.OwnCold;
 
         private static JArray OwnRows<T>(IEnumerable<T> values, Func<T, object> row) => new JArray(values.Select(row).ToArray());
-        private static double OwnRound(double value) => Math.Round(value, 3);
         private static string OwnId(UnitEntityData unit) => unit?.UniqueId;
 
         // Everything by native unique ID and blueprint GUID, so that two processes can be compared. An effect's end is absolute game time.
         private JObject OwnState(Game game, UnitEntityData[] all, bool whole) => new JObject {
-            ["frame"] = Time.frameCount, ["gameSeconds"] = OwnRound(game.TimeController.GameTime.TotalSeconds), ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused,
+            ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused,
             ["peaceful"] = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value, ["turnBased"] = CombatController.IsInTurnBasedCombat(),
             ["units"] = OwnRows(all, unit => OwnUnit(unit, whole)),
             ["pairs"] = OwnRows(relationship.World.Registry.Owners, pair => new JObject { ["rider"] = pair.Rider.UniqueId, ["mount"] = pair.Mount.UniqueId, ["state"] = pair.Boundary.State.ToString(),
@@ -46,7 +45,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["pools"] = OwnRows(d.Resources.PersistantResources, pool => new JArray(CavalierPlanTrace.Of(pool.Blueprint), pool.Amount)),
                 ["toggles"] = OwnRows(d.ActivatableAbilities.Enumerable, toggle => new JArray(CavalierPlanTrace.Of(toggle.Blueprint), toggle.IsOn)),
                 ["buffs"] = OwnRows(d.Buffs.RawFacts.OfType<Buff>(), buff => new JArray(CavalierPlanTrace.Of(buff.Blueprint), OwnId(buff.Context?.MaybeCaster),
-                    CavalierPlanTrace.Of(buff.Context?.ParentContext?.AssociatedBlueprint), buff.GetRank(), buff.IsPermanent ? null : (double?)OwnRound(buff.EndTime.TotalSeconds))) };
+                    CavalierPlanTrace.Of(buff.Context?.ParentContext?.AssociatedBlueprint), buff.GetRank(), buff.IsPermanent ? null : (double?)buff.EndTime.TotalSeconds)) };
             if (whole) row["features"] = OwnRows(d.Progression.Features.Enumerable, feature => CavalierPlanTrace.Of(feature.Blueprint) + ":" + feature.GetRank());
             return row;
         }

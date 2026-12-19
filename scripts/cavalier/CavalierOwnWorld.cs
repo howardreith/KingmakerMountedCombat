@@ -48,7 +48,7 @@ public static partial class CavalierChassisProbe
         }
 
         UnitEntityData[] Everyone() { return units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value).ToArray(); }
-        double Clock { get { return Math.Round(game.Player.GameTime.TotalSeconds, 3); } }
+        double Clock { get { return game.Player.GameTime.TotalSeconds; } }
         static JArray At(UnitEntityData unit) { return new JArray((double)unit.Position.x, (double)unit.Position.y, (double)unit.Position.z); }
         // The host's OwnState around its own record of every unit; the pair and the modes are this world's.
         JObject Own(bool whole)

@@ -33,7 +33,7 @@ Case 'Q11 the save keeps the uses, the choices, the effects and the pair as they
         foreach ($pair in @($call,'rider'), @($ward,'second')) {
             if ($pair[0] -ceq $ward -and $warded -cnotcontains $name) { continue }
             $one = @($row.buffs | Where-Object { [string]$_[0] -clike "$($pair[0]):*" }); if ($one.Count -ne 1 -or $one[0][1] -cne [string]$Run.units.($pair[1]).id) { throw "The save shows $($one.Count) effects $($pair[0]) on $name." }
-            Assert-KmcPlanEqual $one[0][4] ([double]@(Get-KmcPlanBuffs $a $pair[0])[0].end) "the end of $($pair[0]) on $name" }
+            if ([Math]::Abs([double]$one[0][4] - [double]@(Get-KmcPlanBuffs $a $pair[0])[0].end) -gt 0.001) { throw "The save shows another end of $($pair[0]) on $name." } }
         $choice = @($row.toggles | Where-Object { [string]$_[0] -clike "${toggle}:*" }); if ($choice.Count -ne [int]($warded -ccontains $name)) { throw "The save shows $($choice.Count) reactions of $name." }; if ($choice.Count) { Assert-KmcPlanEqual $choice[0][1] ($name -ceq 'main') "the saved reaction of $name" }
         foreach ($field in 'resources','toggles') { if ((@($a.$field | ForEach-Object { @($_) -join '=' } | Sort-Object) -join ';') -cne (@($b.$field | ForEach-Object { @($_) -join '=' } | Sort-Object) -join ';')) { throw "The save changed the $field of $name." } }
         if ((@($a.buffs | ForEach-Object { "$($_.instance)/$($_.end)" } | Sort-Object) -join ';') -cne (@($b.buffs | ForEach-Object { "$($_.instance)/$($_.end)" } | Sort-Object) -join ';')) { throw "The save changed an effect of $name." }

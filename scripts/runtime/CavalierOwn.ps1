@@ -122,7 +122,7 @@ function Assert-KmcOwnExpiries($Rows, $Calm, $First, $Final, [double]$Until) {
         if ([Math]::Abs([double]$state.gameSeconds - (Get-KmcOwnNumber $row.gameSeconds "$what time")) -gt 0.002) { throw "$what is recorded at another time." }
         Assert-KmcOwnRoster $state $First $Until ($script:KmcTacticianTickSeconds + $script:KmcTacticianClockSlack) $what
         $gone = @(Get-KmcOwnGone $last $state $Until); if ($gone.Count -eq 0) { throw "$what ends nothing." }
-        foreach ($effect in $gone) { Assert-KmcTacticianLag $row.gameSeconds ($effect.end - 0.001) "$what ($($effect.key))"; Assert-KmcTacticianBracket $script:KmcPartyRecord $row ($effect.end - 0.001) "$what ($($effect.key))" }
+        foreach ($effect in $gone) { Assert-KmcTacticianLag $row.gameSeconds $effect.end "$what ($($effect.key))"; Assert-KmcTacticianBracket $script:KmcPartyRecord $row $effect.end "$what ($($effect.key))" }
         [void](Assert-KmcOwnPair $state $what -Seated); $last = $state
     }
     if (@(Get-KmcOwnTimed $last $Until).Count) { throw 'The record stops before the last effect has ended.' }
