@@ -5,6 +5,7 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Root;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI.SettingsUI;
 using Kingmaker.UnitLogic;
@@ -202,6 +203,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PublicCreateSteps(CavalierClassService service, Game game)
         {
             var graph = service.Graph;
+            PublicParty(game);
             JObject sword = new JObject(), paw = new JObject();
             var calls = 0;
             Action change = () => {
@@ -257,7 +259,18 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PublicBeforeSave(CavalierClassGraph graph) =>
             publicEvidence["saved"] = new JObject { ["sword"] = PublicIdentity(createHired, graph), ["paw"] = PublicIdentity(pawHired, graph), ["world"] = PublicWorld(Game.Instance) };
 
-        private static JObject PublicWorld(Game game) => CavalierPublicSteps.World(PublicUnits(game).Concat(game.Player.AllCharacters.Where(unit => unit?.Descriptor != null)).Distinct());
+        private static JObject PublicWorld(Game game) => CavalierPublicSteps.World(PublicEveryone(game));
+
+        private static IEnumerable<UnitEntityData> PublicEveryone(Game game) => PublicUnits(game).Concat(game.Player.AllCharacters.Where(unit => unit?.Descriptor != null)).Distinct();
+
+        // The mounted controls are judged as those of the run's own Cavaliers. Anybody else with a mount the mod supports (a druid's mammoth, for
+        // one) has them too, and by right: that party does not fit the run, and the run says so before it does anything.
+        private static void PublicParty(Game game, params string[] own)
+        {
+            var other = PublicEveryone(game).FirstOrDefault(unit => !own.Contains(unit.UniqueId) && unit.Descriptor.Pet != null && SupportedMountedProfiles.IsSupported(unit.Descriptor.Pet));
+            if (other != null) throw new InvalidOperationException(PublicInconclusive + "this party does not fit the run: " + other.CharacterName + " [" + other.UniqueId + "] has a mount of his own, " + other.Descriptor.Pet.Blueprint.name +
+                " [" + other.Descriptor.Pet.Blueprint.AssetGuid + "], and with it the mounted controls. Use a campaign without one.");
+        }
 
         private JObject PublicIdentity(UnitDescriptor unit, CavalierClassGraph graph)
         {

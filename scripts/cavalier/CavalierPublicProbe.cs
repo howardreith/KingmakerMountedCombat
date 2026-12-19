@@ -178,12 +178,13 @@ public static partial class CavalierChassisProbe
     // ---- The stages. One call is one frame: the host first, then the offer, as the composition root does.
     static object PublicStartRun(PublicLab lab, string scenario, Natives n, object service, JObject source)
     {
-        foreach (string key in new[] { "completed", "early", "unbound", "savePath", "lateClick", "windowShut", "seconds", "world", "paused", "dialog", "source", "lent", "mounted", "switchedOff", "refuses", "accepts", "wardStays", "dirty", "badRespec", "levelStuck", "loseAtCallback", "slowWriter", "stuckWindow", "otherWindow", "rowDisabled", "noFilling", "switchedOn", "removal" }) publicNow.Remove(key); publicNow["enumerating"] = true; publicJob = null; publicEnter = null; publicNow["saveList"] = new List<SaveInfo>(); Put(publicNow["window"], "LevelUpController", null);
+        foreach (string key in new[] { "completed", "early", "unbound", "savePath", "lateClick", "windowShut", "seconds", "world", "paused", "dialog", "source", "lent", "mounted", "switchedOff", "refuses", "accepts", "wardStays", "dirty", "badRespec", "levelStuck", "loseAtCallback", "slowWriter", "stuckWindow", "otherWindow", "rowDisabled", "noFilling", "mammoth", "switchedOn", "removal" }) publicNow.Remove(key); publicNow["enumerating"] = true; publicJob = null; publicEnter = null; publicNow["saveList"] = new List<SaveInfo>(); Put(publicNow["window"], "LevelUpController", null);
         publicUnits.Clear(); publicPets.Clear(); Withdraw(service); object host = PublicHost(lab, scenario, service, PublicCompanions(n), source); publicNow["host"] = host; publicNow["lab"] = lab; publicNow["main"] = PublicMain(n);
         if (source == null) { Put(host, "createStageStarted", -1.0); Put(host, "createIsolation", null); } else { publicNow["source"] = Get(Get(host, "coldIsolation"), "Source"); Put(host, "coldIsolation", null); } return host;
     }
     static UnitEntityData PublicPet(Natives n, UnitDescriptor owner)
     {
+        if (PublicHas("mammoth") && ReferenceEquals(((UnitEntityData)publicNow["main"]).Descriptor, owner)) { var wild = New<BlueprintUnit>("AnimalCompanionUnitMammoth"); Put(wild, "m_AssetGuid", "e7aa96d15a45238438ae4cfb476f6bb9"); var large = CatalogUnit(n.Human, "main-pet"); Put(large, "Blueprint", wild); Put(large, "Master", Ref(owner.Unit, owner.Unit.UniqueId)); return large.Unit; }
         var graph = publicNow["graph"]; var bonds = new[] { "BondHorse", "BondRidingDog" }.Where(b => owner.Progression.Features.HasFact((BlueprintFeature)Get(graph, b))).ToArray(); if (bonds.Length != 1) { publicPets.Remove(owner); return null; }
         UnitEntityData pet; if (publicPets.TryGetValue(owner, out pet)) { SetMember(pet.Descriptor.Progression, "CharacterLevel", owner.Progression.CharacterLevel + 1); return pet; }
         var beast = CatalogUnit(n.Human, owner.Unit.UniqueId + "-pet"); Put(beast, "Blueprint", bonds[0] == "BondHorse" ? n.HorseUnit : n.DogUnit); Put(beast, "Master", Ref(owner.Unit, owner.Unit.UniqueId)); publicPets[owner] = beast.Unit; return PublicPet(n, owner);
@@ -218,14 +219,27 @@ public static partial class CavalierChassisProbe
         main.GetField("root", F).SetValue(null, FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.CompositionRoot")));
     }
     // The ward itself is stood in for, so the product's own reading of the world gets its buff and the lent toggle here, on the three who have them.
-    public static void PublicUnderWard(JObject __result)
+    // What the stand-ins have no facts for: the mounted controls, as the product's own policy leases them, and the ward with the toggle it lends.
+    public static void PublicStanding(JObject __result)
     {
-        if (!publicNow.ContainsKey("lent") || !(bool)PublicRemovalActs(current, "PublicLent", null)) return; var ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"); var held = (JArray)__result["held"];
-        foreach (string id in new[] { "main", "hire-0", "hire-1" })
+        Type policy = K("KingmakerMountedCombat.Domain.NativeMountedControlPolicy"), kinds = K("KingmakerMountedCombat.Domain.NativeMountedControlKind"), service = K("KingmakerMountedCombat.Integration.NativeMountedControlService"); var lease = policy.GetMethods(F).Single(m => m.Name == "ShouldLease" && m.GetParameters().Length == 10);
+        foreach (string rider in new[] { "hire-0", "hire-1" }) foreach (string id in new[] { rider, rider + "-pet" })
         {
-            var row = held.FirstOrDefault(x => (string)x["id"] == id); if (row == null) held.Add(row = new JObject { { "id", id }, { "has", new JArray() } });
-            row["has"] = new JArray(row["has"].Select(x => (string)x).Concat(new[] { "buff:" + Invoke(ids, "Guid", "Order.Paw.Ward.Will.Buff"), "toggle:" + Invoke(ids, "Guid", "Order.Paw.Ward.Toggle") }).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+            if (!__result["units"].Any(x => (string)x == rider + "-pet")) continue; bool mounted = rider == "hire-0" && PublicHas("mounted"), mount = id != rider;
+            PublicHolds(__result, id, Enum.GetValues(kinds).Cast<object>().Where(kind => kind.ToString() != "None" && (bool)lease.Invoke(null, new object[] { kind, true, true, !mount, mounted, false, mounted && !mount, mounted && mount, true, false }))
+                .Select(kind => "control:" + (string)service.GetField((kind.ToString() == "MountCompanion" ? "Mount" : kind.ToString()) + "AbilityGuid", F).GetValue(null)).ToArray());
         }
+        PublicUnderWard(__result);
+    }
+    static void PublicHolds(JObject world, string id, string[] more)
+    {
+        if (more.Length == 0) return; var held = (JArray)world["held"]; var row = held.FirstOrDefault(x => (string)x["id"] == id); if (row == null) held.Add(row = new JObject { { "id", id }, { "has", new JArray() } });
+        row["has"] = new JArray(row["has"].Select(x => (string)x).Concat(more).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+    }
+    static void PublicUnderWard(JObject __result)
+    {
+        if (!publicNow.ContainsKey("lent") || !(bool)PublicRemovalActs(current, "PublicLent", null)) return; var ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        foreach (string id in new[] { "main", "hire-0", "hire-1" }) PublicHolds(__result, id, new[] { "buff:" + Invoke(ids, "Guid", "Order.Paw.Ward.Will.Buff"), "toggle:" + Invoke(ids, "Guid", "Order.Paw.Ward.Toggle") });
     }
     // The native requirements of the teamwork feats (2.1.7b), which a character of level 1 meets or not.
     static void PublicTeamwork(Natives n)
@@ -263,7 +277,7 @@ public static partial class CavalierChassisProbe
             PublicStandIn(world, typeof(CharacterBuildController).GetMethod("Commit", F)); PublicStandIn(world, typeof(CharacterBuildController).GetMethod("SetClass", F));
             PublicStandIn(world, typeof(LevelUpController).GetMethod("Cancel", F)); PublicStandIn(world, typeof(SaveManager).GetMethod("get_SavePath", F)); PublicStandIn(world, typeof(UnitDescriptor).GetMethod("get_Pet", F)); PublicStandIn(world, K("KingmakerMountedCombat.Diagnostics.CavalierBenefitObservation").GetMethod("Observe", F));
             world.Patch(typeof(LevelUpState).GetConstructors(F).Single(x => !x.IsStatic), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicFace", F)));
-            PublicStandIn(world, typeof(Player).GetMethod("get_AllCharacters", F)); world.Patch(host.GetMethod("PublicWorld", F), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicUnderWard", F))); PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
+            PublicStandIn(world, typeof(Player).GetMethod("get_AllCharacters", F)); world.Patch(host.GetMethod("PublicWorld", F), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicStanding", F))); PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
             PublicStandIn(world, typeof(Kingmaker.Blueprints.Facts.BlueprintUnitFact).GetMethod("get_Name", F));
             PublicAdmission(n, service);
             if (!publicOn) return;
@@ -403,6 +417,13 @@ public static partial class CavalierChassisProbe
         Check(PublicRemovalSample["failures"].Count() == 0 && (int)PublicRemovalSample["passes"] == 11, "08B REM plays through: refused, open level, retrained, one cleanup save, switched off: " + PublicRemovalSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicRemovalSample["step"]);
         Check(new[] { "retrainedHuman", "retrainedHalfling" }.All(who => PublicRemovalSample["removal"][who].All(level => level["FighterFeatSelectionAvoidedOptions"] != null && level["FighterFeatSelectionAvoidedOptions"].Any(feat => (string)feat == "MountedCombatFeature"))), "08B the retraining never takes a feat of the mod, which would hold the removal up");
         foreach (string scenario in new[] { "cavalier-public-cold", "cavalier-public-pre", "cavalier-removal" }) PublicLeaves(graph, "08B " + scenario, scenario, between => PublicLoaded(n, service, graph, scenario, between));
+        // A druid with a mammoth in the party, for one: he has the mounted controls by right, and no run of these can judge them.
+        foreach (string scenario in new[] { "cavalier-public-create", "cavalier-public-base", "cavalier-public-cold", "cavalier-public-pre", "cavalier-removal" })
+        {
+            bool create = scenario.EndsWith("-create") || scenario.EndsWith("-base"); Action<object> druid = host => publicNow["mammoth"] = true; var full = scenario.EndsWith("-base") ? new[] { "KingmakerMountedCombat" } : new[] { "CallOfTheWild", "KingmakerGunslinger", "KingmakerMountedCombat", "ProperFlanking2" };
+            var run = create ? PublicCreated(n, service, scenario, full, druid, null) : PublicLoaded(n, service, graph, scenario, druid); string said = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray());
+            Check(run["failures"].Count() == 1 && said.Contains("INCONCLUSIVE, not a fault of the class: this party does not fit the run: main [main] has a mount of his own, AnimalCompanionUnitMammoth") && run["step"] == null, "08B " + scenario + " says that a party with another mount does not fit, before its first step: " + said);
+        }
         Action<string, string, string, bool> wrong = (what, key, at, files) => { var run = PublicLoaded(n, service, graph, "cavalier-removal", host => { if (key != null) publicNow[key] = true; }); var said = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray());
             Check(run["failures"].Count() != 0 && (string)run["step"] == at && (run["removal"]["cleanup"] == null), "08B REM stops at \"" + at + "\" when " + what + ": " + said); };
         var bare = PublicLoaded(n, service, graph, "cavalier-removal", host => publicNow["noFilling"] = true); PublicNoFilling = bare["failures"].Count() == 0 && !bare["removal"]["barWithWard"].Any() && (bool?)bare["removal"]["barFilling"] == false ? "plays through, with the reason on record" : bare["failures"].ToString(Newtonsoft.Json.Formatting.None);

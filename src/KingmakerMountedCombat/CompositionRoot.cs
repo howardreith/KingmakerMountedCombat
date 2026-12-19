@@ -137,9 +137,10 @@ namespace KingmakerMountedCombat
                 // The lab-only Cavalier publication scenarios (a guarded runtime request only) reach the class service here.
                 if (runtimeAutomation != null) runtimeAutomation.CavalierClass = cavalierClass;
                 // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
-                // Sprint 4 ordinary-control rows never select them.
+                // Sprint 4 ordinary-control rows never select them, nor do the public Cavalier runs, which play as a player does.
                 nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&
                     runtimeAutomation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
+                    !Diagnostics.CavalierPublic.Is(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.RuntimeRequest.IsCavalierStrike(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(runtimeAutomation.Request.Scenario) &&
                     !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(runtimeAutomation.Request.Scenario) &&

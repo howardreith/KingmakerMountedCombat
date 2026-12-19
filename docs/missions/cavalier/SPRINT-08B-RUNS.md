@@ -53,12 +53,18 @@ shown with the run's own level of the human in it. Another full-screen window of
 
 A class that another mod adds to the list meanwhile stays there, and the run says `INCONCLUSIVE`. It is no fault of the class, and no proof either.
 
+The same word stands for a party that does not fit: the mounted controls are judged as those of the two Cavaliers, and anybody else with a supported mount of his own (a mammoth, for
+one) has them by right. Every run looks for one before it hires or changes anybody, and ends with his name and his mount's. It needs a campaign without one.
+
 Every choice of the class is read twice, in the preview, built, saved, loaded and after the next level: the feature itself, and the entry in which the game files the choice. Tactician
 shares only a feat that has this entry. By My Honor is judged by the identity of the alignment and of the save, all nine and all three. The record also holds what the choice offered, and the teamwork feat has to be one of the eleven native ones.
 
 The whole world is read as well: every unit in it, with everything of the mod it is, has, carries or was given, its uses, its choices on file and its action bar, each by identity.
 The two Cavaliers and their companions have exactly what the charter gives them, and nobody else has anything. This is read before the save, after each load and level, under the
-ward, at the refusal and after the retraining.
+ward, at the refusal and after the retraining. A native feature may name as its source only what its unit holds, or for a companion what his own rider holds, and the refusal names each of
+these sources as often as the world has it. Mounted controls stand only where the mod's policy gives them, at each of these readings: the two to mount with on a rider on foot, the public one, the
+dismount and the charge on the mounted one, none on a companion or on anybody else. The reaction of the ward is never switched on here, so its effect may be on nobody.
+These runs play with the controls of ordinary play; the helpers that older diagnostic rows select are off.
 
 **PUB-COLD.** New process, the class offered from the main menu on. Both characters, pets, choices, uses, toggles and kept action bar slots as PUB recorded them right before its
 save. The human takes level 2 from the public list.
@@ -104,7 +110,7 @@ Retraining is the game's own rebuild. It keeps the character, his experience, hi
 `Test-CavalierPublic.ps1` runs the compiled host's own update, frame by frame, from the main menu to the result. Real in it: the host's stages, steps, custody and ending, over real
 lock files and save authorities; the class service, class list, removal scan and the memory of the action bars; the manager's own switch with the product's answer to it; the
 genuine level-up of the game. Each run is given up by the launcher, and stopped by a message box, at every place it can be in, also while it loads and while a save is still being
-written. The readers accept these records and refuse about 640 altered ones. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
+written, or held back until running actions end. The readers accept these records and refuse about 1,020 altered ones, each for the reason that is expected of it. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
 and the observer's guard is asked over real lock files.
 
 The host's own time limit (600 seconds), its constructor and the observer's frames are only read, not played.
@@ -133,7 +139,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL has 10,432,000 bytes with the final order stack (`c258a8ca`) merged, about 60 KB of it for these runs. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
+The DLL has SIZE bytes with the final order stack (`c258a8ca`) merged, about 60 KB of it for these runs. The limit is 10,485,760. In ordinary play these runs change nothing: what they add to the composition root applies to a guarded run alone.
 
 ## OWN, for the plan engine
 
