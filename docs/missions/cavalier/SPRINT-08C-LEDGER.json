@@ -180,14 +180,14 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/cockatrice-l8",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-blaze",
@@ -243,7 +243,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/lion-share",
@@ -257,7 +257,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/marks-l12",
@@ -327,7 +327,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     }
   ],
   "uncovered": [
@@ -595,7 +595,7 @@
       "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
       "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
       "gameResultSha256": "4165dca49413b3a5c09f4786826b1bc3be6ec18da79f5ac38b09d91333103db6",
-      "note": "The plan's reader did not expect the game's own marker ShakenSystemCondition. Restored exactly. A new attempt follows on a corrected commit."
+      "note": "The plan's reader did not expect the game's own marker ShakenSystemCondition. The corrected reader (605b533b) accepts the same record; the attempt stays a failure. Restored exactly."
     },
     {
       "runId": "cav05-plan-cockatrice-l15-01",
@@ -605,7 +605,47 @@
       "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
       "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
       "gameResultSha256": "c4539e083a86ef3363e6ce7b9c6229c29edcc614cb623a8cf7caefd2d9882eb5",
-      "note": "The game's record ends at stage 4: an attack order was stopped before it struck (\"The attack was not completed natively\"). Restored exactly. Its cause is not settled in this record."
+      "note": "The plan's placement, not the product: on foot in heavy armor he stood 7.2 m from the foe, and the walk took 3.066 s. Above 3 s native turn-based combat counts two move actions and ends the attack order as a success without a blow. Restored exactly."
+    },
+    {
+      "runId": "cav06-plan-shroud-l15-01",
+      "entry": "cavalier-sprint06-20261219:20261219T070018817Z:3092:3cbc4b44",
+      "selection": "plan/shroud-l15",
+      "result": "FAIL",
+      "commit": "0901af26ece6498f26c8dad82eb826ebd095ecd5",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "abe1823f16e61680c05d71af603e377d08026c05410e9294d50096e31270e4fa",
+      "note": "The plan's placement, at its step \"spend\": the foe had stepped 0.28 m to reach its target and so left the rider's reach. Restored exactly."
+    },
+    {
+      "runId": "cav06-plan-paw-turns-01",
+      "entry": "cavalier-sprint06-20261219:20261219T070916920Z:33024:41d49f61",
+      "selection": "plan/paw-turns",
+      "result": "PASS",
+      "commit": "0901af26ece6498f26c8dad82eb826ebd095ecd5",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "a9bfe7e83c0d8574695c65a6e60a46124c6de34a5b6826ab06dc2121b3a3b1e6",
+      "note": "Sprint 06 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l8-02",
+      "entry": "cavalier-sprint05-20261219:20261219T073318546Z:55836:6e890c4e",
+      "selection": "plan/cockatrice-l8",
+      "result": "PASS",
+      "commit": "605b533bd336b4f48fc6cd7995614d0d39ab5a06",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "60813e4e8718305aec94c25de2d8cce99e8547ab6840f31640c1bc2701a9840e",
+      "note": "Sprint 05 with the corrected plan and reader, the same DLL as the first attempts."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l15-02",
+      "entry": "cavalier-sprint05-20261219:20261219T074016724Z:5220:6b074225",
+      "selection": "plan/cockatrice-l15",
+      "result": "PASS",
+      "commit": "605b533bd336b4f48fc6cd7995614d0d39ab5a06",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "512a8aa16b401ee890570035a0af1e20fce4d1bc1ce2382f29dd0a1ee35032bc",
+      "note": "Sprint 05 with the corrected plan and reader, the same DLL as the first attempts."
     }
   ],
   "reviews": [
@@ -755,10 +795,10 @@
       "resolution": [
         {
           "subject": "PLANS 05",
-          "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
-          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/plans05-codex-r04",
-          "reviewSha256": "81f05d809c753638a583237bace9acb6c2b0f4dcfad2a04cf0b724b599453b13",
-          "runSha256": "c0882a3ed02e1aed19e3bf5c6c4c8471208d41604088ba102c1ba8d47b314529"
+          "commit": "605b533bd336b4f48fc6cd7995614d0d39ab5a06",
+          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/plans05-codex-r05",
+          "reviewSha256": "8708695672c99345ad1fef548598481b0546bb03853177c7f70e6f31b783c88e",
+          "runSha256": "c391ab3f8d3ac612d6a2cce9a91952b59aadff3dc3439b687d8edb7227ff1c25"
         }
       ]
     },
@@ -802,7 +842,7 @@
       "id": "K08",
       "level": "blocking",
       "status": "open",
-      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04); the merged Sprint 07 candidate has an open finding in the shared plan reader (plans07 r05). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their second review (breadth r02). Their passes cannot be accepted before the plans are."
+      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04 and r06). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their second review (breadth r02). Their passes cannot be accepted before the plans are."
     }
   ]
 }
