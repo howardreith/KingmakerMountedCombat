@@ -71,7 +71,7 @@ public static partial class CavalierChassisProbe
     // Deliberate defects of the rules these plans read, each for one refusal.
     sealed class BreadthMeddler : IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RuleAttackRoll>, IUnitBuffHandler, IUnitLifeStateChanged, IUnitNewCombatRoundHandler
     {
-        public Dictionary<string, UnitEntityData> Units; int rounds; bool again;
+        public Dictionary<string, UnitEntityData> Units; public Func<string, bool> Riding; int rounds; bool again;
         static bool Is(string fault) { return orderFault == fault; }
         static BlueprintBuff Mark { get { return (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark"); } }
         static Buff[] Marks(UnitEntityData unit) { return unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => ReferenceEquals(b.Blueprint, Mark)).ToArray(); }
@@ -84,11 +84,13 @@ public static partial class CavalierChassisProbe
             if (Is("marks-double") && near > 1 || Is("marks-far") && marks.Length != 0 && near == 0 && At(evt.Initiator, "main") || Is("marks-stale") && foe && Units.ContainsKey("t-dead") && marks.Length == 0) Extra(evt, evt.Target.Stats.AC, -2, null);
         }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
-        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Is("mastery-early") && evt.AttackWithWeapon != null && evt.AttackWithWeapon.IsCharge) evt.AddBonusDamage(4); if (Is("marks-pet") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, Units["second"].Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierChallengeFeature")); }
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Is("mastery-early") && evt.AttackWithWeapon != null && evt.AttackWithWeapon.IsCharge) evt.AddBonusDamage(4); if (Is("horse-more") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null && Marks(evt.AttackWithWeapon.Target).Length != 0) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, null); if (Is("marks-pet") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, Units["second"].Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierChallengeFeature")); }
         public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
-            var attack = evt.RuleAttackWithWeapon; if (attack == null || !At(evt.Initiator, "rider")) return;
+            var attack = evt.RuleAttackWithWeapon; if (attack == null) return;
+            if (Is("sword-stays") && At(evt.Initiator, "second") && !Riding("second") || Is("sword-spreads") && At(evt.Initiator, "main")) if (Marks(evt.Target).Any(b => b.Context.MaybeCaster == Units["second"])) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 4, null);
+            if (!At(evt.Initiator, "rider")) return;
             if (Is("banner-more") && attack.IsCharge && !attack.IsFirstAttack) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(4, (Fact)null, "defect", ModifierDescriptor.Morale)); if (Is("pounce-less") && attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -1, null);
             if (Is("pounce-all") && attack.IsCharge && !attack.IsFirstAttack || Is("charge-lasts") && OrderStubs.TurnBased && !attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 2, null);
         }
@@ -126,7 +128,18 @@ public static partial class CavalierChassisProbe
         // A hire may lie dying (native AllowDyingCondition of every player character); his pet falls with him or dies.
         void Recruit(UnitEntityData unit) { OrderStubs.Party.Add(unit); unit.Descriptor.State.AllowDyingCondition.Retain(); var picks = typeof(UnitProgressionData).GetField("m_Selections", F); picks.SetValue(unit.Descriptor.Progression, Activator.CreateInstance(picks.FieldType)); }
         UnitEntityData Mover(string name) { return Riding && name == "rider" || coupled && name == "second" ? units[name + "Mount"] : units[name]; }
-        void Couple(bool on) { coupled = on; if (on) Place(units["second"], units["secondMount"].Position.x); }
+        // The second pair stands in the product's own registry beside the first one's.
+        void Couple(bool on)
+        {
+            coupled = on; if (on) Place(units["second"], units["secondMount"].Position.x); object service = Bridge("Service").GetValue(null); if (service == null) return;
+            var actors = (System.Collections.IDictionary)Get(Get(service, "Ownership"), "actors"); UnitEntityData rider = units["second"], mount = units["secondMount"]; Func<UnitEntityData, string> key = u => new Guid(u.UniqueId).ToString("N");
+            if (!on) { actors.Remove(key(rider)); actors.Remove(key(mount)); return; }
+            object own = Blank(service.GetType()), runtime = Blank(service.GetType().GetField("runtime", F).FieldType), state = Blank(service.GetType().GetField("coordinator", F).FieldType);
+            CavalierChassisProbe.Put(runtime, "rider", rider); CavalierChassisProbe.Put(runtime, "mount", mount); CavalierChassisProbe.Put(own, "runtime", runtime); CavalierChassisProbe.Put(own, "Ownership", Get(service, "Ownership"));
+            CavalierChassisProbe.Put(state, "State", Enum.Parse(K("KingmakerMountedCombat.Domain.RelationshipState"), "Mounted")); CavalierChassisProbe.Put(own, "coordinator", state);
+            object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 2L, own, (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
+            actors.Add(key(rider), owner); actors.Add(key(mount), owner);
+        }
         void Carry(string name, float x) { if (coupled && (name == "second" || name == "secondMount")) { Place(units["second"], x); Place(units["secondMount"], x); } }
         // The rest of a charge with Pounce, on its one command, which ends once.
         void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } Phase(order.Command, false, UnitCommand.ResultType.Success); }

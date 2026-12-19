@@ -9,6 +9,11 @@ function Seen($Plan, [string]$Step, [string]$Unit, [string]$When = 'after') { re
 Wide 'marks-l12' 'marks-double' 'armor class over the foe''s own' 'two casters near give the penalty twice'
 Wide 'marks-l12' 'marks-far' 'main-fallen armor class over the foe''s own' 'a mark without a caster near still costs armor class'
 Wide 'marks-l12' 'marks-pet' 'The damage of horse-second holds 12' 'the caster''s horse has his Challenge damage'
+Wide 'marks-l12' 'horse-more' 'the damage of horse-second over horse-fresh' 'the caster''s horse has 12 more damage from elsewhere'
+Wide 'marks-l12' 'sword-stays' 'the attack bonus of second-foot over second-before' 'the riding bonus stays on foot'
+Wide 'marks-l12' 'sword-spreads' 'the attack bonus of main-both over main-before' 'the riding bonus helps the third attacker'
+Wide 'marks-l12' 'shield-all' 'dead-before' 'the deflection stands against every undead'
+Wide 'marks-l12' 'confirm-double' 'the confirmation armor class over his own' 'the deflection counts twice on a confirmation'
 Wide 'marks-l12' 'marks-fall' 'main-fallen marks on t-foe' 'the mark goes with the fall of its caster'
 Wide 'marks-l12' 'marks-stale' 'main-fresh armor class over the foe''s own' 'a penalty is left behind for the next fight'
 Wide 'marks-l12' 'uses-kept' 'mark uses after' 'a Challenge costs no use'
@@ -16,6 +21,9 @@ Wide 'marks-l12' 'reduction-kept' 'rider-marked reduction' 'the marked undead ke
 Wide 'marks-l12' 'stand-unpaid' 'opportunities after it' 'the answer in the hostile''s turn costs no opportunity'
 Alter 'marks-l12' 'standing casters who threaten' 'a penalty although nobody near is recorded' { param($p) (At $p 'main-away' 'attack').threats = @('main') }
 Alter 'marks-l12' 'The two marks are one buff' 'one mark for both casters' { param($p) (At $p 'mark-second' 'buff+').instance = (At $p 'mark' 'buff+').instance }
+Alter 'marks-l12' 'the horse of mount-second' 'a second rider on the first one''s horse' { param($p) (Row $p 'mount-second').result.pair.mount = $p.units.riderMount.id }
+Alter 'marks-l12' 'paid another action too' 'a mark that costs a move action as well' { param($p) $c = (Row $p 'mark').result.command; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $c -and $_.phase -ceq 'act' })[0].paid[1] = 3 }
+Alter 'marks-l12' 'uses of rider at peace' 'a use that came back with the end of the fight' { param($p) @(@((Row $p 'peace').result.units | Where-Object { $_.unit -ceq 'rider' })[0].resources | Where-Object { [string]$_[0] -clike 'CavalierChallengeResource:*' })[0][1] = 4 }
 Alter 'marks-l12' 'did not fall once, unconscious' 'a caster who died' { param($p) @($p.events | Where-Object { $_.k -ceq 'life' -and $_.unit -ceq 'second' })[0].state = 'Dead' }
 Wide 'charge-tb' 'pounce-all' 'the whole attack bonus of swing 1' 'the later swings of a Pounce have the first one''s bonus'
 Wide 'charge-tb' 'banner-more' 'swing 1 morale' 'the Banner gives the later swings more'
