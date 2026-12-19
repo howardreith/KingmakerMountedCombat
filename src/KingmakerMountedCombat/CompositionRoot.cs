@@ -473,8 +473,9 @@ namespace KingmakerMountedCombat
             {
                 movementTelemetry?.Update(deltaTime);
             }
-            // Nor is a runtime that has failed taken up again while such a run still waits for its save or for the cleanup above.
-            if (!IsEnabled || runtimeAutomation?.EndsAfterFailure == true)
+            // A runtime that has failed is not taken up again while such a run still waits for its save or for the cleanup above.
+            if (runtimeAutomation?.EndsAfterFailure == true) return;
+            if (!IsEnabled)
             {
                 return;
             }
