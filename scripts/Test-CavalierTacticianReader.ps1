@@ -180,7 +180,7 @@ $driverEvery = Get-DriverKeys (Get-DriverRegion 'TacticianEveryShare() =>' 'priv
 $driverRow = Get-DriverKeys (Get-DriverRegion 'private static JObject TacticianRange(' '// A walkable point')
 $driverCast = Get-DriverKeys (Get-DriverRegion 'private IEnumerator TacticianCast(' 'private static JArray TacticianWorld') 'into'
 $driverExpiry = Get-DriverKeys (Get-DriverRegion 'private IEnumerator TacticianExpiries(' 'private ScopedDiagnosticAiLease')
-$driverPause = Get-DriverKeys (Get-DriverRegion 'new JObject { ["before"] = paused' 'finally { tacticianHoldPause')
+$driverPause = Get-DriverKeys (Get-DriverRegion 'new JObject { ["before"] = paused' 'finally { EndHeldPause')
 $driverRest = Get-DriverKeys (Get-DriverRegion 'var rest = new JObject' 'tactician["rest"] = rest;')
 $driverLayout = Get-DriverKeys (Get-DriverRegion 'tactician[key] = new JObject { ["originsTried"]' 'return new[] { origin }')
 $shareRegion = Get-DriverRegion 'private IEnumerator TacticianShare(' 'private IEnumerator TacticianSwift('
