@@ -201,7 +201,7 @@ public static partial class CavalierChassisProbe
             if ((string)spec["race"] == "halfling") Field(units[name].Descriptor.State, "m_Size", Size.Small);
             units[name + "Mount"].Descriptor.Blueprint.AssetGuid = (string)Integration("HorseCompanionBlueprintService").GetField((string)spec["mount"] == "RidingDog" ? "RidingDogUnitGuid" : "UnitGuid", F).GetRawConstantValue();
             if ((string)spec["mount"] != "RidingDog") { Field(units[name + "Mount"].Descriptor.State, "m_Size", Size.Large); return; }
-            var dog = units[name + "Mount"]; dog.Stats.Reach.BaseValue = 5; OrderStubs.Bodies[dog.View] = orderFault == "dog-wide" ? 0.7f : 0.5f; dog.Descriptor.Progression.Features.AddFeature((BlueprintFeature)Print("f957b4444b6fb404e84ae2a5765797bb"));
+            var dog = units[name + "Mount"]; OrderStubs.Bodies[dog.View] = orderFault == "dog-slim" ? 0.5f : 0.7f; dog.Descriptor.Progression.Features.AddFeature((BlueprintFeature)Print("f957b4444b6fb404e84ae2a5765797bb"));
             var bite = Make("WolfBite", 20); CavalierChassisProbe.Put(bite.Blueprint.Type, "Category", WeaponCategory.Bite); OrderStubs.Hands[dog] = bite; dog.Stats.BaseAttackBonus.BaseValue = 9;
         }
         // A stock hostile: the unarmed skeleton is undead and resists all but blunt weapons. Its declared facts are features or abilities.
@@ -236,8 +236,8 @@ public static partial class CavalierChassisProbe
                 if ((game.Player.GameTime - biting.Started).TotalSeconds < Strikes) return;
                 Strike(biting); Phase(biting.Command, false, UnitCommand.ResultType.Success); biting = null; return;
             }
-            if (holding == null || held == null || held.Actor != units["rider"] || held.Index < held.Count || units["riderMount"].CombatState.Cooldown.StandardAction > 0f) return;
-            biting = Begin("riderMount", holding, false, new JObject());
+            if (beginning || holding == null || held == null || held.Actor != units["rider"] || held.Index < held.Count || units["riderMount"].CombatState.Cooldown.StandardAction > 0f) return;
+            biting = Once("riderMount");
         }
         // Native lies down at the next tick and gets up three seconds later, which everyone engaged may answer with an opportunity attack.
         readonly Dictionary<UnitEntityData, TimeSpan> lying = new Dictionary<UnitEntityData, TimeSpan>();

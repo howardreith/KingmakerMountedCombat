@@ -17,19 +17,22 @@ public static partial class CavalierChassisProbe
     static class Ground
     {
         // BlueprintWeaponType.AttackRange gives every ordinary melee weapon two feet beyond both bodies, and a long reach adds what it has over five feet
-        // (UnitDescriptor.GetWeaponRange, UnitEngagementExtension.IsReach, UnitAttack.GetApproachRadius): a horse threatens 2.1 m beyond them.
+        // (UnitDescriptor.GetWeaponRange, UnitEngagementExtension.IsReach, UnitAttack.GetApproachRadius). A Large creature's reach is nine feet
+        // (WeaponSizeExtension), so a horse threatens 1.83 m beyond them: at 3.441 and 3.459 m from the mammoth it no longer did (lion-shield-01).
         public const float Range = 0.6096f;
         // Metres per second: 5.65 m in 3.07 s and 5.23 m in 2.74 s on foot in heavy armor; a horse's 50 feet and a dog's or the stock mammoth's 40 feet a move.
         public const float OnFoot = 1.84f, Horse = 5.08f, Beast = 4.06f;
         // The engine's clearance for a placed unit (TacticianBand, in space), a close spell's 30 feet, and a rider's seat above his mount's ground.
-        public const float Clearance = 2f, Close = 9.144f, Seat = 1.43f;
+        public const float Clearance = 2f, Close = 9.144f, Seat = 1.43f, DogSeat = 0.38f;
         public static readonly HashSet<UnitEntityData> Moving = new HashSet<UnitEntityData>(); public static readonly Dictionary<UnitEntityData, TimeSpan> Moved = new Dictionary<UnitEntityData, TimeSpan>();
 
         // GeometryUtils.MechanicsDistance: heights up to 1.5 m do not count.
         public static float Apart(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return (float)Math.Sqrt(x * x + z * z); }
         public static float Apart(UnitEntityData a, UnitEntityData b) { return Apart(a.Position, b.Position); }
         public static float Touch(UnitEntityData a, UnitEntityData b) { return OrderStubs.Bodies[a.View] + OrderStubs.Bodies[b.View] + Range; }
-        public static float Reach(UnitEntityData a, UnitEntityData b) { return Touch(a, b) + Math.Max(a.Stats.Reach.ModifiedValue - 5, 0) * 0.3048f; }
+        public static bool Large(UnitEntityData unit) { return OrderStubs.Bodies[unit.View] > 0.8f || unit.Descriptor.State.Size >= Kingmaker.Enums.Size.Large; }
+        public static float Reach(UnitEntityData a, UnitEntityData b) { return Reach(OrderStubs.Bodies[a.View], OrderStubs.Bodies[b.View], Large(a)); }
+        public static float Reach(float body, float other, bool large) { return body + other + Range + (large ? 4 * 0.3048f : 0f); }
         public static bool Motion(UnitEntityData __instance, ref bool __result) { __result = Moving.Contains(__instance); return false; }
         // UnitCombatState.ShouldAttackOnDisengage: leaving a threat provokes whoever stands still and is engaged with nobody else, struck last at the one
         // who leaves, or was engaged with him for less than a round without having moved since; with the turn-based mode, always.
@@ -44,12 +47,16 @@ public static partial class CavalierChassisProbe
         public static void Clear() { Moving.Clear(); Moved.Clear(); }
     }
 
+    public static float GroundReach(float body, float other, bool large) { return Ground.Reach(body, other, large); }
+
     sealed partial class OrderPlay
     {
         readonly Dictionary<string, Vector3> faces = new Dictionary<string, Vector3>();
-        // Harmless variants: a lane in another direction, a rider who sits nearer to his mount's middle (both were recorded), a broader dog.
+        // Harmless variants: a lane in another direction, a rider who sits nearer to his mount's middle (both were recorded), a dog with the
+        // smallest body there is (0.7 m was recorded at level 8, nothing at level 15).
         float Heading { get { return orderFault.StartsWith("lane-") ? (float)(int.Parse(orderFault.Substring(5)) * Math.PI / 180) : 0f; } }
-        float Saddle { get { return orderFault == "saddle-short" ? 0.2f : 0.47f; } }
+        bool OnDog(string mount) { return OrderStubs.Bodies[units[mount].View] < 0.8f; }
+        float Saddle(string mount) { return OnDog(mount) ? 0.07f : orderFault == "saddle-short" ? 0.2f : 0.47f; }
         static Vector3 Toward(double bearing) { return new Vector3((float)Math.Sin(bearing), 0f, (float)Math.Cos(bearing)); }
         Vector3 Lane(float metres) { var along = Toward(Heading); return new Vector3(along.x * metres, 0f, along.z * metres); }
         // Who moves when this unit is given an order: a mounted rider's mount. And who sits on a mount, or nobody.
@@ -61,7 +68,7 @@ public static partial class CavalierChassisProbe
         {
             string mover = Mover(name); var unit = units[mover]; Field(unit, "m_Position", new Vector3(at.x, 0f, at.z)); Ground.Moved[unit] = game.Player.GameTime;
             string seated = Seated(mover); if (seated == null) return;
-            Vector3 face; if (!faces.TryGetValue(mover, out face)) face = Lane(1f); Field(units[seated], "m_Position", new Vector3(at.x + face.x * Saddle, Ground.Seat, at.z + face.z * Saddle)); Ground.Moved[units[seated]] = game.Player.GameTime;
+            Vector3 face; if (!faces.TryGetValue(mover, out face)) face = Lane(1f); Field(units[seated], "m_Position", new Vector3(at.x + face.x * Saddle(mover), OnDog(mover) ? Ground.DogSeat : Ground.Seat, at.z + face.z * Saddle(mover))); Ground.Moved[units[seated]] = game.Player.GameTime;
         }
         void Face(string mover, Vector3 goal) { var at = units[mover].Position; float far = Ground.Apart(at, goal); if (far > 0.01f) faces[mover] = new Vector3((goal.x - at.x) / far, 0f, (goal.z - at.z) / far); }
         // The engine's own lane: the pair at its start, the rider on foot 2.2 m behind, everybody else beside it (RuntimeAutomationHost.PlanArena).
@@ -105,10 +112,11 @@ public static partial class CavalierChassisProbe
         bool Walk(string name, Func<Vector3> goal, Func<bool> near)
         {
             string mover = Mover(name); var unit = units[mover]; string seated = Seated(mover); float pace = Pace(mover); const float tick = 1f / 30f; var c = unit.CombatState.Cooldown; bool whole = true;
-            if (near()) { Face(mover, goal()); Put(mover, unit.Position); return true; }
             Ground.Moving.Add(unit); if (seated != null) Ground.Moving.Add(units[seated]);
             try
             {
+                // Turning on the spot carries the rider a little: he moves himself, so nobody has left him.
+                if (near()) { Face(mover, goal()); Put(mover, unit.Position); if (OrderStubs.Fighting) Frame(); return true; }
                 for (int i = 0; !near(); i++)
                 {
                     if (i > 1200) throw new InvalidOperationException(name + " never arrives"); if (OrderStubs.TurnBased && OrderStubs.Fighting && (c.MoveAction += tick) > 3f) { whole = false; break; }
@@ -118,13 +126,14 @@ public static partial class CavalierChassisProbe
             finally { Ground.Moving.Remove(unit); if (seated != null) Ground.Moving.Remove(units[seated]); }
             return whole;
         }
-        // An attacker walks until the target is in his reach; a mounted pair stops as soon as the rider has it in his, or the mount's body is as near as his reach.
+        // An attacker walks until the target is in his reach; a mounted pair when the mount's body is as near as the rider's own weapon reaches,
+        // with the product's tolerance of 0.05 m (MountedPairSingleAttack): 2.26 m from the mammoth in cockatrice-l8-01, where that sum is 2.21.
         bool Approach(string by, string at)
         {
             UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)];
             return Walk(by, () => target.Position, () => Arrived(actor, mount ?? actor, target));
         }
-        static bool Arrived(UnitEntityData actor, UnitEntityData mover, UnitEntityData target) { return Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f || mover != actor && Ground.Apart(mover, target) <= Ground.Touch(mover, target) - 0.02f; }
+        static bool Arrived(UnitEntityData actor, UnitEntityData mover, UnitEntityData target) { return mover == actor ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mover, target) <= Ground.Touch(mover, target) + 0.05f; }
         // A caster too far for a close spell walks until he is near enough (AbilityData.GetApproachDistance).
         void Near(string by, string at, Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility blueprint)
         {
