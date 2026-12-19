@@ -7,6 +7,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [Valid
 #  3. The launcher's admission on temporary repositories, DLLs, producers and roots.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs, CavalierCatalogSafety.cs, CavalierPublicProbe.cs, CavalierPublicWorld.cs
 $prior = [string[]][IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'cavalier\fixtures\prior-identities-607afd67.txt'))
