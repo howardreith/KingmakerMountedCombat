@@ -45,6 +45,16 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    // The same die, rolled through a method of its own.
+    public static Kingmaker.RuleSystem.RulebookEvent.RollEntry SomebodyElsesDie() { return Kingmaker.RuleSystem.RulebookEvent.Dice.D20; }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSave(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (Equals(instruction.operand, typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod())) instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesDie", F);
+            yield return instruction;
+        }
+    }
     static string[] callsIn = new string[0];
     public static IEnumerable<Harmony12.CodeInstruction> ReadCalls(IEnumerable<Harmony12.CodeInstruction> instructions)
     { var list = instructions.ToList(); callsIn = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (ReferenceEquals(m.DeclaringType.Assembly, kmc) || m.Name.StartsWith("SomebodyElses"))).Select(m => m.Name).ToArray(); return list; }
@@ -184,6 +194,9 @@ public static partial class CavalierChassisProbe
             impossible("the demoralization record", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction", F), new[] { "Demoralize.RunAction|CavalierDemoralizePostfix" });
             impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" });
             Check((bool)Invoke(policy, "Lost", "Steal Glory"), "F1 Steal Glory then knows that its patch is lost");
+            // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
+            MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
+            stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
             // Last: the Tactician group stays lost for the check after it.
             impossible("a Tactician patch", add, tactician);
             Check(policy != null && (bool)Get(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), "Inert"), "F1 without that group nobody is lent a feat");
