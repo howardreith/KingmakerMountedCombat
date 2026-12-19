@@ -42,6 +42,8 @@ The first step of every plan is a `mode`: real time or turn-based is never left 
 
 A cast or stock charge is done when its command acted once and itself ended in success; an ability that engages acts before it has a result. Every end of a plan, also an early one, waits until no unit has a command, a queued command, a maintained order or a waiting reaction, and records the four counts (`drained`).
 
+The game shows a marker buff of its own on whoever becomes shaken, frightened, sickened, stunned, entangled, cowering or petrified by another buff; its caster is the unit itself.
+
 A step that fails leaves `stopped` on its row: frame, pause, game mode, turn, lane, every unit's place, cooldowns, reactions and conditions, every native command with its state, and the pair's last order. A ground order that ends short is given again, three times at most (`orders`).
 
 `attack` takes `also` (a second unit on foot gets the same order in the same frame) and `hold` (a mounted pair's order goes on through the next steps until a `stop`). A `wait` for an event takes `since`: the event is counted from the start of that earlier step, because it may already have happened. An ability of the caster's own runs at once, as the action bar runs it; a declared refusal of an ability that is unavailable gives no order at all.
@@ -101,7 +103,7 @@ Setup that the plans inject is named in their steps: Charisma, a fear immunity, 
 
 ## Places
 
-A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
+A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. In turn-based combat an order to attack keeps its standard action only while the walk takes one move action (three seconds); past it native ends the order as a success without a start or a blow (`cav05-plan-cockatrice-l15-01`: 5.7 m in 3.07 s in heavy armor, toward a foe at 5). A foe for a rider on foot therefore stands at 3.5. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
 
 ## Measuring against the fixture
 
