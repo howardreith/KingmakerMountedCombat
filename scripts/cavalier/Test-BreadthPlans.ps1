@@ -1,6 +1,6 @@
 # Dot-sourced by Test-CavalierPlan.ps1: the offline runs of the Sprint 08 breadth plans, worlds with one deliberate defect each (CavalierBreadthWorld.cs) and
 # records altered in one way, each refused for the named reason.
-$breadth = [ordered]@{}; foreach ($name in 'marks-l12','charge-tb','orders-gendarme','flame-pair','lion-share','paw-reaction') { $breadth[$name] = New-KmcPlanSample $kmc "cav08-plan-$name-01"; Accept $breadth[$name] $name }
+$breadth = [ordered]@{}; foreach ($name in 'marks-l12','charge-tb','orders-gendarme','flame-pair','lion-share','paw-reaction','glory-twice') { $breadth[$name] = New-KmcPlanSample $kmc "cav08-plan-$name-01"; Accept $breadth[$name] $name }
 # What differed between native runs changes nothing: the lane's direction, which decides the first free point of a band, and how far the rider sits ahead of his mount's middle.
 foreach ($variant in 'saddle-short','lane-45','lane-165','lane-285') { foreach ($name in @($breadth.Keys)) { Accept (New-KmcPlanSample $kmc "cav08-plan-$name-01" $variant) "$name in the world '$variant'" } }
 function Wide([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav08-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
@@ -86,7 +86,7 @@ Alter 'flame-pair' 'wall-plain action 0 after' 'a refused charge that cost his a
 Stops 'lion-share' 'share-far' 'main-late' 'the share reaches beyond 30 feet'
 Stops 'lion-share' 'share-hollow' 'mount-shared' 'a horse has the share and not its feat'
 Stops 'lion-share' 'share-drops-all' 'pet-keeps' 'the end of one share takes the feat of the other'
-Stops 'lion-share' 'share-takes-own' 'owner-keeps' 'the end of a share takes the trained ally''s own feat'
+Stops 'lion-share' 'share-takes-own' 'owner-still' 'the end of a share takes the trained ally''s own feat'
 Wide 'lion-share' 'share-renews' 'the trained ally before, under and after the shares' 'the trained ally''s feat is replaced by another one'
 Wide 'lion-share' 'share-renews-own' 'the cavalier before and after the shares' 'the cavalier''s own feat is replaced by another one'
 Wide 'lion-share' 'control-keeps' 'The ordinary control changed' 'the ordinary control keeps a feature'
@@ -106,8 +106,12 @@ Alter 'paw-reaction' 'rider-two actions of the dog' 'a debt that the dog pays wi
 Alter 'paw-reaction' 'the reason of hit-owed' 'a dog that was not defended because the preference was off' { param($p) (At $p 'hit-owed' 'defense').refusal = 'PreferenceOff' }
 Alter 'paw-reaction' 'hit-checked total' 'a check whose sum is another one' { param($p) (At $p 'hit-checked' 'skill').total += 1 }
 Alter 'paw-reaction' 'effects of the spell' 'a failed save without its effect' { param($p) foreach ($e in @($p.events | Where-Object { $_.step -ceq 'litany-owed' -and $_.k -ceq 'buff+' })) { $e.unit = 'riderMount' } }
+Wide 'glory-twice' 'answer-double' 'opportunity attacks of rider' 'the critical hit of an answer costs the other two opportunities'
+Alter 'glory-twice' 'the critical hit of the answer of second' 'an answer that was no critical hit' { param($p) $a = @($p.events | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'second' -and $_.opportunity })[0]; @($p.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })[0].confirmed = $false }
+Alter 'glory-twice' 'attacks of rider for the critical hit of the answer' 'a critical hit of an answer that gives the other nothing' { param($p) $c = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.unit -ceq 'rider' -and $_.type -ceq 'UnitAttackOfOpportunity' } | Select-Object -Last 1)[0].command; foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $c })) { $e.cause = 0 } }
+Alter 'glory-twice' 'opportunities left to second' 'an opportunity more than the two that were spent' { param($p) (Seen $p 'after' 'second').actions[3] = 0 }
 # One source listed twice, the right value first, in three readers of earlier sprints.
-function Twice([string]$Run, [string]$Step, [string]$List, [string]$Source, [string]$Why) { Refuse (New-KmcPlanSample $kmc $Run) $Why "$Source counted twice in $Step" { param($p) $roll = At $p $Step 'roll'; $one = @($roll.$List | Where-Object { [string]$_.s -clike "${Source}:*" })[0]; $roll.$List = @($one) + @($roll.$List) } }
+function Twice([string]$Run, [string]$Step, [string]$List, [string]$Source, [string]$Why) { Refuse (New-KmcPlanSample $kmc $Run) $Why "$Source counted twice in $Step" { param($p) $roll = @($p.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'roll' -and @($_.$List | Where-Object { [string]$_.s -clike "${Source}:*" }).Count })[0]; $one = @($roll.$List | Where-Object { [string]$_.s -clike "${Source}:*" })[0]; $roll.$List = @($one) + @($roll.$List) } }
 Twice 'cav07-plan-flame-blaze-01' 'charge-terrain' 'sources' 'CavalierChargeFeature' 'holds 2 bonuses of CavalierChargeFeature'
 Twice 'cav07-plan-flame-l5-01' 'mark-strikes' 'acSources' 'CavalierFlameSpreeBuff' 'mark-strikes does not show the chain''s 6'
 Twice 'cav05-plan-lion-call-01' 'mark-strikes' 'acSources' 'CavalierLionChallengeFeature' 'mark-strikes does not show the dodge bonus as it counts'

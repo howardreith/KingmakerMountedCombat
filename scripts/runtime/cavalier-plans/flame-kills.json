@@ -15,6 +15,7 @@
   },
   "targets": {
     "weak": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 12, "fit": {"AC": 2}},
+    "sturdy": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 40, "fit": {"AC": 2}},
     "strong": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2}}
   },
   "steps": [
@@ -23,7 +24,7 @@
     {"id": "rest-one", "do": "rest", "actor": "rider"},
     {"id": "arena-one", "do": "arena", "actor": "rider"},
     {"id": "spawn-f", "do": "spawn", "target": "weak", "as": "t-f", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
-    {"id": "spawn-g", "do": "spawn", "target": "weak", "as": "t-g", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
+    {"id": "spawn-g", "do": "spawn", "target": "sturdy", "as": "t-g", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
     {"id": "near-g", "do": "place", "unit": "t-g", "of": "t-f", "min": 2.1, "max": 3.0},
     {"id": "near-second", "do": "place", "unit": "second", "of": "t-g", "min": 2.1, "max": 3.0},
     {"id": "challenge-f", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-f"},
@@ -38,7 +39,7 @@
     {"id": "challenge-g", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-g"},
     {"id": "spawn-h", "do": "spawn", "target": "strong", "as": "t-h", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
     {"id": "near-main", "do": "place", "unit": "main", "of": "t-g", "min": 2.0, "max": 2.8},
-    {"id": "weaken-g", "do": "inject", "unit": "t-g", "damage": 11},
+    {"id": "weaken-g", "do": "inject", "unit": "t-g", "damage": 39},
     {"id": "ally-g", "do": "attack", "actor": "main", "target": "t-g", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [1]}]},
     {"id": "seen-ally", "do": "observe", "units": ["rider"]},
     {"id": "clear-g", "do": "remove", "unit": "t-g"},
@@ -46,8 +47,9 @@
     {"id": "rest-two", "do": "rest", "actor": "rider"},
     {"id": "arena-two", "do": "arena", "actor": "rider"},
     {"id": "spawn-i", "do": "spawn", "target": "weak", "as": "t-i", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
-    {"id": "spawn-j", "do": "spawn", "target": "weak", "as": "t-j", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
+    {"id": "spawn-j", "do": "spawn", "target": "sturdy", "as": "t-j", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
     {"id": "near-j", "do": "place", "unit": "t-j", "of": "t-i", "min": 2.1, "max": 3.0},
+    {"id": "weaken-j", "do": "inject", "unit": "t-j", "damage": 28},
     {"id": "challenge-i", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-i"},
     {"id": "kill-j", "do": "attack", "actor": "rider", "target": "t-j", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [8]}]},
     {"id": "seen-unrelated", "do": "observe", "units": ["rider", "t-i"]},

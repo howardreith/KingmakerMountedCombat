@@ -26,7 +26,7 @@ Flame 'flame-l5' 'offer-kept' 'glorious-b offers left' 'a continuation leaves an
 Refuse $chain 'did not end the mark and give the offer itself' 'a blow that left his mark to somebody else' { param($p) @($p.events | Where-Object { $_.step -ceq 'kill-b' -and $_.k -ceq 'buff-' -and $_.unit -ceq 't-b' })[0].caster = 'second' }
 Refuse $chain 'did not use the offer of kill-b' 'a continuation on another offer' { param($p) @($p.events | Where-Object { $_.step -ceq 'glorious-c' -and $_.k -ceq 'buff-' -and $_.buff -clike 'CavalierFlameOffer*' })[0].instance = 99999 }
 Refuse $chain 'could not have been offered at kill-a' 'an offer with nobody within 15 feet' { param($p) (At $p 'kill-a' 'attack').standing.'t-b'[0] += 20 }
-Refuse $chain 'kill-d did not bring down t-d' 'a foe that had no hit points left before his blow' { param($p) (At $p 'kill-d' 'deal').hp -= 10; foreach ($side in 'before','after') { @((Row $p 'kill-d').$side | Where-Object { $_.unit -ceq 't-d' })[0].hp -= 10 } }
+Refuse $chain 'kill-d did not bring down t-d' 'a foe that had no hit points left before his blow' { param($p) @($p.events | Where-Object { $_.step -ceq 'kill-d' -and $_.k -ceq 'deal' -and $_.to -ceq 't-d' })[0].hp -= 10; foreach ($side in 'before','after') { @((Row $p 'kill-d').$side | Where-Object { $_.unit -ceq 't-d' })[0].hp -= 10 } }
 
 # Whose kill it is, with a foe that could have been offered.
 Flame 'flame-kills' 'offer-any' 'offers of ally-g' 'an ally''s kill gives him an offer'

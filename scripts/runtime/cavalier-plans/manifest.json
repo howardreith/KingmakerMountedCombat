@@ -9,8 +9,8 @@
     { "name": "lion-shield", "sha256": "0718a128e468910635676ee2a6cd43a74546daca725672df6786c0f0174e4a86", "runs": ["cav05-plan-lion-shield-01", "cav05-plan-lion-shield-02"] },
     { "name": "cockatrice-l8", "sha256": "c71cf0575434671a649be98ddaffc806a1fc5eca870d0ee18cd1a67c5ff93e13", "runs": ["cav05-plan-cockatrice-l8-01", "cav05-plan-cockatrice-l8-02"] },
     { "name": "cockatrice-l15", "sha256": "1d86839f39d6767f5a02cc41dd53b9f82d039f4b89e8446f5131ad79e0835010", "runs": ["cav05-plan-cockatrice-l15-01", "cav05-plan-cockatrice-l15-02"] },
-    { "name": "flame-l5", "sha256": "e68e6f3d3abd6647ba760554176e788638a5c222ec0d4ad7695aa0cc9b2c349c", "runs": ["cav07-plan-flame-l5-01", "cav07-plan-flame-l5-02"] },
-    { "name": "flame-kills", "sha256": "4c0ce47197e1c4cedda34102acf41f24d6ff9eb45c6a1ff4d3ae728348c5a60a", "runs": ["cav07-plan-flame-kills-01", "cav07-plan-flame-kills-02"] },
+    { "name": "flame-l5", "sha256": "d06213f5768c43eaedf24b809ecb17eeda4bc975181d98fe1cc65a93b1a36733", "runs": ["cav07-plan-flame-l5-01", "cav07-plan-flame-l5-02"] },
+    { "name": "flame-kills", "sha256": "c52c2e61fa313cae5cc0efece463176e1628dcbb1ea1e899f9b00e3c2bfb5b8f", "runs": ["cav07-plan-flame-kills-01", "cav07-plan-flame-kills-02"] },
     { "name": "flame-turns", "sha256": "10207e51439b26c0e41eafafd3e888a3491ce5515e22901583554ff91fb2c5fc", "runs": ["cav07-plan-flame-turns-01", "cav07-plan-flame-turns-02"] },
     { "name": "flame-l15", "sha256": "2eab09e5f29e49bd4de74ac06cfc60cd3333ef93fbf267666efd7d054fcbdc42", "runs": ["cav07-plan-flame-l15-01", "cav07-plan-flame-l15-02"] },
     { "name": "flame-blaze", "sha256": "4dc2068c6ef8e5923c79e2c94b6c347caf8acbfdd02525819de1b5139539f3bf", "runs": ["cav07-plan-flame-blaze-01", "cav07-plan-flame-blaze-02"] },
@@ -24,6 +24,7 @@
     { "name": "orders-gendarme", "sha256": "0970f0d33e32d7e062305fa3bec0ad3204cf778d1a016dcf7185f4ac9d08cfde", "runs": ["cav08-plan-orders-gendarme-01", "cav08-plan-orders-gendarme-02"] },
     { "name": "flame-pair", "sha256": "b4a69a5f72d2e8d5967a592f37834309607bbf0cee1ba55d88daa4c3cc6c99a0", "runs": ["cav08-plan-flame-pair-01", "cav08-plan-flame-pair-02"] },
     { "name": "lion-share", "sha256": "98b500e8a8d35c479f4c29457fb5464067e56c4f76ad82d5b60730cbbd606a53", "runs": ["cav08-plan-lion-share-01", "cav08-plan-lion-share-02"] },
-    { "name": "paw-reaction", "sha256": "1dc837cfc063b36c4a8510e6d5ab328d1caca4658ad673867d192b794db17e5b", "runs": ["cav08-plan-paw-reaction-01", "cav08-plan-paw-reaction-02"] }
+    { "name": "paw-reaction", "sha256": "1dc837cfc063b36c4a8510e6d5ab328d1caca4658ad673867d192b794db17e5b", "runs": ["cav08-plan-paw-reaction-01", "cav08-plan-paw-reaction-02"] },
+    { "name": "glory-twice", "sha256": "cb0c38bb7e8774cb28581c9c23a9f8d957fb105f9f3d90bcc626c7ba9ae14b10", "runs": ["cav08-plan-glory-twice-01", "cav08-plan-glory-twice-02"] }
   ]
 }

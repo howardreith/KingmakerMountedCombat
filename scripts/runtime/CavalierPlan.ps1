@@ -550,6 +550,16 @@ function Get-KmcPlanSlay($Run, [string]$Step, [string]$Foe, [string]$Size, [bool
     Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual $s.roll.confirmed $Critical "$Step critical hit"; Assert-KmcPlanEqual $s.roll.multiplier 2 "$Step critical multiplier of the longsword"; Assert-KmcPlanFactor $s $(if ($Critical) { 2 } else { 1 }) $Step; return $s
 }
 
+# What Mounted Mastery (Order of the Sword, from level 8) adds to the weapon's own damage on a qualifying mounted charge: the Strength modifier of the mount
+# as it stood before the step, before any multiplier. Every rider of that order and level must hold the feature; nobody else gets anything.
+function Get-KmcPlanMastery($Run, [string]$Step, [string]$By = 'rider') {
+    $want = $Run.plan.actors.$By; $level = [int]$want.level; $sheet = $Run.actors.$By.sheet
+    foreach ($row in $Run.plan.steps) { if ($row.id -ceq $Step) { break }; if ($row.do -ceq 'levelUp' -and $row.actor -ceq $By) { $level = [int]$row.to; $sheet = (Get-KmcPlanRow $Run $row.id).result.sheet } }
+    $due = $want.order -ceq 'Sword' -and $level -ge 8; $held = @($sheet.features | Where-Object { ([string]$_).Split(':')[1] -ceq '736c725e71be0b2aa099faf413b5fc9c' }).Count
+    Assert-KmcPlanEqual $held ([int]$due) "Mounted Mastery of $By at $level"
+    if (-not $due) { return 0 }; return Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run $Step ($By + 'Mount') -Before) 'Strength'
+}
+
 # The weapon's own chunk is counted exactly Factor times in all (dice and flat bonus) and every other chunk once. The chunks are exactly the
 # damage the weapon statistics prepared (Added on top of the weapon's own flat bonus), Sneak precision chunks and Extra further rolls of the weapon's dice without any bonus.
 function Assert-KmcPlanFactor($Strike, [int]$Factor, [string]$What, [int]$Sneak = 0, [int]$Extra = 0, [int]$Reduction = 0, [int]$Added = 0) {

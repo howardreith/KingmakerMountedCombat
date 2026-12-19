@@ -128,6 +128,10 @@ public static partial class CavalierChassisProbe
         public static int WeaponBonus, DamageTotal; public static bool CriticalStrike;
 
         public static bool Skip() { return false; }
+        // The refresh of a unit's engagements needs a map; what native can ask for during it is the case's own.
+        public static Action<UnitEntityData> Refreshes; public static float Delta;
+        public static bool Refresh(UnitEntityData unit) { if (Refreshes != null) Refreshes(unit); return false; }
+        public static bool Elapsed(ref float __result) { __result = Delta; return false; }
         public static bool False(ref bool __result) { __result = false; return false; }
         public static bool True(ref bool __result) { __result = true; return false; }
         public static bool MemoryOf(ref UnitGroupMemory __result) { __result = (UnitGroupMemory)FormatterServices.GetUninitializedObject(typeof(UnitGroupMemory)); return false; }
@@ -265,7 +269,7 @@ public static partial class CavalierChassisProbe
         foreach (UnitEntityData unit in field.ToArray())
             foreach (Fact fact in unit.Descriptor.Progression.Features.RawFacts.Concat(unit.Descriptor.Buffs.RawFacts).Concat(unit.Descriptor.Logic.RawFacts).ToArray()) if (fact.Active) fact.Deactivate();
         field.Clear(); ridden = ridingIt = null; CockatriceStubs.Reach.Clear(); CockatriceStubs.Party.Clear(); CockatriceStubs.Moving.Clear(); CockatriceStubs.Struck.Clear(); CockatriceStubs.Bonuses.Clear(); CockatriceStubs.Dice.Clear();
-        CockatriceStubs.Side.Clear(); CockatriceStubs.Busy.Clear(); CockatriceStubs.Rolling = CockatriceStubs.TurnBased = false; CockatriceStubs.Idle = 0;
+        CockatriceStubs.Side.Clear(); CockatriceStubs.Busy.Clear(); CockatriceStubs.Rolling = CockatriceStubs.TurnBased = false; CockatriceStubs.Refreshes = null; CockatriceStubs.Delta = 0; CockatriceStubs.Idle = 0;
         Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear");
         cockatriceGame.State.Units.All.Clear();
         var queue = cockatriceGame.CombatEngagementController;
@@ -327,6 +331,12 @@ public static partial class CavalierChassisProbe
     {
         var pairs = (IList)Get(cockatriceGame.CombatEngagementController, "m_ForceAttackOfOpportunity");
         return pairs.Cast<object>().Select(pair => (UnitEntityData)Get(pair, "Attacker")).ToList();
+    }
+    // What native will work off from its list: without the pairs the product only shows there until then.
+    static List<UnitEntityData> Owed()
+    {
+        var owed = Queue(); foreach (object pair in (IEnumerable)K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetField("standing", F).GetValue(null)) owed.Remove((UnitEntityData)Get(Get(pair, "Value"), "Attacker"));
+        return owed;
     }
     static Feature Give(UnitEntityData unit, string name, GameLogicComponent part, Action<BlueprintFeature> bind)
     {
@@ -396,7 +406,7 @@ public static partial class CavalierChassisProbe
             stub(Native(typeof(Kingmaker.EntitySystem.EntityDataBase), "get_IsInGame"), "True");
             stub(Native(reach, "IsEngage"), "Reaches"); stub(Native(reach, "GetThreatHand"), "Threat"); stub(Native(typeof(UnitState), "get_CanAct"), "Acts");
             stub(Native(typeof(UnitState), "UpdateStatusEffect"), "Skip");
-            stub(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); stub(Native(entity, "get_Memory"), "MemoryOf"); stub(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Skip"); stub(Native(entity, "get_AreHandsBusyWithAnimation"), "HandsBusy");
+            stub(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); stub(Native(entity, "get_Memory"), "MemoryOf"); harmony.Patch(Native(typeof(UnitCombatEngagementController), "TickUnit"), new Harmony12.HarmonyMethod(patches.GetMethod("EngagementRefreshingPrefix", F)), new Harmony12.HarmonyMethod(patches.GetMethod("EngagementRefreshedPostfix", F)), null); stub(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Refresh"); harmony.Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity", F), null, new Harmony12.HarmonyMethod(patches.GetMethod("OpportunityRequestPostfix", F)), null); stub(typeof(TimeController).GetProperty("GameDeltaTime", F).GetGetMethod(), "Elapsed"); stub(Native(entity, "get_AreHandsBusyWithAnimation"), "HandsBusy");
             stub(Native(typeof(Game), "get_IsPaused"), "False"); stub(Native(typeof(UnitCommand), "get_IsUnitEnoughClose"), "True"); stub(Native(typeof(UnitCommand), "TurnToTarget"), "Skip"); stub(Native(typeof(UnitAttackOfOpportunity), "OnRun"), "Skip");
             stub(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); stub(Native(entity, "CanAttack"), "True"); stub(Native(entity, "UpdateGroup"), "Skip"); stub(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); stub(Native(typeof(Kingmaker.Controllers.Units.UnitHandEquipmentController), "IsUpdateScheduledFor"), "False");
             stub(Native(typeof(TurnBased.Controllers.CombatController), "IsInTurnBasedCombat"), "Mode");
@@ -663,6 +673,9 @@ public static partial class CavalierChassisProbe
         protected override ResultType OnAction() { return ResultType.Success; }
         protected override void TriggerAnimation() { }
     }
+    // Native cooldowns, which give a round's opportunities back, run before the engagement tick. Only a case with game time asks for them.
+    static readonly UnitCombatCooldownsController cooldowns = new UnitCombatCooldownsController();
+    static void Cool() { if (CockatriceStubs.Delta > 0) foreach (UnitEntityData unit in field.ToArray()) InvokeOn(cooldowns, "TickOnUnit", unit); }
     // The genuine native order of one frame: the engagement tick (native opportunities, then the product's), then every unit's action tick,
     // in which the command slots start, act on and drop their commands.
     static readonly Kingmaker.Controllers.Units.UnitActionController actions = new Kingmaker.Controllers.Units.UnitActionController();
@@ -671,7 +684,7 @@ public static partial class CavalierChassisProbe
     static int Frames(UnitEntityData unit, int count)
     {
         CockatriceStubs.Struck.Clear();
-        for (int i = 0; i < count; i++) { cockatriceGame.CombatEngagementController.Tick(); Act(); }
+        for (int i = 0; i < count; i++) { Cool(); cockatriceGame.CombatEngagementController.Tick(); Act(); }
         return Opportunities(unit);
     }
     static int Opportunities(UnitEntityData unit) { return CockatriceStubs.Struck.Count(a => a.IsAttackOfOpportunity && ReferenceEquals(a.Initiator, unit)); }
@@ -837,7 +850,7 @@ public static partial class CavalierChassisProbe
             foreach (int allowance in new[] { 2, 1 })
             {
                 both(); rider.CombatState.AttackOfOpportunityCount = allowance; crit(ally, foe, 20, 19); crit(mount, next, 20, 19);
-                Check(Queue().Count == 0 && Frames(rider, 5) == allowance && left() == 0, when + "two strikes before the queue drains, " + allowance + " left: " + allowance + " made, " + allowance + " spent");
+                Check(Owed().Count == 0 && Frames(rider, 5) == allowance && left() == 0, when + "two strikes before the queue drains, " + allowance + " left: " + allowance + " made, " + allowance + " spent");
             }
             both(); crit(ally, foe, 20, 19); Reaches(rider, foe, false); Check(Frames(rider, 3) == 0 && left() == 3, when + "a foe that leaves reach is not attacked and nothing is spent");
             both();
@@ -885,8 +898,208 @@ public static partial class CavalierChassisProbe
         Check(Frames(rider, 3) == 1 && CockatriceStubs.Struck.Single(a => ReferenceEquals(a.Initiator, rider)).AttackRoll.IsCriticalConfirmed && left() == 2 && second.CombatState.AttackOfOpportunityCount == 3,
             "C05C-2 of two waiting responses native refuses the second; the first keeps its source, so its critical hit starts no chain");
 
+        // Two Cavaliers with the teamwork feats as well: the first answers an ally's critical hit by Steal Glory, and that answer is a critical
+        // hit too. Its native triggers ask for the second, who gets one opportunity from them, not two, and Steal Glory does not come back.
+        // S: Seize the Moment, O: Outflank, each one feat that both know, before or after Steal Glory in the bus order.
+        Action<string, bool> learn = (which, nativeFirst) =>
+        {
+            foreach (char feat in which)
+            {
+                BlueprintFeature shared = null;
+                foreach (var unit in new[] { rider, second })
+                {
+                    var known = unit.Descriptor.Progression.Features; bool has = nativeFirst && known.HasFact(glory); if (has) known.RemoveFact(glory);
+                    if (shared != null) known.AddFeature(shared); else if (feat == 'O') { var part = New<OutflankProvokeAttack>("$Outflank"); Give(unit, "Outflank", part, f => shared = Bind(part, f)); } else { var part = New<SiezeTheMoment>("$Seize"); Give(unit, "Seize", part, f => { part.SiezeTheMomentFact = f; shared = f; }); }
+                    if (has) known.AddFeature(glory);
+                }
+            }
+        };
+        Func<UnitEntityData, int> reactions = unit => unit.CombatState.AttackOfOpportunityCount; Action criticalNext = () => { CockatriceStubs.Dice.Enqueue(20); CockatriceStubs.Dice.Enqueue(19); };
+        // The ally's strike is answered by the first Cavalier alone: the second comes into reach after it.
+        Action<int> answer = allowance => { Reaches(second, foe, false); crit(ally, foe, 20, 19); Reaches(second, foe, true); second.CombatState.AttackOfOpportunityCount = allowance; criticalNext(); Frames(rider, 1); };
+        foreach (bool nativeFirst in new[] { true, false }) foreach (int allowance in new[] { 3, 1 })
+        {
+            string when = "C05C-2 a critical answer, the native triggers " + (nativeFirst ? "before" : "after") + " Steal Glory, " + allowance + " left: ";
+            pair(); learn("SO", nativeFirst); answer(allowance);
+            bool answeredOnce = CockatriceStubs.Struck.Count == 1 && Opportunities(rider) == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed && left() == 2; int queued = Owed().Count, made = Frames(second, 4);
+            Check(answeredOnce && queued == 0 && made == 1 && CockatriceStubs.Struck.Count == 1 && reactions(second) == allowance - 1, when + "Outflank and Seize the Moment give the other Cavalier one attack for one opportunity (queued natively " + queued + ", made " + made + ", spent " + (allowance - reactions(second)) + ")");
+            second.CombatState.AttackOfOpportunityCount = rider.CombatState.AttackOfOpportunityCount = 3; crit(ally, foe, 20, 19); cockatriceGame.CombatEngagementController.Tick(); CockatriceStubs.Struck.Clear(); Act();
+            Check(Opportunities(rider) == 1 && Opportunities(second) == 1 && Frames(rider, 3) == 0 && CockatriceStubs.Struck.Count == 0 && left() == 2 && reactions(second) == 2, when + "a later critical hit of the ally is answered by both, once each");
+        }
+        foreach (string feat in new[] { "O", "S", "" })
+        {
+            pair(); learn(feat, false); answer(3); int made = Frames(second, 3), expected = feat.Length;
+            Check(made == expected && reactions(second) == 3 - expected, "C05C-2 a critical answer, the other Cavalier has " + (feat == "O" ? "Outflank alone" : feat == "S" ? "Seize the Moment alone" : "neither feat") + ": " + expected + " attack, " + expected + " spent");
+        }
+        // That one attack scores a critical hit as well. Here only the second has the feat (and Solo Tactics), so nothing but Steal Glory could answer it.
+        pair(); seize(second); second.Descriptor.State.Features.SoloTactics.Retain(); answer(3); criticalNext(); int relayed = Frames(second, 1); bool again = CockatriceStubs.Struck.Count == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed; int came = Frames(rider, 4);
+        Check(relayed == 1 && again && came == 0 && left() == 2, "C05C-2 a critical hit of the attack a teamwork feat then gave does not bring Steal Glory back");
+        pair(); learn("SO", false); answer(3); criticalNext(); relayed = Frames(second, 1); came = Frames(rider, 4);
+        Check(relayed == 1 && came == 1 && left() == 1 && reactions(second) == 2, "C05C-2 when the first Cavalier knows the feats too, they answer it as they do for any unit, once and for one opportunity");
+        pair(); learn("SO", false); answer(3); Reaches(second, foe, false); Check(Frames(second, 3) == 0 && reactions(second) == 3, "C05C-2 a foe that leaves reach before that attack costs nothing");
+        // The stock game, and an ordinary ally beside one Cavalier, keep what native does with both feats.
+        foreach (string beside in new[] { "no Cavalier", "an ordinary ally beside one Cavalier" })
+        {
+            pair(); bool stock = beside[0] == 'n'; second.Descriptor.Progression.Features.RemoveFact(glory); if (stock) rider.Descriptor.Progression.Features.RemoveFact(glory); learn("SO", false);
+            if (stock) crit(rider, foe, 20, 19); else answer(3);
+            int queued = Queue().Count(u => ReferenceEquals(u, second)), made = Frames(second, 4); Check(queued == 2 && made == 1 && reactions(second) == 1, "C05C-2 control, " + beside + ": the two feats queue two natively, spend two and deliver one");
+        }
+
+        // Another mod that passes every forced opportunity on to a neighbour with the same feat, unless native's list already holds one for him:
+        // Proper Flanking 2's Paired Opportunists. A stand-in of the same shape always, and the installed mod's own postfix where it is present.
+        UnitEntityData third = null; MethodInfo forced = typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F);
+        foreach (MethodInfo passes in new[] { typeof(CavalierChassisProbe).GetMethod("PassesOn", F), InstalledPassesOn() }.Where(m => m != null))
+        {
+            bool genuine = passes.Name == "Postfix"; string mod = "C05C-2 " + (genuine ? "with the installed Proper Flanking 2's own postfix" : "with a mod that passes opportunities on") + ", ";
+            var foreign = Harmony12.HarmonyInstance.Create("somebody.passes.on"); Func<string, Harmony12.HarmonyMethod> by = name => new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+            foreach (MethodBase body in new MethodBase[] { typeof(UnitEntityData).GetProperty("Corpulence", F).GetGetMethod(), typeof(UnitEntityData).GetMethod("DistanceTo", new[] { typeof(UnitEntityData) }) }) foreign.Patch(body, by("Near"), null, null);
+            foreign.Patch(passes, by("Bounded"), null, null); foreign.Patch(forced, null, new Harmony12.HarmonyMethod(passes), null);
+            try
+            {
+                Action<UnitEntityData[]> teach = units =>
+                {
+                    passedOn = null; passCalls = 0; failsAfter = false;
+                    foreach (var unit in units) if (passedOn == null) Give(unit, "Passes", New<CavalierPassesOn>("$Passes"), f => passedOn = f); else unit.Descriptor.Progression.Features.AddFeature(passedOn);
+                    if (genuine) passes.DeclaringType.GetField("PairedOpportunistFact", F).SetValue(null, passedOn);
+                };
+                // who: which of the two Cavaliers has Steal Glory. The ally's strike reaches the first through Seize the Moment.
+                Action<string> near = who =>
+                {
+                    pair(); teach(new[] { rider, second });
+                    if (who != "both") second.Descriptor.Progression.Features.RemoveFact(glory); if (who == "neither") rider.Descriptor.Progression.Features.RemoveFact(glory);
+                    seize(rider); solo();
+                };
+                foreach (string who in new[] { "both", "only the first", "neither" })
+                {
+                    near(who); crit(ally, foe, 20, 19); int calls = passCalls, natively = Owed().Count; CockatriceStubs.Struck.Clear(); int made = 0, others = 0; for (int i = 0; i < 4; i++) { made += Frames(rider, 1); others += Opportunities(second); }
+                    Check(calls < 10 && natively == (who == "both" ? 0 : who == "neither" ? 2 : 1) && made == 1 && others == 1 && left() == 2 && reactions(second) == 2 && Queue().Count == 0, mod + "two neighbours with its feat, Steal Glory: " + who + ": one attack and one opportunity each, after " + calls + " calls");
+                }
+                pair(); third = Actor("third", true, 8, 10, 8); Reaches(second, foe, false); crit(ally, foe, 20, 19); teach(new[] { rider, second, third });
+                foreach (var unit in new[] { second, third }) { Reaches(unit, foe, true); seize(unit); unit.Descriptor.State.Features.SoloTactics.Retain(); } criticalNext(); Frames(rider, 1);
+                int passed = passCalls; int[] late = new int[2]; for (int i = 0; i < 4; i++) { Frames(second, 1); late[0] += Opportunities(second); late[1] += Opportunities(third); }
+                Check(passed < 20 && late[0] == 1 && late[1] == 1 && reactions(second) == 2 && reactions(third) == 2, mod + "a critical answer before two more Cavaliers with Seize the Moment: one attack and one opportunity each, after " + passed + " calls");
+                // The neighbour of an ally whom the answer's Outflank gave an opportunity: what is passed on goes back to Steal Glory as well.
+                pair(); Forget(second, foe); teach(new[] { ally, mount }); outflank(new[] { rider, ally }); crit(ally, foe, 20, 19); criticalNext(); Frames(rider, 1); bool passedTwo = Queue().Count == 2; criticalNext(); criticalNext(); Frames(ally, 1); int allies = CockatriceStubs.Struck.Count(a => a.AttackRoll.IsCriticalConfirmed);
+                int returned = Frames(rider, 4); Check(passedTwo && allies == 2 && returned == 1 && left() == 1, mod + "an ally and his neighbour each score a critical hit with what the answer gave them: only the ally's own Outflank gives the Cavalier one more, Steal Glory nothing (" + returned + ")");
+                if (genuine) continue;
+                // The foreign method fails after its work: what it left is taken out all the same.
+                near("both"); failsAfter = true; crit(ally, foe, 20, 19); failsAfter = false; int faults = CockatriceStubs.Faults.RemoveAll(fault => fault.StartsWith("InvalidOperationException: the other mod failed")); int one = 0, two = 0; for (int i = 0; i < 4; i++) { one += Frames(rider, 1); two += Opportunities(second); }
+                Check(faults > 0 && one == 1 && two == 1 && left() == 2 && reactions(second) == 2 && Queue().Count == 0, mod + "which then fails: still one attack and one opportunity each, and nothing stays in the native list");
+            }
+            finally { foreign.UnpatchAll("somebody.passes.on"); if (genuine) passes.DeclaringType.GetField("PairedOpportunistFact", F).SetValue(null, null); }
+        }
+        GloryQueue(setup, crit, seize, outflank, learn, () => rider, () => second, () => ally, () => mount, () => foe, () => next, pair, glory);
+        // The pair shown in native's list is the product's alone: one that native queued for the same two stays, and the end of a fight takes it out.
+        setup(); seize(rider); solo(); crit(ally, foe, 20, 19); other = Roll(ally, foe, AttackType.Melee, null, 15); cockatriceGame.Rulebook.Context.PushEvent(other); cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, foe); cockatriceGame.Rulebook.Context.PopEvent(other);
+        int shown = Queue().Count, owing = Owed().Count; Check(shown == 2 && owing == 1 && Frames(rider, 4) == 2 && left() == 1, "C05C-2 the answered strike's pair in the native list is taken out before native works it off; an opportunity native queued itself for an ordinary hit is made as well");
+        setup(); seize(rider); solo(); crit(ally, foe, 20, 19); shown = Queue().Count; Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); Check(shown == 1 && Queue().Count == 0 && Frames(rider, 3) == 0 && left() == 3, "C05C-2 when the fight is left behind the pair goes with the request");
+
         CockatriceHold(setup, () => rider, () => mount, () => foe, () => crit(ally, foe, 20, 19));
     }
+    // ---- every way a request can enter native's forced list around a strike, and what may change before native works it off ----
+    static void Request(UnitEntityData actor, UnitEntityData target) { cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(actor, target); }
+    static void Forget(UnitEntityData unit, UnitEntityData target) { CockatriceStubs.Reach.Remove(unit.UniqueId + ">" + target.UniqueId); ((IDictionary)Get(unit.CombatState, "m_EngagedUnits")).Remove(target); ((IDictionary)Get(target.CombatState, "m_EngagedBy")).Remove(unit); }
+    // Opportunities left of three a round, with the native cooldown that gives them back.
+    static void Allow(UnitEntityData unit, int left, float cooldown) { unit.Descriptor.Stats.AttackOfOpportunityCount.BaseValue = 3; unit.CombatState.AttackOfOpportunityCount = left; unit.CombatState.Cooldown.AttackOfOpportunity = cooldown; }
+    // What native will work off, in its order, once the product has taken its own pairs out.
+    static string Remaining(UnitEntityData first)
+    {
+        Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "TakeOut");
+        return string.Join(",", ((IList)Get(cockatriceGame.CombatEngagementController, "m_ForceAttackOfOpportunity")).Cast<object>().Select(p => ReferenceEquals(Get(p, "Target"), first) ? "X" : "Y").ToArray());
+    }
+    static string Targets(UnitEntityData unit, UnitEntityData first, int frames)
+    {
+        var seen = new List<string>(); for (int i = 0; i < frames; i++) { Frames(unit, 1); seen.AddRange(CockatriceStubs.Struck.Where(a => ReferenceEquals(a.Initiator, unit)).Select(a => ReferenceEquals(a.Target, first) ? "X" : "Y")); } return string.Join(",", seen.ToArray());
+    }
+    static void GloryQueue(Action setup, Func<UnitEntityData, UnitEntityData, int, int, RuleAttackRoll> crit, Action<UnitEntityData> seize, Action<UnitEntityData[]> outflank, Action<string, bool> learn, Func<UnitEntityData> cavalier, Func<UnitEntityData> other,
+        Func<UnitEntityData> friend, Func<UnitEntityData> horse, Func<UnitEntityData> enemy, Func<UnitEntityData> another, Action pair, BlueprintFeature glory)
+    {
+        UnitEntityData rider = null, second = null, ally = null, mount = null, foe = null, next = null; Func<UnitEntityData, int> left = unit => unit.CombatState.AttackOfOpportunityCount;
+        Action<bool> fresh = two => { if (two) pair(); else setup(); rider = cavalier(); second = two ? other() : null; ally = friend(); mount = horse(); foe = enemy(); next = another(); };
+        Action<UnitEntityData> solo = unit => unit.Descriptor.State.Features.SoloTactics.Retain(); Action critical = () => { CockatriceStubs.Dice.Enqueue(20); CockatriceStubs.Dice.Enqueue(19); };
+        Action<RulebookEvent, Action> within = (evt, what) => { cockatriceGame.Rulebook.Context.PushEvent(evt); try { what(); } finally { cockatriceGame.Rulebook.Context.PopEvent(evt); } };
+        Func<UnitEntityData, UnitEntityData, RuleAttackRoll, RuleDealDamage> hurt = (by, on, roll) => new RuleDealDamage(by, on, new DamageBundle(Arm(AttackType.Melee), Size.Medium, new PhysicalDamage(new DiceFormula(1, DiceType.One), PhysicalDamageForm.Slashing))) { AttackRoll = roll };
+
+        // Independent native requests on the struck foe (X) and another one (Y) around the answered strike: their order and number stay native's.
+        fresh(false); seize(rider); solo(rider); Allow(rider, 1, 5); Request(rider, foe); Request(rider, next); crit(ally, foe, 20, 19);
+        int shown = Queue().Count; string order = Remaining(foe), made = Targets(rider, foe, 4); Check(shown == 2 && order == "X,Y" && made == "X" && left(rider) == 0, "C05C-2 native requests on X and Y before a strike on X, one opportunity: the queue stays X, Y and X is attacked (" + shown + ", " + order + ", " + made + ")");
+        fresh(false); seize(rider); solo(rider); Allow(rider, 1, 5); crit(ally, foe, 20, 19); Request(rider, next); Request(rider, foe);
+        shown = Queue().Count; order = Remaining(foe); made = Targets(rider, foe, 4); Check(shown == 3 && order == "Y,X" && made == "Y" && left(rider) == 0, "C05C-2 native requests on Y and X after the strike on X: the queue is Y, X and Y is attacked (" + shown + ", " + order + ", " + made + ")");
+        fresh(false); seize(rider); solo(rider); Request(rider, next); crit(ally, foe, 20, 19); Request(rider, foe); crit(mount, foe, 20, 19); Request(rider, next);
+        order = Remaining(foe); Check(order == "Y,X,Y", "C05C-2 requests before, between and after two strikes on X: native's are Y, X, Y in that order (" + order + ")");
+        fresh(false); seize(rider); solo(rider); Request(rider, foe); crit(ally, foe, 20, 19); made = Targets(rider, foe, 5); Check(made == "X,X" && left(rider) == 1 && Queue().Count == 0, "C05C-2 an independent request on X and the strike on X are two opportunities (" + made + ")");
+
+        // The round's opportunities come back between the strike and the tick.
+        foreach (bool nativeFirst in new[] { true, false })
+        {
+            string when = "C05C-2 no opportunity left at the critical hit, native gives three back before its tick, triggers " + (nativeFirst ? "before" : "after") + " Steal Glory: ";
+            foreach (bool relayed in new[] { true, false })
+            {
+                fresh(true); learn("SO", nativeFirst); if (!relayed) { seize(second); solo(second); }
+                RuleAttackRoll strike;
+                if (relayed) { Reaches(second, foe, false); crit(ally, foe, 20, 19); Reaches(second, foe, true); Allow(second, 0, 0.01f); critical(); Frames(rider, 1); strike = CockatriceStubs.Struck.Single().AttackRoll; } else { Allow(second, 0, 0.01f); strike = crit(ally, foe, 20, 19); }
+                bool empty = left(second) == 0 && strike.IsCriticalConfirmed; CockatriceStubs.Delta = 0.02f; Frames(second, 1); int none = Opportunities(second), given = left(second); none += Frames(second, 3);
+                within(hurt(strike.Initiator, foe, strike), () => Request(second, foe)); none += Frames(second, 3);
+                Check(empty && given == 3 && none == 0 && left(second) == 3 && Queue().Count == 0, when + (relayed ? "the answer's" : "an ally's") + " hit stays unanswered, also when its damage comes later, and nothing is spent");
+                second.Descriptor.State.Features.SoloTactics.Retain(); crit(ally, foe, 20, 19); Check(Frames(second, 3) == 1 && left(second) == 2, when + "the next critical hit is answered");
+            }
+        }
+        fresh(true); second.Descriptor.Progression.Features.RemoveFact(glory); learn("SO", false); seize(second); solo(second); Reaches(second, foe, true); Allow(second, 0, 0.01f); crit(rider, foe, 20, 19); CockatriceStubs.Delta = 0.02f;
+        Check(Frames(second, 3) == 1 && left(second) < 2, "C05C-2 control: without Steal Glory the stock game pays such requests after the refresh, more than one for one attack (" + left(second) + " of 3 left)");
+        // One opportunity left and a refresh: still one answer.
+        fresh(true); learn("SO", false); Reaches(second, foe, false); crit(ally, foe, 20, 19); Reaches(second, foe, true); Allow(second, 1, 0.01f); critical(); Frames(rider, 1); CockatriceStubs.Delta = 0.02f; int once = Frames(second, 4);
+        Check(once == 1 && left(second) == 2, "C05C-2 one opportunity left and a refresh before the tick: one answer, one spent");
+
+        // Registered as engaged, but out of reach at the strike: Steal Glory has no say, the feats ask. One opportunity, if the foe is back in reach.
+        foreach (bool back in new[] { true, false })
+        {
+            fresh(true); learn("SO", false); seize(rider); solo(rider); Reaches(rider, foe, false); Forget(second, foe); crit(ally, foe, 20, 19); if (back) Reaches(rider, foe, true);
+            int asked = Queue().Count; once = Frames(rider, 4); Check(asked == 1 && once == (back ? 1 : 0) && left(rider) == (back ? 2 : 3), "C05C-2 a foe out of reach at the critical hit, " + (back ? "back in reach before the tick: the feats give one attack for one opportunity" : "still out of reach: nothing is spent"));
+        }
+
+        // An ordinary ally whose only right to attack is the Cavalier's Outflank with Solo Tactics.
+        Func<bool, RuleAttackRoll> answer = scores => { crit(ally, foe, 20, 19); if (scores) critical(); Frames(rider, 1); return CockatriceStubs.Struck.Single(a => ReferenceEquals(a.Initiator, rider)).AttackRoll; };
+        Action alone = () => { fresh(false); outflank(new[] { rider }); solo(rider); Forget(mount, foe); };
+        alone(); bool first = answer(true).IsCriticalConfirmed && Queue().Count(u => ReferenceEquals(u, ally)) == 1; critical(); int ours = Frames(ally, 1); bool scored = CockatriceStubs.Struck.Count == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed; int came = Frames(rider, 4);
+        Check(first && ours == 1 && scored && left(ally) == 2 && came == 0 && left(rider) == 2, "C05C-2 the ally's opportunity from the Cavalier's own Outflank is native's, one attack for one; its critical hit does not bring Steal Glory back");
+        ally.CombatState.AttackOfOpportunity(foe); critical(); Act(); came = Frames(rider, 3); Check(came == 1 && left(rider) == 1, "C05C-2 a later opportunity of that ally is his own: its critical hit is answered");
+        alone(); answer(true); CockatriceStubs.Busy.Clear(); var swings = new FullAttack(); ally.Commands.Run(swings); Act(); critical(); ours = Frames(ally, 3); came = Frames(rider, 4); Check(ours + came == 1 && left(rider) == 2, "C05C-2 the same when native has to queue the ally's attack behind his own swings (" + ours + ", " + came + ")");
+        // The answer is an ordinary hit; native asks because of its damage, at once or later.
+        alone(); var late = answer(false); within(hurt(rider, foe, late), () => Request(ally, foe)); critical(); ours = Frames(ally, 1); came = Frames(rider, 4); Check(!late.IsCriticalConfirmed && ours == 1 && came == 0 && left(rider) == 2, "C05C-2 nor does an opportunity native gives the ally for the damage of that answer");
+        fresh(true); Forget(second, foe); late = answer(false); Reaches(second, foe, true); within(hurt(rider, foe, late), () => Request(second, foe)); critical(); ours = Frames(second, 1); came = Frames(rider, 4); Check(ours == 1 && came == 0 && left(second) == 2, "C05C-2 nor one of another Cavalier with Steal Glory, which stays native for an ordinary hit");
+        // That Cavalier also has an answer to an earlier critical hit waiting, whose pair stands first in the native list.
+        fresh(true); Forget(second, foe); late = answer(false); Reaches(second, foe, true); seize(second); solo(second); Reaches(rider, foe, false); crit(ally, foe, 20, 19); Reaches(rider, foe, true); within(hurt(rider, foe, late), () => Request(second, foe)); critical(); ours = Frames(second, 1); bool scoredToo = CockatriceStubs.Struck.Count == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed; came = Frames(rider, 4);
+        Check(ours == 1 && scoredToo && came == 0 && left(rider) == 2 && left(second) == 1, "C05C-2 the same while that Cavalier's own answer to an ally's critical hit is waiting: both are made, and neither brings Steal Glory back");
+        // Two requests of the ally on the same foe in one tick, one of them his own: native spends two and delivers the last.
+        foreach (bool ownLast in new[] { true, false })
+        {
+            alone(); late = answer(false); if (!ownLast) Request(ally, foe); within(late, () => Request(ally, foe)); if (ownLast) Request(ally, foe); critical(); ours = Frames(ally, 1); int spent = 3 - left(ally); came = Frames(rider, 4);
+            Check(ours == 1 && spent == 2 && came == (ownLast ? 1 : 0), "C05C-2 of two requests on one foe native delivers the last, " + (ownLast ? "the ally's own: its critical hit is answered" : "the one that goes back to Steal Glory: its critical hit is not"));
+        }
+        // Native gives the ally his opportunity for a departing foe inside the refresh, before it works off the list.
+        alone(); late = answer(false); within(late, () => Request(ally, foe)); Allow(ally, 1, 5); bool went = false; CockatriceStubs.Refreshes = unit => { if (!went && ReferenceEquals(unit, ally)) { went = true; ally.CombatState.AttackOfOpportunity(foe); } };
+        critical(); ours = Frames(ally, 1); CockatriceStubs.Refreshes = null; came = Frames(rider, 4); Check(ours == 1 && left(ally) == 0 && came == 1, "C05C-2 an opportunity inside the refresh takes his last one: that attack is his own, and its critical hit is answered");
+        // The tick is cut short by another mod's fault; native keeps its list for the next one.
+        foreach (string what in new[] { "the ally's", "the Cavalier's" })
+        {
+            bool his = what == "the ally's"; alone(); if (his) { late = answer(false); within(late, () => Request(ally, foe)); } else { seize(rider); crit(ally, foe, 20, 19); }
+            bool cut = false; CockatriceStubs.Refreshes = unit => { if (!cut) { cut = true; throw new InvalidOperationException("cut short"); } }; try { cockatriceGame.CombatEngagementController.Tick(); } catch (InvalidOperationException) { } CockatriceStubs.Refreshes = null;
+            if (his) critical(); ours = Frames(his ? ally : rider, 1); if (his) came = Frames(rider, 4); else came = Frames(rider, 3); Check(cut && ours == 1 && came == 0 && left(rider) == 2, "C05C-2 a native tick cut short: " + what + " opportunity comes with the next one, once, and goes back to where it came from");
+        }
+        // The ally, the Cavalier or the foe is gone before the tick.
+        foreach (string gone in new[] { "ally", "Cavalier", "foe" })
+        {
+            alone(); seize(rider); if (gone == "ally") { answer(true); ally.Descriptor.State.LifeState = UnitLifeState.Dead; } else { crit(ally, foe, 20, 19); (gone == "foe" ? foe : rider).Descriptor.State.LifeState = UnitLifeState.Dead; }
+            int before = left(rider); came = Frames(rider, 3) + Opportunities(ally); Check(came == 0 && left(rider) == before && left(ally) == 3 && Queue().Count == 0, "C05C-2 the " + gone + " dies before the tick: no attack, nothing spent, nothing left in the native list");
+        }
+        // Turn-based combat uses the same list; there a unit's own turn gives its opportunities back (TurnController's preparation, set here).
+        var turnsBased = FormatterServices.GetUninitializedObject(typeof(TurnBased.Controllers.CombatController)); Put(turnsBased, typeof(Kingmaker.Utility.CountingGuard), new Kingmaker.Utility.CountingGuard()); SetMember(cockatriceGame, "TurnBasedCombatController", turnsBased);
+        fresh(true); learn("SO", false); seize(rider); solo(rider); CockatriceStubs.TurnBased = true; rider.CombatState.AttackOfOpportunityCount = 0; Forget(second, foe); crit(ally, foe, 20, 19); rider.CombatState.AttackOfOpportunityCount = 3; once = Frames(rider, 3); CockatriceStubs.TurnBased = false;
+        Check(once == 0 && left(rider) == 3, "C05C-2 in turn-based combat: no opportunity at the critical hit, the own turn begins before the tick: nothing is made or spent for it");
+        fresh(true); learn("SO", false); CockatriceStubs.TurnBased = true; Reaches(second, foe, false); crit(ally, foe, 20, 19); Reaches(second, foe, true); critical(); Frames(rider, 1); bool turns = CockatriceStubs.Struck.Count(a => ReferenceEquals(a.Initiator, rider)) == 1; once = Frames(second, 4); CockatriceStubs.TurnBased = false;
+        Check(turns && once == 1 && left(second) == 2, "C05C-2 in turn-based combat too: one answer, and one opportunity for the other Cavalier on its critical hit");
+    }
+
     // An attack command between its first blow and the end of its animations.
     sealed class FullAttack : UnitCommand
     {
@@ -895,6 +1108,27 @@ public static partial class CavalierChassisProbe
         public override bool IsInterruptible { get { return !IsActed; } }
         protected override ResultType OnAction() { return ResultType.None; }
         protected override void TriggerAnimation() { }
+    }
+    sealed class CavalierPassesOn : GameLogicComponent { }
+    static BlueprintFeature passedOn; static int passCalls; static bool failsAfter;
+    public static bool Near(ref float __result) { __result = 0.5f; return false; }
+    // Ends a loop that would end the process; the cases ask for far fewer calls.
+    public static bool Bounded() { return ++passCalls < 60; }
+    public static void PassesOn(Kingmaker.Controllers.Combat.UnitCombatEngagementController __instance, UnitEntityData attacker, UnitEntityData target)
+    {
+        var list = (IList)Get(__instance, "m_ForceAttackOfOpportunity");
+        if (attacker.Descriptor.Progression.Features.HasFact(passedOn))
+            foreach (UnitEntityData unit in target.CombatState.EngagedBy)
+                if (!ReferenceEquals(unit, attacker) && unit.Descriptor.Progression.Features.HasFact(passedOn) && !list.Cast<object>().Any(p => ReferenceEquals(Get(p, "Attacker"), unit) && ReferenceEquals(Get(p, "Target"), target))) __instance.ForceAttackOfOpportunity(unit, target);
+        if (failsAfter) throw new InvalidOperationException("the other mod failed");
+    }
+    // Read only, where the mod and the one it needs are installed; null elsewhere.
+    static MethodInfo InstalledPassesOn()
+    {
+        string mods = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Game).Assembly.Location), @"..\..\Mods")), flanking = System.IO.Path.Combine(mods, @"ProperFlanking2\ProperFlanking20.dll"), wild = System.IO.Path.Combine(mods, @"CallOfTheWild\CallOfTheWild.dll");
+        if (!System.IO.File.Exists(flanking) || !System.IO.File.Exists(wild)) { Console.WriteLine("  Proper Flanking 2 is not installed here: only the stand-in of its postfix is run"); return null; }
+        Assembly needed = Assembly.LoadFile(wild); AppDomain.CurrentDomain.AssemblyResolve += (o, e) => e.Name.StartsWith("CallOfTheWild,") ? needed : null;
+        return Assembly.LoadFile(flanking).GetType("ProperFlanking20.PairedOpportuists.UnitCombatEngagementController_ForceAttackOfOpportunity_Patch", true).GetMethod("Postfix", F);
     }
     static bool failing;
     static void Failing() { if (failing) throw new InvalidOperationException("native failed"); }
