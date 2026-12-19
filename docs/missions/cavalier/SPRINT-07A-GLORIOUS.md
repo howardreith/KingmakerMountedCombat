@@ -47,3 +47,7 @@ A1 later or nested damage, A2 leak into nested attacks, A3 untargetable foes, A4
 ## Evidence that the gate bites
 
 Each of these fails named checks: the attack-roll condition, the mode-change deadline, the clearing on a new mark, a saved turn flag, the hit points kept between nested rules, closing the mark at the blow, excluding the fallen foe, native targetability, the mount's body, the statistics scope of the damage, the rebuilt turn and the saved delay.
+
+## A patch that does not fit
+
+This order has no Harmony patch of its own, so nothing here can stop Mounted Combat or be left out. The rule for the patches of the class and the other orders is in `SPRINT-04B-SUPREME.md`.
