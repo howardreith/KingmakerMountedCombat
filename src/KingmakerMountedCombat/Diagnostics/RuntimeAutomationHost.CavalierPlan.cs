@@ -75,6 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
         {
             var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
+            if (attack.IsAttackOfOpportunity) return attack.Initiator.Commands.Free as UnitAttackOfOpportunity;
             return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
                 .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
         }
@@ -240,7 +241,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private Sprint8Build PlanBuild(CavalierClassGraph graph, JObject spec, string name)
         {
             var order = (CavalierOrder)Enum.Parse(typeof(CavalierOrder), (string)spec["order"]);
-            var build = new Sprint8Build(logger) { ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption,
+            var build = new Sprint8Build(logger) { ClassFor = _ => graph.Class, Name = name, Offers = true, AvoidOption = CreateFaultingForeignOption,
                 Race = (string)spec["race"] == "halfling" ? graph.HalflingRace : ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid),
                 Archetype = spec["archetype"] == null ? null : PlanBlueprint<BlueprintArchetype>(spec["archetype"]).AssetGuid };
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
@@ -316,7 +317,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool PlanPeace(Game game) => !game.Player.IsInCombat && planUnits.Values.All(unit => !unit.IsInState || !unit.IsInCombat);
 
-        private bool PlanIdle() => planUnits.Values.All(unit => !unit.IsInState || unit.Commands.Empty);
+        // Nothing of an order is left: no command in a slot or in the native queue, no maintained order of a pair, no reaction still to come.
+        private bool PlanIdle() => planUnits.Values.All(unit => !unit.IsInState || PlanQuiet(unit));
+
+        private bool PlanQuiet(UnitEntityData unit) => unit.Commands.Empty && unit.Commands.Queue.Count == 0 && !CavalierOpportunity.Waiting(unit) && !PlanHolds(unit);
+
+        private bool PlanHolds(UnitEntityData unit) => relationship.World.ForActor(unit)?.Combat?.HasStockAttackIntent == true;
+
+        // The receipt of it at the settlement: commands, queued commands, maintained orders and waiting reactions.
+        private JArray PlanDrained()
+        {
+            var live = planUnits.Values.Where(unit => unit.IsInState).ToArray();
+            return new JArray(live.Sum(unit => unit.Commands.Raw.Count(command => command != null)), live.Sum(unit => unit.Commands.Queue.Count), live.Count(PlanHolds), live.Count(CavalierOpportunity.Waiting));
+        }
 
         // After the last step: every hostile removed and verified, combat over, every pair dismounted by its own native order, the turn-based
         // preference and the selection as they were.
@@ -326,6 +339,7 @@ namespace KingmakerMountedCombat.Diagnostics
             plan["finish"] = finish;
             foreach (var service in new[] { challengeBystander, fixtureTargets }) if (service?.Target != null) yield return PlanRemove(service, new JObject());
             yield return PlanWait(() => PlanPeace(game) && PlanIdle(), 40, "the end of combat");
+            finish["drained"] = PlanDrained();
             for (var rider = PlanMountedRider(); rider != null; rider = PlanMountedRider()) yield return PlanDismount(rider, new JObject());
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls");
             if (planMode != null) finish["mode"] = PlanEndMode();
@@ -399,6 +413,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (fixtureAdmission?.Plan != true || planSelection == null) return true;
             if (CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();
+            if (rider == null && PlanControlsSettled()) plan["drained"] = PlanDrained();
             if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
             if (planDismounting || !nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled) return false;
             planDismounting = true;

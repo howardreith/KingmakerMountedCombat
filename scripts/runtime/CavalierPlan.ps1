@@ -172,7 +172,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
             }
             'wait' {
-                $needs = switch -CaseSensitive ([string]$step.for) { 'ready' { 'unit' } 'turn' { 'unit' } 'seconds' { 'count' } 'round' { 'count' } 'fact' { 'unit','fact' } 'condition' { 'unit','condition' } 'combat' { @() } 'event' { 'event' } default { Fail "$where waits for nothing known." } }
+                $needs = switch -CaseSensitive ([string]$step.for) { 'ready' { 'unit' } 'turn' { 'unit' } 'seconds' { 'count' } 'round' { 'count' } 'idle' { 'unit','count' } 'fact' { 'unit','fact' } 'condition' { 'unit','condition' } 'combat' { @() } 'event' { 'event' } default { Fail "$where waits for nothing known." } }
                 foreach ($key in @($needs)) { if ($null -eq (Get-KmcPlanField $step $key)) { Fail "$where needs $key." } }
                 $since = Get-KmcPlanField $step 'since'
                 if ($null -ne $since -and ([string]$step.for -cne 'event' -or $since -ceq $step.id -or -not $ids.ContainsKey([string]$since))) { Fail "$where counts from no earlier step." }
@@ -353,14 +353,48 @@ function Get-KmcPlanPool($State, [string]$Resource) {
 # A state's buffs of one native name, by one caster if named.
 function Get-KmcPlanBuffs($State, [string]$Buff, [string]$Caster) { return @($State.buffs | Where-Object { [string]$_.buff -clike "${Buff}:*" -and (-not $Caster -or $_.caster -ceq $Caster) }) }
 
+# The whole duration from its native start: now in real time, the start of the current turn in turn-based combat, where the clock stands still.
+function Assert-KmcPlanGiven($Given, [double]$Seconds, [string]$What) {
+    $turn = Get-KmcPlanField $Given 'turn'; $from = if ($null -ne $turn) { [double]@($turn)[2] } else { [double]$Given.t }
+    if ($null -eq $Given.seconds -or $null -eq $Given.end -or [Math]::Abs([double]$Given.end - $from - $Seconds) -gt 0.005 -or [Math]::Abs([double]$Given.t + [double]$Given.seconds - [double]$Given.end) -gt 0.005) { throw "$What was not given for $Seconds s." }
+}
+# Everyone an effect around the caster reaches by the native test (GameHelper.IsUnitInRange: distance to the target's edge, and sight), from
+# the places recorded with the cast: exactly these units, each once, and no enemy.
+function Assert-KmcPlanReached($Run, [string]$Step, [string]$Buff, [double]$Feet, [double]$Seconds, [string[]]$Among) {
+    $row = Get-KmcPlanRow $Run $Step; $caster = [string]@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].actor; $all = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${Buff}:*" }); $field = @($row.result.field)
+    $live = @(Get-KmcPlanNames $Run.units | Where-Object { $name = $_; @($Run.party) -ccontains $name }); if (@($live | Where-Object { $name = $_; @($field | Where-Object { $_[0] -ceq $name }).Count -ne 1 }).Count) { throw "$Step does not record where every ally stood." }
+    $due = @($field | Where-Object { $_[0] -ceq $caster -or $_[4] -and $_[5] -and $_[3] -and [double]$_[1] -le $Feet * 0.3048 + [double]$_[2] } | ForEach-Object { [string]$_[0] } | Sort-Object)
+    if ((@($all | ForEach-Object { [string]$_.unit } | Sort-Object) -join ',') -cne ($due -join ',')) { throw "$Step reached $(@($all | ForEach-Object { [string]$_.unit } | Sort-Object) -join ','), not $($due -join ',')." }
+    foreach ($name in $Among) { if ($due -cnotcontains $name) { throw "$name was not in reach of $Step." } }
+    foreach ($given in $all) { if ($given.caster -cne $caster -or $Run.party -cnotcontains [string]$given.unit) { throw "$Step gave $Buff of $($given.caster) to $($given.unit)." }; Assert-KmcPlanGiven $given $Seconds "$Buff of $Step on $($given.unit)" }
+    return $all
+}
+# A refusal because the pool is empty and for no other reason: the ability is still held, its own conditions hold, nothing is ordered or given.
+function Assert-KmcPlanSpent($Run, [string]$Step, [string]$Resource) {
+    $row = Get-KmcPlanRow $Run $Step; $actor = [string]@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].actor; $pool = @($row.result.pool)
+    if ($row.result.held -ne $true -or $row.result.checks -ne $true -or $row.result.available -ne $false -or $row.result.acted -ne $false -or $null -ne (Get-KmcPlanField $row.result 'command')) { throw "$Step is not the refusal of a held ability." }
+    if ($pool.Count -ne 3 -or [string]$pool[0] -cnotlike "${Resource}:*" -or $pool[1] -ne 0 -or $pool[2] -lt 1) { throw "$Step was not refused for its empty pool." }
+    foreach ($state in (Get-KmcPlanState $Run $Step $actor -Before), (Get-KmcPlanState $Run $Step $actor)) { Assert-KmcPlanEqual (Get-KmcPlanPool $state $Resource) 0 "$Step uses" }
+    if (@(Get-KmcPlanEvents $Run $Step 'buff+').Count -or @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $actor; phase = 'act' }).Count) { throw "$Step gave something." }
+}
+# The opportunity attacks of one unit that one feature gave for one attack roll: native's own command, its strike, and the one opportunity spent.
+function Get-KmcPlanAnswers($Run, [string]$By, [string]$Source, $Cause) {
+    return @(foreach ($act in @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $_.unit -ceq $By -and $_.cause -eq $Cause.id })) {
+        $strike = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.opportunity -and $_.by -ceq $By -and $_.order -eq $act.command }); $asked = @($Run.events | Where-Object { $_.k -ceq 'aoo' -and $_.unit -ceq $By -and $_.n -lt $act.n -and $_.n -gt $Cause.n -and $_.to -ceq $act.to } | Select-Object -Last 1)
+        if ([string]$act.source -cnotlike "${Source}:*" -or $act.result -cne 'Success' -or $strike.Count -ne 1 -or $strike[0].to -cne $Cause.to -or $asked.Count -ne 1 -or $strike[0].n -le $Cause.n) { throw "An opportunity attack of $By is not the one answer of $Source to roll $($Cause.n)." }
+        [pscustomobject]@{ strike = $strike[0]; left = [int]$asked[0].left; asked = $asked[0] } })
+}
 # A buff's own end, by its native clock: it is removed once, only when its time has run out, with nothing left of it and at most a tick late.
 # In turn-based combat the rounds count from the start of the turn it was given in, and it goes when its caster's or its owner's turn starts.
 function Assert-KmcPlanEnded($Run, $Given, [double]$Seconds, [string]$What) {
     $turns = $null -ne (Get-KmcPlanField $Given 'turn')
-    if ($null -eq $Given.seconds -or [double]$Given.seconds -gt $Seconds + 0.005 -or [double]$Given.seconds -lt $(if ($turns) { 0 } else { $Seconds - 0.005 })) { throw "$What was not given for $Seconds s." }
+    Assert-KmcPlanGiven $Given $Seconds $What
     $gone = @($Run.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $Given.instance }); $expiry = [double]$Given.t + [double]$Given.seconds
     if ($gone.Count -ne 1 -or $gone[0].unit -cne $Given.unit -or $null -eq $gone[0].seconds -or [double]$gone[0].seconds -gt 0.005 -or [double]$gone[0].t -lt $expiry - 0.005) { throw "$What did not last its rounds." }
-    if ($turns) { $turn = Get-KmcPlanField $gone[0] 'turn'; if ($null -eq $turn -or [string]@($turn)[1] -cnotin @([string]$Given.caster, [string]$Given.unit)) { throw "$What did not end with a turn of its caster or its owner." } }
+    if ($turns) {
+        $turn = @(Get-KmcPlanField $gone[0] 'turn'); if ($turn.Count -ne 3 -or [string]$turn[1] -cnotin @([string]$Given.caster, [string]$Given.unit)) { throw "$What did not end with a turn of its caster or its owner." }
+        if ([double]$turn[2] -lt $expiry - 0.005 -or [double]$turn[2] -gt $expiry + 0.5) { throw "$What did not end at the first such turn after its rounds." }
+    }
     elseif ([double]$gone[0].t -gt $expiry + 0.5) { throw "$What lasted longer than its rounds." }
 }
 # A state in which the buff is still running, with exactly the rest of the time it was given. No remaining time (null) is a permanent buff.
@@ -530,7 +564,17 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'orders' {
         $every = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' }); $acts = @($every | Where-Object { $party -ccontains [string]$_.unit })
-        foreach ($group in @($every | Group-Object command)) { if ($group.Count -ne 1) { throw "Command $($group.Name) acted $($group.Count) times." } }
+        foreach ($group in @($every | Group-Object command)) {
+            if ($group.Count -eq 1) { continue }
+            # Native raises one act for each swing of a full attack, on the same command: without a result until the last.
+            $swings = @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $group.Group[0].command } | Sort-Object n); $acts1 = @($group.Group | Sort-Object n); $last = $acts1.Count - 1
+            if ([string]$acts1[0].type -cnotin @('UnitAttack','MountedPairAttackCommand') -or $swings.Count -ne $acts1.Count -or @($swings | Where-Object { -not $_.full -or $_.charge -or $_.opportunity -or $_.by -cne $acts1[0].unit -or $_.count -ne $swings[0].count -or $_.count -lt $acts1.Count }).Count) { throw "Command $($group.Name) acted $($group.Count) times." }
+            for ($i = 0; $i -le $last; $i++) {
+                if ($swings[$i].number -ne $i -or $swings[$i].n -gt $acts1[$i].n -or ($i -gt 0 -and $swings[$i].n -lt $acts1[$i - 1].n) -or $acts1[$i].result -cne $(if ($i -eq $swings[0].count - 1) { 'Success' } else { 'None' })) { throw "Command $($group.Name) did not swing in its native order." }
+                # The action was charged once, at the first swing: it only runs out from there.
+                if ($i -gt 0 -and [double]$swings[$i].standing.($swings[$i].by)[2] -gt [Math]::Max(0, 6 - ([double]$swings[$i].t - [double]$swings[0].t)) + 0.5) { throw "Command $($group.Name) was charged again at swing $i." }
+            }
+        }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
         $holders = @{}; $held = $null
@@ -574,6 +618,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'restored' {
         if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
+        if ([string]$Request.runId -cnotlike 'cav04-*' -and (@($run.finish.drained) -join ',') -cne '0,0,0,0') { throw 'The plan ended with an order, a queue or a reaction still open.' }
         if ($p.diceReleased -ne $true -or $null -ne (Get-KmcPlanField $p 'abortedMode')) { throw 'The dice patch or the mode was not released in order.' }
         # Each mode step returns the one before it, and the finish the last: every one the plan set, in order.
         $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' }); $ends = @(@($modes | Select-Object -Skip 1 | ForEach-Object { Get-KmcPlanField (Get-KmcPlanRow $run $_.id).result 'restored' }) + @(Get-KmcPlanField $run.finish 'mode') | Where-Object { $null -ne $_ })

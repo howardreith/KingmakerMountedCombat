@@ -80,7 +80,7 @@ public static partial class CavalierChassisProbe
         {
             __result = Hands.ContainsKey(unit) && unit.Descriptor.State.IsConscious && Math.Abs(unit.Position.x - enemy.Position.x) < Bodies[unit.View] + Bodies[enemy.View] + 1.6f; return false;
         }
-        public static bool Near(UnitEntityData unit, UnityEngine.Vector3 point, float radius, ref bool __result) { __result = Math.Abs(unit.Position.x - point.x) <= radius; return false; }
+        public static bool Near(UnitEntityData unit, UnityEngine.Vector3 point, float radius, ref bool __result) { __result = Math.Abs(unit.Position.x - point.x) <= radius + Bodies[unit.View]; return false; }
         // The native modifier carries its component's engine name, which the product's shield recognizes as its own.
         public static ModifiableValue.Modifier Named(ModifiableValue stat, int value, GameLogicComponent source, ModifierDescriptor desc) { string name = null; if (!ReferenceEquals(source, null)) { FieldInfo own = source.GetType().GetField("ComponentName", F); if (own != null) name = (string)own.GetValue(null); else names.TryGetValue(source, out name); } return stat.AddModifier(value, ReferenceEquals(source, null) ? null : source.Fact, name, desc); }
         public static bool Two(ItemEntityWeapon __instance, ref bool __result) { __result = false; return false; }
@@ -310,6 +310,7 @@ public static partial class CavalierChassisProbe
                 Act(shell, UnitCommand.ResultType.Success); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
             }
             else if (!(Riding && by == "rider") && result["command"] == null) result["command"] = Id(command);
+            if (Array.IndexOf(new[] { "t-caster" }, by) >= 0) Pass(0.1);
             Phase(command, true, UnitCommand.ResultType.None);
             return new Order { Command = command, Actor = actor, Target = target, Weapon = weapon, Action = pair.GetMethod("OnAction", F), Count = swings, Charge = charge };
         }
@@ -317,10 +318,13 @@ public static partial class CavalierChassisProbe
         {
             var caster = units[(string)step["actor"]]; var target = units[(string)step["target"] ?? (string)step["actor"]]; var blueprint = (BlueprintAbility)Print(step["ability"]); bool refuse = (bool?)step["refuse"] == true;
             blueprint.MaterialComponent = blueprint.MaterialComponent ?? new BlueprintAbility.MaterialComponentData();   // the native constructor's own default
-            var data = caster.Descriptor.Abilities.GetAbility(blueprint).Data; result["ability"] = blueprint.AssetGuid; result["held"] = true;
+            var ability = caster.Descriptor.Abilities.GetAbility(blueprint); var data = ability == null || orderFault == "ability-lost" && refuse ? null : ability.Data; result["ability"] = blueprint.AssetGuid; result["held"] = data != null;
+            var pool = blueprint.ComponentsArray.OfType<AbilityResourceLogic>().FirstOrDefault(); result["checks"] = blueprint.ComponentsArray.OfType<IAbilityCasterChecker>().All(check => check.CorrectCaster(caster)) && orderFault != "other-condition"; result["available"] = data == null ? (bool?)null : data.IsAvailable;
+            result["pool"] = pool == null ? null : new JArray(names.ContainsKey(pool.RequiredResource) ? names[pool.RequiredResource] + ":" + pool.RequiredResource.AssetGuid : pool.RequiredResource.AssetGuid, caster.Descriptor.Resources.GetResourceAmount(pool.RequiredResource), pool.Amount);
+            if (data == null) { result["acted"] = false; return; }
             if (refuse && !data.IsAvailable) { result["acted"] = false; return; }
             if (!refuse) Ready((string)step["actor"], blueprint.ActionType == UnitCommand.CommandType.Swift, false);
-            var command = new UnitUseAbility(data, new TargetWrapper(target)); CavalierChassisProbe.Put(command, "Executor", caster); result["action"] = data.Blueprint.ActionType.ToString(); result["available"] = data.IsAvailable; result["canTarget"] = data.CanTarget(new TargetWrapper(target)); result["command"] = Id(command);
+            var command = new UnitUseAbility(data, new TargetWrapper(target)); CavalierChassisProbe.Put(command, "Executor", caster); result["action"] = data.Blueprint.ActionType.ToString(); result["available"] = data.IsAvailable; result["canTarget"] = data.CanTarget(new TargetWrapper(target)); result["field"] = new JArray(units.Where(u => !gone.Contains(u.Key)).Select(u => (object)new JArray(u.Key, Math.Abs(u.Value.Position.x - caster.Position.x), OrderStubs.Bodies[u.Value.View], true, OrderStubs.Party.Contains(u.Value) == OrderStubs.Party.Contains(caster), true)).ToArray()); result["command"] = Id(command);
             UnitCommand.ResultType done; var arguments = new object[] { command, null }; typeof(OrderStubs).GetMethod("Cast", F).Invoke(null, arguments); done = (UnitCommand.ResultType)arguments[1];
             var c = caster.CombatState.Cooldown;
             if (done == UnitCommand.ResultType.Success) { if (blueprint.ActionType == UnitCommand.CommandType.Standard) c.StandardAction = 6f; else if (blueprint.ActionType == UnitCommand.CommandType.Swift) c.SwiftAction = 6f; else if (orderFault == "triumph-costs") c.MoveAction = 3f; Act(command, done); }
@@ -421,6 +425,7 @@ public static partial class CavalierChassisProbe
                     if (OrderStubs.TurnBased) throw new InvalidOperationException("Step " + step["id"] + " waited in vain: game time stands still inside a turn");
                     Pass(count); return;
                 case "ready": Ready(on, false, true); return;
+                case "idle": for (int i = 0; i < count; i++) Pass(0.03); return;
                 case "turn": TurnTo(on); return;
                 case "event": done = () => Events.Skip(since).Count(e => (string)e["k"] == (string)step["event"] && ((string)e["by"] == on || (string)e["unit"] == on)) >= count; break;
                 case "fact": var fact = (BlueprintFact)Print(step["fact"]); var caster = step["caster"] == null ? null : units[(string)step["caster"]]; done = () => ((bool?)step["present"] != false) == units[on].Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, fact) && (caster == null || ReferenceEquals(b.Context.MaybeCaster, caster))); break;

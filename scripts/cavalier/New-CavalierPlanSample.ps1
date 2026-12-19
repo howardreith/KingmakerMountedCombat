@@ -23,9 +23,11 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             $value = [string]$choice.Value; $key = if ($value -clike 'Order.Sword.Honor.*') { 'CavalierHonor' + $value.Substring(18) } else { $feats[$value] }
             if ($choice.Name -ceq 'Order.BonusMountedFeatSelection') {
                 $open = @($feats.Keys | Select-Object -First 3 | Where-Object { $known -cnotcontains $_ }); $illegal = @($feats.Keys | Where-Object { if ($open.Count) { $open -cnotcontains $_ } else { $known -ccontains $_ } } | ForEach-Object { [ordered]@{ name = $feats[$_]; accepted = $false } })
-                $rows[[int]$level - 1].choices = @('CavalierBonusMountedFeatSelection=' + $key) + $(if ($key -ceq 'WeaponFocus') { 'WeaponFocus=WeaponFocus' }); $rows[[int]$level - 1] | Add-Member CavalierBonusMountedFeatSelectionIllegalAttempts $illegal
+                $rows[[int]$level - 1].choices = @('CavalierBonusMountedFeatSelection=' + $key) + $(if ($key -ceq 'WeaponFocus') { 'WeaponFocus=WeaponFocus' }); $rows[[int]$level - 1] | Add-Member -NotePropertyMembers ([ordered]@{ CavalierBonusMountedFeatSelectionIllegalAttempts = $illegal; CavalierBonusMountedFeatSelectionDuplicateAccepted = $false; CavalierBonusMountedFeatSelectionRankBefore = 0
+                    CavalierBonusMountedFeatSelectionOffered = @($feats.Keys | Where-Object { $feats[$_] -cnotin @($illegal | ForEach-Object { $_.name }) } | Where-Object { -not $open.Count -or $_ -ceq $value } | ForEach-Object { $feats[$_] }) })
             }
             $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value)) { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
+        if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Sword' -and $want.level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }
         return [ordered]@{ levels = $rows; petLevels = @(); sheet = $sheet }
     }
@@ -38,7 +40,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
         plan = [ordered]@{ identity = [ordered]@{ version = 1; name = $selection.name; sha256 = $selection.sha256; manifestSha256 = $selection.manifestSha256; steps = $plan.steps.Count }; units = $units
             actors = $(if ($orders) { $hires = [ordered]@{}; foreach ($name in @(Get-KmcPlanNames $plan.actors)) { $hires[$name] = Hire $name }; $hires } else { [ordered]@{ rider = [ordered]@{ levels = @(1..$first | ForEach-Object { @{ nextLevel = $_ } }); petLevels = @(); sheet = Sheet $first } } })
             publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true }; events = $played.events; forced = $played.forced; errors = $played.errors; steps = $played.steps
-            finish = [ordered]@{ unusedDice = $played.unused; selection = $true; peace = $true; mounted = 0; marks = 0; aiReasserted = 0; controls = $controls; mode = $(if ($orders) { $played.mode } else { [ordered]@{ turnBased = $false; autoEndRestored = $true; modeRestored = $true } }); f = 999999 }; diceReleased = $played.released } }
+            finish = [ordered]@{ unusedDice = $played.unused; selection = $true; peace = $true; mounted = 0; marks = 0; drained = @(0, 0, 0, 0); aiReasserted = 0; controls = $controls; mode = $(if ($orders) { $played.mode } else { [ordered]@{ turnBased = $false; autoEndRestored = $true; modeRestored = $true } }); f = 999999 }; diceReleased = $played.released } }
     $request = [ordered]@{ runId = $RunId; scenario = 'cavalier-plan'; commit = 'a' * 40; dllSha256 = 'b' * 64; cavalierCold = $source; cavalierPlan = $selection }
     $game = [ordered]@{ scenario = 'cavalier-plan'; nativeCastRequestCount = $controls.requests; dispatchAcceptedCount = $controls.accepted; dispatchRejectedCount = 0; registeredRelationshipShellCount = $controls.shells
         relationshipProcessBindingCount = $controls.bindings; cavalierIsolatedCold = [ordered]@{ owner = [ordered]@{ id = $units.owner.id }; combatFixture = $fixture } }

@@ -9,10 +9,7 @@ function Armor([string]$Step, [string]$By, [string]$To) {
 }
 function Liege([string]$Step, [string]$By, [string]$To, [int]$Adds) { $a = Armor $Step $By $To; Assert-KmcPlanEqual $a.adds $Adds "$Step armor class over the target's own"; Assert-KmcPlanEqual $a.shown $Adds "$Step attack log"; if ($a.count -gt 1) { throw "$Step shows the shield twice." }; return $a }
 function Apart([string]$Step, [string]$By) { $at = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By })[0].standing; return [Math]::Sqrt([Math]::Pow($at.rider[0] - $at.owner[0], 2) + [Math]::Pow($at.rider[1] - $at.owner[1], 2)) }
-function Given([string]$Step) {
-    $all = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${king}:*" }); foreach ($group in @($all | Group-Object unit)) { if ($group.Count -ne 1 -or $Run.party -cnotcontains [string]$group.Name) { throw "$Step reached $($group.Name) $($group.Count) times." } }
-    foreach ($row in $all) { if ($row.caster -cne 'rider' -or [Math]::Abs([double]$row.seconds - 6) -gt 0.005) { throw "$Step did not give one round." } }; return $all
-}
+function Given([string]$Step) { return Assert-KmcPlanReached $Run $Step $king 30 6 @('rider') }
 function Uses([string]$Step, [switch]$Before) { return Get-KmcPlanPool (Get-KmcPlanState $Run $Step 'rider' -Before:$Before) 'CavalierLionKingResource' }
 Case 'C05B-3 an adjacent ally has 3 more armor class and a distant one has not' {
     $near = Liege 'strike-near' 't-one' 'owner' 3; $far = Liege 'strike-far' 't-one' 'owner' 0; Assert-KmcPlanEqual ($near.ac - $far.ac) 3 'near over far'
@@ -23,16 +20,19 @@ Case 'C05B-3 a stronger real shield keeps its own value' {
     $bare = Armor 'strike-far' 't-one' 'owner'; $far = Liege 'strike-shield-far' 't-one' 'owner' 0; $near = Liege 'strike-shield-near' 't-one' 'owner' 0; Assert-KmcPlanTrue ($far.ac - $bare.ac -gt 3) 'The real shield is not the stronger one.'; Assert-KmcPlanEqual $near.ac $far.ac 'the shield beside the Lion'
     Assert-KmcPlanTrue ((Apart 'strike-shield-near' 't-one') -lt 2.5) 'The ally did not stand beside the Lion.'
 }
-Case 'C05B-3 the Lion''s mount has it and the Lion has not' { [void](Liege 'strike-lion' 't-one' 'rider' 0); [void](Liege 'strike-mount' 't-two' 'riderMount' 3) }
+Case 'C05B-3 the Lion''s mount has it, and the Lion has not, on foot or riding' {
+    [void](Liege 'strike-lion' 't-one' 'rider' 0); [void](Liege 'strike-mount' 't-two' 'riderMount' 3); [void](Liege 'strike-rider' 't-two' 'rider' 0)
+    if ($null -eq (Get-KmcPlanRow $Run 'mount-one').result.pair) { throw 'The Lion was not riding.' }
+}
 Case 'C05B-2 For the King adds Charisma to attack and damage for one round' {
     $all = Given 'king-one'; $c = Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run 'king-one' 'rider' -Before) 'Charisma'; Assert-KmcPlanEqual $c 4 'Charisma bonus'; $own = @($all | Where-Object { $_.unit -ceq 'main' }); if ($own.Count -ne 1) { throw 'For the King did not reach the other fighter.' }
     $s = Get-KmcPlanStrike $Run 'attack-king' -By 'main' -Charge $false; Assert-KmcPlanModifier $s.roll.modifiers $king $c 'Competence' 'The attack roll'; Assert-KmcPlanModifier $s.weapon.modifiers $king $c 'Competence' 'The damage'; Assert-KmcPlanFactor $s 1 'The hit'
     foreach ($given in $all) { Assert-KmcPlanEnded $Run $given 6 "For the King on $($given.unit)" }
     foreach ($unit in 'rider','main') { Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run 'seen-ended' $unit) $king).Count 0 "For the King on $unit afterwards" }
-    $before = (Get-KmcPlanState $Run 'king-one' 'rider' -Before).actions; $after = (Get-KmcPlanState $Run 'king-one' 'rider').actions; Assert-KmcPlanTrue ([double]$after[2] -gt [double]$before[2] -and [double]$after[0] -le [double]$before[0]) 'It did not cost a swift action alone.'
+    $before = (Get-KmcPlanState $Run 'king-one' 'rider' -Before).actions; $after = (Get-KmcPlanState $Run 'king-one' 'rider').actions; for ($i = 0; $i -lt 3; $i++) { if (($i -eq 2) -ne ([double]$after[$i] -gt [double]$before[$i])) { throw 'It did not cost a swift action alone.' } }
 }
-Case 'C05B-2 a second use in the same combat is refused' { Assert-KmcPlanEqual (Uses 'king-one' -Before) 1 'uses before'; Assert-KmcPlanEqual (Uses 'king-one') 0 'uses after'; Assert-KmcPlanEqual (Uses 'king-again' -Before) 0 'uses left'; Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'king-again').result.acted $false 'the second use'; Assert-KmcPlanEqual @(Given 'king-again').Count 0 'calls of the refused use' }
-Case 'C05B-2 the use returns with the next combat' {
+Case 'C05B-2 a second use in the same combat is refused' { Assert-KmcPlanEqual (Uses 'king-one' -Before) 1 'uses before'; Assert-KmcPlanEqual (Uses 'king-one') 0 'uses after'; Assert-KmcPlanSpent $Run 'king-again' 'CavalierLionKingResource' }
+Case 'C05B-2 the use returns with the next combat and is spent again' {
     Assert-KmcPlanEqual (Get-KmcPlanState $Run 'seen-ended' 'rider').combat $true 'the first fight'; Assert-KmcPlanEqual (Uses 'seen-ended') 0 'uses in the first fight'; Assert-KmcPlanEqual (Get-KmcPlanState $Run 'seen-over' 'rider').combat $false 'the peace between'
-    Assert-KmcPlanEqual (Uses 'king-two' -Before) 1 'uses in the second fight'; Assert-KmcPlanTrue (@(Given 'king-two').Count -gt 0) 'The second fight''s use gave nothing.'
+    Assert-KmcPlanEqual (Uses 'king-two' -Before) 1 'uses in the second fight'; Assert-KmcPlanEqual (Uses 'king-two') 0 'uses after the second fight''s call'; [void](Given 'king-two')
 }

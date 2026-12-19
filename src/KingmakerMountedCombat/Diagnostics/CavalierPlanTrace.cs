@@ -32,7 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
         IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>,
         IGlobalRulebookHandler<RuleCalculateDamage>, IGlobalRulebookHandler<RuleDealDamage>, IGlobalRulebookHandler<RuleSavingThrow>,
         IGlobalRulebookHandler<RuleCombatManeuver>, IGlobalRulebookHandler<RuleCalculateCMB>, IGlobalRulebookHandler<RuleCalculateCMD>,
-        IGlobalRulebookHandler<RuleInitiativeRoll>, IGlobalRulebookHandler<RuleSkillCheck>
+        IGlobalRulebookHandler<RuleInitiativeRoll>, IGlobalRulebookHandler<RuleSkillCheck>, IGlobalRulebookHandler<RuleCalculateAC>
     {
         internal const int Bound = 6000;
         private const string HarmonyId = "kmc.diagnostics.cavalier-plan-dice";
@@ -210,7 +210,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (CombatController.IsInTurnBasedCombat())
             {
                 var controller = Game.Instance.TurnBasedCombatController;
-                row["turn"] = new JArray(controller.RoundNumber, Who(controller.CurrentTurn?.Unit));
+                row["turn"] = new JArray(controller.RoundNumber, Who(controller.CurrentTurn?.Unit), Round(controller.TurnStartTime.TotalSeconds));
             }
             Events.Add(row);
             return row;
@@ -257,6 +257,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // Every named unit's place and action state, before and after what a strike does.
         internal int Frame => frame();
 
+        private RuleCalculateAC armorRule;
+        private JArray armor;
+
         private JObject Standing()
         {
             var all = new JObject();
@@ -285,6 +288,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public void OnEventAboutToTrigger(RuleCalculateCMD rule) { }
         public void OnEventAboutToTrigger(RuleInitiativeRoll rule) { }
         public void OnEventAboutToTrigger(RuleSkillCheck rule) { }
+        public void OnEventAboutToTrigger(RuleCalculateAC rule) { }
+        // The armor class with the modifiers that stand only inside its own rule; the roll that asked for it records them.
+        public void OnEventDidTrigger(RuleCalculateAC rule) { if (!rule.IsCritical && Known(rule)) { armorRule = rule; armor = Modifiers(rule.Target.Stats.AC); } }
         public void OnEventDidTrigger(RuleAttackWithWeapon rule) => Record("attack", rule);
         public void OnEventDidTrigger(RuleAttackRoll rule) => Record("roll", rule);
         // The interface asks for weapon statistics and maneuver values all the time: only an attack's or a maneuver's own are recorded.
@@ -350,7 +356,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["calculation"] = NativeAttackBonusEvidence.Capture(roll);
                     row["ac"] = roll.TargetAC;
                     row["acSources"] = Sources(roll.ACRule?.BonusSources);
-                    row["acModifiers"] = Modifiers(roll.Target.Stats.AC);
+                    row["acModifiers"] = armorRule != null && ReferenceEquals(roll.ACRule, armorRule) ? armor : Modifiers(roll.Target.Stats.AC);
                     row["flatFooted"] = roll.IsTargetFlatFooted;
                     // The interval of this roll: a charge doubles it after the weapon's own statistics were calculated.
                     row["nativeEdge"] = roll.Weapon.Blueprint.CriticalRollEdge;
@@ -496,7 +502,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private JObject BuffFacts(Buff buff) => new JObject { ["buff"] = Of(buff.Blueprint), ["instance"] = Id(buff), ["caster"] = Who(buff.Context?.MaybeCaster),
-            ["seconds"] = buff.IsPermanent ? null : (double?)Round(buff.TimeLeft.TotalSeconds) };
+            ["seconds"] = buff.IsPermanent ? null : (double?)Round(buff.TimeLeft.TotalSeconds), ["end"] = buff.IsPermanent ? null : (double?)Round(buff.EndTime.TotalSeconds) };
 
         public void HandleUnitConditionsChanged(UnitEntityData unit, UnitCondition condition)
         {
@@ -523,7 +529,10 @@ namespace KingmakerMountedCombat.Diagnostics
         public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target)
         {
             var row = Begin("aoo", attacker);
-            if (row != null) row["to"] = Who(target);
+            if (row == null) return;
+            row["to"] = Who(target);
+            // Raised before native takes this one off.
+            row["left"] = attacker.CombatState.AttackOfOpportunityCount;
         }
 
         public void HandleUnitCommandDidStart(UnitCommand command) => CommandRow("start", command);
@@ -541,6 +550,10 @@ namespace KingmakerMountedCombat.Diagnostics
             row["to"] = Who(command.Target?.Unit);
             row["ability"] = Of((command as UnitUseAbility)?.Spell?.Blueprint);
             row["result"] = command.Result.ToString();
+            if (!(command is UnitAttackOfOpportunity reaction)) return;
+            CavalierOpportunity.Answered(reaction, out var source, out var cause);
+            row["source"] = Of((source as GameLogicComponent)?.Fact?.Blueprint);
+            row["cause"] = Id(cause);
         }
 
         // One unit's native state: hit points, position, action cooldowns and reactions, conditions, buffs, resources and toggles switched on.

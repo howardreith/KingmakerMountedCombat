@@ -9,6 +9,7 @@ using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.Controllers.Clicks.Handlers;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Designers;
 using Kingmaker.Enums;
 using Kingmaker.Items;
 using Kingmaker.Items.Slots;
@@ -18,6 +19,7 @@ using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Class.LevelUp;
@@ -414,6 +416,11 @@ namespace KingmakerMountedCombat.Diagnostics
             result["ability"] = CavalierPlanTrace.Of(blueprint);
             var data = PlanAbility(actor, blueprint);
             result["held"] = data != null;
+            // Why it can or cannot be used, before anything is ordered: the caster's own conditions and the ability's pool.
+            var pool = blueprint.GetComponent<AbilityResourceLogic>();
+            result["checks"] = blueprint.CasterCheckers.All(check => check.CorrectCaster(actor));
+            result["pool"] = pool == null ? null : new JArray(CavalierPlanTrace.Of(pool.RequiredResource), actor.Descriptor.Resources.GetResourceAmount(pool.RequiredResource), pool.Amount);
+            result["available"] = data?.IsAvailableForCast;
             UnitUseAbility command = null;
             // The action bar offers no unavailable ability.
             if (data != null && (!refuse || data.IsAvailable))
@@ -424,6 +431,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["visible"] = data.IsVisible();
                 result["available"] = data.IsAvailableForCast;
                 result["canTarget"] = data.CanTarget(new TargetWrapper(target));
+                // Whom an effect around the caster can reach: distance and sight by the native test, size, side and consciousness.
+                result["field"] = new JArray(planUnits.Values.Where(unit => unit.IsInState).Select(unit => (object)new JArray(PlanName(unit), unit.DistanceTo(actor.Position), unit.View.Corpulence, unit.IsUnitInRange(actor.Position, 1000f, true),
+                    unit == actor || actor.IsAlly(unit), unit.Descriptor.State.IsConscious)).ToArray());
                 // The action bar runs an ability of the caster's own at once, mounted or not.
                 if (PlanMountOf(actor) == null || data.TargetAnchor == AbilityTargetAnchor.Owner) { command = new UnitUseAbility(data, new TargetWrapper(target)); actor.Commands.Run(command); }
                 else
@@ -446,10 +456,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanSettleOrder(actor, result);
             }
             // A refused turn-based command also ends acted; only a native act event proves the cast.
-            PlanVerdict(command != null && PlanActs(command) == 1, refuse, result, "The cast");
+            PlanVerdict(command != null && command.Result == UnitCommand.ResultType.Success && PlanActs(command) == 1, refuse, result, "The cast");
         }
 
-        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] == "Success" && (int)row["command"] == StrikeId(command));
+        // Genuine acts that did not fail. An ability that engages (the stock charge) acts without a result yet and ends later in its success; a
+        // command that native only forces to its end never acts here.
+        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] != "Fail" && (string)row["result"] != "Interrupt" && (int)row["command"] == StrikeId(command));
 
         private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge) => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
             (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) && (charge == null || (bool)row["charge"] == charge));
@@ -498,7 +510,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var pair = relationship.World.ForActor(actor).Combat;
             SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
             SelectionManager.Instance.Stop();
-            yield return PlanWait(() => !pair.HasStockAttackIntent && pair.CurrentPairCommand == null && actor.Commands.Empty && mount.Commands.Empty, 20, "the stopped order");
+            yield return PlanWait(() => !pair.HasStockAttackIntent && pair.CurrentPairCommand == null && PlanQuiet(actor) && PlanQuiet(mount), 20, "the stopped order");
             result["stopped"] = true;
         }
 
@@ -617,6 +629,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var condition = step["condition"] == null ? default(UnitCondition) : (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);
             if (kind == "ready") return PlanReady(unit, true);
             if (kind == "turn") return PlanNextTurn(game, unit, within, result);
+            // A unit with nothing left to do or to answer, for this many frames: in turn-based combat no game time passes inside a turn.
+            if (kind == "idle")
+            {
+                var quiet = Time.frameCount;
+                return PlanWait(() => { if (!PlanQuiet(unit)) quiet = Time.frameCount; return Time.frameCount - quiet >= count; }, within, "an idle " + PlanName(unit));
+            }
             return PlanWait(() =>
             {
                 switch (kind)
