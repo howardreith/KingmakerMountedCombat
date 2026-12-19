@@ -379,13 +379,15 @@ namespace KingmakerMountedCombat.Integration
         // Harmony prefix of the native ForceAttackOfOpportunity: native triggers for the same strike (Outflank, Seize the Moment,
         // Opportunist on its damage) call it one after another, before or after this feature, and no event lets a handler see or stop them.
         // A strike that Steal Glory answers is answered once and only through CavalierOpportunity: whichever of them comes first makes
-        // that one request, and none reaches the native queue, which can spend two opportunities and deliver one. Everything else stays
+        // that one request, and none is worked off from the native queue, which can spend two opportunities and deliver one. Everything else stays
         // native: a strike Steal Glory does not answer, another target, a combat maneuver, no strike at all, every other unit.
         internal static bool Admits(UnitEntityData attacker, UnitEntityData target)
         {
             var glory = attacker?.Descriptor?.Progression.Features.RawFacts.Where(fact => fact.Active).Select(fact => fact.Get<CavalierStealGlory>()).FirstOrDefault(part => part != null);
             var strike = glory == null ? null : Strike(Rulebook.CurrentContext.EventStack);
-            return strike == null || !ReferenceEquals(strike.Target, target) || !glory.Answers(strike, true);
+            if (strike == null || !ReferenceEquals(strike.Target, target) || !glory.Answers(strike, true)) return true;
+            CavalierOpportunity.Stand(attacker, target);
+            return false;
         }
 
         private static RuleAttackRoll Strike(IEnumerable<RulebookEvent> stack)

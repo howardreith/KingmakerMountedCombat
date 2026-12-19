@@ -328,6 +328,12 @@ public static partial class CavalierChassisProbe
         var pairs = (IList)Get(cockatriceGame.CombatEngagementController, "m_ForceAttackOfOpportunity");
         return pairs.Cast<object>().Select(pair => (UnitEntityData)Get(pair, "Attacker")).ToList();
     }
+    // What native will work off from its list: without the pairs the product only shows there until then.
+    static List<UnitEntityData> Owed()
+    {
+        var owed = Queue(); foreach (object marker in (IEnumerable)K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetField("standing", F).GetValue(null)) owed.Remove((UnitEntityData)Get(marker, "Actor"));
+        return owed;
+    }
     static Feature Give(UnitEntityData unit, string name, GameLogicComponent part, Action<BlueprintFeature> bind)
     {
         var feature = New<BlueprintFeature>(name); feature.Ranks = 1; feature.ComponentsArray = new BlueprintComponent[] { part };
@@ -837,7 +843,7 @@ public static partial class CavalierChassisProbe
             foreach (int allowance in new[] { 2, 1 })
             {
                 both(); rider.CombatState.AttackOfOpportunityCount = allowance; crit(ally, foe, 20, 19); crit(mount, next, 20, 19);
-                Check(Queue().Count == 0 && Frames(rider, 5) == allowance && left() == 0, when + "two strikes before the queue drains, " + allowance + " left: " + allowance + " made, " + allowance + " spent");
+                Check(Owed().Count == 0 && Frames(rider, 5) == allowance && left() == 0, when + "two strikes before the queue drains, " + allowance + " left: " + allowance + " made, " + allowance + " spent");
             }
             both(); crit(ally, foe, 20, 19); Reaches(rider, foe, false); Check(Frames(rider, 3) == 0 && left() == 3, when + "a foe that leaves reach is not attacked and nothing is spent");
             both();
@@ -908,7 +914,7 @@ public static partial class CavalierChassisProbe
         {
             string when = "C05C-2 a critical answer, the native triggers " + (nativeFirst ? "before" : "after") + " Steal Glory, " + allowance + " left: ";
             pair(); learn("SO", nativeFirst); answer(allowance);
-            bool answeredOnce = CockatriceStubs.Struck.Count == 1 && Opportunities(rider) == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed && left() == 2; int queued = Queue().Count, made = Frames(second, 4);
+            bool answeredOnce = CockatriceStubs.Struck.Count == 1 && Opportunities(rider) == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed && left() == 2; int queued = Owed().Count, made = Frames(second, 4);
             Check(answeredOnce && queued == 0 && made == 1 && CockatriceStubs.Struck.Count == 1 && reactions(second) == allowance - 1, when + "Outflank and Seize the Moment give the other Cavalier one attack for one opportunity (queued natively " + queued + ", made " + made + ", spent " + (allowance - reactions(second)) + ")");
             second.CombatState.AttackOfOpportunityCount = rider.CombatState.AttackOfOpportunityCount = 3; crit(ally, foe, 20, 19); cockatriceGame.CombatEngagementController.Tick(); CockatriceStubs.Struck.Clear(); Act();
             Check(Opportunities(rider) == 1 && Opportunities(second) == 1 && Frames(rider, 3) == 0 && CockatriceStubs.Struck.Count == 0 && left() == 2 && reactions(second) == 2, when + "a later critical hit of the ally is answered by both, once each");
@@ -932,6 +938,51 @@ public static partial class CavalierChassisProbe
             int queued = Queue().Count(u => ReferenceEquals(u, second)), made = Frames(second, 4); Check(queued == 2 && made == 1 && reactions(second) == 1, "C05C-2 control, " + beside + ": the two feats queue two natively, spend two and deliver one");
         }
 
+        // Another mod that passes every forced opportunity on to a neighbour with the same feat, unless native's list already holds one for him:
+        // Proper Flanking 2's Paired Opportunists. A stand-in of the same shape always, and the installed mod's own postfix where it is present.
+        UnitEntityData third = null; MethodInfo forced = typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F);
+        foreach (MethodInfo passes in new[] { typeof(CavalierChassisProbe).GetMethod("PassesOn", F), InstalledPassesOn() }.Where(m => m != null))
+        {
+            bool genuine = passes.Name == "Postfix"; string mod = "C05C-2 " + (genuine ? "with the installed Proper Flanking 2's own postfix" : "with a mod that passes opportunities on") + ", ";
+            var foreign = Harmony12.HarmonyInstance.Create("somebody.passes.on"); Func<string, Harmony12.HarmonyMethod> by = name => new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+            foreach (MethodBase body in new MethodBase[] { typeof(UnitEntityData).GetProperty("Corpulence", F).GetGetMethod(), typeof(UnitEntityData).GetMethod("DistanceTo", new[] { typeof(UnitEntityData) }) }) foreign.Patch(body, by("Near"), null, null);
+            foreign.Patch(passes, by("Bounded"), null, null); foreign.Patch(forced, null, new Harmony12.HarmonyMethod(passes), null);
+            try
+            {
+                Action<UnitEntityData[]> teach = units =>
+                {
+                    passedOn = null; passCalls = 0; failsAfter = false;
+                    foreach (var unit in units) if (passedOn == null) Give(unit, "Passes", New<CavalierPassesOn>("$Passes"), f => passedOn = f); else unit.Descriptor.Progression.Features.AddFeature(passedOn);
+                    if (genuine) passes.DeclaringType.GetField("PairedOpportunistFact", F).SetValue(null, passedOn);
+                };
+                // who: which of the two Cavaliers has Steal Glory. The ally's strike reaches the first through Seize the Moment.
+                Action<string> near = who =>
+                {
+                    pair(); teach(new[] { rider, second });
+                    if (who != "both") second.Descriptor.Progression.Features.RemoveFact(glory); if (who == "neither") rider.Descriptor.Progression.Features.RemoveFact(glory);
+                    seize(rider); solo();
+                };
+                foreach (string who in new[] { "both", "only the first", "neither" })
+                {
+                    near(who); crit(ally, foe, 20, 19); int calls = passCalls, natively = Owed().Count; CockatriceStubs.Struck.Clear(); int made = 0, others = 0; for (int i = 0; i < 4; i++) { made += Frames(rider, 1); others += Opportunities(second); }
+                    Check(calls < 10 && natively == (who == "both" ? 0 : who == "neither" ? 2 : 1) && made == 1 && others == 1 && left() == 2 && reactions(second) == 2 && Queue().Count == 0, mod + "two neighbours with its feat, Steal Glory: " + who + ": one attack and one opportunity each, after " + calls + " calls");
+                }
+                pair(); third = Actor("third", true, 8, 10, 8); Reaches(second, foe, false); crit(ally, foe, 20, 19); teach(new[] { rider, second, third });
+                foreach (var unit in new[] { second, third }) { Reaches(unit, foe, true); seize(unit); unit.Descriptor.State.Features.SoloTactics.Retain(); } criticalNext(); Frames(rider, 1);
+                int passed = passCalls; int[] late = new int[2]; for (int i = 0; i < 4; i++) { Frames(second, 1); late[0] += Opportunities(second); late[1] += Opportunities(third); }
+                Check(passed < 20 && late[0] == 1 && late[1] == 1 && reactions(second) == 2 && reactions(third) == 2, mod + "a critical answer before two more Cavaliers with Seize the Moment: one attack and one opportunity each, after " + passed + " calls");
+                if (genuine) continue;
+                // The foreign method fails after its work: what it left is taken out all the same.
+                near("both"); failsAfter = true; crit(ally, foe, 20, 19); failsAfter = false; int faults = CockatriceStubs.Faults.Count; CockatriceStubs.Faults.Clear(); int one = 0, two = 0; for (int i = 0; i < 4; i++) { one += Frames(rider, 1); two += Opportunities(second); }
+                Check(faults > 0 && one == 1 && two == 1 && left() == 2 && reactions(second) == 2 && Queue().Count == 0, mod + "which then fails: still one attack and one opportunity each, and nothing stays in the native list");
+            }
+            finally { foreign.UnpatchAll("somebody.passes.on"); if (genuine) passes.DeclaringType.GetField("PairedOpportunistFact", F).SetValue(null, null); }
+        }
+        // The pair shown in native's list is the product's alone: one that native queued for the same two stays, and the end of a fight takes it out.
+        setup(); seize(rider); solo(); crit(ally, foe, 20, 19); other = Roll(ally, foe, AttackType.Melee, null, 15); cockatriceGame.Rulebook.Context.PushEvent(other); cockatriceGame.CombatEngagementController.ForceAttackOfOpportunity(rider, foe); cockatriceGame.Rulebook.Context.PopEvent(other);
+        int shown = Queue().Count, owing = Owed().Count; Check(shown == 2 && owing == 1 && Frames(rider, 4) == 2 && left() == 1, "C05C-2 the answered strike's pair in the native list is taken out before native works it off; an opportunity native queued itself for an ordinary hit is made as well");
+        setup(); seize(rider); solo(); crit(ally, foe, 20, 19); shown = Queue().Count; Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); Check(shown == 1 && Queue().Count == 0 && Frames(rider, 3) == 0 && left() == 3, "C05C-2 when the fight is left behind the pair goes with the request");
+
         CockatriceHold(setup, () => rider, () => mount, () => foe, () => crit(ally, foe, 20, 19));
     }
     // An attack command between its first blow and the end of its animations.
@@ -942,6 +993,27 @@ public static partial class CavalierChassisProbe
         public override bool IsInterruptible { get { return !IsActed; } }
         protected override ResultType OnAction() { return ResultType.None; }
         protected override void TriggerAnimation() { }
+    }
+    sealed class CavalierPassesOn : GameLogicComponent { }
+    static BlueprintFeature passedOn; static int passCalls; static bool failsAfter;
+    public static bool Near(ref float __result) { __result = 0.5f; return false; }
+    // Ends a loop that would end the process; the cases ask for far fewer calls.
+    public static bool Bounded() { return ++passCalls < 60; }
+    public static void PassesOn(Kingmaker.Controllers.Combat.UnitCombatEngagementController __instance, UnitEntityData attacker, UnitEntityData target)
+    {
+        var list = (IList)Get(__instance, "m_ForceAttackOfOpportunity");
+        if (attacker.Descriptor.Progression.Features.HasFact(passedOn))
+            foreach (UnitEntityData unit in target.CombatState.EngagedBy)
+                if (!ReferenceEquals(unit, attacker) && unit.Descriptor.Progression.Features.HasFact(passedOn) && !list.Cast<object>().Any(p => ReferenceEquals(Get(p, "Attacker"), unit) && ReferenceEquals(Get(p, "Target"), target))) __instance.ForceAttackOfOpportunity(unit, target);
+        if (failsAfter) throw new InvalidOperationException("the other mod failed");
+    }
+    // Read only, where the mod and the one it needs are installed; null elsewhere.
+    static MethodInfo InstalledPassesOn()
+    {
+        string mods = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Game).Assembly.Location), @"..\..\Mods")), flanking = System.IO.Path.Combine(mods, @"ProperFlanking2\ProperFlanking20.dll"), wild = System.IO.Path.Combine(mods, @"CallOfTheWild\CallOfTheWild.dll");
+        if (!System.IO.File.Exists(flanking) || !System.IO.File.Exists(wild)) { Console.WriteLine("  Proper Flanking 2 is not installed here: only the stand-in of its postfix is run"); return null; }
+        Assembly needed = Assembly.LoadFile(wild); AppDomain.CurrentDomain.AssemblyResolve += (o, e) => e.Name.StartsWith("CallOfTheWild,") ? needed : null;
+        return Assembly.LoadFile(flanking).GetType("ProperFlanking20.PairedOpportuists.UnitCombatEngagementController_ForceAttackOfOpportunity_Patch", true).GetMethod("Postfix", F);
     }
     static bool failing;
     static void Failing() { if (failing) throw new InvalidOperationException("native failed"); }
