@@ -24,3 +24,22 @@ Branch `codex/kmc-cav-04-supreme`, from the reviewed Mighty Charge source. Devel
 - **Player-side targets.** The native difficulty option that turns off criticals against the party also ignores this multiplier against a party member. No ordinary enemy has the class.
 - **Another effect's multiplier is never folded in.** K comes from the confirmed native roll, the weapon's native multiplier and the target's own native immunities. If something else has already written a different multiplier on the weapon damage, that result stands, the charge multiplier is left out for that strike and the conflict is reported. No installed mod is known to do this.
 - **The condition is logged.** The game reports the save and an immunity to the buff, but not a condition that took hold, so one line says stunned, staggered or not affected.
+
+## A patch that does not fit (exit review, F1)
+
+Before this correction a mod that replaced the one native damage call with its own equivalent stopped the whole of Mounted Combat from loading, although the class is
+hidden. `CavalierPatchPolicy` now stands between the Cavalier's patches and the start.
+
+- **Every registration only the Cavalier needs goes through it:** the damage calculation (04B), the armor of the charge (02B), the interruption of a Challenge (02A) and the
+  eight patches of Tactician (03A). The attack roll carries two hooks; its charge bonus goes through the policy, the Mounted Combat defense does not.
+- **What happens:** the method stays as the game and the other mods have it. One log line names the method, the cause, the other patch owners and their transpilers. Mounted
+  Combat starts and keeps every hook of its own. The eight Tactician patches stand or fall together. A later mod that patches the method gets its patch as well, and when it is
+  gone the Cavalier's patch fits again.
+- **The class then counts as unavailable:** the private publication and the lab's runs refuse with that reason. A Cavalier in a save still loads. He lends no teamwork feat
+  without the Tactician group, and has neither the charge multiplier nor the Gendarme's extra dice without the damage patch.
+- **A patch Mounted Combat itself needs** still stops the start, as before.
+
+Evidence, all in `Test-CavalierSupreme.ps1`: the product's own constructor registers its 257 hooks on the installed game's methods, alone and beside a mod that forwards
+`InsertRange`, changed the attack roll, or makes a Tactician patch impossible. Compared are the complete hook lists. 30 of the hooks are on methods the desktop runtime cannot
+compile; their registration is noted, not installed. The damage of a hit and of a critical is computed once and is the ordinary one. On the build before the correction the same
+start fails with the review's message.

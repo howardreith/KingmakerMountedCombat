@@ -1,0 +1,708 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.Blueprints.Items.Equipment;
+using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Enums;
+using Kingmaker.Items;
+using Kingmaker.Items.Slots;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.ActivatableAbilities;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Class.LevelUp;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
+using Kingmaker.View;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using TurnBased.Controllers;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // The closed step vocabulary of the native plan engine. Every order is one real native command, waited to its end; what the plan
+    // arranges itself (positions, items, stats, facts, dice) is recorded as injected. An order the game refuses fails the run unless the
+    // step declares the refusal.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane" }, { "rest", "actor" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
+            { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "attack", "actor target full opportunity refuse" }, { "charge", "actor target refuse" }, { "move", "actor" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "wait", "for unit fact caster condition present count event within" }, { "levelUp", "actor to choices" },
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }
+        };
+
+        // Where the arena put the pair, and the far end of its straight clear lane.
+        private Vector3? planHome;
+        private Vector3 planLaneEnd;
+
+        private static void PlanCheckShape(JObject step)
+        {
+            string allowed;
+            if (string.IsNullOrEmpty((string)step["id"]) || !PlanShapes.TryGetValue((string)step["do"] ?? "", out allowed) ||
+                step.Properties().Any(property => property.Name != "id" && property.Name != "do" && property.Name != "dice" && !allowed.Split(' ').Contains(property.Name)))
+                throw new InvalidOperationException("Plan step " + step["id"] + " is outside the vocabulary");
+        }
+
+        private IEnumerator PlanStep(Game game, CavalierClassGraph graph, JObject step, JObject result)
+        {
+            var refuse = (bool?)step["refuse"] == true;
+            var actor = step["actor"] == null ? null : PlanUnit(step["actor"]);
+            var unit = step["unit"] == null ? null : PlanUnit(step["unit"]);
+            var target = (string)step["do"] == "spawn" || step["target"] == null ? null : PlanUnit(step["target"]);
+            switch ((string)step["do"])
+            {
+                case "arena": return PlanArena(game, actor, result);
+                case "equip": return PlanEquip(actor, PlanBlueprint<BlueprintItemEquipment>(step["item"]), result);
+                case "place": return PlanPlace(unit, PlanPoint(step, unit), result);
+                case "rest":
+                    result["injected"] = true;
+                    Kingmaker.Controllers.Rest.RestController.ApplyRest(actor.Descriptor);
+                    return PlanFrames(2);
+                case "inject": return PlanInject(step, unit, result);
+                case "spawn": return PlanSpawn(game, step, actor, result);
+                case "remove": return PlanWithdraw(game, unit, result);
+                case "mount": return PlanMount(actor, result);
+                case "dismount": return PlanDismount(actor, result);
+                case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
+                case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
+                case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, refuse, result);
+                case "charge": return PlanCharge(actor, target, refuse, result);
+                case "move": return PlanMoveHome(actor, result);
+                case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
+                case "end": return PlanEndTurn(game, actor);
+                case "wait": return PlanAwait(game, step, unit, result);
+                case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
+                case "retrain": return PlanRetrain(game, graph, step, actor, result);
+                case "observe":
+                    result["units"] = PlanStates(step["units"].Select(PlanUnit));
+                    return PlanFrames(0);
+            }
+            throw new InvalidOperationException("Plan vocabulary");
+        }
+
+        // ---- places
+
+        private static Vector3 PlanFlat(Vector3 value) { value.y = 0f; return value; }
+
+        private static bool PlanGround(Vector3 wanted, out Vector3 point)
+        {
+            var near = ObstacleAnalyzer.GetNearestNode(wanted);
+            point = near.clampedPosition;
+            return near.node != null && near.node.Walkable && BannerDistance(point, wanted) <= .3f;
+        }
+
+        // A lane of 11 m over which the mover's body passes, with no unit outside the plan on it. The mover starts at its near end, its rider
+        // stands behind it, and every other party member is put beside the lane.
+        private IEnumerator PlanArena(Game game, UnitEntityData rider, JObject result)
+        {
+            var mover = rider.Descriptor.Pet;
+            if (mover == null || PlanMounted(rider) || !PlanPeace(game)) throw new InvalidOperationException("The arena needs an idle dismounted pair");
+            const float length = 11f;
+            var width = mover.View.Corpulence + .4f;
+            var strangers = game.State.Units.Where(u => u.IsInGame && u.View != null && PlanName(u) == null).ToArray();
+            var others = planUnits.Values.Where(u => u.IsInState && u != rider && u != mover).ToArray();
+            foreach (var home in PlacementOrigins(mover.Position, 4f, 8f, 12f, 16f, 22f))
+                for (var angle = 0; angle < 360; angle += 15)
+                {
+                    var along = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+                    var side = Vector3.Cross(Vector3.up, along);
+                    Vector3 end, back;
+                    if (!PlanGround(home + along * length, out end) || ObstacleAnalyzer.TraceAlongNavmesh(home, end) != end || !PlanGround(home - along * 2.2f, out back)) continue;
+                    // The same flank test as the product's charge policy (MountedChargeGeometry.FootprintClear), over the whole lane.
+                    if (!Enumerable.Range(0, 12).All(m =>
+                    {
+                        var middle = Vector3.Lerp(home, end, m / length);
+                        return new[] { width, -width }.All(w => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(middle, middle + side * w), middle + side * w) < .05f);
+                    })) continue;
+                    float Off(Vector3 p) { var d = PlanFlat(p - home); return (d - along * Mathf.Clamp(Vector3.Dot(d, along), -3f, length + 3f)).magnitude; }
+                    if (strangers.Any(u => Off(u.Position) <= u.View.Corpulence + width + .5f)) continue;
+                    var taken = new List<Vector3>();
+                    foreach (var other in others)
+                        foreach (var offset in new[] { 4f, -4f, 5.5f, -5.5f, 7f, -7f, 9f, -9f, 11f, -11f }.SelectMany(w => new[] { 0f, 3f, -3f, 6f, 9f }.Select(a => side * w + along * a)))
+                        {
+                            Vector3 p;
+                            if (!PlanGround(home + offset, out p) || Off(p) < 3.2f || taken.Any(t => BannerDistance(t, p) < 2.2f)) continue;
+                            taken.Add(p);
+                            break;
+                        }
+                    if (taken.Count != others.Length) continue;
+                    planHome = home;
+                    planLaneEnd = end;
+                    mover.Position = home;
+                    rider.Position = back;
+                    for (var i = 0; i < others.Length; i++) others[i].Position = taken[i];
+                    result["injected"] = true;
+                    result["home"] = StrikeXYZ(home);
+                    result["end"] = StrikeXYZ(end);
+                    return PlanFrames(10);
+                }
+            throw new InvalidOperationException("No clear lane for the plan's arena");
+        }
+
+        private Vector3 PlanLanePoint(float distance)
+        {
+            Vector3 point;
+            if (planHome == null || !PlanGround(planHome.Value + PlanFlat(planLaneEnd - planHome.Value).normalized * distance, out point))
+                throw new InvalidOperationException("No arena ground at " + distance + " m");
+            return point;
+        }
+
+        // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit.
+        private Vector3 PlanPoint(JObject step, UnitEntityData moving)
+        {
+            if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
+            var of = PlanUnit(step["of"]);
+            var taken = planUnits.Values.Where(unit => unit.IsInState && unit != moving && unit != of).Select(unit => unit.Position).ToList();
+            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken) ?? throw new InvalidOperationException("No free point near " + step["of"]);
+        }
+
+        private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
+        {
+            if (PlanMountOf(unit) != null) throw new InvalidOperationException("A mounted pair is never placed");
+            result["injected"] = true;
+            result["from"] = StrikeXYZ(unit.Position);
+            result["to"] = StrikeXYZ(point);
+            unit.Position = point;
+            return PlanFrames(5);
+        }
+
+        // The mounted pair (or one unit on foot) returns to the arena's start by the native ground order.
+        private IEnumerator PlanMoveHome(UnitEntityData actor, JObject result)
+        {
+            var goal = PlanLanePoint(0f);
+            var mover = PlanMountOf(actor) ?? actor;
+            // An order that ends short of the point (a body in the way) is given again, three times at most.
+            for (var order = 1; order == 1 || order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
+            {
+                yield return PlanReady(actor, false);
+                SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
+                ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
+                result["orders"] = order;
+                var given = elapsedSeconds;
+                yield return PlanWait(() => elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty, 20, "the ground order");
+            }
+            if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from the arena's start");
+            result["gap"] = BannerDistance(mover.Position, goal);
+        }
+
+        // ---- injected setup
+
+        private IEnumerator PlanEquip(UnitEntityData actor, BlueprintItemEquipment blueprint, JObject result)
+        {
+            yield return PlanWait(() => actor.Commands.Empty && !GameHandsPending(actor) && !actor.AreHandsBusyWithAnimation, 20, "idle hands");
+            var item = blueprint.CreateEntity();
+            item.Identify();
+            if (!ReferenceEquals(actor.Inventory.Add(item, true), item)) throw new InvalidOperationException("The inventory replaced the plan's item");
+            var hands = actor.Body.CurrentHandsEquipmentSet;
+            var slot = item is ItemEntityWeapon ? hands.PrimaryHand : item is ItemEntityShield ? hands.SecondaryHand : item is ItemEntityArmor ? (ItemSlot)actor.Body.Armor : null;
+            if (slot == null || !slot.CanInsertItem(item)) throw new InvalidOperationException("The native slot refused " + blueprint.name);
+            slot.InsertItem(item);
+            yield return PlanWait(() => !GameHandsPending(actor) && !actor.AreHandsBusyWithAnimation, 20, "the equipped item");
+            if (!ReferenceEquals(slot.MaybeItem, item)) throw new InvalidOperationException("The item left its slot");
+            result["injected"] = true;
+            result["item"] = CavalierPlanTrace.Of(blueprint);
+            result["weapon"] = CavalierPlanTrace.Of(actor.GetFirstWeapon()?.Blueprint);
+            result["enchantments"] = new JArray(item.Enchantments.Select(e => (object)CavalierPlanTrace.Of(e.Blueprint)).ToArray());
+        }
+
+        private static void PlanAdd(ModifiableValue stat, int value) => stat.AddModifier(value, (Fact)null, null, ModifierDescriptor.UntypedStackable);
+
+        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result)
+        {
+            result["injected"] = true;
+            var d = unit.Descriptor;
+            if (step["stat"] != null)
+            {
+                var stat = d.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), (string)step["stat"]));
+                result["before"] = stat.ModifiedValue;
+                if (step["set"] != null) stat.BaseValue = (int)step["set"]; else PlanAdd(stat, (int)step["add"]);
+                result["after"] = stat.ModifiedValue;
+            }
+            else if (step["fact"] != null)
+            {
+                var fact = PlanBlueprint<BlueprintUnitFact>(step["fact"]);
+                var buff = fact as BlueprintBuff;
+                var seconds = (double?)step["seconds"];
+                if (buff == null) d.AddFact(fact);
+                else d.AddBuff(buff, step["caster"] == null ? unit : PlanUnit(step["caster"]), seconds == null ? (TimeSpan?)null : TimeSpan.FromSeconds(seconds.Value));
+                if (!d.HasFact(fact)) throw new InvalidOperationException("The unit did not keep " + fact.name);
+            }
+            else if (step["remove"] != null) d.RemoveFact(PlanBlueprint<BlueprintUnitFact>(step["remove"]));
+            else if (step["condition"] != null)
+            {
+                var condition = (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);
+                if ((bool)step["on"]) d.State.AddCondition(condition); else d.State.RemoveCondition(condition);
+                result["after"] = d.State.HasCondition(condition);
+            }
+            else if (step["damage"] != null) { unit.Damage = (int)step["damage"]; result["after"] = unit.HPLeft; }
+            else if ((bool?)step["kill"] == true)
+            {
+                // A party member leaves the AI lease first, so its native death cannot fail the others' restoration.
+                if (fixturePair.Contains(unit)) PlanLease(fixturePair.Where(member => member != unit).ToArray());
+                d.State.ForceKill = true;
+                return PlanWait(() => d.State.IsDead, 10, "the native death");
+            }
+            else throw new InvalidOperationException("Nothing to inject");
+            return PlanFrames(2);
+        }
+
+        // ---- hostiles
+
+        // At most two at a time. The blueprint, hit points, stats and facts are the plan's; everything else is the diagnostic target service's.
+        private IEnumerator PlanSpawn(Game game, JObject step, UnitEntityData observer, JObject result)
+        {
+            var spec = (JObject)planDocument["targets"][(string)step["target"]];
+            var first = fixtureTargets?.Target == null;
+            if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
+            fixtureAdmission.DeclarePlanTarget(!first, PlanBlueprint<BlueprintUnit>(spec["blueprint"]).AssetGuid);
+            var service = new DiagnosticCombatTargetService(logger);
+            if (first) fixtureTargets = service; else challengeBystander = service;
+            var mount = observer.Descriptor.Pet;
+            var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first);
+            PlanBind((string)step["as"], target);
+            if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
+            foreach (var fact in spec["facts"] ?? new JArray()) target.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(fact));
+            foreach (var stat in (spec["stats"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
+                PlanAdd(target.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), stat.Name)), (int)stat.Value);
+            var fit = spec["fit"] as JObject;
+            result["injected"] = new JObject { ["hp"] = spec["hp"], ["stats"] = spec["stats"], ["facts"] = spec["facts"], ["fit"] = fit };
+            if (fit != null) PlanFit(observer, target, fit, result);
+            result["target"] = new JObject { ["name"] = step["as"], ["id"] = target.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(target.Blueprint), ["group"] = service.CreatedRuntimeGroupId,
+                ["hostile"] = service.BidirectionalHostilityVerified, ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["at"] = StrikeXYZ(target.Position),
+                ["size"] = target.Descriptor.State.Size.ToString(), ["undead"] = target.Descriptor.IsUndead, ["canProne"] = target.CanBeKnockedOff(),
+                ["stats"] = PlanStats(target, StatType.AC, StatType.HitPoints, StatType.SaveWill, StatType.SaveFortitude, StatType.SaveReflex, StatType.BaseAttackBonus),
+                ["features"] = new JArray(target.Descriptor.Progression.Features.Enumerable.Select(f => (object)CavalierPlanTrace.Of(f.Blueprint)).ToArray()) };
+            yield return PlanWait(() => service.PrepareForPlayerClick(target), 20, "a targetable hostile");
+            if (!service.QueueBidirectionalCombatMemory(observer, target)) throw new InvalidOperationException("The hostile's combat memory was refused");
+            yield return PlanWait(() => game.Player.IsInCombat && observer.IsInCombat && target.IsInCombat, 30, "combat");
+        }
+
+        // The hostile's armor class this far above the actor's own attack bonus with the weapon in hand, and its trip defense above the
+        // actor's maneuver bonus: the declared dice then decide whatever build the native level-ups gave.
+        private static void PlanFit(UnitEntityData actor, UnitEntityData target, JObject fit, JObject result)
+        {
+            var attack = Rulebook.Trigger(new RuleCalculateAttackBonusWithoutTarget(actor, actor.GetFirstWeapon(), 0)).Result;
+            PlanAdd(target.Stats.AC, attack + (int)fit["AC"] - target.Stats.AC.ModifiedValue);
+            var row = new JObject { ["attack"] = attack, ["ac"] = target.Stats.AC.ModifiedValue };
+            result["fit"] = row;
+            var exact = target.Stats.AC.ModifiedValue == attack + (int)fit["AC"];
+            if (fit["CMD"] != null)
+            {
+                // The armor class is already raised: most of it counts in the maneuver defense too.
+                int Defense() => Rulebook.Trigger(new RuleCalculateCMD(actor, target, CombatManeuver.Trip)).Result;
+                var goal = Rulebook.Trigger(new RuleCalculateCMB(actor, target, CombatManeuver.Trip)).Result + (int)fit["CMD"];
+                PlanAdd(target.Stats.AdditionalCMD, goal - Defense());
+                row["cmd"] = Defense();
+                exact &= (int)row["cmd"] == goal;
+            }
+            if (!exact) throw new InvalidOperationException("The hostile's defenses do not fit the plan's dice: " + row.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        private IEnumerator PlanRemove(DiagnosticCombatTargetService service, JObject result)
+        {
+            yield return PlanWait(service.DestroyAndVerify, 20, "the hostile's removal");
+            service.Dispose();
+            result["removed"] = service.TargetEntityRemoved && service.RuntimeGroupRemoved && service.RuntimeFactionRemoved && service.CombatMemoryRemoved &&
+                service.TargetBrainLeaseReleased && service.TargetSleeplessLeaseReleased && service.TargetDurabilityLeaseReleased && service.NonPairPartyAiLeaseRestored;
+            if (!(bool)result["removed"]) throw new InvalidOperationException("The hostile left residue");
+        }
+
+        private IEnumerator PlanWithdraw(Game game, UnitEntityData unit, JObject result)
+        {
+            yield return PlanRemove(new[] { fixtureTargets, challengeBystander }.Single(s => s?.Target != null && ReferenceEquals(s.Target, unit)), result);
+            if (fixtureTargets?.Target == null && challengeBystander?.Target == null) yield return PlanWait(() => PlanPeace(game), 40, "the end of combat");
+        }
+
+        // ---- native orders
+
+        private static bool PlanTurnOf(UnitEntityData actor)
+        {
+            var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+            return ReferenceEquals(turn?.Unit, actor) && Chunk7NativeFixture.ReadyForTurnInput(turn);
+        }
+
+        // Ready to take a native order: idle, able to act and, in real time, with the action free; in turn-based combat on its own turn.
+        private IEnumerator PlanReady(UnitEntityData actor, bool fullRound, bool swift = false)
+        {
+            var mount = PlanMountOf(actor);
+            return PlanWait(() =>
+            {
+                if (!actor.Commands.Empty || mount != null && !mount.Commands.Empty || actor.AreHandsBusyWithAnimation || GameHandsPending(actor) || !actor.IsAbleToAct()) return false;
+                var cooldown = actor.CombatState.Cooldown;
+                if (actor.IsInCombat && CombatController.IsInTurnBasedCombat()) return PlanTurnOf(actor);
+                return (!actor.IsInCombat || actor.CombatState.CanActInCombat) && (swift ? cooldown.SwiftAction : cooldown.StandardAction) <= 0f &&
+                    (!fullRound || cooldown.MoveAction <= 0f && StrikeBuff(actor) == null);
+            }, 40, "a ready " + PlanName(actor));
+        }
+
+        private static void PlanVerdict(bool acted, bool refuse, JObject result, string what)
+        {
+            result["acted"] = acted;
+            if (acted == refuse) throw new InvalidOperationException(what + (acted ? " acted, but its refusal was declared: " : " was not completed natively: ") + result.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        // An order leaves its target as the player's manual target, which the native brain keeps attacking even with the AI off.
+        private static void PlanSettleOrder(UnitEntityData actor, JObject result)
+        {
+            if (actor.CombatState.ManualTarget == null) return;
+            result["orderStopped"] = true;
+            actor.TryCancelCommands();
+            if (actor.CombatState.ManualTarget != null) throw new InvalidOperationException("The finished order did not stop");
+        }
+
+        private IEnumerator PlanMount(UnitEntityData rider, JObject result)
+        {
+            var mount = rider.Descriptor.Pet;
+            yield return PlanReady(rider, false);
+            if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
+            yield return PlanWait(() => PlanMounted(rider) && rider.Commands.Empty && mount.Commands.Empty, 30, "the mounted pair");
+            var owner = relationship.World.Registry.FindActive(rider);
+            result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
+        }
+
+        private IEnumerator PlanDismount(UnitEntityData rider, JObject result)
+        {
+            var boundary = relationship.World.Registry.FindActive(rider).Boundary;
+            yield return PlanWait(() => rider.Commands.Empty && nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled, 30, "the dismount control");
+            if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider)) throw new InvalidOperationException("The native dismount click was refused");
+            yield return PlanWait(() => !PlanMounted(rider) && boundary.State == RelationshipState.Unmounted && !nativeControls.HasUnsettledShellFor(boundary) && rider.Commands.Empty, 30, "the dismounted pair");
+            result["dismounted"] = true;
+        }
+
+        private IEnumerator PlanToggle(UnitEntityData actor, BlueprintActivatableAbility blueprint, bool on, bool refuse, JObject result)
+        {
+            var ability = actor.Descriptor.ActivatableAbilities.Enumerable.SingleOrDefault(value => ReferenceEquals(value.Blueprint, blueprint));
+            result["ability"] = CavalierPlanTrace.Of(blueprint);
+            result["held"] = ability != null;
+            if (ability != null)
+            {
+                result["was"] = ability.IsOn;
+                // The action bar's own click does exactly this (MechanicActionBarSlotActivableAbility.OnClick).
+                ability.IsOn = on;
+                yield return refuse ? PlanFrames(30) : PlanWait(() => ability.IsOn == on && ability.IsRunning == on, 10, "the toggle");
+            }
+            PlanVerdict(ability != null && ability.IsOn == on && ability.IsRunning == on, refuse, result, "The toggle");
+        }
+
+        private static AbilityData PlanAbility(UnitEntityData actor, BlueprintAbility blueprint)
+        {
+            var own = actor.Descriptor.Abilities.GetAbility(blueprint)?.Data;
+            var parent = own == null && blueprint.Parent != null ? actor.Descriptor.Abilities.GetAbility(blueprint.Parent)?.Data : null;
+            return parent == null ? own : new AbilityData(parent, blueprint);
+        }
+
+        private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result)
+        {
+            result["ability"] = CavalierPlanTrace.Of(blueprint);
+            var data = PlanAbility(actor, blueprint);
+            result["held"] = data != null;
+            UnitUseAbility command = null;
+            if (data != null)
+            {
+                var action = data.RuntimeActionType;
+                if (!refuse) yield return PlanReady(actor, false, action == UnitCommand.CommandType.Swift);
+                result["action"] = action.ToString();
+                result["visible"] = data.IsVisible();
+                result["available"] = data.IsAvailableForCast;
+                result["canTarget"] = data.CanTarget(new TargetWrapper(target));
+                if (PlanMountOf(actor) == null) { command = new UnitUseAbility(data, new TargetWrapper(target)); actor.Commands.Run(command); }
+                else
+                {
+                    // A mounted rider casts as the player does: select, choose the ability, click the target.
+                    SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
+                    nativeControls.Update();
+                    var handler = Game.Instance.SelectedAbilityHandler;
+                    handler.SetAbility(data);
+                    try { result["clicked"] = handler.OnClick(target.View.gameObject, target.Position, 0, false, false); }
+                    finally { handler.DropAbility(); }
+                    command = actor.Commands.Raw.Concat(actor.Commands.Queue).OfType<UnitUseAbility>().SingleOrDefault(c => ReferenceEquals(c.Spell?.Blueprint, blueprint) && !c.IsFinished);
+                }
+            }
+            if (command != null)
+            {
+                result["command"] = CavalierPlanTrace.Id(command);
+                yield return PlanWait(() => command.IsFinished && actor.Commands.Empty, 30, "the cast");
+                result["result"] = command.Result.ToString();
+                PlanSettleOrder(actor, result);
+            }
+            // A refused turn-based command also ends acted; only a native act event proves the cast.
+            PlanVerdict(command != null && PlanActs(command) == 1, refuse, result, "The cast");
+        }
+
+        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (int)row["command"] == CavalierPlanTrace.Id(command));
+
+        private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge) => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
+            (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) && (charge == null || (bool)row["charge"] == charge));
+
+        private IEnumerator PlanAttack(UnitEntityData actor, UnitEntityData target, bool full, bool opportunity, bool refuse, JObject result)
+        {
+            var since = planTrace.Events.Count;
+            var mount = PlanMountOf(actor);
+            if (opportunity)
+            {
+                yield return PlanWait(() => actor.CombatState.IsEngage(target) && actor.Commands.Empty, 20, "the threatened target");
+                result["reactions"] = actor.CombatState.AttackOfOpportunityCount;
+                if (actor.CombatState.AttackOfOpportunity(target, false)) yield return PlanWait(() => PlanAttacks(actor, target, since, null) != 0 && actor.Commands.Empty, 20, "the opportunity attack");
+            }
+            else if (mount != null)
+            {
+                // One ordinary hostile click owns the maintained order of rider and mount; it is stopped after the rider's own attack.
+                var pair = relationship.World.ForActor(actor).Combat;
+                yield return PlanReady(actor, full);
+                SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
+                using (var input = new NativeOrdinaryAttackInput(target)) result["clicked"] = input.Click();
+                yield return PlanWait(() => PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty, 30, "the mounted attack");
+                SelectionManager.Instance.Stop();
+                yield return PlanWait(() => !pair.HasStockAttackIntent && pair.CurrentPairCommand == null && actor.Commands.Empty && mount.Commands.Empty, 20, "the stopped order");
+            }
+            else
+            {
+                yield return PlanReady(actor, full);
+                var command = new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full };
+                result["command"] = CavalierPlanTrace.Id(command);
+                actor.Commands.Run(command);
+                yield return PlanWait(() => command.IsFinished && actor.Commands.Empty, 30, "the attack");
+                result["result"] = command.Result.ToString();
+                PlanSettleOrder(actor, result);
+            }
+            result["attacks"] = PlanAttacks(actor, target, since, null);
+            PlanVerdict((int)result["attacks"] != 0, refuse, result, "The attack");
+        }
+
+        // The mounted pair's own charge, or the stock charge of a unit on foot. A hostile the charge policy refuses is moved along the
+        // arena's lane to the first accepted distance (recorded); the pair itself is never moved.
+        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result)
+        {
+            var since = planTrace.Events.Count;
+            yield return PlanReady(actor, true);
+            result["mounted"] = PlanMounted(actor);
+            if (!(bool)result["mounted"])
+            {
+                yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result);
+                result["attacks"] = PlanAttacks(actor, target, since, true);
+                yield break;
+            }
+            var mount = PlanMountOf(actor);
+            var pair = relationship.World.ForActor(actor).Combat;
+            var ready = pair.ObserveMountedChargeTarget(actor, target);
+            if (!ready.IsAllowed && !refuse && planHome != null)
+                foreach (var distance in new[] { 8.5f, 9f, 9.5f, 8f, 10f, 10.5f, 7.5f })
+                {
+                    target.Position = PlanLanePoint(distance);
+                    ready = pair.ObserveMountedChargeTarget(actor, target);
+                    result["injectedLane"] = distance;
+                    if (ready.IsAllowed) break;
+                }
+            result["ability"] = CavalierPlanTrace.Of(nativeControls.MountedChargeAbility);
+            result["policy"] = ready.Reason;
+            result["distance"] = BannerDistance(mount.Position, target.Position);
+            var admitted = pair.MountedChargeAdmittedCount;
+            try { result["clicked"] = Sprint5Fixture.Click(nativeControls, actor, nativeControls.MountedChargeAbility, target); }
+            finally { Game.Instance.SelectedAbilityHandler?.DropAbility(); }
+            var shell = pair.OwnedChargeShell;
+            MountedPairAttackCommand order = null;
+            if (shell != null)
+            {
+                result["command"] = CavalierPlanTrace.Id(shell);
+                yield return PlanWait(() =>
+                {
+                    order = pair.OwnedChargeCommand ?? order;
+                    return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
+                }, 40, "the mounted charge");
+                result["order"] = CavalierPlanTrace.Id(order);
+                result["result"] = order?.Result.ToString();
+                result["sequence"] = order?.ChargeSequence;
+                PlanSettleOrder(actor, result);
+            }
+            result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
+            result["attacks"] = PlanAttacks(actor, target, since, true);
+            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && (int)result["attacks"] == 1, refuse, result, "The mounted charge");
+        }
+
+        // ---- time and turns
+
+        private IEnumerator PlanSetMode(Game game, bool turns, JObject result)
+        {
+            // Each mode is the plan's own, whatever the installation prefers: the one before it is returned first, the last one at the finish.
+            if (!PlanPeace(game)) throw new InvalidOperationException("The mode changes only out of combat");
+            if (planMode != null) result["restored"] = PlanEndMode();
+            planMode = new NativeModeTransitionProbe(turns);
+            result["original"] = planMode.OriginalValue;
+            planMode.DispatchTemporaryValueIfRequired();
+            if (turns) planAutoEnd = new Phase3dHorseScenarioTranche.NativeAutomaticEndProbe(false);
+            return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
+        }
+
+        // The actor's next turn. Every other controllable turn of the plan's units is ended by the native End input.
+        private IEnumerator PlanNextTurn(Game game, UnitEntityData actor, double within, JObject result)
+        {
+            var controller = game.TurnBasedCombatController;
+            var current = controller.CurrentTurn;
+            TurnController ended = null;
+            var log = new JArray();
+            result["ended"] = log;
+            return PlanWait(() =>
+            {
+                var turn = controller.CurrentTurn;
+                var unit = turn?.Unit;
+                if (unit == null || !CombatController.IsInTurnBasedCombat()) return false;
+                if (ReferenceEquals(unit, actor) && !ReferenceEquals(turn, current))
+                    return Chunk7NativeFixture.ReadyForTurnInput(turn) && actor.Commands.Empty && !actor.AreHandsBusyWithAnimation;
+                if (ReferenceEquals(turn, ended) || !unit.IsDirectlyControllable || !unit.Commands.Empty || unit.AreHandsBusyWithAnimation || !turn.CanEndTurnAndNoActing() || controller.WaitingForUI ||
+                    Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) != null) return false;
+                if (PlanName(unit) == null) throw new InvalidOperationException("Foreign turn");
+                game.PauseBind();
+                ended = turn;
+                log.Add(new JArray(controller.RoundNumber, PlanName(unit)));
+                return false;
+            }, within, "the turn of " + PlanName(actor));
+        }
+
+        private IEnumerator PlanEndTurn(Game game, UnitEntityData actor)
+        {
+            var controller = game.TurnBasedCombatController;
+            var turn = controller.CurrentTurn;
+            if (!PlanTurnOf(actor)) throw new InvalidOperationException("Not the turn of " + PlanName(actor));
+            yield return PlanWait(() => actor.Commands.Empty && turn.CanEndTurnAndNoActing() && !controller.WaitingForUI, 20, "an endable turn");
+            game.PauseBind();
+            yield return PlanWait(() => !ReferenceEquals(controller.CurrentTurn, turn), 20, "the end of the turn");
+        }
+
+        private IEnumerator PlanAwait(Game game, JObject step, UnitEntityData unit, JObject result)
+        {
+            var within = (double?)step["within"] ?? 40;
+            var present = (bool?)step["present"] != false;
+            var count = (double?)step["count"] ?? 1;
+            var kind = (string)step["for"];
+            var until = game.TimeController.GameTime.TotalSeconds + count * (kind == "round" ? 6 : 1);
+            var turns = game.TurnBasedCombatController;
+            var round = turns.RoundNumber;
+            var since = planTrace.Events.Count;
+            var fact = step["fact"] == null ? null : PlanBlueprint<BlueprintUnitFact>(step["fact"]);
+            var caster = step["caster"] == null ? null : PlanUnit(step["caster"]);
+            var condition = step["condition"] == null ? default(UnitCondition) : (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);
+            if (kind == "ready") return PlanReady(unit, true);
+            if (kind == "turn") return PlanNextTurn(game, unit, within, result);
+            return PlanWait(() =>
+            {
+                switch (kind)
+                {
+                    case "seconds": return game.TimeController.GameTime.TotalSeconds >= until;
+                    case "round": return CombatController.IsInTurnBasedCombat() ? turns.RoundNumber >= round + count : game.TimeController.GameTime.TotalSeconds >= until;
+                    case "fact": return present == (caster == null ? unit.Descriptor.HasFact(fact) :
+                        unit.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, fact) && ReferenceEquals(b.Context?.MaybeCaster, caster)));
+                    case "condition": return present == (condition == UnitCondition.Prone ? unit.Descriptor.State.Prone.Active : unit.Descriptor.State.HasCondition(condition));
+                    case "combat": return present ? game.Player.IsInCombat : PlanPeace(game);
+                    case "event": return planTrace.Events.Skip(since).Count(row => (string)row["k"] == (string)step["event"] &&
+                        (unit == null || (string)row["by"] == PlanName(unit) || (string)row["unit"] == PlanName(unit))) >= count;
+                }
+                throw new InvalidOperationException("Nothing to wait for");
+            }, within, kind);
+        }
+
+        // ---- progression
+
+        private IEnumerator PlanLevelUp(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
+        {
+            if (!PlanPeace(game)) throw new InvalidOperationException("No level-up in combat");
+            var build = planBuilds[PlanName(actor)];
+            var before = build.Levels.Count;
+            yield return PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
+            result["levels"] = new JArray(build.Levels.Skip(before));
+            result["sheet"] = PlanSheet(actor, graph);
+        }
+
+        // The direct native respec (Player.RespecCompanion and the native builder's own commits; never its day advance and party rest), into
+        // Fighter or into a Cavalier of either path. The rider's old companion leaves natively; a new bond brings its own.
+        private IEnumerator PlanRetrain(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
+        {
+            var key = PlanName(actor);
+            var old = actor.Descriptor.Pet;
+            var level = actor.Descriptor.Progression.CharacterLevel;
+            if (!PlanPeace(game) || PlanMounted(actor) || !game.Player.Difficulty.RespecAllowed) throw new InvalidOperationException("Retraining needs a dismounted pair out of combat");
+            fixtureAdmission.AssertTacticianHire(actor, old);
+            PlanLease(fixturePair.Where(unit => unit != actor && unit != old).ToArray());
+            var cavalier = (string)step["class"] == "Cavalier";
+            var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => graph.Fighter, Name = actor.CharacterName, AvoidOption = CreateFaultingForeignOption };
+            build.Race = actor.Descriptor.Progression.Race;
+            result["levels"] = build.Levels;
+            result["before"] = PlanSheet(actor, graph);
+            var publication = new JObject();
+            result["publication"] = publication;
+            yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
+            planUnits.Remove(key + "Mount");
+            planBuilds[key] = build;
+            yield return PlanWait(() => cavalier ? actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState : actor.Descriptor.Pet == null, 20, "the companion after retraining");
+            var pet = actor.Descriptor.Pet;
+            if (cavalier)
+            {
+                fixtureAdmission.AdmitPlanHire(actor, new UnitEntityData[0], Math.Max(level, PlanCeiling(key)), (string)step["mount"] == "RidingDog");
+                planNames.Remove(pet);
+                PlanBind(key + "Mount", pet);
+                yield return PlanLevel(game, graph, actor, build, step, level, result);
+            }
+            result["sheet"] = PlanSheet(actor, graph);
+            result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
+            yield return PlanWait(PlanIdle, 20, "an idle party");
+            PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).ToArray());
+        }
+
+        private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
+        {
+            // The native chain opens a new builder for every level: only the one this retraining is filling is committed or cancelled.
+            var ui = game.UI.CharacterBuildController;
+            LevelUpController own = null;
+            UnitDescriptor subject = null;
+            bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
+            void Require()
+            {
+                PlanLive();
+                if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
+            }
+            // Taken in the same call that opened it, before anything else can run: after a wait only this controller is still the retraining's.
+            // The first level fills a native copy under the same identity; its commit turns the actor itself into that copy.
+            void Take()
+            {
+                var next = ui.LevelUpController;
+                var unit = ui.Unit;
+                if (next == null || ReferenceEquals(next, own) || !ReferenceEquals(ui, game.UI.CharacterBuildController) || !ReferenceEquals(next.Unit, unit) ||
+                    (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
+                own = next;
+                subject = unit;
+            }
+            var ended = false;
+            try
+            {
+                build.StartRespec(actor.Descriptor);
+                Take();
+                while (!ended)
+                {
+                    PlanChoices(build, step, build.Levels.Count + 1);
+                    ended = !build.CommitBuilderLevel(Require);
+                    if (!ended) Take();
+                    if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
+                    fixtureStepStarted = elapsedSeconds;
+                    yield return null;
+                }
+            }
+            finally { if (!ended && Owns()) own.Cancel(); }
+        }
+    }
+}

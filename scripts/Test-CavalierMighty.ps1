@@ -8,6 +8,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # The native maneuver, its push or prone, the saved toggle and the real roll are the milestone scenarios' own runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
