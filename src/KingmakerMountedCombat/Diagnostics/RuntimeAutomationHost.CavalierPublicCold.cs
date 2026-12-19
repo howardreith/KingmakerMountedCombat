@@ -37,7 +37,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var source = request.CavalierCold;
             var units = PublicUnits(game);
             publicEvidence["world"] = PublicWorld(game);
-            PublicParty(game, source.OwnerId, source.PawOwnerId);
+            PublicParty(source.OwnerId, source.PawOwnerId);
             if (request.Scenario == CavalierPublic.Older)
             {
                 var found = MountedRemovalPreparation.FindPermanentReferences(game, horseCompanion);

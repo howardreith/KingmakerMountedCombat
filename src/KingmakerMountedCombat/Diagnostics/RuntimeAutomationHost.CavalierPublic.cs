@@ -203,7 +203,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PublicCreateSteps(CavalierClassService service, Game game)
         {
             var graph = service.Graph;
-            PublicParty(game);
+            PublicParty();
             JObject sword = new JObject(), paw = new JObject();
             var calls = 0;
             Action change = () => {
@@ -264,10 +264,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private static IEnumerable<UnitEntityData> PublicEveryone(Game game) => PublicUnits(game).Concat(game.Player.AllCharacters.Where(unit => unit?.Descriptor != null)).Distinct();
 
         // The mounted controls are judged as those of the run's own Cavaliers. Anybody else with a mount the mod supports (a druid's mammoth, for
-        // one) has them too, and by right: that party does not fit the run, and the run says so before it does anything.
-        private static void PublicParty(Game game, params string[] own)
+        // one) has them too, and by right: that party does not fit the run, and the run says so before it does anything. Who can have them is the
+        // controls' own question: somebody who only stands on the map with such a beast gets none and is no obstacle.
+        private void PublicParty(params string[] own)
         {
-            var other = PublicEveryone(game).FirstOrDefault(unit => !own.Contains(unit.UniqueId) && unit.Descriptor.Pet != null && SupportedMountedProfiles.IsSupported(unit.Descriptor.Pet));
+            var other = nativeControls.CandidateUnits().FirstOrDefault(unit => !own.Contains(unit.UniqueId) && unit.Descriptor?.Pet != null && SupportedMountedProfiles.IsSupported(unit.Descriptor.Pet));
             if (other != null) throw new InvalidOperationException(PublicInconclusive + "this party does not fit the run: " + other.CharacterName + " [" + other.UniqueId + "] has a mount of his own, " + other.Descriptor.Pet.Blueprint.name +
                 " [" + other.Descriptor.Pet.Blueprint.AssetGuid + "], and with it the mounted controls. Use a campaign without one.");
         }

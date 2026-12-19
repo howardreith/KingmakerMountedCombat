@@ -283,6 +283,10 @@ foreach ($at in $worlds) {
         $why = if ($over -or $who -cin @('main','townsman')) { [regex]::Escape($at[3] + ': ' + $who + ', who is no Cavalier of this run, holds the mounted control ' + $control[$kind]) + '.*does not fit the run$' } elseif ($may) { [regex]::Escape($at[3] + ': ' + $who + ' has other things of the mod than it may: =>' + $thing) } else { Only-This $at[3] $who ('=>' + $thing) }
         Refuse $at[0] $why $name { param($p) $world = & $at[2] $p; if ($may) { $row = @($world.held | Where-Object { $_.id -ceq $who })[0]; $row.has = @($row.has | Where-Object { $_ -cne $thing }) + $thing }; Add-ToWorld $world $who $thing }
     } }
+    # Each one he has to hold, taken away alone, while the last reading stays clean: only right after a load may it still be missing.
+    if (-not $over -and $at[1] -cne 'loaded') { foreach ($who in @('hire-0','hire-1')) { foreach ($kind in $(if ($mounted -and $who -ceq 'hire-0') { @('MountState','Dismount','MountedCharge') } else { @('MountState','MountCompanion') })) {
+        Refuse $at[0] ([regex]::Escape($at[3] + ': ' + $who + ' lacks the mounted control ' + $kind) + '$') "$who without $kind, $($at[1])" { param($p) $row = @((& $at[2] $p).held | Where-Object { $_.id -ceq $who })[0]; $row.has = @($row.has | Where-Object { $_ -cne ('control:' + $control[$kind]) }) }
+    } } }
     # The source of a native feature: his own order's for a Cavalier, for a companion his own rider's, and nobody's for anybody else.
     if ($over) { continue }
     foreach ($row in @(@('hire-0','Order.Paw'),@('hire-0','Bond.RidingDog'),@('hire-0-pet','Order.Paw'),@('hire-0-pet','Bond.PawSelection'),@('hire-1','Order.Sword'),@('hire-1','Tactician.Feature'),@('hire-1-pet','Order.Sword'),@('hire-1-pet','Bond.Horse'),@('main','Bond.Progression'))) {

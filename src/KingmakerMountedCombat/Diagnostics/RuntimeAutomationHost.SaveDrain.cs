@@ -15,7 +15,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private const double SaveDrainSeconds = 150;
         // runEnding from the first finish on; savesWaiting only while something is outstanding.
-        private bool runEnding, savesWaiting, savesDrained;
+        private bool runEnding, savesWaiting, savesGivenUp, rootAwaited, savesDrained;
         private double runEndingSince;
         // Since when only records have been outstanding: from the first frame that finds them alone, and anew after every frame that still works.
         private double? savesLeftSince;
@@ -25,8 +25,21 @@ namespace KingmakerMountedCombat.Diagnostics
         // Only the finish is called any more. A plan has its own cleanup after the wait, which a later frame may still have to continue.
         private bool OnlyFinish => savesWaiting || publicOffer != null && runEnding;
 
-        // The update after an update failure: while this holds, the composition root leaves its own cleanup for later (CompositionRoot).
-        internal bool WaitsForSave => savesWaiting;
+        // After an update failure the composition root and the run end in this order: the save settles, the root's own cleanup runs once, the
+        // run gives its result and the game may quit. WaitsForSave is asked anew every time, so the root cleans up in the first frame without a
+        // save; RootCleanupPending is the root's answer, which the finish waits for. Null: no update has failed, and no cleanup will come.
+        internal bool WaitsForSave => DrainsSaves && runEnding && !savesGivenUp && !savesDrained && SavesOutstanding(out _) != null;
+        internal Func<bool> RootCleanupPending { get; set; }
+        // From such a failure on no ordinary pair update follows, whatever is still waited for.
+        internal bool EndsAfterFailure => DrainsSaves && RootCleanupPending != null;
+
+        // The root has handled the failure. If its cleanup is done, the run ends here: a next frame may fail again before it reaches the run.
+        internal void AfterRootCleanup()
+        {
+            if (disposed || completed || !EndsAfterFailure || !runEnding || RootCleanupPending()) return;
+            try { if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold(); }
+            catch (Exception exception) { logger.Exception("The end of a failed run", exception); }
+        }
 
         // What a save or a load still has to do, null when nothing is left; also a question for a step that has asked for a save itself. The
         // first six (working) can still change a file and are waited for without a limit; the launcher's own limit stands behind them. The
@@ -66,7 +79,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!WithdrawCreatePublication(service)) failures.Add("The class could not be taken back at the end.");
                 }
             }
-            var waits = SavesOutstanding(out var working);
+            var working = false;
+            var waits = savesGivenUp ? null : SavesOutstanding(out working);
+            if (waits == null && RootCleanupPending?.Invoke() == true)
+            {
+                waits = "the mod's own cleanup after the update failure";
+                if (!rootAwaited) { rootAwaited = true; savesLeftSince = null; }
+            }
             savesWaiting = waits != null;
             if (failures.Count != 0 && (publicOffer != null || savesWaiting)) HoldWorld(evidence);
             if (!savesWaiting) { savesDrained = true; return false; }
@@ -75,6 +94,9 @@ namespace KingmakerMountedCombat.Diagnostics
             savesLeftSince = working ? (double?)null : savesLeftSince ?? elapsedSeconds;
             if (working || elapsedSeconds - savesLeftSince.Value < SaveDrainSeconds) return true;
             failures.Add("Not settled " + seconds + " seconds after the end: " + waits + ".");
+            // The root's cleanup still comes before the result, and has the same time of its own.
+            savesGivenUp = true;
+            if (!rootAwaited && RootCleanupPending?.Invoke() == true) { rootAwaited = true; savesLeftSince = null; return true; }
             savesDrained = true;
             savesWaiting = false;
             return false;

@@ -493,7 +493,7 @@ function Assert-KmcPublicLoaded($Request, $Holder, $Producer) {
     Assert-KmcPublicChosen (Read-KmcPublic $public 'sword.loaded') 'Sword' $teamwork 'the loaded human'
     Assert-KmcPublicChosen (Read-KmcPublic $public 'paw.loaded') 'Paw' $feat 'the loaded halfling'
     $five = [pscustomobject]@{ mainId = [string]$source.mainId; ownerId = [string]$source.ownerId; petId = [string]$source.petId; pawOwnerId = [string]$source.pawOwnerId; pawPetId = [string]$source.pawPetId }
-    Assert-KmcPublicWorld (Read-KmcPublic $public 'world') (Get-KmcPublicWorldOf $five $teamwork $feat) 'the loaded world' @($five.mainId)
+    Assert-KmcPublicWorld (Read-KmcPublic $public 'world') (Get-KmcPublicWorldOf $five $teamwork $feat) 'the loaded world' @($five.mainId) @() $false '' $true
     Assert-KmcPublic ((Read-KmcPublic $public 'sword.loaded.id') -ceq [string]$source.ownerId -and (Read-KmcPublic $public 'sword.loaded.pet.id') -ceq [string]$source.petId -and (Read-KmcPublic $public 'paw.loaded.id') -ceq [string]$source.pawOwnerId -and (Read-KmcPublic $public 'paw.loaded.pet.id') -ceq [string]$source.pawPetId) 'the request names other characters'
     if ($removal) { Assert-KmcPublicRemoval $Request $public $five $teamwork $feat }
     else {
@@ -623,10 +623,11 @@ function Get-KmcPublicSources($Held, [string]$Id) {
 
 # A recorded world against what may be in it, over all its units. Nothing may be missing, doubled or more, on anybody. Apart from that only these
 # are possible, each on those who may have it: the mounted controls of a rider (NativeMountedControlPolicy.ShouldLease; the two to mount with on
-# one who is not mounted, the three of a mounted one on $Mounted), never on a companion; the source of a native feature; the Riding Dog's size;
+# one who is not mounted, the three of a mounted one on $Mounted), never on a companion, and all of them unless $Loading: right after a load the
+# mod may not have given them yet; the source of a native feature; the Riding Dog's size;
 # the lent toggle, off, on a warded character; and slots of an action bar. A slot shows what its character has; one that shows the lent toggle
 # after the ward is stale, and is returned ("unit|slot") where $Stale allows it.
-function Assert-KmcPublicWorld($World, $Held, [string]$What, [string[]]$Present = @(), [string[]]$Lent = @(), [bool]$Stale = $false, [string]$Mounted = '') {
+function Assert-KmcPublicWorld($World, $Held, [string]$What, [string[]]$Present = @(), [string[]]$Lent = @(), [bool]$Stale = $false, [string]$Mounted = '', [bool]$Loading = $false) {
     $units = @(Read-KmcPublicRows $World 'units'); $rows = @(Read-KmcPublicRows $World 'held'); $kept = @(); $toggle = $KmcPublicIds['Order.Paw.Ward.Toggle']
     Assert-KmcPublic ($units.Count -gt 0 -and @($units | Sort-Object -Unique).Count -eq $units.Count -and @($rows | ForEach-Object { [string]$_.id } | Sort-Object -Unique).Count -eq $rows.Count) ($What + ': its units were not each read once')
     foreach ($row in $rows) { Assert-KmcPublic ($units -ccontains [string]$row.id -and @($row.has).Count -gt 0) ($What + ': ' + $row.id + ' is recorded with things of the mod, but is not among the units') }
@@ -636,6 +637,7 @@ function Assert-KmcPublicWorld($World, $Held, [string]$What, [string[]]$Present 
         $id = [string]$row.id; $expected = [string[]]@($Held[$id] | Where-Object { $_ }); $has = @($row.has); $left = New-Object 'System.Collections.Generic.List[string]'
         $rider = @($expected | Where-Object { $_.StartsWith('class:', [StringComparison]::Ordinal) }).Count -ne 0; $sources = if ($expected.Count) { @(Get-KmcPublicSources $Held $id) } else { @() }
         $controls = @($(if (-not $rider) { } elseif ($id -ceq $Mounted) { 'MountState','Dismount','MountedCharge' } else { 'MountState','MountCompanion' }) | ForEach-Object { 'control:' + $KmcPublicControls[$_] })
+        if (-not $Loading) { $gone = @($controls | Where-Object { $has -cnotcontains $_ }); Assert-KmcPublic ($gone.Count -eq 0) ($What + ': ' + $id + ' lacks the mounted control ' + (@($gone | ForEach-Object { $it = $_; @($KmcPublicControls.Keys | Where-Object { 'control:' + $KmcPublicControls[$_] -ceq $it }) }) -join ', ')) }
         foreach ($one in $has) {
             $part = ([string]$one).Split(':')
             if ($part[0] -ceq 'control') {

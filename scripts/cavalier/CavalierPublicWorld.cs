@@ -133,10 +133,100 @@ public static partial class CavalierChassisProbe
             publicFrame++; string at = PublicStageNow(host, scenario); if (publicSteps.Count == 0 || publicSteps[publicSteps.Count - 1] != at) publicSteps.Add(at);
             if (between != null) between(host);
             double now = (double)Get(host, "elapsedSeconds") + 0.05; Put(host, "elapsedSeconds", now); publicNow["seconds"] = now;
+            if (publicNow.ContainsKey("root")) { PublicRootFrame(); PublicTick(); continue; }
             PublicCall(host, update);
             if ((bool)Get(host, "AdmitsPublicOffer") && !PublicHas("switchedOff")) CatalogOffer(service);
             PublicTick();
         }
+    }
+
+    // ---- The whole frame: the manager's update of the mod, the product's Main, its composition root with its own order, and only then the host.
+    // Every service the root calls is stood in for and written down; the root, its failure path, the lifecycle sequence and the host are real.
+    static readonly List<string> rootDid = new List<string>(); static string rootBreaks; static bool rootBreaksAlways; static int rootRetains;
+    static void RootWrote(string what) { rootDid.Add(publicFrame + ":" + what); }
+    static object RootActs(MethodBase method)
+    {
+        string name = method.DeclaringType.Name + "." + method.Name; Type gives = ((MethodInfo)method).ReturnType;
+        if (method.Name == "UpdatePairs") RootWrote(name);
+        if (name == rootBreaks && (rootBreaksAlways || rootBreakAt == publicFrame)) { if (rootBreakAt == 0) rootBreakAt = publicFrame; throw new InvalidOperationException("an update failed"); }
+        if (name == "MountedPersistenceService.get_SaveSuspended") return publicJob != null && publicJob.Written != null && publicJob.Held == 0 && publicJob.At < publicJob.CommitTo;
+        if (method.Name == "Visit") return new Exception[0];
+        if (name == "MountedShieldService.Disable") return rootRetains <= 0 || --rootRetains == 0;
+        return gives == typeof(void) || !gives.IsValueType ? null : Activator.CreateInstance(gives);
+    }
+    static int rootBreakAt, rootSettled; static bool rootFile;
+    public static bool RootStand(MethodBase __originalMethod, ref object __result) { __result = RootActs(__originalMethod); return false; }
+    public static bool RootStandVoid(MethodBase __originalMethod) { RootActs(__originalMethod); return false; }
+    // Two services read the engine's keyboard and clock in their own bodies, which nothing outside the engine can even compile: their calls are left out.
+    static readonly string[] rootInput = { "RemovalPreparationShortcut", "MountedCombatDefenseService" };
+    static IEnumerable<HarmonyLib.CodeInstruction> RootWithoutInput(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions) { var called = instruction.operand as MethodInfo; if (called != null && rootInput.Contains(called.DeclaringType.Name)) { instruction.opcode = System.Reflection.Emit.OpCodes.Pop; instruction.operand = null; } yield return instruction; }
+    }
+    public static bool RootHost(object __instance) { PublicCall(__instance, PublicIsCreate((string)Get(Get(__instance, "request"), "Scenario")) ? "UpdateCavalierIsolatedCreate" : "UpdateCavalierIsolatedCold"); return false; }
+    public static bool RootNothing() { return false; }
+    public static void RootCleans() { RootWrote("cleanup"); }
+    static void PublicRootFrame() { var entry = publicNow["entry"]; try { K("KingmakerMountedCombat.Main").GetMethod("OnUpdate", F).Invoke(null, new[] { entry, (object)0.05f }); } catch (TargetInvocationException error) { throw new InvalidOperationException("the manager saw a failure", error.InnerException); } }
+    static IEnumerable<MethodInfo> RootCalls(Type root, MethodInfo of)
+    {
+        foreach (var code in HarmonyLib.PatchProcessor.ReadMethodBody(of))
+        {
+            var called = code.Value as MethodInfo; if (called == null || called.DeclaringType.Assembly != kmc || called.DeclaringType.IsInterface || called.DeclaringType == root || called.DeclaringType.DeclaringType == root || called.DeclaringType == HostType || called.DeclaringType.Name == "MountedRuntimeMeasurement" || called.DeclaringType.Name == "ServiceLifecycleSequence") continue;
+            if (called.DeclaringType.Name == "CavalierClassService" && called.Name != "Update") continue;
+            yield return (MethodInfo)called.Module.ResolveMethod(called.MetadataToken);
+        }
+    }
+    static void PublicRooted(Natives n, object service, object graph)
+    {
+        Type root = K("KingmakerMountedCombat.CompositionRoot"), boundary = root.GetNestedType("LifecycleBoundary", F), sequence = K("KingmakerMountedCombat.Domain.ServiceLifecycleSequence"), main = K("KingmakerMountedCombat.Main");
+        var harmony = new HarmonyLib.Harmony("probe.root"); Func<string, HarmonyLib.HarmonyMethod> with = name => new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod(name, F));
+        try
+        {
+            var calls = new[] { "UpdateCore", "HandleUpdateFailure" }.Select(name => root.GetMethod(name, F)).Concat(new[] { "VisitPairsForFailureCleanup", "get_LoadInFlight", "DisableShield", "SuspendShieldOffers", "ReleaseRetainedPendingReentry", "DropRetainedIntent", "StopRepair" }.Select(name => boundary.GetMethod(name, F))).SelectMany(method => RootCalls(root, method)).Distinct().ToArray();
+            harmony.Patch(root.GetMethod("UpdateCore", F), null, null, with("RootWithoutInput")); foreach (var method in calls.Where(m => !rootInput.Contains(m.DeclaringType.Name))) harmony.Patch(method, with(method.ReturnType == typeof(void) ? "RootStandVoid" : "RootStand"));
+            harmony.Patch(HostType.GetMethod("Update", F, null, new[] { typeof(float) }, null), with("RootHost")); foreach (string seen in new[] { "ObserveStartupCallbackEntry", "ObserveStartupCallbackExit", "ObserveStartupPreHostStart", "ObserveStartupPreHostEnd" }) harmony.Patch(HostType.GetMethod(seen, F), with("RootNothing"));
+            // The manager writes every failure to its log; thousands of the same one are no help here.
+            harmony.Patch(Assembly.Load(kmc.GetReferencedAssemblies().Single(a => a.Name == "UnityModManager")).GetType("UnityModManagerNet.UnityModManager", true).GetNestedType("ModEntry").GetNestedType("ModLogger").GetMethod("LogException", new[] { typeof(string), typeof(Exception) }), with("RootNothing"));
+            harmony.Patch(sequence.GetMethod("FailureCleanup", F), with("RootCleans")); string[] mods = { "CallOfTheWild", "KingmakerGunslinger", "KingmakerMountedCombat", "ProperFlanking2" };
+            Func<string, string, string, bool, int, JObject> play = (scenario, moment, breaks, always, retains) =>
+            {
+                rootDid.Clear(); rootBreaks = null; rootBreakAt = rootSettled = 0; rootFile = false; rootBreaksAlways = always; rootRetains = 0; object made = null;
+                Action<object> between = host =>
+                {
+                    if (made == null)
+                    {
+                        // As the manager loaded it: every service of the root there, and the mod on.
+                        made = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(root); foreach (var field in root.GetFields(F).Where(f => !f.IsStatic && f.FieldType.IsClass && f.FieldType.Assembly == kmc)) field.SetValue(made, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(field.FieldType));
+                        Put(made, "runtimeAutomation", host); Put(made, "logger", Get(host, "logger")); Put(made, "cavalierClass", service); Put(made, "movementTelemetry", null); foreach (string own in new[] { "lifecycleBoundaryInstance", "teardownStepsInstance" }) Put(made, own, null); SetMember(made, "IsEnabled", true); main.GetField("root", F).SetValue(null, made); publicNow["root"] = made;
+                        publicNow["entry"] = ((IList)Assembly.Load(kmc.GetReferencedAssemblies().Single(a => a.Name == "UnityModManager")).GetType("UnityModManagerNet.UnityModManager", true).GetField("modEntries", F).GetValue(null)).Cast<object>().Single(entry => (string)Get(Get(entry, "Info"), "Id") == "KingmakerMountedCombat");
+                        if (moment == "held") publicNow["heldSave"] = true;
+                    }
+                    bool create = PublicIsCreate(scenario), writes = publicJob != null && publicJob.Written != null && PublicStageNow(host, scenario).Contains(create ? "stage 8" : "cleanup save");
+                    bool now = moment == "held" ? writes && publicJob.Held > 0 && publicJob.Held < 3390 : moment == "written" ? writes && publicJob.Held == 0 && publicJob.At > publicJob.CommitFrom + 5 && publicJob.At < publicJob.CommitTo : moment == "closed" ? writes && publicJob.At >= publicJob.CommitTo : PublicStageNow(host, scenario).Contains(create ? "human field" : "mounted");
+                    if (rootBreaks != null && publicJob == null && rootSettled == 0) { rootSettled = publicFrame; rootFile = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, create ? "Manual_1_KMC_CAV.zks" : "Manual_2_KMC_CLEANUP.zks")); }
+                    if (now && rootBreaks == null) { rootBreaks = breaks; rootBreakAt = publicFrame; rootRetains = retains; }
+                };
+                return PublicIsCreate(scenario) ? PublicCreated(n, service, scenario, mods, between, null) : PublicLoaded(n, service, graph, scenario, between);
+            };
+            Func<string, int> at = what => { int found = rootDid.FindIndex(d => d.EndsWith(":" + what)); return found < 0 ? -1 : int.Parse(rootDid[found].Split(':')[0]); }; Func<string, int> times = what => rootDid.Count(d => d.EndsWith(":" + what));
+            foreach (string scenario in new[] { "cavalier-public-create", "cavalier-removal" }) foreach (string moment in new[] { "no save", "held", "written", "closed" }) foreach (bool always in new[] { false, true })
+            {
+                // The update fails once (or before the run is reached, in every frame from then on), through the manager and the root.
+                string breaks = always ? "MountedPersistenceService.Update" : moment == "written" ? "NativeMountedControlService.Update" : "MountedWorldService.UpdatePairs"; var run = play(scenario, moment, breaks, always, 0); int cleaned = at("cleanup"), ended = at("result");
+                string failures = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray()), order = "failed " + rootBreakAt + ", saved " + rootSettled + ", cleanup " + cleaned + ", result " + ended;
+                bool later = rootDid.Any(d => d.EndsWith("UpdatePairs") && int.Parse(d.Split(':')[0]) > rootBreakAt), file = moment == "no save" || rootFile;
+                Check(rootBreakAt > 0 && times("cleanup") == 1 && times("result") == 1 && cleaned >= rootBreakAt && rootDid.FindIndex(d => d.EndsWith(":cleanup")) < rootDid.FindIndex(d => d.EndsWith(":result")) && (moment == "no save" ? ended == rootBreakAt : rootSettled > 0 && cleaned >= rootSettled && file) && !later && !PublicHas("early") && (string)publicNow["completed"] == "FAIL" && failures.Contains("an update failed") && !failures.Contains("Not settled") && !(bool)Get(publicNow["root"], "IsEnabled"),
+                    "08B " + scenario + ", " + moment + ", an update that fails " + (always ? "every time, before the run is asked" : "once, in " + breaks) + ": the save is finished, the mod cleans up, and only then comes the one result; no pair is updated after the failure: " + order + (later ? ", a pair updated" : "") + "; " + failures);
+            }
+            // A cleanup that something holds back is taken again until it is through, and the result waits; one that never gets through has its 150 seconds.
+            foreach (int held in new[] { 40, int.MaxValue })
+            {
+                var run = play("cavalier-public-create", "held", "MountedWorldService.UpdatePairs", false, held); string failures = string.Join(" | ", run["failures"].Select(x => (string)x).ToArray()); int waited = at("result") - rootSettled; bool never = held == int.MaxValue;
+                Check(at("cleanup") >= rootSettled && rootSettled > 0 && times("result") == 1 && rootFile && !rootDid.Any(d => d.EndsWith("UpdatePairs") && int.Parse(d.Split(':')[0]) > rootBreakAt) && (never ? waited >= 2990 && waited < 3010 && failures.Contains("the mod's own cleanup after the update failure") : times("cleanup") == 40 && waited > 5 && waited <= 40 && !failures.Contains("Not settled") && rootDid.FindLastIndex(d => d.EndsWith(":cleanup")) < rootDid.FindIndex(d => d.EndsWith(":result"))),
+                    "08B a cleanup that the mod cannot finish " + (never ? "at all is named after 150 seconds" : "at first is tried again, and the result waits for it") + ": " + times("cleanup") + " tries, " + waited + " frames; " + failures);
+            }
+        }
+        finally { harmony.UnpatchAll("probe.root"); publicNow.Remove("root"); }
     }
 
     // Single faults, each at the place where it can do harm.
