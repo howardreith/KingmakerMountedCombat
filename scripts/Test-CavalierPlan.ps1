@@ -242,10 +242,15 @@ Refuse $supreme 'multiplies damage beside the weapon' 'multiplied precision dama
 Refuse $supreme 'multiplies damage beside the weapon' 'multiplied fire' { param($p) @((At $p 'charge-critical' 'calc').chunks | Where-Object { $_.type -ceq 'Fire' })[0].critical = 3 }
 Defect 'supreme-l20' 'no-condition' 'did not become Stunned' 'the target takes the buff and not the condition'
 Defect 'supreme-l20' 'brief-condition' 'did not last its rounds' 'the condition ends at once'
-Accept (New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' 'natural-expiry') 'a one-round Staggered that runs out within the step'
-Accept (New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' 'late-expiry') 'one that the engine ends a tick late'
+foreach ($expiry in @('natural-expiry','a one-round Staggered that runs out within the step'),@('late-expiry','one that the engine ends a tick late')) {
+    $json = New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' $expiry[0]; Accept $json $expiry[1]
+    $events = (ConvertFrom-Json -InputObject $json).game.cavalierIsolatedCold.combatFixture.plan.events
+    Check (@($events | Where-Object { $_.step -ceq 'charge-resisted' -and $_.k -ceq 'buff-' }).Count -eq 1 -and @($events | Where-Object { $_.step -ceq 'charge-resisted' -and $_.k -ceq 'cond' -and -not $_.on }).Count -eq 1) "OFFLINE $($expiry[0]): that run really holds the expiry"
+}
 Defect 'supreme-l20' 'suppressed-condition' 'did not end once, with its buff' 'the condition is suppressed after one second and its buff removed on time'
 Defect 'supreme-l20' 'late-suppression' 'did not end once, with its buff' 'the condition ends half a second before its buff'
+Defect 'supreme-l20' 'early-removal' 'did not last its rounds' 'the condition and its buff are removed together half a second early'
+Defect 'supreme-l20' 'clipped-condition' 'will not last its rounds' 'the buff''s remaining time is half a second short'
 Defect 'supreme-l20' 'permanent-condition' 'will not last its rounds' 'the buff is made permanent just before it would expire'
 Defect 'supreme-l20' 'shortened-condition' 'will not last its rounds' 'the buff''s remaining time is shortened'
 Defect 'supreme-l20' 'surviving-condition' 'did not end once, with its buff' 'the condition outlives its buff'

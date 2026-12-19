@@ -81,11 +81,12 @@ public static partial class CavalierChargeProbe
     // The one round of Staggered running out while the charge step still lasts: as the engine ends it, and three ways it must not be read as that.
     static void RunOut(Action<double> pass)
     {
-        if (stagger == null || Array.IndexOf(new[] { "natural-expiry", "late-expiry", "suppressed-condition", "late-suppression", "shortened-condition", "permanent-condition", "surviving-condition" }, planFault) < 0) return;
+        if (stagger == null || Array.IndexOf(new[] { "natural-expiry", "late-expiry", "suppressed-condition", "late-suppression", "early-removal", "shortened-condition", "clipped-condition", "permanent-condition", "surviving-condition" }, planFault) < 0) return;
         var buff = stagger; stagger = null; var state = buff.Owner.State;
         if (planFault == "shortened-condition") { Set(buff, "m_EndTime", (TimeSpan?)(Game.Instance.Player.GameTime + TimeSpan.FromSeconds(3))); return; }
+        if (planFault == "clipped-condition") { Set(buff, "m_EndTime", (TimeSpan?)(Game.Instance.Player.GameTime + TimeSpan.FromSeconds(5.53))); return; }
         if (planFault == "permanent-condition") { pass(5.75); Set(buff, "m_EndTime", null); return; }
-        pass(planFault == "suppressed-condition" ? 1 : planFault == "late-suppression" ? 5.53 : planFault == "late-expiry" ? 6.3 : 6);
+        pass(planFault == "suppressed-condition" ? 1 : planFault == "late-suppression" || planFault == "early-removal" ? 5.53 : planFault == "late-expiry" ? 6.3 : 6);
         if (planFault != "surviving-condition") state.RemoveCondition(UnitCondition.Staggered);
         if (planFault == "suppressed-condition") pass(5);
         if (planFault == "late-suppression") pass(0.53);
