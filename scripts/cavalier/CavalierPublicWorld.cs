@@ -18,8 +18,8 @@ using Newtonsoft.Json.Linq;
 // by a worker long after the request. The product's own update runs every stage; what it asks of the game is written down with its frame.
 public static partial class CavalierChassisProbe
 {
-    // One load or save: the loading process ends first, the worker writes from CommitFrom to CommitTo, the record is closed last.
-    sealed class PublicJob { public int At, Loading, CommitFrom, CommitTo, Closed; public Action Loaded, Written, Callback; }
+    // One load or save. The mod may hold a save back until running actions end (Held), and only while time goes on; then the loading process ends first, the worker writes from CommitFrom to CommitTo, the record is closed last.
+    sealed class PublicJob { public int Held, At, Loading, CommitFrom, CommitTo, Closed; public Action Loaded, Written, Callback; }
     static PublicJob publicJob; static Action publicEnter; static int publicEnterIn, publicFrame;
     static readonly List<string> publicDone = new List<string>();
     static bool PublicWorldLoaded { get { return PublicHas("world"); } }
@@ -37,8 +37,8 @@ public static partial class CavalierChassisProbe
             case "EnableNativeSlotRotation": case "DisableNativeSlotRotation": return null;
             case "CavalierDialogShown": return PublicHas("dialog");
             case "CreateMenuIdle": return !PublicWorldLoaded && publicEnter == null && publicJob == null;
-            case "IsLoadingProcessActive": case "get_IsLoadingInProcess": return publicJob != null && publicJob.At < publicJob.Loading;
-            case "SaveWaits": return false;
+            case "IsLoadingProcessActive": case "get_IsLoadingInProcess": return publicJob != null && publicJob.Held == 0 && publicJob.At < publicJob.Loading;
+            case "SaveWaits": return publicJob != null && publicJob.Held > 0;
             case "SaveCommitting": return publicJob != null && publicJob.At >= publicJob.CommitFrom && publicJob.At < publicJob.CommitTo;
             case "get_HasPendingWrites": return publicJob != null && publicJob.Written != null && publicJob.At < publicJob.Closed;
             case "get_CurrentlyLoadedArea": return PublicWorldLoaded ? publicAreaNow : null;
@@ -68,7 +68,7 @@ public static partial class CavalierChassisProbe
     // The request returns at once; the worker's file is there only when its commit ends.
     static void PublicWrite(SaveInfo saved, string leaf, Action callback, Action settled)
     {
-        int busy = PublicHas("slowWriter") ? 3400 : 60; publicJob = new PublicJob { Loading = 6, CommitFrom = 4, CommitTo = busy, Closed = busy + 3, Callback = callback, Written = () => {
+        int busy = PublicHas("slowWriter") ? 3400 : 60; publicJob = new PublicJob { Held = PublicHas("heldSave") ? 3400 : 0, Loading = 6, CommitFrom = 4, CommitTo = busy, Closed = busy + 3, Callback = callback, Written = () => {
             string path = Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf); File.WriteAllText(path, "saved " + leaf); SetMember(saved, "FolderName", path); ((List<SaveInfo>)publicNow["saveList"]).Add(saved);
             Put(publicNow["scope"], "admittedNativeWriteRequests", (int)Get(publicNow["scope"], "admittedNativeWriteRequests") + 1); if (settled != null) settled(); } };
     }
@@ -77,6 +77,7 @@ public static partial class CavalierChassisProbe
     {
         if (publicEnter != null && --publicEnterIn <= 0) { var enter = publicEnter; publicEnter = null; if (PublicHas("loseAtCallback")) ((PublicLab)publicNow["lab"]).Phase.Dispose(); enter(); }
         var job = publicJob; if (job == null) return;
+        if (job.Held > 0) { if (!PublicHas("paused")) job.Held--; return; }
         job.At++;
         if (job.At == job.Loading) { if (job.Loaded != null) job.Loaded(); if (job.Callback != null) job.Callback(); }
         if (job.At == job.CommitTo && job.Written != null) job.Written();
@@ -157,6 +158,14 @@ public static partial class CavalierChassisProbe
             string place = PublicIsCreate(scenario) ? "stage 8 (writing)" : "cleanup save (writing)", leaf = PublicIsCreate(scenario) ? "Manual_1_KMC_CAV.zks" : "Manual_2_KMC_CLEANUP.zks"; int asked = 0; bool before = false, there = false;
             var run = play(scenario, host => { at(scenario, "", () => { })(host); if (asked == 0 && PublicStageNow(host, scenario).Contains(place)) { asked = publicFrame; before = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf)); PublicCall(host, "Abort", new InvalidOperationException("an update failed")); } if (asked != 0) there = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf)); });
             Check(asked != 0 && !before && there && failed() && publicFrame > asked + 20 && said(run).Contains("an update failed"), "08B " + scenario + " aborted while its save is being written: the file is finished first, then comes the failed result, " + (publicFrame - asked) + " frames later: " + said(run));
+        }
+        // The same while the mod still holds the save back: nothing is loading or written then, a paused world would never let it go, and the 170
+        // seconds here are longer than the limit for what only has to be cleared away.
+        foreach (string scenario in new[] { "cavalier-public-create", "cavalier-removal" })
+        {
+            string leaf = PublicIsCreate(scenario) ? "Manual_1_KMC_CAV.zks" : "Manual_2_KMC_CLEANUP.zks"; int asked = 0; bool paused = false, before = false, there = false;
+            var run = play(scenario, host => { publicNow["heldSave"] = true; string path = Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf); if (asked == 0 && publicJob != null && publicJob.Written != null && publicJob.Held > 0 && publicJob.Held < 3390 && PublicStageNow(host, scenario).Contains(PublicIsCreate(scenario) ? "stage 8" : "cleanup save")) { asked = publicFrame; paused = PublicHas("paused"); before = File.Exists(path); PublicCall(host, "Abort", new InvalidOperationException("an update failed")); } if (asked != 0) there = File.Exists(path); });
+            Check(asked != 0 && !paused && !before && there && failed() && publicFrame > asked + 3390 && said(run).Contains("an update failed") && !said(run).Contains("Not settled"), "08B " + scenario + " aborted while the mod still holds its save back: the world goes on, the save is written and settled, then comes the failed result, " + (publicFrame - asked) + " frames later: " + said(run));
         }
         // 3400 frames are 170 seconds: the worker alone outlasts the 150 the rest may take, and the write is closed after that.
         bool slowLost = false; var slow = play("cavalier-public-create", host => { publicNow["slowWriter"] = true; if (!slowLost && PublicStageNow(host, "cavalier-public-create").Contains("stage 8 (writing)")) { slowLost = true; ((PublicLab)publicNow["lab"]).Phase.Dispose(); } });

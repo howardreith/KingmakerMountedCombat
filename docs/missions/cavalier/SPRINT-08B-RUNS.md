@@ -139,7 +139,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL has SIZE bytes with the final order stack (`c258a8ca`) merged, about 60 KB of it for these runs. The limit is 10,485,760. In ordinary play these runs change nothing: what they add to the composition root applies to a guarded run alone.
+The DLL has 10,433,024 bytes with the final order stack (`c258a8ca`) merged, about 60 KB of it for these runs. The limit is 10,485,760. In ordinary play these runs change nothing: what they add to the composition root applies to a guarded run alone.
 
 ## OWN, for the plan engine
 
