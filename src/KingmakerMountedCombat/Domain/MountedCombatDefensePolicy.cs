@@ -126,27 +126,22 @@ namespace KingmakerMountedCombat.Domain
         internal static MountedCombatDefenseTransition RiderTurnPrepared(MountedCombatDefenseState state) =>
             new MountedCombatDefenseTransition { State = default(MountedCombatDefenseState), ChargeSwift = state.Owed || state.Window };
 
-        // A window that still owes its Swift action: it became due outside combat, where the engine keeps no cooldown. The debt runs
-        // beside the window and ends with it. A window without one was charged when it began, as every window of an older save was.
-        internal static MountedCombatDefenseTransition HoldDebt(MountedCombatDefenseState state)
+        // What a transition costs, where the engine can keep it: only for a combatant whose fight is prepared. Outside combat no cooldown
+        // counts down, and preparing a fight clears them all. There the Swift action stays owed beside its window and ends with it.
+        internal static MountedCombatDefenseTransition Settle(MountedCombatDefenseTransition transition, bool fighting)
         {
-            state.Owed = true;
-            return new MountedCombatDefenseTransition { State = state };
+            if (!transition.ChargeSwift || fighting) return transition;
+            transition.ChargeSwift = false;
+            transition.State.Owed = true;
+            return transition;
         }
 
-        // A real-time fight was prepared, which cleared every cooldown: only an unpaid window is charged, once, and keeps its end.
-        internal static MountedCombatDefenseTransition FightBegan(MountedCombatDefenseState state)
+        // State seen in real time: the mode changed, the unit left or began a fight, or a save was loaded. Nothing is refunded. A borrowed
+        // action is charged and the use runs a whole window. An unpaid window is charged, once, as soon as its unit is in a prepared fight,
+        // and keeps its end. A window without a debt was charged when it began, as every window of an older save was.
+        internal static MountedCombatDefenseTransition RealTimeObserved(MountedCombatDefenseState state, bool fighting)
         {
-            var owes = state.Window && state.Owed;
-            if (owes) state.Owed = false;
-            return new MountedCombatDefenseTransition { State = state, ChargeSwift = owes };
-        }
-
-        // Turn-based state observed in real time: the mode changed, or a save made in the other mode was loaded. Nothing
-        // is refunded: the debt is charged and the use runs a whole real-time window. An unpaid window is already that.
-        internal static MountedCombatDefenseTransition RealTimeObserved(MountedCombatDefenseState state)
-        {
-            if (!state.Spent && !state.Owed || state.Window && state.Owed) return new MountedCombatDefenseTransition { State = state };
+            if (state.Window ? !state.Owed || !fighting : !state.Spent && !state.Owed) return new MountedCombatDefenseTransition { State = state };
             return new MountedCombatDefenseTransition { State = new MountedCombatDefenseState { Window = true }, ChargeSwift = state.Owed };
         }
     }
