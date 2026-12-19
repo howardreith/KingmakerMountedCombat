@@ -1,8 +1,9 @@
 # Focused gate of Sprint 08C (C08C-1): the Cavalier qualification ledger and its rules (scripts/cavalier/CavalierVerdict.ps1).
-#   no parameter        the gate, first of three parts that can run at the same time: the contract against the charter and the plans, the tracked
-#                       ledger and its page, a complete synthetic set, the corruptions of its claims, evidence, refusals, candidate, gate log, reviews and
-#                       issues, and mixed results. Test-CavalierVerdictRefusals.ps1 corrupts the launches and restoration of the same set, and
-#                       Test-CavalierVerdictEvidence.ps1 replays real evidence, real incidents and a real gate log.
+#   no parameter        the gate, first of four parts that can run at the same time: the contract against the charter and the plans, the tracked
+#                       ledger and its page, a complete synthetic set, the corruptions of its claims, evidence, refusals, candidate, gate log, reviews,
+#                       issues and history, and mixed results. Test-CavalierVerdictRefusals.ps1 corrupts the launches and restoration of the same set, and
+#                       Test-CavalierVerdictEvidence.ps1 replays real evidence, real incidents and a real gate log. Test-CavalierVerdictWalk.ps1
+#                       walks through a whole honest candidate and takes one thing away at each place.
 #   -Ledger <path>      reads one ledger against the lab and prints its verdict. Exit 0: valid, HOLD or not. Exit 2: it claims too much.
 #   -DescribeRun <id>   prints what the ledger must say about one run, with its launch and hashes, to be put into its case.
 # It reads the lab and writes below its own temporary folder, beside one checkout of a candidate's source below the lab's analysis-cache while that
@@ -25,6 +26,7 @@ if ($Ledger) {
     foreach ($row in $verdict.rows) { Write-Output ('{0,-4} {1,-8} {2} of {3} points' -f $row.row, $row.status, $row.passed, $row.of) }
     foreach ($text in $verdict.refusals) { Write-Output ('REFUSED  ' + $text) }
     foreach ($text in $verdict.gaps) { Write-Output ('OPEN     ' + $text) }
+    foreach ($text in $verdict.checked) { Write-Output ('ASKED    ' + $text) }; foreach ($text in $verdict.beyond) { Write-Output ('NOT SAID ' + $text) }
     Write-Output ('VERDICT ' + $verdict.label + $(if ($verdict.refusals.Count -ne 0) { ' (the ledger claims what its evidence does not carry)' }))
     if ($verdict.refusals.Count -ne 0) { exit 2 }
     exit 0
@@ -86,7 +88,7 @@ try {
     . $NewSet
     $complete = Get-KmcVerdict (Get-Book) $lab $source -ValidatorTest -ContractPath $full
     foreach ($line in (@($complete.refusals) + @($complete.gaps) | Select-Object -First 6)) { Write-Output ('    complete set: ' + $line) }
-    Check ($complete.label -ceq 'VALIDATOR TEST ONLY: CONSIDER FOR RELEASE' -and @($complete.rows | Where-Object { $_.status -cne 'PASS' }).Count -eq 0) ('the complete synthetic set passes, labeled as a validator test only (' + $selections.Count + ' cases, ' + $points.Count + ' points)')
+    Check ($complete.label -ceq ('VALIDATOR TEST ONLY: ' + $KmcVerdictComplete) -and @($complete.rows | Where-Object { $_.status -cne 'PASS' }).Count -eq 0) ('the complete synthetic set passes, labeled as a validator test only (' + $selections.Count + ' cases, ' + $points.Count + ' points)')
     $posed = Get-KmcVerdict (Get-Book) $lab $source
     Check ($posed.recommendation -ceq 'HOLD' -and (Find-Text $posed.refusals 'never exchanged') -and (Find-Text $posed.refusals 'it is a synthetic sample')) 'the same set is refused as a qualification ledger'
     $book = Get-Book; $book.purpose = 'qualification'; $posed = Get-KmcVerdict $book $lab $source
@@ -179,7 +181,7 @@ try {
     # A refusal leaves nothing, whatever the file that is left is called. A launch of its own, refused by the ledger, with one trace under its ID.
     $hollow = 'synthetic-cavalier-removal-absent-02'
     function Add-Hollow($Book, [string]$Path) {
-        Save-Before $budgetPath; $budget = Read-Own $budgetPath; $budget.entries = @($budget.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:hollow'; kind = 'native'; selection = 'cavalier-removal-absent/-/launch/' + $hollow; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:20:00Z'; endedUtc = '2026-12-19T10:20:20Z' }); Write-Json $budgetPath $budget
+        Save-Before $budgetPath; $budget = Read-Own $budgetPath; $budget.entries = @($budget.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:hollow'; kind = 'native'; selection = 'cavalier-removal-absent/-/launch/' + $hollow; launch = $true; batchKey = 'cavalier-removal-absent/-'; status = 'failed'; startedUtc = '2026-12-19T10:20:00Z'; endedUtc = '2026-12-19T10:20:20Z' }); Write-Json $budgetPath $budget
         if ($Path) { $file = Join-Path $lab $Path; Save-Before $file; Write-Json $file ([ordered]@{ synthetic = $note; runId = $hollow }) }
         $case = Get-Case $Book 'cavalier-removal-absent'; $case.attempts = @([pscustomobject]@{ runId = $hollow; entry = 'synthetic-budget:hollow'; result = 'FAIL'; refused = $true; cause = 'called a refusal' }) + @($case.attempts)
     }
@@ -197,13 +199,28 @@ try {
         Refuse ('an occupied run ID with a file ' + $row[0]) 'it left evidence, so it was not refused before its transaction: base-game-isolation-admission' { param($b) Add-Occupied $b { $file = Join-Path $lab $extra; Save-Before $file; Write-Json $file $row[1]; [IO.File]::SetLastWriteTimeUtc($file, $row[2]) } }
     }
 
+    # An older package with the candidate's own DLL is history: listed or not, without credit, and settled.
+    $same = 'synthetic-older-01'
+    foreach ($listed in @($true, $false)) { $book = Get-Book; $old = Add-Older $book 'plan/lion-call' $same; if ($listed) { $book.earlier = @(New-History $old 'plan/lion-call' $script:dll) }; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+        Check ($verdict.label -ceq $complete.label) ('a settled run of an older package with the same DLL is history, ' + $(if ($listed) { 'listed' } else { 'and needs no listing' })) }
+    Refuse 'the same run in place of the candidate''s own' 'it started before the package was built' { param($b) $old = Add-Older $b 'plan/lion-call' $same; (Get-Case $b 'plan/lion-call').attempts = @($old) }
+    Refuse 'the same run without its settlement' ('Restoration of ' + $same + ' is pending') { param($b) $null = Add-Older $b 'plan/lion-call' $same; [IO.File]::Delete((Get-RunPath $same 'cavalier-profile-settled.json')) }
+    Refuse 'the same run with the candidate''s package' ('Run ' + $same + ' is not listed') { param($b) $null = Add-Older $b 'plan/lion-call' $same; Edit-Json (Get-ReceiptPath $same 'transactions') { param($j) $j.packageSha256 = $script:packageHash } }
+    Refuse 'the same run without a launch of its own' ('Run ' + $same + ' is not listed') { param($b) $null = Add-Older $b 'plan/lion-call' $same; Edit-Budget { param($j) $j.entries = @($j.entries | Where-Object { -not $_.selection.EndsWith($same) }) } }
+    # Run IDs that begin like a folder's prefix, each with its four folders.
+    foreach ($id in @('profile-synthetic-paladin-01','persistence-synthetic-paladin-01')) {
+        $book = Get-Book; $old = Add-Older $book 'cavalier-isolated-paladin' $id; foreach ($place in @('runtime-backups','runtime-staging')) { $folder = Join-Path $lab ($place + '\' + $id); [void][IO.Directory]::CreateDirectory($folder) }
+        $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; $found = @(Get-KmcVerdictInventory $lab | Where-Object { $_.run -clike '*synthetic-paladin-01' } | ForEach-Object { $_.run } | Sort-Object -Unique); Undo-All
+        Check ($verdict.label -ceq $complete.label -and $found.Count -eq 1 -and $found[0] -ceq $id) ('the four folders of ' + $id + ' are all its own')
+    }
+
     # ---- 5. Mixed results: each state by its own evidence, HOLD, and the gap with its next step.
     $book = Get-Book; $book.recommendation = 'HOLD'
     $failed = Add-Run $book 'plan/supreme-l20' 'synthetic-plan-supreme-l20-02' 'FAIL' '2026-12-19T16:00:00Z' @(); $case = Get-Case $book 'plan/supreme-l20'; $case.attempts = @($case.attempts) + @($failed); $case.status = 'FAIL'; $case.next = 'Correct it, then run the next declared run ID.'
     Set-Unrun $book 'cavalier-strike-low'; $case = Get-Case $book 'cavalier-strike-low'; $case.status = 'BLOCKED'; $case.blocked = [pscustomobject]@{ cause = 'technical'; reason = 'Its run IDs are not declared.' }; $case.next = 'Declare them.'
     Set-Unrun $book 'plan/marks-l12'; (Get-Case $book 'plan/marks-l12').next = 'Run it on the candidate.'
     # Honest failures before a pass, none of which takes it away: refused before its transaction, failed by the last reader, recovered.
-    Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:refused'; kind = 'native'; selection = 'cavalier-plan/mighty-l11/launch/' + $run; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:20:00Z'; endedUtc = '2026-12-19T10:20:20Z' }) }
+    Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:refused'; kind = 'native'; selection = 'cavalier-plan/mighty-l11/launch/' + $run; launch = $true; batchKey = 'cavalier-plan/mighty-l11'; status = 'failed'; startedUtc = '2026-12-19T10:20:00Z'; endedUtc = '2026-12-19T10:20:20Z' }) }
     $late = Add-Run $book $one 'synthetic-plan-mighty-l11-02' 'PASS' '2026-12-19T10:30:00Z' @(); Edit-Budget { param($j) (Get-Entry $j 'synthetic-plan-mighty-l11-02').status = 'failed' }; $late.result = 'FAIL'; $late.cause = 'its last reader refused it'
     $blocked = Add-Run $book 'plan/sword-l20' 'synthetic-plan-sword-l20-02' 'FAIL' '2026-12-19T10:40:00Z' @(); Add-Recovery $blocked.runId '2026-12-19T10:44:00Z'
     $blocked.files = (Get-KmcVerdictAttempt $lab $blocked.runId).files

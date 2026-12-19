@@ -12,19 +12,19 @@ if (-not $LabRoot) { $LabRoot = [IO.Path]::GetFullPath((Join-Path $repo '..\..')
 try {
     . $NewSet
     $complete = Get-KmcVerdict (Get-Book) $lab $source -ValidatorTest -ContractPath $full
-    Check ($complete.label -ceq 'VALIDATOR TEST ONLY: CONSIDER FOR RELEASE') 'the complete synthetic set passes before it is corrupted'
+    Check ($complete.label -ceq ('VALIDATOR TEST ONLY: ' + $KmcVerdictComplete)) 'the complete synthetic set passes before it is corrupted'
     $one = 'plan/mighty-l11'; $run = Get-RunName $one
     # The launch and its outcome.
     Refuse 'a PASS result file after which the last reader failed' 'the launcher ended it as failed, not as passed' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).status = 'failed' } }
     Refuse 'a launch that still runs' 'its launch is still "running"' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).status = 'running' } }
     Refuse 'a pass without a launch in any budget' 'no workflow budget holds its launch' { param($b) Edit-Budget { param($j) $j.entries = @() } }
-    Refuse 'the launch of another selection' 'its launch is of plan/supreme-l20' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).selection = 'cavalier-plan/supreme-l20/launch/' + $run } }
+    Refuse 'the launch of another selection' 'its launch is of plan/supreme-l20' { param($b) Edit-Budget { param($j) $e = Get-Entry $j $run; $e.selection = 'cavalier-plan/supreme-l20/launch/' + $run; $e.batchKey = 'cavalier-plan/supreme-l20' } }
     Refuse 'a launch from before the package' 'started before the package was built' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).startedUtc = '2026-12-19T09:59:59Z' } }
     Refuse 'evidence from another launch' 'evidence is not of this launch' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).endedUtc = (Get-Entry $j $run).startedUtc } }
     Refuse 'one run for two cases' 'one launch is listed twice' { param($b) (Get-Case $b 'plan/supreme-l20').attempts = @((Get-Case $b $one).attempts) }
     Refuse 'a failed attempt that nobody listed' 'Launch synthetic-plan-mighty-l11-02 of budget synthetic-budget \(failed\) is not listed' { param($b) [void](Add-Run $b $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T15:00:00Z' @()) }
     Refuse 'the same attempt hidden behind the name of a played session' 'Launch synthetic-plan-mighty-l11-02 of budget synthetic-budget \(failed\) is not listed' { param($b) [void](Add-Run $b $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T15:00:00Z' @()); (Get-Case $b 'manual/M1').attempts[0].session = 'synthetic-plan-mighty-l11-02' }
-    Refuse 'a launch that left no evidence' 'Launch synthetic-lost-01 of budget synthetic-budget \(failed\) is not listed' { param($b) Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:lost'; kind = 'native'; selection = 'cavalier-plan/mighty-l11/launch/synthetic-lost-01'; launch = $true; status = 'failed'; startedUtc = '2026-12-19T15:00:00Z'; endedUtc = '2026-12-19T15:01:00Z' }) } }
+    Refuse 'a launch that left no evidence' 'Launch synthetic-lost-01 of budget synthetic-budget \(failed\) is not listed' { param($b) Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:lost'; kind = 'native'; selection = 'cavalier-plan/mighty-l11/launch/synthetic-lost-01'; launch = $true; batchKey = 'cavalier-plan/mighty-l11'; status = 'failed'; startedUtc = '2026-12-19T15:00:00Z'; endedUtc = '2026-12-19T15:01:00Z' }) } }
     Refuse 'a refusal claimed for a launch that had opened its transaction' 'it opened a transaction, so it was not refused before one' { param($b) $late = Add-Run $b $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T15:00:00Z' @(); (Get-Case $b $one).attempts = @([pscustomobject]@{ runId = $late.runId; entry = $late.entry; result = 'FAIL'; refused = $true; cause = 'called a refusal' }) + @((Get-Case $b $one).attempts) }
     Refuse 'a refusal that hides under an older run''s ID' 'Launch synthetic-plan-mighty-l11-00 of budget synthetic-budget \(failed\) is not listed' { param($b) [void](Add-Earlier $b $one 'synthetic-plan-mighty-l11-00') }
     Refuse 'the evidence of an older run claimed for that launch' 'its evidence is not of this launch' { param($b) $late = Add-Earlier $b $one 'synthetic-plan-mighty-l11-00'; $old = $b.earlier[0]; $b.earlier = @(); $claim = Get-KmcVerdictAttempt $lab 'synthetic-plan-mighty-l11-00'; $claim.entry = $late.entry; $claim.cause = 'called a failure of the new launch'; $claim.result = 'FAIL'; (Get-Case $b $one).attempts = @($claim) + @((Get-Case $b $one).attempts) }
@@ -77,6 +77,12 @@ try {
     Refuse 'a staging owner of another build alone, from after the package' 'Restoration of synthetic-stranger-04 is pending: its restoration receipts are missing' { param($b) Add-Owner $b64 '2026-12-19T15:00:00Z' }
     $book = Get-Book; Add-Owner $b64 '2026-12-18T12:00:00Z'; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($verdict.label -ceq $complete.label) 'the staging of an older build from before the package is history'
+    # The same folder under a listed run is compared with that run.
+    Refuse 'the staging owner of another run under a listed one' 'the owner record of its staging is of another run, transaction, scenario or build' { param($b) $path = Get-OwnerPath $run; Save-Before $path; Write-Text $path ([IO.File]::ReadAllText((Get-OwnerPath (Get-RunName 'plan/lion-call')))) }
+    Refuse 'a listed run without its staging owner' 'the owner record of its staging is missing or of another package' { param($b) $path = Get-OwnerPath $run; Save-Before $path; [IO.File]::Delete($path) }
+    # Windows knows one file where a rule may see two names.
+    foreach ($who in @('a pass','a recovered failure')) { Refuse ('a pending receipt in capitals under ' + $who) 'which spells its run ID in another way' { param($b) $id = $run; if ($who -ceq 'a recovered failure') { Add-Recovered $b; $id = $early }; $path = Get-ReceiptPath $id.ToUpperInvariant() 'save-transactions'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note; runId = $id; token = (Get-Text $id); phase = 'prepared' }) } }
+    Refuse 'a recovery in capitals under a pass' 'is spelled in another way than the launcher writes it' { param($b) $path = Get-RunPath $run 'PROFILE-RECOVERY.json'; Save-Before $path; Write-Json $path (New-Recovery $run '2026-12-19T15:00:00Z'); Set-Sealed $b $run }
     # A failure keeps its game record and its request.
     function Add-Failed($Book, [scriptblock]$Change) { $late = Add-Run $Book $one $early 'FAIL' '2026-12-19T10:30:00Z' @(); & $Change | Out-Null; $late.files = (Get-KmcVerdictAttempt $lab $early).files; (Get-Case $Book $one).attempts = @($late) + @((Get-Case $Book $one).attempts) }
     Refuse 'a failure with another game record and no request' 'the launcher judged another game record' { param($b) Add-Failed $b { Edit-Json (Get-RunPath $early 'runtime-game-result.json') { param($j) $j.processId = 8 }; [IO.File]::Delete((Get-RunPath $early 'runtime-request.json')) } }
@@ -97,6 +103,11 @@ try {
     Refuse 'a receipt without its time' 'its evidence is not of this launch' { param($b) Edit-Receipt $b $run { param($j) $j.PSObject.Properties.Remove('preparedAtUtc') } 'transactions' }
     Refuse 'a launch without its end' 'its evidence is not of this launch' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).PSObject.Properties.Remove('endedUtc') } }
     Refuse 'a launch entry that cannot be read' 'of budget synthetic-budget \(unreadable\) is not listed' { param($b) Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:odd'; kind = 'native'; launch = $true; status = 'failed' }) } }
+    function Add-Entry($More) { Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]$More) } }
+    $whatif = @{ entryId = 'synthetic-budget:whatif'; kind = 'native'; selection = 'cavalier-plan/mighty-l11/whatif/synthetic-lost-01'; launch = $false; batchKey = $null; batchId = $null; status = 'completed'; startedUtc = '2026-12-19T15:00:00Z'; endedUtc = '2026-12-19T15:01:00Z' }
+    $book = Get-Book; Add-Entry $whatif; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($verdict.label -ceq $complete.label) 'a WhatIf starts nothing and needs no listing'
+    foreach ($row in @(@('selection','cavalier-plan/mighty-l11/launch/synthetic-lost-01'),@('batchKey','cavalier-plan/mighty-l11'),@('batchId','synthetic-budget:one'),@('kind','launch'))) { Refuse ('a budget entry that calls itself no launch, but not by its ' + $row[0]) 'of budget synthetic-budget \(unreadable\) is not listed' { param($b) $more = $whatif.Clone(); $more[$row[0]] = $row[1]; Add-Entry $more } }
     Refuse 'an empty budget entry beside good ones' 'of budget synthetic-budget \(unreadable\) is not listed' { param($b) Edit-Budget { param($j) $j.entries = @($j.entries) + @($null) } }
     $book = Get-Book; $path = Join-Path $lab 'runtime-state\workflow-budgets\synthetic-other.json'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note; entries = @() }); $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($verdict.label -ceq $complete.label) 'a budget with an empty list of entries hides nothing'

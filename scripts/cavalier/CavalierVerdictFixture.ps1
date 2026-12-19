@@ -42,12 +42,13 @@ $budgetPath = Join-Path $lab 'runtime-state\workflow-budgets\synthetic-budget.js
 function Write-Budget { Write-Json $budgetPath ([ordered]@{ synthetic = $note; budgetId = 'synthetic-budget'; entries = $script:entries.ToArray() }) }
 function Add-Launch([string]$Selection, [string]$Run, [string]$Status, [DateTimeOffset]$Started, [string]$Id = '') {
     $id = $(if ($Id) { $Id } else { 'synthetic-budget:' + $Run }); $key = $(if ($Selection -clike 'plan/*') { 'cavalier-plan/' + $Selection.Substring(5) } else { $Selection + '/-' })
-    $script:entries.Add([ordered]@{ entryId = $id; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; status = $Status; startedUtc = $Started.AddSeconds(-30).ToString('o'); endedUtc = $Started.AddSeconds(25).ToString('o') }); return $id
+    $script:entries.Add([ordered]@{ entryId = $id; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; batchKey = $key; status = $Status; startedUtc = $Started.AddSeconds(-30).ToString('o'); endedUtc = $Started.AddSeconds(25).ToString('o') }); return $id
 }
 function New-Composed([string]$Run) { return [ordered]@{ observerResultSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'observer-result.json')); observerRequestSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'observer-request.json')); archiveMembers = [ordered]@{ sourcePath = 'X:\lab\cleanup.zks' } } }
 # What the launcher photographs of the profile under its lock: the two settings, with their digests.
 $prefs = '[{"name":"synthetic","kind":"DWord","value":1}]'
 function Get-SnapshotPath([string]$Run) { return (Join-Path $lab ('runtime-backups\profile-' + $Run + '\snapshot.json')) }
+function Get-OwnerPath([string]$Run) { return (Join-Path $lab ('runtime-staging\persistence-' + $Run + '\owner.json')) }
 function Write-Snapshot([string]$Run) { Write-Json (Get-SnapshotPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; token = (Get-Text $Run); paramsSha256 = $b64; playerPrefsJson = $prefs }) }
 # One run in the shape the launcher leaves behind. What its stand-in reader will assert is in "shown", by name.
 function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [string]$When, $Names) {
@@ -68,19 +69,21 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     }
     if (-not $lost) { Write-Json (Get-RunPath $Run 'runtime-game-result.json') $record }
     Write-Json (Get-RunPath $Run 'runtime-result.json') ($head + [ordered]@{ status = $Status; startedAtUtc = $started.ToString('o'); completedAtUtc = $started.AddSeconds(20).ToString('o'); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = $(if (-not $lost) { Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-game-result.json') }); errors = $errors })
-    Write-Json (Get-RunPath $Run 'cavalier-display-start.json') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; requestHash = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-request.json')); snapshotHash = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); prefsHash = (Get-Text $prefs) })
-    Write-Json (Get-RunPath $Run 'orchestration.json') ([ordered]@{ synthetic = $note; cavalierDisplayReceiptSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'cavalier-display-start.json')); runId = $Run; scenario = $scenario; status = $Status; stage = 'restored'; startedAtUtc = $started.ToString('o'); combinedTransactionState = 'X:\lab\runtime-state\run-transactions\' + $Run + '.json'; kingmakerProcessId = 7; completedAtUtc = $started.AddSeconds(20).ToString('o') })
+    # The old Paladin scenario has no declared run IDs, so its launcher writes no display receipt.
+    if ($Selection -cne 'cavalier-isolated-paladin') { Write-Json (Get-RunPath $Run 'cavalier-display-start.json') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; requestHash = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-request.json')); snapshotHash = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); prefsHash = (Get-Text $prefs) }) }
+    Write-Json (Get-RunPath $Run 'orchestration.json') ([ordered]@{ synthetic = $note; cavalierDisplayReceiptSha256 = $(if ($Selection -cne 'cavalier-isolated-paladin') { Get-KmcVerdictSha256 (Get-RunPath $Run 'cavalier-display-start.json') }); runId = $Run; scenario = $scenario; status = $Status; stage = 'restored'; startedAtUtc = $started.ToString('o'); combinedTransactionState = 'X:\lab\runtime-state\run-transactions\' + $Run + '.json'; kingmakerProcessId = 7; completedAtUtc = $started.AddSeconds(20).ToString('o') })
     Write-Json (Get-RunPath $Run 'cavalier-profile-settled.json') ([ordered]@{ synthetic = $note; runId = $Run; profileRestoredAndVerified = $true })
     $observer = $Selection -ceq 'cavalier-removal-absent'
     Write-Json (Get-ReceiptPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(2).ToString('o'); restoredAtUtc = $started.AddSeconds(18).ToString('o'); modsDigestBefore = $b64; saveInventoryDigestBefore = $c64; restoredModsDigest = $b64; restoredSaveInventoryDigest = $c64
         modsRestored = $true; saveProtectionPassed = $true; baselineImmutable = $true; workingRestored = $true; saveWriteAllowlistPassed = $true; restorationErrors = @() })
     Write-Json (Get-ReceiptPath $Run 'transactions') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(3).ToString('o'); packageSha256 = $(if ($observer) { $script:observerHash } else { $script:packageHash }); beforeDigest = $b64; restoredDigest = $b64 })
+    Write-Json (Get-OwnerPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; transactionToken = $token; scenario = $scenario; packageSha256 = $script:packageHash; dllSha256 = $script:dll })
     Set-Written $Run $started.AddSeconds(19)
 }
 # Files are written when the run says so, not when this test makes them.
 function Set-Written([string]$Run, [DateTimeOffset]$At) {
     foreach ($path in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -Recurse -File | ForEach-Object { $_.FullName }) + @((Get-ReceiptPath $Run), (Get-ReceiptPath $Run 'transactions') | Where-Object { Test-Path -LiteralPath $_ })) { [IO.File]::SetLastWriteTimeUtc($path, $At.UtcDateTime) }
-    $folder = Split-Path -Parent (Get-SnapshotPath $Run); if (Test-Path -LiteralPath $folder) { [IO.File]::SetLastWriteTimeUtc((Get-SnapshotPath $Run), $At.UtcDateTime); [IO.Directory]::SetCreationTimeUtc($folder, $At.UtcDateTime); [IO.Directory]::SetLastWriteTimeUtc($folder, $At.UtcDateTime) }
+    foreach ($file in @((Get-SnapshotPath $Run), (Get-OwnerPath $Run))) { if (Test-Path -LiteralPath $file) { $folder = Split-Path -Parent $file; [IO.File]::SetLastWriteTimeUtc($file, $At.UtcDateTime); [IO.Directory]::SetCreationTimeUtc($folder, $At.UtcDateTime); [IO.Directory]::SetLastWriteTimeUtc($folder, $At.UtcDateTime) } }
 }
 
 $undo = New-Object Collections.Generic.List[object]; $kept = $null
@@ -100,14 +103,14 @@ function Edit-Receipt($Book, [string]$Run, [scriptblock]$Change, [string]$Kind =
 function Edit-Budget([scriptblock]$Change) { Edit-Json $budgetPath $Change }
 function Get-Entry($Budget, [string]$Run) { return @($Budget.entries | Where-Object { $_.selection.EndsWith('/launch/' + $Run) })[0] }
 function Get-Case($Book, [string]$Selection) { return @($Book.cases | Where-Object { $_.selection -ceq $Selection })[0] }
-function Remove-Run([string]$Run) { foreach ($path in @(@(if (Test-Path -LiteralPath (Get-RunPath $Run '')) { Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File | ForEach-Object { $_.FullName } }) + (Get-ReceiptPath $Run) + (Get-ReceiptPath $Run 'transactions') + (Get-SnapshotPath $Run))) { if (Test-Path -LiteralPath $path) { Save-Before $path; [IO.File]::Delete($path) } }; foreach ($folder in @((Get-RunPath $Run ''), (Split-Path -Parent (Get-SnapshotPath $Run)))) { if (Test-Path -LiteralPath $folder) { [IO.Directory]::Delete($folder) } } }
+function Remove-Run([string]$Run) { foreach ($path in @(@(if (Test-Path -LiteralPath (Get-RunPath $Run '')) { Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File | ForEach-Object { $_.FullName } }) + (Get-ReceiptPath $Run) + (Get-ReceiptPath $Run 'transactions') + (Get-SnapshotPath $Run) + (Get-OwnerPath $Run))) { if (Test-Path -LiteralPath $path) { Save-Before $path; [IO.File]::Delete($path) } }; foreach ($folder in @((Get-RunPath $Run ''), (Split-Path -Parent (Get-SnapshotPath $Run)), (Split-Path -Parent (Get-OwnerPath $Run)))) { if (Test-Path -LiteralPath $folder) { [IO.Directory]::Delete($folder) } } }
 function Remove-Launch([string]$Run) { Edit-Budget { param($j) $j.entries = @($j.entries | Where-Object { -not $_.selection.EndsWith('/launch/' + $Run) }) } }
 function Set-Unrun($Book, [string]$Selection) { $case = Get-Case $Book $Selection; $case.status = 'NOT RUN'; $case.attempts = @(); $case.next = 'Run it.'; Remove-Run (Get-RunName $Selection); Remove-Launch (Get-RunName $Selection) }
 # A further run beside the set, with its launch; everything of it goes with the undo.
 function Add-Run($Book, [string]$Selection, [string]$Run, [string]$Status, [string]$When, $Names) {
     Save-Before $budgetPath; $count = $script:entries.Count; $id = Add-Launch $Selection $Run $(if ($Status -ceq 'PASS') { 'completed' } else { 'failed' }) ([DateTimeOffset]$When); $budget = Read-Own $budgetPath; $budget.entries = @($budget.entries) + @($script:entries[$count]); $script:entries.RemoveAt($count); Write-Json $budgetPath $budget
     New-SyntheticRun $Selection $Run $Status $When $Names
-    foreach ($file in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File)) { $undo.Add(@($file.FullName, $null)) }; $undo.Add(@((Get-SnapshotPath $Run), $null)); foreach ($kind in @('run-transactions','transactions')) { $undo.Add(@((Get-ReceiptPath $Run $kind), $null)) }
+    foreach ($file in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File)) { $undo.Add(@($file.FullName, $null)) }; $undo.Add(@((Get-SnapshotPath $Run), $null)); $undo.Add(@((Get-OwnerPath $Run), $null)); foreach ($kind in @('run-transactions','transactions')) { $undo.Add(@((Get-ReceiptPath $Run $kind), $null)) }
     $attempt = Get-KmcVerdictAttempt $lab $Run; if ($Status -cne 'PASS') { $attempt.cause = 'a synthetic failure' }; return $attempt
 }
 # A launch that started no game. As "Before" it failed under the lock on a changed display, as its launcher really leaves that: two errors, the second
@@ -116,7 +119,7 @@ function Add-Run($Book, [string]$Selection, [string]$Run, [string]$Status, [stri
 function Add-Unstarted($Book, [string]$Selection, [string]$Run, [string]$When, [switch]$Before) {
     $null = Add-Run $Book $Selection $Run 'FAIL' $When @(); $first = $(if ($Before) { 'Unsupported Cavalier display at preflight or launch (mode 1920x1080, logical 1536x864, remote False).' } else { 'Runtime request branch is outside the KMC prefix.' })
     foreach ($leaf in @('orchestration.json','runtime-game-result.json','cavalier-display-start.json','observer-request.json') + $(if ($Before) { @('runtime-request.json') } else { @() })) { [IO.File]::Delete((Get-RunPath $Run $leaf)) }
-    if ($Before) { foreach ($kind in @('run-transactions','transactions')) { [IO.File]::Delete((Get-ReceiptPath $Run $kind)) } }
+    if ($Before) { foreach ($kind in @('run-transactions','transactions')) { [IO.File]::Delete((Get-ReceiptPath $Run $kind)) }; [IO.File]::Delete((Get-OwnerPath $Run)) }
     $root = 'X:\lab\runtime-staging\persistence-' + $Run + '\Saved Games'; $errors = @($first) + @(if ($Before) { "Isolated cold root inventory failed: Cannot find path '$root' because it does not exist." })
     Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = @($first) }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }
     $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = $first; return $late
@@ -135,16 +138,22 @@ function Add-Recovery([string]$Run, [string]$When) {
     $path = Get-RunPath $Run 'cavalier-profile-settled.json'; Save-Before $path; [IO.File]::Delete($path); $path = Get-RunPath $Run 'profile-recovery.json'; Save-Before $path
     Write-Json $path (New-Recovery $Run $When)
 }
+# A run of an older package with the same DLL, from before the candidate's own.
+function Add-Older($Book, [string]$Selection, [string]$Run) {
+    $now = @($script:commit, $script:packageHash); $script:commit = 'e' * 40; $script:packageHash = 'd' * 64
+    try { return (Add-Run $Book $Selection $Run 'PASS' '2026-12-18T12:00:00Z' @()) } finally { $script:commit = $now[0]; $script:packageHash = $now[1] }
+}
+function New-History($Attempt, [string]$Selection, [string]$Dll) { return [pscustomobject]@{ runId = $Attempt.runId; entry = $Attempt.entry; selection = $Selection; result = $Attempt.result; commit = 'e' * 40; dllSha256 = $Dll; gameResultSha256 = $Attempt.files.'runtime-game-result.json'; note = 'an older build' } }
 # A run of an older build under this ID, listed as history, and after it a launch on the candidate that was refused because the ID was taken.
 function Add-Earlier($Book, [string]$Selection, [string]$Run) {
     $now = @($script:commit, $script:dll); $script:commit = 'e' * 40; $script:dll = 'e' * 64
     try { $old = Add-Run $Book $Selection $Run 'PASS' '2026-12-18T12:00:00Z' @() } finally { $script:commit = $now[0]; $script:dll = $now[1] }
     $Book.earlier = @($Book.earlier) + @([pscustomobject]@{ runId = $Run; entry = $old.entry; selection = $Selection; result = 'PASS'; commit = 'e' * 40; dllSha256 = 'e' * 64; gameResultSha256 = $old.files.'runtime-game-result.json'; note = 'an older build' })
     $key = $(if ($Selection -clike 'plan/*') { 'cavalier-plan/' + $Selection.Substring(5) } else { $Selection + '/-' })
-    Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:reused'; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:10:00Z'; endedUtc = '2026-12-19T10:10:09Z' }) }
+    Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:reused'; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; batchKey = $key; status = 'failed'; startedUtc = '2026-12-19T10:10:00Z'; endedUtc = '2026-12-19T10:10:09Z' }) }
     return [pscustomobject]@{ runId = $Run; entry = 'synthetic-budget:reused'; result = 'FAIL'; refused = $true; cause = 'its run ID was taken by a run of an older build' }
 }
-function Undo-All { for ($i = $undo.Count - 1; $i -ge 0; $i--) { if ($null -eq $undo[$i][1]) { if (Test-Path -LiteralPath $undo[$i][0]) { [IO.File]::Delete($undo[$i][0]) } } else { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $undo[$i][0])); [IO.File]::WriteAllBytes($undo[$i][0], $undo[$i][1]); [IO.File]::SetLastWriteTimeUtc($undo[$i][0], $undo[$i][2]); if ($undo[$i][0] -clike '*\snapshot.json') { $folder = Split-Path -Parent $undo[$i][0]; [IO.Directory]::SetCreationTimeUtc($folder, $undo[$i][2]); [IO.Directory]::SetLastWriteTimeUtc($folder, $undo[$i][2]) } } }; $undo.Clear(); foreach ($name in @('runtime-backups','runtime-evidence','runtime-staging')) { $place = Join-Path $lab $name; if (Test-Path -LiteralPath $place) { foreach ($folder in @(Get-ChildItem -LiteralPath $place -Directory | Where-Object { @(Get-ChildItem -LiteralPath $_.FullName -Recurse -File).Count -eq 0 })) { Remove-Item -LiteralPath $folder.FullName -Recurse } } } }
+function Undo-All { for ($i = $undo.Count - 1; $i -ge 0; $i--) { if ($null -eq $undo[$i][1]) { if (Test-Path -LiteralPath $undo[$i][0]) { [IO.File]::Delete($undo[$i][0]) } } else { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $undo[$i][0])); [IO.File]::WriteAllBytes($undo[$i][0], $undo[$i][1]); [IO.File]::SetLastWriteTimeUtc($undo[$i][0], $undo[$i][2]); if ((Split-Path -Leaf $undo[$i][0]) -cin @('snapshot.json','owner.json')) { $folder = Split-Path -Parent $undo[$i][0]; [IO.Directory]::SetCreationTimeUtc($folder, $undo[$i][2]); [IO.Directory]::SetLastWriteTimeUtc($folder, $undo[$i][2]) } } }; $undo.Clear(); foreach ($name in @('runtime-backups','runtime-evidence','runtime-staging')) { $place = Join-Path $lab $name; if (Test-Path -LiteralPath $place) { foreach ($folder in @(Get-ChildItem -LiteralPath $place -Directory | Where-Object { @(Get-ChildItem -LiteralPath $_.FullName -Recurse -File).Count -eq 0 })) { Remove-Item -LiteralPath $folder.FullName -Recurse } } } }
 function Get-Book { return ($script:text | ConvertFrom-Json) }
 # The author still claims a release; the verdict must be HOLD, for the expected reason.
 function Refuse([string]$Name, [string]$Pattern, [scriptblock]$Change) {
@@ -209,7 +218,7 @@ $NewSet = {
     $gateLog = Join-Path $lab 'logs\gate.log'; Write-Text $gateLog $gateText
     $reviewFolder = Join-Path $lab 'reviews\all'; Write-Json (Join-Path $reviewFolder 'run.json') ([ordered]@{ synthetic = $note; candidate = $reviewed; snapshotHead = $reviewed; snapshotDirtyEntries = 0; resultPresent = $true }); Write-Text (Join-Path $reviewFolder 'review.md') ($note + "`n`n" + (@(@($stand.children) + @($stand.issues.PSObject.Properties | ForEach-Object { Read-KmcVerdictList $_.Value 'accepts' }) | ForEach-Object { '**VERDICT ' + $_ + ': ACCEPT**' }) -join "`n"))
     $receipt = [ordered]@{ receipt = 'reviews/all'; reviewSha256 = (Get-KmcVerdictSha256 (Join-Path $reviewFolder 'review.md')); runSha256 = (Get-KmcVerdictSha256 (Join-Path $reviewFolder 'run.json')) }
-    $script:text = [ordered]@{ schema = 'kmc-cavalier-verdict-2'; purpose = 'validator-test'; recommendation = 'CONSIDER FOR RELEASE'
+    $script:text = [ordered]@{ schema = 'kmc-cavalier-verdict-2'; purpose = 'validator-test'; recommendation = $KmcVerdictComplete
         candidate = [ordered]@{ state = 'frozen'; reviewedCommit = $reviewed; commit = $script:commit; tree = $tree; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; packageManifest = $package.packageManifest; packageManifestSha256 = $package.packageManifestSha256; packageSha256 = $package.packageSha256; observer = $observer }
         regression = [ordered]@{ log = 'logs/gate.log'; logSha256 = (Get-KmcVerdictSha256 $gateLog) }; cases = @($cases); uncovered = @(); earlier = @()
         reviews = @($stand.children | ForEach-Object { [ordered]@{ child = $_; verdict = 'accepted'; commit = $reviewed; receipt = $receipt.receipt; reviewSha256 = $receipt.reviewSha256; runSha256 = $receipt.runSha256; next = $null } })

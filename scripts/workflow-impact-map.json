@@ -163,6 +163,7 @@
         "scripts/Test-CavalierVerdict.ps1",
         "scripts/Test-CavalierVerdictRefusals.ps1",
         "scripts/Test-CavalierVerdictEvidence.ps1",
+        "scripts/Test-CavalierVerdictWalk.ps1",
         "scripts/cavalier/CavalierVerdictFixture.ps1",
         "scripts/cavalier/CavalierVerdict.ps1",
         "scripts/cavalier/Read-CavalierVerdictRuns.ps1",
@@ -172,7 +173,8 @@
       "focusedTests": [
         "Test-CavalierVerdict.ps1",
         "Test-CavalierVerdictRefusals.ps1",
-        "Test-CavalierVerdictEvidence.ps1"
+        "Test-CavalierVerdictEvidence.ps1",
+        "Test-CavalierVerdictWalk.ps1"
       ],
       "nativeRoutes": [
         "none: it reads the records of finished runs and starts nothing"

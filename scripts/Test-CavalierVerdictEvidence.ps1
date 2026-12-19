@@ -153,6 +153,10 @@ $said = [ordered]@{ whole = (Ask { } $false); loaded = (Ask { param($r) $r.obser
         $path = Join-Path $owing ('runtime-evidence\' + $incidents[0] + '\profile-recovery.json'); Write-Text $path ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-evidence\' + $incidents[1] + '\profile-recovery.json'))))
         Check ((Get-KmcVerdictDebt $owing $incidents[0]).Count -ne 0) 'real incidents: the recovery of another run settles nothing'
         Check (@($named | Where-Object { (Get-KmcVerdictDebt $owing $_ $contract.resolved).Count -ne 0 -or (Get-KmcVerdictDebt $owing $_).Count -eq 0 }).Count -eq 0) ('old receipts without a settlement stand only by the contract''s own list: ' + ($named -join ', '))
+        # Each exception covers its own documented fault and nothing else.
+        $path = Join-Path $owing ('runtime-state\save-transactions\' + $named[0] + '.json'); Write-Json $path ([ordered]@{ runId = $named[0]; phase = 'prepared' }); $further = Find-Text (Get-KmcVerdictDebt $owing $named[0] $contract.resolved) 'it has a receipt in save-transactions'; [IO.File]::Delete($path)
+        $path = Join-Path $owing ('runtime-state\transactions\' + $named[0] + '.json'); $was = [IO.File]::ReadAllText($path); $value = $was | ConvertFrom-Json; $value.phase = 'staged'; Write-Json $path $value; $early = Find-Text (Get-KmcVerdictDebt $owing $named[0] $contract.resolved) 'its staging receipt does not show'; Write-Text $path $was
+        Check ($further -and $early -and (Get-KmcVerdictDebt $owing $named[0] $contract.resolved).Count -eq 0) 'and not beside another receipt, or one of the Mods folder that was not put back'
         $path = Join-Path $owing ('runtime-state\run-transactions\' + $named[0] + '.json'); Write-Text $path ([IO.File]::ReadAllText($path) + "`n")
         Check ((Get-KmcVerdictDebt $owing $named[0] $contract.resolved).Count -ne 0) 'and only with their own bytes'
     } else { Write-Output '    UNASSESSED the incident receipts are not on this machine; five checks did not run' }
