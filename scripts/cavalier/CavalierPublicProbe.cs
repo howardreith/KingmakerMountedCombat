@@ -26,7 +26,6 @@ using Newtonsoft.Json.Linq;
 // passing of time, casting, mounting, saving and the cleanup scan. Nothing here shows that the game does its part.
 public static partial class CavalierChassisProbe
 {
-    static Action<Natives, object, object> publicCases;
     static readonly Dictionary<string, object> publicNow = new Dictionary<string, object>();
     static readonly List<UnitDescriptor> publicUnits = new List<UnitDescriptor>();
     static readonly Dictionary<UnitDescriptor, UnitEntityData> publicPets = new Dictionary<UnitDescriptor, UnitEntityData>();

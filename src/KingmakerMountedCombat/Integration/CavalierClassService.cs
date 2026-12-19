@@ -61,6 +61,8 @@ namespace KingmakerMountedCombat.Integration
         private const double RetrySeconds = 30;
         private bool waitingReported;
         private string reportedFailure, reportedRefusal;
+        // Why the last offer was refused, for the record of a guarded run.
+        internal string OfferRefusal => reportedRefusal;
         private DateTime nextOfferUtc;
 
         internal void Update()

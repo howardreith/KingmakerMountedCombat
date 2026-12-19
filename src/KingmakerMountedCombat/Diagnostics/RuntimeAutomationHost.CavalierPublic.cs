@@ -72,6 +72,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 evidence["public"] = publicEvidence;
                 publicOffer.Open();
             }
+            publicEvidence["refusal"] = service.OfferRefusal;
             if (!service.PrivatelyPublished) return false;
             publicEvidence["classesOffered"] = CavalierPublicSteps.Ids(root.CharacterClasses);
             publicEvidence["privateAuthorization"] = createHeldAuthorization != null || cavalierHeldAuthorization != null || cavalierAuthorizationInUse != null;
@@ -287,7 +288,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (window.LevelUpController != null || window.HideInterface) throw new InvalidOperationException("The level-up window is busy or hidden.");
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(unit(), null, null, LevelUpState.CharBuildMode.LevelUp));
             });
-            Then("window rows", () => CavalierPublicSteps.Rows(window).Length != 0 && ++frames > 5, 15);
+            Then("window rows", () => {
+                publicEvidence["window"] = window.CurrentPhase + "/" + (window.LevelUpController != null) + "/" + CavalierPublicSteps.Rows(window).Length;
+                return CavalierPublicSteps.Rows(window).Length != 0 && ++frames > 5;
+            }, 15);
         }
 
         // The mouse window builds its class rows once and keeps them. A player opens it for the human, sees the class, takes it, takes the Fighter

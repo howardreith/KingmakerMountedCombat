@@ -193,6 +193,45 @@
       ]
     },
     {
+      "id": "cavalier-public",
+      "title": "The guarded runs with the public offer (Sprint 08B)",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/CavalierPublic.cs",
+        "src/KingmakerMountedCombat/Diagnostics/CavalierPublicSteps.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublic.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublicCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierClassService.cs",
+        "src/KingmakerMountedCombat/Integration/MountedRemovalPreparation.cs",
+        "tools/KmcRemovalObserver/ObserverRequest.cs",
+        "scripts/Test-CavalierPublic.ps1",
+        "scripts/cavalier/CavalierPublicProbe.cs",
+        "scripts/runtime/CavalierPublic.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierPublic.ps1",
+        "Test-CavalierCatalog.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierIsolatedCreate.ps1",
+        "Test-CavalierPublicationScenario.ps1",
+        "Test-CavalierPublicationProfileProtection.ps1",
+        "Test-StartupSmokeRewrite.ps1",
+        "Test-OwnerStockObserverRequest.ps1"
+      ],
+      "nativeRoutes": [
+        "PUB, then PUB-COLD and REM on its Manual, then REM-ABSENT on the cleanup save; BASE; PRE (docs/missions/cavalier/SPRINT-08B-RUNS.md)"
+      ],
+      "neighbors": [
+        "the older isolated-create and isolated-cold runs, which share the first stages and the save authority"
+      ],
+      "safetyChecks": [
+        "no run reaches the public offer without the switch commit, its own isolated saves and the launcher's lock, asked again before every step"
+      ]
+    },
+    {
       "id": "cavalier-challenge",
       "title": "Cavalier Challenge and Demanding Challenge (Sprint 02A)",
       "paths": [

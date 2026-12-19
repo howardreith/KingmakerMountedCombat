@@ -191,6 +191,6 @@ $game = [ordered]@{
     subscenarioResults = @([ordered]@{ name = [string]$request.scenario; status = [string]$result.status
         assertionPassCount = [int]$result.checkPassCount; assertionFailCount = [int]$result.checkFailCount; errors = @($result.errors | ForEach-Object { [string]$_ }) })
 }
-if ($absent) { Assert-KmcPublicAbsent $request ([pscustomobject]$game) }
+if ($absent) { Assert-KmcPublicAbsent $request (ConvertTo-Json $game -Depth 20 | ConvertFrom-Json) }
 Write-KmcJsonAtomic $GameResultPath $game
 Write-Host "OBSERVER RESULT CHECKS PASS=$checks FAIL=0 status=$($result.status)"

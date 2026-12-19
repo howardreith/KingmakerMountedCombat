@@ -68,6 +68,9 @@ public static partial class CavalierChassisProbe
     static int CatalogChallenges(int level) { return new[] { 1, 4, 7, 10, 13, 16, 19 }.Count(at => at <= level); }
     static int CatalogTacticians(int level) { return new[] { 1, 5, 10, 15, 20 }.Count(at => at <= level); }
 
+    // The cases of the Sprint 08B gate, which run in this world instead of these.
+    static Action<Natives, object, object> publicCases = null;
+
     // ---- The engine boundary.
     static BlueprintRoot catalogRoot;
     static readonly List<string> catalogPets = new List<string>();

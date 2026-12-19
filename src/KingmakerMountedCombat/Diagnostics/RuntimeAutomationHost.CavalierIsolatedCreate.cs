@@ -80,7 +80,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 // An unexpected native message box stops the unattended run at once: nobody is there to answer it.
                 if (CavalierDialogShown()) { createFailures.Add("An unexpected native dialog is shown at stage " + createStage + "."); FinishCavalierIsolatedCreate(service); return; }
                 // Every stage stops on an earlier failure: nothing later (a world, a publication, a hire, a save) follows it.
-                if (createFailures.Count != 0 || !PublicStands(service, createFailures)) { FinishCavalierIsolatedCreate(service); return; }
+                if (createFailures.Count != 0) { FinishCavalierIsolatedCreate(service); return; }
+                if (!PublicStands(service, createFailures)) { FinishCavalierIsolatedCreate(service); return; }
                 switch (createStage)
                 {
                     case 0:
@@ -207,8 +208,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (CavalierPublic.IsCreate(request.Scenario)) { CreateStage(60); return; }
                         FinishCavalierIsolatedCreate(service);
                         return;
+                    case 40: case 41: case 60:
+                        UpdateCavalierPublicCreate(service, game);
+                        return;
                     default:
-                        if (CavalierPublic.IsCreate(request.Scenario)) { UpdateCavalierPublicCreate(service, game); return; }
                         if (CreatePaladinCase && createStage >= 20) { UpdateCavalierPaladin(service, game); return; }
                         if (!CreatePawCase) { createFailures.Add("Unknown isolated create stage " + createStage + "."); return; }
                         UpdateCavalierPaw(service, game);

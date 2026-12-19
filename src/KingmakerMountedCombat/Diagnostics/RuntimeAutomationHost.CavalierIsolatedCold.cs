@@ -135,7 +135,8 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
-                if (coldFailures.Count != 0 || !PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
+                if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
+                if (!PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
                 switch (coldStage)
                 {
                     case 0:
