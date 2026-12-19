@@ -48,5 +48,29 @@ Wide 'paw-reaction' 'guard-free' 'rolled 2 dice' 'the check of the dog''s defens
 Wide 'paw-reaction' 'reaction-forgotten' 'hit-owed' 'the ward''s reroll leaves no debt'
 Wide 'paw-reaction' 'debt-kept' 'was not paid at the start of his turn' 'the debt is never paid'
 Alter 'paw-reaction' 'result is' 'a checked hit that stood' { param($p) (At $p 'hit-checked' 'roll').result = 'Hit' }
+# The engine's own verdict on a mounted charge: the compiled method that PlanCharge asks, on the traces recorded above and on the same ones altered.
+$decides = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost').GetMethod('PlanOneCharge', [Reflection.BindingFlags]'Static,NonPublic')
+function Charged([string]$Step, [bool]$Pounce, [bool]$Accepted, [string]$Name, [scriptblock]$Edit) {
+    $p = (ConvertFrom-Json -InputObject $breadth['charge-tb']).game.cavalierIsolatedCold.combatFixture.plan; $r = (Row $p $Step).result; $rows = New-Object Collections.ArrayList; foreach ($e in $p.events) { if ($e.step -ceq $Step) { [void]$rows.Add($e) } }
+    if ($Edit) { $null = & $Edit $rows $r }; $list = [Newtonsoft.Json.Linq.JArray]::Parse((ConvertTo-Json -InputObject $rows.ToArray() -Depth 20))
+    $said = $decides.Invoke($null, [object[]]@($list, 'rider', $Step.Replace('charge-', 't-'), [int]$r.command, [int]$r.order, $Pounce)); Check ($said -eq $Accepted) "the engine $(if ($Accepted) { 'accepts' } else { 'refuses' }) $Name"
+}
+function Swing($Rows, [int]$At) { return @($Rows | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[$At] }
+function Shell($Rows) { return @($Rows | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitUseAbility' })[0] }
+function Again($Row) { return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Row -Depth 20) }
+Charged 'charge-low' $false $true 'one strike of one charge'
+Charged 'charge-pounce' $true $true 'the three swings of one charge of a rider with Pounce'
+Charged 'charge-first' $false $true 'a charge on whose way a hostile made an opportunity attack'
+Charged 'charge-pounce' $false $false 'three swings of a rider without Pounce'
+Charged 'charge-pounce' $true $false 'a second ability act of the rider in the same charge' { param($Rows) $two = Again (Shell $Rows); $two.command = 999999; [void]$Rows.Add($two) }
+Charged 'charge-pounce' $true $false 'the charge''s ability paid twice' { param($Rows) [void]$Rows.Add((Again (Shell $Rows))) }
+Charged 'charge-low' $false $false 'a charge whose paid ability is another command' { param($Rows) (Shell $Rows).command = 999999 }
+Charged 'charge-low' $false $false 'a charge without its paid ability' { param($Rows) $Rows.Remove((Shell $Rows)) }
+Charged 'charge-pounce' $true $false 'a later swing of another command' { param($Rows) (Swing $Rows 2).order = 999999 }
+Charged 'charge-pounce' $true $false 'a later swing that is no charge' { param($Rows) (Swing $Rows 1).charge = $false }
+Charged 'charge-pounce' $true $false 'a later swing at somebody else' { param($Rows) (Swing $Rows 1).to = 't-other' }
+Charged 'charge-low' $false $false 'a charge without a strike' { param($Rows) $Rows.Remove((Swing $Rows 0)) }
+$asks = [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs')), 'PlanVerdict\(order != null && order\.IsActed && \(int\)result\["admissions"\] == 1 && PlanOneCharge\(planTrace\.Events\.Skip\(since\), PlanName\(actor\), PlanName\(target\), CavalierPlanTrace\.Id\(shell\), CavalierPlanTrace\.Id\(order\),\s+actor\.Descriptor\.State\.Features\.Pounce\), refuse, result, "The mounted charge"\)')
+Check ($asks.Count -eq 1) 'PlanCharge gives that method its own events, shell, order and the rider''s Pounce, beside one admission'
 # The vocabulary of the generic reader they widened: several acts of one charge are its Pounce, never swings of two kinds.
 Alter 'charge-tb' 'acted 3 times' 'a charge with an ordinary swing in it' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-pounce' -and $_.k -ceq 'attack' })[2].charge = $false }

@@ -595,7 +595,18 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
             result["attacks"] = PlanAttacks(actor, target, since, true);
-            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && ((int)result["attacks"] == 1 || (int)result["attacks"] > 1 && actor.Descriptor.State.Features.Pounce), refuse, result, "The mounted charge");
+            PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && PlanOneCharge(planTrace.Events.Skip(since), PlanName(actor), PlanName(target), CavalierPlanTrace.Id(shell), CavalierPlanTrace.Id(order),
+                actor.Descriptor.State.Features.Pounce), refuse, result, "The mounted charge");
+        }
+
+        // What the trace must hold of one mounted charge: the rider's one ability act, the order's own, and at least one swing at the target, every one
+        // of the rider's charged and by that order; more than one only by a rider with Pounce. His opportunity attacks are not the charge's.
+        private static bool PlanOneCharge(IEnumerable<JToken> rows, string rider, string target, int shell, int order, bool pounce)
+        {
+            var spent = rows.Where(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["unit"] == rider && (string)row["type"] == nameof(UnitUseAbility)).ToArray();
+            var swings = rows.Where(row => (string)row["k"] == "attack" && (string)row["by"] == rider && !(bool)row["opportunity"]).ToArray();
+            return spent.Length == 1 && (int)spent[0]["command"] == shell && (swings.Length == 1 || swings.Length > 1 && pounce) &&
+                swings.All(row => (bool)row["charge"] && (string)row["to"] == target && (int)row["order"] == order);
         }
 
         // ---- time and turns
