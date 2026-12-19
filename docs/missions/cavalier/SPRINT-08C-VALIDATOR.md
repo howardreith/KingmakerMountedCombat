@@ -1,5 +1,15 @@
 # Sprint 08C · The validator of the ledger
 
+**This program is not part of the candidate, and work on it has ended** (19 December 2026, after ten reviews). It stays on this branch as a private aid. The documents that count are on
+`codex/kmc-cav-08-verdict-docs`; those on this branch are older. The tenth review left four findings open in the program:
+
+- It takes a verdict with any words in brackets, such as `VERDICT 08B (BATCH 1): ACCEPT`, for an acceptance of the whole child, and one that is only quoted too.
+- It does not compare a review's text with the reviewer's last message in `events.jsonl`.
+- It asks for the selection of a launch but not for its batch, and does not count the five selections and two attempts of a batch.
+- It cannot match a launch that was started without a run ID.
+
+So its "COMPLETE" must not be used in place of a review. Its `-DescribeRun` and its walk can be used.
+
 `scripts/cavalier/CavalierVerdict.ps1` asks the questions of [SPRINT-08C-VERDICT.md](SPRINT-08C-VERDICT.md), section 2, of the ledger and the lab. The documents stand without it.
 
 Its answer is **HOLD**, or at best **"COMPLETE: READY FOR INDEPENDENT REVIEW"**: the evidence is whole and fits together. It recommends nothing. Each answer lists what was asked and what it does not
