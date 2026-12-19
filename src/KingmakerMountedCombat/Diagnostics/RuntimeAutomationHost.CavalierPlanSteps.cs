@@ -214,16 +214,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 at = CavalierPlanTrace.Now;
             }
 
+            // After the walk: a push counts as shift, and the parts stay as they are.
+            internal void Rest()
+            {
+                Shift += BannerDistance(mover.Position, last);
+                last = mover.Position;
+            }
+
             internal void Sample()
             {
                 var step = BannerDistance(mover.Position, last);
                 var now = CavalierPlanTrace.Now;
                 var walks = CavalierMoverSpeed.Walks(mover);
-                if (step > 0f && path && over && !walks)
-                {
-                    Shift += step;
-                    last = mover.Position;
-                }
+                if (step > 0f && path && over && !walks) Rest();
                 else if (step > 0f)
                 {
                     var speed = mover.Stats.Speed.ModifiedValue;
@@ -266,11 +269,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 var pace = new PlanPace(mover, true);
                 walks.Add(pace.Parts);
                 yield return PlanWait(() => { pace.Sample(); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
-                shifts.Add(pace.Shift);
                 // The walk is measured. Native ends the path and the order in one tick, and the product's ordinary pass, which sees the first move end,
                 // comes after this one in the same update: what is recorded or ordered next waits for the next update.
                 var updates = 0;
-                yield return PlanWait(() => updates++ != 0, 5, "the update after the walk");
+                yield return PlanWait(() => { pace.Rest(); return updates++ != 0; }, 5, "the update after the walk");
+                shifts.Add(pace.Shift);
             }
             if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);

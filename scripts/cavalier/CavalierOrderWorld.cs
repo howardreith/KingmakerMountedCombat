@@ -338,15 +338,17 @@ public static partial class CavalierChassisProbe
             bool pair = Riding && name == "rider"; var actor = units[name]; var mover = pair ? units["riderMount"] : actor; Type engine = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost"); object host = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(engine);
             OrderStubs.Mount = pair ? mover : null; OrderStubs.Goal = null; OrderStubs.GroundOrders = 0; OrderStubs.Busy.Clear(); OrderStubs.Walkers.Clear(); OrderStubs.Walkers.AddRange(new[] { actor, mover }); double haste = FlameWorld.Haste(orderFault, ++moves), elapsed = 0; int shifts = 0; bool more = true;
             var step = (IEnumerator)engine.GetMethod("PlanFlatten", F).Invoke(null, new object[] { engine.GetMethod("PlanMove", F).Invoke(host, new object[] { actor, lane, result }), (Action)(() => { }) });
-            float to = 0f; bool under = false;
+            float to = 0f; bool under = false, late = false;
             while (more)
             {
                 if (OrderStubs.Goal != null)
                 {
                     float from = mover.Position.x; if (!under) { under = true; FlameWorld.Walking.Add(mover); to = orderFault == "stops-short" && OrderStubs.GroundOrders == 1 ? (from + OrderStubs.Goal.Value) / 2f : OrderStubs.Goal.Value; }
                     float way = (float)(mover.Stats.Speed.ModifiedValue * 0.3048 / 3 * haste * 0.05); bool there = Math.Abs(to - from) <= way; To(name, there ? to : from + (to < from ? -way : way));
-                    if (there) { OrderStubs.Goal = null; under = false; FlameWorld.Walking.Remove(mover); if (orderFault == "shifts-after") shifts = 3; else OrderStubs.Busy.Clear(); }
+                    if (there) { OrderStubs.Goal = null; under = false; FlameWorld.Walking.Remove(mover); if (orderFault == "shifts-after") shifts = 3; else OrderStubs.Busy.Clear(); late = orderFault == "shifts-late"; }
                 }
+                // The order is gone with the path, and the unit is pushed in the very next update.
+                else if (late) { late = false; To(name, mover.Position.x + 0.2f); }
                 // The path is over, the order not yet, and the unit is pushed aside a little.
                 else if (shifts > 0) { if (--shifts == 0) OrderStubs.Busy.Clear(); else To(name, mover.Position.x + 0.1f); }
                 Pass(0.05, () => { SetMember(host, "elapsedSeconds", elapsed += 0.05); return more = step.MoveNext(); });
