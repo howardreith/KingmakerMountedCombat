@@ -11,7 +11,8 @@ function Charisma([string]$Step, [string]$Unit) { return [Math]::Max(0, (Get-Kmc
 # One Will save against the caster's fear: this many dice for the save itself, the Charisma of these calls, and no earlier fright in the numbers.
 function Courage([string]$Step, [string]$Unit, [int]$Dice, [int[]]$Calls) {
     $save = @(Get-KmcPlanEvents $Run $Step 'save'); if ($save.Count -ne 1 -or $save[0].by -cne $Unit -or $save[0].type -cne 'Will' -or $save[0].caster -cne 't-caster') { throw "$Step is not one Will save of $Unit." }
-    if (@($save[0].modifiers | Where-Object { [string]$_.s -clike 'Shaken:*' }).Count) { throw "$Unit was still shaken in $Step." }
+    # The penalty of a fright belongs to the game's own marker of the condition (ShakenSystemCondition, FrightenedSystemCondition), not to the buff that brought it.
+    if (@($save[0].modifiers | Where-Object { [string]$_.s -clike 'Shaken*' -or [string]$_.s -clike 'Frightened*' -or [string]$_.d -ceq 'FearPenalty' }).Count) { throw "$Unit was still shaken in $Step." }
     $own = @($save[0].modifiers | Where-Object { [string]$_.s -clike "${call}:*" }); $held = @($save[0].modifiers | Where-Object { $_.d -ceq 'Competence' })
     if ((@($own | ForEach-Object { [int]$_.v } | Sort-Object) -join ',') -cne (@($Calls | Sort-Object) -join ',') -or $held.Count -ne $own.Count) { throw "The save of $Step does not hold the calls' own bonuses ($($Calls -join ','))." }
     $all = @(Get-KmcPlanEvents $Run $Step 'die' @{ by = $Unit; roll = 'save' }); if ($all.Count -ne $Dice -or @($all | Where-Object { $_.die -ne 20 -or $_.rolls -ne 1 }).Count) { throw "The save of $Step rolled $($all.Count) dice, not $Dice." }

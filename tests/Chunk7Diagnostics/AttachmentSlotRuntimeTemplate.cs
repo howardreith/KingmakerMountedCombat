@@ -121,10 +121,12 @@ namespace UnityEngine
         public Vector3 TransformPoint(Vector3 point) => position + point;
         public Vector3 InverseTransformPoint(Vector3 point) => point - position;
         public void SetParent(Transform parent, bool worldPositionStays) => Engine.SetParent(this, parent);
-        public int GetSiblingIndex() => Engine.Container(this).IndexOf(this);
+        // The game's own player keeps no order of scene roots: a parentless transform always reads 0, and placing it does nothing.
+        public int GetSiblingIndex() => parentNode == null ? 0 : Engine.Container(this).IndexOf(this);
         public void SetSiblingIndex(int index)
         {
             if (failSiblingWrites > 0) { failSiblingWrites--; throw new InvalidOperationException("injected sibling index failure"); }
+            if (parentNode == null) return;
             var list = Engine.Container(this);
             list.Remove(this);
             list.Insert(Math.Max(0, Math.Min(index, list.Count)), this);
@@ -580,7 +582,7 @@ internal static class Program
                 pair.Rider.View.transform.parent != parent && pair.Runtime.HasPresentationAttachmentResidue && pair.Runtime.HasRiderView;
         });
 
-        Check("actual runtime returns a scene-root rider to its exact scene root slot", () =>
+        Check("actual runtime mounts a scene-root rider, a retrained one, and returns him to his exact scene", () =>
         {
             Engine.Reset();
             var first = new GameObject("area-first");
@@ -591,12 +593,11 @@ internal static class Program
             var roots = Engine.SceneRoots(Engine.Area);
             var original = roots.ToArray();
             pair.Attach();
-            var held = roots.Count == original.Length && roots[1].name == "KMC_RiderSiblingSlot";
+            var held = roots.Count == original.Length - 1 && LiveSlots() == 0 && pair.Runtime.PresentationAttachmentRiskState == "active and internally consistent";
             pair.Restore();
-            var exact = roots.SequenceEqual(original) && pair.Rider.View.gameObject.scene == new Scene(Engine.Area);
-            var leftScene = Engine.SceneRoots(Engine.DontDestroy).Any(transform => transform.name == "KMC_RiderSiblingSlot");
+            var exact = roots.Count == original.Length && !original.Except(roots).Any() && pair.Rider.View.gameObject.scene == new Scene(Engine.Area);
             Engine.EndOfFrame();
-            return held && exact && leftScene && LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
+            return held && exact && LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
         });
 
         Check("actual runtime refuses an unloaded root scene before unparenting the rider", () =>
@@ -615,7 +616,22 @@ internal static class Program
             Engine.Unloaded.Remove(Engine.Area);
             pair.Restore();
             Engine.EndOfFrame();
-            return refused && stayed && roots.SequenceEqual(original) && LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
+            return refused && stayed && roots.Count == original.Length && !original.Except(roots).Any() && LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
+        });
+
+        Check("actual runtime releases the polymorph replacement of a scene-root rider into his scene", () =>
+        {
+            Engine.Reset();
+            var pair = new Pair("root", null, Engine.Mounts);
+            pair.Attach();
+            var oldView = pair.Rider.View;
+            var replacement = new GameObject("polymorph-replacement");
+            replacement.transform.SetParent(oldView.transform.parent, false);
+            pair.Rider.View = replacement.AddComponent<KingmakerMountedCombat.Integration.UnitEntityView>();
+            pair.Restore();
+            Engine.EndOfFrame();
+            return pair.Runtime.ReplacementReleased && Engine.SceneRoots(Engine.Area).Contains(oldView.transform) && Engine.SceneRoots(Engine.Area).Contains(replacement.transform) &&
+                LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
         });
 
         Check("actual runtime releases a native polymorph replacement last and restores the old view exactly", () =>

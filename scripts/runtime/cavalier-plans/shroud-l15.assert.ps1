@@ -60,7 +60,9 @@ Case 'C06A-2 against an unmarked undead his own alignment overcomes the reductio
 }
 Case 'C06A-3 a melee hit of the marked undead on him gives one opportunity attack with 2 on its roll and spends his opportunity' { [void](Answer 'hit-rider' 'rider' 'settle-rider') }
 Case 'C06A-3 a hit on an adjacent ally gives one too, and a hit on an ally who stands away gives none' {
-    $near = Answer 'hit-near' 'main' 'settle-near'; $far = Unanswered 'hit-far' 't-marked' 'main' 'settle-far'; Assert-KmcPlanEqual ([int]$far.attack.standing.rider[5]) 1 'opportunities at the hit on the distant ally'; Assert-KmcPlanEqual (Left 'settle-far') 1 'opportunities long after the hit on the distant ally'; Assert-KmcPlanTrue ((Apart $far.attack 'rider' 't-marked') -le (Apart $near.attack 'rider' 't-marked') + 0.3) 'The mark had left the rider.'
+    $near = Answer 'hit-near' 'main' 'settle-near'; $far = Unanswered 'hit-far' 't-marked' 'main' 'settle-far'; Assert-KmcPlanEqual ([int]$far.attack.standing.rider[5]) 1 'opportunities at the hit on the distant ally'; Assert-KmcPlanEqual (Left 'settle-far') 1 'opportunities long after the hit on the distant ally'; $proof = (Get-KmcPlanStrike $Run 'spend' -Charge $false -Opportunity).attack
+    # He threatened the mark at that blow: it stood no farther from him than when the game let him strike it on the same ground afterwards. Otherwise its place, not the ally's, would be the reason.
+    Assert-KmcPlanTrue (@($proof.threats) -ccontains 'rider' -and (Apart $far.attack 'rider' 't-marked') -le (Apart $proof 'rider' 't-marked') + 0.005) 'He did not threaten the mark at the hit on the distant ally.'
     $close = Apart $near.attack 'riderMount' 'main'; $away = Apart $far.attack 'riderMount' 'main'; Assert-KmcPlanTrue ($close -le 2.9 -and $away -gt 3) "The ally stood $close m and $away m from the mount."
 }
 Case 'C06A-3 with his opportunity spent there is none, and that ordinary opportunity attack has no bonus' {

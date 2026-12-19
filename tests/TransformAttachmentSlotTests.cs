@@ -25,7 +25,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("attachment slot keeps one-pair and two-pair controls exact", OneAndTwoPairControlsRemainExact);
             runner.Run("attachment slot keeps the exact slot when an unrelated earlier sibling leaves", UnrelatedEarlierRemovalKeepsExactSlot);
             runner.Run("attachment slot ignores unrelated siblings appended while mounted", UnrelatedAppendedSiblingIsIgnored);
-            runner.Run("attachment slot returns a scene-root rider to its exact scene and root slot", SceneRootReturnsToExactSceneSlot);
+            runner.Run("attachment slot returns a scene-root rider to its exact scene without reserving a place there", SceneRootReturnsToExactScene);
+            runner.Run("attachment slot rolls back and retries the failed steps of a scene-root rider", FailedSceneRootStepsRollBackAndRetry);
             runner.Run("attachment slot rolls back a failed reservation creation without moving the rider", FailedReservationCreationRollsBack);
             runner.Run("attachment slot withdraws a misplaced reservation before any detachment", MisplacedReservationIsWithdrawn);
             runner.Run("attachment slot restores exactly after a failed detachment", FailedDetachmentRestoresExactly);
@@ -190,27 +191,58 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(3, spawned.SiblingIndex, "The appended unrelated sibling was reordered.");
         }
 
-        private static void SceneRootReturnsToExactSceneSlot()
+        private static void SceneRootReturnsToExactScene()
         {
             var hierarchy = new FakeSiblingHierarchy();
             var areaScene = new FakeSiblingScene("area");
             var mountScene = new FakeSiblingScene("mounts");
-            var first = hierarchy.Root("root-first", areaScene);
+            hierarchy.Root("root-first", areaScene);
             var rider = hierarchy.Root("rider", areaScene);
-            var last = hierarchy.Root("root-last", areaScene);
+            hierarchy.Root("root-last", areaScene);
             var anchor = hierarchy.Root("anchor", mountScene);
             var lease = hierarchy.CreateLease();
-            lease.Acquire(rider, anchor);
-            TestRunner.Equal(3, areaScene.Roots.Count, "The root reservation did not hold the vacated scene slot.");
-            TestRunner.Equal(1, areaScene.Roots.IndexOf(hierarchy.Reservations[0]), "The root reservation is not in the exact scene slot.");
+            for (var cycle = 0; cycle < 2; cycle++)
+            {
+                lease.Acquire(rider, anchor);
+                TestRunner.True(ReferenceEquals(rider.Parent, anchor) && lease.SiblingReservationIntact && !lease.HoldsSiblingReservation,
+                    "A scene-root rider was not attached without a reservation.");
+                TestRunner.Equal(0, hierarchy.Reservations.Count, "A place was reserved among scene roots, which have no order.");
+                rider.WorldPosition = "elsewhere";
+                lease.Restore();
+                TestRunner.True(ReferenceEquals(rider.RootScene, areaScene) && rider.Parent == null && rider.WorldPosition == "position",
+                    "A scene-root rider was not returned to its exact original scene and pose.");
+                TestRunner.True(lease.LastRestoreVerified && !lease.IsAcquired && !lease.LastRestoreUsedReservation && !lease.LastRestoreUsedCapturedOrdinal &&
+                    !lease.SiblingReservationIntact && areaScene.Roots.Count == 3, "The scene root's return was not verified.");
+            }
+        }
+
+        private static bool Fails<T>(Action action) where T : Exception
+        {
+            try { action(); return false; }
+            catch (T) { return true; }
+        }
+
+        private static void FailedSceneRootStepsRollBackAndRetry()
+        {
+            var hierarchy = new FakeSiblingHierarchy();
+            var areaScene = new FakeSiblingScene("area");
+            var rider = hierarchy.Root("rider", areaScene);
+            var anchor = hierarchy.Root("anchor");
+            var lease = hierarchy.CreateLease();
+            hierarchy.IgnoreAttachments = 1;
+            TestRunner.True(Fails<InvalidOperationException>(() => lease.Acquire(rider, anchor)), "A failed step of the scene root was not reported.");
             lease.Restore();
-            TestRunner.True(ReferenceEquals(rider.RootScene, areaScene) && rider.Parent == null,
-                "A scene-root rider was not returned to its exact original scene.");
-            TestRunner.True(areaScene.Roots.SequenceEqual(new[] { first, rider, last }), "The scene root slot was not restored exactly.");
-            TestRunner.True(hierarchy.DontDestroyOnLoad.Roots.Contains(hierarchy.Reservations[0]),
-                "The released root reservation did not leave the original scene within the call.");
-            hierarchy.EndFrame();
-            TestRunner.Equal(0, hierarchy.LiveReservations, "The released root reservation was not destroyed.");
+            TestRunner.True(lease.LastRestoreVerified && rider.Parent == null && ReferenceEquals(rider.RootScene, areaScene), "An attachment that did not take was not rolled back.");
+            hierarchy.FailAttachments = 1;
+            TestRunner.True(Fails<InvalidOperationException>(() => lease.Acquire(rider, anchor)), "A failed step of the scene root was not reported.");
+            lease.Restore();
+            TestRunner.True(lease.LastRestoreVerified && ReferenceEquals(rider.RootScene, areaScene), "A failed attachment of a scene root was not rolled back.");
+            lease.Acquire(rider, anchor);
+            rider.FailNextRotationWrite = true;
+            TestRunner.True(Fails<AggregateException>(() => lease.Restore()), "A failed step of the scene root was not reported.");
+            TestRunner.True(lease.IsAcquired && rider.Parent == null && ReferenceEquals(rider.RootScene, areaScene), "A failed pose write lost the lease or the scene.");
+            lease.Restore();
+            TestRunner.True(lease.LastRestoreVerified && !lease.IsAcquired && rider.WorldRotation == "rotation", "The retry did not finish the scene root's return.");
         }
 
         private static void FailedReservationCreationRollsBack()
@@ -549,7 +581,7 @@ namespace KingmakerMountedCombat.Tests
     // List-backed model of the Unity sibling semantics the runtime adapter uses:
     // SetParent appends (and is a no-op for the current parent), a parentless
     // node joins the end of its hierarchy's scene roots, a sibling index is the
-    // node's resulting clamped position, and Destroy completes at frame end.
+    // node's resulting clamped position below a parent, and Destroy completes at frame end.
     internal sealed class FakeSiblingScene
     {
         internal FakeSiblingScene(string name) { Name = name; }
@@ -576,7 +608,8 @@ namespace KingmakerMountedCombat.Tests
         internal FakeSiblingScene Scene => Parent != null ? Parent.Scene : RootScene;
         internal object Container => Parent != null ? (object)Parent : RootScene;
         internal List<FakeSiblingNode> Siblings => Parent != null ? Parent.Children : RootScene?.Roots;
-        internal int SiblingIndex => Siblings?.IndexOf(this) ?? -1;
+        // The game's own player keeps no order of scene roots: a parentless node always reads 0, and placing it does nothing.
+        internal int SiblingIndex => Parent == null ? 0 : Siblings.IndexOf(this);
 
         internal void JoinScene(FakeSiblingScene scene)
         {
@@ -605,6 +638,7 @@ namespace KingmakerMountedCombat.Tests
 
         internal void SetSiblingIndex(int index)
         {
+            if (Parent == null) return;
             var list = Siblings;
             list.Remove(this);
             list.Insert(Math.Max(0, Math.Min(index, list.Count)), this);
