@@ -162,9 +162,9 @@ try {
     $late = Add-Run $book $one 'synthetic-plan-mighty-l11-02' 'PASS' '2026-12-19T10:30:00Z' @(); Edit-Budget { param($j) (Get-Entry $j 'synthetic-plan-mighty-l11-02').status = 'failed' }; $late.result = 'FAIL'; $late.cause = 'its last reader refused it'
     $blocked = Add-Run $book 'plan/sword-l20' 'synthetic-plan-sword-l20-02' 'FAIL' '2026-12-19T10:40:00Z' @(); Add-Recovery $blocked.runId '2026-12-19T10:44:00Z'
     $blocked.files = (Get-KmcVerdictAttempt $lab $blocked.runId).files
-    # Failed under the lock before any transaction and between the two, and a removal whose game ended before its observer wrote anything.
-    foreach ($row in @(@('plan/lion-call','2026-12-19T10:46:00Z'),@('plan/lion-shield','2026-12-19T10:48:00Z'),@('cavalier-removal-absent','2026-12-19T10:50:00Z'))) {
-        $name = (Get-RunName $row[0]) -replace '01$', '02'; $case = Get-Case $book $row[0]; $attempt = $(if ($row[0] -ceq 'cavalier-removal-absent') { Add-Run $book $row[0] $name 'FAIL' $row[1] @() } else { Add-Early $book $row[0] $name $row[1] -Opened:($row[0] -ceq 'plan/lion-shield') }); $case.attempts = @($attempt) + @($case.attempts)
+    # Stopped after staging and before any game, and a removal whose game ended before its observer wrote anything.
+    foreach ($row in @(@('plan/lion-call','2026-12-19T10:46:00Z'),@('cavalier-removal-absent','2026-12-19T10:50:00Z'))) {
+        $name = (Get-RunName $row[0]) -replace '01$', '02'; $case = Get-Case $book $row[0]; $attempt = $(if ($row[0] -ceq 'cavalier-removal-absent') { Add-Run $book $row[0] $name 'FAIL' $row[1] @() } else { Add-Unstarted $book $row[0] $name $row[1] }); $case.attempts = @($attempt) + @($case.attempts)
     }
     # And one more: a run ID of an older build, used again by a launch that was refused because its folder was there. The old run stays history, the
     # refusal is an attempt of its own, and the retry has a fresh ID.
@@ -175,7 +175,7 @@ try {
     foreach ($line in $mixed.refusals) { Write-Output ('    mixed set: ' + $line) }
     Check ($mixed.refusals.Count -eq 0 -and $mixed.label -ceq 'VALIDATOR TEST ONLY: HOLD') 'mixed results make a valid ledger and HOLD'
     Check ($mixed.cases[$one] -ceq 'PASS' -and $mixed.cases['plan/sword-l20'] -ceq 'PASS' -and -not (Find-Text $mixed.gaps '^Restoration')) 'a refused launch, a refusal under an older run''s ID, a late reader''s failure and a recovered failure each have their record, and a later pass stands'
-    Check (-not (Test-Path -LiteralPath (Get-ReceiptPath 'synthetic-plan-lion-call-02')) -and $mixed.cases['plan/lion-call'] -ceq 'PASS' -and $mixed.cases['plan/lion-shield'] -ceq 'PASS') 'so do a failure under the lock before any transaction and one before the package was staged'
+    Check (-not (Test-Path -LiteralPath (Get-RunPath 'synthetic-plan-lion-call-02' 'orchestration.json')) -and $mixed.cases['plan/lion-call'] -ceq 'PASS') 'so does a launch that staged its package and started no game'
     Check (-not (Test-Path -LiteralPath (Get-RunPath 'synthetic-cavalier-removal-absent-02' 'observer-result.json')) -and $mixed.cases['cavalier-removal-absent'] -ceq 'PASS') 'so does a removal whose game ended before its observer wrote anything'
     Check ($mixed.cases['plan/supreme-l20'] -ceq 'FAIL' -and $mixed.cases['cavalier-strike-low'] -ceq 'BLOCKED' -and $mixed.cases['plan/marks-l12'] -ceq 'NOT RUN') 'PASS, FAIL, BLOCKED and NOT RUN stay apart per case; the last attempt decides'
     Check ($states['Q01'] -ceq 'PASS' -and $states['Q05'] -ceq 'FAIL' -and $states['Q04'] -ceq 'BLOCKED' -and $states['Q03'] -ceq 'NOT RUN') 'and per Q row'
@@ -184,6 +184,10 @@ try {
     foreach ($attempt in (Get-Case $book 'plan/supreme-l20').attempts) { $attempt.cause = $null }
     $quiet = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check (Find-Text $quiet.refusals 'a failed attempt needs its cause') 'a listed failure without its cause is refused'
+    # A launch that failed under its lock before any transaction is an honest failure that nothing settles: a valid ledger, and HOLD.
+    $book = Get-Book; $book.recommendation = 'HOLD'; $late = Add-Unstarted $book $one 'synthetic-plan-mighty-l11-02' '2026-12-19T10:30:00Z' -Before; $case = Get-Case $book $one; $case.attempts = @($late) + @($case.attempts)
+    $open = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($open.refusals.Count -eq 0 -and $open.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and $open.cases[$one] -ceq 'PASS' -and @($open.gaps).Count -eq 1 -and (Find-Text $open.gaps '^Restoration of synthetic-plan-mighty-l11-02: its restoration receipts are missing')) 'a launch that failed before its transactions is listed as a failure, and it alone keeps the verdict at HOLD'
     # An equivalent setup is as good: the older campaign by the owner's own save instead of the lab's.
     $book = Get-Book; $book.recommendation = 'HOLD'; Set-Unrun $book 'cavalier-public-pre'; $other = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check (@($other.points | Where-Object { $_.id -ceq 'Q11.older' })[0].status -ceq 'PASS') 'a point is shown by any one of its ways'

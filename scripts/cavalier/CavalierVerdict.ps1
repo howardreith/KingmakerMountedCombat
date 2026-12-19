@@ -119,31 +119,17 @@ function Get-KmcVerdictAttempt([string]$LabRoot, [string]$RunId, $Launches = $nu
 # ---- Restoration. What a run that touched the saves, the Mods folder or the profile still owes, whatever its verdict was. Nothing owed is: the
 # combined receipt restored, with both digests as before; the staging receipt restored; and either the launcher's own settlement or the separate
 # recovery of the profile from this run's own snapshot, which keeps the failed verdict. Nothing else settles a run, except an exact receipt the
-# contract names. The launcher writes its orchestration and the display receipt only with both transactions open, so they ask for both receipts.
+# contract names.
 #
-# A launch can also fail under its lock before it opens them, for example on a changed display. It owes no receipt it never had, but only where the
-# records themselves say so: the launcher's failure record that no game was started, its result with the same errors and no other, the Mods and the
-# saves found unchanged, and no request, folder or receipt of a transaction. A profile that was photographed needs its settlement all the same.
-function Test-KmcVerdictEarly($Doc, [string]$Run) {
-    $failure = $Doc['launcher-failure.json']; $result = $Doc['runtime-result.json']; $said = @(Read-KmcVerdictList $failure 'errors'); $kept = @(Read-KmcVerdictList $result 'errors'); $issued = Read-KmcVerdict $failure 'launchIssued'
-    $times = @((Read-KmcVerdict $result 'startedAtUtc'), (Read-KmcVerdict $failure 'failedAtUtc'), (Read-KmcVerdict $result 'completedAtUtc') | ForEach-Object { ConvertTo-KmcVerdictTime $_ } | Where-Object { $null -ne $_ })
-    return (Read-KmcVerdict $failure 'runId') -ceq $Run -and (Read-KmcVerdict $result 'runId') -ceq $Run -and [string](Read-KmcVerdict $failure 'scenario') -ceq [string](Read-KmcVerdict $result 'scenario') -and $issued -is [bool] -and -not $issued -and
-        (Read-KmcVerdict $result 'status') -ceq 'FAIL' -and (Read-KmcVerdict $result 'modsRestored') -eq $true -and (Read-KmcVerdict $result 'saveProtectionPassed') -eq $true -and (Test-KmcVerdictBlank (Read-KmcVerdict $result 'gameResultSha256')) -and
-        $said.Count -ne 0 -and ($said -join "`n") -ceq ($kept -join "`n") -and $times.Count -eq 3 -and $times[0] -le $times[1] -and $times[1] -le $times[2] -and
-        @('orchestration.json','cavalier-display-start.json','runtime-game-result.json','observer-result.json','profile-recovery.json' | Where-Object { $null -ne $Doc[$_] }).Count -eq 0
-}
+# A launch that left evidence and lacks a receipt stays open, also one that failed under its lock before it opened a transaction, for example on a
+# changed display. Its folder cannot prove that no receipt was lost, so the ledger lists it as a failure and the verdict stays HOLD.
 function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
     $debt = New-Object Collections.Generic.List[string]; $combined = Join-Path $LabRoot ('runtime-state\run-transactions\' + $Run + '.json'); $staged = Join-Path $LabRoot ('runtime-state\transactions\' + $Run + '.json')
     $folder = Join-Path $LabRoot ('runtime-evidence\' + $Run); $kept = Join-Path $LabRoot ('runtime-backups\profile-' + $Run + '\snapshot.json')
     $doc = @{}; foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-result.json','cavalier-profile-settled.json','cavalier-display-start.json','profile-recovery.json','launcher-failure.json')) { $path = Join-Path $folder $leaf; $doc[$leaf] = $(if (Test-Path -LiteralPath $path -PathType Leaf) { Read-KmcVerdictJson $path }) }
-    foreach ($leaf in @('runtime-game-result.json','observer-result.json')) { $doc[$leaf] = $(if (Test-Path -LiteralPath (Join-Path $folder $leaf)) { $leaf }) }
     $settled = $doc['cavalier-profile-settled.json']; $settles = (Read-KmcVerdict $settled 'runId') -ceq $Run -and (Read-KmcVerdict $settled 'profileRestoredAndVerified') -eq $true
-    $early = Test-KmcVerdictEarly $doc $Run; $clean = $settles -or ($null -eq $settled -and -not (Test-Path -LiteralPath $kept) -and -not (Test-Path -LiteralPath (Join-Path $folder 'profile-cache-changes.json')))
-    # The staging of a package leaves its two folders behind, and the save transaction its receipt.
-    $unstaged = $early -and $null -eq $doc['runtime-request.json'] -and @($staged, (Join-Path $LabRoot ('runtime-state\save-transactions\' + $Run + '.json')), (Join-Path $LabRoot ('runtime-backups\' + $Run)), (Join-Path $LabRoot ('runtime-staging\' + $Run)) | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0
     if (-not (Test-Path -LiteralPath $combined -PathType Leaf)) {
-        if ($unstaged -and -not (Test-Path -LiteralPath (Join-Path $LabRoot ('runtime-staging\persistence-' + $Run)))) { if (-not $clean) { $debt.Add('it failed before its transactions, and its profile is not recorded as put back') } }
-        elseif ((Test-Path -LiteralPath $staged -PathType Leaf) -or @($doc.Values | Where-Object { $null -ne $_ }).Count -ne 0) { $debt.Add('its restoration receipts are missing, and its records do not show that it failed before its transactions') }
+        if ((Test-Path -LiteralPath $staged -PathType Leaf) -or @(if (Test-Path -LiteralPath $folder) { Get-ChildItem -LiteralPath $folder -Recurse -File -Force }).Count -ne 0) { $debt.Add('its restoration receipts are missing') }
         return ,$debt
     }
     if (@($Resolved | Where-Object { [string](Read-KmcVerdict $_ 'runId') -ceq $Run -and [string](Read-KmcVerdict $_ 'transactionSha256') -ceq (Get-KmcVerdictSha256 $combined) }).Count -eq 1) { return ,$debt }
@@ -152,13 +138,20 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
     if ((Read-KmcVerdict $receipt 'runId') -cne $Run -or (Read-KmcVerdict $receipt 'phase') -cne 'restored' -or $open.Count -ne 0 -or @(Read-KmcVerdictList $receipt 'restorationErrors').Count -ne 0) { $debt.Add('its restoration is not complete') }
     elseif ($mods -ceq '' -or [string](Read-KmcVerdict $receipt 'restoredModsDigest') -cne $mods -or $saves -ceq '' -or [string](Read-KmcVerdict $receipt 'restoredSaveInventoryDigest') -cne $saves) { $debt.Add('the restored mods or saves differ from those before the run') }
     $staging = $(if (Test-Path -LiteralPath $staged -PathType Leaf) { Read-KmcVerdictJson $staged })
-    if (-not $unstaged -and ((Read-KmcVerdict $staging 'runId') -cne $Run -or (Read-KmcVerdict $staging 'phase') -cne 'restored' -or (Test-KmcVerdictBlank (Read-KmcVerdict $staging 'beforeDigest')) -or (Read-KmcVerdict $staging 'restoredDigest') -cne (Read-KmcVerdict $staging 'beforeDigest'))) { $debt.Add('its staging receipt does not show the Mods folder put back') }
+    if ((Read-KmcVerdict $staging 'runId') -cne $Run -or (Read-KmcVerdict $staging 'phase') -cne 'restored' -or (Test-KmcVerdictBlank (Read-KmcVerdict $staging 'beforeDigest')) -or (Read-KmcVerdict $staging 'restoredDigest') -cne (Read-KmcVerdict $staging 'beforeDigest')) { $debt.Add('its staging receipt does not show the Mods folder put back') }
     $orchestration = $doc['orchestration.json']; $result = $doc['runtime-result.json']; $recovery = $doc['profile-recovery.json']; $display = $doc['cavalier-display-start.json']
     # The orchestration says whether the run changed the display settings of the profile, not a file that may be missing.
     $shown = [string](Read-KmcVerdict $orchestration 'cavalierDisplayReceiptSha256'); $displayPath = Join-Path $folder 'cavalier-display-start.json'; $touched = $shown -ne '' -or $null -ne $display
     $bound = -not $touched -or ((Test-KmcVerdictFile $displayPath $shown) -and (Read-KmcVerdict $display 'runId') -ceq $Run -and (Read-KmcVerdict $display 'token') -ceq (Read-KmcVerdict $receipt 'token'))
     if (-not $bound) { $debt.Add('its display receipt is missing or is not the one its orchestration names') }
-    $ordinary = ($early -and $clean) -or ((Read-KmcVerdict $orchestration 'runId') -ceq $Run -and (Read-KmcVerdict $orchestration 'stage') -ceq 'restored' -and ($null -eq $result -or ((Read-KmcVerdict $result 'modsRestored') -eq $true -and (Read-KmcVerdict $result 'saveProtectionPassed') -eq $true)) -and
+    # A launch that staged its package and then started no game has no orchestration. Its launcher's failure record says so, its result is of the same
+    # transaction, and a profile that was photographed is settled.
+    $failure = $doc['launcher-failure.json']; $issued = Read-KmcVerdict $failure 'launchIssued'
+    $unstarted = $null -eq $orchestration -and -not $touched -and (Read-KmcVerdict $failure 'runId') -ceq $Run -and $issued -is [bool] -and -not $issued -and
+        (Read-KmcVerdict $result 'runId') -ceq $Run -and -not (Test-KmcVerdictBlank (Read-KmcVerdict $result 'transactionToken')) -and @($receipt, $staging | Where-Object { (Read-KmcVerdict $_ 'token') -cne (Read-KmcVerdict $result 'transactionToken') }).Count -eq 0 -and
+        (Read-KmcVerdict $result 'modsRestored') -eq $true -and (Read-KmcVerdict $result 'saveProtectionPassed') -eq $true -and ($settles -or ($null -eq $settled -and -not (Test-Path -LiteralPath $kept) -and -not (Test-Path -LiteralPath (Join-Path $folder 'profile-cache-changes.json')))) -and
+        @('runtime-game-result.json','observer-result.json' | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) }).Count -eq 0
+    $ordinary = $unstarted -or ((Read-KmcVerdict $orchestration 'runId') -ceq $Run -and (Read-KmcVerdict $orchestration 'stage') -ceq 'restored' -and ($null -eq $result -or ((Read-KmcVerdict $result 'modsRestored') -eq $true -and (Read-KmcVerdict $result 'saveProtectionPassed') -eq $true)) -and
         (-not $touched -or $settles))
     if (-not $ordinary) {
         # The recovery must have put back what this run had found: the snapshot the lab kept for it, with both settings in it, and with a display

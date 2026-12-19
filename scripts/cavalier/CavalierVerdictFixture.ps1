@@ -104,14 +104,16 @@ function Add-Run($Book, [string]$Selection, [string]$Run, [string]$Status, [stri
     foreach ($file in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File)) { $undo.Add(@($file.FullName, $null)) }; $undo.Add(@((Get-SnapshotPath $Run), $null)); foreach ($kind in @('run-transactions','transactions')) { $undo.Add(@((Get-ReceiptPath $Run $kind), $null)) }
     $attempt = Get-KmcVerdictAttempt $lab $Run; if ($Status -cne 'PASS') { $attempt.cause = 'a synthetic failure' }; return $attempt
 }
-# A failure under the lock before any transaction, here on a changed display: the launcher's failure record and result, the profile settled, no
-# request and no receipt. With "Opened" it came after the combined transaction and before the package was staged.
-function Add-Early($Book, [string]$Selection, [string]$Run, [string]$When, [switch]$Opened) {
-    $late = Add-Run $Book $Selection $Run 'FAIL' $When @(); $errors = @('Unsupported Cavalier display at preflight or launch.')
-    foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-game-result.json','cavalier-display-start.json')) { [IO.File]::Delete((Get-RunPath $Run $leaf)) }
-    [IO.File]::Delete((Get-ReceiptPath $Run 'transactions')); if (-not $Opened) { [IO.File]::Delete((Get-ReceiptPath $Run)) }
-    Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = $errors }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }
-    $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = 'the display had changed under the lock'; return $late
+# A launch that started no game. As "Before" it failed under the lock on a changed display, as its launcher really leaves that: two errors, the second
+# from looking for the run's own save root that it had not made yet, the profile settled, no request and no receipt. Otherwise it had staged its
+# package, and its request was refused: both receipts, the request, and no orchestration.
+function Add-Unstarted($Book, [string]$Selection, [string]$Run, [string]$When, [switch]$Before) {
+    $null = Add-Run $Book $Selection $Run 'FAIL' $When @(); $first = $(if ($Before) { 'Unsupported Cavalier display at preflight or launch (mode 1920x1080, logical 1536x864, remote False).' } else { 'Runtime request branch is outside the KMC prefix.' })
+    foreach ($leaf in @('orchestration.json','runtime-game-result.json','cavalier-display-start.json') + $(if ($Before) { @('runtime-request.json') } else { @() })) { [IO.File]::Delete((Get-RunPath $Run $leaf)) }
+    if ($Before) { foreach ($kind in @('run-transactions','transactions')) { [IO.File]::Delete((Get-ReceiptPath $Run $kind)) } }
+    $root = 'X:\lab\runtime-staging\persistence-' + $Run + '\Saved Games'; $errors = @($first) + @(if ($Before) { "Isolated cold root inventory failed: Cannot find path '$root' because it does not exist." })
+    Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = @($first) }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }
+    $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = $first; return $late
 }
 # The recovery of a run that could not settle its own profile, in the order of the real one: blocked at the launcher's end, never settled, then put
 # back from the run's own snapshot before anything else was launched.
