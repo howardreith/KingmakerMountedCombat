@@ -1,4 +1,4 @@
-# Second part of the gate of Sprint 08C (C08C-1), beside Test-CavalierVerdict.ps1 and Test-CavalierVerdictEvidence.ps1: the same complete synthetic set with its evidence,
+# Second part of the gate of Sprint 08C (C08C-1), beside Test-CavalierVerdict.ps1 and Test-CavalierVerdictEvidence.ps1: the same complete synthetic set with its
 # launches, restoration, played steps and observer corrupted, one at a time. Where a file changes, the ledger's hashes follow it unless the case is the
 # hash itself, so that only the content is left to give it away. It writes below its own temporary folder and starts no game, launcher or budget.
 [CmdletBinding()]
@@ -14,30 +14,6 @@ try {
     $complete = Get-KmcVerdict (Get-Book) $lab $source -ValidatorTest -ContractPath $full
     Check ($complete.label -ceq 'VALIDATOR TEST ONLY: CONSIDER FOR RELEASE') 'the complete synthetic set passes before it is corrupted'
     $one = 'plan/mighty-l11'; $run = Get-RunName $one
-    # What a pass shows: the named assertion in that run, never the run's own PASS.
-    Refuse 'a passed run whose reader did not assert the control' '^Q04\.miss \(negative control.*did not assert "case C04A-2 a miss' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @($j.cavalierIsolatedCold.shown | Where-Object { $_.name -cnotlike '*a miss attempts*' }) } }
-    Refuse 'a passed run with a failed assertion inside' 'own reader refuses its evidence: The stand-in assertion failed' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown[0].held = $false } }
-    Refuse 'a passed run without an executed step' 'own reader refuses its evidence: The stand-in plan holds no executed step' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.steps = @() } }
-    Refuse 'a passed run that asserted nothing' 'own reader refuses its evidence: its reader asserted nothing' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @() } }
-    Refuse 'a passed scenario without the observation' '^Q01\.switch \(Gendarme Paw.*did not assert "the order changed and changed back"' { param($b) Edit-Run $b (Get-RunName 'cavalier-public-create') 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @($j.cavalierIsolatedCold.shown | Where-Object { $_.name -cne 'the order changed and changed back' }) } }
-    Refuse 'a played step without the observation' '^Q01\.skills .*did not assert "the skills of both"' { param($b) $at = (Get-Case $b 'manual/M1').attempts[0]; Edit-Json (Join-Path $lab $at.record) { param($j) $j.observations = @($j.observations | Where-Object { $_.name -cne 'the skills of both' }) }; $at.recordSha256 = Get-KmcVerdictSha256 (Join-Path $lab $at.record) }
-    # The evidence itself.
-    Refuse 'a changed evidence file' 'runtime-game-result\.json is not the one the ledger hashed' { param($b) Edit-Json (Get-RunPath $run 'runtime-game-result.json') { param($j) $j.errors = @('late') } }
-    Refuse 'an extra evidence file' 'does not list its file late\.json' { param($b) Save-Before (Get-RunPath $run 'late.json'); Write-Text (Get-RunPath $run 'late.json') '{}' }
-    Refuse 'a missing evidence file' 'orchestration\.json is gone' { param($b) Save-Before (Get-RunPath $run 'orchestration.json'); [IO.File]::Delete((Get-RunPath $run 'orchestration.json')) }
-    Refuse 'a missing evidence folder' 'is gone|evidence folder is missing' { param($b) Remove-Run $run }
-    Refuse 'an older build''s pass' 'of another build than the candidate' { param($b) foreach ($leaf in @('runtime-request.json','runtime-game-result.json','runtime-result.json')) { Edit-Run $b $run $leaf { param($j) $j.commit = $reviewed; $j.dllSha256 = $b64 } } }
-    Refuse 'an older build behind a new request' 'runtime-game-result\.json is of another build' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.dllSha256 = $b64 } }
-    Refuse 'foreign evidence' 'belongs to another run' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.runId = 'synthetic-other-01' } }
-    Refuse 'a game record of another request' 'not of the request beside it' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.transactionToken = $b64 } }
-    Refuse 'the orchestration record of another run' 'orchestration\.json is of another run' { param($b) Edit-Run $b $run 'orchestration.json' { param($j) $j.runId = 'synthetic-other-01' } }
-    Refuse 'a later start on a foreign orchestration record' 'orchestration\.json is of another run' { param($b) Edit-Run $b $run 'orchestration.json' { param($j) $j.startedAtUtc = '2026-12-19T23:00:00.0000000Z' } }
-    Refuse 'another plan text' 'plan text is not the candidate' { param($b) Edit-Run $b $run 'runtime-request.json' { param($j) $j.cavalierPlan.sha256 = $b64 } }
-    Refuse 'another plan' 'did not play plan/mighty-l11' { param($b) Edit-Run $b $run 'runtime-request.json' { param($j) $j.cavalierPlan.name = 'supreme-l20' } }
-    Refuse 'a run the plan list does not declare' 'does not declare this run' { param($b) (Get-Case $b $one).attempts = @((Get-Case $b $one).attempts) + @(Add-Run $b $one 'synthetic-undeclared-01' 'PASS' '2026-12-19T15:00:00Z' $wanted[$one]) }
-    Refuse 'another scenario' 'did not run cavalier-removal' { param($b) foreach ($leaf in @('runtime-request.json','runtime-game-result.json','runtime-result.json','orchestration.json')) { Edit-Run $b (Get-RunName 'cavalier-removal') $leaf { param($j) $j.scenario = 'cavalier-public-cold' } } }
-    Refuse 'a pass over a failed game record' 'its records hold a failure' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.status = 'FAIL' } }
-    Refuse 'a verdict over another game record' 'judged another game record' { param($b) Edit-Json (Get-RunPath $run 'runtime-result.json') { param($j) $j.gameResultSha256 = $b64 }; Set-Sealed $b $run }
     # The launch and its outcome.
     Refuse 'a PASS result file after which the last reader failed' 'the launcher ended it as failed, not as passed' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).status = 'failed' } }
     Refuse 'a launch that still runs' 'its launch is still "running"' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).status = 'running' } }
@@ -60,7 +36,7 @@ try {
     Refuse 'no restoration receipt' 'its restoration receipts are missing' { param($b) Save-Before (Get-ReceiptPath $run); [IO.File]::Delete((Get-ReceiptPath $run)); Set-Sealed $b $run }
     Refuse 'a failed attempt without either receipt before a passing one' 'Restoration of synthetic-plan-mighty-l11-02: its restoration receipts are missing' { param($b) $late = Add-Run $b $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T10:30:00Z' @(); Edit-Json (Get-RunPath $late.runId 'orchestration.json') { param($j) $j.stage = 'restoration-blocked' }; foreach ($kind in @('run-transactions','transactions')) { [IO.File]::Delete((Get-ReceiptPath $late.runId $kind)) }; $fresh = Get-KmcVerdictAttempt $lab $late.runId; foreach ($name in @('files','transactionSha256','stagingSha256')) { $late.$name = $fresh.$name }; (Get-Case $b $one).attempts = @($late) + @((Get-Case $b $one).attempts) }
     Refuse 'a settlement marker that is gone' 'not recorded as put back, and no recovery' { param($b) $path = Get-RunPath $run 'cavalier-profile-settled.json'; Save-Before $path; [IO.File]::Delete($path); Set-Sealed $b $run }
-    Refuse 'the display receipt and the settlement gone together' 'its display receipt is missing or is not the one its orchestration names' { param($b) foreach ($leaf in @('cavalier-display-start.json','cavalier-profile-settled.json')) { $path = Get-RunPath $run $leaf; Save-Before $path; [IO.File]::Delete($path) }; Set-Sealed $b $run }
+    Refuse 'the display receipt and the settlement gone together' 'its display receipt is missing, or is not the one of its orchestration, request and snapshot' { param($b) foreach ($leaf in @('cavalier-display-start.json','cavalier-profile-settled.json')) { $path = Get-RunPath $run $leaf; Save-Before $path; [IO.File]::Delete($path) }; Set-Sealed $b $run }
     # Evidence without its receipts stays open, whatever else says that nothing was touched. The observer's request and the isolation's admission are
     # written only with a package staged.
     $early = 'synthetic-plan-mighty-l11-02'; $missing = 'Restoration of ' + $early + ': its restoration receipts are missing'
@@ -89,6 +65,30 @@ try {
         Check ($verdict.label -ceq $complete.label) ('a staged launch of ' + $selection + ' without a game and without its request is an honest failure')
         Refuse ('the same of ' + $selection + ' with a foreign package') $row[1] { param($b) Add-Bare $b $true }
     }
+    # A receipt beside the two of a Cavalier run, under a pass and under a recovered failure.
+    foreach ($place in @('save-transactions','other-transactions')) { Refuse ('a pass with a pending receipt in ' + $place) ('it has a receipt in ' + $place + ' that this run never owns') { param($b) $path = Get-ReceiptPath $run $place; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note; runId = $run; token = (Get-Text $run); phase = 'prepared' }) } }
+    function Add-Recovered($Book) { $late = Add-Run $Book $one $early 'FAIL' '2026-12-19T10:30:00Z' @(); Add-Recovery $early '2026-12-19T10:34:00Z'; $late.files = (Get-KmcVerdictAttempt $lab $early).files; (Get-Case $Book $one).attempts = @($late) + @((Get-Case $Book $one).attempts) }
+    $book = Get-Book; Add-Recovered $book; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($verdict.label -ceq $complete.label) 'a recovered failure stands beside a later pass'
+    Refuse 'a recovered failure with a pending receipt in save-transactions' ('Restoration of ' + $early + ': it has a receipt in save-transactions') { param($b) Add-Recovered $b; $path = Get-ReceiptPath $early 'save-transactions'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note; runId = $early; token = (Get-Text $early); phase = 'prepared' }) }
+    # The owner record of a staged profile, and nothing else of its launch: the candidate's is open whatever its time, another build's is not asked after.
+    function Add-Owner([string]$Dll, [string]$Time) { $path = Join-Path $lab 'runtime-staging\persistence-synthetic-stranger-04\owner.json'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note; runId = 'synthetic-stranger-04'; transactionToken = $b64; packageSha256 = $script:packageHash; dllSha256 = $Dll }); $folder = Split-Path -Parent $path; [IO.Directory]::SetCreationTimeUtc($folder, [DateTimeOffset]::Parse($Time).UtcDateTime); [IO.Directory]::SetLastWriteTimeUtc($folder, [DateTimeOffset]::Parse($Time).UtcDateTime) }
+    foreach ($time in @('2026-12-19T15:00:00Z','2026-12-18T12:00:00Z')) { Refuse ('a staging owner of the candidate alone, of ' + $time.Substring(0, 10)) 'Run synthetic-stranger-04 is not listed' { param($b) Add-Owner $script:dll $time } }
+    Refuse 'a staging owner of another build alone, from after the package' 'Restoration of synthetic-stranger-04 is pending: its restoration receipts are missing' { param($b) Add-Owner $b64 '2026-12-19T15:00:00Z' }
+    $book = Get-Book; Add-Owner $b64 '2026-12-18T12:00:00Z'; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($verdict.label -ceq $complete.label) 'the staging of an older build from before the package is history'
+    # A failure keeps its game record and its request.
+    function Add-Failed($Book, [scriptblock]$Change) { $late = Add-Run $Book $one $early 'FAIL' '2026-12-19T10:30:00Z' @(); & $Change | Out-Null; $late.files = (Get-KmcVerdictAttempt $lab $early).files; (Get-Case $Book $one).attempts = @($late) + @((Get-Case $Book $one).attempts) }
+    Refuse 'a failure with another game record and no request' 'the launcher judged another game record' { param($b) Add-Failed $b { Edit-Json (Get-RunPath $early 'runtime-game-result.json') { param($j) $j.processId = 8 }; [IO.File]::Delete((Get-RunPath $early 'runtime-request.json')) } }
+    Refuse 'a failure whose request alone is gone' 'its request is missing beside records that follow it' { param($b) Add-Failed $b { [IO.File]::Delete((Get-RunPath $early 'runtime-request.json')) } }
+    # The display proof.
+    Refuse 'a pass without its display receipt and the hash of it' 'its game started without a display proof' { param($b) $path = Get-RunPath $run 'cavalier-display-start.json'; Save-Before $path; [IO.File]::Delete($path); Edit-Run $b $run 'orchestration.json' { param($j) $j.PSObject.Properties.Remove('cavalierDisplayReceiptSha256') } }
+    foreach ($field in @('requestHash','snapshotHash')) { Refuse ('a display receipt with another ' + $field) 'is not the one of its orchestration, request and snapshot' { param($b) Edit-Json (Get-RunPath $run 'cavalier-display-start.json') { param($j) $j.$field = $b64 }; $hash = Get-KmcVerdictSha256 (Get-RunPath $run 'cavalier-display-start.json'); Edit-Run $b $run 'orchestration.json' { param($j) $j.cavalierDisplayReceiptSha256 = $hash } } }
+    Refuse 'a display receipt that its orchestration does not name, although the game had a process' 'is not the one of its orchestration, request and snapshot' { param($b) Edit-Run $b $run 'orchestration.json' { param($j) $j.PSObject.Properties.Remove('cavalierDisplayReceiptSha256') } }
+    # A recovery is of a failure that did not settle. Everything else of the pass stays as it is.
+    function Add-Contradiction($Book, [bool]$Settled) { $path = Get-RunPath $run 'profile-recovery.json'; Save-Before $path; Write-Json $path (New-Recovery $run '2026-12-19T15:00:00Z'); if (-not $Settled) { $path = Get-RunPath $run 'cavalier-profile-settled.json'; Save-Before $path; [IO.File]::Delete($path) }; Set-Sealed $Book $run }
+    Refuse 'a pass with a recovery in place of its settlement' 'a run that passed has no recovery of its profile' { param($b) Add-Contradiction $b $false }
+    Refuse 'a pass with both' 'it has a settlement and a recovery, and one excludes the other' { param($b) Add-Contradiction $b $true }
     # Nothing speaks for a run by not being there.
     Refuse 'a pass whose orchestration names no display and that never settled' 'not recorded as put back, and no recovery' { param($b) foreach ($leaf in @('cavalier-display-start.json','cavalier-profile-settled.json')) { $path = Get-RunPath $run $leaf; Save-Before $path; [IO.File]::Delete($path) }; Edit-Run $b $run 'orchestration.json' { param($j) $j.PSObject.Properties.Remove('cavalierDisplayReceiptSha256') } }
     foreach ($leaf in @('runtime-result.json','runtime-game-result.json')) { Refuse ('a pass whose ' + $leaf + ' leaves its errors out') 'or do not say that they hold none' { param($b) Edit-Run $b $run $leaf { param($j) $j.PSObject.Properties.Remove('errors') } } }
@@ -97,6 +97,9 @@ try {
     Refuse 'a receipt without its time' 'its evidence is not of this launch' { param($b) Edit-Receipt $b $run { param($j) $j.PSObject.Properties.Remove('preparedAtUtc') } 'transactions' }
     Refuse 'a launch without its end' 'its evidence is not of this launch' { param($b) Edit-Budget { param($j) (Get-Entry $j $run).PSObject.Properties.Remove('endedUtc') } }
     Refuse 'a launch entry that cannot be read' 'of budget synthetic-budget \(unreadable\) is not listed' { param($b) Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:odd'; kind = 'native'; launch = $true; status = 'failed' }) } }
+    Refuse 'an empty budget entry beside good ones' 'of budget synthetic-budget \(unreadable\) is not listed' { param($b) Edit-Budget { param($j) $j.entries = @($j.entries) + @($null) } }
+    $book = Get-Book; $path = Join-Path $lab 'runtime-state\workflow-budgets\synthetic-other.json'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note; entries = @() }); $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($verdict.label -ceq $complete.label) 'a budget with an empty list of entries hides nothing'
     Refuse 'a budget without entries' 'of budget synthetic-other \(unreadable\) is not listed' { param($b) $path = Join-Path $lab 'runtime-state\workflow-budgets\synthetic-other.json'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note }) }
     Refuse 'a folder from after the package that names no build' 'Run synthetic-stranger-02 is not listed, and its records do not show' { param($b) $path = Get-RunPath 'synthetic-stranger-02' 'observer-request.json'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note }); [IO.File]::SetLastWriteTimeUtc($path, [DateTime]::SpecifyKind([DateTime]'2026-12-19T15:00:00', 'Utc')) }
     Refuse 'a staging receipt alone of a run nobody listed' 'Restoration of synthetic-stranger-03 is pending' { param($b) $path = Get-ReceiptPath 'synthetic-stranger-03' 'transactions'; Save-Before $path; Write-Json $path ([ordered]@{ synthetic = $note }) }

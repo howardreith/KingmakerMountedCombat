@@ -1,7 +1,7 @@
 # Focused gate of Sprint 08C (C08C-1): the Cavalier qualification ledger and its rules (scripts/cavalier/CavalierVerdict.ps1).
 #   no parameter        the gate, first of three parts that can run at the same time: the contract against the charter and the plans, the tracked
-#                       ledger and its page, a complete synthetic set, the corruptions of its claims, refusals, candidate, gate log, reviews and issues, and
-#                       mixed results. Test-CavalierVerdictRefusals.ps1 corrupts the evidence, launches and restoration of the same set, and
+#                       ledger and its page, a complete synthetic set, the corruptions of its claims, evidence, refusals, candidate, gate log, reviews and
+#                       issues, and mixed results. Test-CavalierVerdictRefusals.ps1 corrupts the launches and restoration of the same set, and
 #                       Test-CavalierVerdictEvidence.ps1 replays real evidence, real incidents and a real gate log.
 #   -Ledger <path>      reads one ledger against the lab and prints its verdict. Exit 0: valid, HOLD or not. Exit 2: it claims too much.
 #   -DescribeRun <id>   prints what the ledger must say about one run, with its launch and hashes, to be put into its case.
@@ -152,6 +152,30 @@ try {
     Check ((Test-KmcVerdictClosure $null $contract.issues.K02 $small $lab $source) -ceq '' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $large $lab $source) -cmatch '10485760 bytes' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $null $lab $source) -cmatch 'no candidate') 'the size issue closes by the packaged DLL alone'
     Refuse 'an open blocking issue' 'Open blocking issue K01' { param($b) $b.issues[0].status = 'open' }
 
+    # What a pass shows: the named assertion in that run, never the run's own PASS.
+    Refuse 'a passed run whose reader did not assert the control' '^Q04\.miss \(negative control.*did not assert "case C04A-2 a miss' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @($j.cavalierIsolatedCold.shown | Where-Object { $_.name -cnotlike '*a miss attempts*' }) } }
+    Refuse 'a passed run with a failed assertion inside' 'own reader refuses its evidence: The stand-in assertion failed' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown[0].held = $false } }
+    Refuse 'a passed run without an executed step' 'own reader refuses its evidence: The stand-in plan holds no executed step' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.steps = @() } }
+    Refuse 'a passed run that asserted nothing' 'own reader refuses its evidence: its reader asserted nothing' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @() } }
+    Refuse 'a passed scenario without the observation' '^Q01\.switch \(Gendarme Paw.*did not assert "the order changed and changed back"' { param($b) Edit-Run $b (Get-RunName 'cavalier-public-create') 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @($j.cavalierIsolatedCold.shown | Where-Object { $_.name -cne 'the order changed and changed back' }) } }
+    Refuse 'a played step without the observation' '^Q01\.skills .*did not assert "the skills of both"' { param($b) $at = (Get-Case $b 'manual/M1').attempts[0]; Edit-Json (Join-Path $lab $at.record) { param($j) $j.observations = @($j.observations | Where-Object { $_.name -cne 'the skills of both' }) }; $at.recordSha256 = Get-KmcVerdictSha256 (Join-Path $lab $at.record) }
+    # The evidence itself.
+    Refuse 'a changed evidence file' 'runtime-game-result\.json is not the one the ledger hashed' { param($b) Edit-Json (Get-RunPath $run 'runtime-game-result.json') { param($j) $j.errors = @('late') } }
+    Refuse 'an extra evidence file' 'does not list its file late\.json' { param($b) Save-Before (Get-RunPath $run 'late.json'); Write-Text (Get-RunPath $run 'late.json') '{}' }
+    Refuse 'a missing evidence file' 'orchestration\.json is gone' { param($b) Save-Before (Get-RunPath $run 'orchestration.json'); [IO.File]::Delete((Get-RunPath $run 'orchestration.json')) }
+    Refuse 'a missing evidence folder' 'is gone|evidence folder is missing' { param($b) Remove-Run $run }
+    Refuse 'an older build''s pass' 'of another build than the candidate' { param($b) foreach ($leaf in @('runtime-request.json','runtime-game-result.json','runtime-result.json')) { Edit-Run $b $run $leaf { param($j) $j.commit = $reviewed; $j.dllSha256 = $b64 } } }
+    Refuse 'an older build behind a new request' 'runtime-game-result\.json is of another build' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.dllSha256 = $b64 } }
+    Refuse 'foreign evidence' 'belongs to another run' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.runId = 'synthetic-other-01' } }
+    Refuse 'a game record of another request' 'not of the request beside it' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.transactionToken = $b64 } }
+    Refuse 'the orchestration record of another run' 'orchestration\.json is of another run' { param($b) Edit-Run $b $run 'orchestration.json' { param($j) $j.runId = 'synthetic-other-01' } }
+    Refuse 'a later start on a foreign orchestration record' 'orchestration\.json is of another run' { param($b) Edit-Run $b $run 'orchestration.json' { param($j) $j.startedAtUtc = '2026-12-19T23:00:00.0000000Z' } }
+    Refuse 'another plan text' 'plan text is not the candidate' { param($b) Edit-Run $b $run 'runtime-request.json' { param($j) $j.cavalierPlan.sha256 = $b64 } }
+    Refuse 'another plan' 'did not play plan/mighty-l11' { param($b) Edit-Run $b $run 'runtime-request.json' { param($j) $j.cavalierPlan.name = 'supreme-l20' } }
+    Refuse 'a run the plan list does not declare' 'does not declare this run' { param($b) (Get-Case $b $one).attempts = @((Get-Case $b $one).attempts) + @(Add-Run $b $one 'synthetic-undeclared-01' 'PASS' '2026-12-19T15:00:00Z' $wanted[$one]) }
+    Refuse 'another scenario' 'did not run cavalier-removal' { param($b) foreach ($leaf in @('runtime-request.json','runtime-game-result.json','runtime-result.json','orchestration.json')) { Edit-Run $b (Get-RunName 'cavalier-removal') $leaf { param($j) $j.scenario = 'cavalier-public-cold' } } }
+    Refuse 'a pass over a failed game record' 'its records hold a failure' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.status = 'FAIL' } }
+    Refuse 'a verdict over another game record' 'judged another game record' { param($b) Edit-Json (Get-RunPath $run 'runtime-result.json') { param($j) $j.gameResultSha256 = $b64 }; Set-Sealed $b $run }
     # A refusal leaves nothing, whatever the file that is left is called. A launch of its own, refused by the ledger, with one trace under its ID.
     $hollow = 'synthetic-cavalier-removal-absent-02'
     function Add-Hollow($Book, [string]$Path) {
@@ -184,8 +208,8 @@ try {
     $blocked = Add-Run $book 'plan/sword-l20' 'synthetic-plan-sword-l20-02' 'FAIL' '2026-12-19T10:40:00Z' @(); Add-Recovery $blocked.runId '2026-12-19T10:44:00Z'
     $blocked.files = (Get-KmcVerdictAttempt $lab $blocked.runId).files
     # Stopped after staging and before any game, and a removal whose game ended before its observer wrote anything.
-    foreach ($row in @(@('plan/lion-call','2026-12-19T10:46:00Z'),@('cavalier-removal-absent','2026-12-19T10:50:00Z'))) {
-        $name = (Get-RunName $row[0]) -replace '01$', '02'; $case = Get-Case $book $row[0]; $attempt = $(if ($row[0] -ceq 'cavalier-removal-absent') { Add-Run $book $row[0] $name 'FAIL' $row[1] @() } else { Add-Unstarted $book $row[0] $name $row[1] }); $case.attempts = @($attempt) + @($case.attempts)
+    foreach ($row in @(@('plan/lion-call','2026-12-19T10:46:00Z'),@('plan/lion-shield','2026-12-19T10:48:00Z'),@('cavalier-removal-absent','2026-12-19T10:50:00Z'))) {
+        $name = (Get-RunName $row[0]) -replace '01$', '02'; $case = Get-Case $book $row[0]; $attempt = $(if ($row[0] -ceq 'cavalier-removal-absent') { Add-Run $book $row[0] $name 'FAIL' $row[1] @() } elseif ($row[0] -ceq 'plan/lion-shield') { Add-Unattributed $book $row[0] $name $row[1] } else { Add-Unstarted $book $row[0] $name $row[1] }); $case.attempts = @($attempt) + @($case.attempts)
     }
     # And one more: a run ID of an older build, used again by a launch that was refused because its folder was there. The old run stays history, the
     # refusal is an attempt of its own, and the retry has a fresh ID.
@@ -193,10 +217,11 @@ try {
     $case = Get-Case $book $one; $case.attempts = @($reused, [pscustomobject]@{ runId = $run; entry = 'synthetic-budget:refused'; result = 'FAIL'; refused = $true; cause = 'the Steam check refused it' }, $late) + @($case.attempts); $case = Get-Case $book 'plan/sword-l20'; $case.attempts = @($blocked) + @($case.attempts)
     $mixed = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full
     $states = @{}; foreach ($row in $mixed.rows) { $states[$row.row] = $row.status }
-    foreach ($line in $mixed.refusals) { Write-Output ('    mixed set: ' + $line) }
+    foreach ($line in @($mixed.refusals) + @($mixed.gaps | Where-Object { $_ -clike 'Restoration*' })) { Write-Output ('    mixed set: ' + $line) }
     Check ($mixed.refusals.Count -eq 0 -and $mixed.label -ceq 'VALIDATOR TEST ONLY: HOLD') 'mixed results make a valid ledger and HOLD'
     Check ($mixed.cases[$one] -ceq 'PASS' -and $mixed.cases['plan/sword-l20'] -ceq 'PASS' -and -not (Find-Text $mixed.gaps '^Restoration')) 'a refused launch, a refusal under an older run''s ID, a late reader''s failure and a recovered failure each have their record, and a later pass stands'
     Check (-not (Test-Path -LiteralPath (Get-RunPath 'synthetic-plan-lion-call-02' 'orchestration.json')) -and $mixed.cases['plan/lion-call'] -ceq 'PASS') 'so does a launch that staged its package and started no game'
+    Check ((Test-Path -LiteralPath (Get-RunPath 'synthetic-plan-lion-shield-02' 'cavalier-display-start.json')) -and $mixed.cases['plan/lion-shield'] -ceq 'PASS') 'so does a start that Steam refused, with its display receipt written and no process found'
     Check (-not (Test-Path -LiteralPath (Get-RunPath 'synthetic-cavalier-removal-absent-02' 'observer-result.json')) -and $mixed.cases['cavalier-removal-absent'] -ceq 'PASS') 'so does a removal whose game ended before its observer wrote anything'
     Check ($mixed.cases['plan/supreme-l20'] -ceq 'FAIL' -and $mixed.cases['cavalier-strike-low'] -ceq 'BLOCKED' -and $mixed.cases['plan/marks-l12'] -ceq 'NOT RUN') 'PASS, FAIL, BLOCKED and NOT RUN stay apart per case; the last attempt decides'
     Check ($states['Q01'] -ceq 'PASS' -and $states['Q05'] -ceq 'FAIL' -and $states['Q04'] -ceq 'BLOCKED' -and $states['Q03'] -ceq 'NOT RUN') 'and per Q row'

@@ -68,7 +68,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     }
     if (-not $lost) { Write-Json (Get-RunPath $Run 'runtime-game-result.json') $record }
     Write-Json (Get-RunPath $Run 'runtime-result.json') ($head + [ordered]@{ status = $Status; startedAtUtc = $started.ToString('o'); completedAtUtc = $started.AddSeconds(20).ToString('o'); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = $(if (-not $lost) { Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-game-result.json') }); errors = $errors })
-    Write-Json (Get-RunPath $Run 'cavalier-display-start.json') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; snapshotHash = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); prefsHash = (Get-Text $prefs) })
+    Write-Json (Get-RunPath $Run 'cavalier-display-start.json') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; requestHash = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-request.json')); snapshotHash = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); prefsHash = (Get-Text $prefs) })
     Write-Json (Get-RunPath $Run 'orchestration.json') ([ordered]@{ synthetic = $note; cavalierDisplayReceiptSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'cavalier-display-start.json')); runId = $Run; scenario = $scenario; status = $Status; stage = 'restored'; startedAtUtc = $started.ToString('o'); combinedTransactionState = 'X:\lab\runtime-state\run-transactions\' + $Run + '.json'; kingmakerProcessId = 7; completedAtUtc = $started.AddSeconds(20).ToString('o') })
     Write-Json (Get-RunPath $Run 'cavalier-profile-settled.json') ([ordered]@{ synthetic = $note; runId = $Run; profileRestoredAndVerified = $true })
     $observer = $Selection -ceq 'cavalier-removal-absent'
@@ -80,7 +80,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
 # Files are written when the run says so, not when this test makes them.
 function Set-Written([string]$Run, [DateTimeOffset]$At) {
     foreach ($path in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -Recurse -File | ForEach-Object { $_.FullName }) + @((Get-ReceiptPath $Run), (Get-ReceiptPath $Run 'transactions') | Where-Object { Test-Path -LiteralPath $_ })) { [IO.File]::SetLastWriteTimeUtc($path, $At.UtcDateTime) }
-    $folder = Split-Path -Parent (Get-SnapshotPath $Run); if (Test-Path -LiteralPath $folder) { [IO.Directory]::SetCreationTimeUtc($folder, $At.UtcDateTime) }
+    $folder = Split-Path -Parent (Get-SnapshotPath $Run); if (Test-Path -LiteralPath $folder) { [IO.File]::SetLastWriteTimeUtc((Get-SnapshotPath $Run), $At.UtcDateTime); [IO.Directory]::SetCreationTimeUtc($folder, $At.UtcDateTime); [IO.Directory]::SetLastWriteTimeUtc($folder, $At.UtcDateTime) }
 }
 
 $undo = New-Object Collections.Generic.List[object]; $kept = $null
@@ -100,7 +100,7 @@ function Edit-Receipt($Book, [string]$Run, [scriptblock]$Change, [string]$Kind =
 function Edit-Budget([scriptblock]$Change) { Edit-Json $budgetPath $Change }
 function Get-Entry($Budget, [string]$Run) { return @($Budget.entries | Where-Object { $_.selection.EndsWith('/launch/' + $Run) })[0] }
 function Get-Case($Book, [string]$Selection) { return @($Book.cases | Where-Object { $_.selection -ceq $Selection })[0] }
-function Remove-Run([string]$Run) { foreach ($path in @(@(if (Test-Path -LiteralPath (Get-RunPath $Run '')) { Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File | ForEach-Object { $_.FullName } }) + (Get-ReceiptPath $Run) + (Get-ReceiptPath $Run 'transactions'))) { if (Test-Path -LiteralPath $path) { Save-Before $path; [IO.File]::Delete($path) } } }
+function Remove-Run([string]$Run) { foreach ($path in @(@(if (Test-Path -LiteralPath (Get-RunPath $Run '')) { Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File | ForEach-Object { $_.FullName } }) + (Get-ReceiptPath $Run) + (Get-ReceiptPath $Run 'transactions') + (Get-SnapshotPath $Run))) { if (Test-Path -LiteralPath $path) { Save-Before $path; [IO.File]::Delete($path) } }; foreach ($folder in @((Get-RunPath $Run ''), (Split-Path -Parent (Get-SnapshotPath $Run)))) { if (Test-Path -LiteralPath $folder) { [IO.Directory]::Delete($folder) } } }
 function Remove-Launch([string]$Run) { Edit-Budget { param($j) $j.entries = @($j.entries | Where-Object { -not $_.selection.EndsWith('/launch/' + $Run) }) } }
 function Set-Unrun($Book, [string]$Selection) { $case = Get-Case $Book $Selection; $case.status = 'NOT RUN'; $case.attempts = @(); $case.next = 'Run it.'; Remove-Run (Get-RunName $Selection); Remove-Launch (Get-RunName $Selection) }
 # A further run beside the set, with its launch; everything of it goes with the undo.
@@ -115,18 +115,25 @@ function Add-Run($Book, [string]$Selection, [string]$Run, [string]$Status, [stri
 # package, and its request was refused: both receipts, the request, and no orchestration.
 function Add-Unstarted($Book, [string]$Selection, [string]$Run, [string]$When, [switch]$Before) {
     $null = Add-Run $Book $Selection $Run 'FAIL' $When @(); $first = $(if ($Before) { 'Unsupported Cavalier display at preflight or launch (mode 1920x1080, logical 1536x864, remote False).' } else { 'Runtime request branch is outside the KMC prefix.' })
-    foreach ($leaf in @('orchestration.json','runtime-game-result.json','cavalier-display-start.json') + $(if ($Before) { @('runtime-request.json') } else { @() })) { [IO.File]::Delete((Get-RunPath $Run $leaf)) }
+    foreach ($leaf in @('orchestration.json','runtime-game-result.json','cavalier-display-start.json','observer-request.json') + $(if ($Before) { @('runtime-request.json') } else { @() })) { [IO.File]::Delete((Get-RunPath $Run $leaf)) }
     if ($Before) { foreach ($kind in @('run-transactions','transactions')) { [IO.File]::Delete((Get-ReceiptPath $Run $kind)) } }
     $root = 'X:\lab\runtime-staging\persistence-' + $Run + '\Saved Games'; $errors = @($first) + @(if ($Before) { "Isolated cold root inventory failed: Cannot find path '$root' because it does not exist." })
     Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = @($first) }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }
     $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = $first; return $late
 }
+# A start that Steam refused: the display receipt was written, no process was found, both transactions and the profile are back.
+function Add-Unattributed($Book, [string]$Selection, [string]$Run, [string]$When) {
+    $null = Add-Run $Book $Selection $Run 'FAIL' $When @(); $errors = @('This command cannot be run due to the error: the system cannot find the file specified.'); [IO.File]::Delete((Get-RunPath $Run 'runtime-game-result.json'))
+    Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = $errors }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }; Edit-Json (Get-RunPath $Run 'orchestration.json') { param($j) foreach ($name in @('kingmakerProcessId','cavalierDisplayReceiptSha256')) { $j.PSObject.Properties.Remove($name) } }
+    $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = $errors[0]; return $late
+}
+function New-Recovery([string]$Run, [string]$When) { return [ordered]@{ synthetic = $note; runId = $Run; status = 'PASS'; mode = 'after-transaction-recovery'; recoveredAtUtc = $When; snapshotSha256 = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); paramsSha256 = $b64; prefsSha256 = (Get-Text $prefs); nativeScenarioStatus = 'FAIL'; protectedSavesUnchanged = $true; foreignModsUnchanged = $true; gameAbsent = $true; lockReleased = $true } }
 # The recovery of a run that could not settle its own profile, in the order of the real one: blocked at the launcher's end, never settled, then put
 # back from the run's own snapshot before anything else was launched.
 function Add-Recovery([string]$Run, [string]$When) {
     Edit-Json (Get-RunPath $Run 'orchestration.json') { param($j) $j.stage = 'restoration-blocked' }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.saveProtectionPassed = $false }
     $path = Get-RunPath $Run 'cavalier-profile-settled.json'; Save-Before $path; [IO.File]::Delete($path); $path = Get-RunPath $Run 'profile-recovery.json'; Save-Before $path
-    Write-Json $path ([ordered]@{ synthetic = $note; runId = $Run; status = 'PASS'; mode = 'after-transaction-recovery'; recoveredAtUtc = $When; snapshotSha256 = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); paramsSha256 = $b64; prefsSha256 = (Get-Text $prefs); nativeScenarioStatus = 'FAIL'; protectedSavesUnchanged = $true; foreignModsUnchanged = $true; gameAbsent = $true; lockReleased = $true })
+    Write-Json $path (New-Recovery $Run $When)
 }
 # A run of an older build under this ID, listed as history, and after it a launch on the candidate that was refused because the ID was taken.
 function Add-Earlier($Book, [string]$Selection, [string]$Run) {
@@ -137,7 +144,7 @@ function Add-Earlier($Book, [string]$Selection, [string]$Run) {
     Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:reused'; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:10:00Z'; endedUtc = '2026-12-19T10:10:09Z' }) }
     return [pscustomobject]@{ runId = $Run; entry = 'synthetic-budget:reused'; result = 'FAIL'; refused = $true; cause = 'its run ID was taken by a run of an older build' }
 }
-function Undo-All { for ($i = $undo.Count - 1; $i -ge 0; $i--) { if ($null -eq $undo[$i][1]) { if (Test-Path -LiteralPath $undo[$i][0]) { [IO.File]::Delete($undo[$i][0]) } } else { [IO.File]::WriteAllBytes($undo[$i][0], $undo[$i][1]); [IO.File]::SetLastWriteTimeUtc($undo[$i][0], $undo[$i][2]) } }; $undo.Clear(); foreach ($name in @('runtime-backups','runtime-evidence','runtime-staging')) { $place = Join-Path $lab $name; if (Test-Path -LiteralPath $place) { foreach ($folder in @(Get-ChildItem -LiteralPath $place -Directory | Where-Object { @(Get-ChildItem -LiteralPath $_.FullName -Recurse -File).Count -eq 0 })) { Remove-Item -LiteralPath $folder.FullName -Recurse } } } }
+function Undo-All { for ($i = $undo.Count - 1; $i -ge 0; $i--) { if ($null -eq $undo[$i][1]) { if (Test-Path -LiteralPath $undo[$i][0]) { [IO.File]::Delete($undo[$i][0]) } } else { [void][IO.Directory]::CreateDirectory((Split-Path -Parent $undo[$i][0])); [IO.File]::WriteAllBytes($undo[$i][0], $undo[$i][1]); [IO.File]::SetLastWriteTimeUtc($undo[$i][0], $undo[$i][2]); if ($undo[$i][0] -clike '*\snapshot.json') { $folder = Split-Path -Parent $undo[$i][0]; [IO.Directory]::SetCreationTimeUtc($folder, $undo[$i][2]); [IO.Directory]::SetLastWriteTimeUtc($folder, $undo[$i][2]) } } }; $undo.Clear(); foreach ($name in @('runtime-backups','runtime-evidence','runtime-staging')) { $place = Join-Path $lab $name; if (Test-Path -LiteralPath $place) { foreach ($folder in @(Get-ChildItem -LiteralPath $place -Directory | Where-Object { @(Get-ChildItem -LiteralPath $_.FullName -Recurse -File).Count -eq 0 })) { Remove-Item -LiteralPath $folder.FullName -Recurse } } } }
 function Get-Book { return ($script:text | ConvertFrom-Json) }
 # The author still claims a release; the verdict must be HOLD, for the expected reason.
 function Refuse([string]$Name, [string]$Pattern, [scriptblock]$Change) {
