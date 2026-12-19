@@ -437,6 +437,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["bonus"] = save.SuccessBonus;
                     row["modifiers"] = Modifiers(save.Initiator.Stats.GetStat(save.StatType));
                     row["auto"] = save.AutoPass;
+                    row["reroll"] = save.D20.RerollSource;
                     row["source"] = Reason(rule);
                     row["caster"] = name(rule.Reason?.Caster);
                     return;
@@ -567,7 +568,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var d = unit.Descriptor;
             var cooldown = unit.CombatState.Cooldown;
             return new JObject {
-                ["unit"] = name(unit), ["f"] = frame(), ["t"] = Now, ["life"] = d.State.LifeState.ToString(), ["hp"] = unit.HPLeft,
+                ["unit"] = name(unit), ["f"] = frame(), ["t"] = Now, ["life"] = d.State.LifeState.ToString(), ["size"] = d.State.Size.ToString(), ["hp"] = unit.HPLeft,
                 ["at"] = new JArray(Round(unit.Position.x), Round(unit.Position.y), Round(unit.Position.z)), ["combat"] = unit.IsInCombat, ["prone"] = d.State.Prone.Active,
                 ["actions"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction), unit.CombatState.AttackOfOpportunityCount),
                 ["idle"] = unit.Commands.Empty,
