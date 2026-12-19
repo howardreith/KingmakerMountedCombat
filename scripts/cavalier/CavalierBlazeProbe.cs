@@ -329,15 +329,22 @@ public static partial class CavalierChassisProbe
                 if (turnBased) { TurnController turn = FlameTurn(rider); FlameFinish(turn, TurnController.TurnStatus.Ended); FlameTurn(enemy); } else FlameTime(6);
                 seize(rider, false); BlazeFollow();
                 Check(both && blaze && BlazeSpeed(rider) == 40 && !BlazeRushed(rider), at + "Blaze keeps its own 10 feet; the Rush ends at its deadline although he never moved by choice");
+                // A fresh rider starts in real time: each case below sets its mode again and shows it by the window itself, which in
+                // turn-based play must also have entered his turn.
+                Func<bool, bool> window = entered => { object rush = FlamePart(rider, blazeRush); return rush != null && (bool)Get(rush, "TurnBased") == turnBased && (bool)Get(rush, "Entered") == (turnBased && entered); };
+                Action mode = () => { enemy = FlameUnit("foe", true, 0, 10, 10); if (turnBased) { FlameModeSwitch(true); FlameTurn(enemy); } };
                 // Seized in the middle of his first move: that move is over.
-                rider = BlazeRider(); BlazeInitiative(rider, 11); BlazeWalk(rider, 12, false); seize(rider, true); BlazeFollow(); seize(rider, false); blazeWalking.Clear(); BlazeFollow();
-                Check(BlazeSpeed(rider) == 30, at + "a first move it breaks off is used");
+                rider = BlazeRider(); mode(); BlazeInitiative(rider, 11); bool waits = window(false); if (turnBased) FlameTurn(rider); bool runs = window(true);
+                BlazeWalk(rider, 12, false); bool fast = BlazeSpeed(rider) == 40; seize(rider, true); BlazeFollow(); bool halted = BlazeSpeed(rider) == 30; seize(rider, false); blazeWalking.Clear(); BlazeFollow();
+                Check(waits && runs && fast && halted && BlazeSpeed(rider) == 30, at + "a first move it breaks off is used");
                 // Mounted: either of the two.
                 foreach (bool onMount in new[] { true, false })
                 {
-                    rider = BlazeRider(); UnitEntityData horse = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, horse); BlazeInitiative(rider, 11);
-                    seize(onMount ? horse : rider, true); BlazeWalk(horse, 25); bool plain = BlazeSpeed(horse) == 30; seize(onMount ? horse : rider, false); BlazeFollow();
-                    Check(plain && BlazeSpeed(horse) == 40, at + "the " + (onMount ? "mount" : "rider") + " seized while riding: the mount moves at 30 feet, and the first move is still to come");
+                    rider = BlazeRider(); UnitEntityData horse = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, horse); mode(); BlazeInitiative(rider, 11); waits = window(false);
+                    seize(onMount ? horse : rider, true); if (turnBased) { FlameTurn(rider); EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(horse)); } runs = window(true);
+                    BlazeFollow(); bool plain = BlazeSpeed(horse) == 30; BlazeWalk(horse, 12, false); plain &= BlazeSpeed(horse) == 30; BlazeWalk(horse, 25); plain &= BlazeSpeed(horse) == 30 && window(true); seize(onMount ? horse : rider, false); BlazeFollow();
+                    bool regained = BlazeSpeed(horse) == 40; BlazeWalk(horse, 35, false); regained &= BlazeSpeed(horse) == 40; BlazeWalk(horse, 45); regained &= BlazeSpeed(horse) == 30;
+                    Check(waits && runs && plain && regained, at + "the " + (onMount ? "mount" : "rider") + " seized while riding: the mount moves at 30 feet, and after recovery its first move has 40 and the next one 30");
                 }
             }
         // Mounted. The walk of BlazeWalk raises no command event, as a delegated approach that the pair stops silently at striking distance.

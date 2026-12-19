@@ -53,6 +53,10 @@ B1 was corrected before this round; its proof now runs the real qualification de
 
 B2 was incomplete: flight from fear had the bonus and used it up. Corrected as described above, for every loss of control the engine marks. Two tests were strengthened: a reload now also writes and reads the native resource collection, and the charge on foot has no mount.
 
+## Review round 3 (Codex)
+
+The turn-based runs of the interrupted and mounted forced-movement cases had fallen back to real time. Each now sets its mode after the reset, runs in the cavalier's own turn and checks the mode and turn held by the window, then the recovered move. No product change was needed. The unpaid swift window across a mode change is corrected in the shared budget on the Order of the Paw branch.
+
 ## Evidence that the gate bites
 
-Each of these fails named checks: the noticed-attacker condition, the walking test, the end of the first move, its state in a save, its one use across a dismount, the end of the Rush with the fight, the removal of a stale Rush, the renewal on joining, the real-time window in the immediate action (setting it, refusing on it), the 5-foot floor, the ordinary chase allowance, the Cavalier's Charge exclusion, ferocious foes and the mount's body; and for forced movement its speed, its distance, each of the two marks, the rider, the mount, the defense and Blaze's exemption.
+Each of these fails named checks: the noticed-attacker condition, the walking test, the end of the first move, its state in a save, its one use across a dismount, the end of the Rush with the fight, the removal of a stale Rush, the renewal on joining, the real-time window in the immediate action (setting it, refusing on it), the 5-foot floor, the ordinary chase allowance, the Cavalier's Charge exclusion, ferocious foes and the mount's body; and for forced movement its speed, its distance, each of the two marks, the rider, the mount, the defense and Blaze's exemption, and ignoring it in turn-based play alone or in real time alone.

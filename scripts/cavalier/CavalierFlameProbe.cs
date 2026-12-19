@@ -648,7 +648,7 @@ public static partial class CavalierChassisProbe
     {
         // C07A-2: the whole chain, with the ordinary Challenge's own bonus on the same rider.
         FlameScene s = FlameStart();
-        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40); int plain = 0;
+        UnitEntityData marked = s.Foe, bystander = FlameUnit("bystander", true, 0, 10, 40);
         for (int n = 0; n <= 5; n++)
         {
             Check(FlameStrikeBonus(s.Rider, marked) == 5 + 2 * n && FlameArmor(s.Rider, marked) == -2 * n && FlameArmor(s.Rider, bystander) == -2 - 2 * n,
@@ -666,8 +666,7 @@ public static partial class CavalierChassisProbe
                 UnitEntityData cleaved = FlameUnit("cleaved" + n, true, 0, 10, 5); int inner = -1, left = -1; FlameScene probe = FlameChain(n);
                 cleaved = FlameUnit("cleaved", true, 0, 10, 5);
                 int outer = FlameStrikeBonus(probe.Rider, probe.Foe, true, () => { FlameHit(probe.Rider, probe.Foe, 30); inner = FlameStrikeBonus(probe.Rider, cleaved); left = FlameArmor(probe.Rider, cleaved); });
-                if (n == 0) plain = inner;
-                Check(outer == 5 + 2 * n && inner == plain && left == 0 && probe.Rider.Stats.AdditionalDamage.ModifiedValue == 0, "C07A-2 n = " + n + ": an attack nested in the marked strike gets none of its Glorious damage, and no penalty is left after the drop");
+                Check(outer == 5 + 2 * n && inner == 0 && left == 0 && probe.Rider.Stats.AdditionalDamage.ModifiedValue == 0, "C07A-2 n = " + n + ": an attack nested in the marked strike gets none of its +" + (5 + 2 * n) + " damage, and no penalty is left after the drop");
                 s = FlameChain(n); marked = s.Foe; bystander = FlameUnit("bystander", true, 0, 10, 40);
             }
             if (n == 5) break;
