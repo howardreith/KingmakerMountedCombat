@@ -5,7 +5,11 @@ using System.Reflection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic;
+using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
+using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.Enums;
+using Kingmaker.Enums.Damage;
 using Kingmaker.Controllers.Combat;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -26,6 +30,7 @@ public static partial class CavalierChassisProbe
     static void BreadthEffects(Natives n)
     {
         var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
+        var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank);
     }
 
     sealed partial class OrderPlay
@@ -45,6 +50,12 @@ public static partial class CavalierChassisProbe
         {
             var features = units[on].Descriptor.Progression.Features; var given = step["fact"] == null ? null : Print(step["fact"]) as BlueprintFeature; if (given != null) { features.AddFeature(given); return true; }
             if (step["remove"] == null) return false; features.RemoveFact((BlueprintFeature)Print(step["remove"])); return true;
+        }
+        // The one weapon of these plans that is not the longsword everybody holds.
+        void Arm(UnitEntityData unit, string item)
+        {
+            if (!item.StartsWith("f28f6031")) { if (item.StartsWith("6fd0a849")) OrderStubs.Hands[unit] = Make("StandardLongsword", 19); return; }
+            var spear = Make("StandardLongspear", 20); CavalierChassisProbe.Put(spear.Blueprint.Type, "Category", WeaponCategory.Longspear); CavalierChassisProbe.Put(spear.Blueprint.Type, "m_CriticalModifier", DamageCriticalModifierType.X3); OrderStubs.Hands[unit] = spear;
         }
         // Healed above nothing, he stands again and comes back into the fight with a place of his own in its order.
         void Rise(UnitEntityData unit)

@@ -450,8 +450,8 @@ public static partial class CavalierChassisProbe
                         case "dismount": if (actor == "second") Couple(false); else Ride(false); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
-                            string item = (string)step["item"]; var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649");
-                            if (shield || item.StartsWith("2fff2921")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
+                            string item = (string)step["item"]; Arm(units[actor], item); var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649");
+                            if (shield || item.StartsWith("2fff2921") || item.StartsWith("f28f6031")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
                             if (shield) armor.AddModifier(4, (Fact)null, "shield", ModifierDescriptor.Shield); break;
                         case "levelUp": Grow("rider", level, (int)step["to"]); level = (int)step["to"]; break;
                         case "rest": Rest(actor); break;
