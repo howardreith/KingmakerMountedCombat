@@ -430,12 +430,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject Owners() => new JObject { ["owners"] = new JArray(world.Registry.Owners.Select(value => new JObject {
             ["ownerId"] = value.Id.ToString("N"), ["generation"] = value.Generation, ["riderId"] = value.RiderId,
             ["mountId"] = value.MountId, ["state"] = value.State.ToString() })) };
-        private JObject AuthoritySnapshot() => new JObject { ["root"] = root, ["generation"] = generation, ["exactScope"] = authorization.IsExactPersistenceScope(authority),
-            ["maximumNativeLoads"] = authority.MaximumNativeLoadRequests, ["maximumNativeWrites"] = authority.MaximumNativeWriteRequests,
-            ["admittedNativeLoads"] = authority.AdmittedNativeLoadRequests, ["admittedNativeWrites"] = authority.AdmittedNativeWriteRequests,
-            ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
-            ["unauthorizedLoads"] = authorization.UnauthorizedLoadCount, ["unauthorizedWrites"] = authorization.UnauthorizedWriteCount,
-            ["fatalViolations"] = authorization.FatalViolationCount, ["suppressedWrites"] = authorization.SuppressedWorkingWriteCount };
+        private JObject AuthoritySnapshot() => Chunk7ScenarioEvidence.Authority(new JObject { ["root"] = root, ["generation"] = generation, ["exactScope"] = authorization.IsExactPersistenceScope(authority) },
+            authority, authorization);
         private void Retain(string reason)
         {
             if (pending || elapsed.Elapsed.TotalSeconds - cleanupStart <= 45) return;

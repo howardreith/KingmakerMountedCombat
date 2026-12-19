@@ -7044,13 +7044,13 @@ namespace KingmakerMountedCombat.Diagnostics
             subscription = EventBus.Subscribe(this);
         }
 
-        internal int RiderAttackRuleCount { get; private set; }
-        internal int RiderResolvedCount { get; private set; }
-        internal int MountResolvedCount { get; private set; }
-        internal int MountAttackRuleCount { get; private set; }
+        internal int RiderAttackRuleCount;
+        internal int RiderResolvedCount;
+        internal int MountResolvedCount;
+        internal int MountAttackRuleCount;
         internal int PairAttackRuleCount => RiderAttackRuleCount + MountAttackRuleCount;
-        internal int RiderOpportunityAttackRuleCount { get; private set; }
-        internal int MountOpportunityAttackRuleCount { get; private set; }
+        internal int RiderOpportunityAttackRuleCount;
+        internal int MountOpportunityAttackRuleCount;
         internal int PairOpportunityAttackRuleCount =>
             RiderOpportunityAttackRuleCount + MountOpportunityAttackRuleCount;
         internal int PairNonOpportunityAttackRuleCount =>
@@ -7059,21 +7059,21 @@ namespace KingmakerMountedCombat.Diagnostics
             RiderAttackRuleCount - RiderOpportunityAttackRuleCount;
         internal int MountNonOpportunityAttackRuleCount =>
             MountAttackRuleCount - MountOpportunityAttackRuleCount;
-        internal int PairAttackRollCount { get; private set; }
-        internal int PairOpportunityAttackRollCount { get; private set; }
-        internal int PairDamageRuleCount { get; private set; }
-        internal int PairForcedD20Count { get; private set; }
-        internal int PairDamage { get; private set; }
-        internal int OpportunityAttackRuleCount { get; private set; }
-        internal int OpportunityAttackRollCount { get; private set; }
-        internal int OpportunityDamageRuleCount { get; private set; }
-        internal int ExpectedTargetForcedD20Count { get; private set; }
-        internal string FirstPairAttackActorId { get; private set; }
-        internal string LastPairAttackActorId { get; private set; }
-        internal string LastRiderAttackType { get; private set; }
-        internal bool? LastRiderAttackDoNotProvoke { get; private set; }
-        internal string LastOpportunityActorId { get; private set; }
-        internal string LastOpportunityTargetId { get; private set; }
+        internal int PairAttackRollCount;
+        internal int PairOpportunityAttackRollCount;
+        internal int PairDamageRuleCount;
+        internal int PairForcedD20Count;
+        internal int PairDamage;
+        internal int OpportunityAttackRuleCount;
+        internal int OpportunityAttackRollCount;
+        internal int OpportunityDamageRuleCount;
+        internal int ExpectedTargetForcedD20Count;
+        internal string FirstPairAttackActorId;
+        internal string LastPairAttackActorId;
+        internal string LastRiderAttackType;
+        internal bool? LastRiderAttackDoNotProvoke;
+        internal string LastOpportunityActorId;
+        internal string LastOpportunityTargetId;
 
         internal void Arm(UnitEntityData target, bool forceHit)
         {
