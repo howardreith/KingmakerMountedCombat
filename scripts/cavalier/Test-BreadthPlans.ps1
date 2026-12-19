@@ -33,7 +33,7 @@ Wide 'charge-tb' 'shell-free' 'which command native charges' 'the ability pays n
 Wide 'charge-tb' 'shell-twice' 'which command native charges' 'the first swing writes the cooldown again'
 Wide 'charge-tb' 'charge-short' 'The ability of charge-first paid' 'a charge leaves the move action'
 Wide 'charge-tb' 'guard-silent' 'The charge met 0 requests' 'nobody answers the pair that leaves its reach'
-Wide 'charge-tb' 'guard-twice' 'The charge met 2 requests' 'one hostile answers twice'
+Wide 'charge-tb' 'guard-twice' 'requests and 2 opportunity attacks' 'one hostile answers twice'
 Wide 'charge-tb' 'charge-lasts' 'the whole attack bonus of' 'the charge''s bonus lasts into the next turn'
 Wide 'charge-tb' 'stun-hollow' 'holds the buff and is not stunned' 'the stun has no effect'
 Check ($null -eq (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'charge-late') $null)) 'OFFLINE charge-tb: a paid ability whose order begins a second later is accepted'

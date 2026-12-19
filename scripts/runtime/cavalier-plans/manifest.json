@@ -19,10 +19,10 @@
     { "name": "paw-turns", "sha256": "c2a7e09a90e7442a2a55662444ce5c7ee526ced0de7ac9c91e9a2f1b61721868", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
     { "name": "paw-base", "sha256": "d043d336ac0712203bf93fdd359889e78611ad56bcb890d264ca5068b9d509ef", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] },
     { "name": "own-save", "sha256": "833594650c4f7af9f15d0f944666b98eaf8c8eb179fd1e3eaec30e1856de60a1", "runs": ["cav08-plan-own-save-01", "cav08-plan-own-save-02"], "save": "Manual_2_KMC_CAV_OWN.zks" },
-    { "name": "marks-l12", "sha256": "ef44110e75452d9a19b2ccfb941006e618aaefd5890f792cb77f7f3183982bcc", "runs": ["cav08-plan-marks-l12-01", "cav08-plan-marks-l12-02"] },
-    { "name": "charge-tb", "sha256": "5ae8ad9fad9be4b50071a73bbfb2b693dee8f4698ca5a46d186ec3b90ea2b38b", "runs": ["cav08-plan-charge-tb-01", "cav08-plan-charge-tb-02"] },
-    { "name": "orders-gendarme", "sha256": "0191a4f3315142df96e0f88c04c10389192b14f5fd632faafc9d90092aa6ebdc", "runs": ["cav08-plan-orders-gendarme-01", "cav08-plan-orders-gendarme-02"] },
-    { "name": "flame-pair", "sha256": "0506dff0b38a0590318073b58586ad908c7eef3bdb9db40ffbf8f1e4f4ffa9db", "runs": ["cav08-plan-flame-pair-01", "cav08-plan-flame-pair-02"] },
+    { "name": "marks-l12", "sha256": "9cd2ef9c3e7fa1d7f9cc1176e5276e317d544cc037817fa35b29588b3566dbb0", "runs": ["cav08-plan-marks-l12-01", "cav08-plan-marks-l12-02"] },
+    { "name": "charge-tb", "sha256": "e04c44462c112f7d08c18800864e1fb38374e52ccfb700855dd73955fc021ce8", "runs": ["cav08-plan-charge-tb-01", "cav08-plan-charge-tb-02"] },
+    { "name": "orders-gendarme", "sha256": "0970f0d33e32d7e062305fa3bec0ad3204cf778d1a016dcf7185f4ac9d08cfde", "runs": ["cav08-plan-orders-gendarme-01", "cav08-plan-orders-gendarme-02"] },
+    { "name": "flame-pair", "sha256": "b4a69a5f72d2e8d5967a592f37834309607bbf0cee1ba55d88daa4c3cc6c99a0", "runs": ["cav08-plan-flame-pair-01", "cav08-plan-flame-pair-02"] },
     { "name": "lion-share", "sha256": "98b500e8a8d35c479f4c29457fb5464067e56c4f76ad82d5b60730cbbd606a53", "runs": ["cav08-plan-lion-share-01", "cav08-plan-lion-share-02"] },
     { "name": "paw-reaction", "sha256": "1dc837cfc063b36c4a8510e6d5ab328d1caca4658ad673867d192b794db17e5b", "runs": ["cav08-plan-paw-reaction-01", "cav08-plan-paw-reaction-02"] }
   ]

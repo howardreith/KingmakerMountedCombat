@@ -62,7 +62,7 @@ Case 'Q03 in turn-based combat the penalty comes with the first mark for everybo
         $given = @(Get-KmcPlanEvents $Run $row[0] 'buff+' @{ unit = 't-dead'; caster = $row[1] } | Where-Object { [string]$_.buff -clike "${mark}:*" }); Assert-KmcPlanEqual $given.Count 1 "marks of $($row[0])"; Assert-KmcPlanEqual (Turn $given[0]) $row[1] "the turn of $($row[0])"
         Assert-KmcPlanEqual ((Uses $row[0] $row[1] -Before) - (Uses $row[0] $row[1])) 1 "uses spent by $($row[0])"; Assert-KmcPlanCost $Run $row[0] $row[1] 2
     }
-    Assert-KmcPlanEqual (Turn (Hit 'second-marked' 'second' 't-dead' 12 @('second') @() -1).attack) 'second' 'the turn of the second'; Assert-KmcPlanEqual (Turn (Hit 'rider-marked' 'rider' 't-dead' 15 $both @('second')).attack) 'rider' 'the turn of the rider'
+    $s = Hit 'second-marked' 'second' 't-dead' 12 @('second') @() -1; Assert-KmcPlanEqual (Turn $s.attack) 'second' 'the turn of the second'; $o = Hit 'second-fresh' 'second' 't-dead' 0 @() @() -1; Adds $s $o 12; Blow $s $o 0 0; Assert-KmcPlanEqual (Turn (Hit 'rider-marked' 'rider' 't-dead' 15 $both @('second')).attack) 'rider' 'the turn of the rider'
     # The first mark alone, its caster near, against somebody else: before the second is cast and after it.
     Assert-KmcPlanEqual (Turn (Hit 'main-single' 'main' 't-dead' 0 @('second') @('second') -1).attack) 'main' 'the turn of the third attacker under one mark'; Assert-KmcPlanEqual (Turn (Hit 'main-marked' 'main' 't-dead' 0 $both $both -1).attack) 'main' 'the turn of the third attacker under both'
 }
