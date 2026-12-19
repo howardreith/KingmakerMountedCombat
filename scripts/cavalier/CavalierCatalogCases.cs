@@ -75,7 +75,7 @@ public static partial class CavalierChassisProbe
         InvokeOn(service, "Offer"); Check(offered(root.CharacterClasses), "C08A-2 switching it on again offers the class at once");
         ((IDisposable)service).Dispose(); Check(root.CharacterClasses.SequenceEqual(original), "C08A-2 an unload gives the list back too");
         object second = CatalogService(n); CatalogOffer(second); Check(ReferenceEquals(Get(second, "Graph"), graph) && offered(root.CharacterClasses), "C08A-2 a new service of the same process adopts the registered class and offers it again");
-        current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);
+        current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogRows(n, second, graph); CatalogDisable(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);
     }
 
     // ---- Another mod changes a method only the Cavalier patches (CavalierPatchPolicy), through the product's own registration.
@@ -174,10 +174,11 @@ public static partial class CavalierChassisProbe
         n.CombatPick.ComponentsArray = new BlueprintComponent[0]; n.CombatPick.Groups = new FeatureGroup[0]; n.CombatPick.Ranks = 1;
     }
     // One committed level of a class, taking the first legal option of every choice except the order.
-    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order)
+    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null)
     {
         var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp);
         if (!controller.SelectClass(taken, false)) throw new InvalidOperationException("refused " + names[taken]);
+        if (archetype != null && unit.Progression.GetClassLevel(taken) == 1 && !controller.AddArchetype(archetype)) throw new InvalidOperationException("refused " + names[archetype]);
         controller.ApplyClassMechanics();
         for (FeatureSelectionState open; (open = controller.State.Selections.FirstOrDefault(s => !s.Selected && s.CanSelectAnything(controller.State, unit))) != null;)
             if (!controller.SelectFeature(open, open.Selection.Items.First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));

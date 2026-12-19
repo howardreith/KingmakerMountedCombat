@@ -130,6 +130,9 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, nameof(PatchMethods.CavalierClassListedPrefix), nameof(PatchMethods.CavalierClassListPostfix));
                 PatchCavalier(null, typeof(Kingmaker.Dungeon.Blueprints.Boons.BoonLogicPartyBuff), "GetCharacterClass", 0x060084EE, new[] { typeof(int) },
                     nameof(PatchMethods.CavalierClassUnlistedPrefix), nameof(PatchMethods.CavalierClassListPostfix));
+                // A row of the class that a screen kept from an earlier offer admits nobody; a choice already made stays.
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass), "Check", 0x060028DB,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierClassAdmission));
                 // Order of the Lion: the two native places that roll a save for a list of actions name that list (CavalierFright.From).
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
@@ -2099,11 +2102,15 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void CavalierClassListedPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state, out CavalierClassList __state) => __state = CavalierClassList.With(state?.SelectedClass);
             internal static void CavalierClassUnlistedPrefix(out CavalierClassList __state) => __state = CavalierClassList.Without();
+            internal static void CavalierClassAdmission(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass __instance, ref bool __result)
+            {
+                if (__result) __result = CavalierLevelSessions.Admits(__instance);
+            }
             internal static void CavalierClassListPostfix(CavalierClassList __state) => __state?.Restore();
 
             internal static void CavalierBonusFeatUnfinished(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState __instance, ref bool __result)
             {
-                if (!__result) __result = CavalierMountedFeatSelection.Unfinished(__instance);
+                if (!__result) __result = CavalierCombatSelection.Unfinished(__instance);
             }
 
             internal static void CavalierBonusFeatCheck(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature __instance, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state,

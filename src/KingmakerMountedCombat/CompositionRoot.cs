@@ -282,6 +282,7 @@ namespace KingmakerMountedCombat
             // the refusal kinds ServiceLifecycleSequence.Disable reports with PR-4's messages.
             public ServiceTeardownStart BeginTeardown()
             {
+                if (CavalierLevelSessions.Pending()) return ServiceTeardownStart.RefusedOpenLevel;
                 switch (MountedServiceTeardownSequence.BeginDisable(root.teardownSteps))
                 {
                     case MountedServiceTeardownSequence.Verdict.Ready: return ServiceTeardownStart.Ready;
@@ -479,9 +480,8 @@ namespace KingmakerMountedCombat
             {
                 return;
             }
-            // The unload takes away the patch that applies a level of a withdrawn class whole (a switch-off does not).
-            if (CavalierClassService.BeingTaken())
-                throw new InvalidOperationException("A level of Cavalier is being chosen; complete or close the level-up screen, then unload.");
+            if (CavalierLevelSessions.Pending())
+                throw new InvalidOperationException("An open level-up holds a choice that needs Mounted Combat; complete or cancel that level, then unload.");
             // The Cavalier is withdrawn from the class list before anything is torn down; if it cannot be, the unload is refused and nothing
             // is disposed, so the withdrawal can be tried again.
             if (cavalierClass != null && cavalierClass.PrivatelyPublished)

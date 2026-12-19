@@ -285,6 +285,9 @@ namespace KingmakerMountedCombat.Integration
         // Of this mod and gone from the unit. The Mount controls are not among them: their rows are kept out of the cleanup save already.
         private static bool IsLost(UnitDescriptor descriptor, BlueprintUnitFact ability) =>
             ability != null && Lendable.Value.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null;
+        private static readonly Lazy<HashSet<string>> Registered = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal));
+        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Registered.Value.Contains(blueprint.AssetGuid ?? "");
+
         private static readonly Lazy<HashSet<string>> Lendable = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids.Except(new[]
         {
             NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid, NativeMountedControlService.RiderPrimaryAbilityGuid,

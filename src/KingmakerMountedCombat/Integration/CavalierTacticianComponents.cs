@@ -476,6 +476,14 @@ namespace KingmakerMountedCombat.Integration
         {
             base.PostLoad();
             loaded = true;
+            // The unit's features turn on before its buffs, and one of them can copy a feat to the pet (the Sacred Huntsmaster's). Without the
+            // group's patches the lent feat is therefore taken out here, before anything turns on; nothing of it has been active yet.
+            if (CavalierTacticianService.Inert && m_Created != null)
+            {
+                Owner.Progression.Features.RawFacts.Remove(m_Created);
+                m_Created = null;
+                m_Suspended = true;
+            }
             if (m_Created != null && !Owner.Progression.Features.HasFact(m_Created)) m_Created = null;
         }
 

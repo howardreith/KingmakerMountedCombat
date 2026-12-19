@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Selection;
@@ -26,7 +27,20 @@ namespace KingmakerMountedCombat.Integration
         bool IFeatureSelection.CanSelect(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item) => Admits(unit, state, selectionState, item);
 
         protected virtual bool Admits(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item) =>
-            CombatPick.CanSelect(unit, state, selectionState, item);
+            CombatPick.CanSelect(unit, state, selectionState, item) && CanFinish(unit, state, selectionState, item);
+
+        // The native check admits a feat with its own list (Fencing Grace) without asking whether anything in that list can still be taken, and
+        // would then end the level-up with no feat. The second step is asked here as the engine asks it once the feat is chosen.
+        private static bool CanFinish(UnitDescriptor unit, LevelUpState state, FeatureSelectionState selectionState, IFeatureSelectionItem item)
+        {
+            if (item.Param != null || !(item.Feature is IFeatureSelection second)) return true;
+            var step = new FeatureSelectionState(selectionState, selectionState.Source, second, 0, selectionState.Level);
+            return second.Items.Any(option => second.CanSelect(unit, state, step, option));
+        }
+
+        // Another choice of the same level can take the last option of a second step that is already open. Postfix of the native
+        // FeatureSelectionState.CanSelectAnything: such a step still counts as unfinished, so the player goes back on it instead of losing the feat.
+        internal static bool Unfinished(FeatureSelectionState step) => !step.Selected && step.Parent?.Selection is CavalierCombatSelection;
 
         internal static CavalierCombatSelection Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host) =>
             Create<CavalierCombatSelection>(graph, byId, host, "CavalierCombatFeatSelection", "Gendarme.CombatSelection", "KMC.Cavalier.CombatSelection");
