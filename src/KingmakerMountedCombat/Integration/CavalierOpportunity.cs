@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -83,45 +84,103 @@ namespace KingmakerMountedCombat.Integration
         {
             waiting.Clear();
             TakeOut();
+            following.Clear();
         }
 
-        // Native's own list of forced opportunities, which the next engagement tick works off.
+        // ---- native's own list of forced opportunities, which the next engagement tick works off in order ----
         private static readonly FieldInfo ForcedList = typeof(UnitCombatEngagementController).GetField("m_ForceAttackOfOpportunity", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly ConstructorInfo ForcedPair = typeof(UnitCombatEngagementController).GetNestedType("AoOPair", BindingFlags.NonPublic)?.GetConstructor(new[] { typeof(UnitEntityData), typeof(UnitEntityData) });
+        private static readonly Type ForcedPair = typeof(UnitCombatEngagementController).GetNestedType("AoOPair", BindingFlags.NonPublic);
+        private static IList Forced => (IList)ForcedList.GetValue(Game.Instance.CombatEngagementController);
 
-        private sealed class Marker
-        {
-            internal System.Collections.IList List;
-            internal object Pair;
-            internal UnitEntityData Actor, Target;
-        }
+        private static object Pair(UnitEntityData actor, UnitEntityData target) => Activator.CreateInstance(ForcedPair, actor, target);
 
-        private static readonly List<Marker> standing = new List<Marker>();
+        private static readonly List<KeyValuePair<IList, object>> standing = new List<KeyValuePair<IList, object>>();
 
-        // A forced opportunity this service delivers instead of native still shows in native's list, as it would have, until the tick that
+        // A forced opportunity this service settles instead of native still shows in native's list, as it would have, until the tick that
         // would work it off starts. Other mods read that list to see who already has one: a teamwork feat that passes an opportunity on to
-        // a neighbour with the same feat asks again for ever between two units whose requests it never finds there.
+        // a neighbour with the same feat asks again for ever between two units whose requests it never finds there. One that native holds for
+        // the same two already shows it, and stays native's: the pairs are values, and which of two equal ones goes decides native's order.
         internal static void Stand(UnitEntityData actor, UnitEntityData target)
         {
-            if (standing.Any(shown => ReferenceEquals(shown.Actor, actor) && ReferenceEquals(shown.Target, target))) return;
-            var marker = new Marker { List = (System.Collections.IList)ForcedList.GetValue(Game.Instance.CombatEngagementController), Pair = ForcedPair.Invoke(new object[] { actor, target }), Actor = actor, Target = target };
-            marker.List.Add(marker.Pair);
-            standing.Add(marker);
+            var list = Forced;
+            var pair = Pair(actor, target);
+            if (list.Contains(pair)) return;
+            list.Add(pair);
+            standing.Add(new KeyValuePair<IList, object>(list, pair));
         }
 
-        // Before native reads the list, whatever any other mod did in between. One native queued for the same pair itself stays.
+        // Before native reads the list, whatever any other mod did in between. The first pair of its value is this service's: none was there
+        // when it came, and native adds behind it.
         private static void TakeOut()
         {
             if (standing.Count == 0) return;
-            var markers = standing.ToArray();
+            var pairs = standing.ToArray();
             standing.Clear();
-            foreach (var marker in markers) marker.List.Remove(marker.Pair);
+            foreach (var pair in pairs) pair.Key.Remove(pair.Value);
+        }
+
+        // ---- what an attack goes back to ----
+        // Native gives a unit its own opportunity because of an attack given here, on the same target (an ally, through a Cavalier's Outflank).
+        // It stays native's in every respect; only where it came from is kept, for the one question whether a critical hit of it would start
+        // the same reaction again. Nth: how many native holds for the same two before it, which is also how many it will have asked for.
+        private sealed class Following
+        {
+            internal object Origin;
+            internal UnitEntityData Actor, Target;
+            internal int Nth;
+        }
+
+        private static readonly List<Following> following = new List<Following>();
+        private static readonly List<KeyValuePair<UnitEntityData, UnitEntityData>> requests = new List<KeyValuePair<UnitEntityData, UnitEntityData>>();
+        private static bool working, refreshing;
+        // Weak, unsaved: a native command, and an attack roll, that go back to a source.
+        private static readonly ConditionalWeakTable<UnitAttackOfOpportunity, object> followed = new ConditionalWeakTable<UnitAttackOfOpportunity, object>();
+        private static readonly ConditionalWeakTable<RuleAttackRoll, object> origins = new ConditionalWeakTable<RuleAttackRoll, object>();
+
+        // The source of the attack this roll belongs to, or of the one that native's own opportunity followed; otherwise null. Read while the
+        // roll is made and kept with it, because what it causes (its projectile, its damage) can come after the command is over.
+        internal static object OriginOf(RuleAttackRoll roll)
+        {
+            if (origins.TryGetValue(roll, out var origin)) return origin;
+            var attack = roll.RuleAttackWithWeapon;
+            if (attack?.IsAttackOfOpportunity != true) return null;
+            origin = SourceOf(attack);
+            if (origin == null && attack.Initiator.Commands.Free is UnitAttackOfOpportunity command && command.IsRunning && !command.IsActed &&
+                ReferenceEquals(command.Target, attack.Target) && ReferenceEquals(Rulebook.CurrentContext.EventStack.FirstOrDefault(), attack)) followed.TryGetValue(command, out origin);
+            if (origin != null) origins.Add(roll, origin);
+            return origin;
+        }
+
+        // Before native adds this pair to its list, which it does for an engaged unit only.
+        internal static void Follow(object origin, UnitEntityData actor, UnitEntityData target)
+        {
+            if (!actor.CombatState.IsEngage(target)) return;
+            var pair = Pair(actor, target);
+            following.Add(new Following { Origin = origin, Actor = actor, Target = target,
+                Nth = Forced.Cast<object>().Count(held => held.Equals(pair)) - standing.Count(own => own.Value.Equals(pair)) });
+        }
+
+        // The native tick asks for a departing foe's opportunities while it refreshes a unit's engagement, before it works off its list.
+        internal static void Refreshing(bool starts) => refreshing = starts;
+
+        // Every native request, as it returns. The command of the one that follows an attack given here keeps that attack's source.
+        internal static void Requested(UnitEntityData actor, UnitEntityData target, bool given)
+        {
+            if (!working || refreshing || following.Count == 0) return;
+            var nth = requests.Count(request => ReferenceEquals(request.Key, actor) && ReferenceEquals(request.Value, target));
+            requests.Add(new KeyValuePair<UnitEntityData, UnitEntityData>(actor, target));
+            var from = following.FirstOrDefault(each => ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target) && each.Nth == nth);
+            if (from != null && given && (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) is UnitAttackOfOpportunity command && ReferenceEquals(command.Target, target) &&
+                !followed.TryGetValue(command, out _)) followed.Add(command, from.Origin);
         }
 
         // The start of the native engagement tick. Native clears its one-tick refusals (a teleport) at the end of that tick.
         internal static void TickStarting()
         {
             TakeOut();
+            requests.Clear();
+            working = true;
+            refreshing = false;
             if (waiting.Count == 0) return;
             var now = Game.Instance.TimeController.GameTime;
             waiting.RemoveAll(request => !ReferenceEquals(request.Session, Game.Instance.Player) || now < request.Asked || (now - request.Asked).TotalSeconds > ExpirySeconds ||
@@ -136,6 +195,8 @@ namespace KingmakerMountedCombat.Integration
         // Its end: engagement is fresh and every native opportunity of this tick has been asked for.
         internal static void TickCompleted()
         {
+            working = false;
+            following.Clear();
             if (waiting.Count == 0) return;
             foreach (var request in waiting.ToArray())
             {
