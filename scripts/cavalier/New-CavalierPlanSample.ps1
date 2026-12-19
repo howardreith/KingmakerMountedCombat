@@ -10,6 +10,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     $source = [ordered]@{ producerRunId = 'cav02-foundation-horse-01'; manual = [ordered]@{ sha256 = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' }; mainId = $units.main.id; ownerId = $units.owner.id; petId = $units.ownerMount.id }
     function Sheet([int]$Level, [bool]$gendarme = $gendarme) {
         $features = @('CavalierChargeFeature:x:1'); if (-not $gendarme) { $features += 'CavalierTacticianFeature:x:1' }
+        if ([string]$plan.actors.rider.order -ceq 'Sword' -and $Level -ge 8) { $features += 'CavalierMountedMasteryFeature:736c725e71be0b2aa099faf413b5fc9c:1' }
         if ($Level -eq 20) { $features += $(if ($gendarme) { 'CavalierTransfixingChargeFeature:x:1' } else { 'CavalierSupremeChargeFeature:x:1' }) }
         return [ordered]@{ level = $Level; cavalier = $Level; race = 'Human'; archetypes = @($(if ($gendarme) { 'CavalierGendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })); orders = @([string]$plan.actors.rider.order)
             stats = [ordered]@{ BaseAttackBonus = $Level }; features = $features; abilities = @(); resources = @('CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f:6') + $(if (-not $gendarme) { 'CavalierTacticianResource:6fcc16a6de4db5a16f804dfad3dcc7d8:1' }) }

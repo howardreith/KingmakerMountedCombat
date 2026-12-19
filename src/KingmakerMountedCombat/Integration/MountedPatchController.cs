@@ -236,6 +236,8 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.CavalierDemoralizePostfix));
                 PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
                     nameof(PatchMethods.CavalierForcedOpportunityPrefix));
+                // The native list it shows its pairs in.
+                CavalierPatchPolicy.Apply(CavalierPatchPolicy.StealGlory, "UnitCombatEngagementController.m_ForceAttackOfOpportunity", () => CavalierOpportunity.Require(typeof(UnitCombatEngagementController)), () => { });
                 PatchCavalier(null, typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
@@ -2835,7 +2837,10 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void OpportunityRequestPostfix(UnitCombatState __instance, UnitEntityData target, bool simulate, bool __result)
             {
-                if (!simulate) PatchBridge.RangedProvocation?.ObserveNativeRequest(__instance?.Unit, target, __result);
+                if (simulate) return;
+                PatchBridge.RangedProvocation?.ObserveNativeRequest(__instance?.Unit, target, __result);
+                try { CavalierOpportunity.Requested(__instance?.Unit, target, __result); }
+                catch (Exception error) { CavalierChallengeService.Report("The origin of an attack of opportunity was not kept: " + error); }
             }
 
             // Observation only, on native's own methods: the tick starts and returns, native refreshed one unit's engagement
@@ -2855,11 +2860,13 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {
+                CavalierOpportunity.Refreshing(true);
                 PatchBridge.RangedProvocation?.NativeEngagementRefreshing(__instance, unit);
             }
 
             internal static void EngagementRefreshedPostfix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {
+                CavalierOpportunity.Refreshing(false);
                 PatchBridge.RangedProvocation?.NativeEngagementRefreshed(__instance, unit);
             }
 
