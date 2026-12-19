@@ -28,7 +28,7 @@ $archiveSchemaText=[IO.File]::ReadAllText((Source 'src/KingmakerMountedCombat/In
 if($archiveSchemaMatch.Count-ne1){throw 'Missing/ambiguous actual MountedArchiveData.Schema.'};$template=$template.Replace('/*ACTUAL_ARCHIVE_SCHEMA*/',$archiveSchemaMatch[0].Groups[1].Value)
 $templatePath=Write-AssistedColdTestFile 'template.cs' $template
 $sharedText=[IO.File]::ReadAllText((Source 'src/KingmakerMountedCombat/Diagnostics/Chunk7BootstrapInventoryScenario.cs'))
-$shared=Write-AssistedColdTestFile 'readiness.cs' ($sharedText.Substring(0,$sharedText.IndexOf('{',[StringComparison]::Ordinal)+1)+(Member $sharedText 'internal static class Chunk7FixtureReadiness')+'}')
+$shared=Write-AssistedColdTestFile 'readiness.cs' ('using System;using System.Linq;using Kingmaker;using Kingmaker.Blueprints;using Kingmaker.EntitySystem.Entities;using Kingmaker.EntitySystem.Persistence;using KingmakerMountedCombat.Integration;using Newtonsoft.Json.Linq;namespace KingmakerMountedCombat.Diagnostics{'+(Member $sharedText 'internal static class Chunk7FixtureReadiness')+'}')
 $sources=@($actual,$third,$departure,$shared,$templatePath,(Source 'src/KingmakerMountedCombat/Diagnostics/Chunk7AssistedColdInventorySelection.cs'),(Source 'src/KingmakerMountedCombat/Diagnostics/RetainedObjectIdentity.cs'))
 $semanticFixture=Source 'tests/Chunk7Diagnostics/AssistedColdProducerSemantics.json'
 

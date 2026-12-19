@@ -214,17 +214,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void RequireNoOwners() => Require(world.Registry.Owners.Length == 0 && !controls.HasUnsettledRelationshipTransition &&
             !world.UnifiedTurn.HasUnsettledPreparation && world.Pairs.All(pair => pair.Relationship.State == RelationshipState.Unmounted &&
             pair.Relationship.PairOwner == null && pair.Relationship.Runtime.NoPreparedPairResidue), "Field-only admission has unexpected mounted/native preparation ownership.");
-        private JObject Snapshot() => new JObject { ["actorId"] = actor.UniqueId, ["actorObject"] = Id(actor), ["descriptorObject"] = Id(actor.Descriptor),
-            ["petId"] = pet.UniqueId, ["petObject"] = Id(pet), ["petDescriptorObject"] = Id(pet.Descriptor), ["money"] = Game.Instance.Player.Money,
-            ["xp"] = actor.Descriptor.Progression.Experience, ["level"] = actor.Descriptor.Progression.CharacterLevel,
-            ["petLevel"] = pet.Descriptor.Progression.CharacterLevel, ["rank"] = actor.Descriptor.GetFact(horses.LevelRank).GetRank(),
-            ["featureSourceGuid"] = ((Feature)actor.Descriptor.GetFact(horses.HorseFeature)).Source.AssetGuid,
-            ["riderInGame"] = actor.IsInGame, ["petInGame"] = pet.IsInGame,
-            ["riderInState"] = actor.IsInState, ["petInState"] = pet.IsInState,
-            ["riderAgentReady"] = actor.View?.AgentASP != null, ["petAgentReady"] = pet.View?.AgentASP != null,
-            ["reciprocal"] = ReferenceEquals(actor.Descriptor.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, actor),
-            ["partyCharacters"] = new JArray(Game.Instance.Player.PartyCharacters.Select(value => value.Value.UniqueId)),
-            ["remoteCompanions"] = new JArray(Game.Instance.Player.RemoteCompanions.Select(value => value.Value.UniqueId)) };
+        private JObject Snapshot() => Chunk7ScenarioEvidence.SmallPair(actor, pet, horses);
         private void AssertUnchangedProgression()
         {
             var now = Snapshot();

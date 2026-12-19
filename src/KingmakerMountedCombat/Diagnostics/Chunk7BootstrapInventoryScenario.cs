@@ -6,10 +6,12 @@ using System.Linq;
 using System.Security.Cryptography;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
 using Kingmaker.UI;
+using Kingmaker.UnitLogic;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -418,6 +420,38 @@ namespace KingmakerMountedCombat.Diagnostics
             ["owners"] = world.Registry.Owners.Length, ["slots"] = controls.CapturePersistentSlots().Length,
             ["casts"] = controls.NativeCastRequestCount, ["snapshots"] = persistence.SnapshotCount, ["completedSaves"] = persistence.CompletedSaveCount,
             ["semanticRestores"] = persistence.SemanticRestoreCount, ["presentationRestores"] = persistence.PresentationRestoreCount };
+
+        // What a new-game fixture reads before it dispatches anything.
+        internal static JObject Preflight(HorseCompanionBlueprintService horses, Game game, Player player, RuntimeSaveAuthorization authorization, bool dispatched)
+        {
+            var library = ResourcesLibrary.LibraryObject; BlueprintScriptableObject value = null;
+            library?.BlueprintsByAssetId.TryGetValue(HorseCompanionBlueprintService.RangerSelectionGuid, out value);
+            var ranger = value as BlueprintFeatureSelection; var features = ranger?.AllFeatures;
+            return new JObject { ["horseState"] = horses.State.ToString(), ["horseFailure"] = horses.Failure,
+                ["libraryReady"] = library != null && library.BlueprintsByAssetId.Count > 0,
+                ["rangerSelectionGuid"] = HorseCompanionBlueprintService.RangerSelectionGuid,
+                ["rangerSelectionPresent"] = ranger != null, ["rangerAllFeaturesCount"] = features == null ? -1 : features.Length,
+                ["rangerFirst32Guids"] = features == null ? new JArray() : new JArray(features.Take(32).Select(feature => feature?.AssetGuid)),
+                ["horseFeatureGuid"] = horses.HorseFeature?.AssetGuid, ["horseUnitGuid"] = horses.HorseUnit?.AssetGuid,
+                ["loadedAreaPresent"] = game.CurrentlyLoadedArea != null, ["mainActorPresent"] = player?.MainCharacter.Value != null,
+                ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
+                ["nativeNewGameDispatched"] = dispatched };
+        }
+
+        // A Small rider, his companion and the party lists.
+        internal static JObject SmallPair(UnitEntityData actor, UnitEntityData pet, HorseCompanionBlueprintService horses) => new JObject { ["actorId"] = actor.UniqueId, ["actorObject"] = Id(actor), ["descriptorObject"] = Id(actor.Descriptor),
+            ["petId"] = pet.UniqueId, ["petObject"] = Id(pet), ["petDescriptorObject"] = Id(pet.Descriptor), ["money"] = Game.Instance.Player.Money,
+            ["xp"] = actor.Descriptor.Progression.Experience, ["level"] = actor.Descriptor.Progression.CharacterLevel,
+            ["petLevel"] = pet.Descriptor.Progression.CharacterLevel, ["rank"] = actor.Descriptor.GetFact(horses.LevelRank).GetRank(),
+            ["featureSourceGuid"] = ((Feature)actor.Descriptor.GetFact(horses.HorseFeature)).Source.AssetGuid,
+            ["riderInGame"] = actor.IsInGame, ["petInGame"] = pet.IsInGame,
+            ["riderInState"] = actor.IsInState, ["petInState"] = pet.IsInState,
+            ["riderAgentReady"] = actor.View?.AgentASP != null, ["petAgentReady"] = pet.View?.AgentASP != null,
+            ["reciprocal"] = ReferenceEquals(actor.Descriptor.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, actor),
+            ["partyCharacters"] = new JArray(Game.Instance.Player.PartyCharacters.Select(value => value.Value.UniqueId)),
+            ["remoteCompanions"] = new JArray(Game.Instance.Player.RemoteCompanions.Select(value => value.Value.UniqueId)) };
+
+        private static int Id(object value) => value == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
 
         // Appends the native request and authorization counters to the scenario's own head members, then the tail.
         internal static JObject Authority(JObject result, PersistenceSaveAuthorization authority, RuntimeSaveAuthorization authorization, JObject tail = null)
