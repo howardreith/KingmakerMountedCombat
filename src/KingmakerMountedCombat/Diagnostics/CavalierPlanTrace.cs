@@ -257,7 +257,16 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             open.Clear();
             counted.Clear();
+            // Native charges a command's action right after its act: what its unit has to wait for then, before any later act.
+            foreach (var entry in paying)
+            {
+                var cooldown = entry.Value.CombatState.Cooldown;
+                entry.Key["paid"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction));
+            }
+            paying.Clear();
         }
+
+        private readonly List<KeyValuePair<JObject, UnitEntityData>> paying = new List<KeyValuePair<JObject, UnitEntityData>>();
 
         // Every named unit's place and action state, before and after what a strike does.
         internal int Frame => frame();
@@ -437,6 +446,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["bonus"] = save.SuccessBonus;
                     row["modifiers"] = Modifiers(save.Initiator.Stats.GetStat(save.StatType));
                     row["auto"] = save.AutoPass;
+                    row["reroll"] = save.D20.RerollSource;
                     row["source"] = Reason(rule);
                     row["caster"] = name(rule.Reason?.Caster);
                     return;
@@ -555,6 +565,7 @@ namespace KingmakerMountedCombat.Diagnostics
             row["to"] = Who(command.Target?.Unit);
             row["ability"] = Of((command as UnitUseAbility)?.Spell?.Blueprint);
             row["result"] = command.Result.ToString();
+            if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
             if (!(command is UnitAttackOfOpportunity reaction)) return;
             CavalierOpportunity.Answered(reaction, out var source, out var cause);
             row["source"] = Of((source as GameLogicComponent)?.Fact?.Blueprint);
@@ -567,7 +578,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var d = unit.Descriptor;
             var cooldown = unit.CombatState.Cooldown;
             return new JObject {
-                ["unit"] = name(unit), ["f"] = frame(), ["t"] = Now, ["life"] = d.State.LifeState.ToString(), ["hp"] = unit.HPLeft,
+                ["unit"] = name(unit), ["f"] = frame(), ["t"] = Now, ["life"] = d.State.LifeState.ToString(), ["size"] = d.State.Size.ToString(), ["hp"] = unit.HPLeft,
                 ["at"] = new JArray(Round(unit.Position.x), Round(unit.Position.y), Round(unit.Position.z)), ["combat"] = unit.IsInCombat, ["prone"] = d.State.Prone.Active,
                 ["actions"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction), unit.CombatState.AttackOfOpportunityCount),
                 ["idle"] = unit.Commands.Empty, ["waits"] = unit.CombatState.IsWaitingInitiative, ["speed"] = d.Stats.Speed.ModifiedValue,

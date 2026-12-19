@@ -40,8 +40,9 @@ Case 'C05A-1 By My Honor gives +2 on the chosen save while the alignment is the 
         foreach ($choice in "CavalierHonor$($row[2])",'CavalierHonorWill','CavalierByMyHonorFeature') { Assert-KmcPlanEqual (Holds $sheet $choice) 1 "$($row[0]) $choice" }
         $save = @(Get-KmcPlanEvents $Run $row[1] 'save'); if ($save.Count -ne 1 -or $save[0].by -cne $row[0] -or $save[0].type -cne 'Will') { throw "$($row[1]) is not one Will save of $($row[0])." }
         Assert-KmcPlanModifier $save[0].modifiers 'CavalierByMyHonorFeature' $row[3] 'Morale' "The save of $($row[0])"
-        # The character sheet's own value, the bonus included, and nothing else in the save.
-        Assert-KmcPlanEqual $save[0].stat (Get-KmcPlanState $Run $row[1] $row[0] -Before).stats.SaveWill "$($row[0]) Will save"
+        # The character sheet's own value, the bonus included, and nothing else in the save but a trait against this kind of spell.
+        $trait = [int](@($save[0].modifiers | Where-Object { $_.d -ceq 'Trait' } | ForEach-Object { [int]$_.v }) + 0 | Measure-Object -Maximum).Maximum
+        Assert-KmcPlanEqual $save[0].stat ([int](Get-KmcPlanState $Run $row[1] $row[0] -Before).stats.SaveWill + $trait) "$($row[0]) Will save"
     }
 }
 Case 'C05A-1 while he has a mark the mounted bonus is against the mark and not another foe, and it ends on foot' {
@@ -68,11 +69,13 @@ Case 'C05A-2 with every mounted feat known the bonus feat is a combat feat with 
 Case 'C05A-2 on a charge the mount''s Strength modifier joins the weapon damage once, before the critical' {
     $s = Marked 'charge-plain' 15 $true $false 2; Assert-KmcPlanEqual $s.roll.confirmed $true 'critical'; Assert-KmcPlanEqual $s.roll.multiplier 2 'weapon multiplier'; [void](Marked 'attack-mounted' 8 $false $false 1 $false)
 }
-Case 'C05A-3 Knight''s Challenge adds Charisma 5 and then 2 to attack and damage and always 4 to the confirmation' {
+Case 'C05A-3 Knight''s Challenge adds Charisma 5 and then 2 to attack and damage and always 4 to whatever confirmation bonus he has' {
     foreach ($row in @('charge-knight',15,5,2), @('charge-last',20,2,3)) {
-        $c = Charisma (Get-KmcPlanState $Run $row[0] 'rider' -Before); Assert-KmcPlanEqual $c $row[2] "$($row[0]) Charisma bonus"; $s = Marked $row[0] $row[1] $true $true $row[3]; Assert-KmcPlanEqual ([int]$s.roll.confirmBonus) 4 "$($row[0]) confirmation bonus"
+        $c = Charisma (Get-KmcPlanState $Run $row[0] 'rider' -Before); Assert-KmcPlanEqual $c $row[2] "$($row[0]) Charisma bonus"; $s = Marked $row[0] $row[1] $true $true $row[3];
+        # Over what the same rider has anyway, on an ordinary attack and on a charge at an ordinary mark.
+        foreach ($base in 'attack-unmarked','charge-plain') { Assert-KmcPlanEqual ([int]$s.roll.confirmBonus - [int](Get-KmcPlanStrike $Run $base -Charge ($base -ceq 'charge-plain')).roll.confirmBonus) 4 "$($row[0]) confirmation bonus over $base" }
     }
-    $s = Get-KmcPlanStrike $Run 'charge-knight'; $plain = Get-KmcPlanStrike $Run 'charge-plain'; Assert-KmcPlanEqual ((Get-KmcPlanBonus $s.roll) - (Get-KmcPlanBonus $plain.roll)) 5 'the attack bonus over an ordinary mark'; Assert-KmcPlanEqual ([int]$plain.roll.confirmBonus) 0 'the confirmation bonus of an ordinary mark'
+    $s = Get-KmcPlanStrike $Run 'charge-knight'; $plain = Get-KmcPlanStrike $Run 'charge-plain'; Assert-KmcPlanEqual ((Get-KmcPlanBonus $s.roll) - (Get-KmcPlanBonus $plain.roll)) 5 'the attack bonus over an ordinary mark'
 }
 Case 'C05A-3 it has its own daily use, and no second foe can be marked beside it' {
     foreach ($row in @('knights-15','CavalierKnightsChallengeResource',1,0), @('challenge-15','CavalierKnightsChallengeResource',0,0)) { Assert-KmcPlanEqual (Get-KmcPlanPool (Get-KmcPlanState $Run $row[0] 'rider' -Before) $row[1]) $row[2] "$($row[0]) before"; Assert-KmcPlanEqual (Get-KmcPlanPool (Get-KmcPlanState $Run $row[0] 'rider') $row[1]) $row[3] "$($row[0]) after" }

@@ -53,22 +53,15 @@ public static partial class CavalierChassisProbe
             speed.GetField("Walks", F).SetValue(null, new Func<UnitEntityData, bool>(unit => Walking.Contains(unit)));
             object loader = Empty(typeof(Game).GetField("m_SceneLoader", F).FieldType); SetMember(loader, "CurrentlyLoadedArea", New<Kingmaker.Blueprints.Area.BlueprintArea>("Field")); typeof(Game).GetField("m_SceneLoader", F).SetValue(game, loader); typeof(Game).GetField("m_GameModes", F).SetValue(game, new Stack<Kingmaker.GameModes.GameMode>());
         }
-        // With the graph: the product's one budget of swift and immediate actions with its own state buffs (nobody here has the Mounted Combat feat),
-        // and the stock charge's buff in the shape of its 2.1.7b blueprint.
-        public static void Furnish(Natives n)
+        // With the graph: the one reaction service of CavalierOrderWorldSix.cs, and the stock charge's buff in the shape of its 2.1.7b blueprint.
+        public static void Furnish(Natives n, object service)
         {
-            Type service = Product("MountedCombatDefenseService"), library = Product("HorseCompanionBlueprintService"), turns = Product("UnifiedMountedTurnCoordinator");
-            object prints = Empty(library), world = Empty(Product("MountedWorldService")), coordinator = Empty(turns); Defense = Empty(service);
-            SetMember(prints, "mountedCombatFeature", New<BlueprintFeature>("MountedCombat"));
-            foreach (string kind in new[] { "Spent", "Owed", "Window" }) { var buff = New<BlueprintBuff>("MountedCombat" + kind + "Buff"); buff.ComponentsArray = new BlueprintComponent[0]; buff.Stacking = StackingType.Replace; SetMember(prints, "mountedCombat" + kind + "Buff", buff); }
-            SetMember(coordinator, "participants", Activator.CreateInstance(turns.GetField("participants", F).FieldType)); SetMember(world, "UnifiedTurn", coordinator);
-            SetMember(Defense, "blueprints", prints); SetMember(Defense, "world", world); SetMember(Defense, "restorationPending", new Func<bool>(() => false)); SetMember(Defense, "logger", Recorder()); SetMember(Defense, "Enabled", true); Current(Defense);
+            Defense = service; SetMember(Defense, "logger", Recorder());
             var charge = New<BlueprintBuff>("ChargeBuff"); charge.Stacking = StackingType.Replace; var bonus = New<Kingmaker.Designers.Mechanics.Facts.AttackOfOpportunityAttackBonus>("$ChargeBonus"); bonus.NotAttackOfOpportunity = true; bonus.AttackBonus = 1; bonus.Value = 2;
             var armor = New<Kingmaker.UnitLogic.FactLogic.AddStatBonus>("$ChargeArmor"); armor.Stat = StatType.AC; armor.Value = -2; charge.ComponentsArray = new BlueprintComponent[] { armor, bonus }; n.Add("f36da144a379d534cad8e21667079066", charge);
         }
-        static void Current(object service) { Product("MountedCombatDefenseService").GetProperty("Current", F).GetSetMethod(true).Invoke(null, new[] { service }); }
         public static void Clear(UnitCombatState.Cooldowns c) { c.Initiative = c.StandardAction = c.MoveAction = c.SwiftAction = c.AttackOfOpportunity = 0f; }
-        public static void Remove() { Current(null); Walking.Clear(); }
+        public static void Remove() { Walking.Clear(); }
 
         // The engine's own decision whether somebody whose hit points are gone has fallen.
         public static void Fall(UnitEntityData unit) { if (unit.Descriptor.State.IsConscious && unit.HPLeft <= 0) InvokeOn(life, "TickOnUnit", unit); }
@@ -119,7 +112,7 @@ public static partial class CavalierChassisProbe
         // The events of a turn's start, after its cooldowns were cleared: the unit's new round, then the turn, and inside a rider's turn his mount's preparation.
         public static void Begins(UnitEntityData unit, UnitEntityData mount)
         {
-            InvokeOn(Defense, "HandleNewCombatRound", unit); EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(unit));
+            EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(unit));
             if (mount != null) EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(mount));
         }
     }
