@@ -6,6 +6,12 @@ $chain = New-KmcPlanSample $kmc 'cav07-plan-flame-l5-01'; $kills = New-KmcPlanSa
 Accept $chain 'flame-l5'; Accept $kills 'flame-kills'; Accept $turns 'flame-turns'; Accept $dash 'flame-l15'; Accept $glory 'flame-blaze'
 foreach ($plan in 'flame-l5','flame-kills','flame-turns','flame-l15','flame-blaze') { foreach ($seed in 1..3) { Accept (New-KmcPlanSample $kmc "cav07-plan-$plan-01" "seed-$seed") "$plan with the undeclared dice of seed $seed" } }
 
+# Daunting Success in the correct runs: beside each Shaken he gives, the game's own marker of the condition stands, given by the foe itself.
+foreach ($run in @($turns,'flame-turns',3), @($dash,'flame-l15',3)) {
+    $given = @((ConvertFrom-Json -InputObject $run[0]).game.cavalierIsolatedCold.combatFixture.plan.events | Where-Object { $_.k -ceq 'buff+' -and [string]$_.buff -cmatch '^Shaken' }); $marks = @($given | Where-Object { [string]$_.buff -clike 'ShakenSystemCondition:*' -and $_.caster -ceq $_.unit })
+    Check ($marks.Count -eq $run[2] -and $given.Count -eq 2 * $run[2]) "OFFLINE $($run[1]) is read with the game's own marker beside each of $($run[2]) demoralizations"
+}
+
 # The chain's numbers, each alone.
 Flame 'flame-l5' 'opener-inert' 'The damage of kill-a over' 'the opener''s bonus is listed and adds less'
 foreach ($n in 1..3) { Flame 'flame-l5' "count-$n" "The damage of $(@('kill-b','kill-c','strike-d')[$n - 1]) over" "the chain at count $n is listed and adds less" }
