@@ -2,7 +2,7 @@
 
 19 December 2026. Owner's weekend assignment of 18 December: Claude develops, Codex reviews directly. The class stays hidden.
 
-**The five Sprint 05 plans have passed in the real game, with exact restoration of every attempt. Sword and Lion passed on the first product build; the two Cockatrice plans passed on it and again on the second, which is the one to integrate.** Source `edacec7256637dc8f1f5d13410d2011d4d284917` (this records commit follows it): 05A `1831aa04`, 05B `b007a764`, 05C `bcd5dc1b`, and Sprint 04.
+**The five Sprint 05 plans have passed in the real game, with exact restoration of every attempt. Sword and Lion passed on the first product build; the two Cockatrice plans passed on it and again on the second, which is the one to integrate.** Source `edacec7256637dc8f1f5d13410d2011d4d284917` (this records commit follows it): 05A `1831aa04`, 05B `b007a764`, 05C `696b2848` (first build: `bcd5dc1b`), and Sprint 04.
 
 | | |
 | --- | --- |
@@ -11,7 +11,7 @@
 | Diagnostic packages | second build: `735942ab3bfc3443131c232d6531aaed75c88776886fd65e3a3e417cf6ef2ae6` (`edacec72`); first build: `b68965ce34e17b0c5d5f464fa86d09d899dc8a44980bf62ece8bff4da17056f4` (`e233e315`) and `ff8489c0cdda2922b15d634f15d8b8932e4518b845b17146324e50b595e41867` (`605b533b`), which hold the same DLL file |
 | Ledger | `cavalier-sprint05-20261219`, 101.62 of 360 minutes |
 
-The five long reader tests (Banner, Party, Tactician, its combat and its life) were run on `e233e315` outside the Candidate gate; all passed. `605b533b` changes only lab scripts and one document: one plan with its manifest entry, one plan's reader, a message in the shared plan reader, the offline world and the plan gate. Those five tests read none of them. They were run again on `edacec72`; all passed.
+The five long reader tests (Banner, Party, Tactician, its combat and its life) were run on `e233e315` outside the Candidate gate; all passed. `605b533b` changes only lab scripts and one document: one plan with its manifest entry, one plan's reader, a message in the shared plan reader, the offline world and the plan gate. Those five tests read none of them. They were run again on `edacec72` during development and passed; those runs left no separate log.
 
 ## Native runs
 
@@ -33,7 +33,7 @@ Batches `milestone05`, `milestone05b` and `milestone05c`, isolated copy of the r
 
 The exit review (`exit05-codex-r01`) found that Steal Glory could spend two opportunities, or start again, when an attack it had given was itself a critical hit and teamwork feats answered it. The correction changes the product, so the second build has other bytes. Codex ruled in `cockatrice-codex-r05` which passes carry over: only `cockatrice-l8` and `cockatrice-l15` had to be repeated. Sword and Lion, and the passed plans of Sprints 04 and 06, stand. Every pass stays recorded with the DLL on which it was made; none of the earlier ones is a run of the second build.
 
-In the first build's passes none of Steal Glory's own attacks was a critical hit. The corrected chain itself therefore rests on offline tests, and the repeats show that the ordinary answers are unchanged.
+In the first build's passes none of Steal Glory's own attacks was a critical hit. In `cockatrice-l8-03` one was (event 143, natural dice 20 and 18): the two answers belong to two different rolls, and the rider's allowance falls from three to one, as it should. That rider has none of the teamwork feats, so the chain of Steal Glory with Outflank or Seize the Moment still rests on offline tests; a Sprint 08 plan covers it.
 
 Both failures were the lab's, not the product's, and both stay failures:
 
@@ -109,4 +109,4 @@ Not observed in the game: saving and loading with these orders' effects running,
 
 ## Reviews
 
-Codex, read only: 05A accepted in round 3 (its one P3, a test example, is corrected in `c0af0653`), 05B in round 5, 05C in round 4 (`sword-`, `lion-`, `cockatrice-codex-*`); the orders' patch policy in `orderpolicy-codex-r01`; the plans in rounds 3 to 5 (`plans05-codex-r03` to `r05`; two small notes on readers are corrected with Sprint 06). The exit review is `exit05-codex-r01`; its corrections were reviewed up to `cockatrice-codex-r08`. Briefs, reviews and event streams are kept outside the repository in `analysis-cache/cavalier-weekend-20261218/reviews/`.
+Codex, read only: 05A accepted in round 3 (its one P3, a test example, is corrected in `c0af0653`), 05B in round 5, 05C in round 4 (`sword-`, `lion-`, `cockatrice-codex-*`); the orders' patch policy in `orderpolicy-codex-r01`; the plans in rounds 3 to 5 (`plans05-codex-r03` to `r05`; two small notes on readers are corrected with Sprint 06). The exit review is `exit05-codex-r01`; its corrections were reviewed up to `cockatrice-codex-r08`. Briefs, reviews and event streams are kept outside the repository in `analysis-cache/cavalier-weekend-20261218/reviews/`. The second exit review, `exit05-codex-r02`, accepts the sprint for hidden integration; its one P3, a wrong revision on this page, is corrected here.
