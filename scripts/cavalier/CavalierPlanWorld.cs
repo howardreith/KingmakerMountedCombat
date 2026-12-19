@@ -119,6 +119,8 @@ public static partial class CavalierChargeProbe
         public void OnEventAboutToTrigger(RulePrepareDamage evt)
         {
             if (planFault == "target-bonus") evt.DamageBundle.Last().AddBonusTargetRelated(5);
+            if (evt.Initiator == Rider && planFault == "mastery-rider" && delivered.IsCharge) evt.DamageBundle.WeaponDamage.AddBonus(Rider.Stats.Strength.Bonus - Mount.Stats.Strength.Bonus);
+            if (evt.Initiator == Rider && planFault == "mastery-always" && !delivered.IsCharge) evt.DamageBundle.WeaponDamage.AddBonus(Mount.Stats.Strength.Bonus);
             if (planFault == "extra-damage") evt.DamageBundle.Add(new EnergyDamage(new DiceFormula(1, DiceType.D4), DamageEnergyType.Cold));
         }
         public void OnEventDidTrigger(RulePrepareDamage evt) { }
@@ -133,12 +135,13 @@ public static partial class CavalierChargeProbe
         readonly HashSet<string> removed = new HashSet<string>();
         readonly Dictionary<ItemEntityWeapon, WeaponEnergyDamageDice> flames = new Dictionary<ItemEntityWeapon, WeaponEnergyDamageDice>();
         readonly JObject plan; readonly Type traceType; readonly Player player; readonly ItemEntityWeapon sword, spear, plain; readonly Meddler meddler;
-        object trace; int frame = 500; UnitAttack delivering; GameLogicComponent extra; bool capstone;
+        object trace; int frame = 500; UnitAttack delivering; GameLogicComponent extra; bool capstone, mastered;
 
         public PlanWorld(JObject plan, Game game)
         {
             this.plan = plan; player = game.Player; traceType = K("Diagnostics.CavalierPlanTrace");
             foreach (string name in new[] { "rider", "riderMount", "owner", "ownerMount", "main" }) Add(name, name.EndsWith("Mount") ? 0.9f : 0.5f, 0f);
+            units["riderMount"].Stats.Strength.BaseValue = 22;   // not the rider's own, so that the one cannot stand for the other
             sword = Make("LongswordFlamingPlus1", 19, DamageCriticalModifierType.X2, WeaponCategory.Longsword, false, true); spear = Make("LongspearFlamingPlus1", 20, DamageCriticalModifierType.X3, WeaponCategory.Longspear, true, true);
             plain = Make("StandardLongsword", 19, DamageCriticalModifierType.X2, WeaponCategory.Longsword, false, false); Hold(plain);
             chargeFeature = Grant(units["rider"], chargeBlueprint, null); Grant(units["rider"], mightyBlueprint, null); Toggle("Off"); Level((int)plan["actors"]["rider"]["level"]);
@@ -177,9 +180,21 @@ public static partial class CavalierChargeProbe
         void Level(int to)
         {
             var rider = units["rider"]; cavalierLevel = to; rider.Stats.BaseAttackBonus.BaseValue = to; Set(rider.Descriptor.Progression, "CharacterLevel", to);
+            if ((string)plan["actors"]["rider"]["order"] == "Sword" && to >= 8 && !mastered && planFault != "mastery-none") { mastered = true; for (int i = planFault == "mastery-twice" ? 2 : 1; i > 0; i--) Master(); }
             if (to < 20 || capstone) return;
             capstone = true; Grant(rider, capstoneBlueprint, null);
             foreach (var part in capstoneBlueprint.ComponentsArray.OfType<GameLogicComponent>()) { extra = (GameLogicComponent)Blank(part.GetType()); Set(extra, "Owner", rider.Descriptor); RulebookEventBus.GlobalRulebookSubscribers.Subscribe((IGlobalRulebookSubscriber)extra); }
+        }
+        // Mounted Mastery, the product's own component on a live feature of the rider: what the Order of the Sword adds to every qualifying charge from level 8.
+        void Master()
+        {
+            var part = (GameLogicComponent)Blank(K("Integration.CavalierMountedMastery")); Grant(units["rider"], Called<BlueprintFeature>("CavalierMountedMasteryFeature", "736c725e71be0b2aa099faf413b5fc9c"), part);
+            RulebookEventBus.InitiatorRulebookSubscribers.Sure(units["rider"]).Subscribe((IInitiatorRulebookSubscriber)part);
+        }
+        // The native pair as the product's own components ask for it.
+        static void Pair(UnitEntityData rider, UnitEntityData mount)
+        {
+            typeof(CavalierChassisProbe).GetField("kmc", F).SetValue(null, kmc); typeof(CavalierChassisProbe).GetMethod("Ride", F, null, new[] { typeof(UnitEntityData), typeof(UnitEntityData), typeof(string) }, null).Invoke(null, new object[] { rider, mount, "Mounted" });
         }
         void Toggle(string to)
         {
@@ -284,7 +299,8 @@ public static partial class CavalierChargeProbe
                     if (injected.Contains(kind)) result["injected"] = true;
                     switch (kind)
                     {
-                        case "arena": case "mount": case "mode": break;
+                        case "arena": case "mode": break;
+                        case "mount": Pair(units["rider"], units["riderMount"]); break;
                         case "equip": string item = (string)step["item"]; Hold(item.StartsWith("b0bd0c59") ? spear : item.StartsWith("308494ef") ? sword : item.StartsWith("6fd0a849") ? plain : null); break;
                         case "levelUp": Level((int)step["to"]); break;
                         case "toggle": Toggle(!(bool)step["on"] ? "Off" : ((string)step["ability"]).Contains("Trip") ? "Trip" : "BullRush"); result["acted"] = true; break;
@@ -295,7 +311,7 @@ public static partial class CavalierChargeProbe
                         case "spawn": Spawn(step, result); break;
                         case "remove": RulebookEventBus.TargetRulebookSubscribers.Remove(units[on]); Set(units[on], "HoldingState", null); removed.Add(on); result["removed"] = true; break;
                         case "move": Pass(7); Place(units["rider"], 0f); Place(units["riderMount"], 0f); break;
-                        case "dismount": Pass(7); result["dismounted"] = true; break;
+                        case "dismount": Pair(null, null); Pass(7); result["dismounted"] = true; break;
                         case "charge": Deliver(target, true, result); break;
                         case "attack": Pass(7); Deliver(target, false, result); break;
                         case "wait": Pass(2); break;
@@ -308,7 +324,7 @@ public static partial class CavalierChargeProbe
             }
             finally
             {
-                ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.InitiatorRulebookSubscribers.Remove(units["rider"]);
+                ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.InitiatorRulebookSubscribers.Remove(units["rider"]); Pair(null, null);
                 if (!ReferenceEquals(extra, null)) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe((IGlobalRulebookSubscriber)extra);
             }
             return new JObject { { "steps", rows }, { "events", Events }, { "forced", (JArray)Read(trace, "Forced") }, { "errors", (JArray)Read(trace, "Errors") }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Read(trace, "DiceReleased") },
