@@ -35,6 +35,27 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    // As strict about the attack bonus as the product itself: the rule must be triggered right after it is made. It observes there.
+    public static void SomebodyWatches() { }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesStrictRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var code = instructions.ToList(); int at = Enumerable.Range(1, code.Count - 1).Single(i => code[i - 1].opcode == OpCodes.Newobj && ((ConstructorInfo)code[i - 1].operand).DeclaringType == typeof(RuleCalculateAttackBonus) && code[i].opcode == OpCodes.Call && ((MethodInfo)code[i].operand).Name == "Trigger");
+        code.Insert(at + 1, new Harmony12.CodeInstruction(OpCodes.Call, typeof(CavalierChassisProbe).GetMethod("SomebodyWatches", F))); return code;
+    }
+    // Takes away the place the Mounted Combat defense needs.
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSneakAttack(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo && ((MethodInfo)instruction.operand).Name == "set_IsSneakAttack") yield return new Harmony12.CodeInstruction(OpCodes.Nop);
+            yield return instruction;
+        }
+    }
+    static string[] hooksInRoll = new string[0];
+    public static IEnumerable<Harmony12.CodeInstruction> ReadRoll(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        var list = instructions.ToList(); hooksInRoll = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (m.Name == "CavalierRoll" || m.Name == "MountedCombatDefense" || m.Name == "SomebodyWatches")).Select(m => m.Name).ToArray(); return list;
+    }
     // A transpiler that works once: whoever patches the method next gets its failure.
     static int onceRuns;
     public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesOnce(IEnumerable<Harmony12.CodeInstruction> instructions)
@@ -142,6 +163,18 @@ public static partial class CavalierChassisProbe
             // The attack roll carries two hooks: the charge bonus is the Cavalier's, the defense Mounted Combat's own.
             stop(); theirs.Patch(roll, null, null, foreign("SomebodyElsesAttackRoll")); string[] half = start();
             Check(failure == null && half.SequenceEqual(whole) && problem() != null && problem().Contains("RuleAttackRoll.OnTrigger") && lines.Count == 1, "F1 an attack roll changed where only the charge bonus goes: the mounted defense stays, the Cavalier is unavailable" + (failure == null ? "" : ": " + failure));
+
+            // Another mod's observer there runs last and is as strict as ours: it fits the game's method, not one the Cavalier has changed.
+            stop(); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("SomebodyElsesStrictRoll", F)) { prioritiy = 0 }); string[] watched = start();
+            theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = -5 });
+            Check(failure == null && whole.Except(watched).SequenceEqual(new[] { "RuleAttackRoll.OnTrigger|CavalierRollTranspiler" }) && watched.Except(whole).Count() == 0, "F1 a strict observer of the attack bonus was there first: the product starts and leaves out only the charge bonus" + (failure == null ? "" : ": " + failure));
+            Check(hooksInRoll.SequenceEqual(new[] { "SomebodyWatches", "MountedCombatDefense" }) && lines.Count == 1 && lines[0].Contains("RuleAttackRoll.OnTrigger") && lines[0].Contains("somebody.else") && problem() != null && Publish(service, read, write) != null,
+                "F1 the observer and the one mounted defense stand in the method, one log line says what is missing, the Cavalier is unavailable: " + string.Join("+", hooksInRoll));
+            stop(); start(); theirs.Patch(roll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReadRoll", F)) { prioritiy = -5 });
+            Check(hooksInRoll.SequenceEqual(new[] { "CavalierRoll", "MountedCombatDefense" }), "control: alone, the attack roll holds the charge bonus and the mounted defense once each");
+            stop(); theirs.Patch(roll, null, null, foreign("SomebodyElsesSneakAttack")); start();
+            var left = theirs.GetPatchedMethods().Where(method => !engineOnly.ContainsKey(method) && theirs.GetPatchInfo(method).Owners.Contains(owner)).Select(method => method.DeclaringType.Name + "." + method.Name).ToArray();
+            Check(failure != null && failure.Contains("RuleAttackRoll.OnTrigger") && left.Length == 0, "control: without a place for the mounted defense, which Mounted Combat itself needs, the start is still refused as a whole: " + failure + " left " + string.Join(", ", left));
 
             // Another mod makes one patch impossible: its whole group is taken back, every other hook and the other mod's patch stay.
             Action<string, MethodBase, string[]> impossible = (what, method, group) =>

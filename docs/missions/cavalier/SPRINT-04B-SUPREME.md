@@ -31,8 +31,9 @@ Before this correction a mod that replaced the one native damage call with its o
 hidden. `CavalierPatchPolicy` now stands between the Cavalier's patches and the start.
 
 - **Every registration only the Cavalier needs goes through it:** the damage calculation (04B), the armor of the charge (02B), the interruption of a Challenge (02A) and the
-  eight patches of Tactician (03A). The attack roll carries two hooks; its charge bonus goes through the policy, the Mounted Combat defense does not.
-- **What happens:** the method stays as the game and the other mods have it. One log line names the method, the cause, the other patch owners and their transpilers. Mounted
+  eight patches of Tactician (03A). The attack roll carries two registrations: the mandatory Mounted Combat defense first, then the charge bonus through the policy, so a
+  strict observer of another mod that the charge bonus upsets costs only the charge bonus (exit review, round 2).
+- **What happens:** the method stays as the game and the other mods have it. One log line names the method, the cause, and the patches on it at that moment with their owners and transpilers; a mod that comes later may not be among them yet. Mounted
   Combat starts and keeps every hook of its own. The eight Tactician patches stand or fall together. A later mod that patches the method gets its patch as well, and when it is
   gone the Cavalier's patch fits again.
 - **The class then counts as unavailable:** the private publication and the lab's runs refuse with that reason. A Cavalier in a save still loads. He lends no teamwork feat

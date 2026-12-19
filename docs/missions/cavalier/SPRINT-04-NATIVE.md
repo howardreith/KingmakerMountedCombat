@@ -2,7 +2,7 @@
 
 19 December 2026. Owner's weekend assignment of 18 December: Claude develops, Codex reviews directly. The class stays hidden.
 
-**Every Sprint 04 plan has passed in the real game on one build, with exact restoration.** Source `b6febe99821c49188c86e33c4e39487bd2088577` (this records commit follows it): 04A `cc483789`, 04B `18099114`, 04C `c804fe20`, the native plan engine, and smaller embedded images.
+**The three Sprint 04 milestone plans have passed in the real game on one build, with exact restoration.** Source `b6febe99821c49188c86e33c4e39487bd2088577` (this records commit follows it): 04A `cc483789`, 04B `18099114`, 04C `c804fe20`, the native plan engine, and smaller embedded images.
 
 | | |
 | --- | --- |
@@ -40,8 +40,8 @@ Mounted on the Horse, with a flaming longsword, then a longspear. "Weapon" is th
 | Miss | nothing | nothing |
 | Ordinary critical of the same rider | x2, native | x2, native |
 
-- **Supreme Charge's critical:** a failed save stunned for the rolled 4 and 2 rounds (24 and 12 seconds), a passed one staggered for 1 round. The condition itself was there, alone, with the full time left at the end of the strike. Only a confirmed critical asked for a save.
-- **Gendarme:** no Supreme Charge, no Tactician feature, ability or resource at 19 and 20.
+- **Supreme Charge's critical:** a failed save stunned with a scheduled duration of the rolled 4 and 2 rounds (24 and 12 seconds), a passed one staggered for 1 round (6 seconds). At the end of the strike's step the condition was still active, alone, with the time left that its schedule gives (23.5, 11.4 and 5.5 seconds). Its natural end was not observed. Only a confirmed critical asked for a save.
+- **Gendarme:** no Supreme Charge, no Tactician feature, ability or resource at 19 and 20. The native level-ups offered the eight fighter feat selections; the lab's builder filled the later ones with Armor Focus after its three options were used up, so the run does not show eight resolved feats.
 - **Mighty Charge:** the longsword threatens on 19 at level 10, on 17 for the charge strike at 11, and on 19 for the ordinary strike of the same rider. Off, a miss and an immune target roll no maneuver. Trip knocked the target down once (natural 20) and left the strike intact when it failed (natural 1). Bull Rush pushed the target; rider and horse stayed where the charge left them and got no action back. The two preferences exclude each other, and each was on and running at its strike.
 
 ## What remains open
