@@ -544,7 +544,7 @@ public static partial class CavalierChassisProbe
                     foreach (var dice in step["dice"] as JArray ?? new JArray()) traceType.GetMethod("Declare", F).Invoke(trace, new object[] { (string)dice["unit"] == "*" ? null : units[(string)dice["unit"]], (string)dice["roll"], (string)dice["die"], dice["values"].Select(v => (int)v).ToArray() });
                     if (injected.Contains(kind)) result["injected"] = true;
                     // A step named after the "@" of a fault: the foes beside its target do not see the rider then.
-                    OrderStubs.Unseeing.Clear(); if (id == unseenAt) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
+                    breadth.Silence(id); OrderStubs.Unseeing.Clear(); if (id == unseenAt) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
                     switch (kind)
                     {
                         case "arena": Arena(actor); break;

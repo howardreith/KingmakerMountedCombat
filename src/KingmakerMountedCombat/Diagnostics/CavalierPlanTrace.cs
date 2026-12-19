@@ -67,6 +67,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Every native die (d20 rules, damage, durations) ends in this one private method of 2.1.7b.
         internal static MethodInfo NativeDie => Chunk7OwnerSeedLoadProbe.Exact(typeof(RulebookEvent.Dice), 0x0600BA87, "D", typeof(int), typeof(int), typeof(DiceType));
         private static readonly MethodInfo Count = typeof(RuleCalculateDamage).GetMethod("CountDamageValue", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly MethodInfo Forcing = typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", new[] { typeof(UnitEntityData), typeof(UnitEntityData) });
 
         // live is the run's custody: without it no die is forced any more. units are the named units whose place and actions a strike records, order
         // the command that delivers an attack.
@@ -85,6 +86,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
                 harmony.Patch(die, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(BeforeDie), flags)), new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(AfterDie), flags)));
                 harmony.Patch(Count, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(Counting), flags)));
+                // Before every other prefix: one of them, the product's own, may settle the request and skip the rest.
+                harmony.Patch(Forcing, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(Requested), flags)) { prioritiy = Priority.First });
                 subscription = EventBus.Subscribe(this);
                 defenses = MountedCombatDefenseService.Current;
                 if (defenses != null) defenses.Observed += Defended;
@@ -101,8 +104,20 @@ namespace KingmakerMountedCombat.Diagnostics
             finally
             {
                 harmony.UnpatchAll(HarmonyId);
-                DiceReleased = !Patched(die) && !Patched(Count);
+                DiceReleased = !Patched(die) && !Patched(Count) && !Patched(Forcing);
             }
+        }
+
+        // One call of native's ForceAttackOfOpportunity as it comes in, whatever then becomes of it: who is to attack whom, and the attack roll
+        // whose handling asks for it (0: none). A feat that only keeps silent leaves no such row.
+        private static void Requested(UnitEntityData attacker, UnitEntityData target)
+        {
+            var row = active?.Begin("request", attacker);
+            if (row == null) return;
+            var roll = Rulebook.CurrentContext.EventStack.OfType<RuleAttackRoll>().LastOrDefault();
+            row["to"] = active.Who(target);
+            row["by"] = roll == null ? null : active.Who(roll.Initiator);
+            row["roll"] = Id(roll);
         }
 
         // The product's own decision whether a ridden mount is defended against a hit, with the reason it was not.

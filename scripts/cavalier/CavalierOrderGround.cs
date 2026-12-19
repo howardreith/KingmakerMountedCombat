@@ -29,9 +29,11 @@ public static partial class CavalierChassisProbe
         // GeometryUtils.MechanicsDistance: heights up to 1.5 m do not count.
         public static float Apart(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return (float)Math.Sqrt(x * x + z * z); }
         public static float Apart(UnitEntityData a, UnitEntityData b) { return Apart(a.Position, b.Position); }
-        public static float Touch(UnitEntityData a, UnitEntityData b) { return OrderStubs.Bodies[a.View] + OrderStubs.Bodies[b.View] + Range; }
+        // What the weapon in hand adds, by its own native range: 0.61 m, and 1.83 m for a longspear.
+        public static float Arm(UnitEntityData unit) { Kingmaker.Items.ItemEntityWeapon held; return OrderStubs.Hands.TryGetValue(unit, out held) ? held.Blueprint.AttackRange.Meters : Range; }
+        public static float Touch(UnitEntityData rider, UnitEntityData mount, UnitEntityData target) { return OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View] + Arm(rider); }
         public static bool Large(UnitEntityData unit) { return OrderStubs.Bodies[unit.View] > 0.8f || unit.Descriptor.State.Size >= Kingmaker.Enums.Size.Large; }
-        public static float Reach(UnitEntityData a, UnitEntityData b) { return Reach(OrderStubs.Bodies[a.View], OrderStubs.Bodies[b.View], Large(a)); }
+        public static float Reach(UnitEntityData a, UnitEntityData b) { return Reach(OrderStubs.Bodies[a.View], OrderStubs.Bodies[b.View], Large(a)) - Range + Arm(a); }
         public static float Reach(float body, float other, bool large) { return body + other + Range + (large ? 4 * 0.3048f : 0f); }
         public static bool Motion(UnitEntityData __instance, ref bool __result) { __result = Moving.Contains(__instance); return false; }
         // UnitCombatState.ShouldAttackOnDisengage: leaving a threat provokes whoever stands still and is engaged with nobody else, struck last at the one
@@ -133,7 +135,7 @@ public static partial class CavalierChassisProbe
             UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)];
             return Walk(by, () => target.Position, () => Arrived(actor, mount ?? actor, target));
         }
-        static bool Arrived(UnitEntityData actor, UnitEntityData mover, UnitEntityData target) { return mover == actor ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mover, target) <= Ground.Touch(mover, target) + 0.05f; }
+        static bool Arrived(UnitEntityData actor, UnitEntityData mover, UnitEntityData target) { return mover == actor ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mover, target) <= Ground.Touch(actor, mover, target) + 0.05f; }
         // A caster too far for a close spell walks until he is near enough (AbilityData.GetApproachDistance).
         void Near(string by, string at, Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility blueprint)
         {

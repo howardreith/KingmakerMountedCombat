@@ -63,9 +63,25 @@ public static partial class CavalierChassisProbe
         var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
         var stuns = New<AddCondition>("$Stunned"); stuns.Condition = UnitCondition.Stunned; ((BlueprintBuff)n.ById["09d39b38bb7c6014394b6daced9bacd3"]).ComponentsArray = orderFault == "stun-hollow" ? new BlueprintComponent[0] : new BlueprintComponent[] { stuns };
         var ability = New<BlueprintAbility>("KMC_MountedChargeAbility"); ability.ComponentsArray = new BlueprintComponent[0]; n.Add("d79eaec224a7a832e738eb81baef9d49", ability);
-        var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank);
+        var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<FlankingOutflank>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank);
         var moment = (BlueprintFeature)n.ById["1191ef3065e6f8e4f9fbe1b7e3c0f760"]; moment.Ranks = 1; var seizes = New<SiezeTheMoment>("$SiezeTheMoment"); seizes.SiezeTheMomentFact = moment; moment.ComponentsArray = new BlueprintComponent[] { seizes };
         var solo = New<BlueprintFeature>("SoloTactics"); solo.Ranks = 1; var alone = New<AddMechanicsFeature>("$AddMechanicsFeature"); typeof(AddMechanicsFeature).GetField("m_Feature", F).SetValue(alone, Enum.Parse(typeof(AddMechanicsFeature).GetField("m_Feature", F).FieldType, "SoloTactics")); solo.ComponentsArray = new BlueprintComponent[] { alone }; n.Add("5602845cd22683840a6f28ec46331051", solo); n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
+    }
+
+    // Outflank as the lab's Proper Flanking 2 has it (read from the installed file): after a critical hit it asks nobody unless the attacker flanks, and then
+    // each other holder who flanks as well, each with any unit that engages the foe at 135 degrees or more.
+    sealed class FlankingOutflank : OutflankProvokeAttack
+    {
+        static bool Flanks(UnitEntityData unit, UnitEntityData foe) { return foe.CombatState.EngagedBy.Contains(unit) && foe.CombatState.EngagedBy.Any(other => other != unit && Angle(unit, other, foe) >= 135f); }
+        static float Angle(UnitEntityData a, UnitEntityData b, UnitEntityData foe)
+        {
+            UnityEngine.Vector3 f = foe.Position, p = a.Position, q = b.Position; double turn = Math.Abs(Math.Atan2(p.z - f.z, p.x - f.x) - Math.Atan2(q.z - f.z, q.x - f.x)) * 180 / Math.PI; return (float)(turn > 180 ? 360 - turn : turn);
+        }
+        public override void OnEventDidTrigger(RuleAttackRoll evt)
+        {
+            if (!evt.IsCriticalConfirmed || !Flanks(Owner.Unit, evt.Target)) return;
+            foreach (var item in evt.Target.CombatState.EngagedBy.ToArray()) if (item != Owner.Unit && (item.Descriptor.HasFact(OutflankFact) || (bool)Owner.State.Features.SoloTactics) && Flanks(item, evt.Target)) Kingmaker.Game.Instance.CombatEngagementController.ForceAttackOfOpportunity(item, evt.Target);
+        }
     }
 
     // Deliberate defects of the rules these plans read, each for one refusal.
@@ -90,6 +106,11 @@ public static partial class CavalierChassisProbe
         {
             var attack = evt.RuleAttackWithWeapon; if (attack == null) return;
             if (Is("outflank-late") && At(evt.Initiator, "owner")) { late = true; foreach (var feat in Units["rider"].Descriptor.Progression.Features.RawFacts.Where(f => names[f.Blueprint] == "Outflank").ToArray()) Units["rider"].Descriptor.Progression.Features.RemoveFact(feat); }
+            // The Cockatrice stands aside: 50 degrees from the owner and less than 135 from anybody.
+            if (Is("second-aside") && At(evt.Initiator, "owner") && Units["second"].Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank"))
+            {
+                UnityEngine.Vector3 f = evt.Target.Position, o = evt.Initiator.Position; double turn = Math.Atan2(o.z - f.z, o.x - f.x) + 85 * Math.PI / 180; Field(Units["second"], "m_Position", new UnityEngine.Vector3(f.x + 1.75f * (float)Math.Cos(turn), 0f, f.z + 1.75f * (float)Math.Sin(turn)));
+            }
             if (Is("sword-stays") && At(evt.Initiator, "second") && !Riding("second") || Is("sword-spreads") && At(evt.Initiator, "main")) if (Marks(evt.Target).Any(b => b.Context.MaybeCaster == Units["second"])) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 4, null);
             if (!At(evt.Initiator, "rider")) return;
             if (Is("banner-more") && attack.IsCharge && !attack.IsFirstAttack) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(4, (Fact)null, "defect", ModifierDescriptor.Morale)); if (Is("pounce-less") && attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -1, null);
@@ -114,6 +135,8 @@ public static partial class CavalierChassisProbe
         static void Quietly(Action change) { var mutating = Integration("CavalierTacticianService").GetField("Mutating", F); mutating.SetValue(null, true); try { change(); } finally { mutating.SetValue(null, false); } }
         static void Forget(UnitEntityData unit) { Quietly(() => { foreach (var feat in unit.Descriptor.Progression.Features.RawFacts.Where(f => names[f.Blueprint] == "ShakeItOff").ToArray()) unit.Descriptor.Progression.Features.RemoveFact(feat); }); }
         // The share stands as a buff on the caster's horse and its feat never came.
+        // Before the last critical hit of glory-pair: a feat that is held and keeps silent, without its native component listening any more.
+        public void Silence(string step) { if (step == "crit-both" && (Is("outflank-silent") || Is("seize-silent"))) foreach (string name in new[] { "rider", "second" }) foreach (var feat in Units[name].Descriptor.Progression.Features.RawFacts.Where(f => ReferenceEquals(f.Blueprint, cockatriceNatives.ById[Is("seize-silent") ? "1191ef3065e6f8e4f9fbe1b7e3c0f760" : "422dab7309e1ad343935f33a4d6e9f11"])).ToArray()) feat.TurnOff(true); }
         public void Hollow() { if (Is("share-hollow")) Forget(Units["riderMount"]); }
         public void HandleBuffDidRemoved(Buff buff)
         {
@@ -177,13 +200,13 @@ public static partial class CavalierChassisProbe
         void Arm(UnitEntityData unit, string item)
         {
             if (!item.StartsWith("f28f6031")) { if (item.StartsWith("6fd0a849")) OrderStubs.Hands[unit] = Make("StandardLongsword", 19); return; }
-            var spear = Make("StandardLongspear", 20); CavalierChassisProbe.Put(spear.Blueprint.Type, "Category", WeaponCategory.Longspear); CavalierChassisProbe.Put(spear.Blueprint.Type, "m_CriticalModifier", DamageCriticalModifierType.X3); OrderStubs.Hands[unit] = spear;
+            var spear = Make("StandardLongspear", 20); CavalierChassisProbe.Put(spear.Blueprint.Type, "Category", WeaponCategory.Longspear); CavalierChassisProbe.Put(spear.Blueprint.Type, "m_AttackRange", new Kingmaker.Utility.Feet(10f)); CavalierChassisProbe.Put(spear.Blueprint.Type, "m_CriticalModifier", DamageCriticalModifierType.X3); OrderStubs.Hands[unit] = spear;
         }
         // A mounted charge whose refusal is declared: the product's own policy on the places of the line, the landing point as its geometry has it.
         bool Refused(JObject step, JObject result)
         {
             if ((bool?)step["refuse"] != true) return false;
-            var mount = units["riderMount"]; var target = units[(string)step["target"]]; float apart = Ground.Apart(mount, target), bodies = OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View], part = (bodies + 1.524f) / apart; var landing = new UnityEngine.Vector3(target.Position.x + (mount.Position.x - target.Position.x) * part, 0f, target.Position.z + (mount.Position.z - target.Position.z) * part);
+            var mount = units["riderMount"]; var target = units[(string)step["target"]]; float apart = Ground.Apart(mount, target), bodies = OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View], part = (bodies + Ground.Arm(units["rider"])) / apart; var landing = new UnityEngine.Vector3(target.Position.x + (mount.Position.x - target.Position.x) * part, 0f, target.Position.z + (mount.Position.z - target.Position.z) * part);
             object request = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.MountedChargeRequest")); foreach (string yes in new[] { "FeatureEnabled", "RelationshipMounted", "ExactPair", "RiderDirectlyControllable", "InCombat", "TargetValid", "TargetVisible", "TargetHostile", "TargetAttackable", "WeaponPresent", "MountCommandsIdle", "RiderCanActInCombat", "StraightRoute" }) CavalierChassisProbe.Field(request, yes, true);
             float range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", mount); CavalierChassisProbe.Field(request, "TurnBased", OrderStubs.TurnBased); CavalierChassisProbe.Field(request, "RiderTurn", true); CavalierChassisProbe.Field(request, "TurnActingOrPreparing", true); CavalierChassisProbe.Field(request, "Distance", apart); CavalierChassisProbe.Field(request, "MinimumRange", 3.048f + bodies); CavalierChassisProbe.Field(request, "MaximumRange", range);
             CavalierChassisProbe.Field(request, "RiderStandardCooldown", units["rider"].CombatState.Cooldown.StandardAction); CavalierChassisProbe.Field(request, "LandingBlocked", units.Values.Any(u => field.Contains(u) && u != mount && u != units["rider"] && u != target && Ground.Apart(u.Position, landing) < (OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[u.View]) * 0.8f));

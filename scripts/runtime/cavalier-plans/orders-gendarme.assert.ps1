@@ -13,11 +13,8 @@ function Charge([string]$Step, [string]$Ordinary, [int]$Factor, [bool]$Confirmed
     $o = Get-KmcPlanStrike $Run $Ordinary -Charge $false; Assert-KmcPlanFactor $o 1 $Ordinary; Assert-KmcPlanEqual $s.weapon.weapon $o.weapon.weapon "the weapon of $Ordinary"; Assert-KmcPlanEqual ([int]$s.weapon.statBonus) ([int]$o.weapon.statBonus) "$Step weapon bonus over $Ordinary"; Assert-KmcPlanEqual ([int]$s.weapon.additional) ([int]$o.weapon.additional) "$Step damage bonus over $Ordinary"
     foreach ($one in $s,$o) { Assert-KmcPlanModifier $one.weapon.modifiers 'CavalierChallengeFeature' $Challenge 'UntypedStackable' "The damage of $($one.step.id)" }; return $s
 }
-# Two units on opposite sides of a foe at a blow, as the installed flanking mod asks of Outflank: their angle around it, in the plane.
-function Opposite($Attack, [string]$One, [string]$Two, [string]$What) {
-    $at = $Attack.standing; $foe = $at.([string]$Attack.to); $a = [Math]::Atan2([double]$at.$One[1] - [double]$foe[1], [double]$at.$One[0] - [double]$foe[0]); $b = [Math]::Atan2([double]$at.$Two[1] - [double]$foe[1], [double]$at.$Two[0] - [double]$foe[0])
-    $turn = [Math]::Abs($a - $b) * 180 / [Math]::PI; if ($turn -gt 180) { $turn = 360 - $turn }; if ($turn -lt 140) { throw "$One and $Two stood $([Math]::Round($turn)) degrees apart at ${What}: no flanking pair." }
-}
+# What a critical hit asks of native for this unit against the foe, before the product decides about it: every call, by the attack roll that made it.
+function Asked([string]$Step, [string]$Unit, $Roll) { return @(Get-KmcPlanEvents $Run $Step 'request' @{ unit = $Unit } | Where-Object { $_.roll -eq $Roll.id -and $_.to -ceq $Roll.to -and $_.by -ceq $Roll.by }) }
 Case 'C12 both hires are Gendarmes of their orders, without Tactician, the one of 20 with Transfixing Charge' {
     foreach ($row in @('rider','Sword',1), @('second','Cockatrice',0)) {
         $sheet = $Run.actors.($row[0]).sheet; Assert-KmcPlanEqual (@($sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ',') '25d03c8015ffc2c5485ec5a7251a176b' "$($row[0]) archetype"; Assert-KmcPlanEqual (@($sheet.orders) -join ',') $row[1] "$($row[0]) order"
@@ -50,7 +47,8 @@ Case 'Q07 an ally''s critical hit for which Outflank gives another holder an att
     $c = Critical 'crit-both' 'owner'; $steps = 'crit-both','answer','settle-both'; foreach ($unit in 'second','rider') { Assert-KmcPlanTrue (@($c.attack.threats) -ccontains $unit) "$unit did not threaten the foe." }; $foe = Get-KmcPlanState $Run 'crit-both' 't-foe' -Before; Assert-KmcPlanEqual @($foe.conditions | Where-Object { $_ -ceq 'ImmuneToAttackOfOpportunity' }).Count 0 'the immunity'
     foreach ($unit in 'second','owner','rider') { Assert-KmcPlanEqual (Get-KmcPlanRow $Run "outflank-$unit").result.injected $true "Outflank of $unit" }; Assert-KmcPlanEqual ([int]$c.attack.standing.second[5]) 3 'his opportunities at the critical'
     # The other holder of Outflank, who has no Steal Glory, is asked by the native feat for the same critical hit: it went through everybody who engaged the foe.
-    Opposite $c.attack 'owner' 'rider' 'the critical'
+    # Outflank, the only feat here that asks, asked for both of them at this very roll: for him beside Steal Glory, and for the other as a witness.
+    foreach ($unit in 'second','rider') { Assert-KmcPlanEqual @(Asked 'crit-both' $unit $c.roll).Count 1 "requests of Outflank for $unit at the critical" }
     # Native makes such a request without its cause, so it counts only when nobody has rolled another attack on the foe in between, whose critical hit could ask too.
     $asked = @($Run.events | Where-Object { $_.k -ceq 'aoo' -and $_.unit -ceq 'rider' -and $_.to -ceq 't-foe' -and $_.n -gt $c.roll.n } | Select-Object -First 1); $next = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.to -ceq 't-foe' -and $_.n -gt $c.roll.n } | Select-Object -First 1)
     if ($asked.Count -ne 1 -or $steps -cnotcontains [string]$asked[0].step -or ($next.Count -and $next[0].n -lt $asked[0].n)) { throw 'Native Outflank did not ask the other holder before another attack on the foe.' }
