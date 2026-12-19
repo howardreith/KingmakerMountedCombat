@@ -114,3 +114,7 @@ order with a passed and a failed save, a starting and a started charge, expiry.
 - A damage reduction pool is still spent by a packet that ignores it, exactly as with native `IgnoreTargetDR`.
 - The damage alignment is a native packet property. Native regeneration also reads it. No native unit
   blueprint that lists the good or chaotic regeneration buff also lists the undead class or type (blueprint dump).
+
+## A patch that does not fit
+
+This order has no Harmony patch of its own, so nothing here can stop Mounted Combat or be left out. The rule for the patches of the class and the other orders is in `SPRINT-04B-SUPREME.md`.

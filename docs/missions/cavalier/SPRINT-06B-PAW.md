@@ -10,7 +10,7 @@ Branch `codex/kmc-cav-06-paw`, on the Sprint 06 stack. Corrected after Codex rev
   - Level 8: Canine Ferocity and the shared bonus mounted feat.
   - Level 15: Giant Slayer.
 - **Shared reaction budget.** `MountedCombatDefensePolicy.EvaluateImmediate` and `CommitImmediate`, and `MountedCombatDefenseService.TrySpendImmediate(unit)`, let a class reaction spend the Swift action the Mounted Combat check spends.
-- **One native patch:** a transpiler of `RuleSavingThrow.OnTrigger` (`PatchMethods.CavalierSaveTranspiler`). It wraps the rule's one read of `Dice.D20`, to know that die's own event, and adds one call after the rule sets `StatValue`. If another mod changed that body so that the two places do not stand there once and in this order, it is left alone with one warning: the mod starts, and Danger Ward rerolls no save.
+- **One native patch:** a transpiler of `RuleSavingThrow.OnTrigger` (`PatchMethods.CavalierSaveTranspiler`). It wraps the rule's one read of `Dice.D20`, to know that die's own event, and adds one call after the rule sets `StatValue`. If another mod changed that body so that the two places do not stand there once and in this order, it is left alone with one warning: the mod starts, and Danger Ward rerolls no save ("A patch that does not fit" below).
 - **Copied unchanged from the Sword draft `7b876a4b`:** `CavalierOrderBonusFeat.cs`, `CavalierChallengeBlueprints.cs` (its `DailyResource` builder), `MountedPatchController.MountOf`, the `CavalierClassGraph.BonusMountedFeat` field, the `Order.BonusMountedFeatSelection` identity, the bonus feat's text row and the two `CanSelect` calls in `Sprint8PaladinScenario.cs`. The Sword order itself is not here.
 
 ## Contract map
@@ -95,3 +95,13 @@ An elapsed debt and window whose buffs the engine had not taken off yet were sti
 ## Deliberate breaks
 
 Round 1: thirteen, one or more for each of F1 to F9. Round 2: ten (a paid window charged again; a window's debt not kept, kept without an end, or observed again; a void ward that writes or lends a choice; a valid second source ignored; reversed native places accepted; a ward left after a paid fault; a doubled die answered). Round 3: six (an unpaid window never charged; the mode change or the prepared fight not observed; a fight counted before it is prepared; the fault test emptying the log; the service's own subscription back). Round 4: three (an attached buff counted without its end; the end itself counted as running; the test's model without the end). Each was rebuilt and restored, and each failed its named check.
+
+## A patch that does not fit
+
+The order's one patch goes through `CavalierPatchPolicy` (Sprint 04 exit review, F1; the rule is in `SPRINT-04B-SUPREME.md`). Another mod that changed the method no longer stops Mounted Combat.
+
+| Patch | Rule |
+| --- | --- |
+| `RuleSavingThrow.OnTrigger` | One transpiler with two places, both or neither. Without it Danger Ward never answers a save: the save keeps its one native die and its own statistic, and no reaction is spent. The ward itself can still be placed and its use is then spent for nothing; only a Cavalier from a save can meet this, since the class is not offered. |
+
+The transpiler no longer logs on its own: the policy returns the body unchanged, writes the one log line and makes the hidden class unavailable. `Test-CavalierSupreme.ps1` shows the saving throw beside a mod that rolls the die through its own method, and with the patch made impossible: only that hook is missing. `Test-CavalierPaw.ps1` keeps the six shapes of the method.
