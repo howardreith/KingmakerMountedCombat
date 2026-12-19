@@ -574,9 +574,39 @@ namespace KingmakerMountedCombat.Diagnostics
             fixturePairAi.Acquire(fixturePair);
         }
 
-        // A run that was stopped by a native dialog, or a plan that lost its custody, stays as it is: nothing on its way out, no finally block
-        // and no cleanup, lets the game go on, changes its combat mode or gives an order. What could not be returned then is recorded and fails.
-        private bool PlayMayGoOn() => !CavalierDialogShown() && (fixtureAdmission?.Plan != true || PlanHeld());
+        // A run that was stopped by a native dialog, or a plan whose whole admission (PlanLive) does not stand, stays as it is: nothing on its way
+        // out, no finally block and no cleanup, lets the game go on, changes its combat mode, selects or gives an order. What could not be
+        // returned then is recorded and fails.
+        private bool PlayMayGoOn()
+        {
+            if (CavalierDialogShown()) return false;
+            if (fixtureAdmission?.Plan != true) return true;
+            try { PlanLive(); return true; }
+            catch (Exception error) { plan["custodyLost"] = error.Message; return false; }
+        }
+
+        // What a finally block has to return to the game: at once, or within the bounded cleanup (WaitForChallengeTargetCleanup) once the way is
+        // clear. FinishCavalierIsolatedCold fails what is left.
+        private readonly System.Collections.Generic.Queue<System.Collections.Generic.KeyValuePair<string, Action>> heldReturns =
+            new System.Collections.Generic.Queue<System.Collections.Generic.KeyValuePair<string, Action>>();
+
+        private void ReturnWhenClear(string name, Action action)
+        {
+            if (PlayMayGoOn()) action();
+            else heldReturns.Enqueue(new System.Collections.Generic.KeyValuePair<string, Action>(name, action));
+        }
+
+        private bool ReturnHeld()
+        {
+            while (heldReturns.Count != 0)
+            {
+                if (!PlayMayGoOn()) return false;
+                var held = heldReturns.Dequeue();
+                try { held.Value(); }
+                catch (Exception error) { coldFailures.Add(held.Key + ": " + error); }
+            }
+            return true;
+        }
 
         private void ResumePlay() { if (Game.Instance.IsPaused && PlayMayGoOn()) Game.Instance.IsPaused = false; }
 
@@ -596,9 +626,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 challengeRulesSequence = null;
                 try { sequence?.Dispose(); }
                 catch (Exception error) { coldFailures.Add("Challenge command cleanup: " + error); }
-                try { ReleaseStrikeMode(); }
+                try { if (strikeMode != null) ReturnWhenClear("Charge mode cleanup", ReleaseStrikeMode); }
                 catch (Exception error) { coldFailures.Add("Charge mode cleanup: " + error); }
             }
+            var returned = ReturnHeld();
             // As in normal fixture ticks, let the isolated world advance while a failed
             // turn-based case is still returning its actors. Never advance a dialog.
             if ((fixtureAdmission?.StrikeTurns == true || fixtureAdmission?.Plan == true) && !fixtureSettled) ResumePlay();
@@ -609,12 +640,12 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (fixtureTargets == null || fixtureSettled)
             {
-                if (SettleMountedChallenge() && SettlePlan()) return false;
+                if (SettleMountedChallenge() && SettlePlan() && returned) return false;
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
                 coldFailures.Add("The mounted fixture did not return its original relationship and selection.");
                 return false;
             }
-            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge() && SettlePlan()) return false;
+            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge() && SettlePlan() && returned) return false;
             if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
             coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");
             return false;
