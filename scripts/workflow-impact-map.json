@@ -723,6 +723,7 @@
         "scripts/cavalier/CavalierPlanProbe.cs",
         "scripts/cavalier/CavalierPlanWorld.cs",
         "scripts/cavalier/CavalierOrderWorld.cs",
+        "scripts/cavalier/CavalierOrderGround.cs",
         "scripts/cavalier/CavalierOrderWorldSix.cs",
         "scripts/cavalier/CavalierFlameWorld.cs",
         "scripts/cavalier/CavalierFlamePlanCases.ps1",

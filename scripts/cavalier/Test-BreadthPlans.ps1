@@ -1,6 +1,8 @@
 # Dot-sourced by Test-CavalierPlan.ps1: the offline runs of the Sprint 08 breadth plans, worlds with one deliberate defect each (CavalierBreadthWorld.cs) and
 # records altered in one way, each refused for the named reason.
 $breadth = [ordered]@{}; foreach ($name in 'marks-l12','charge-tb','orders-gendarme','flame-pair','lion-share','paw-reaction') { $breadth[$name] = New-KmcPlanSample $kmc "cav08-plan-$name-01"; Accept $breadth[$name] $name }
+# What differed between native runs changes nothing: the lane's direction, which decides the first free point of a band, and how far the rider sits ahead of his mount's middle.
+foreach ($variant in 'saddle-short','lane-45','lane-165','lane-285') { foreach ($name in @($breadth.Keys)) { Accept (New-KmcPlanSample $kmc "cav08-plan-$name-01" $variant) "$name in the world '$variant'" } }
 function Wide([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav08-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
 # A defect that a wait of the plan itself meets: the engine's step never completes.
 function Stops([string]$Plan, [string]$Fault, [string]$Step, [string]$Name) { Refused (Reason { New-KmcPlanSample $kmc "cav08-plan-$Plan-01" $Fault }) "Step $Step waited in vain" "a world where $Name" }

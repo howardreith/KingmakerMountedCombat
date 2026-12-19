@@ -1765,7 +1765,7 @@ try{
         if($gamePassed-and($compareRealtime-or$compareCondition-or($Scenario-cin@('persistence-p02-load','persistence-p04-load')-and$PersistenceCase-cin@('casting-items','mounted-casting-items')))){
             Assert-KmcRealtimeColdSource -SourceRunId $PersistenceSourceRunId -Request $request
         }
-        if(-not$gamePassed){$errors.Add('Game reported FAIL: '+(@($validatedGameResult.errors) -join '; '))}
+        if(-not$gamePassed){$errors.Add('Game reported FAIL: '+(@($validatedGameResult.errors) -join '; ')+$(if([string]$Scenario-ceq'cavalier-plan'){Get-KmcPlanStopNote $validatedGameResult}else{''}))}
     }
 }
 catch{

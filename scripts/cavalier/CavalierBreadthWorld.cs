@@ -56,10 +56,8 @@ public static partial class CavalierChassisProbe
     static FieldInfo Bridge(string name) { return Integration("MountedPatchController").GetNestedType("PatchBridge", F).GetField(name, F); }
     static void BreadthStop() { Bridge("Defense").SetValue(null, null); }
     static void Revealed(UnitEntityData unit, bool shown) { }
-    // Leaving the reach of a unit that stands still provokes it (native asks this for a hostile engaged with one unit, and always with the turn-based
-    // preference on); the older plans stand without it.
-    static bool leaving;
-    public static bool Leaves(UnitCombatState __instance, ref bool __result) { __result = leaving && orderFault != "guard-silent" && !FlameWorld.Walking.Contains(ReferenceEquals(__instance.Unit, ridingIt) ? ridden : __instance.Unit); return false; }
+    // The ground's own rule of leaving a threat; "guard-silent" is a world without it.
+    public static bool Leaves(UnitCombatState __instance, UnitEntityData target, bool simulate, ref bool __result) { if (orderFault != "guard-silent") return Ground.Leaves(__instance, target, simulate, ref __result); __result = false; return false; }
     static void BreadthEffects(Natives n)
     {
         var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
@@ -130,11 +128,10 @@ public static partial class CavalierChassisProbe
         string Capstone(string name) { return plan["actors"][name]["archetype"] == null ? "SupremeCharge.Feature" : "TransfixingCharge.Feature"; }
         // A hire may lie dying (native AllowDyingCondition of every player character); his pet falls with him or dies.
         void Recruit(UnitEntityData unit) { OrderStubs.Party.Add(unit); unit.Descriptor.State.AllowDyingCondition.Retain(); var picks = typeof(UnitProgressionData).GetField("m_Selections", F); picks.SetValue(unit.Descriptor.Progression, Activator.CreateInstance(picks.FieldType)); }
-        UnitEntityData Mover(string name) { return Riding && name == "rider" || coupled && name == "second" ? units[name + "Mount"] : units[name]; }
         // The second pair stands in the product's own registry beside the first one's.
         void Couple(bool on)
         {
-            coupled = on; if (on) Place(units["second"], units["secondMount"].Position.x); object service = Bridge("Service").GetValue(null); if (service == null) return;
+            coupled = on; object service = Bridge("Service").GetValue(null); if (service == null) return;
             var actors = (System.Collections.IDictionary)Get(Get(service, "Ownership"), "actors"); UnitEntityData rider = units["second"], mount = units["secondMount"]; Func<UnitEntityData, string> key = u => new Guid(u.UniqueId).ToString("N");
             if (!on) { actors.Remove(key(rider)); actors.Remove(key(mount)); return; }
             object own = Blank(service.GetType()), runtime = Blank(service.GetType().GetField("runtime", F).FieldType), state = Blank(service.GetType().GetField("coordinator", F).FieldType);
@@ -143,7 +140,6 @@ public static partial class CavalierChassisProbe
             object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 2L, own, (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
             actors.Add(key(rider), owner); actors.Add(key(mount), owner);
         }
-        void Carry(string name, float x) { if (coupled && (name == "second" || name == "secondMount")) { Place(units["second"], x); Place(units["secondMount"], x); } }
         // The rest of a charge with Pounce, on its one command, which ends once.
         void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } Phase(order.Command, false, UnitCommand.ResultType.Success); }
         // The ability of a mounted charge: it starts, acts and ends at once and pays the whole full-round action (the move action is written in turn-based
@@ -182,10 +178,10 @@ public static partial class CavalierChassisProbe
         bool Refused(JObject step, JObject result)
         {
             if ((bool?)step["refuse"] != true) return false;
-            var mount = units["riderMount"]; var target = units[(string)step["target"]]; float apart = Math.Abs(target.Position.x - mount.Position.x), bodies = OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View], landing = target.Position.x - Math.Sign(target.Position.x - mount.Position.x) * (bodies + 1.524f);
+            var mount = units["riderMount"]; var target = units[(string)step["target"]]; float apart = Ground.Apart(mount, target), bodies = OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View], part = (bodies + 1.524f) / apart; var landing = new UnityEngine.Vector3(target.Position.x + (mount.Position.x - target.Position.x) * part, 0f, target.Position.z + (mount.Position.z - target.Position.z) * part);
             object request = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.MountedChargeRequest")); foreach (string yes in new[] { "FeatureEnabled", "RelationshipMounted", "ExactPair", "RiderDirectlyControllable", "InCombat", "TargetValid", "TargetVisible", "TargetHostile", "TargetAttackable", "WeaponPresent", "MountCommandsIdle", "RiderCanActInCombat", "StraightRoute" }) CavalierChassisProbe.Field(request, yes, true);
             float range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", mount); CavalierChassisProbe.Field(request, "TurnBased", OrderStubs.TurnBased); CavalierChassisProbe.Field(request, "RiderTurn", true); CavalierChassisProbe.Field(request, "TurnActingOrPreparing", true); CavalierChassisProbe.Field(request, "Distance", apart); CavalierChassisProbe.Field(request, "MinimumRange", 3.048f + bodies); CavalierChassisProbe.Field(request, "MaximumRange", range);
-            CavalierChassisProbe.Field(request, "RiderStandardCooldown", units["rider"].CombatState.Cooldown.StandardAction); CavalierChassisProbe.Field(request, "LandingBlocked", units.Values.Any(u => field.Contains(u) && u != mount && u != units["rider"] && u != target && Math.Abs(u.Position.x - landing) < (OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[u.View]) * 0.8f));
+            CavalierChassisProbe.Field(request, "RiderStandardCooldown", units["rider"].CombatState.Cooldown.StandardAction); CavalierChassisProbe.Field(request, "LandingBlocked", units.Values.Any(u => field.Contains(u) && u != mount && u != units["rider"] && u != target && Ground.Apart(u.Position, landing) < (OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[u.View]) * 0.8f));
             object said = Invoke(K("KingmakerMountedCombat.Domain.MountedChargePolicy"), "Evaluate", request); if ((bool)Get(said, "IsAllowed")) throw new InvalidOperationException("Step " + step["id"] + ": the charge was allowed");
             result["mounted"] = true; result["policy"] = (string)Get(said, "Reason"); result["distance"] = apart; result["range"] = range; result["admissions"] = 0; result["attacks"] = 0; result["acted"] = false; return true;
         }
