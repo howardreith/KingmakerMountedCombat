@@ -686,10 +686,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.IsPaused = true;
                 yield return PlanWait(() => game.IsPaused, 5, "the pause");
                 var from = CavalierPlanTrace.Now;
-                yield return PlanFrames(frames);
+                var until = planTrace.Frame + frames;
+                yield return PlanWait(() => planTrace.Frame >= until, 20, "the paused frames");
                 result["paused"] = new JArray(from, CavalierPlanTrace.Now, game.IsPaused);
             }
-            finally { tacticianHoldPause = false; game.IsPaused = false; }
+            finally { EndHeldPause(); }
             yield return PlanWait(() => !game.IsPaused, 5, "the end of the pause");
         }
 
