@@ -231,8 +231,8 @@ public static partial class CavalierChassisProbe
         string Who(UnitEntityData unit) { return units.Where(u => ReferenceEquals(u.Value, unit)).Select(u => u.Key).FirstOrDefault(); }
         JToken State(string name) { return (JToken)traceType.GetMethod("State", F).Invoke(trace, new object[] { units[name] }); }
         JArray Events { get { return (JArray)Get(trace, "Events"); } }
-        static int Id(object value) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value); }
-        UnitCommand OrderOf(RuleAttackWithWeapon attack) { return delivering != null && ReferenceEquals(delivering.LastAttackRule, attack) ? delivering : null; }
+        static int Id(object value) { return (int)K("KingmakerMountedCombat.Diagnostics.CavalierPlanTrace").GetMethod("Id", F).Invoke(null, new[] { value }); }
+        UnitCommand OrderOf(RuleAttackWithWeapon attack) { return attack.IsAttackOfOpportunity ? attack.Initiator.Commands.Free : delivering != null && ReferenceEquals(delivering.LastAttackRule, attack) ? delivering : null; }
         bool Riding { get { return ReferenceEquals(ridingIt, units["rider"]); } }
 
         // The world's clock: cooldowns, reactions, buffs, and the native engagement and action ticks in which opportunity attacks are delivered.

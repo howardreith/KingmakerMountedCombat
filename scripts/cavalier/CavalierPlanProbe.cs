@@ -281,13 +281,13 @@ public static class CavalierPlanProbe
     // queue, a maintained order or a waiting reaction is left
     static readonly List<Kingmaker.UnitLogic.Commands.Base.UnitCommand> dispatched = new List<Kingmaker.UnitLogic.Commands.Base.UnitCommand>(); static object services;
     public static bool Dispatch(Kingmaker.UnitLogic.Commands.UnitCommands __instance, Kingmaker.UnitLogic.Commands.Base.UnitCommand cmd) { dispatched.Add(cmd); var slots = (Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(__instance, "Raw"); slots[0] = cmd; return false; }
-    public static void Services(ref object __result) { __result = services; }
+    public static bool Services(ref object __result) { __result = services; return false; }
     static void Draining(Harmony12.HarmonyInstance harmony, Game game)
     {
         Type type = K("Diagnostics.RuntimeAutomationHost"), world = K("Integration.MountedWorldService"), opportunity = K("Integration.CavalierOpportunity"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
         MethodInfo run = typeof(Kingmaker.UnitLogic.Commands.UnitCommands).GetMethods(F).Single(m => m.Name == "Run" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand));
         stub(run, "Dispatch"); stub(typeof(UnitEntityData).GetProperty("IsInCombat", F).GetGetMethod(true), "No"); MethodInfo of = world.GetMethod("ForActor", F);
-        harmony.Patch(of, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Services", F)), null);
+        harmony.Patch(of, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Services", F)), null, null);
         object relationship = Blank(K("Integration.GameMountedRelationshipService")), pairs = Blank(world); Set(relationship, "World", pairs); object controller = Blank(K("Integration.MountedCombatController")); services = null;
         UnitEntityData main = Unit("id-main"), owner = Unit("id-owner"), foe = Unit("id-foe"); foreach (var unit in new[] { main, owner, foe }) Set(unit, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(unit));
         object request = Blank(K("Diagnostics.RuntimeRequest")), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")), host = Blank(type); Set(request, "Scenario", "cavalier-plan"); Set(admission, "request", request); Set(host, "fixtureAdmission", admission); Set(host, "plan", new JObject()); Set(host, "relationship", relationship);

@@ -326,7 +326,7 @@ Accept $sword 'sword-l20'; Accept $call 'lion-call'; Accept $shield 'lion-shield
 Order 'sword-l20' 'honor-all' 'second Will save' 'By My Honor helps a rider of another alignment'
 Order 'sword-l20' 'mastery-twice' 'case C05A-2 on a charge' 'the mount''s Strength is added twice, and to every attack'
 Order 'sword-l20' 'knights-attack-none' 'case C05A-3 Knight''s Challenge adds' 'Knight''s Challenge is listed and takes no effect on the attack'
-Order 'sword-l20' 'uses-kept' 'ordinary uses after a challenge' 'a challenge costs no use'
+Order 'sword-l20' 'uses-kept' 'knights-15 after is' 'a challenge costs no use'
 Order 'sword-l20' 'unlinked-delivery' 'that no attack made' 'the charge deals a second damage without an attack roll'
 Order 'lion-call' 'second-die-always' 'The save of doom-main rolled 2 dice' 'every save under the call is rolled twice'
 Order 'lion-call' 'dodge-all' 'case C05B-1 the dodge bonus' 'the dodge bonus counts against everybody'
@@ -345,7 +345,7 @@ Refuse $call 'is not running out its own time' 'a call with a second cut from it
 Order 'cockatrice-l15' 'rounds-clipped' 'The moment did not last its rounds' 'the moment ends half a second early'
 Refuse $call 'did not end with a turn' 'For the King removed in a stranger''s turn' { param($p) @($p.events | Where-Object { $_.k -ceq 'buff-' -and $_.unit -ceq 'main' -and [string]$_.buff -clike 'CavalierLionKingBuff:*' })[0].turn[1] = 't-turns' }
 Order 'cockatrice-l8' 'always-alone' 'the damage over a shared foe' 'the damage bonus stays beside another threat'
-Order 'cockatrice-l8' 'braggart-none' 'case C05C-1 the free display' 'the bonus against a demoralized foe is listed and takes no effect'
+Order 'cockatrice-l8' 'braggart-none' 'the attack bonus against the demoralized foe' 'the bonus against a demoralized foe is listed and takes no effect'
 Order 'cockatrice-l8' 'glory-unlimited' 'case C05C-2 without an opportunity' 'Steal Glory needs no opportunity'
 Order 'cockatrice-l8' 'glory-doubled' 'opportunity attacks, not the rider''s four' 'one critical is answered twice'
 Order 'cockatrice-l8' 'unlinked-delivery' 'deliveries:' 'damage without an attack falls in an ally''s attack'
