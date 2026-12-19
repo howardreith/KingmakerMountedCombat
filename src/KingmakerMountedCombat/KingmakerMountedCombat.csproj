@@ -31,6 +31,7 @@
     <Compile Include="Diagnostics\CavalierPublicSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublic.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCold.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCustody.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />

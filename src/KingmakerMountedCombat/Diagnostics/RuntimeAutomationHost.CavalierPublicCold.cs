@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.UI.Selection;
@@ -38,9 +39,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if (request.Scenario == CavalierPublic.Older)
             {
                 var found = MountedRemovalPreparation.FindPermanentReferences(game, horseCompanion);
-                publicEvidence["older"] = new JObject { ["units"] = units.Length, ["party"] = new JArray(game.Player.PartyCharacters.Select(unit => unit.Value?.UniqueId).ToArray()), ["references"] = new JArray(found.ToArray()),
+                publicEvidence["older"] = new JObject { ["units"] = units.Length, ["unitIds"] = new JArray(units.Select(unit => unit.UniqueId).OrderBy(id => id, StringComparer.Ordinal).ToArray()), ["party"] = new JArray(game.Player.PartyCharacters.Select(unit => unit.Value?.UniqueId).ToArray()), ["references"] = new JArray(found.ToArray()),
                     ["main"] = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor) };
-                ColdAssert(units.Length != 0 && found.Count == 0, "the older campaign holds nothing of the mod");
+                PublicAssert(units.Length != 0 && found.Count == 0, "the older campaign holds nothing of the mod");
             }
             else
             {
@@ -49,8 +50,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 publicEvidence["paw"] = pawRow;
                 var sword = units.Single(unit => unit.UniqueId == source.OwnerId).Descriptor;
                 var paw = units.Single(unit => unit.UniqueId == source.PawOwnerId).Descriptor;
-                ColdAssert(PublicPair(sword, graph, swordRow, "loaded", 1, horseCompanion.HorseUnit, 2) && sword.Pet.UniqueId == source.PetId, "the human and Horse are back");
-                ColdAssert(PublicPair(paw, graph, pawRow, "loaded", 2, horseCompanion.RidingDogUnit, 3) && paw.Pet.UniqueId == source.PawPetId, "the halfling and Riding Dog are back");
+                PublicAssert(PublicPair(sword, graph, swordRow, "loaded", 1, horseCompanion.HorseUnit, 2) && sword.Pet.UniqueId == source.PetId, "the human and Horse are back");
+                PublicAssert(PublicPair(paw, graph, pawRow, "loaded", 2, horseCompanion.RidingDogUnit, 3) && paw.Pet.UniqueId == source.PawPetId, "the halfling and Riding Dog are back");
                 PublicQuietLevels();
                 if (request.Scenario == CavalierPublic.Removal) PublicRemovalSteps(game, service, sword, paw, publicEvidence["removal"] = new JObject());
                 else
@@ -60,17 +61,42 @@ namespace KingmakerMountedCombat.Diagnostics
                         PublicBuild(graph, sword.Progression.Race, sword.CharacterName, CavalierOrder.Sword, swordRow).CommitOwnLevel(sword);
                     });
                     Then("Horse", () => PublicSettled(sword, horseCompanion.HorseUpgrade, swordRow), 20);
-                    Then("human read", () => ColdAssert(PublicPair(sword, graph, swordRow, "advanced", 2, horseCompanion.HorseUnit, 3) && sword.Pet.UniqueId == source.PetId, "Cavalier 2, the Horse"));
+                    Then("human read", () => PublicAssert(PublicPair(sword, graph, swordRow, "advanced", 2, horseCompanion.HorseUnit, 3) && sword.Pet.UniqueId == source.PetId, "Cavalier 2, the Horse"));
                 }
             }
             Then("close", () => {
                 PublicClosed(service);
                 var writes = request.Scenario == CavalierPublic.Removal ? 1 : 0;
                 publicEvidence["files"] = PublicFiles();
-                ColdAssert(coldIsolation.Authority.AdmittedNativeLoadRequests == 1 && coldIsolation.Authority.AdmittedNativeWriteRequests == writes &&
+                PublicAssert(coldIsolation.Authority.AdmittedNativeLoadRequests == 1 && coldIsolation.Authority.AdmittedNativeWriteRequests == writes &&
                     CreateHash(coldIsolation.Source.FolderName) == source.Manual.Sha256, "one load, " + writes + " writes, the save unchanged");
             });
         }
+
+        // The native menu loads the save in a callback a few frames later (MainMenu.LoadGame); the run asks once more right there.
+        private void PublicLoad(Game game)
+        {
+            PublicMay("the load");
+            publicLoadPending = true;
+            game.UI.MainMenu.EnterGame(() => {
+                try { PublicMay("the loaded world"); game.LoadGameFromMainMenu(coldIsolation.Source); }
+                catch (Exception exception) { coldFailures.Add("Native load: " + exception.GetType().Name + ": " + exception.Message); }
+                finally { publicLoadPending = false; }
+            });
+        }
+
+        // What retraining costs a player is read and reported, never judged; a part that cannot be read costs the run nothing.
+        private static JObject PublicBelongings(Game game, UnitDescriptor sword, UnitDescriptor paw)
+        {
+            try
+            {
+                return new JObject { ["sword"] = CavalierPublicSteps.Belongings(sword), ["paw"] = CavalierPublicSteps.Belongings(paw), ["money"] = game.Player.Money, ["days"] = game.TimeController.GameTime.TotalDays,
+                    ["pets"] = new JArray(new[] { sword.Pet, paw.Pet }.Where(pet => pet != null).Select(pet => (object)new JObject { ["id"] = pet.UniqueId, ["name"] = pet.CharacterName, ["has"] = CavalierPublicSteps.Belongings(pet.Descriptor) }).ToArray()) };
+            }
+            catch (Exception exception) { return new JObject { ["problem"] = exception.GetType().Name + ": " + exception.Message }; }
+        }
+
+        private static bool PublicBarFilling() => Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutofillActionbarSlots.CurrentValue;
 
         private JObject PublicFiles()
         {
@@ -100,6 +126,23 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JArray PublicWards(Game game) => new JArray(PublicUnits(game).SelectMany(unit => unit.Descriptor.Buffs.Enumerable.Where(buff => buff.Blueprint.GetComponent<CavalierDangerWard>() != null)
             .Select(buff => unit.UniqueId + ":" + buff.Blueprint.name)).ToArray());
 
+        // What the manager's own checkbox does: it writes its setting first and asks the mod after that. It saves the setting at exit, so the run
+        // puts it back in the same step.
+        private static JObject PublicSwitchOff()
+        {
+            var entry = UnityModManager.FindMod("KingmakerMountedCombat");
+            var seen = new JObject { ["activeBefore"] = entry.Active, ["settingBefore"] = entry.Enabled };
+            try
+            {
+                entry.Enabled = false;
+                entry.Active = false;
+                seen["active"] = entry.Active;
+                seen["setting"] = entry.Enabled;
+            }
+            finally { entry.Enabled = true; }
+            return seen;
+        }
+
         private bool PublicMounted(UnitDescriptor rider) => relationship.World.Registry.FindActive(rider.Unit)?.Boundary.State == RelationshipState.Mounted;
 
         private void PublicRemovalSteps(Game game, CavalierClassService service, UnitDescriptor sword, UnitDescriptor paw, JToken into)
@@ -109,20 +152,36 @@ namespace KingmakerMountedCombat.Diagnostics
             UnitUseAbility cast = null;
             var frames = 0;
             Func<JArray> memories = () => new JArray(PublicUnits(game).Where(unit => unit.Descriptor.UISettings != null).Select(unit => (object)new JArray(unit.UniqueId, CavalierPublicSteps.Memory(unit.Descriptor))).ToArray());
-            Func<JObject> check = () => new JObject { ["accepted"] = removal.Begin(), ["state"] = removal.State.ToString(), ["status"] = removal.Status, ["references"] = new JArray(removal.LastAssessment.PermanentReferences.ToArray()) };
+            Func<JObject> check = () => new JObject { ["accepted"] = removal.Begin(), ["state"] = removal.State.ToString(), ["status"] = removal.Status, ["references"] = new JArray(removal.LastAssessment.PermanentReferences.ToArray()),
+                ["reasons"] = new JArray(removal.LastAssessment.Reasons.ToArray()), ["worldReasons"] = new JArray(RemovalReadinessPolicy.WorldReasons(removal.LastAssessment.World).ToArray()) };
+            into["registered"] = new JArray(MountedRemovalPreparation.RegisteredBlueprintGuids);
+            into["toggleTitle"] = MountedRemovalPreparation.Title((BlueprintUnitFact)ResourcesLibrary.TryGetBlueprint(CavalierBlueprintIds.Guid("Order.Paw.Ward.Toggle")));
 
             // A ward on an ally who is no Cavalier: the toggle it lends stands on his action bar, and the bar may keep the slot after the ward.
             Then("cast", () => {
-                game.IsPaused = false;
+                ResumePlay();
+                into["cast"] = new JObject { ["caster"] = paw.Unit.UniqueId, ["poolsBefore"] = CavalierPublicSteps.Identity(paw, graph)["pools"] };
                 cast = PublicCast(paw);
             });
-            Then("toggle lent", () => { into["cast"] = cast.Result + "/" + cast.IsActed; return cast.IsFinished && PublicLent(main); }, 30);
-            Then("select main", () => { into["wards"] = PublicWards(game); PublicSelect(main.Unit); });
-            Then("toggle on the bar", () => (into["barWithWard"] = CavalierPublicSteps.Bar(main)).Any(), 15);
+            Then("toggle lent", () => {
+                into["cast"]["result"] = cast.Result.ToString();
+                into["cast"]["acted"] = cast.IsActed;
+                into["cast"]["executor"] = cast.Executor?.UniqueId;
+                into["cast"]["ability"] = cast.Spell?.Blueprint.name;
+                return cast.IsFinished && PublicLent(main);
+            }, 30);
+            Then("select main", () => { into["wards"] = PublicWards(game); into["cast"]["poolsAfter"] = CavalierPublicSteps.Identity(paw, graph)["pools"]; PublicSelect(main.Unit); });
+            // A player may have the automatic filling off, or no free slot: then nothing is shown about a kept slot, and the record says why.
+            Then("toggle on the bar", () => {
+                if ((into["barWithWard"] = CavalierPublicSteps.Bar(main)).Any()) return true;
+                into["barFilling"] = PublicBarFilling();
+                return elapsedSeconds - publicStepSince > 10;
+            }, 15);
             // The pair mounts, through the native ability, so the refusal below can be seen to leave it alone.
             Then("mount", () => PublicClick(sword.Unit, nativeControls.MountAbility, sword.Pet));
             Then("mounted", () => PublicMounted(sword) && sword.Unit.Commands.Empty, 30);
-            Then("ward ends", () => { game.IsPaused = false; return !PublicWards(game).Any() && !PublicLent(main); }, 120);
+            Then("ward ends", () => { ResumePlay(); return !PublicWards(game).Any() && !PublicLent(main); }, 120);
+            Then("world ready", () => { removal.Assess(); into["notReady"] = new JArray(RemovalReadinessPolicy.WorldReasons(removal.LastAssessment.World).ToArray()); return !into["notReady"].Any(); }, 30);
             Then("refusal", () => {
                 into["barAfterWard"] = CavalierPublicSteps.Bar(main);
                 var files = PublicFiles();
@@ -131,26 +190,28 @@ namespace KingmakerMountedCombat.Diagnostics
                 refusal["mounted"] = PublicMounted(sword);
                 refusal["filesBefore"] = files;
                 refusal["filesAfter"] = PublicFiles();
-                ColdAssert(!refusal.Value<bool>("accepted") && refusal["references"].Any() && PublicMounted(sword), "refused, still mounted");
+                PublicAssert(!refusal.Value<bool>("accepted") && refusal["references"].Any() && !refusal["worldReasons"].Any() && PublicMounted(sword), "refused, still mounted");
                 PublicClick(sword.Unit, nativeControls.DismountAbility, sword.Unit);
             });
             Then("dismounted", () => !PublicMounted(sword) && sword.Unit.Commands.Empty, 30);
+
+            Then("controls", () => into["controls"] = ChallengeControlCounters());
 
             // An open level that took the class holds the switch-off up; canceled, it does not.
             Then("experience", () => PublicRaise(game, sword, 2, (JObject)into));
             PublicOpenLevel(game, () => sword);
             Then("open level", () => {
                 game.UI.CharacterBuildController.SetClass(graph.Class);
-                var level = new JObject { ["pending"] = CavalierLevelSessions.Pending(), ["switchedOff"] = Main.InvokeRegisteredToggleForAutomation(false),
-                    ["setting"] = UnityModManager.FindMod("KingmakerMountedCombat").Enabled, ["offered"] = service.PrivatelyPublished };
+                var level = new JObject { ["pending"] = CavalierLevelSessions.Pending(), ["switchOff"] = PublicSwitchOff(), ["offered"] = service.PrivatelyPublished };
                 into["openLevel"] = level;
                 PublicCloseBuilder();
                 level["pendingAfterCancel"] = CavalierLevelSessions.Pending();
                 level["levelAfterCancel"] = sword.Progression.CharacterLevel;
-                ColdAssert(level.Value<bool>("pending") && !level.Value<bool>("switchedOff") && level.Value<bool>("offered"), "the open level holds the switch-off up");
+                PublicAssert(level.Value<bool>("pending") && level["switchOff"].Value<bool>("active") && level.Value<bool>("offered"), "the open level holds the switch-off up");
             });
 
             // Both are retrained with the game's own rebuild (Player.RespecCompanion, without the trainer's price and day); no choice of the mod is taken again.
+            Then("belongings", () => { into["belongingsBefore"] = PublicBelongings(game, sword, paw); into["memoryAtFirst"] = memories(); });
             foreach (var unit in new[] { sword, paw })
             {
                 Sprint8Build build = null;
@@ -172,10 +233,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
             // Accepted: one new save of the preparation's own name, admitted only now and only once.
             Then("acceptance", () => {
+                into["belongingsAfter"] = PublicBelongings(game, sword, paw);
                 into["sword"] = CavalierPublicSteps.Identity(sword, graph);
                 into["paw"] = CavalierPublicSteps.Identity(paw, graph);
-                ColdAssert(new[] { sword, paw }.All(unit => unit.Progression.GetClassLevel(graph.Class) == 0 && unit.Progression.CharacterLevel == 2), "both are retrained");
+                PublicAssert(new[] { sword, paw }.All(unit => unit.Progression.GetClassLevel(graph.Class) == 0 && unit.Progression.CharacterLevel == 2), "both are retrained");
                 into["memoryBefore"] = memories();
+                PublicMay("the cleanup save");
                 coldIsolation.Authority.ReserveCavalierSpentManual(request.CavalierCold.Manual, game.SaveManager.FindUnusedSaveNumber(SaveInfo.SaveType.Manual));
                 into["acceptance"] = check();
             });
@@ -186,9 +249,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 into["cleanup"] = new JObject { ["state"] = removal.State.ToString(), ["status"] = removal.Status, ["hits"] = new JArray(removal.CleanupReferenceHits.ToArray()), ["members"] = removal.CleanupScannedMembers, ["checkedSha256"] = removal.CleanupSaveSha256,
                     ["fileName"] = saved?.FileName, ["internalName"] = saved?.Name, ["gameId"] = saved?.GameId, ["gameName"] = saved?.GameName, ["area"] = saved?.Area?.AssetGuidThreadSafe,
                     ["sha256"] = CreateHash(saved?.FolderName), ["length"] = saved == null ? 0 : new FileInfo(saved.FolderName).Length };
-                ColdAssert(saved != null && removal.State == RemovalPreparationState.Ready && removal.CleanupReferenceHits.Count == 0, "one clean save");
+                PublicAssert(saved != null && removal.State == RemovalPreparationState.Ready && removal.CleanupReferenceHits.Count == 0, "one clean save");
             });
-            Then("switch off", () => into["switchedOff"] = Main.InvokeRegisteredToggleForAutomation(false));
+            // The manager asks a mod that is switched off for no more frames, so it is switched on again at once; the run needs its last ones.
+            Then("switch off", () => {
+                publicOffer.Close();
+                var off = PublicSwitchOff();
+                into["switchOff"] = off;
+                off["offered"] = service.PrivatelyPublished;
+                var entry = UnityModManager.FindMod("KingmakerMountedCombat");
+                entry.Active = true;
+                off["activeAgain"] = entry.Active;
+            });
         }
     }
 }

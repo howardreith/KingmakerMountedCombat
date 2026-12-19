@@ -51,6 +51,7 @@ namespace KingmakerMountedCombat.Diagnostics
     // that is lost; the host then takes the class back and fails. The host opens it at the stage that needs it and closes it at its end.
     internal sealed class CavalierPublicOffer
     {
+        internal const string NoLauncher = "the launcher's lock, launch phase or authorization is not held";
         private readonly string scenario, run;
         private readonly Func<bool> switchedOn, isolated, launcherLive;
         private bool open;
@@ -74,7 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 return !CavalierPublic.Is(scenario) || !CavalierPublic.Declared(scenario, run) ? "the run is not declared for the public offer" :
                     !switchedOn() ? "this build is not the private candidate: its public switch is off" :
                     !isolated() ? "the run's own isolated save root is not in force" :
-                    !launcherLive() ? "the launcher's lock, launch phase or authorization is not held" : null;
+                    !launcherLive() ? NoLauncher : null;
             }
             catch (Exception exception) { return "a condition could not be read (" + exception.GetType().Name + ")"; }
         }

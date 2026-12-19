@@ -294,6 +294,9 @@ namespace KingmakerMountedCombat.Integration
             NativeMountedControlService.MountPrimaryAbilityGuid, NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
         }), StringComparer.Ordinal));
 
+        // Of this mod, the mounted controls left out: those come and go with the pair by their own policy.
+        internal static bool IsCharacterContent(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Lendable.Value.Contains(blueprint.AssetGuid ?? "");
+
         // A slot keeps an ability that is gone until its character is next selected, and the save would name it.
         private static IEnumerable<string> StaleSlots(UnitDescriptor descriptor)
         {

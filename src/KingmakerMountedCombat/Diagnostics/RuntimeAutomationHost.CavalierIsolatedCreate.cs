@@ -75,6 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (createFinished) return;
             var service = CavalierClass;
             var game = Game.Instance;
+            if (publicEnding) { FinishCavalierIsolatedCreate(service); return; }
             try
             {
                 // An unexpected native message box stops the unattended run at once: nobody is there to answer it.
@@ -90,6 +91,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (service.State != CavalierClassState.Registered || service.Graph?.BondHorse == null || horseCompanion.State != HorseCompanionBlueprintState.Registered)
                         { createFailures.Add("The Cavalier or Horse service is not registered: " + service.State + " " + service.Failure + " / " + horseCompanion.State); return; }
                         if (!PublicBegin(createFailures) || !CreateMenuIdle(game)) return;
+                        PublicMay("the isolation");
                         createPreset = NativeCampaignBootstrap.Resolve();
                         createEvidence["preset"] = new JObject { ["source"] = createPreset.Source, ["guid"] = createPreset.Preset.AssetGuid, ["area"] = createPreset.Area,
                             ["makeAutosave"] = createPreset.MakeAutosave, ["charGen"] = createPreset.CharGen, ["presetPlayer"] = createPreset.HasPlayerCharacter,
@@ -99,6 +101,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         CreateStage(1);
                         return;
                     case 1:
+                        PublicMay("the isolation");
                         if (!createIsolation.TryPrepare()) return;
                         createEvidence["isolation"] = new JObject { ["root"] = createIsolation.Authority.Root, ["savePath"] = game.SaveManager.SavePath,
                             ["runtimeBound"] = saveAuthorization.IsExactPersistenceScope(createIsolation.Authority), ["nativeBound"] = NativePersistenceIsolation.IsExactAuthority(createIsolation.Authority) };
@@ -108,6 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 2:
                         if (!createIsolation.Ready || !CreateMenuIdle(game)) { createFailures.Add("Isolation or the idle main menu was lost before the native new game."); return; }
+                        PublicMay("the new game");
                         // One native autosave slot, autosave on (getter patches over the isolated authority, no settings write), so the
                         // engine's first autosave is exactly the declared Auto_1 leaf whatever the owner's own settings are.
                         NativePersistenceIsolation.EnableNativeSlotRotation();
@@ -120,6 +124,7 @@ namespace KingmakerMountedCombat.Diagnostics
                                 if (createFinished || CavalierDialogShown() || game.CurrentlyLoadedArea != null || Game.NewGameUnit != null ||
                                     !NativePersistenceIsolation.IsExactAuthority(createIsolation.Authority) || game.SaveManager.SavePath != createIsolation.Authority.Root)
                                     throw new InvalidOperationException("The native new game was cancelled or met an unexpected state before its owned callback.");
+                                PublicMay("the new world");
                                 game.LoadNewGame(createPreset.Preset, null);
                             }
                             catch (Exception error) { createFailures.Add("Native new game: " + error.GetType().Name + ": " + error.Message); }
@@ -187,6 +192,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (CavalierPublic.IsCreate(request.Scenario)) PublicBeforeSave(service.Graph);
                         else if (!CreatePawCase && !CreatePaladinCase) createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
                         createSaveCallback = false;
+                        PublicMay("the save");
                         var descriptor = game.SaveManager.CreateNewSave(IsolatedCampaignIsolation.ManualName);
                         game.SaveGame(descriptor, () => createSaveCallback = true);
                         CreateStage(8);
@@ -495,18 +501,18 @@ namespace KingmakerMountedCombat.Diagnostics
             return !service.PrivatelyPublished;
         }
 
-        private void RestoreCreateAutoLevel()
+        private void RestoreCreateAutoLevel(List<string> failures = null)
         {
             if (!createAutoLevelOriginal.HasValue) return;
             try { SettingsRoot.Instance.AutoLevelup.CurrentValue = createAutoLevelOriginal.Value; createAutoLevelOriginal = null; }
-            catch (Exception exception) { createFailures.Add("Automatic level-up could not be restored: " + exception.Message); }
+            catch (Exception exception) { (failures ?? createFailures).Add("Automatic level-up could not be restored: " + exception.Message); }
         }
 
         // Every finish withdraws a held publication first and always reaches Complete; a publication that could not be withdrawn
         // keeps the launcher's authorization held, and the host keeps withdrawing after completion until it is released.
         private void FinishCavalierIsolatedCreate(CavalierClassService service)
         {
-            if (createFinished) return;
+            if (createFinished || PublicDraining(service, createFailures, createEvidence)) return;
             createFinished = true;
             PublicFinish(service, createFailures, createEvidence);
             try

@@ -684,7 +684,13 @@ namespace KingmakerMountedCombat.Diagnostics
                         FinishCavalierPublication(CavalierClass);
                         return;
                     }
-                    if (IsLoadingProcessActive())
+                    // A public run ends here too, but gives its result only when nothing is loading or saving any more.
+                    if (CavalierPublic.Is(request.Scenario) && publicEnding)
+                    {
+                        if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold();
+                        return;
+                    }
+                    if (IsLoadingProcessActive() && publicOffer == null)
                     {
                         return;
                     }
@@ -2429,13 +2435,13 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCold();
-                if (completed) return;
+                if (completed || publicEnding) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {
                 createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCreate(CavalierClass);
-                if (completed) return;
+                if (completed || publicEnding) return;
             }
             try
             {
