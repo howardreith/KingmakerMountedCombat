@@ -576,6 +576,36 @@
       "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
       "gameResultSha256": "780756fbb7ce30f1eb2c504fdf6835cc2f609446de470a1614e0e552fbb70a36",
       "note": "Sprint 05 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-lion-shield-01",
+      "entry": "cavalier-sprint05-20261219:20261219T063612503Z:12680:a112bf0c",
+      "selection": "plan/lion-shield",
+      "result": "PASS",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "6a7da3432d565544c6db9f979b4875355ed12dd3aaab5b1bc8cf02ca1cd9f95f",
+      "note": "Sprint 05 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l8-01",
+      "entry": "cavalier-sprint05-20261219:20261219T064258631Z:45452:82fb3c9a",
+      "selection": "plan/cockatrice-l8",
+      "result": "FAIL",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "4165dca49413b3a5c09f4786826b1bc3be6ec18da79f5ac38b09d91333103db6",
+      "note": "The plan's reader did not expect the game's own marker ShakenSystemCondition. Restored exactly. A new attempt follows on a corrected commit."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l15-01",
+      "entry": "cavalier-sprint05-20261219:20261219T065217324Z:31256:0121043a",
+      "selection": "plan/cockatrice-l15",
+      "result": "FAIL",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "c4539e083a86ef3363e6ce7b9c6229c29edcc614cb623a8cf7caefd2d9882eb5",
+      "note": "The game's record ends at stage 4: an attack order was stopped before it struck (\"The attack was not completed natively\"). Restored exactly. Its cause is not settled in this record."
     }
   ],
   "reviews": [
@@ -772,7 +802,7 @@
       "id": "K08",
       "level": "blocking",
       "status": "open",
-      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their second review (breadth r02). Their passes cannot be accepted before the plans are."
+      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04); the merged Sprint 07 candidate has an open finding in the shared plan reader (plans07 r05). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their second review (breadth r02). Their passes cannot be accepted before the plans are."
     }
   ]
 }

@@ -31,7 +31,8 @@ worth. If this text and the ledger differ, the ledger counts. Human acceptance a
   two files, from which the record is composed again. If the game ended before the observer wrote, the run is a failure and shows nothing.
 - The outcome of a run is the launcher's last word, the closed entry of the workflow budget, not the result file written before it. Every launch since the package was built is
   listed once, also one refused before it touched anything.
-- A record belongs to a launch by its time, not by the run ID it lies under, so a launch refused under an old ID has an entry of its own.
+- A record belongs to a launch by its time, not by the run ID it lies under, so a launch refused under an old ID has an entry of its own. A refusal holds only if nothing
+  at all lies under its run ID, or if every file there is shown to be another launch's. What a record leaves out is never read in the run's favor.
 - Every run that opened its transactions needs both restoration receipts and a settlement, or a recovery from that run's own snapshot and settings, whatever its verdict. A launch that
   failed under its lock before them, on a changed display or on another run's lock, has no receipt to show that. It is listed as a failure and keeps the verdict at HOLD; only a new package or a
   reviewed ruling ends that. Three old receipts without either are named
@@ -121,7 +122,8 @@ History only. None of it counts for the candidate; the matrix in [SPRINT-08B-DES
 - Sprint 04, build `b6febe99`, DLL `1ba40463...`: `mighty-l11`, `supreme-l20` and `gendarme-l20` passed with exact restoration. The first attempts of the first two, on
   `eaef83a5`, failed through a fault of the lab's trace. On the build that goes to main, `eec0e7ef`, all three have passed again. All eight runs are in the ledger
   under "earlier".
-- Sprint 05, build `e233e315`: `sword-l20` and `lion-call` passed and are in the ledger under "earlier". `lion-shield`, `cockatrice-l8` and `cockatrice-l15` are TO FILL IN.
+- Sprint 05, build `e233e315`: `sword-l20`, `lion-call` and `lion-shield` passed. `cockatrice-l8` failed because the plan's reader did not expect the game's own marker
+  `ShakenSystemCondition`, and `cockatrice-l15` because an attack order was stopped before it struck. Both were restored exactly. All five runs are in the ledger under "earlier"; new attempts are TO FILL IN.
 - Sprints 06 and 07: TO FILL IN.
 
 ## 5 · Regression
@@ -161,7 +163,7 @@ acceptance to a preserved record: for Sprints 01 to 03 the owner's merge into ma
 
 Supporting work: plan engine and Sprint 04 plans, 8 rounds, accepted at `b6febe99`; Sprint 04 exit, 5 rounds, accepted at `eec0e7ef` on the condition that its three
 plans pass again on that exact build, which they did; smaller DLL, 1 round, accepted with one minor finding; patch policy of the orders, 1 round, accepted; Sprint 05 plans, 4 rounds, accepted at
-`e233e315`; Sprint 06 plans, 3 rounds, accepted at `0901af26`; Sprint 07 plans, 4 rounds, accepted with minor findings at `dd3f72b3`; breadth plans, 2 rounds, changes required, corrected at
+`e233e315`; Sprint 06 plans, 3 rounds, accepted at `0901af26`; Sprint 07 plans, 4 rounds, accepted with minor findings at `dd3f72b3`; merged Sprint 07 candidate `389e471a`, 1 round, changes required in the shared plan reader; breadth plans, 2 rounds, changes required, corrected at
 `ebaf1b1b`.
 
 ## 7 · Known issues
