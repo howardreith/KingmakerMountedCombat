@@ -315,7 +315,7 @@ namespace KingmakerMountedCombat.Diagnostics
             foreach (var unit in units.Where(unit => unit.IsInState))
             {
                 var actions = unit.CombatState.Cooldown;
-                all[name(unit)] = new JArray(Round(unit.Position.x), Round(unit.Position.z), Round(actions.StandardAction), Round(actions.MoveAction), Round(actions.SwiftAction), unit.CombatState.AttackOfOpportunityCount, unit.CombatState.IsWaitingInitiative ? 1 : 0);
+                all[name(unit)] = new JArray(Round(unit.Position.x), Round(unit.Position.z), Round(actions.StandardAction), Round(actions.MoveAction), Round(actions.SwiftAction), unit.CombatState.AttackOfOpportunityCount);
             }
             return all;
         }
@@ -392,6 +392,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["standing"] = Standing();
                     // Who threatens the target at this strike: the native test of reach, body, sight and weapon, for each named unit.
                     row["threats"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEngage(attack.Target)), unit => name(unit));
+                    // Who still waits for his initiative at this strike.
+                    row["waiting"] = Rows(units.Where(unit => unit.IsInState && unit.CombatState.IsWaitingInitiative), unit => name(unit));
                     // The other side at this strike: conscious, in the fight, in sight and natively targetable.
                     row["foes"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEnemy(attack.Initiator)), unit => new JArray(name(unit), unit.Descriptor.State.IsConscious && unit.HPLeft > 0, unit.IsInCombat, unit.IsVisibleForPlayer, !UnitCommand.CommandTargetUntargetable(attack.Initiator, unit)));
                     // The attacker's preferences as they stand at this strike: switched on and running are two native states.
