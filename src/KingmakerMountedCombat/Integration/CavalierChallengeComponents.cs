@@ -40,6 +40,7 @@ namespace KingmakerMountedCombat.Integration
         internal static CavalierClassGraph ActiveGraph => Enabled ? readGraph?.Invoke() : null;
         private static Func<object> readSession;
         private static Func<IEnumerable<UnitEntityData>> readUnits;
+        internal static IEnumerable<UnitEntityData> Units => readUnits?.Invoke() ?? Enumerable.Empty<UnitEntityData>();
         internal static Action<Buff> ScheduleRemoval { get; private set; } = DeferRemoval;
         private static void DeferRemoval(Buff buff) => buff.RemoveAfterDelay();
 
@@ -88,6 +89,7 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
             Ledger.Reset();
+            CavalierOpportunity.Clear();
             session = null;
             readGraph = null;
             readSession = null;
@@ -291,16 +293,16 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // On the caster's Challenge feature: +Cavalier level damage on the caster's own melee attacks (attacks of opportunity included)
-    // against its live mark, and -2 AC against every attacker except that mark. A pet or mount is its own initiator and never
+    // against its live mark, inside that attack's own weapon statistics (an attack nested in it has its own), and -2 AC against every attacker except that mark. A pet or mount is its own initiator and never
     // reaches this handler; area effects are not weapon attacks.
-    internal sealed class CavalierChallengeBonus : RuleInitiatorLogicComponent<RuleAttackWithWeapon>, ITargetRulebookHandler<RuleCalculateAC>
+    internal sealed class CavalierChallengeBonus : RuleInitiatorLogicComponent<RuleCalculateWeaponStats>, ITargetRulebookHandler<RuleCalculateAC>
     {
         public BlueprintBuff Mark;
         public BlueprintCharacterClass CavalierClass;
 
-        public override void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
+        public override void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
         {
-            var target = evt?.Target;
+            var target = evt?.AttackWithWeapon?.Target;
             var weapon = evt?.Weapon;
             if (target == null || weapon == null || !ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), target)) return;
             var bonus = CavalierChallengeService.Current.DamageBonus(CavalierChallengeService.Id(Owner.Unit), CavalierChallengeService.Id(target),
@@ -308,7 +310,7 @@ namespace KingmakerMountedCombat.Integration
             if (bonus > 0) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalDamage.AddModifier(bonus, this, ModifierDescriptor.UntypedStackable));
         }
 
-        public override void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+        public override void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
 
         public void OnEventAboutToTrigger(RuleCalculateAC evt)
         {

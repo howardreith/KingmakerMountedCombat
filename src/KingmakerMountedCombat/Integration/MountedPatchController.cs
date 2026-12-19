@@ -172,7 +172,7 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.MoveActionHoldPostfix));
                 PatchExact(typeof(UnitCommands), "AddToQueueOrRun", 0x060026B9,
                     new[] { typeof(UnitCommand), typeof(bool) }, nameof(PatchMethods.ChargeEnqueueOrRunPrefix));
-                PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.SaveCommandStartPrefix));
+                PatchExact(typeof(UnitCommand), "Start", 0x060027A5, Type.EmptyTypes, nameof(PatchMethods.CommandStartPrefix));
                 PatchExact(typeof(UnitCommand), "Tick", 0x060027A7, Type.EmptyTypes, nameof(PatchMethods.ChargeExecutionPrefix));
                 // Horse speed repair: the native accelerated group move is offered to selected units only.
                 PatchExact(typeof(UnitCommand), "AccelerateIfPathIsLong", 0x060027B4, null,
@@ -228,6 +228,13 @@ namespace KingmakerMountedCombat.Integration
                 // The native companion sharing (Sacred Huntsmaster Tactics) never passes on a feat its owner has only from a share.
                 PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion), "OnTurnOn", 0x060088DF, Type.EmptyTypes,
                     nameof(PatchMethods.TacticianCompanionSharePrefix), nameof(PatchMethods.TacticianCompanionSharePostfix));
+                // Cavalier Sprint 05C: which Shaken is a demoralization, and one answer per strike for a unit with Steal Glory.
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", 0x060023DF, Type.EmptyTypes,
+                    null, nameof(PatchMethods.CavalierDemoralizePostfix));
+                PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
+                    nameof(PatchMethods.CavalierForcedOpportunityPrefix));
+                // The native list it shows its pairs in.
+                CavalierPatchPolicy.Apply(CavalierPatchPolicy.StealGlory, "UnitCombatEngagementController.m_ForceAttackOfOpportunity", () => CavalierOpportunity.Require(typeof(UnitCombatEngagementController)), () => { });
                 PatchCavalier(null, typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
@@ -794,6 +801,12 @@ namespace KingmakerMountedCombat.Integration
             var pair = PatchBridge.Owner(rider);
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) ? pair.Mount : null;
         }
+
+        // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
+        // ChargeAdmissionPrefix); asked before native is, and without side effects.
+        internal static bool AdmitsReaction(UnitEntityData actor) =>
+            !PointerController.SimulatingClick && PatchBridge.Persistence?.CombatRestorationPending != true && PatchBridge.Persistence?.ActiveSaveWorkerRunning != true &&
+            PatchBridge.CombatFor(actor.Commands)?.AdmitsReaction(actor.Commands) != false;
 
         // A native loading process that failed and is not an owned save being
         // retired. Observation only: the exception is rethrown unchanged.
@@ -1382,7 +1395,7 @@ namespace KingmakerMountedCombat.Integration
 
             private static void NativeRunHoldWrite(UnitEntityData owner, UnitCommand cmd, bool fromQueue, bool doNotClearQueue)
             {
-                if (PatchBridge.CombatFor(owner)?.NativeRunKeepsHold(owner, cmd, fromQueue, doNotClearQueue) != true)
+                if (!CavalierOpportunity.Delivers(cmd) && PatchBridge.CombatFor(owner)?.NativeRunKeepsHold(owner, cmd, fromQueue, doNotClearQueue) != true)
                     owner.HoldState = false;
             }
 
@@ -1391,6 +1404,9 @@ namespace KingmakerMountedCombat.Integration
             // it with the same arguments once the save has finished.
             internal static bool ResetToMainMenuPrefix(string message, Kingmaker.Blueprints.Area.BlueprintAreaPreset preset) =>
                 PatchBridge.Persistence == null || !PatchBridge.Persistence.DeferResetToMainMenu(message, preset);
+
+            internal static bool CommandStartPrefix(UnitCommand __instance) =>
+                SaveCommandStartPrefix(__instance) && CavalierOpportunity.MayStart(__instance);
 
             // While a deferred save waits, new actions are held; the registered Mount/Dismount shell the save itself waits for
             // (SaveEffectsReady: OwnsUnsettledRelationshipShell) must still start, or the hold and the readiness term deadlock
@@ -1706,6 +1722,18 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: a command run was not settled", error); }
             }
 
+            internal static void CavalierDemoralizePostfix(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize __instance)
+            {
+                try { CavalierBraggartBonus.DemoralizeRan(__instance); }
+                catch (Exception error) { CavalierChallengeService.Report("The demoralization record failed: " + error); }
+            }
+
+            internal static bool CavalierForcedOpportunityPrefix(UnitEntityData attacker, UnitEntityData target)
+            {
+                try { return CavalierStealGlory.Admits(attacker, target); }
+                catch (Exception error) { CavalierChallengeService.Report("The Steal Glory strike check failed: " + error); return true; }
+            }
+
             // Cavalier Sprint 03A level-up isolation (CavalierTacticianService). An automatic level-up applies its plan to the real unit
             // inside the constructor; a manual one applies it to the real unit in Commit through ApplyLevelup.
             internal static void TacticianLevelUpStartPrefix(Kingmaker.UnitLogic.UnitDescriptor unit, bool autoCommit, out bool __state)
@@ -1784,6 +1812,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void NativeAbilityActionPostfix(UnitUseAbility __instance)
             {
                 PatchBridge.NativeControls?.BindNativeRelationshipProcess(__instance);
+                CavalierCostlessAction.Acted(__instance);
             }
 
             internal static Action<bool> BeginNativeChargeAction(UnitUseAbility __instance) =>
@@ -2782,7 +2811,10 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void OpportunityRequestPostfix(UnitCombatState __instance, UnitEntityData target, bool simulate, bool __result)
             {
-                if (!simulate) PatchBridge.RangedProvocation?.ObserveNativeRequest(__instance?.Unit, target, __result);
+                if (simulate) return;
+                PatchBridge.RangedProvocation?.ObserveNativeRequest(__instance?.Unit, target, __result);
+                try { CavalierOpportunity.Requested(__instance?.Unit, target, __result); }
+                catch (Exception error) { CavalierChallengeService.Report("The origin of an attack of opportunity was not kept: " + error); }
             }
 
             // Observation only, on native's own methods: the tick starts and returns, native refreshed one unit's engagement
@@ -2790,20 +2822,25 @@ namespace KingmakerMountedCombat.Integration
             internal static void EngagementTickPrefix(UnitCombatEngagementController __instance)
             {
                 PatchBridge.RangedProvocation?.NativeTickStarting(__instance);
+                CavalierOpportunity.TickStarting();
             }
 
             internal static void EngagementTickPostfix(UnitCombatEngagementController __instance)
             {
                 PatchBridge.RangedProvocation?.NativeTickCompleted(__instance);
+                try { CavalierOpportunity.TickCompleted(); }
+                catch (Exception error) { CavalierChallengeService.Report("An order's attack of opportunity failed: " + error); }
             }
 
             internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {
+                CavalierOpportunity.Refreshing(true);
                 PatchBridge.RangedProvocation?.NativeEngagementRefreshing(__instance, unit);
             }
 
             internal static void EngagementRefreshedPostfix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {
+                CavalierOpportunity.Refreshing(false);
                 PatchBridge.RangedProvocation?.NativeEngagementRefreshed(__instance, unit);
             }
 

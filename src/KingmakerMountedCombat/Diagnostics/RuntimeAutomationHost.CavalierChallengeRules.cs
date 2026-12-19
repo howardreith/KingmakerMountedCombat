@@ -69,9 +69,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 samples.FirstOrDefault(p => ReferenceEquals(p.Item1, armor))?.Item2;
         }
 
-        // Read each roll while the enclosing weapon attack still owns its temporary modifiers. A second
+        // Read each roll with the damage terms its own weapon statistics counted. A second
         // target or incidental reaction must never satisfy the exact command being demonstrated.
-        private sealed class ChallengeRollObservation : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateAC>, IDisposable
+        private sealed class ChallengeRollObservation : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IDisposable
         {
             private readonly UnitEntityData actor, victim;
             private readonly CavalierClassGraph graph;
@@ -125,6 +125,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 armorSamples.Add(evt, threatAtArmor);
             }
 
+            public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { }
+            public void OnEventDidTrigger(RuleCalculateWeaponStats evt) => CavalierDamageTerms.Observe(evt);
             public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
             public void OnEventDidTrigger(RuleAttackRoll evt)
             {
@@ -145,7 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var ac = evt.ACRule;
                 if (ac == null) throw new InvalidOperationException("Roll has no AC rule.");
                 var charge = ObserveStrikeBuff ? StrikeBuff(victim) : null;
-                var damage = actor.Stats.AdditionalDamage.Modifiers.Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
+                var damage = CavalierDamageTerms.Of(weapon).Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge));
                 var armor = ac.BonusSources.Where(b => ReferenceEquals(b.Source?.Blueprint, graph.Challenge) || ReferenceEquals(b.Source?.Blueprint, graph.ChallengeMark));
                 Rolls.Add(new JObject { ["frame"] = Time.frameCount, ["roll"] = RuntimeHelpers.GetHashCode(evt),
                     ["guestBonus"] = !ObserveGuest ? (int?)null : evt.AttackBonusRule.BonusSources.Count(

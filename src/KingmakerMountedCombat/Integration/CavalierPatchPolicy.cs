@@ -18,6 +18,8 @@ namespace KingmakerMountedCombat.Integration
         internal const string BonusFeat = "bonus mounted feat";
         // Transfixing Charge's extra roll is taken back, where the target is immune, by the patch that multiplies the damage.
         internal const string ChargeDamage = "charge damage";
+        // Steal Glory's own answer, and the native one it stands for.
+        internal const string StealGlory = "Steal Glory";
 
         private static readonly List<string> Missing = new List<string>();
         private static readonly Dictionary<string, string> Groups = new Dictionary<string, string>();

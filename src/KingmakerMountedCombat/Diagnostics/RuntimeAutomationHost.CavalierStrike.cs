@@ -559,7 +559,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private Kingmaker.EntitySystem.Stats.ModifiableValue.Modifier strikeDefense;
 
-        private sealed class StrikeRolls : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleDealDamage>, IDisposable
+        private sealed class StrikeRolls : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleDealDamage>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IDisposable
         {
             private readonly RuntimeAutomationHost host;
             private readonly MountedCombatController combat;
@@ -582,6 +582,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 FootOrder.Result == UnitCommand.ResultType.Success && FootOrder.IsCharge &&
                 ReferenceEquals(FootOrder.Executor, host.ChargeRider) && ReferenceEquals(FootOrder.Target, host.fixtureTargets.Target) &&
                 observed != null && ReferenceEquals(FootOrder.LastAttackRule, observed.RuleAttackWithWeapon);
+            public void OnEventAboutToTrigger(RuleCalculateWeaponStats stats) { }
+            public void OnEventDidTrigger(RuleCalculateWeaponStats stats) => CavalierDamageTerms.Observe(stats);
             public void OnEventAboutToTrigger(RuleDealDamage damage) { }
             public void OnEventDidTrigger(RuleDealDamage damage)
             {
@@ -635,7 +637,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             ["id"] = StrikeId(m.Source), ["blueprint"] = m.Source.Blueprint.AssetGuid, ["value"] = m.ModValue })),
                         ["sources"] = new JArray(bonuses.Select(b => new JObject {
                             ["id"] = StrikeId(b.Source), ["blueprint"] = b.Source?.Blueprint.AssetGuid, ["value"] = b.Bonus })),
-                        ["damage"] = new JArray(rider.Stats.AdditionalDamage.Modifiers
+                        ["damage"] = new JArray(CavalierDamageTerms.Of(weapon)
                             .Where(m => ReferenceEquals(m.Source?.Blueprint, graph.Challenge) || ReferenceEquals(m.Source?.Blueprint, graph.Charge))
                             .Select(m => new JObject { ["value"] = m.ModValue, ["source"] = m.Source.Blueprint.AssetGuid,
                                 ["descriptor"] = m.ModDescriptor.ToString() })),

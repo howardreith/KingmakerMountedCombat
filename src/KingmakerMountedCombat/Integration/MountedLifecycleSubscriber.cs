@@ -151,6 +151,7 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnAreaBeginUnloading()
         {
+            CavalierOpportunity.Clear();
             SuspendArea("ISceneHandler.OnAreaBeginUnloading");
         }
 
