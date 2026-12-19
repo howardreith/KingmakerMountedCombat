@@ -232,6 +232,9 @@ namespace KingmakerMountedCombat.Diagnostics
             finally { (wait as IDisposable)?.Dispose(); }
             // The turn-based run records its final state itself, before its preferences are restored.
             if (party["final"] == null) party["final"] = PartyLook(game, graph, all);
+            // A mounted pair's turn and controls settle before the finish reads them.
+            wait = OwnReload ? PlanWait(PlanControlsSettled, 20, "the settled pair") : null;
+            while (wait?.MoveNext() == true) { PartyCustody(game); yield return null; }
         }
 
         // Turn-based after the load: the persisted hostile is adopted as it was saved (brain inactive, hostile), the native turn-based

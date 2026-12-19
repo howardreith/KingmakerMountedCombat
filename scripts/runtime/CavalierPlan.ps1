@@ -8,11 +8,11 @@ $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
-    spawn = @('target','as','actor'),@('lane','of','min','max'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
+    spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('choices')
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@(); save = @(),@()
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
@@ -37,11 +37,14 @@ function Get-KmcCavalierPlanManifest([string]$Root = $script:KmcPlanRoot) {
     if ((@(Get-KmcPlanNames $manifest) -join ',') -cne 'schema,plans' -or $manifest.schema -ne 1 -or $manifest.plans -isnot [array]) { throw 'The plan manifest is not schema 1.' }
     $names = @{}; $runs = @{}
     foreach ($row in $manifest.plans) {
-        if ((@(Get-KmcPlanNames $row) -join ',') -cne 'name,sha256,runs' -or [string]$row.name -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or [string]$row.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+        $save = Get-KmcPlanField $row 'save'
+        if ((@(Get-KmcPlanNames $row) -join ',') -cne $(if ($null -eq $save) { 'name,sha256,runs' } else { 'name,sha256,runs,save' }) -or ($null -ne $save -and $save -cne $script:KmcOwnLeaf) -or [string]$row.name -cnotmatch '^[a-z0-9]+(-[a-z0-9]+)*$' -or [string]$row.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
             $row.runs -isnot [array] -or $row.runs.Count -eq 0 -or $names.ContainsKey([string]$row.name)) { throw 'A plan manifest row is malformed or repeated.' }
         $names[[string]$row.name] = $true
         foreach ($run in $row.runs) {
             if ([string]$run -cnotmatch $script:KmcPlanRunPattern -or $Matches[1] -cne [string]$row.name -or $runs.ContainsKey([string]$run)) { throw "The plan manifest declares the run $run wrongly." }
+            # The declared leaf belongs to the declared writers, and to nobody else.
+            if ((Test-KmcOwnWriter ([string]$run)) -ne ($null -ne $save)) { throw "The plan manifest gives the run $run a save it does not have, or none." }
             $runs[[string]$run] = $row
         }
     }
@@ -61,6 +64,7 @@ function Get-KmcCavalierPlanSelection([string]$RunId, [string]$Root = $script:Km
     $plan = ConvertFrom-Json -InputObject $text
     if ([string]$plan.name -cne [string]$row.name) { throw 'The plan names another plan.' }
     Assert-KmcCavalierPlanDocument $plan
+    if (@($plan.steps | Where-Object { $_.do -ceq 'save' }).Count -ne [int]($null -ne (Get-KmcPlanField $row 'save'))) { throw "The plan $($row.name) and its declared save do not belong together." }
     return [ordered]@{ name = [string]$row.name; sha256 = [string]$row.sha256; manifestSha256 = $manifest.sha256; text = $text; manifest = $manifest.text }
 }
 
@@ -122,7 +126,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -133,11 +137,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         $shape = $script:KmcPlanShapes[$do]
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
         if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
+        if ($kept -and $do -cin @('attack','charge')) { Fail "$where breaks the peace of $kept." }
         foreach ($key in 'actor','unit','of','caster','also') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','lane','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -cin @('place','spawn')) {
@@ -160,6 +165,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
                 if ($live.Count -ge 2) { Fail "$where would be a third hostile." }
+                # The hostile that goes into a save appears alone, under the guard that keeps the peace, and nobody fights beside it.
+                if (Get-KmcPlanField $step 'peace') { if ($turns -or $live.Count) { Fail "$where needs real time and no other hostile." }; $kept = [string]$step.as } elseif ($kept) { Fail "$where breaks the peace of $kept." }
                 $known.Add([string]$step.as); $live.Add([string]$step.as)
             }
             'attack' {
@@ -169,7 +176,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 elseif ($held -and $held -ceq $step.actor) { Fail "$where orders the pair whose order is held." }
             }
             'stop' { if ($held -cne $step.actor) { Fail "$where stops no held order." }; $held = $null }
-            'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." } }
+            'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." }; if ($kept -ceq $step.unit) { $kept = $null } }
+            'save' { $saved++; if ($turns -or -not $kept -or $saved -gt 1) { Fail "$where needs real time, the kept hostile and no save before it." } }
             'inject' {
                 $kinds = @('stat','fact','remove','condition','damage','kill' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
                 if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
@@ -626,6 +634,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         }
         foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'remove' })) { if ((Get-KmcPlanRow $run $want.id).result.removed -ne $true) { throw "$($want.unit) was not removed exactly." } }
     }
+    Step 'save' { Assert-KmcOwnSaveStep $Request $f $p $run }
     Step 'restored' {
         if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
         if ([string]$Request.runId -cnotlike 'cav04-*' -and (@($run.finish.drained) -join ',') -cne '0,0,0,0') { throw 'The plan ended with an order, a queue or a reaction still open.' }

@@ -38,7 +38,17 @@ function Test-KmcPartyPair([string]$Consumer,[string]$Producer) {
 
 # The cold runs whose producer's exact package, candidate, transaction and settlement are checked before staging, again under the
 # lock and in the final reader.
-function Test-KmcBoundProducerRun([string]$RunId) { return $RunId -cin @(Get-KmcStrikeAttempts Clock) -or $RunId -cin @(Get-KmcPartyColdAttempts) }
+function Test-KmcBoundProducerRun([string]$RunId) { return $RunId -cin @(Get-KmcStrikeAttempts Clock) -or $RunId -cin @(Get-KmcPartyColdAttempts) -or $RunId -cin @(Get-KmcOwnColdAttempts) }
+
+# Cavalier Sprint 08: the two runs of the plan own-save write one guarded Manual each; each cold run consumes the Manual of exactly its
+# one save run (cold-01 and cold-02 in real time, cold-03 and cold-04 turn by turn, each reading save-01 then save-02).
+$script:KmcOwnLeaf = 'Manual_2_KMC_CAV_OWN.zks'
+function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin @('cav08-plan-own-save-01','cav08-plan-own-save-02') }
+function Get-KmcOwnColdAttempts { return @('cav08-own-cold-01','cav08-own-cold-02','cav08-own-cold-03','cav08-own-cold-04') }
+function Test-KmcOwnPair([string]$Consumer,[string]$Producer) {
+    $index=[array]::IndexOf(@(Get-KmcOwnColdAttempts),$Consumer)
+    return $index -ge 0 -and $Producer -ceq @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-01','cav08-plan-own-save-02')[$index]
+}
 
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {
     $index=[array]::IndexOf(@(Get-KmcStrikeAttempts Cold),$Consumer)
