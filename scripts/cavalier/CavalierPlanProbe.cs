@@ -303,7 +303,7 @@ public static class CavalierPlanProbe
             Check(ended == "custody" && dispatched.Count == 2 && !main.Commands.Empty && !owner.Commands.Empty && !settle() && receipt() == null, "custody lost while two attacks are under way (" + dispatched.Count + " given, ended by: " + ended + "): both commands are still there and nothing is settled");
             ((Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(main.Commands, "Raw"))[0] = null; bool one = settle(); ((Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(owner.Commands, "Raw"))[0] = null; owner.Commands.Queue.AddLast(dispatched[1]);
             Check(!one && owner.Commands.Empty && !settle() && receipt() == null, "nor while one of them goes on, or only waits in the native queue");
-            owner.Commands.Queue.Clear(); services = Blank(K("Integration.MountedPairServices")); Set(services, "Combat", controller); Set(controller, "stockIntentTarget", foe); bool maintained = settle(); Set(controller, "stockIntentTarget", null);
+            owner.Commands.Queue.Clear(); services = Blank(K("Integration.MountedPairServices")); Set(services, "Combat", controller); object intent = Blank(controller.GetType().GetField("stockIntent", F).FieldType); Set(controller, "stockIntent", intent); Set(intent, "Target", foe); bool maintained = settle(); Set(intent, "Target", null);
             Check(!maintained && receipt() == null, "nor while a pair's maintained order is left");
             opportunity.GetMethod("Offer", F).Invoke(null, new object[] { null, main, foe, null, null }); bool waits = settle(); opportunity.GetMethod("Clear", F).Invoke(null, null);
             Check(!waits && receipt() == null, "nor while a reaction still waits for its moment"); returned = new[] { main };
