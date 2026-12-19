@@ -293,6 +293,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try { if (WaitForChallengeTargetCleanup()) return; }
             catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
             foreach (var held in heldReturns) coldFailures.Add(held.Key + " was not returned: the run was stopped");
+            if (heldLevel != null) coldFailures.Add("The native builder of an interrupted hire or retraining was not closed");
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             PartyPeace(false);

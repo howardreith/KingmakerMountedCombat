@@ -45,6 +45,46 @@ namespace KingmakerMountedCombat.Diagnostics
         }
         private readonly JObject overlap = new JObject();
 
+        private static bool BuilderBusy() => CavalierDialogShown() || LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites;
+
+        // The native builder a hire or a plan's retraining has open, until its own commit closed it. Cancelling a level stops its preview
+        // only; the window that owns it clears it in OnHide. So an early end cancels the level once, closes the window, and keeps its claim
+        // until both are gone. A builder that replaced it is never cancelled or closed, and nothing is settled while one is open.
+        private Kingmaker.UI.LevelUp.CharacterBuildController heldUi;
+        private Kingmaker.UnitLogic.Class.LevelUp.LevelUpController heldLevel;
+        private UnitDescriptor heldUnit;
+        private bool heldCancelled;
+
+        private void HoldBuilder(Kingmaker.UI.LevelUp.CharacterBuildController ui, Kingmaker.UnitLogic.Class.LevelUp.LevelUpController level, UnitDescriptor unit)
+        {
+            heldUi = ui;
+            heldLevel = level;
+            heldUnit = unit;
+            heldCancelled = false;
+        }
+
+        private bool HoldsBuilder() => heldLevel != null && ReferenceEquals(Game.Instance.UI.CharacterBuildController, heldUi) && ReferenceEquals(heldUi.LevelUpController, heldLevel) &&
+            ReferenceEquals(heldUi.Unit, heldUnit) && ReferenceEquals(heldLevel.Unit, heldUnit);
+
+        private bool ReleaseBuilder()
+        {
+            if (heldLevel == null) return true;
+            if (!PlayMayGoOn() || BuilderBusy()) return false;
+            if (HoldsBuilder())
+            {
+                if (!heldCancelled)
+                {
+                    heldCancelled = true;
+                    heldLevel.Cancel();
+                }
+                if (HoldsBuilder()) heldUi.Show(false);
+            }
+            var ui = Game.Instance.UI.CharacterBuildController;
+            if (ui.LevelUpController != null || ui.IsShow) return false;
+            HoldBuilder(null, null, null);
+            return true;
+        }
+
         // Both kinds of companion use the same native one-level hire. Commit can
         // dispatch callbacks. Never mutate a replacement, even for the same unit.
         private IEnumerator CommitFixtureHire(Game game, Sprint8Build build)
@@ -56,6 +96,8 @@ namespace KingmakerMountedCombat.Diagnostics
             build.StartHire();
             var controller = ui.LevelUpController;
             var descriptor = build.Hired;
+            HoldBuilder(ui, controller, descriptor);
+            var committed = false;
             bool OwnsHire() => controller != null && descriptor != null &&
                 ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(controller, ui.LevelUpController) &&
                 ReferenceEquals(descriptor, build.Hired) && ReferenceEquals(ui.Unit, descriptor) &&
@@ -74,8 +116,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (build.CommitBuilderLevel(RequireHire) || build.Levels.Count != 1 ||
                     !ReferenceEquals(build.Hired,descriptor) || descriptor.Progression.CharacterLevel != 1)
                     throw new InvalidOperationException("Expected one L1 commitment");
+                committed = true;
             }
-            finally { if (OwnsHire()) controller.Cancel(); }
+            finally { if (committed) HoldBuilder(null, null, null); else ReleaseBuilder(); }
         }
 
         private IEnumerator PrepareDemandingSecondPair(Game game, CavalierClassGraph graph)
@@ -265,7 +308,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool ReleaseOverlapRetrain(bool abort = false)
         {
             if (overlapRetrain == null) return true;
-            if (CavalierDialogShown() || LoadingProcess.Instance.IsLoadingInProcess || NativePersistenceIsolation.HasPendingWrites) return false;
+            if (BuilderBusy()) return false;
             var probe = overlapRetrain.RespecProbe;
             var builder = Game.Instance.UI.CharacterBuildController;
             if (!ReferenceEquals(builder, overlapBuilder)) return false;
