@@ -85,12 +85,12 @@ public static partial class CavalierChassisProbe
             }
             else
             {
-                // Four turns of the eight: the world's clock has room for no more in a round, and the two casters are among them.
-                own["mode"] = new JArray(false, true, true, true); var rows = new JArray(); own["rounds"] = rows; OrderStubs.TurnBased = true; Fight(true); int token = 1;
-                for (int round = 1; Timed(until).Length != 0; round++) foreach (string name in new[] { "rider", "main", "second", units.Keys.First(n => n.StartsWith("t-") && !gone.Contains(n)) })
+                own["mode"] = new JArray(false, true, true, true); var rows = new JArray(); own["rounds"] = rows; OrderStubs.TurnBased = true; Fight(true); Enlist(); int token = 1;
+                // Whoever is next in the order of initiative: everybody has one turn in a round, the mount inside its rider's.
+                while (Timed(until).Length != 0)
                 {
-                    if (round > 40) throw new InvalidOperationException("An effect never ended"); if (Timed(until).Length == 0) break;
-                    TurnTo(name); rows.Add(new JObject { { "turn", new JObject { { "turnBased", true }, { "round", round }, { "unit", units[name].UniqueId }, { "status", "Acting" }, { "token", ++token }, { "acting", false } } }, { "real", frame / 60.0 }, { "state", Own(false) } });
+                    if (token > 400) throw new InvalidOperationException("An effect never ended"); Next();
+                    rows.Add(new JObject { { "turn", new JObject { { "turnBased", true }, { "round", game.TurnBasedCombatController.RoundNumber }, { "unit", OrderStubs.Current.UniqueId }, { "status", "Acting" }, { "token", ++token }, { "acting", false } } }, { "real", frame / 60.0 }, { "state", Own(false) } });
                 }
             }
             own["final"] = Own(true);

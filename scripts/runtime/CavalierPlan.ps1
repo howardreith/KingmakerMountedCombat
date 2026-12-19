@@ -16,7 +16,7 @@ $script:KmcPlanShapes = [ordered]@{
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
-$script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','command','die')
+$script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','turn','speed','command','die')
 
 # ---- plans and their reviewed list
 
@@ -356,6 +356,22 @@ function Assert-KmcPlanModifier($Rows, [string]$Source, [int]$Value, [string]$Ty
     # Equal types do not add up: a higher one from elsewhere would leave this one listed and without effect.
     if ($Type -cnotin @('UntypedStackable','Dodge','Circumstance') -and @($Rows | Where-Object { $_.d -ceq $Type -and $_.v -gt $Value }).Count) { throw "$What hides $Source under a higher $Type bonus." }
 }
+# Every foe beside the target at a strike, for an owner within Feet of it: whether it is fit (conscious, in the fight, in sight, targetable) and
+# whether it is near, from the bodies and places recorded there; With is the mount he rides, whose body counts too.
+function Get-KmcPlanFoes($Run, $Strike, [string]$Owner, [double]$Feet, [string]$With) {
+    return @($Strike.attack.foes | ForEach-Object { $name = [string]$_[0]; $foe = $Strike.attack.standing.$name
+        $edges = @(@($Owner, $With) | Where-Object { $_ } | ForEach-Object { $own = $Strike.attack.standing.$_; [Math]::Sqrt([Math]::Pow([double]$own[0] - [double]$foe[0], 2) + [Math]::Pow([double]$own[1] - [double]$foe[1], 2)) - [double]$Run.units.$_.body - [double]$Run.units.$name.body })
+        [pscustomobject]@{ name = $name; fit = $_[1] -and $_[2] -and $_[3] -and $_[4]; near = ($edges | Measure-Object -Minimum).Minimum -le $Feet * 0.3048 + 0.001; edge = ($edges | Measure-Object -Minimum).Minimum } })
+}
+# What one order's act was charged: the action at Index (0 standard, 1 move, 2 swift), six seconds less the time since its start, and no other.
+function Assert-KmcPlanCost($Run, [string]$Step, [string]$Unit, [int]$Index) {
+    $command = (Get-KmcPlanRow $Run $Step).result.command; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $Unit; phase = 'act' } | Where-Object { $_.command -eq $command }); $begun = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $Unit; phase = 'start' } | Where-Object { $_.command -eq $command })
+    if ($act.Count -ne 1 -or $begun.Count -ne 1) { throw "$Step holds no single act and start of its order." }; $paid = @($act[0].paid); $had = @((Get-KmcPlanState $Run $Step $Unit -Before).actions); $due = 6 - ([double]$act[0].t - [double]$begun[0].t)
+    if ($paid.Count -ne 3 -or [Math]::Abs([double]$paid[$Index] - $due) -gt 0.3) { throw "$Step paid $($paid -join '/'), not $due s at $Index." }
+    foreach ($i in 0..2) { if ($i -ne $Index -and [double]$paid[$i] -gt [double]$had[$i]) { throw "$Step paid another action too: $($paid -join '/')." } }
+}
+# The turns of the fight as they started, without the ridden mount's own preparation inside its rider's turn.
+function Get-KmcPlanTurns($Run) { return @($Run.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and [string]$_.unit -ceq [string]@($_.turn)[1] }) }
 # An attack roll's bonus beside the native flanking bonus of the moment.
 function Get-KmcPlanBonus($Roll) { return [int]$Roll.bonus - [int]$Roll.calculation.flanking }
 function Get-KmcPlanAbilityBonus($State, [string]$Stat) { return [int][Math]::Floor(([int]$State.stats.$Stat - 10) / 2) }

@@ -46,7 +46,7 @@ public static partial class CavalierChassisProbe
         // Before the registered graph is built: the call sites and the seams.
         public static void Install(Action<MethodBase, Type, string> stub, Action<MethodBase> calls, Action<string, Type, string> call, Game game)
         {
-            Walking.Clear(); Type here = typeof(FlameWorld), speed = Product("CavalierMoverSpeed"), service = Product("MountedCombatDefenseService"), turns = Product("UnifiedMountedTurnCoordinator");
+            Walking.Clear(); free = slowed = false; Type here = typeof(FlameWorld), speed = Product("CavalierMoverSpeed"), service = Product("MountedCombatDefenseService"), turns = Product("UnifiedMountedTurnCoordinator");
             call("UnitEntityData.LeaveCombat", here, "Left"); call("UnitLifeController.OnUnitDeath", here, "Died"); call("MountedCombatDefenseService.SetBuff", here, "Keep");
             foreach (MethodBase caller in new MethodBase[] { Native(typeof(UnitLifeController), "SetLifeState"), speed.GetMethod("Follow", F), service.GetMethod("Apply", F), typeof(Kingmaker.Designers.Mechanics.Facts.AttackOfOpportunityAttackBonus).GetMethod("OnEventAboutToTrigger", F) }) calls(caller);
             stub(Native(typeof(UnitEntityData), "CalculateSpeedModifier"), here, "Penalty");
@@ -87,32 +87,43 @@ public static partial class CavalierChassisProbe
         public sealed class Meddler : IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCheckTargetFlatFooted>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleDealDamage>, IUnitInitiativeHandler, IUnitBuffHandler
         {
             public string Fault; public UnitEntityData Rider; public Func<string, BlueprintBuff> Print;
+            bool chained;
             bool Has(UnitEntityData unit, string key) { return unit.Descriptor.Buffs.GetBuff(Print(key)) != null; }
             static void Extra(RulebookEvent evt, ModifiableValue stat, int value) { evt.AddTemporaryModifier(stat.AddModifier(value, (Kingmaker.Blueprints.Facts.Fact)null, "defect", Kingmaker.Enums.ModifierDescriptor.UntypedStackable)); }
             public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
             {
-                if (evt.Initiator != Rider || evt.AttackWithWeapon == null || !Has(Rider, "Order.Flame.GloriousBuff")) return; bool marked = Has(evt.AttackWithWeapon.Target, "Challenge.Buff");
-                if (Fault == "chain-inert" && marked) Extra(evt, Rider.Stats.AdditionalDamage, -2); if (Fault == "chain-leaks" && !marked) Extra(evt, Rider.Stats.AdditionalDamage, 2);
+                if (evt.Initiator != Rider || evt.AttackWithWeapon == null) return; if (Fault == "pending-damage" && Has(Rider, "Order.Flame.OfferBuff")) Extra(evt, Rider.Stats.AdditionalDamage, 2); if (Fault == "opener-inert" && Has(evt.AttackWithWeapon.Target, "Challenge.Buff") && !Has(Rider, "Order.Flame.GloriousBuff")) Extra(evt, Rider.Stats.AdditionalDamage, -2); if (!Has(Rider, "Order.Flame.GloriousBuff")) return; bool marked = Has(evt.AttackWithWeapon.Target, "Challenge.Buff");
+                int count = Rider.Descriptor.Buffs.GetBuff(Print("Order.Flame.GloriousBuff")).Components.Select(c => c.GetType().GetField("count", F)).Where(f => f != null).Select(f => (int)f.GetValue(Rider.Descriptor.Buffs.GetBuff(Print("Order.Flame.GloriousBuff")).Components.First(c => c.GetType().GetField("count", F) != null))).First();
+                if ((Fault == "chain-inert" || Fault == "count-" + count) && marked) Extra(evt, Rider.Stats.AdditionalDamage, -2); if (Fault == "chain-leaks" && !marked) Extra(evt, Rider.Stats.AdditionalDamage, 2);
             }
             public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
-            public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (Fault == "chain-armor" && evt.Target == Rider && Has(Rider, "Order.Flame.GloriousBuff")) Extra(evt, Rider.Stats.AC, 2); }
+            public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (Fault == "chain-armor" && evt.Target == Rider && Has(Rider, "Order.Flame.GloriousBuff")) Extra(evt, Rider.Stats.AC, 2); if (Fault == "pending-armor" && evt.Target == Rider && Has(Rider, "Order.Flame.OfferBuff")) Extra(evt, Rider.Stats.AC, -6); if (Fault == "restart-armor" && evt.Target == Rider && chained && !Has(Rider, "Order.Flame.GloriousBuff") && !Has(Rider, "Order.Flame.OfferBuff") && Has(evt.Initiator, "Challenge.Buff")) Extra(evt, Rider.Stats.AC, -6); }
             public void OnEventDidTrigger(RuleCalculateAC evt) { }
             public void OnEventAboutToTrigger(RuleCheckTargetFlatFooted evt) { if (Fault == "rush-caught" && evt.Target == Rider) evt.ForceFlatFooted = !Rider.CombatState.CanActInCombat; }
             public void OnEventDidTrigger(RuleCheckTargetFlatFooted evt) { }
-            public void OnEventAboutToTrigger(RuleAttackRoll evt) { if (Fault == "blaze-stacks" && evt.Initiator == Rider && Has(Rider, "Order.Flame.BlazeBuff") && ReferenceEquals(ridingIt, Rider)) Extra(evt, Rider.Stats.AdditionalAttackBonus, 2); if (Fault == "blaze-inert" && evt.Initiator == Rider && Has(Rider, "Order.Flame.BlazeBuff") && ridingIt == null) Extra(evt, Rider.Stats.AdditionalAttackBonus, -2); }
+            public void OnEventAboutToTrigger(RuleAttackRoll evt) { if (Fault == "attack-common" && evt.Initiator == Rider && evt.RuleAttackWithWeapon != null && evt.RuleAttackWithWeapon.IsCharge) Extra(evt, Rider.Stats.AdditionalAttackBonus, 2); if (Fault == "blaze-stacks" && evt.Initiator == Rider && Has(Rider, "Order.Flame.BlazeBuff") && ReferenceEquals(ridingIt, Rider)) Extra(evt, Rider.Stats.AdditionalAttackBonus, 2); if (Fault == "blaze-inert" && evt.Initiator == Rider && Has(Rider, "Order.Flame.BlazeBuff") && ridingIt == null) Extra(evt, Rider.Stats.AdditionalAttackBonus, -2); }
             public void OnEventDidTrigger(RuleAttackRoll evt) { }
             public void OnEventAboutToTrigger(RuleDealDamage evt) { }
-            public void OnEventDidTrigger(RuleDealDamage evt) { if (Fault == "offer-any" && evt.Initiator != Rider && evt.Target.HPLeft <= 0 && !OrderStubs.Party.Contains(evt.Target)) Rider.Descriptor.Buffs.AddBuff(Print("Order.Flame.OfferBuff"), Rider, TimeSpan.FromSeconds(6)); }
+            public void OnEventDidTrigger(RuleDealDamage evt) { if (Fault == "owners-all" && evt.Initiator == Rider && evt.Target.HPLeft <= 0) foreach (var other in field.Where(u => u != Rider && OrderStubs.Party.Contains(u) && u.Descriptor.Progression.Features.HasFact((BlueprintFeature)Rider.Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierFlameGloriousFeature").Blueprint)).ToArray()) other.Descriptor.Buffs.AddBuff(Print("Order.Flame.OfferBuff"), other, TimeSpan.FromSeconds(6)); if (Fault == "offer-any" && evt.Initiator != Rider && evt.Target.HPLeft <= 0 && !OrderStubs.Party.Contains(evt.Target)) Rider.Descriptor.Buffs.AddBuff(Print("Order.Flame.OfferBuff"), Rider, TimeSpan.FromSeconds(6)); }
             public void HandleUnitRollsInitiative(RuleInitiativeRoll roll) { if (Fault == "rush-total" && ((RulebookEvent)roll).Initiator == Rider && roll.Result >= 11 && !Has(Rider, "Order.Flame.RushBuff")) Rider.Descriptor.Buffs.AddBuff(Print("Order.Flame.RushBuff"), Rider, TimeSpan.FromSeconds(6)); }
             public void HandleBuffDidAdded(Buff buff)
             {
                 if (Fault == "offer-lasts" && ReferenceEquals(buff.Blueprint, Print("Order.Flame.OfferBuff"))) CavalierChassisProbe.Field(buff, "m_EndTime", buff.EndTime + TimeSpan.FromSeconds(6));
                 if (Fault == "daunting-free" && names[buff.Blueprint] == "Shaken" && buff.Context.MaybeCaster == Rider) Rider.CombatState.Cooldown.SwiftAction = 0f;
+                if (ReferenceEquals(buff.Blueprint, Print("Order.Flame.GloriousBuff"))) { chained = true; if (Fault == "offer-kept") Rider.Descriptor.Buffs.AddBuff(Print("Order.Flame.OfferBuff"), Rider, TimeSpan.FromSeconds(12)); }
                 if (Fault == "chain-swift" && ReferenceEquals(buff.Blueprint, Print("Order.Flame.GloriousBuff"))) free = true;
             }
             public void HandleBuffDidRemoved(Buff buff) { }
         }
-        static bool free;
+        static bool free, slowed;
+        // Defects of the pace alone, with every statistic and range right: a second move faster than its speed, the terrain still felt under Blaze of
+        // Glory, and the slowness kept on normal ground.
+        public static double Haste(string fault, int move) { return fault == "walk-again" && move % 2 == 0 ? 1.3 : 1.0; }
+        public static double Pace(string fault, UnitEntityData mount, double pace)
+        {
+            bool rough = mount.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain); slowed |= rough;
+            return fault == "pace-terrain" && rough ? mount.CombatSpeedMps * 2.0 : fault == "pace-kept" && slowed && !rough ? pace / 2 : pace;
+        }
         // A continuation that cost no swift action, undone after the cast.
         public static void Undo(UnitEntityData unit) { if (free) unit.CombatState.Cooldown.SwiftAction = 0f; free = false; }
 
