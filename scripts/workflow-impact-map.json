@@ -673,6 +673,50 @@
         "every injected position, stat, fact, item and die is marked in the record; a native order never is",
         "no plan writes a save; the dice patch, the turn-based preference, the AI flags and the selection return on every path"
       ]
+    },
+    {
+      "id": "attack-path",
+      "title": "The pair's attack order, its approach and the move commands play can build",
+      "paths": [
+        "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
+        "tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs",
+        "scripts/Test-MountedAlpha2AttackPathHarness.ps1",
+        "scripts/Test-MarkerOwnershipContracts.ps1"
+      ],
+      "focusedTests": [
+        "Test-MountedAlpha2AttackPathHarness.ps1",
+        "Test-MarkerOwnershipContracts.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "the harness compiles the production text of these files over stand-ins: a new service they call needs one in AttackPathHarnessTemplate.cs",
+        "the Cavalier's charge bonus and the orders' reactions, whose own rules stay with Test-CavalierStrike.ps1 and Test-CavalierCockatrice.ps1"
+      ],
+      "safetyChecks": [
+        "no move command that play builds asks for a destination marker; a new one is added to the exact list of Test-MarkerOwnershipContracts.ps1"
+      ]
+    },
+    {
+      "id": "save-boundary-scenario",
+      "title": "The diagnostic scenario that holds, cancels and drains a native save worker",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/Chunk7PersistenceScenario.SaveBoundary.cs",
+        "src/KingmakerMountedCombat/Diagnostics/Chunk7PersistenceScenario.WorkerCancel.cs",
+        "src/KingmakerMountedCombat/Diagnostics/Chunk7SaveBoundaryProbe.cs",
+        "tests/Chunk7Diagnostics/SaveBoundaryAdapterTemplate.cs",
+        "scripts/chunk7/Test-Chunk7SaveBoundaryAdapter.ps1"
+      ],
+      "focusedTests": [
+        "chunk7/Test-Chunk7SaveBoundaryAdapter.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "the deferred wait and the command hold the adapter also splices (MountedDeferredSave.cs, NativeDeferredSave.cs, MountedPatchController.cs), family persistence-save"
+      ],
+      "safetyChecks": [
+        "a drained archive is accepted only under its own full path in the owned root"
+      ]
     }
   ]
 }
