@@ -15,7 +15,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private const double SaveDrainSeconds = 150;
         // runEnding from the first finish on; savesWaiting only while something is outstanding.
         private bool runEnding, savesWaiting, savesDrained;
-        private double runEndingSince;
+        // savesLeftSince: how long only a record has been outstanding. Time that a save or load still worked does not count.
+        private double runEndingSince, savesLeftSince;
 
         private bool DrainsSaves => publicOffer != null || request.Scenario == RuntimeRequest.CavalierPlanScenario;
 
@@ -47,7 +48,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!runEnding)
             {
                 runEnding = true;
-                runEndingSince = elapsedSeconds;
+                runEndingSince = savesLeftSince = elapsedSeconds;
                 if (publicOffer != null)
                 {
                     publicOffer.Close();
@@ -61,7 +62,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!savesWaiting) { savesDrained = true; return false; }
             var seconds = Math.Round(elapsedSeconds - runEndingSince, 1);
             evidence["drain"] = new JObject { ["last"] = waits, ["seconds"] = seconds };
-            if (working || seconds < SaveDrainSeconds) return true;
+            if (working) savesLeftSince = elapsedSeconds;
+            if (elapsedSeconds - savesLeftSince < SaveDrainSeconds) return true;
             failures.Add("Not settled " + seconds + " seconds after the end: " + waits + ".");
             savesDrained = true;
             savesWaiting = false;
