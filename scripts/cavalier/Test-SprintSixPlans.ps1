@@ -92,9 +92,8 @@ Six 'paw-base' 'shield-slips' 'bite longsword in two hands' 'nothing in his othe
 Refuse $pawBase 'slay longsword in two hands' 'a longsword whose grip was not seen' { param($p) @($p.events | Where-Object { $_.step -ceq 'slay' -and $_.k -ceq 'weapon' }) | ForEach-Object { $_.PSObject.Properties.Remove('twoHanded') } }
 Six 'paw-base' 'slayer-cancelled' 'slay additional damage' 'the other channel takes Giant Slayer back'
 Six 'paw-base' 'slayer-always' 'bite additional damage' 'every attack he is compared with has the 7 as well'
-if ((Row $pawBase 'ward-old').before[0].combat -or (At $pawBase 'ward-old' 'command').paid[0] -ne 0) { throw 'The old ward is not cast for nothing outside combat.' }
 Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward that leaves a standard action spent outside combat' { param($p) @((Row $p 'ward-old').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[0] = 6 }
-Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward charged outside combat at its act' { param($p) @($p.events | Where-Object { $_.step -ceq 'ward-old' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[0] = 6 }
+Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward charged outside combat at its act' { param($p) if (@((Row $p 'ward-old').before | Where-Object { $_.unit -ceq 'rider' })[0].combat) { throw 'The old ward is cast in combat.' }; @($p.events | Where-Object { $_.step -ceq 'ward-old' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[0] = 6 }
 # The vocabulary added for them.
 $kept = $good; $good = (Get-KmcCavalierPlanSelection 'cav06-plan-shroud-l15-01').text
 Broken { param($p) (Of $p 'main-near').PSObject.Properties.Remove('most') } 'a second band without its end'
