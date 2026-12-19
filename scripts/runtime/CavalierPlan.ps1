@@ -87,9 +87,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             foreach ($choice in $Value.$level.PSObject.Properties) { Blueprint $choice.Name "$What selection"; Blueprint $choice.Value "$What option" }
         }
     }
-    function Build($Value, [string]$What) {
+    function Build($Value, [string]$What, $Race = (Get-KmcPlanField $Value 'race')) {
         if ([string]$Value.order -cnotin @('Sword','Lion','Cockatrice','Shroud','Paw','Flame') -or [string]$Value.mount -cnotin @('Horse','RidingDog')) { Fail "$What has no known order or mount." }
-        $race = Get-KmcPlanField $Value 'race'
         if ($null -ne $race -and [string]$race -cnotin @('human','halfling')) { Fail "$What race." }
         if ([string]$Value.order -ceq 'Paw' -and ([string]$race -cne 'halfling' -or [string]$Value.mount -cne 'RidingDog')) { Fail "$What is a Paw without its halfling and Riding Dog." }
         if ($null -ne (Get-KmcPlanField $Value 'archetype')) { Blueprint $Value.archetype "$What archetype" }
@@ -186,7 +185,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'retrain' {
                 if ([string]$step.class -cnotin @('Fighter','Cavalier')) { Fail "$where class." }
-                if ([string]$step.class -ceq 'Cavalier') { Build $step $where; if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
+                if ([string]$step.class -ceq 'Cavalier') { Build $step $where (Get-KmcPlanField $Plan.actors.([string]$step.actor) 'race'); if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
                 else { [void]$known.Remove([string]$step.actor + 'Mount') }
             }
             'observe' { if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." } }
@@ -404,6 +403,34 @@ function Assert-KmcPlanEnded($Run, $Given, [double]$Seconds, [string]$What) {
 function Assert-KmcPlanRunning($State, $Given, [string]$What) {
     $own = @($State.buffs | Where-Object { $_.instance -eq $Given.instance })
     if ($own.Count -ne 1 -or $null -eq $own[0].seconds -or [Math]::Abs([double]$State.t + [double]$own[0].seconds - [double]$Given.t - [double]$Given.seconds) -gt 0.005) { throw "$What is not running out its own time." }
+}
+
+# Danger Ward (Order of the Paw). One cast: a standard action and one use of its own pool, and its buff for a minute on everyone in reach.
+function Assert-KmcPlanWardCast($Run, [string]$Step, [string]$Save, [string[]]$Among) {
+    $before = Get-KmcPlanState $Run $Step 'rider' -Before; $after = Get-KmcPlanState $Run $Step 'rider'; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' })
+    if ($act.Count -ne 1 -or $act[0].action -cne 'Standard') { throw "$Step is not one standard action." }; for ($i = 0; $i -lt 3; $i++) { if (($i -eq 0) -ne ([double]$after.actions[$i] -gt [double]$before.actions[$i])) { throw "$Step did not cost a standard action alone." } }
+    Assert-KmcPlanEqual (Get-KmcPlanPool $before "CavalierPawWard${Save}Resource") 1 "$Step uses before"; Assert-KmcPlanEqual (Get-KmcPlanPool $after "CavalierPawWard${Save}Resource") 0 "$Step uses after"
+    return Assert-KmcPlanReached $Run $Step "CavalierPawWard${Save}Buff" 30 60 $Among
+}
+# One failed save of a recipient under a ward of that kind, against a hostile's spell. With two dice the ward answered: the second counts, at 4 more,
+# the ward is gone and the immediate action is paid (six seconds in real time, a debt in turn-based combat). With one die nothing was spent.
+function Get-KmcPlanWard($Run, [string]$Step, [string]$Unit, [string]$Type, [string]$Caster, [int]$Dice, [int[]]$Wards) {
+    $all = @(Get-KmcPlanEvents $Run $Step 'save'); if ($all.Count -ne 1 -or $all[0].by -cne $Unit -or $all[0].type -cne $Type -or $all[0].caster -cne $Caster -or $all[0].auto) { throw "$Step is not one $Type save of $Unit against $Caster." }
+    $save = $all[0]; $before = Get-KmcPlanState $Run $Step $Unit -Before; $after = Get-KmcPlanState $Run $Step $Unit; $own = [int]$before.stats."Save$Type"; $ward = "CavalierPawWard${Type}Buff"; $answered = $Dice -eq 2
+    $thrown = @($Run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $save.id } | Sort-Object n); if ($thrown.Count -ne $Dice -or @($thrown | Where-Object { $_.die -ne 20 -or $_.rolls -ne 1 }).Count) { throw "The save of $Step rolled $($thrown.Count) dice, not $Dice." }
+    # The first die fails by the difficulty class, not as a natural 1.
+    $first = [int]$thrown[0].value; if ($first -le 1 -or $first -eq 20 -or $first + $own -ge [int]$save.dc) { throw "The first die of $Step did not fail against the difficulty class." }
+    $shown = if ($answered) { "$($thrown[1].value),$first,$($thrown[1].value)" } else { "$first" }; Assert-KmcPlanEqual (@($save.d20) -join ',') $shown "$Step dice"; Assert-KmcPlanEqual $save.reroll $(if ($answered) { "Danger Ward: $Type" } else { $null }) "$Step reroll"
+    Assert-KmcPlanEqual $save.stat ($own + $(if ($answered) { 4 } else { 0 })) "$Step saving throw bonus"
+    $held = @(Get-KmcPlanBuffs $before $ward); $left = @(Get-KmcPlanBuffs $after $ward); if ($held.Count -eq 0) { throw "$Unit had no $Type ward in $Step." }; Assert-KmcPlanEqual ($held.Count - $left.Count) ([int]$answered) "$Step wards spent"
+    if ($Wards -and @($held | Where-Object { $Wards -contains $_.instance -and @($left | ForEach-Object { $_.instance }) -notcontains $_.instance }).Count -ne 1) { throw "$Step spent another ward." }
+    $spent = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -cmatch '^MountedCombat(Owed|Window|Spent)Buff:' }); $turns = $null -ne (Get-KmcPlanField $save 'turn'); Assert-KmcPlanEqual $spent.Count ([int]$answered) "$Step reactions paid"
+    if ($answered) {
+        if ($spent[0].unit -cne $Unit -or [string]$spent[0].buff -cnotlike $(if ($turns) { 'MountedCombatOwedBuff:*' } else { 'MountedCombatWindowBuff:*' })) { throw "$Step was paid by $($spent[0].unit) with $($spent[0].buff)." }
+        if ($turns) { if ($null -ne $spent[0].seconds) { throw "The debt of $Step ends by itself." } } else { Assert-KmcPlanGiven $spent[0] 6 "The reaction of $Step" }
+    }
+    if (-not $turns -and $answered) { Assert-KmcPlanEqual $before.actions[2] 0 "$Step swift action before"; if ([double]$after.actions[2] -le 0) { throw "$Step cost no swift action." } } elseif ([double]$after.actions[2] -gt [double]$before.actions[2]) { throw "$Step cost a swift action at once." }
+    return [pscustomobject]@{ save = $save; before = $before; after = $after; paid = $(if ($answered) { $spent[0] }); agreed = @($before.toggles | Where-Object { [string]$_ -clike 'CavalierPawWardReactionToggle:*' }).Count -eq 1 }
 }
 
 # The weapon's own chunk is counted exactly Factor times in all (dice and flat bonus) and every other chunk once. The chunks are exactly the

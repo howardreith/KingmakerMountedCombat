@@ -96,7 +96,7 @@ public static partial class CavalierChassisProbe
     // ---- the effects of an ability, run as the native execution process runs them
     static void Deliver(AbilityData spell, TargetWrapper target)
     {
-        var caster = spell.Caster.Unit; var context = new AbilityExecutionContext(spell, new AbilityParams { DC = 15, CasterLevel = 5 }, target, null);
+        var caster = spell.Caster.Unit; var context = new AbilityExecutionContext(spell, new AbilityParams { DC = 15 + (OrderStubs.Party.Contains(caster) ? 0 : caster.Stats.Charisma.Bonus), CasterLevel = 5 }, target, null);
         var custom = spell.Blueprint.GetComponent<AbilityCustomLogic>(); var run = spell.Blueprint.GetComponent<AbilityEffectRunAction>(); var around = spell.Blueprint.GetComponent<AbilityTargetsAround>();
         if (!ReferenceEquals(custom, null)) { var steps = custom.Deliver(context, target); while (steps.MoveNext()) { } }
         if (ReferenceEquals(run, null)) return;
@@ -175,7 +175,7 @@ public static partial class CavalierChassisProbe
         public void OnEventDidTrigger(RuleApplyBuff evt) { }
     }
 
-    sealed class OrderPlay
+    sealed partial class OrderPlay
     {
         readonly JObject plan; readonly Natives natives; readonly Game game; readonly Type traceType = K("KingmakerMountedCombat.Diagnostics.CavalierPlanTrace");
         readonly Dictionary<string, UnitEntityData> units = new Dictionary<string, UnitEntityData>(); readonly HashSet<string> gone = new HashSet<string>(); readonly Dictionary<string, int> starts = new Dictionary<string, int>();
@@ -185,20 +185,20 @@ public static partial class CavalierChassisProbe
         public OrderPlay(JObject plan, Natives natives, Game game)
         {
             this.plan = plan; this.natives = natives; this.game = game;
-            foreach (string name in new[] { "rider", "second" }.Where(n => plan["actors"][n] != null)) { int at = (int)plan["actors"][name]["level"]; Add(name, 0.5f, name == "rider" ? 0f : -5f, at); Add(name + "Mount", 0.9f, name == "rider" ? 0f : -6f, 0); units[name + "Mount"].Stats.Strength.BaseValue = 18; Grow(name, 0, 1); Rest(name); Grow(name, 1, at); }
+            foreach (string name in new[] { "rider", "second" }.Where(n => plan["actors"][n] != null)) { int at = (int)plan["actors"][name]["level"]; Add(name, 0.5f, name == "rider" ? 0f : -5f, at); Add(name + "Mount", 0.9f, name == "rider" ? 0f : -6f, 0); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, plan["actors"][name]); Grow(name, 0, 1); Rest(name); Grow(name, 1, at); }
             Add("owner", 0.5f, -7f, 1); Add("ownerMount", 0.9f, -8f, 0); Add("main", 0.5f, -9f, 0); level = (int)plan["actors"]["rider"]["level"]; meddler.Rider = units["rider"];
             if (plan["actors"]["second"] != null) units["second"].Descriptor.Alignment.Initialize(Alignment.LawfulGood);
         }
         BlueprintScriptableObject Print(JToken key)
         {
-            string id = (string)key; if (id.Length != 32) id = (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", id);
+            string id = (string)key; if (id.Contains(".") || id.Length != 32) id = (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", id);
             BlueprintScriptableObject found; if (!natives.ById.TryGetValue(id, out found)) throw new InvalidOperationException("The offline library has no " + key); return found;
         }
-        void Add(string name, float body, float x, int cavalier)
+        void Add(string name, float body, float x, int cavalier, int number = 0)
         {
-            var d = Unit(natives.Human, false, cavalier > 0 ? (BlueprintCharacterClass)Get(cockatriceGraph, "Class") : null, cavalier); var unit = Entity(d, "00000000-0000-4000-8000-" + (units.Count + 1).ToString("d12")); d.Progression.Features.RawFacts.Clear();
+            var d = Unit(natives.Human, false, cavalier > 0 ? (BlueprintCharacterClass)Get(cockatriceGraph, "Class") : null, cavalier); var unit = Entity(d, "00000000-0000-4000-8000-" + (number == 0 ? units.Count + 1 : number).ToString("d12")); d.Progression.Features.RawFacts.Clear();
             CavalierChassisProbe.Put(d, typeof(BuffCollection), new BuffCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitState), new UnitState(d)); CavalierChassisProbe.Put(d, typeof(CharacterStats), new CharacterStats(d)); CavalierChassisProbe.Put(d, typeof(UnitPartsManager), new UnitPartsManager(d));
-            CavalierChassisProbe.Put(d, typeof(AbilityCollection), new AbilityCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitAbilityResourceCollection), new UnitAbilityResourceCollection(d)); CavalierChassisProbe.Put(d, typeof(BlueprintFaction), New<BlueprintFaction>("Faction")); SetMember(d, "Blueprint", New<BlueprintUnit>("Unit"));
+            CavalierChassisProbe.Put(d, typeof(AbilityCollection), new AbilityCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitAbilityResourceCollection), new UnitAbilityResourceCollection(d)); var faction = New<BlueprintFaction>("Faction"); faction.IsDirectlyControllable = !name.StartsWith("t-"); CavalierChassisProbe.Put(d, typeof(BlueprintFaction), faction); CavalierChassisProbe.Field(d, "UISettings", Blank(typeof(UnitDescriptor).GetField("UISettings", F).FieldType)); var kind = New<BlueprintUnit>("Unit"); kind.Size = Size.Medium; SetMember(d, "Blueprint", kind);
             CavalierChassisProbe.Put(d, typeof(ActivatableAbilityCollection), new ActivatableAbilityCollection(d)); var alignment = new UnitAlignment(d); alignment.Initialize(Alignment.LawfulGood); CavalierChassisProbe.Put(d, typeof(UnitAlignment), alignment); SetMember(d.Progression, "CharacterLevel", Math.Max(1, cavalier));
             var s = d.Stats; foreach (var stat in s.Attributes) stat.BaseValue = 10; s.Strength.BaseValue = 18; s.Dexterity.BaseValue = 14; s.Charisma.BaseValue = 14; s.HitPoints.BaseValue = 400; s.BaseAttackBonus.BaseValue = Math.Max(1, cavalier); s.Reach.BaseValue = 5; s.SkillPersuasion.BaseValue = Math.Max(1, cavalier);
             CavalierChassisProbe.Put(unit, typeof(UnitCombatState), new UnitCombatState(unit)); CavalierChassisProbe.Put(unit, typeof(UnitCommands), new UnitCommands(unit)); unit.CombatState.AttackOfOpportunityCount = 1;
@@ -246,9 +246,9 @@ public static partial class CavalierChassisProbe
                 {
                     var unit = units[name]; var state = unit.CombatState; var c = state.Cooldown;
                     if (!OrderStubs.TurnBased) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; }
-                    unit.Descriptor.Buffs.Tick();
+                    unit.Descriptor.Buffs.Tick(); unit.Descriptor.State.Prone.Active = unit.Descriptor.State.Prone.ShouldBeActive;
                 }
-                if (OrderStubs.Fighting) { Frame(); Hold(); }
+                if (OrderStubs.Fighting) { Frame(); Bite(); Hold(); }
             }
         }
         // Ready for a native order in real time: the action free, as the engine waits for it.
@@ -267,7 +267,7 @@ public static partial class CavalierChassisProbe
         {
             if (OrderStubs.Fighting == on) return;
             OrderStubs.Fighting = on; if (!on) SetMember(game.Player, "IsInCombat", false);
-            foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
+            foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); unit.CombatState.Prepared = on; if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
             SetMember(game.Player, "IsInCombat", on); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(on));
             if (!on) fights++; if (fights > 0 && orderFault == "not-renewed") { var king = (BlueprintAbilityResource)Print("Order.Lion.King.Resource"); if (units["rider"].Descriptor.Resources.ContainsResource(king)) units["rider"].Descriptor.Resources.Spend(king, units["rider"].Descriptor.Resources.GetResourceAmount(king)); }
         }
@@ -330,7 +330,7 @@ public static partial class CavalierChassisProbe
         {
             var caster = units[(string)step["actor"]]; var target = units[(string)step["target"] ?? (string)step["actor"]]; var blueprint = (BlueprintAbility)Print(step["ability"]); bool refuse = (bool?)step["refuse"] == true;
             blueprint.MaterialComponent = blueprint.MaterialComponent ?? new BlueprintAbility.MaterialComponentData();   // the native constructor's own default
-            var ability = caster.Descriptor.Abilities.GetAbility(blueprint); var data = ability == null || orderFault == "ability-lost" && refuse ? null : ability.Data; result["ability"] = blueprint.AssetGuid; result["held"] = data != null;
+            var own = (AbilityData)K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanAbility", F).Invoke(null, new object[] { caster, blueprint }); var data = orderFault == "ability-lost" && refuse ? null : own; result["ability"] = blueprint.AssetGuid; result["held"] = data != null;
             var pool = blueprint.ComponentsArray.OfType<AbilityResourceLogic>().FirstOrDefault(); result["checks"] = blueprint.ComponentsArray.OfType<IAbilityCasterChecker>().All(check => check.CorrectCaster(caster)) && orderFault != "other-condition"; result["available"] = data == null ? (bool?)null : data.IsAvailable;
             result["pool"] = pool == null ? null : new JArray(names.ContainsKey(pool.RequiredResource) ? names[pool.RequiredResource] + ":" + pool.RequiredResource.AssetGuid : pool.RequiredResource.AssetGuid, caster.Descriptor.Resources.GetResourceAmount(pool.RequiredResource), pool.Amount);
             if (data == null) { result["acted"] = false; return; }
@@ -349,10 +349,10 @@ public static partial class CavalierChassisProbe
         {
             string name = (string)step["as"]; var spec = (JObject)plan["targets"][(string)step["target"]]; float x = step["lane"] != null ? (float)step["lane"] : units[(string)step["of"]].Position.x + (float)step["min"] + 0.2f; Add(name, 0.5f, x, 0); var unit = units[name];
             unit.Stats.HitPoints.BaseValue = (int)spec["hp"]; unit.Stats.Strength.BaseValue = 14; unit.Stats.BaseAttackBonus.BaseValue = 2; result["injected"] = new JObject { { "fit", spec["fit"] }, { "facts", spec["facts"] } };
-            foreach (var fact in spec["facts"] as JArray ?? new JArray()) unit.Descriptor.Abilities.AddFact((BlueprintFact)Print(fact), null);
-            if (spec["fit"] != null) { try { K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanFit", F).Invoke(null, new object[] { units["rider"], unit, spec["fit"], result }); } catch (TargetInvocationException error) { throw error.InnerException; } }
-            result["target"] = new JObject { { "name", name }, { "id", unit.UniqueId }, { "hostile", true }, { "noLoot", true }, { "noXp", true }, { "canProne", true }, { "features", new JArray() } };
-            if (OrderStubs.Fighting) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, true); EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); } else Fight(true); Pass(0.1);
+            var features = new JArray(); Furnish(unit, spec, features);
+            if (spec["fit"] != null) { try { K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanFit", F).Invoke(null, new object[] { units[(string)spec["fit"]["by"] ?? (string)step["actor"]], unit, spec["fit"], result }); } catch (TargetInvocationException error) { throw error.InnerException; } }
+            result["target"] = new JObject { { "name", name }, { "id", unit.UniqueId }, { "hostile", true }, { "noLoot", true }, { "noXp", true }, { "canProne", true }, { "undead", unit.Descriptor.IsUndead }, { "size", unit.Descriptor.State.Size.ToString() }, { "features", features } };
+            if (OrderStubs.Fighting) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, true); unit.CombatState.Prepared = true; EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); } else Fight(true); Pass(0.1);
         }
         void TurnTo(string name)
         {
@@ -361,7 +361,7 @@ public static partial class CavalierChassisProbe
             if (name != "rider") { game.Player.GameTime += TimeSpan.FromSeconds(1.5); start = game.Player.GameTime; }
             else { start = game.Player.GameTime = opened == TimeSpan.Zero ? game.Player.GameTime + TimeSpan.FromSeconds(1) : opened + TimeSpan.FromSeconds(6); opened = start; SetMember(game.TurnBasedCombatController, "RoundNumber", game.TurnBasedCombatController.RoundNumber + 1); }
             OrderStubs.TurnStart = start; var turn = (TurnController)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(TurnController)); Field(turn, "Unit", units[name]); Field(game.TurnBasedCombatController, "m_CurrentTurn", turn);
-            var state = units[name].CombatState; state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = units[name].Stats.AttackOfOpportunityCount.ModifiedValue; Pass(0.1);
+            var state = units[name].CombatState; state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = units[name].Stats.AttackOfOpportunityCount.ModifiedValue; Prepare(units[name]); Pass(0.1);
         }
 
         public JObject Play()
@@ -393,16 +393,20 @@ public static partial class CavalierChassisProbe
                         case "levelUp": Grow("rider", level, (int)step["to"]); level = (int)step["to"]; break;
                         case "rest": Rest(actor); break;
                         case "inject":
-                            if (step["stat"] != null) units[on].Stats.GetStat((StatType)Enum.Parse(typeof(StatType), (string)step["stat"])).BaseValue = (int)step["set"];
+                            if (step["stat"] != null) { var stat = units[on].Stats.GetStat((StatType)Enum.Parse(typeof(StatType), (string)step["stat"])); if (step["set"] != null) stat.BaseValue = (int)step["set"]; else stat.AddModifier((int)step["add"], (Fact)null, null, ModifierDescriptor.UntypedStackable); }
+                            else if (step["damage"] != null) units[on].Damage = (int)step["damage"];
                             else units[on].Descriptor.Buffs.AddBuff((BlueprintBuff)Print(step["fact"]), units[on], null);
                             break;
-                        case "place": To(on, units[(string)step["of"]].Position.x + (float)step["max"] - 0.1f); break;
+                        case "place": To(on, step["lane"] != null ? (float)step["lane"] : Beside(step, units[on])); break;
+                        case "toggle": Switch(step, result); break;
+                        case "retrain": Retrain(step, result); break;
                         case "spawn": Spawn(step, result); break;
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Pass(5); To("rider", 0f); break;
                         case "cast": CastAbility(step, result); break;
                         case "charge": Ready(actor, false, true); Pass(1.5); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Pass(0.3); break;
                         case "attack":
+                            if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             Ready(actor, false, false); if (step["also"] != null) Ready((string)step["also"], false, false); Pass(0.5);
                             if ((bool?)step["hold"] == true) holding = target;
                             bool ally = step["dice"] is JArray && step["dice"].Count() > 1 && actor != "rider" && units.ContainsKey("rider");
@@ -498,7 +502,7 @@ public static partial class CavalierChassisProbe
             old(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "True"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); old(Native(typeof(UnitState), "UpdateStatusEffect"), "Skip"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
             old(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Skip"); old(Native(entity, "get_AreHandsBusyWithAnimation"), "False"); old(Native(typeof(Game), "get_IsPaused"), "False"); old(Native(typeof(UnitCommand), "get_IsUnitEnoughClose"), "True"); old(Native(typeof(UnitCommand), "TurnToTarget"), "Skip"); old(Native(typeof(UnitAttackOfOpportunity), "OnRun"), "Skip");
             old(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); old(Native(entity, "CanAttack"), "True"); old(Native(entity, "UpdateGroup"), "Skip"); old(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); old(Native(hands, "IsUpdateScheduledFor"), "False"); own(Native(typeof(ItemEntityWeapon), "get_HoldInTwoHands"), "Two");
-            own(Native(typeof(CombatController), "IsInTurnBasedCombat"), "Mode"); own(Native(typeof(CombatController), "get_CurrentUnit"), "Turn"); own(Native(typeof(CombatController), "get_TurnStartTime"), "Start"); own(typeof(Fact).GetMethod("get_Name", F), "NameOfFact");
+            own(Native(typeof(CombatController), "IsInTurnBasedCombat"), "Mode"); own(Native(typeof(CombatController), "get_CurrentUnit"), "Turn"); own(Native(typeof(CombatController), "get_TurnStartTime"), "Start"); stub(typeof(Fact).GetMethod("get_Name", F), typeof(CavalierChassisProbe), "SixthFactName");
             old(Native(typeof(UnitEngagementExtension), "GetThreatHand"), "Threat"); old(Native(typeof(BlueprintAbility), "get_IsFullRoundAction"), "False"); old(Native(typeof(UnitCombatState), "ShouldAttackOnDisengage"), "False");
 
             orderCalls.Clear(); Action<string, Type, string> call = (from, type, to) => orderCalls[from] = type.GetMethod(to, F);
@@ -517,9 +521,10 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
+            SixthStart(game, harmony, calls, hook);
             var blade = SwordWeapon(false); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);
 
-            cockatriceNatives = NativeLibrary(); cockatriceGraph = Register(cockatriceNatives.ById, cockatriceNatives.All); NativeEffects(cockatriceNatives); mark = (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark");
+            cockatriceNatives = NativeLibrary(); cockatriceGraph = Register(cockatriceNatives.ById, cockatriceNatives.All); NativeEffects(cockatriceNatives); SixthEffects(cockatriceNatives); SixthService(cockatriceNatives); mark = (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark");
             K("KingmakerMountedCombat.Diagnostics.CavalierPlanTrace").GetField("NameOf", F).SetValue(null, (Func<BlueprintScriptableObject, string>)(asset => { string name; return names.TryGetValue(asset, out name) ? name : "unnamed"; }));
             K("KingmakerMountedCombat.Integration.CavalierCombatLog").GetField("Write", F).SetValue(null, (Action<string>)(line => swordLog.Add(line))); K("KingmakerMountedCombat.Integration.CavalierCombatLog").GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(words => "{0}"));
             var session = new object(); var reader = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(cockatriceGraph.GetType()).Invoke(null, new[] { cockatriceGraph });
@@ -530,7 +535,7 @@ public static partial class CavalierChassisProbe
         finally
         {
             foreach (var unit in field.ToArray()) foreach (var fact in unit.Descriptor.Progression.Features.RawFacts.Concat(unit.Descriptor.Buffs.RawFacts).ToArray()) if (fact.Active) fact.Deactivate();
-            field.Clear(); liege.GetField("MountOf", F).SetValue(null, liegeSeam); cockatrice.GetField("MountOf", F).SetValue(null, cockatriceSeam); Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); if (mark != null) Invoke(service, "Stop", mark);
+            field.Clear(); SixthStop(); liege.GetField("MountOf", F).SetValue(null, liegeSeam); cockatrice.GetField("MountOf", F).SetValue(null, cockatriceSeam); Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); if (mark != null) Invoke(service, "Stop", mark);
             harmony.UnpatchAll(owner); instance.SetValue(null, held); orderFault = "";
         }
     }

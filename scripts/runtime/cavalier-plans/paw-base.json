@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "paw-base",
+  "purpose": "Q09 and the milestone's last part: a halfling Gendarme of the Paw of level 15 gives a Danger Ward to an ally who has agreed, is retrained by the native respec into the base Cavalier of the same order with a new Riding Dog, and the old grant no longer answers; then the base Cavalier's own ward, the new dog's dodge bonus and tripping bite, and Giant Slayer.",
+  "cases": [
+    "Q09 the retraining keeps the order and its abilities, takes the Gendarme away and brings another Riding Dog",
+    "C06B-2 a ward of the Gendarme's grant no longer answers after the retraining, and costs nothing",
+    "C06B-2 the base Cavalier's own ward answers once the ally agrees again, at 4 more and for his immediate action",
+    "C06B-1 the new dog has 4 dodge while it threatens the mark",
+    "C06B-4 the new dog's tripping bite has Canine Ferocity, and the base Cavalier has Giant Slayer"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Paw", "mount": "RidingDog", "race": "halfling", "archetype": "Archetype.Gendarme"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2, "CMD": 12, "by": "riderMount"}},
+    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52"]}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "main-one", "do": "place", "unit": "main", "of": "rider", "min": 2.2, "max": 4.5},
+    {"id": "ready-old", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "ward-old", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Fortitude.Ability"},
+    {"id": "agree-old", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "retrain", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Paw", "mount": "RidingDog"},
+    {"id": "arena-two", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-caster", "do": "spawn", "target": "caster", "as": "t-caster", "actor": "rider", "lane": 8},
+    {"id": "flare-old", "do": "cast", "actor": "t-caster", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5]}]},
+    {"id": "rest-new", "do": "rest", "actor": "rider"},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "main-two", "do": "place", "unit": "main", "of": "rider", "min": 2.2, "max": 4.5},
+    {"id": "ready-new", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "ward-new", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Fortitude.Ability"},
+    {"id": "agree-new", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "flare-new", "do": "cast", "actor": "t-caster", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "clear-caster", "do": "remove", "unit": "t-caster"},
+    {"id": "spawn-mark", "do": "spawn", "target": "foe", "as": "t-mark", "actor": "rider", "lane": 4},
+    {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-mark"},
+    {"id": "bite", "do": "attack", "actor": "rider", "target": "t-mark", "hold": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "trip", "do": "wait", "for": "event", "event": "maneuver", "unit": "riderMount", "within": 25, "dice": [{"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [19]}, {"unit": "riderMount", "roll": "maneuver", "die": "1d20", "values": [12]}]},
+    {"id": "stop-bite", "do": "stop", "actor": "rider"},
+    {"id": "dog-mark", "do": "attack", "actor": "t-mark", "target": "riderMount", "dice": [{"unit": "t-mark", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "enlarge", "do": "inject", "unit": "t-mark", "fact": "4f139d125bb602f48bfaec3d3e1937cb"},
+    {"id": "slay", "do": "attack", "actor": "rider", "target": "t-mark", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "clear-mark", "do": "remove", "unit": "t-mark"}
+  ]
+}
