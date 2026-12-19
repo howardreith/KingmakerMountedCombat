@@ -315,7 +315,7 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     if ($attacks.Count -le $At -or (($Charge -or $Opportunity) -and $attacks.Count -ne 1 -and -not $Several) -or $attacks[$At].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
     $attack = $attacks[$At]
     if ($attack.charge -ne $Charge) { throw "The attack of step $Step is $(if ($Charge) { 'no' } else { 'a' }) charge." }
-    if (-not $Opportunity -and ($attack.first -ne ($At -eq 0) -or $attack.number -ne $At -or $attack.order -eq 0) -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not number $At of its own order." }
+    if (-not $Opportunity -and ($attack.first -ne ($At -eq 0) -or $attack.number -ne $At -or $attack.order -eq 0) -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not $(if ($At) { "number $At" } else { 'the first' }) of its own order." }
     # The product marks the one strike its charge effects act on: a mounted charge's.
     Assert-KmcPlanEqual $attack.qualifies ($Charge -and $At -eq 0 -and (Get-KmcPlanField $row.result 'mounted') -ne $false) "$Step qualifying strike"
     $one = { param($Kind, [scriptblock]$Match) $all = @($Run.events | Where-Object { $_.k -ceq $Kind } | Where-Object $Match)

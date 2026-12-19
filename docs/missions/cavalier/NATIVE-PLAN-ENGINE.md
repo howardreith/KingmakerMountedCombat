@@ -63,6 +63,7 @@ Every native die goes through the private `RulebookEvent.Dice.D(int, DiceType)`.
 | `calc`, `deal` | each chunk: dice, bonus, critical modifier, precision, type, rolled, before and after reduction; the delivered total and the target's HP |
 | `save`, `maneuver`, `cmb`, `cmd`, `skill`, `init` | dice, modifiers, DC or defense, outcome, source |
 | `buff+`, `buff-`, `cond`, `life`, `prone`, `aoo`, `command`, `die` | caster, duration, source; native command lifecycle |
+| `defense` | the product's decision whether a ridden mount is defended against a hit: the roll, the reason it was not, whether the check was made, whether it negated the hit |
 | `turn`, `speed` | the start and the end of each native turn (a ridden mount's preparation is a start inside its rider's turn); every change of a named unit's speed |
 
 The native order of events decides what each row can show:
