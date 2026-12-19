@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Kingmaker;
+using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -24,13 +25,19 @@ namespace KingmakerMountedCombat.Diagnostics
         // Only the finish is called any more. A plan has its own cleanup after the wait, which a later frame may still have to continue.
         private bool OnlyFinish => savesWaiting || publicOffer != null && runEnding;
 
+        // The update after an update failure: while this holds, the composition root leaves its own cleanup for later (CompositionRoot).
+        internal bool WaitsForSave => savesWaiting;
+
         // What a save or a load still has to do, null when nothing is left; also a question for a step that has asked for a save itself. The
-        // first four (working) can still change a file and are waited for without a limit; the launcher's own limit stands behind them. The
+        // first six (working) can still change a file and are waited for without a limit; the launcher's own limit stands behind them. The
         // others are only records of work that has ended or never began.
         private string SavesOutstanding(out bool working)
         {
             working = true;
             if (IsLoadingProcessActive()) return "the game is loading or saving";
+            // A save that this mod lets wait for running actions: the game says that it does not load, and nothing is written yet.
+            if (SaveWaits()) return "a save waits for the world to settle";
+            if (persistence != null && persistence.HasSaveAdmissionFence) return "a save is admitted and not ended";
             if (SaveCommitting()) return "a save is being written to disk";
             if (persistence != null && (persistence.ActiveSaveWorkerRunning || persistence.SaveDraining)) return "a save worker is running";
             if (persistence != null && persistence.HasActiveSaveScope) return "the routine of a save has not ended";
@@ -39,6 +46,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (removal != null && removal.State == RemovalPreparationState.Saving) return "the removal preparation checks its save";
             return createStage == 3 && !createCallbackReturned || publicLoadPending ? "the main menu has not called back" : null;
         }
+
+        private static bool SaveWaits() => NativeDeferredSave.Waiting(LoadingProcess.Instance);
 
         private static bool SaveCommitting() => Game.Instance?.SaveManager?.CommitInProgress == true;
 
@@ -71,13 +80,14 @@ namespace KingmakerMountedCombat.Diagnostics
             return false;
         }
 
-        // A failed run leaves the world standing as it is: an open level-up window already holds it, an ordinary world is paused.
+        // A failed run leaves the world standing as it is: an open level-up window already holds it, an ordinary world is paused. Only a save
+        // that still waits for running actions needs the time to go on, or it would never end.
         private void HoldWorld(JObject evidence)
         {
             try
             {
                 var game = Game.Instance;
-                if (!IsLoadingProcessActive() && game.CurrentlyLoadedArea != null && game.CurrentMode == GameModeType.Default && !game.IsPaused) game.IsPaused = true;
+                if (!IsLoadingProcessActive() && !SaveWaits() && game.CurrentlyLoadedArea != null && game.CurrentMode == GameModeType.Default && !game.IsPaused) game.IsPaused = true;
                 evidence["held"] = game.CurrentMode.ToString();
             }
             catch (Exception exception) { evidence["held"] = exception.GetType().Name; }
