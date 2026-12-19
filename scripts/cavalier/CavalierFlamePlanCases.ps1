@@ -117,6 +117,7 @@ Flame 'flame-blaze' 'uses-kept' 'blaze uses after' 'Blaze of Glory costs no use'
 Flame 'flame-blaze' 'rounds-clipped' 'did not last its rounds' 'Blaze of Glory ends early'
 Refuse $glory 'The range of charge-terrain' 'a charge whose range the terrain halved' { param($p) (Row $p 'charge-terrain').result.range = (Row $p 'charge-slow').result.range }
 Refuse $glory 'qualifying strike' 'a charge on foot the product took for a mounted one' { param($p) (At $p 'charge-blazing' 'attack').qualifies = $true }
+Refuse $glory 'Step charge-foot mounted charge' 'a mounted charge where the plan has him on foot, in every count' { param($p, $f, $o) Unseat $p $o 'charge-foot' $true }
 Refuse $glory 'paid another action too' 'a Blaze of Glory that also cost movement' { param($p) @($p.events | Where-Object { $_.step -ceq 'blaze' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[1] = 3 }
 # The same fight opened with a natural 11: Foolhardy Rush is in the first charge's speed and range, which is why the plan declares a 10.
 $rushed = ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($kmc, (Read-KmcPlanText (Join-Path $plans 'flame-blaze.json')).Replace('"roll": "initiative", "die": "1d20", "values": [10]', '"roll": "initiative", "die": "1d20", "values": [11]'), ''))

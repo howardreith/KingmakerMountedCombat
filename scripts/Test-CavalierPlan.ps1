@@ -157,7 +157,7 @@ $mighty = New-KmcPlanSample $kmc 'cav04-plan-mighty-l11-01'; $supreme = New-KmcP
 function Read-Sample([string]$Json, [scriptblock]$Edit) {
     $o = ConvertFrom-Json -InputObject $Json; $p = $o.game.cavalierIsolatedCold.combatFixture.plan
     if ($Edit) { $null = & $Edit $p $o.game.cavalierIsolatedCold.combatFixture $o }
-    return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game }
+    return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game $o.request }
 }
 function Accept([string]$Json, [string]$Name) { $why = Read-Sample $Json $null; $reports = @((ConvertFrom-Json -InputObject $Json).reports); Check ($null -eq $why -and $reports.Count -eq 0) ("OFFLINE ${Name}: the product, the trace and the reader agree on a correct run" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(700, $why.Length)) } elseif ($reports.Count) { ' -- ' + $reports[0] })) }
 function Refused([string]$Got, [string]$Why, [string]$Name) { Check ($Got -and $Got -clike "*$Why*") ("OFFLINE refused ($Why): $Name" + $(if (-not $Got) { ' -- ACCEPTED' } elseif ($Got -cnotlike "*$Why*") { ' -- ' + $Got.Substring(0, [Math]::Min(400, $Got.Length)) })) }
@@ -217,6 +217,11 @@ Refuse $mighty 'hit points' 'a delivery that cost no hit points' { param($p) $r 
 Refuse $mighty 'not the first of its own order' 'a follow-up attack credited as the strike' { param($p) $e = At $p 'charge-trip' 'attack'; $e.first = $false; $e.number = 1 }
 Refuse $mighty 'not the first of its own order' 'the strike of another order' { param($p) (At $p 'charge-trip' 'attack').order = 7 }
 Refuse $mighty 'qualifying strike' 'a strike the product did not mark' { param($p) (At $p 'charge-trip' 'attack').qualifies = $false }
+# A charge the plan has him ride and the record calls one on foot, consistently: the strike unmarked, its request missing from every count.
+function Unseat($Plan, $Holder, [string]$Step, [bool]$Mounted) { $by = $(if ($Mounted) { 1 } else { -1 }); (Row $Plan $Step).result.mounted = $Mounted; (At $Plan $Step 'attack').qualifies = $Mounted; foreach ($f in 'requests','accepted') { $Plan.finish.controls.$f += $by }; foreach ($f in 'nativeCastRequestCount','dispatchAcceptedCount') { $Holder.game.$f += $by } }
+Refuse $gendarme 'Step charge-spearmiss mounted charge' 'a charge on foot where the plan has him ride, in every count' { param($p, $f, $o) Unseat $p $o 'charge-spearmiss' $false }
+Refuse $gendarme 'charge-spearmiss qualifying strike' 'a mounted charge whose strike alone is unmarked' { param($p) (At $p 'charge-spearmiss' 'attack').qualifies = $false }
+Refuse $mighty 'native control count requests' 'a mounted charge missing from the counts alone' { param($p) $p.finish.controls.requests-- }
 Refuse $mighty 'owner of the declared attack die' 'a declared die that decided another roll' { param($p) $d = At $p 'charge-trip' 'die'; $d.rule = 5 }
 foreach ($pair in @('mighty-l11','charge-tripmiss'), @('supreme-l20','charge-critical'), @('gendarme-l20','charge-critical')) {
     $world = New-KmcPlanSample $kmc "cav04-plan-$($pair[0])-01" 'unlinked-delivery'; $got = Read-Sample $world $null
