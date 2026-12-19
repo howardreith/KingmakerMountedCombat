@@ -456,8 +456,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanSettleOrder(actor, result);
             }
             // A refused turn-based command also ends acted; only a native act event proves the cast.
-            PlanVerdict(command != null && command.Result == UnitCommand.ResultType.Success && PlanActs(command) == 1, refuse, result, "The cast");
+            PlanVerdict(PlanCastDone(command), refuse, result, "The cast");
         }
+
+        private bool PlanCastDone(UnitUseAbility command) => command != null && command.Result == UnitCommand.ResultType.Success && PlanActs(command) == 1;
 
         // Genuine acts that did not fail. An ability that engages (the stock charge) acts without a result yet and ends later in its success; a
         // command that native only forces to its end never acts here.
@@ -632,8 +634,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // A unit with nothing left to do or to answer, for this many frames: in turn-based combat no game time passes inside a turn.
             if (kind == "idle")
             {
-                var quiet = Time.frameCount;
-                return PlanWait(() => { if (!PlanQuiet(unit)) quiet = Time.frameCount; return Time.frameCount - quiet >= count; }, within, "an idle " + PlanName(unit));
+                var quiet = planTrace.Frame;
+                return PlanWait(() => { if (!PlanQuiet(unit)) quiet = planTrace.Frame; return planTrace.Frame - quiet >= count; }, within, "an idle " + PlanName(unit));
             }
             return PlanWait(() =>
             {

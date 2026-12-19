@@ -622,7 +622,7 @@ public static partial class CavalierChassisProbe
     // The fixtures' own builder on this slot, as the plans fill it: a pinned feat, and where that feat has a list of its own the first legal entry.
     static JObject Built(Type build, object graph, LevelUpController controller, FeatureSelectionState open, BlueprintFeature pin)
     {
-        object made = Activator.CreateInstance(build, F, null, new object[] { null }, null); ((IDictionary<string, string>)Get(made, "Choices"))[((BlueprintFeatureSelection)open.Selection).AssetGuid] = pin.AssetGuid; var record = new JObject();
+        object made = Activator.CreateInstance(build, F, null, new object[] { null }, null); ((IDictionary<string, string>)Get(made, "Choices"))[((BlueprintFeatureSelection)open.Selection).AssetGuid] = pin.AssetGuid; Put(made, "Offers", true); var record = new JObject();
         MethodInfo choose = build.GetMethod("Choose", F); choose.Invoke(made, new object[] { controller, open, record }); if (open.Next != null) choose.Invoke(made, new object[] { controller, open.Next, record }); return record;
     }
 
@@ -688,10 +688,11 @@ public static partial class CavalierChassisProbe
         try
         {
             string refusedList = names[slot] + "IllegalAttempts"; LevelUp pinned = start(1, new[] { combat, archery, shield, n.ShieldFocus }); JObject record = Built(builder, graph, pinned.Controller, pinned.Open(slot), focus);
-            Check(string.Join("+", record["choices"].Values<string>().ToArray()) == names[slot] + "=WeaponFocus+WeaponFocus=WeaponFocus" && record[refusedList].All(r => !(bool)r["accepted"]) && pinned.Feats.EndsWith("+WeaponFocus") && pinned.Open(slot).Next.Selected,
+            Check(string.Join("+", record["choices"].Values<string>().ToArray()) == names[slot] + "=WeaponFocus+WeaponFocus=WeaponFocus" && record[refusedList].All(r => !(bool)r["accepted"]) && pinned.Feats.EndsWith("+WeaponFocus") && pinned.Open(slot).Next.Selected &&
+                string.Join("+", record[names[slot] + "Offered"].Values<string>().ToArray()) == "PowerAttackFeature+GreaterShieldFocus+WeaponFocus" && (int)record[names[slot] + "RankBefore"] == 0 && !(bool)record[names[slot] + "DuplicateAccepted"],
                 "C05A-2 the fixtures' builder takes a pinned Weapon Focus in the slot and its weapon: " + record["choices"].ToString(Newtonsoft.Json.Formatting.None));
             pinned = start(1, new BlueprintFeature[0]); record = Built(builder, graph, pinned.Controller, pinned.Open(slot), combat);
-            Check(record[refusedList].Any(r => (string)r["name"] == "WeaponFocus") && record[refusedList].All(r => !(bool)r["accepted"]) && pinned.Feats == "MountedCombatFeature", "C05A-2 with Mounted Combat open the slot refuses the builder's Weapon Focus");
+            Check(record[refusedList].Any(r => (string)r["name"] == "WeaponFocus") && record[refusedList].All(r => !(bool)r["accepted"]) && pinned.Feats == "MountedCombatFeature" && string.Join("+", record[names[slot] + "Offered"].Values<string>().ToArray()) == "MountedCombatFeature", "C05A-2 with Mounted Combat open the slot refuses the builder's Weapon Focus");
         }
         finally { patched.UnpatchAll("kmc.test.cavalier.builder"); }
 

@@ -140,13 +140,15 @@ public static partial class CavalierChassisProbe
 
     // ---- deliberate defects of the world, each for one reader refusal
     static string orderFault = "";
-    sealed class OrderMeddler : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RulePrepareDamage>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleSavingThrow>, IGlobalRulebookHandler<RuleRollD20>
+    sealed class OrderMeddler : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RulePrepareDamage>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleSavingThrow>, IGlobalRulebookHandler<RuleRollD20>, IGlobalRulebookHandler<RuleApplyBuff>
     {
         public UnitEntityData Rider;
         static void Extra(RulebookEvent evt, ModifiableValue stat, int value, ModifierDescriptor descriptor) { evt.AddTemporaryModifier(stat.AddModifier(value, (Fact)null, "defect", descriptor)); }
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
             if (orderFault == "knights-attack-none" && evt.Initiator == Rider && evt.Target.Descriptor.Buffs.RawFacts.OfType<Buff>().Any(b => b.Context != null && b.Context.SourceAbility != null && names[b.Context.SourceAbility].StartsWith("CavalierKnights"))) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -4, ModifierDescriptor.Penalty);
+            if (orderFault == "mark-leaks" && evt.Initiator == Rider && !Marked(evt.Target, "Cavalier") && field.Any(u => Marked(u, "CavalierChallenge"))) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 3, ModifierDescriptor.Morale);
+            if (orderFault == "braggart-any" && evt.Initiator == Rider && evt.Target.Descriptor.State.HasCondition(UnitCondition.Shaken)) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 2, ModifierDescriptor.Morale);
             if (orderFault == "braggart-none" && evt.Initiator == Rider && evt.Target.Descriptor.State.HasCondition(UnitCondition.Shaken)) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -2, ModifierDescriptor.Penalty);
             if (orderFault == "confirm-all" && evt.Initiator != Rider) evt.AutoCriticalConfirmation = true;
         }
@@ -157,10 +159,20 @@ public static partial class CavalierChassisProbe
         public void OnEventDidTrigger(RulePrepareDamage evt) { }
         public void OnEventAboutToTrigger(RuleCalculateAC evt) { if (orderFault == "shield-everywhere" && evt.Target != Rider && OrderStubs.Party.Contains(evt.Target)) Extra(evt, evt.Target.Stats.AC, 3, ModifierDescriptor.Dodge); if (orderFault == "dodge-all" && evt.Target == Rider) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.Dodge); }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
-        public void OnEventAboutToTrigger(RuleSavingThrow evt) { if (orderFault == "honor-all") Extra(evt, evt.Initiator.Stats.SaveWill, 2, ModifierDescriptor.Morale); }
+        public void OnEventAboutToTrigger(RuleSavingThrow evt) { if (orderFault == "second-inert" && evt.Initiator.Descriptor.Buffs.RawFacts.OfType<Buff>().Count(b => names[b.Blueprint] == "CavalierLionCallBuff") == 1 && evt.Initiator.Descriptor.Buffs.RawFacts.OfType<Buff>().Any(b => names[b.Blueprint] == "CavalierLionCallBuff" && b.Context.MaybeCaster != Rider)) Extra(evt, evt.Initiator.Stats.SaveWill, -2, ModifierDescriptor.Penalty);
+            if (orderFault == "honor-all") Extra(evt, evt.Initiator.Stats.SaveWill, 2, ModifierDescriptor.Morale); }
         public void OnEventDidTrigger(RuleSavingThrow evt) { }
         public void OnEventAboutToTrigger(RuleRollD20 evt) { if (orderFault == "second-die-always" && Rulebook.CurrentContext.PreviousEvent is RuleSavingThrow && evt.RerollsAmount == 0) evt.SetReroll(1, true, "defect"); }
         public void OnEventDidTrigger(RuleRollD20 evt) { }
+        static bool Marked(UnitEntityData unit, string ability) { return unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Any(b => b.Context != null && b.Context.SourceAbility != null && names[b.Context.SourceAbility].StartsWith(ability)); }
+        static bool Ordered(BlueprintBuff buff) { string name; return names.TryGetValue(buff, out name) && (name.StartsWith("CavalierLion") || name.StartsWith("CavalierCockatriceTriumph")); }
+        public void OnEventAboutToTrigger(RuleApplyBuff evt)
+        {
+            if (!Ordered(evt.Blueprint)) return;
+            if (orderFault == "grant-short") CavalierChassisProbe.Put(evt, "Duration", (TimeSpan?)(evt.Duration.Value - TimeSpan.FromSeconds(evt.Duration.Value.TotalSeconds > 6 ? 6 : 1.5)));
+            if (orderFault == "pet-omitted" && OrderStubs.Bodies[evt.Initiator.View] > 0.8f) evt.CanApply = false;
+        }
+        public void OnEventDidTrigger(RuleApplyBuff evt) { }
     }
 
     sealed class OrderPlay
@@ -328,7 +340,7 @@ public static partial class CavalierChassisProbe
             UnitCommand.ResultType done; var arguments = new object[] { command, null }; typeof(OrderStubs).GetMethod("Cast", F).Invoke(null, arguments); done = (UnitCommand.ResultType)arguments[1];
             var c = caster.CombatState.Cooldown;
             if (done == UnitCommand.ResultType.Success) { if (blueprint.ActionType == UnitCommand.CommandType.Standard) c.StandardAction = 6f; else if (blueprint.ActionType == UnitCommand.CommandType.Swift) c.SwiftAction = 6f; else if (orderFault == "triumph-costs") c.MoveAction = 3f; Act(command, done); }
-            if (orderFault == "uses-kept") foreach (var logic in blueprint.ComponentsArray.OfType<AbilityResourceLogic>()) caster.Descriptor.Resources.Restore(logic.RequiredResource);
+            if (orderFault == "uses-kept" || orderFault == "second-free" && fights > 1) foreach (var logic in blueprint.ComponentsArray.OfType<AbilityResourceLogic>()) caster.Descriptor.Resources.Restore(logic.RequiredResource);
             if (orderFault == "called-twice") Deliver(data, new TargetWrapper(target));
             if (orderFault.StartsWith("rounds-")) foreach (var unit in field.ToArray()) foreach (var buff in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => !b.IsPermanent && ReferenceEquals(b.Context.SourceAbility, blueprint)).ToArray()) Field(buff, "m_EndTime", buff.EndTime + TimeSpan.FromSeconds(orderFault == "rounds-doubled" ? 6 : -0.53));
             result["result"] = done.ToString(); result["acted"] = done == UnitCommand.ResultType.Success; Pass(0.2);

@@ -323,13 +323,13 @@ function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Ref
 $sword = New-KmcPlanSample $kmc 'cav05-plan-sword-l20-01'; $call = New-KmcPlanSample $kmc 'cav05-plan-lion-call-01'; $shield = New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01'; $cock = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l8-01'; $moment = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l15-01'
 Accept $sword 'sword-l20'; Accept $call 'lion-call'; Accept $shield 'lion-shield'; Accept $cock 'cockatrice-l8'; Accept $moment 'cockatrice-l15'
 Order 'sword-l20' 'honor-all' 'second Will save' 'By My Honor helps a rider of another alignment'
-Order 'sword-l20' 'mastery-twice' 'case C05A-2 Mounted Mastery' 'the mount''s Strength is added twice, and to every attack'
+Order 'sword-l20' 'mastery-twice' 'case C05A-2 on a charge' 'the mount''s Strength is added twice, and to every attack'
 Order 'sword-l20' 'knights-attack-none' 'case C05A-3 Knight''s Challenge adds' 'Knight''s Challenge is listed and takes no effect on the attack'
-Order 'sword-l20' 'uses-kept' 'case C05A-3 it has its own daily use' 'a challenge costs no use'
+Order 'sword-l20' 'uses-kept' 'ordinary uses after a challenge' 'a challenge costs no use'
 Order 'sword-l20' 'unlinked-delivery' 'that no attack made' 'the charge deals a second damage without an attack roll'
-Order 'lion-call' 'second-die-always' 'case C05B-1 a fear save that cannot frighten' 'every save under the call is rolled twice'
+Order 'lion-call' 'second-die-always' 'The save of doom-main rolled 2 dice' 'every save under the call is rolled twice'
 Order 'lion-call' 'dodge-all' 'case C05B-1 the dodge bonus' 'the dodge bonus counts against everybody'
-Order 'lion-call' 'called-twice' 'case C05B-1 Lion''s Call reaches' 'the call reaches each ally twice'
+Order 'lion-call' 'called-twice' 'call-first reached' 'the call reaches each ally twice'
 Order 'lion-call' 'rounds-doubled' 'case C05B-2 For the King ends' 'For the King lasts a round longer'
 Order 'lion-call' 'uses-kept' 'uses after' 'For the King costs no use'
 Order 'lion-shield' 'shield-everywhere' 'case C05B-3 an adjacent ally' 'the shield bonus has no limit of distance'
@@ -342,31 +342,68 @@ Order 'lion-call' 'rounds-clipped' 'did not last its rounds' 'the calls end half
 Refuse $call 'is not running out its own time' 'a call that became permanent' { param($p) @((Row $p 'seen-after').result.units[0].buffs | Where-Object { [string]$_.buff -clike 'CavalierLionCallBuff:*' })[0].seconds = $null }
 Refuse $call 'is not running out its own time' 'a call with a second cut from its time' { param($p) @((Row $p 'seen-after').result.units[0].buffs | Where-Object { [string]$_.buff -clike 'CavalierLionCallBuff:*' })[0].seconds -= 1 }
 Order 'cockatrice-l15' 'rounds-clipped' 'The moment did not last its rounds' 'the moment ends half a second early'
-Refuse $call 'did not end with a turn' 'For the King removed in a stranger''s turn' { param($p) @($p.events | Where-Object { $_.k -ceq 'buff-' -and $_.unit -ceq 'main' -and [string]$_.buff -clike 'CavalierLionKingBuff:*' })[0].turn = @(2, 't-turns') }
+Refuse $call 'did not end with a turn' 'For the King removed in a stranger''s turn' { param($p) @($p.events | Where-Object { $_.k -ceq 'buff-' -and $_.unit -ceq 'main' -and [string]$_.buff -clike 'CavalierLionKingBuff:*' })[0].turn[1] = 't-turns' }
 Order 'cockatrice-l8' 'always-alone' 'the damage over a shared foe' 'the damage bonus stays beside another threat'
 Order 'cockatrice-l8' 'braggart-none' 'case C05C-1 the free display' 'the bonus against a demoralized foe is listed and takes no effect'
 Order 'cockatrice-l8' 'glory-unlimited' 'case C05C-2 without an opportunity' 'Steal Glory needs no opportunity'
-Order 'cockatrice-l8' 'glory-doubled' 'case C05C-2 an ally''s confirmed critical' 'one critical is answered twice'
+Order 'cockatrice-l8' 'glory-doubled' 'opportunity attacks, not the rider''s four' 'one critical is answered twice'
 Order 'cockatrice-l8' 'unlinked-delivery' 'deliveries:' 'damage without an attack falls in an ally''s attack'
 Order 'cockatrice-l15' 'triumph-costs' 'case C05C-3 in real time' 'the moment costs movement'
-Order 'cockatrice-l15' 'uses-kept' 'case C05C-3 a second use' 'the moment costs no use'
+Order 'cockatrice-l15' 'uses-kept' 'triumph-real uses after' 'the moment costs no use'
 Order 'cockatrice-l15' 'rounds-doubled' 'case C05C-3 in turn-based combat' 'the moment lasts into his next turn'
-Order 'cockatrice-l15' 'glory-doubled' 'case C05C-2 Steal Glory' 'the ally''s critical is answered twice in his turn'
-Refuse $sword 'case C05A-1 the mounted bonus' 'the mounted bonus still there on foot' { param($p) $r = At $p 'attack-foot' 'roll'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'CavalierSwordChallengeFeature:x' } }
+Order 'cockatrice-l15' 'glory-doubled' 'opportunity attacks of the party' 'the ally''s critical is answered twice in his turn'
+Refuse $sword 'The attack of attack-foot holds 3 Morale' 'the mounted bonus still there on foot' { param($p) $r = At $p 'attack-foot' 'roll'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'CavalierSwordChallengeFeature:x' } }
 Refuse $sword 'hides CavalierByMyHonorFeature' 'a higher morale bonus in the save' { param($p) $r = At $p 'hold-rider' 'save'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'Other:x' } }
-Refuse $sword 'the confirmation bonus' 'no bonus to confirm' { param($p) (At $p 'charge-knight' 'roll').confirmBonus = 0 }
-Refuse $sword 'case C05A-2 a mounted feat' 'a slot that refused nothing' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts = @() }
+Refuse $sword 'charge-knight confirmation bonus' 'the Charisma bonus in place of the 4 to confirm' { param($p) (At $p 'charge-knight' 'roll').confirmBonus = 5 }
+Refuse $sword 'or refuses none' 'a slot that refused nothing' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts = @() }
 Refuse $sword 'accepted a feat it does not offer' 'a slot that took a refused feat' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts[0].accepted = $true }
 Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its weapon' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace(':Longsword', '') }) }
-Refuse $call 'case C05B-1 a save that could frighten' 'one die where two are due' { param($p) (At $p 'fear-main' 'save').d20 = 20 }
+Refuse $call 'fear-second dice kept' 'one die where two are due' { param($p) (At $p 'fear-second' 'save').d20 = 20 }
 Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($p) (At $p 'attack-king' 'attack').PSObject.Properties.Remove('turn') }
 Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) (At $p 'strike-near' 'roll').acSources = @() }
 Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = At $p 'strike-far' 'roll'; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
 Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
 Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
-Refuse $cock 'case C05C-2 nobody else answers' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
+Refuse $cock 'opportunity attacks, not the rider''s four' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
 Refuse $moment 'confirms with a die that was never rolled' 'a confirmation that was neither rolled nor automatic' { param($p) (At $p 'attack-real' 'roll').autoConfirm = $false }
 Refuse $moment 'automatic confirmation' 'an automatic confirmation that shows a die' { param($p) (At $p 'attack-real' 'roll').confirmRoll = 12 }
+
+# Review r01 of the Sprint 05 plans: what each finding named is refused.
+Order 'sword-l20' 'mark-leaks' 'the attack bonus against another foe' 'the mounted bonus counts against every foe while one is marked'
+Refuse $sword 'what the slot offers' 'a slot that also offers a combat feat' { param($p) $r = @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0]; $r.CavalierBonusMountedFeatSelectionOffered = @($r.CavalierBonusMountedFeatSelectionOffered) + 'PowerAttackFeature' }
+Refuse $sword 'rank before' 'a feat the rider already had' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionRankBefore = 1 }
+Refuse $sword 'taking the feat twice' 'a feat taken twice' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionDuplicateAccepted = $true }
+Refuse $sword 'once at rank 1' 'a second rank' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace('bf8ac7e:1:', 'bf8ac7e:2:') }) }
+Refuse $sword 'swift action' 'a second mark refused only for the swift action' { param($p) @((Row $p 'challenge-second').before | Where-Object { $_.unit -ceq 'rider' })[0].actions[2] = 3 }
+Order 'lion-call' 'grant-short' 'CavalierLionCallBuff of call-first on' 'Lion''s Call is granted a round short'
+Order 'lion-call' 'grant-short' 'CavalierLionKingBuff of king-turns on' 'For the King is granted short'
+Order 'cockatrice-l15' 'grant-short' 'The moment of triumph-turns was not given for 6 s' 'the moment is granted short'
+Order 'lion-call' 'pet-omitted' 'call-first reached' 'the companions in reach are left out'
+Order 'lion-shield' 'pet-omitted' 'king-one reached' 'For the King leaves the companions out'
+Order 'lion-call' 'second-inert' 'the other Lion''s bonus to the save' 'the weaker Lion''s call does nothing'
+Refuse $call 'fear-both dice kept' 'a third die under both calls' { param($p) (At $p 'fear-both' 'save').d20 = @(20, 3, 20, 20) }
+Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @((At $p 'mark-strikes' 'roll').acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
+Order 'lion-shield' 'second-free' 'uses after the second fight''s call' 'the second fight''s call costs no use'
+Order 'lion-shield' 'ability-lost' 'king-again is not the refusal of a held ability' 'the ability is gone when it should be refused'
+Order 'cockatrice-l15' 'ability-lost' 'triumph-again is not the refusal of a held ability' 'the ability is gone when it should be refused'
+Order 'lion-shield' 'other-condition' 'king-again is not the refusal of a held ability' 'another condition keeps it from being used'
+Refuse $sword 'was not refused for its empty pool' 'a refusal with a use left' { param($p) (Row $p 'knights-spent').result.pool[1] = 1 }
+Refuse $shield 'strike-rider armor class' 'a riding Lion who shields himself' { param($p) (At $p 'strike-rider' 'roll').ac += 3 }
+Order 'cockatrice-l8' 'braggart-any' 'the attack bonus against it' 'the bonus counts against every shaken foe'
+Refuse $cock 'the Dazzling Display feat' 'a rider without the feat itself' { param($p) $p.actors.rider.sheet.features = @($p.actors.rider.sheet.features | Where-Object { [string]$_ -cnotlike 'DazzlingDisplayFeature:*' }) }
+function Swings($Plan) { return @($Plan.events | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'rider' -and -not $_.opportunity -and $_.step -cin @('running','crit-running','answer-running','settle-running') }) }
+function Reacts($Plan, [string]$Kind) { return @($Plan.events | Where-Object { $_.k -ceq $Kind -and $(if ($Kind -ceq 'command') { $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' } else { $_.opportunity }) }) }
+Refuse $cock 'between two swings of one full attack' 'two separate single attacks around the answer' { param($p) (Swings $p)[1].order = 999999 }
+Refuse $cock 'orders:' 'two swings with the same number' { param($p) (Swings $p)[1].number = 0 }
+Refuse $cock 'orders:' 'a first swing that already ended its command' { param($p) $s = (Swings $p)[0]; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })[0].result = 'Success' }
+Refuse $cock 'was charged again' 'a full attack paid twice' { param($p) (Swings $p)[1].standing.rider[2] = 6 }
+Refuse $cock 'answers' 'both answers to the first of two criticals' { param($p) $a = Reacts $p 'command'; $a[2].cause = $a[1].cause }
+Refuse $cock 'is not the one answer of' 'an opportunity attack that another rule gave' { param($p) (Reacts $p 'command')[0].source = $null }
+Refuse $cock 'answers something else' 'one more answer for no critical' { param($p) (Reacts $p 'command')[3].cause = 0 }
+Refuse $cock 'opportunities after' 'an answer in the full attack that cost nothing' { param($p) @((Row $p 'answer-running').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[3] += 1 }
+foreach ($i in 0..3) { Refuse $cock 'still open' ('a plan that ended with ' + @('a command','a queued command','a maintained order','a waiting reaction')[$i]) { param($p) $p.finish.drained[$i] = 1 } }
+$frozen = [IO.File]::ReadAllText((Join-Path $plans 'cockatrice-l15.json')).Replace('"for": "idle", "unit": "rider", "count": 30, "within": 20', '"for": "seconds", "unit": "rider", "count": 1')
+Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -clike '*settle-turns waited in vain*') 'OFFLINE a wait for game time inside a turn never ends'
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.

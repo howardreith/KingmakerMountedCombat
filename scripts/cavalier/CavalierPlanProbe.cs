@@ -257,6 +257,66 @@ public static class CavalierPlanProbe
         left = release("{\"steps\":[{\"id\":\"b\"}]}", false); Check(left["steps"][0]["stopped"].Type == JTokenType.String && (bool)left["diceReleased"], "evidence that cannot be read never keeps the dice patch: " + left["steps"][0]["stopped"]);
     }
 
+    // ---- when a cast counts as done: one genuine act and the command's own success, whatever the act itself already said
+    static object Tracing(Func<UnitEntityData, string> name, Func<int> frame) { return Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), name, frame, (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null); }
+    static void Casting()
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"); var rider = Unit("id-rider"); object host = Blank(type), trace = Tracing(u => u == rider ? "rider" : null, () => 1); Set(host, "planTrace", trace);
+        try
+        {
+            Func<string[], string, bool> done = (acts, end) =>
+            {
+                var command = Blank<Kingmaker.UnitLogic.Commands.UnitUseAbility>(); Set(command, "Executor", rider); Func<string, object> result = text => Enum.Parse(typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand.ResultType), text);
+                foreach (string act in acts) { Set(command, "Result", result(act)); ((Kingmaker.PubSubSystem.IUnitCommandActHandler)trace).HandleUnitCommandDidAct(command); }
+                Set(command, "Result", result(end)); return (bool)type.GetMethod("PlanCastDone", F).Invoke(host, new object[] { command });
+            };
+            Check(done(new[] { "Success" }, "Success") && done(new[] { "None" }, "Success"), "a cast is done that acts with its success, and one that engages first and succeeds later, as the stock charge");
+            Check(!done(new[] { "Fail" }, "Fail") && !done(new[] { "Fail" }, "Success") && !done(new[] { "None" }, "Interrupt") && !done(new string[0], "Success") && !done(new[] { "None", "None" }, "Success") && !(bool)type.GetMethod("PlanCastDone", F).Invoke(host, new object[] { null }),
+                "a failed, an interrupted, a twice acting and a merely forced cast are not, nor one that was never given");
+        }
+        finally { ((IDisposable)trace).Dispose(); }
+    }
+
+    // ---- an early end in the middle of real orders, on the product's own attack step and settlement: nothing is settled while a command, a
+    // queue, a maintained order or a waiting reaction is left
+    static readonly List<Kingmaker.UnitLogic.Commands.Base.UnitCommand> dispatched = new List<Kingmaker.UnitLogic.Commands.Base.UnitCommand>(); static object services;
+    public static bool Dispatch(Kingmaker.UnitLogic.Commands.UnitCommands __instance, Kingmaker.UnitLogic.Commands.Base.UnitCommand cmd) { dispatched.Add(cmd); var slots = (Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(__instance, "Raw"); slots[0] = cmd; return false; }
+    public static void Services(ref object __result) { __result = services; }
+    static void Draining(Harmony12.HarmonyInstance harmony, Game game)
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"), world = K("Integration.MountedWorldService"), opportunity = K("Integration.CavalierOpportunity"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
+        MethodInfo run = typeof(Kingmaker.UnitLogic.Commands.UnitCommands).GetMethods(F).Single(m => m.Name == "Run" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Kingmaker.UnitLogic.Commands.Base.UnitCommand));
+        stub(run, "Dispatch"); stub(typeof(UnitEntityData).GetProperty("IsInCombat", F).GetGetMethod(true), "No"); MethodInfo of = world.GetMethod("ForActor", F);
+        harmony.Patch(of, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Services", F)), null);
+        object relationship = Blank(K("Integration.GameMountedRelationshipService")), pairs = Blank(world); Set(relationship, "World", pairs); object controller = Blank(K("Integration.MountedCombatController")); services = null;
+        UnitEntityData main = Unit("id-main"), owner = Unit("id-owner"), foe = Unit("id-foe"); foreach (var unit in new[] { main, owner, foe }) Set(unit, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(unit));
+        object request = Blank(K("Diagnostics.RuntimeRequest")), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")), host = Blank(type); Set(request, "Scenario", "cavalier-plan"); Set(admission, "request", request); Set(host, "fixtureAdmission", admission); Set(host, "plan", new JObject()); Set(host, "relationship", relationship);
+        Set(host, "planUnits", new Dictionary<string, UnitEntityData> { { "main", main }, { "owner", owner }, { "t1", foe } }); Set(host, "planNames", new Dictionary<UnitEntityData, string> { { main, "main" }, { owner, "owner" }, { foe, "t1" } }); Set(host, "planSelection", new[] { main });
+        object trace = Tracing(u => u == main ? "main" : u == owner ? "owner" : u == foe ? "t1" : null, () => 1); Set(host, "planTrace", trace); Func<bool> settle = () => (bool)type.GetMethod("SettlePlan", F).Invoke(host, null); Func<JToken> receipt = () => ((JObject)Get(host, "plan"))["drained"];
+        var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object held = shown.GetValue(null, null); var manager = Blank<Kingmaker.UI.Selection.SelectionManager>(); Set(manager, "SelectedUnits", new List<UnitEntityData> { main }); shown.GetSetMethod(true).Invoke(null, new object[] { manager });
+        try
+        {
+            dispatched.Clear(); var result = new JObject(); string ended = null; int checks = 0;
+            var step = (IEnumerator)type.GetMethod("PlanAttack", F).Invoke(host, new object[] { main, foe, false, false, owner, false, false, result });
+            var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { step, (Action)(() => { if (dispatched.Count == 2 && ++checks > 2) throw new InvalidOperationException("custody"); }) });
+            try { while (flat.MoveNext()) { } } catch (InvalidOperationException error) { ended = error.Message; } ((IDisposable)flat).Dispose();
+            Check(ended == "custody" && dispatched.Count == 2 && !main.Commands.Empty && !owner.Commands.Empty && !settle() && receipt() == null, "custody lost while two attacks are under way (" + dispatched.Count + " given, ended by: " + ended + "): both commands are still there and nothing is settled");
+            ((Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(main.Commands, "Raw"))[0] = null; bool one = settle(); ((Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(owner.Commands, "Raw"))[0] = null; owner.Commands.Queue.AddLast(dispatched[1]);
+            Check(!one && owner.Commands.Empty && !settle() && receipt() == null, "nor while one of them goes on, or only waits in the native queue");
+            owner.Commands.Queue.Clear(); services = Blank(K("Integration.MountedPairServices")); Set(services, "Combat", controller); Set(controller, "stockIntentTarget", foe); bool maintained = settle(); Set(controller, "stockIntentTarget", null);
+            Check(!maintained && receipt() == null, "nor while a pair's maintained order is left");
+            opportunity.GetMethod("Offer", F).Invoke(null, new object[] { null, main, foe, null, null }); bool waits = settle(); opportunity.GetMethod("Clear", F).Invoke(null, null);
+            Check(!waits && receipt() == null, "nor while a reaction still waits for its moment"); returned = new[] { main };
+            Check(settle() && receipt().ToString(Newtonsoft.Json.Formatting.None) == "[0,0,0,0]", "with all of it gone the early end settles, and records the four empty counts");
+
+            // The same quiet, waited for by frames: no game time passes inside a turn.
+            int at = 100; ((IDisposable)trace).Dispose(); trace = Tracing(u => null, () => at); Set(host, "planTrace", trace); TimeSpan clock = game.Player.GameTime; main.Commands.Queue.AddLast(dispatched[0]);
+            var idle = (IEnumerator)type.GetMethod("PlanAwait", F).Invoke(host, new object[] { game, JObject.Parse("{\"for\":\"idle\",\"count\":30}"), main, new JObject() }); while (at < 140 && idle.MoveNext()) at++; bool busy = at == 140; main.Commands.Queue.Clear(); while (at < 400 && idle.MoveNext()) at++;
+            Check(busy && at >= 169 && at <= 171 && game.Player.GameTime == clock, "the idle wait ends thirty quiet frames after the last order, with the game clock standing still");
+        }
+        finally { ((IDisposable)trace).Dispose(); shown.GetSetMethod(true).Invoke(null, new object[] { held }); harmony.Unpatch(run, Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan"); }
+    }
+
     static void Selection()
     {
         Type request = K("Diagnostics.RuntimeRequest"), selection = K("Diagnostics.CavalierPlanSelection"), host = K("Diagnostics.RuntimeAutomationHost");
@@ -398,7 +458,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
+            Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);
