@@ -222,13 +222,18 @@ public static class CavalierPlanProbe
             Func<float[], string[]> move = places =>
             {
                 walker = Unit("id-walker"); Set(walker, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(walker)); Set(walker, "m_Position", new UnityEngine.Vector3(9f, 0f, 0f)); reached = new Queue<float>(places); groundOrders = 0; object host = Blank(type); var result = new JObject(); string why = "";
-                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMoveHome", F).Invoke(host, new object[] { walker, result }), (Action)(() => { }) });
+                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMove", F).Invoke(host, new object[] { walker, 0f, result }), (Action)(() => { }) });
                 try { while (flat.MoveNext()) Set(host, "elapsedSeconds", (double)Get(host, "elapsedSeconds") + 0.6); } catch (InvalidOperationException error) { why = error.Message; }
                 return new[] { groundOrders + "/" + result["orders"] + "/" + (result["gap"] == null ? "none" : result["gap"].ToString()), why };
             };
             Check(move(new[] { 0f })[0] == "1/1/0", "a ground order that arrives is given once");
             Check(string.Join(" ", move(new[] { 4f, 0f })) == "2/2/0 ", "one that ends short is given again, and the number is recorded");
-            string[] blocked = move(new[] { 4f, 3f, 2f, 0f }); Check(blocked[0] == "3/3/none" && blocked[1].Contains("2 m from the arena's start"), "after three short orders the step fails: " + blocked[1]);
+            // A walk of nine steps of one metre, a tenth of a second of game time each, after two idle frames; the speed is the one at its first step.
+            walker = Unit("id-walker"); Set(walker.Descriptor, "Stats", new CharacterStats(walker.Descriptor)); walker.Stats.Speed.BaseValue = 40; Set(walker, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(walker)); reached = new Queue<float>(new[] { 9f }); object walking = Blank(type); var seen = new JObject();
+            var steps = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMove", F).Invoke(walking, new object[] { walker, 0f, seen }), (Action)(() => { }) });
+            for (int i = 0; steps.MoveNext(); i++) { Set(walking, "elapsedSeconds", (double)Get(walking, "elapsedSeconds") + 0.1); Game.Instance.Player.GameTime += TimeSpan.FromSeconds(0.1); if (i >= 2 && i < 11) { Set(walker, "m_Position", new UnityEngine.Vector3(10f - i, 0f, 0f)); if (i == 5) walker.Stats.Speed.BaseValue = 30; } }
+            var walks = (JArray)seen["walks"]; Check(walks.Count == 1 && Math.Abs((double)walks[0][0] - 9) < 0.01 && Math.Abs((double)walks[0][1] - 0.9) < 0.01 && (int)walks[0][2] == 40, "a walk is measured from its first step to its last: " + walks.ToString(Newtonsoft.Json.Formatting.None));
+            string[] blocked = move(new[] { 4f, 3f, 2f, 0f }); Check(blocked[0] == "3/3/none" && blocked[1].Contains("2 m from its point of the lane"), "after three short orders the step fails: " + blocked[1]);
         }
         finally { shown.GetSetMethod(true).Invoke(null, new object[] { held }); }
     }

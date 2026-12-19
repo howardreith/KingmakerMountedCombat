@@ -570,7 +570,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["unit"] = name(unit), ["f"] = frame(), ["t"] = Now, ["life"] = d.State.LifeState.ToString(), ["hp"] = unit.HPLeft,
                 ["at"] = new JArray(Round(unit.Position.x), Round(unit.Position.y), Round(unit.Position.z)), ["combat"] = unit.IsInCombat, ["prone"] = d.State.Prone.Active,
                 ["actions"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction), unit.CombatState.AttackOfOpportunityCount),
-                ["idle"] = unit.Commands.Empty,
+                ["idle"] = unit.Commands.Empty, ["waits"] = unit.CombatState.IsWaitingInitiative, ["speed"] = d.Stats.Speed.ModifiedValue,
                 ["stats"] = RuntimeAutomationHost.PlanStats(unit, StatType.Strength, StatType.Charisma, StatType.AC, StatType.SaveFortitude, StatType.SaveReflex, StatType.SaveWill, StatType.SkillPersuasion, StatType.AdditionalAttackBonus, StatType.AdditionalDamage),
                 ["conditions"] = Rows(Enum.GetValues(typeof(UnitCondition)).Cast<UnitCondition>().Where(d.State.HasCondition), c => c.ToString()),
                 ["buffs"] = Rows(d.Buffs.RawFacts.OfType<Buff>(), BuffFacts),
