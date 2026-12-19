@@ -339,7 +339,7 @@ public static partial class CavalierChargeProbe
                 typeof(RuleCalculateWeaponStats).GetMethod("OnTrigger", F), K("Diagnostics.NativeAttackBonusEvidence").GetMethod("Capture", F) }) try { harmony.Patch(caller, null, null, new HarmonyMethod(own("Redirect"))); } catch (Exception error) { throw new InvalidOperationException("redirect in " + caller, error); }
             // The product's own patches of the native rules, registered through production's own route.
             Func<string, HarmonyMethod> production = name => (HarmonyMethod)K("Integration.MountedPatchController").GetMethod("Registration", F).Invoke(null, new object[] { hooks.GetMethod(name, F) });
-            harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, production("MountedCombatDefenseTranspiler"));
+            foreach (string hook in new[] { "MountedCombatDefenseTranspiler", "CavalierRollTranspiler" }) harmony.Patch(typeof(RuleAttackRoll).GetMethod("OnTrigger", F), null, null, production(hook));
             harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, production("CavalierCalculationTranspiler"));
             stub(effects.GetMethod("Source", F), "ChargeFact"); stub(typeof(UnitProgressionData).GetMethod("GetClassLevel", F, null, new[] { typeof(BlueprintCharacterClass) }, null), "ClassLevel");
             stub(typeof(Kingmaker.View.UnitEntityView).GetMethod("get_Corpulence", F), "Corpulence"); stub(typeof(UnitEntityData).GetMethod("HasLOS", F, null, new[] { typeof(UnitEntityData) }, null), "Sight");
