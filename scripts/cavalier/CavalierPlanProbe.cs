@@ -87,7 +87,7 @@ public static class CavalierPlanProbe
     // The cleanup after an early end, on the product's own method: the selection an order changed returns before the fixture settles.
     public static bool Yes(ref bool __result) { __result = true; return false; }
     static UnitEntityData[] returned;
-    public static void Select(Kingmaker.UI.Selection.SelectionManager manager, IEnumerable<Kingmaker.View.UnitEntityView> views, bool additive) { if (returned != null) { manager.SelectedUnits.Clear(); manager.SelectedUnits.AddRange(returned); } }
+    public static void Select(Kingmaker.UI.Selection.SelectionManager manager, IEnumerable<Kingmaker.View.UnitEntityView> views, bool additive) { selections++; if (returned != null) { manager.SelectedUnits.Clear(); manager.SelectedUnits.AddRange(returned); } }
     public static IEnumerable<Harmony12.CodeInstruction> SelectHere(IEnumerable<Harmony12.CodeInstruction> code)
     {
         foreach (var i in code) { var called = i.operand as MethodInfo; if (called != null && called.Name == "MultiSelect") { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = typeof(CavalierPlanProbe).GetMethod("Select", F); } yield return i; }
@@ -317,48 +317,193 @@ public static class CavalierPlanProbe
         finally { ((IDisposable)trace).Dispose(); shown.GetSetMethod(true).Invoke(null, new object[] { held }); harmony.Unpatch(run, Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan"); }
     }
 
-    // ---- a run stopped by a native dialog or by lost custody in the middle of a held pause, in turn-based mode: on the product's own sequence
-    // runner, pause end, release and settlement nothing lets the game go on, gives an order or changes its mode; with the way clear again all of
-    // it is returned. The held pause itself is this probe's: the product's three stand in the fights of other scenarios.
-    static bool heldNow = true, dialogNow, pausedNow; static readonly List<bool> pauseWrites = new List<bool>();
-    public static bool Held(ref bool __result) { __result = heldNow; return false; }
-    public static bool Dialogs(ref bool __result) { __result = dialogNow; return false; }
+    // ---- a run that has to stop: a native message box, or a plan whose admission no longer stands although both of the launcher's locks are
+    // still held. Real here: the box and its reading, the two lock files, the transaction's own files and the whole admission (AssertLive), the
+    // mode setting with its callback, the sequence runner, every finally block (of the compiled iterators) and the finish of the isolated run
+    // with its eight seconds. Stubbed by name: the pause, combat over, the mounted pair and its dismount click, the native selection, the result.
+    static bool pausedNow, mounted; static int modeCalls, selections, clicks; static readonly List<bool> pauseWrites = new List<bool>(); static string ended; static UnitEntityData ridden; static object available;
+    public static bool Held(ref bool __result) { __result = true; return false; }
+    public static bool Dialogs(ref bool __result) { __result = false; return false; }
     public static bool Paused(ref bool __result) { __result = pausedNow; return false; }
     public static bool SetPaused(bool value) { pausedNow = value; pauseWrites.Add(value); return false; }
+    public static bool Ended(string status, IReadOnlyList<string> errors) { ended = status + ": " + string.Join(" | ", errors.ToArray()); return false; }
+    // Two calls of the finish read the engine's frame counter and cannot be compiled outside it. None of these runs has the Challenge's own pair or
+    // the armor observation: the one answers true, the other does nothing.
+    public static bool NoPair(object host) { return true; }
+    public static void NoArmor(object host) { }
+    public static IEnumerable<Harmony12.CodeInstruction> WithoutPair(IEnumerable<Harmony12.CodeInstruction> code)
+    {
+        foreach (var i in code) { var called = i.operand as MethodInfo; if (called != null && (called.Name == "SettleMountedChallenge" || called.Name == "CloseArmorProbe")) i.operand = typeof(CavalierPlanProbe).GetMethod(called.Name == "CloseArmorProbe" ? "NoArmor" : "NoPair", F); yield return i; }
+    }
+    static string savedAt; public static bool SavedAt(ref string __result) { __result = savedAt; return false; }
+    public static bool Owners(ref JArray __result) { __result = new JArray(); return false; }
+    public static bool Ridden(ref UnitEntityData __result) { __result = mounted ? ridden : null; return false; }
+    public static bool Available(ref object __result) { __result = available; return false; }
+    public static bool Click(object controls, UnitEntityData caster, object ability, UnitEntityData target) { clicks++; mounted = false; return true; }
+    public static IEnumerable<Harmony12.CodeInstruction> ClickHere(IEnumerable<Harmony12.CodeInstruction> code)
+    {
+        foreach (var i in code) { var called = i.operand as MethodInfo; if (called != null && called.Name == "Click") i.operand = typeof(CavalierPlanProbe).GetMethod("Click", F); yield return i; }
+    }
+
+    // A compiled iterator of the product, stopped inside the block whose finally ran() recognizes: the same Dispose the fixture calls. lend()
+    // gives its local variables, anew for every try.
+    static IEnumerator Stopped(Type type, object host, string method, Func<Dictionary<string, object>> lend, Func<bool> ran)
+    {
+        Type made = type.GetNestedTypes(F).Single(t => t.Name.StartsWith("<" + method + ">d__"));
+        Func<int, IEnumerator> fill = state =>
+        {
+            object machine = Blank(made); var scopes = new List<object> { machine }; var locals = lend();
+            foreach (FieldInfo field in made.GetFields(F).Where(f => f.FieldType.Name.Contains("DisplayClass"))) { object scope = Blank(field.FieldType); field.SetValue(machine, scope); scopes.Add(scope); }
+            foreach (object scope in scopes) foreach (FieldInfo field in scope.GetType().GetFields(F))
+            {
+                object outer = scopes.Skip(1).FirstOrDefault(s => s.GetType() == field.FieldType), value; string name = field.Name.Contains(">5__") ? field.Name.Substring(1, field.Name.IndexOf('>') - 1) : field.Name;
+                if (outer != null) field.SetValue(scope, outer); else if (field.Name == "<>4__this") field.SetValue(scope, host); else if (locals.TryGetValue(name, out value)) field.SetValue(scope, value);
+            }
+            made.GetField("<>1__state", F).SetValue(machine, state); return (IEnumerator)machine;
+        };
+        for (int state = 1; state < 60; state++) { try { ((IDisposable)fill(state)).Dispose(); } catch (Exception) { } if (ran()) return fill(state); }
+        throw new InvalidOperationException("no state of " + method + " runs the expected finally");
+    }
+
+    // The loaded world the admission reads, and its authority: the one load of this run's one copied save.
+    static void Admit(object host, Game game, UnitEntityData rider, string root)
+    {
+        object admission = Get(host, "fixtureAdmission"), authority = Blank(K("Diagnostics.PersistenceSaveAuthorization")), isolation = Blank(K("Diagnostics.IsolatedCampaignColdIsolation"));
+        Set(authority, "Root", root); Set(authority, "sync", new object()); Set(authority, "admittedNativeLoadRequests", 1); Set(isolation, "authority", authority); Set(isolation, "runtimeLease", new System.IO.MemoryStream()); Set(isolation, "Ready", true);
+        K("Integration.NativePersistenceIsolation").GetField("authority", F).SetValue(null, authority); Set(admission, "isolation", isolation); Set(admission, "saves", Blank(K("Diagnostics.RuntimeSaveAuthorization"))); Set(admission, "graph", Blank(K("Integration.CavalierClassGraph")));
+        UnitEntityData pet = Unit("id-pet"), main = Unit("id-main"); var horse = Blank<BlueprintUnit>(); horse.AssetGuid = (string)K("Integration.HorseCompanionBlueprintService").GetField("UnitGuid", F).GetValue(null); Set(pet.Descriptor, "Blueprint", horse);
+        foreach (var unit in new[] { rider, pet }) Set(unit, "m_IsInGame", true); Set(rider.Descriptor, "m_Pet", (UnitReference)pet); pet.Descriptor.Master = rider;
+        var progression = Blank<UnitProgressionData>(); var level = Blank<ClassData>(); level.Level = 1; Set(progression, "Classes", new List<ClassData> { level }); var features = Blank<FeatureCollection>(); Set(features, "m_Facts", new List<Kingmaker.Blueprints.Facts.Fact> { Blank<Feature>() }); Set(progression, "Features", features); Set(rider.Descriptor, "Progression", progression);
+        savedAt = root; Set(game, "SaveManager", Blank<Kingmaker.EntitySystem.Persistence.SaveManager>()); game.Player.GameId = "game"; Set(game.Player, "m_MainCharacter", (UnitReference)main); Set(game.Player, "PartyCharacters", new List<UnitReference> { rider });
+        var area = Blank<Kingmaker.Blueprints.Area.BlueprintArea>(); area.AssetGuid = "area"; object loader = Blank(typeof(Game).GetField("m_SceneLoader", F).FieldType); Set(loader, "CurrentlyLoadedArea", area); Set(game, "m_SceneLoader", loader); Set(admission, "Rider", rider); Set(admission, "Horse", pet);
+    }
+
     static IEnumerator HeldPause(Type type, object host, Game game)
     {
         Set(host, "tacticianHoldPause", true);
-        try { game.IsPaused = true; for (int i = 0; i < 5; i++) yield return null; }
-        finally { type.GetMethod("EndHeldPause", F).Invoke(host, null); }
+        try { try { game.IsPaused = true; for (int i = 0; i < 5; i++) yield return null; } finally { type.GetMethod("EndHeldPause", F).Invoke(host, null); } }
+        finally { type.GetMethod("PlanRelease", F).Invoke(host, null); }
     }
+
     static void Interrupted(Harmony12.HarmonyInstance harmony, Game game)
     {
-        Type type = K("Diagnostics.RuntimeAutomationHost"), probe = K("Diagnostics.NativeModeTransitionProbe"); var paused = typeof(Game).GetProperty("IsPaused", F);
-        harmony.Patch(paused.GetGetMethod(), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Paused", F)), null, null); harmony.Patch(paused.GetSetMethod(), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("SetPaused", F)), null, null);
-        foreach (string idle in new[] { "PlanPeace", "PlanIdle" }) harmony.Patch(type.GetMethod(idle, F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Yes", F)), null, null);
-        var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object window = shown.GetValue(null, null); var manager = Blank<Kingmaker.UI.Selection.SelectionManager>(); var rider = Unit("id-rider"); Set(manager, "SelectedUnits", new List<UnitEntityData> { rider }); shown.GetSetMethod(true).Invoke(null, new object[] { manager });
+        Type type = K("Diagnostics.RuntimeAutomationHost"), probe = K("Diagnostics.NativeModeTransitionProbe"), endProbe = K("Diagnostics.Phase3dHorseScenarioTranche").GetNestedTypes(F).Single(t => t.Name == "NativeAutomaticEndProbe");
+        foreach (string real in new[] { "PlanHeld", "PlanLive", "CavalierDialogShown" }) harmony.Unpatch(type.GetMethod(real, F), Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan");
+        harmony.Unpatch(K("Diagnostics.CavalierCombatFixtureAdmission").GetMethod("AssertLive", F), Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan");
+        Action<MethodBase, string> stub = (method, with) => { if (method == null) throw new MissingMethodException(with); harmony.Unpatch(method, Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan"); harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null); };
+        var paused = typeof(Game).GetProperty("IsPaused", F); stub(paused.GetGetMethod(), "Paused"); stub(paused.GetSetMethod(), "SetPaused"); foreach (string idle in new[] { "PlanPeace", "PlanIdle" }) stub(type.GetMethod(idle, F), "Yes");
+        foreach (string finishes in new[] { "WaitForChallengeTargetCleanup", "FinishCavalierIsolatedCold" }) harmony.Patch(type.GetMethod(finishes, F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("WithoutPair", F))); stub(type.GetMethod("Complete", F), "Ended"); stub(type.GetMethod("CaptureControlOwners", F), "Owners"); stub(type.GetMethod("PlanMountedRider", F), "Ridden"); stub(type.GetMethod("ReleaseCavalierAreaItem", F), "Skip");
+        stub(K("Integration.NativeMountedControlService").GetMethods(F).Single(m => m.Name == "Evaluate" && m.GetParameters().Length == 2), "Available"); available = Activator.CreateInstance(K("Domain.NativeMountedControlAvailability"), new object[] { true, true, "" }); harmony.Patch(type.GetMethod("SettlePlan", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("ClickHere", F)));
+        foreach (MethodInfo lambda in type.GetNestedTypes(F).Where(t => t.Name.Contains("DisplayClass")).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly)).Where(m => m.Name.StartsWith("<ChallengeTargetTypes>b__") && m.ReturnType == typeof(void) && m.GetParameters().Length == 0))
+            harmony.Patch(lambda, null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("SelectHere", F)));
+        stub(K("Diagnostics.PersistenceSaveAuthorization").GetMethod("MatchesLoadedIsolatedCampaignColdPlan", F), "Yes"); stub(K("Diagnostics.RuntimeSaveAuthorization").GetMethod("IsExactPersistenceScope", F), "Yes"); stub(typeof(Kingmaker.EntitySystem.Persistence.SaveManager).GetProperty("SavePath", F).GetGetMethod(true), "SavedAt");
+        Set(game, "m_ModesCount", new int[64]);
+        var box = Blank<Kingmaker.UI.DialogMessageBox>(); object shownBox = Kingmaker.UI.DialogMessageBox.Instance; typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(box, new IntPtr(1)); Kingmaker.UI.DialogMessageBox.Instance = box; Action<bool> open = value => Set(box, "IsShown", value);
+        var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object window = shown.GetValue(null, null); var manager = Blank<Kingmaker.UI.Selection.SelectionManager>(); shown.GetSetMethod(true).Invoke(null, new object[] { manager });
+        UnitEntityData rider = Unit("id-rider"), other = Unit("id-other"); ridden = rider; Action alone = () => Set(manager, "SelectedUnits", new List<UnitEntityData> { rider }); returned = new[] { rider, other };
+        string lab = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-plan-" + Guid.NewGuid().ToString("N")), run = "cav04-plan-mighty-l11-01", token = new string('a', 32); var locks = new List<System.IDisposable>();
         try
         {
-            foreach (string end in new[] { "", "a native dialog", "lost custody" })
+            // The launcher's files, its transaction lock and its launch phase, as Invoke-KingmakerRuntimeScenario.ps1 leaves them while it waits.
+            string evidence = System.IO.Path.Combine(lab, "runtime-evidence", run), state = System.IO.Path.Combine(lab, "runtime-state"), staging = System.IO.Path.Combine(lab, "runtime-staging", "persistence-" + run), root = System.IO.Path.Combine(staging, "Saved Games");
+            foreach (string folder in new[] { evidence, System.IO.Path.Combine(state, "run-transactions"), root }) System.IO.Directory.CreateDirectory(folder);
+            locks.Add(new System.IO.FileStream(System.IO.Path.Combine(state, "active-transaction.lock"), System.IO.FileMode.Create, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None));
+            locks.Add(new System.IO.FileStream(System.IO.Path.Combine(state, "cavalier-publication-live.lock"), System.IO.FileMode.Create, System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite));
+            Action<string, JObject> write = (path, value) => System.IO.File.WriteAllText(path, value.ToString()); const string scenario = "cavalier-plan", source = "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba", producer = "cav02-foundation-horse-01";
+            write(System.IO.Path.Combine(state, "run-transactions", run + ".json"), new JObject { { "runId", run }, { "token", token }, { "phase", "prepared" }, { "mode", "no-save-v1" }, { "startupSmokeScenario", scenario } });
+            write(System.IO.Path.Combine(evidence, "orchestration.json"), new JObject { { "runId", run }, { "scenario", scenario }, { "stage", "waiting-for-game-result" }, { "kingmakerProcessId", System.Diagnostics.Process.GetCurrentProcess().Id } });
+            write(System.IO.Path.Combine(evidence, "runtime-request.json"), new JObject { { "runId", run }, { "transactionToken", token }, { "commit", "c" }, { "dllSha256", "d" }, { "scenario", scenario } });
+            Action<string> owner = held => write(System.IO.Path.Combine(staging, "owner.json"), new JObject { { "runId", run }, { "transactionToken", held }, { "scenario", scenario }, { "saveRoot", root }, { "producerRunId", producer }, { "sourceSha256", source }, { "dllSha256", "d" }, { "declaredOperations", new JArray("native-menu-load") } });
+            owner(token);
+
+            Func<string, object> start = scene =>
             {
-                var setting = Blank<Kingmaker.UI.SettingsUI.SettingsEntityBool>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(setting, new IntPtr(1)); setting.DefaultValue = false; setting.OnOptionUpdatedCallback = () => { }; blueprintRoot.SettingsRoot.Settings.EnableTurnBasedMode = setting;
-                object host = Blank(type), request = Blank(K("Diagnostics.RuntimeRequest")), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")); Set(request, "Scenario", "cavalier-plan"); Set(admission, "request", request); Set(host, "fixtureAdmission", admission);
-                Set(host, "plan", JObject.Parse("{\"steps\":[{\"id\":\"a\",\"done\":{}}],\"finish\":{}}")); Set(host, "planUnits", new Dictionary<string, UnitEntityData>()); Set(host, "planSelection", new[] { rider }); Set(host, "fixtureEvidence", new JObject());
-                object mode = Activator.CreateInstance(probe, F, null, new object[] { true }, null); probe.GetMethod("DispatchTemporaryValueIfRequired", F).Invoke(mode, null); Set(host, "planMode", mode);
-                object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 1), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null);
-                Set(host, "planTrace", trace); heldNow = true; dialogNow = pausedNow = false; pauseWrites.Clear(); returned = new[] { rider };
-                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { HeldPause(type, host, game), (Action)(() => { }) });
-                for (int i = 0; i < 3; i++) flat.MoveNext(); bool inside = pausedNow && (bool)Get(host, "tacticianHoldPause");
-                if (end == "") while (flat.MoveNext()) { } else if (end == "lost custody") heldNow = false; else dialogNow = true;
-                ((IDisposable)flat).Dispose(); type.GetMethod("PlanRelease", F).Invoke(host, null); bool first = (bool)type.GetMethod("SettlePlan", F).Invoke(host, null), turns = setting.CurrentValue; var plan = (JObject)Get(host, "plan");
-                if (end == "") { Check(inside && !pausedNow && first && !turns && !(bool)Get(host, "tacticianHoldPause"), "a pause that ends as planned lets the game go on, and the plan settles with its mode returned"); continue; }
-                Check(inside && pausedNow && !pauseWrites.Contains(false) && !first && turns && !(bool)Get(host, "tacticianHoldPause") && (bool)plan["modeHeld"] && (bool)plan["stopHeld"] && (bool)plan["diceReleased"],
-                    end + " during a held pause: the game stays paused in its mode, the observers are gone and nothing is called settled");
-                type.GetMethod("SettleChallengeFixture", F).Invoke(host, null); Check(pausedNow && !pauseWrites.Contains(false) && !(bool)((JObject)Get(host, "fixtureEvidence"))["cleanup"]["pauseRestored"], "nor does the last release of the fixture resume it after " + end + ": the pause is recorded as not returned");
-                heldNow = true; dialogNow = false; type.GetMethod("ResumePlay", F).Invoke(host, null); Check((bool)type.GetMethod("SettlePlan", F).Invoke(host, null) && !setting.CurrentValue && !pausedNow, "with the way clear again, before the cleanup's time is over, play and mode are returned");
+                object host = Blank(type), request = Blank(K("Diagnostics.RuntimeRequest")), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")), cold = Blank(K("Diagnostics.CavalierColdSource")), manual = Blank(K("Diagnostics.RuntimeSaveDescriptor"));
+                Set(manual, "Sha256", source); Set(manual, "GameId", "game"); Set(manual, "Area", "area"); Set(manual, "FileName", "Manual_1.zks"); Set(cold, "Manual", manual); Set(cold, "ProducerRunId", producer); Set(cold, "MainId", "id-main"); Set(cold, "OwnerId", "id-rider"); Set(cold, "PetId", "id-pet"); Set(cold, "ChargeTargetId", "id-foe");
+                Set(request, "CavalierCold", cold); Set(request, "RunId", run); Set(request, "Scenario", scene); Set(request, "EvidenceRoot", evidence); Set(request, "TransactionToken", token); Set(request, "Commit", "c"); Set(request, "DllSha256", "d"); Set(host, "request", request); if (scene != "cavalier-party-cold") { Set(admission, "request", request); Set(host, "fixtureAdmission", admission); }
+                foreach (string record in new[] { "plan", "fixtureEvidence", "coldEvidence", "strike", "tactician", "party", "challengeTypes" }) Set(host, record, new JObject()); Set(host, "coldFailures", new List<string>()); Set(host, "rangerHands", -1); Set(host, "nativeControls", Blank(K("Integration.NativeMountedControlService")));
+                FieldInfo queue = type.GetField("heldReturns", F); if (queue != null) queue.SetValue(host, Activator.CreateInstance(queue.FieldType));
+                modeCalls = selections = clicks = 0; mounted = pausedNow = false; pauseWrites.Clear(); ended = null; open(false); alone(); return host;
+            };
+            Func<Kingmaker.UI.SettingsUI.SettingsEntityBool> mode = () =>
+            {
+                Func<Kingmaker.UI.SettingsUI.SettingsEntityBool> fresh = () => { var made = Blank<Kingmaker.UI.SettingsUI.SettingsEntityBool>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(made, new IntPtr(1)); return made; };
+                var setting = fresh(); setting.OnOptionUpdatedCallback = () => modeCalls++; blueprintRoot.SettingsRoot.Settings.EnableTurnBasedMode = setting; blueprintRoot.SettingsRoot.Settings.AutoEndTurn = fresh();
+                return setting;
+            };
+            Func<object> turns = () => { object made = Activator.CreateInstance(probe, F, null, new object[] { true }, null); probe.GetMethod("DispatchTemporaryValueIfRequired", F).Invoke(made, null); modeCalls = 0; return made; };
+            Func<object> ends = () => Activator.CreateInstance(endProbe, F, null, new object[] { false }, null);
+            Func<object, double, bool> finish = (host, at) => { Set(host, "elapsedSeconds", at); type.GetMethod("FinishCavalierIsolatedCold", F).Invoke(host, null); return (bool)Get(host, "coldFinished"); };
+
+            // The plan: a held pause, a mounted pair and a selection that an order changed.
+            foreach (string end in new[] { "as planned", "a native message box", "a transaction token that changed" }) foreach (bool clears in new[] { true, false })
+            {
+                if (end == "as planned" && !clears) continue;
+                object host = start(scenario); Admit(host, game, rider, root); Set(host, "plan", JObject.Parse("{\"steps\":[{\"id\":\"a\",\"done\":{}}],\"finish\":{}}")); Set(host, "planUnits", new Dictionary<string, UnitEntityData>()); Set(host, "planSelection", new[] { rider, other });
+                var setting = mode(); Set(host, "planMode", turns()); Set(host, "planAutoEnd", ends());
+                object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 1), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null); Set(host, "planTrace", trace); mounted = true;
+                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { HeldPause(type, host, game), Delegate.CreateDelegate(typeof(Action), host, type.GetMethod("PlanLive", F)) }); Set(host, "challengeRulesSequence", flat);
+                for (int i = 0; i < 3; i++) flat.MoveNext(); bool inside = pausedNow && (bool)Get(host, "tacticianHoldPause"); var plan = (JObject)Get(host, "plan"); pauseWrites.Clear();
+                if (end == "as planned")
+                {
+                    Set(host, "coldPasses", Get(host, "ColdExpectedAssertions")); while (flat.MoveNext()) { } bool first = finish(host, 1), second = finish(host, 2);
+                    Check(inside && !pausedNow && !first && second && clicks == 1 && selections == 1 && modeCalls == 1 && !setting.CurrentValue && manager.SelectedUnits.SequenceEqual(returned) && ((List<string>)Get(host, "coldFailures")).Count == 0 && plan["custodyLost"] == null && ended.StartsWith("PASS"), "a plan that ends as planned settles on its whole admission with play, mode, one dismount and the selection returned, and passes: " + ended);
+                    continue;
+                }
+                bool asks = end == "a native message box"; if (asks) open(true); else owner(new string('b', 32));
+                string lost = null; if (!asks) try { flat.MoveNext(); } catch (Exception error) { lost = error.Message; }
+                bool[] early = new[] { finish(host, 1), finish(host, 5) }; bool still = pausedNow && setting.CurrentValue && mounted && manager.SelectedUnits.SequenceEqual(new[] { rider }) && pauseWrites.Count + modeCalls + clicks + selections == 0;
+                Check(inside && !early[0] && !early[1] && still && (asks || lost == "Process or transaction mismatch" && (bool)type.GetMethod("PlanHeld", F).Invoke(host, null)) && (bool)plan["modeHeld"] && (bool)plan["stopHeld"] && (bool)plan["diceReleased"] && (asks ? plan["custodyLost"] == null : (string)plan["custodyLost"] == lost),
+                    end + (asks ? "" : ", both locks held") + ": five seconds of cleanup lift no pause, return no mode, dismount nobody and select nobody; the observers are gone");
+                if (clears)
+                {
+                    open(false); owner(token); bool one = finish(host, 6), two = finish(host, 7);
+                    Check(!one && two && !pausedNow && !setting.CurrentValue && modeCalls == 1 && clicks == 1 && !mounted && selections == 1 && manager.SelectedUnits.SequenceEqual(returned), "with the way clear again within the eight seconds, play, mode, the one dismount and the selection are returned after " + end);
+                }
+                else
+                {
+                    bool done = finish(host, 10); var row = (JObject)((JObject)Get(host, "fixtureEvidence"))["cleanup"];
+                    Check(done && pausedNow && setting.CurrentValue && mounted && pauseWrites.Count + modeCalls + clicks + selections == 0 && !(bool)row["pauseRestored"] && ended.StartsWith("FAIL") && ended.Contains("did not return its original relationship and selection"), "after eight seconds it is called not returned and fails, still untouched, after " + end);
+                    open(false); owner(token);
+                }
             }
+
+            // The older scenarios, each with its own finally block, under a message box.
+            foreach (string route in new[] { "a turn-based strike", "the Tactician's turn-based combat", "the party's turn-based reload", "the flask's selection" }) foreach (bool clears in new[] { true, false })
+            {
+                bool strike = route == "a turn-based strike", flask = route == "the flask's selection", party = route == "the party's turn-based reload";
+                object host = start(strike ? "cavalier-strike-rider" : flask ? "cavalier-challenge-types" : party ? "cavalier-party-cold" : "cavalier-tactician-combat"); var setting = mode(); Func<bool> back; Func<JToken> record; string name;
+                if (strike)
+                {
+                    Set(Get(host, "fixtureAdmission"), "Rider", rider); Set(Get(host, "fixtureAdmission"), "Horse", other); Set(host, "strikeMode", turns()); Set(host, "strikeEnd", ends()); Set(host, "riderInit", 0); Set(host, "horseInit", 0); name = "Charge mode cleanup"; record = () => ((JObject)Get(host, "strike"))["restored"];
+                }
+                else
+                {
+                    string field = flask ? "challengeTypes" : party ? "party" : "tactician"; JObject splash = new JObject(); name = flask ? "Flask selection" : "Turn-based mode";
+                    if (flask) { Set(host, "areaTrace", Blank(K("Diagnostics.NativeCastingItemTrace"))); Set(Get(host, "areaTrace"), "events", Activator.CreateInstance(K("Diagnostics.NativeCastingItemTrace").GetField("events", F).FieldType)); }
+                    record = () => flask ? (splash["selectionAfter"] == null ? null : (JToken)(splash["selectionAfter"].Count() == 2)) : party ? (((JObject)Get(host, "party"))["mode"] == null ? null : ((JObject)Get(host, "party"))["mode"][2]) : ((JObject)Get(host, "tactician"))["modeRestored"];
+                    Func<Dictionary<string, object>> lend = () =>
+                    {
+                        setting = mode(); Set(host, field, new JObject()); splash.RemoveAll(); alone();
+                        var locals = new Dictionary<string, object> { { "mode", turns() }, { "autoEnd", ends() }, { "game", game }, { "splash", splash }, { "selection", manager }, { "prior", returned }, { "ledger", Blank(K("Domain.CavalierChallengeLedger")) } }; selections = 0; return locals;
+                    };
+                    var iterator = Stopped(type, host, flask ? "ChallengeTargetTypes" : party ? "PartyTurns" : "TacticianCombat", lend, () => record() != null && (bool)record());
+                    Set(host, party ? "partyCold" : "challengeRulesSequence", iterator);
+                }
+                back = () => flask ? selections == 1 && manager.SelectedUnits.SequenceEqual(returned) : modeCalls == 1 && !setting.CurrentValue; Func<bool> untouched = () => modeCalls + selections + clicks + pauseWrites.Count == 0 && (flask ? manager.SelectedUnits.SequenceEqual(new[] { rider }) : setting.CurrentValue);
+                open(true); ((List<string>)Get(host, "coldFailures")).Add("An unexpected native dialog is shown"); bool early = finish(host, 1) || finish(host, 5); JToken before = record();
+                Check(!early && untouched() && (before == null || !(bool)before), route + " interrupted by a message box: zero callbacks and zero selections while it is open");
+                if (clears) { open(false); bool done = finish(host, 6); Check(done && back() && (bool)record() && !ended.Contains("not returned"), "it is returned once the box is closed within the eight seconds: " + route); }
+                else { bool done = finish(host, 10); before = record(); Check(done && untouched() && (before == null || !(bool)before) && ended.Contains(name + " was not returned"), "a box that stays open for eight seconds leaves it, named as not returned: " + route); open(false); }
+            }
+            object hands = start("cavalier-strike-ranger"); Set(hands, "rangerHands", 0); open(true); bool kept = false; string touched = Refused(() => kept = !(bool)type.GetMethod("RestoreRangerHands", F).Invoke(hands, null)); Check(kept && touched == null, "the Ranger's hands are not changed back under a message box"); open(false);
+            locks[1].Dispose(); object late = start(scenario); Admit(late, game, rider, root); pausedNow = true; type.GetMethod("ResumePlay", F).Invoke(late, null); Check(pausedNow, "nor does a pause end once the launcher has left its launch phase");
         }
-        finally { heldNow = true; dialogNow = false; shown.GetSetMethod(true).Invoke(null, new object[] { window }); }
+        finally
+        {
+            foreach (var held in locks) held.Dispose(); if (System.IO.Directory.Exists(lab)) System.IO.Directory.Delete(lab, true);
+            Kingmaker.UI.DialogMessageBox.Instance = (Kingmaker.UI.DialogMessageBox)shownBox; shown.GetSetMethod(true).Invoke(null, new object[] { window });
+        }
     }
 
     static void Selection()
