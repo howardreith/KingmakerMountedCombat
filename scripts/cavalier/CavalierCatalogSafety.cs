@@ -93,12 +93,18 @@ public static partial class CavalierChassisProbe
                 var screen = completed(c); var other = completed(n.Fighter); end.End(); var left = root.CharacterClasses; bool gone = !left.Contains(c);
                 commit(screen); bool same = ReferenceEquals(root.CharacterClasses, left) && CatalogState(screen.Unit) == whole && HitPoints(screen.Unit) == points;
                 commit(other); bool untouched = ReferenceEquals(root.CharacterClasses, left) && CatalogState(other.Unit).EndsWith("FighterClass1") && HitPoints(other.Unit) - before == 11;
-                end.Back(); var again = completed(c); commit(again);
+                end.Back(); Check(Taken(screen) && !Taken(other) && !Taken(null), "C08A-2 an unload is refused while a Cavalier level is open, and only then"); var again = completed(c); commit(again);
                 Check(gone && same && CatalogState(again.Unit) == whole && HitPoints(again.Unit) == points && root.CharacterClasses.Contains(c), "C08A-2 a completed Cavalier level, then " + end.Name + ", then Complete: the whole level as chosen with its 11 hit points, the list left as it was, and a later one the same");
                 Check(untouched, "C08A-2 the same while a fighter level is open: that level and the list are not disturbed");
             }
         }
         finally { ours.UnpatchAll(ours.Id); CatalogPolicy(null); }
+    }
+
+    static bool Taken(LevelUpController session)
+    {
+        var ui = Game.Instance.UI; var held = ui.LevelUpController; ui.LevelUpController = session;
+        try { return (bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassService"), "BeingTaken"); } finally { ui.LevelUpController = held; }
     }
 
     // ---- 2. Patches that depend on each other: all or none, and the lent feat never reaches a permanent choice without them.
