@@ -250,6 +250,17 @@ Refuse $mighty 'rider moved with the bull rush' 'a rider that follows the pushed
 Refuse $mighty 'The target moved' 'a target that was not pushed' { param($p) $m = At $p 'charge-rush' 'maneuver'; @((Row $p 'seen-rush').result.units | Where-Object { $_.unit -ceq 't-rush' })[0].at[0] = $m.before.'t-rush'[0] }
 Refuse $mighty 'got an action back' 'an action returned after the maneuver' { param($p) @((Row $p 'charge-rush').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[0] = 0 }
 Refuse $mighty 'case C04A-2 the two preferences' 'both preferences on' { param($p) $s = @((Row $p 'rush-on').after | Where-Object { $_.unit -ceq 'rider' })[0]; $s.toggles = @($s.toggles) + 'CavalierMightyChargeTripToggle:ec6d76d48e70963ed378f2716e4797ed' }
+# Both riders of the Order of the Sword have Mounted Mastery since Sprint 05: their mount's Strength, 6 here beside the rider's own 4, once on every
+# qualifying charge and on nothing else. The Gendarme of the Lion has nothing of the kind.
+foreach ($plan in @('mighty-l11','charge-ten','1d8+10'), @('supreme-l20','charge-critical','1d8+10')) {
+    Defect $plan[0] 'mastery-none' "$($plan[1]) lacks the damage $($plan[2]) Physical" "$($plan[0]) without the mount's Strength"
+    Defect $plan[0] 'mastery-twice' "$($plan[1]) lacks the damage $($plan[2]) Physical" "$($plan[0]) with the mount's Strength twice"
+    Defect $plan[0] 'mastery-rider' "$($plan[1]) lacks the damage $($plan[2]) Physical" "$($plan[0]) with the rider's Strength in its place"
+    Defect $plan[0] 'mastery-always' 'strike-ordinary lacks the damage 1d8+4 Physical' "$($plan[0]) with it on an ordinary attack too"
+}
+Defect 'gendarme-l20' 'mastery-rider' 'charge-hit lacks the damage 1d8+4 Physical' 'a Gendarme of another order has a charge damage that his weapon does not give'
+Refuse $mighty 'Mounted Mastery of rider at 10' 'a rider of the Sword without the feature' { param($p) $p.actors.rider.sheet.features = @($p.actors.rider.sheet.features | Where-Object { [string]$_ -cnotlike 'CavalierMountedMasteryFeature:*' }) }
+Refuse $gendarme 'Mounted Mastery of rider at 20' 'a Lion with the feature of the Sword' { param($p) $s = (Row $p 'level-20').result.sheet; $s.features = @($s.features) + 'CavalierMountedMasteryFeature:736c725e71be0b2aa099faf413b5fc9c:1' }
 # Sprint 04B and 04C: consistent records of wrong damage.
 Defect 'supreme-l20' 'other-capstone' 'case C04B-1 a hit doubles' 'the base path multiplies as a Gendarme'
 Defect 'gendarme-l20' 'other-capstone' 'case C04C-3 a hit triples' 'the Gendarme multiplies as the base path'
@@ -261,7 +272,7 @@ Refuse $gendarme 'case C04C-3 a confirmed critical' 'extra weapon dice that were
     $own = @($p.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 8 }); $own[$own.Count - 1].roll = 'none' }
 Refuse $gendarme 'lacks the damage 1d8' 'no extra roll on a critical' { param($p) $e = At $p 'charge-critical' 'calc'; $c = @($e.chunks | Where-Object { -not $_.weapon -and $_.type -ceq 'Physical' -and -not $_.precision })[0]; $null = Grow $p 'charge-critical' { $_.weapon } 0
     $d = At $p 'charge-critical' 'deal'; foreach ($f in 'withoutReduction','beforeDifficulty','damage') { $d.$f -= $c.after }; $d.hp += $c.after; @((Row $p 'charge-critical').after | Where-Object { $_.unit -ceq $d.to })[0].hp += $c.after; $e.chunks = @($e.chunks | Where-Object { $_ -ne $c }) }
-Refuse $supreme 'lacks the damage 1d8+4 Physical' 'a weapon bonus counted once more' { param($p) $c = Grow $p 'charge-hit' { $_.weapon } 8; $c.rolled += 8; $c.bonus += 4 }
+Refuse $supreme 'lacks the damage 1d8+10 Physical' 'a weapon bonus counted once more' { param($p) $c = Grow $p 'charge-hit' { $_.weapon } 8; $c.rolled += 8; $c.bonus += 4 }
 Refuse $supreme 'case C04B-1 a hit doubles' 'a tripled hit' { param($p) $c = (At $p 'charge-hit' 'calc').chunks[0]; $c.critical = 3 }
 Refuse $supreme 'multiplier left on the damage' 'an ordinary hit that the game would announce as a critical' { param($p) (At $p 'charge-hit' 'calc').chunks[0].kept = 2 }
 Refuse $supreme 'multiplies damage beside the weapon' 'multiplied precision damage' { param($p) @((At $p 'charge-hit' 'calc').chunks | Where-Object { $_.precision })[0].critical = 2 }

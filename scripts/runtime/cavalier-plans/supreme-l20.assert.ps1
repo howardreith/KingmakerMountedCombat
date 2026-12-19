@@ -5,7 +5,7 @@ $stunned = '09d39b38bb7c6014394b6daced9bacd3'; $staggered = 'df3950af5a783bd4d91
 function Hit([string]$Step, [int]$Factor, [bool]$Confirmed, [bool]$Charge = $true) {
     $s = Get-KmcPlanStrike $Run $Step -Charge $Charge
     Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual $s.roll.confirmed $Confirmed "$Step confirmation"
-    Assert-KmcPlanFactor $s $Factor $Step -Sneak 1
+    Assert-KmcPlanFactor $s $Factor $Step -Sneak 1 -Added $(if ($Charge) { Get-KmcPlanMastery $Run $Step } else { 0 })
     Assert-KmcPlanEqual ((@($s.roll.prepared) | ForEach-Object { "$($_[0]) $($_[2])" }) -join ', ') '1d8 Physical, 1d6 Fire' "$Step weapon damage"
     Assert-KmcPlanEqual ((@($s.chunks | Where-Object { -not $_.weapon }) | ForEach-Object { "$($_.before) $(if ($_.precision) { 'precision' } else { $_.type })" }) -join ', ') '3 Fire, 4 precision' "$Step fire and precision"
     return $s
