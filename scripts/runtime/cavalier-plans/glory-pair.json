@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "name": "glory-pair",
+  "purpose": "Q07 with two Gendarmes of the Cockatrice on opposite sides of one foe, on foot in real time. Three critical hits of an ally: with no teamwork feat on anybody; with Seize the Moment and Solo Tactics on that ally, who then has an opportunity from an answer and hits critically with it; and with Outflank and Seize the Moment on both, whose answers are critical hits themselves.",
+  "cases": [
+    "Q07 both hires are Gendarmes of the Cockatrice at 8, and only those the plan names are given a feat",
+    "Q07 without a teamwork feat an ally's critical hit gives each of the two one answer, and the critical hit of one answer gives the other nothing",
+    "Q07 an ally with Seize the Moment and Solo Tactics has his own opportunity from the critical hit of an answer, and his critical hit on it gives neither of the two anything",
+    "Q07 with Outflank and Seize the Moment on both, an ally's critical hit still gives each one answer, for one opportunity",
+    "Q07 then the critical hit of each answer gives the other one more attack for one more opportunity, and nobody anything after that"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Cockatrice", "mount": "Horse", "archetype": "Archetype.Gendarme"},
+    "second": {"level": 8, "order": "Cockatrice", "mount": "Horse", "archetype": "Archetype.Gendarme"}
+  },
+  "targets": {
+    "easy": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": -8}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon-rider", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "weapon-second", "do": "equip", "actor": "second", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest-rider", "do": "rest", "actor": "rider"},
+    {"id": "rest-second", "do": "rest", "actor": "second"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "spawn-foe", "do": "spawn", "target": "easy", "actor": "rider", "lane": 5, "as": "t-foe"},
+    {"id": "foe-ready", "do": "wait", "for": "ready", "unit": "t-foe"},
+    {"id": "rider-up", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "second-near", "do": "place", "unit": "second", "of": "t-foe", "min": 2.4, "max": 2.9, "beside": "rider", "least": 4.43, "most": 6},
+    {"id": "second-up", "do": "attack", "actor": "second", "target": "t-foe", "dice": [{"unit": "second", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "main-near", "do": "place", "unit": "main", "of": "t-foe", "min": 2.4, "max": 3.4},
+    {"id": "main-up", "do": "attack", "actor": "main", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "owner-near", "do": "place", "unit": "owner", "of": "t-foe", "min": 2.4, "max": 3.4},
+    {"id": "owner-up", "do": "attack", "actor": "owner", "target": "t-foe", "dice": [{"unit": "owner", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "more-rider", "do": "inject", "unit": "rider", "stat": "AttackOfOpportunityCount", "set": 3},
+    {"id": "more-second", "do": "inject", "unit": "second", "stat": "AttackOfOpportunityCount", "set": 3},
+    {"id": "round-plain", "do": "wait", "for": "seconds", "unit": "second", "count": 7},
+    {"id": "crit-plain", "do": "attack", "actor": "main", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "second", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "settle-plain", "do": "wait", "for": "seconds", "unit": "second", "count": 3.3},
+    {"id": "seen-plain", "do": "observe", "units": ["rider", "second", "owner", "main"]},
+    {"id": "seize-owner", "do": "inject", "unit": "owner", "fact": "1191ef3065e6f8e4f9fbe1b7e3c0f760"},
+    {"id": "solo-owner", "do": "inject", "unit": "owner", "fact": "5602845cd22683840a6f28ec46331051"},
+    {"id": "round-ally", "do": "wait", "for": "seconds", "unit": "second", "count": 7},
+    {"id": "crit-ally", "do": "attack", "actor": "owner", "target": "t-foe", "dice": [{"unit": "owner", "roll": "attack", "die": "1d20", "values": [20, 20]}, {"unit": "owner", "roll": "confirm", "die": "1d20", "values": [20, 20]}, {"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "second", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "settle-ally", "do": "wait", "for": "seconds", "unit": "second", "count": 3.3},
+    {"id": "seen-ally", "do": "observe", "units": ["rider", "second", "owner", "main"]},
+    {"id": "owner-away", "do": "place", "unit": "owner", "of": "t-foe", "min": 8, "max": 11},
+    {"id": "outflank-rider", "do": "inject", "unit": "rider", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "seize-rider", "do": "inject", "unit": "rider", "fact": "1191ef3065e6f8e4f9fbe1b7e3c0f760"},
+    {"id": "outflank-second", "do": "inject", "unit": "second", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "seize-second", "do": "inject", "unit": "second", "fact": "1191ef3065e6f8e4f9fbe1b7e3c0f760"},
+    {"id": "round-both", "do": "wait", "for": "seconds", "unit": "second", "count": 7},
+    {"id": "crit-both", "do": "attack", "actor": "main", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "second", "roll": "attack", "die": "1d20", "values": [20, 12]}, {"unit": "second", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "attack", "die": "1d20", "values": [20, 12]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "settle-both", "do": "wait", "for": "seconds", "unit": "second", "count": 3.3},
+    {"id": "seen-both", "do": "observe", "units": ["rider", "second", "owner", "main"]},
+    {"id": "clear-foe", "do": "remove", "unit": "t-foe"}
+  ]
+}
