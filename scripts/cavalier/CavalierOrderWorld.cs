@@ -295,7 +295,7 @@ public static partial class CavalierChassisProbe
         void Fight(bool on)
         {
             if (OrderStubs.Fighting == on) return;
-            OrderStubs.Fighting = on; if (!on) SetMember(game.Player, "IsInCombat", false);
+            OrderStubs.Fighting = on; if (on) OrderStubs.TurnStart = game.Player.GameTime; else SetMember(game.Player, "IsInCombat", false);
             foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); unit.CombatState.Prepared = false; if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
             SetMember(game.Player, "IsInCombat", on); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(on));
             if (on) FlameWorld.Initiative(units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)); else foreach (var unit in units.Values) { unit.CombatState.Prepared = false; FlameWorld.Clear(unit.CombatState.Cooldown); }
