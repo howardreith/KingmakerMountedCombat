@@ -34,7 +34,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     }
     # A retraining's own levels and sheet; the world recorded the two companions.
     for ($i = 0; $i -lt $plan.steps.Count; $i++) { $step = $plan.steps[$i]; if ($step.do -ceq 'retrain') { $actor = $plan.actors.([string]$step.actor); $new = Hire $step ([int]$actor.level) (Get-KmcPlanField $actor 'race'); $played.steps[$i].result = [ordered]@{ levels = $new.levels; mount = @($played.steps[$i].result.mount); sheet = $new.sheet } } }
-    $first = [int]$plan.actors.rider.level; $mounts = 2 * @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count; $charges = @($played.steps | Where-Object { $_.do -ceq 'charge' -and (Get-KmcPlanField $_.result 'mounted') -ne $false }).Count
+    $first = [int]$plan.actors.rider.level; $mounts = 2 * @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count; $charges = @($played.steps | Where-Object { $_.do -ceq 'charge' -and (Get-KmcPlanField $_.result 'mounted') -ne $false -and $_.result.acted }).Count
     $controls = [ordered]@{ shells = $mounts; bindings = $mounts; requests = $mounts + $charges; accepted = $mounts + $charges; rejected = 0; refused = 0 }
     $control = [ordered]@{ id = $units.main.id; hasPet = $false; cavalierLevel = 0; featureCount = 0; features = @(); featureIdentities = @() }
     $cleanup = [ordered]@{}; foreach ($k in 'targetRemoved','groupRemoved','factionRemoved','memoryRemoved','brainReleased','sleeplessReleased','aiRestored','pairAiRestored','pauseRestored') { $cleanup[$k] = $true }; $cleanup['errors'] = @()

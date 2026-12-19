@@ -470,7 +470,7 @@ public static partial class CavalierChassisProbe
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Ready(actor, false, false); var walks = new JArray(); result["walks"] = walks; Walk(actor, (float?)step["lane"] ?? 0f, walks); result["orders"] = 1; Pass(0.5); break;
                         case "cast": CastAbility(step, result); break;
-                        case "charge": Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Whole(actor); Pass(0.3); break;
+                        case "charge": if (Refused(step, result)) break; Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Whole(actor); Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             Ready(actor, false, false); if (step["also"] != null) Ready((string)step["also"], false, false); Pass(0.5);

@@ -57,6 +57,17 @@ public static partial class CavalierChassisProbe
             if (!item.StartsWith("f28f6031")) { if (item.StartsWith("6fd0a849")) OrderStubs.Hands[unit] = Make("StandardLongsword", 19); return; }
             var spear = Make("StandardLongspear", 20); CavalierChassisProbe.Put(spear.Blueprint.Type, "Category", WeaponCategory.Longspear); CavalierChassisProbe.Put(spear.Blueprint.Type, "m_CriticalModifier", DamageCriticalModifierType.X3); OrderStubs.Hands[unit] = spear;
         }
+        // A mounted charge whose refusal is declared: the product's own policy on the places of the line, the landing point as its geometry has it.
+        bool Refused(JObject step, JObject result)
+        {
+            if ((bool?)step["refuse"] != true) return false;
+            var mount = units["riderMount"]; var target = units[(string)step["target"]]; float apart = Math.Abs(target.Position.x - mount.Position.x), bodies = OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View], landing = target.Position.x - Math.Sign(target.Position.x - mount.Position.x) * (bodies + 1.524f);
+            object request = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.MountedChargeRequest")); foreach (string yes in new[] { "FeatureEnabled", "RelationshipMounted", "ExactPair", "RiderDirectlyControllable", "InCombat", "TargetValid", "TargetVisible", "TargetHostile", "TargetAttackable", "WeaponPresent", "MountCommandsIdle", "RiderCanActInCombat", "StraightRoute" }) CavalierChassisProbe.Field(request, yes, true);
+            float range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", mount); CavalierChassisProbe.Field(request, "TurnBased", OrderStubs.TurnBased); CavalierChassisProbe.Field(request, "RiderTurn", true); CavalierChassisProbe.Field(request, "TurnActingOrPreparing", true); CavalierChassisProbe.Field(request, "Distance", apart); CavalierChassisProbe.Field(request, "MinimumRange", 3.048f + bodies); CavalierChassisProbe.Field(request, "MaximumRange", range);
+            CavalierChassisProbe.Field(request, "RiderStandardCooldown", units["rider"].CombatState.Cooldown.StandardAction); CavalierChassisProbe.Field(request, "LandingBlocked", units.Values.Any(u => field.Contains(u) && u != mount && u != units["rider"] && u != target && Math.Abs(u.Position.x - landing) < (OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[u.View]) * 0.8f));
+            object said = Invoke(K("KingmakerMountedCombat.Domain.MountedChargePolicy"), "Evaluate", request); if ((bool)Get(said, "IsAllowed")) throw new InvalidOperationException("Step " + step["id"] + ": the charge was allowed");
+            result["mounted"] = true; result["policy"] = (string)Get(said, "Reason"); result["distance"] = apart; result["range"] = range; result["admissions"] = 0; result["attacks"] = 0; result["acted"] = false; return true;
+        }
         // Healed above nothing, he stands again and comes back into the fight with a place of his own in its order.
         void Rise(UnitEntityData unit)
         {
