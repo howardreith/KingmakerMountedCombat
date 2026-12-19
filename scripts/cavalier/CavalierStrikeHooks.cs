@@ -236,7 +236,7 @@ public static class CavalierStrikeHooks
         var harmony=Harmony12.HarmonyInstance.Create("kmc.test.cavalier.strike");
         Func<string,Harmony12.HarmonyMethod> stub=n=>new Harmony12.HarmonyMethod(typeof(CavalierStrikeHooks).GetMethod(n,F));
         try {
-            harmony.Patch(typeof(RuleAttackRoll).Module.ResolveMethod(0x06007173),null,null,new Harmony12.HarmonyMethod(hooks.GetMethod("MountedCombatDefenseTranspiler",F)));
+            foreach(string hook in new[]{"MountedCombatDefenseTranspiler","CavalierRollTranspiler"})harmony.Patch(typeof(RuleAttackRoll).Module.ResolveMethod(0x06007173),null,null,new Harmony12.HarmonyMethod(hooks.GetMethod(hook,F)));
             harmony.Patch(typeof(AddStatBonus).Module.ResolveMethod(0x0600254E),new Harmony12.HarmonyMethod(hooks.GetMethod("ApplyChargeArmor",F)),null,null);
             harmony.Patch(effects.GetMethod("Source",F),stub("Learned"),null,null);
             harmony.Patch(typeof(UnitState).GetMethod("get_IsConscious",F),stub("Yes"),null,null);
