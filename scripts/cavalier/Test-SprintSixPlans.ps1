@@ -128,6 +128,20 @@ Check ($asked.Count -eq 1 -and $blow.Count -eq 1 -and $asked[0].n -lt $blow[0].n
 $loose = Played 'paw-l15' { param($p) $near = Of $p 'dog-near'; $list = [Collections.ArrayList]@($p.steps); $list.Remove($near); $list.Insert($list.IndexOf((Of $p 'dog-mark')), $near); $p.steps = @($list) } | ConvertFrom-Json
 Check (@(@($loose.events | Where-Object { $_.step -ceq 'dog-near' -and $_.k -ceq 'roll' })[0].around.mountThreatens) -cnotcontains 't-mark') 'OFFLINE a mark placed 2.0 to 2.5 m from the dog is out of its reach until it has walked up itself'
 Refuse $shroud 'He did not threaten the mark' 'a mark that had stepped out of his reach before it hit the distant ally' { param($p) $at = (At $p 'hit-far' 'attack').standing; $at.'t-marked'[0] = [double]$at.rider[0] + ([double]$at.'t-marked'[0] - [double]$at.rider[0]) * 1.2; $at.'t-marked'[1] = [double]$at.rider[1] + ([double]$at.'t-marked'[1] - [double]$at.rider[1]) * 1.2 }
+# Review of paw-l15-01: the base of a trip inside a bite is the native sum of its parts, or, with Proper Flanking 2, the attack bonus of that bite, shown by a second roll of it.
+foreach ($plan in 'paw-l15','paw-base') {
+    $installed = New-KmcPlanSample $kmc "cav06-plan-$plan-01"; $native = New-KmcPlanSample $kmc "cav06-plan-$plan-01" 'maneuver-native'; Accept $native "$plan with the native maneuver bonus"
+    $sums = @($installed, $native | ForEach-Object { $c = At ((ConvertFrom-Json -InputObject $_).game.cavalierIsolatedCold.combatFixture.plan) 'trip' 'cmb'; @($c.parts | Where-Object { $_ -ne 0 }).Count -gt 0 }); Check (-not $sums[0] -and $sums[1]) "OFFLINE ${plan}: the installed set fills no part of the trip's bonus, and native fills them"
+    foreach ($world in @($installed,'as an attack'), @($native,'native')) {
+        Refuse $world[0] 'has not 4 of Canine Ferocity' "a trip without the 4 ($plan, $($world[1]))" { param($p) foreach ($e in (At $p 'trip' 'cmb')) { $e.sources = @(); $e.result -= 4; (At $p 'trip' 'maneuver').cmb -= 4 } }
+        Refuse $world[0] 'has not 4 of Canine Ferocity' "a trip with the 4 twice ($plan, $($world[1]))" { param($p) foreach ($e in (At $p 'trip' 'cmb')) { $e.sources = @($e.sources) + @($e.sources); $e.result += 4; (At $p 'trip' 'maneuver').cmb += 4 } }
+        Refuse $world[0] 'the maneuver bonus is' "a trip whose sum is another ($plan, $($world[1]))" { param($p) foreach ($e in (At $p 'trip' 'cmb')) { $e.result += 1; (At $p 'trip' 'maneuver').cmb += 1 } }
+    }
+    Six $plan 'maneuver-odd' 'the maneuver bonus is' "the base of the trip is neither of the two ($plan)"
+    Refuse $installed 'neither its own maneuver bonus nor the attack bonus' "empty parts without the second roll of the bite ($plan)" { param($p) foreach ($e in @($p.events | Where-Object { $_.step -ceq 'trip' -and $_.k -ceq 'roll' -and $_.auto -ceq 'miss' })) { $e.auto = $null } }
+    Refuse $installed 'neither its own maneuver bonus nor the attack bonus' "a second roll with another bonus ($plan)" { param($p) foreach ($e in @($p.events | Where-Object { $_.step -ceq 'trip' -and $_.k -ceq 'roll' -and $_.auto -ceq 'miss' })) { $e.bonus += 2 } }
+}
+Refuse $pawDay 'neither its own maneuver bonus nor the attack bonus' 'empty parts on the rider''s own Mighty Charge trip, which stands in no attack' { param($p) (At $p 'charge' 'cmb').parts = @(0, 0, 0, 0, 0) }
 # The vocabulary added for them.
 $kept = $good; $good = (Get-KmcCavalierPlanSelection 'cav06-plan-shroud-l15-01').text
 Broken { param($p) (Of $p 'main-near').PSObject.Properties.Remove('most') } 'a second band without its end'

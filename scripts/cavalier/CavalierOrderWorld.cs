@@ -99,6 +99,21 @@ public static partial class CavalierChassisProbe
             var unit = Hands.FirstOrDefault(h => ReferenceEquals(h.Value, __instance)).Key; var type = __instance.Blueprint.Type;
             __result = type.IsTwoHanded || unit != null && Kits.Contains(unit) && type.IsOneHandedWhichCanBeUsedWithTwoHands && !unit.Stats.AC.Modifiers.Any(a => a.SourceComponent == "shield"); return false;
         }
+        // What Proper Flanking 2 of the installed mod set does with the bonus of a maneuver inside a weapon attack, seen in paw-l15-01: the native parts stay
+        // empty, the same attack is rolled once more as a certain miss, and its bonus is the base. Outside such an attack, and in the variant "maneuver-native", the native rule runs.
+        public static bool AsAttack(RuleCalculateBaseCMB __instance)
+        {
+            var attack = Rulebook.CurrentContext.AllEvents.OfType<RuleAttackWithWeapon>().LastOrDefault(); var maneuver = Rulebook.CurrentContext.AllEvents.OfType<RuleCombatManeuver>().LastOrDefault();
+            if (orderFault == "maneuver-native" || attack == null || maneuver == null || __instance.ReplaceBAB.HasValue) return true;
+            var again = new RuleAttackRoll(maneuver.Initiator, maneuver.Target, attack.Weapon, attack.AttackBonusPenalty) { IgnoreConcealment = true, AutoMiss = true, SuspendCombatLog = true }; Rulebook.Trigger(again);
+            SetMember(__instance, "Result", again.AttackBonus + __instance.Initiator.Stats.AdditionalCMB.ModifiedValue + __instance.AdditionalBonus + (orderFault == "maneuver-odd" ? 1 : 0)); return false;
+        }
+        // The same mod also works out the attack bonus of a certain miss, which native leaves at zero.
+        public static bool Bonus(RuleAttackRoll __instance)
+        {
+            if (!__instance.AutoMiss) return true;
+            var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result); return true;
+        }
         public static bool NameOfFact(ref string __result) { __result = "fact"; return false; }
         // The cast itself (its rule, animation and delivery process) is not run: its native availability, target check, cost and effects are.
         public static bool Cast(UnitUseAbility __instance, ref UnitCommand.ResultType __result)
@@ -566,7 +581,7 @@ public static partial class CavalierChassisProbe
             own(Native(entity, "IsEnemy"), "Hostile"); own(Native(entity, "IsAlly"), "Friendly"); stub(Native(entity, "get_HasMotionThisTick"), typeof(Ground), "Motion"); old(Native(typeof(EntityDataBase), "get_IsInGame"), "True"); old(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).DeclaringType.GetProperty("IsVisibleForPlayer").GetGetMethod(true), "True"); own(Native(entity, "GetFirstWeapon"), "Weapon"); own(Native(typeof(UnitEntityView), "get_Corpulence"), "Body"); own(Native(typeof(UnitEngagementExtension), "IsEngage"), "Engages"); own(Native(typeof(Kingmaker.Designers.GameHelper), "IsUnitInRange"), "Near");
             old(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "True"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); own(Native(typeof(UnitState), "UpdateStatusEffect"), "Marked"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
             old(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Skip"); old(Native(entity, "get_AreHandsBusyWithAnimation"), "False"); old(Native(typeof(Game), "get_IsPaused"), "False"); old(Native(typeof(UnitCommand), "get_IsUnitEnoughClose"), "True"); old(Native(typeof(UnitCommand), "TurnToTarget"), "Skip"); old(Native(typeof(UnitAttackOfOpportunity), "OnRun"), "Skip");
-            old(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); old(Native(entity, "CanAttack"), "True"); old(Native(entity, "UpdateGroup"), "Skip"); old(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); old(Native(hands, "IsUpdateScheduledFor"), "False"); own(Native(typeof(ItemEntityWeapon), "get_HoldInTwoHands"), "Two");
+            old(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); old(Native(entity, "CanAttack"), "True"); old(Native(entity, "UpdateGroup"), "Skip"); old(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); old(Native(hands, "IsUpdateScheduledFor"), "False"); own(Native(typeof(ItemEntityWeapon), "get_HoldInTwoHands"), "Two"); own(Native(typeof(RuleCalculateBaseCMB), "OnTrigger"), "AsAttack"); own(Native(typeof(RuleAttackRoll), "OnTrigger"), "Bonus");
             own(Native(typeof(CombatController), "IsInTurnBasedCombat"), "Mode"); own(Native(typeof(CombatController), "get_CurrentUnit"), "Turn"); own(Native(typeof(CombatController), "get_TurnStartTime"), "Start"); stub(typeof(Fact).GetMethod("get_Name", F), typeof(CavalierChassisProbe), "SixthFactName");
             old(Native(typeof(UnitEngagementExtension), "GetThreatHand"), "Threat"); old(Native(typeof(BlueprintAbility), "get_IsFullRoundAction"), "False"); stub(Native(typeof(UnitCombatState), "ShouldAttackOnDisengage"), typeof(Ground), "Leaves");
 
