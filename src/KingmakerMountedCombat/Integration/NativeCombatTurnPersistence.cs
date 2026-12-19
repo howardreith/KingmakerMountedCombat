@@ -131,6 +131,7 @@ namespace KingmakerMountedCombat.Integration
                     }
                 GridTags.Invoke(controller, null);
                 restoredTurn = null; // Native controller now owns disposal.
+                CavalierFlameWindow.Resume(controller.CurrentTurn);
             }
             finally
             {

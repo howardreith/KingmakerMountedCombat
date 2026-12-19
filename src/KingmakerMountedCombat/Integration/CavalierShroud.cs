@@ -96,6 +96,13 @@ namespace KingmakerMountedCombat.Integration
             var target = CavalierChallengeService.LiveMarkOf(caster.Unit, mark);
             return target != null && target.Descriptor.IsUndead ? target : null;
         }
+
+        // Whether a distance test holds from the unit itself or, while it rides, from its mount.
+        internal static bool FromSpaceOf(UnitEntityData rider, Func<UnitEntityData, bool> near)
+        {
+            var mount = MountedPatchController.MountOf(rider);
+            return near(rider) || mount != null && near(mount);
+        }
     }
 
     // Level 1: the Challenge modifier. The minute is game time from the application of the exact mark buff. A restored mark ends at

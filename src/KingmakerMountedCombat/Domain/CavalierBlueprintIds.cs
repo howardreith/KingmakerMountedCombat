@@ -175,6 +175,11 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Order.Paw.Ward.Will.Buff", "32856f6bc8ed6614615c215071957a9d", true),
             new CavalierBlueprintId("Order.Paw.Ward.Toggle", "3153e7c406cf55eea13e28bfc307300b", true),
             new CavalierBlueprintId("Order.Paw.Ward.ToggleBuff", "8ed41dab8e42b64cb5709668cde42ed3", true),
+            // Sprint 07A, Order of the Flame: the Glorious Challenge feature, its swift continuation, the pending offer and the active count.
+            new CavalierBlueprintId("Order.Flame.Challenge", "3ca369a43199af5aacfb2d834d645cb2", true),
+            new CavalierBlueprintId("Order.Flame.ContinueAbility", "e0998683401a71e1d34ec3394169dca0", true),
+            new CavalierBlueprintId("Order.Flame.OfferBuff", "1d3f0f6a561acc7d4c016f72d0981f48", true),
+            new CavalierBlueprintId("Order.Flame.GloriousBuff", "c4182b71d7998580042c30d4a888e738", true),
             new CavalierBlueprintId("Order.Flame.Ability2", "dbbdfbbe0b416a61779dc668c1c4ea7e", false),
             new CavalierBlueprintId("Order.Flame.Ability8", "1a82331c88fbc9d6ebfaf5c8061e11b1", false),
             new CavalierBlueprintId("Order.Flame.Ability15", "30bd32ad82dfef5eaa265ff1d42c3644", false),
