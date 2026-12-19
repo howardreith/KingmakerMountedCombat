@@ -1113,6 +1113,8 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly List<string> Calls = new List<string>();
         internal static bool ThrowAtCompleted;
         internal static void TickStarting() { Calls.Add("starting"); }
+        internal static void Refreshing(bool starts) { }
+        internal static void Requested(UnitEntityData actor, UnitEntityData target, bool given) { }
         internal static void TickCompleted() { Calls.Add("completed"); if (ThrowAtCompleted) throw new InvalidOperationException("simulated order reaction failure"); }
     }
 
