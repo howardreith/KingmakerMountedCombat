@@ -169,6 +169,7 @@
         "scripts/Test-CavalierCatalog.ps1",
         "scripts/cavalier/CavalierCatalogProbe.cs",
         "scripts/cavalier/CavalierCatalogCases.cs",
+        "scripts/cavalier/CavalierCatalogSafety.cs",
         "scripts/cavalier/fixtures/prior-identities-607afd67.txt"
       ],
       "focusedTests": [
