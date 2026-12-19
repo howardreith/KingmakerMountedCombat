@@ -358,7 +358,7 @@ public static partial class CavalierChassisProbe
         {
             var target = units[at]; float side = units[by].Position.x <= target.Position.x ? -1f : 1f; result["distance"] = Math.Abs(units[by].Position.x - target.Position.x); double speed;
             if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", units["riderMount"]); result["range"] = range; speed = FlameWorld.Pace(orderFault, units["riderMount"], range / 3.0); } else speed = units[by].CombatSpeedMps * 2.0;
-            var run = new JArray(); Walk(by, target.Position.x + side * 1.8f, run, () => speed); if (Riding) result["run"] = run[0];
+            var run = new JArray(); Walk(by, target.Position.x + side * 1.8f, run, () => speed); if (Riding) { result["run"] = run[0]; result["pace"] = speed; }
         }
         // One native act: every swing of a full attack raises one, on the same command, and only its last ends in a success.
         void Strike(Order order)

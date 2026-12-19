@@ -617,6 +617,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWait(() =>
                 {
                     pace.Sample();
+                    // The speed the charge gave the mount's own agent: in turn-based combat no game time measures the run.
+                    var most = mount.View.AgentASP.MaxSpeedOverride;
+                    if (most != null) result["pace"] = most.Value;
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");

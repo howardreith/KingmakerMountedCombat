@@ -54,9 +54,13 @@ Alter 'orders-gendarme' 'gave the other holder no attack' 'a critical hit that O
 Alter 'orders-gendarme' 'The damage of charge-spear' 'a charge without a mark that has the Challenge''s damage' { param($p) $w = @($p.events | Where-Object { $_.step -ceq 'charge-spear' -and $_.k -ceq 'weapon' })[0]; $w.modifiers = @($w.modifiers) + [pscustomobject]@{ v = 20; d = 'UntypedStackable'; s = 'CavalierChallengeFeature:x' } }
 Alter 'orders-gendarme' 'holds a feature of the base path' 'a Gendarme with Tactician' { param($p) $p.actors.second.sheet.features += 'CavalierTacticianFeature:x:1' }
 Alter 'orders-gendarme' 'stunned, staggered or asked for a save' 'a stun of the Gendarme''s charge' { param($p) (Seen $p 'charge-sword' 't-sword').conditions = @('Stunned') }
-Wide 'flame-pair' 'rush-twice' 'the speed of walk-three' 'the second turn has a Rush again'
+Wide 'flame-pair' 'rush-twice' 'walk-three is not one walk' 'the second turn has a Rush again'
 Wide 'flame-pair' 'rush-stays' 'the speed after it' 'the Rush''s speed stays after the first move'
+Wide 'flame-pair' 'rush-short' 'is not one walk of 2.5 m' 'the Rush ends on the way'
+Wide 'flame-pair' 'pace-terrain' 'The mount ran at' 'the mount runs slower than its range says'
 Wide 'flame-pair' 'uses-kept' 'did not end as declared' 'Blaze of Glory comes a second time'
+Alter 'flame-pair' 'turns of the mount' 'a turn of the mount''s own' { param($p) $e = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'main' })[1]; $e.unit = 'riderMount'; $e.turn[1] = 'riderMount' }
+Alter 'flame-pair' 'the round of his turn' 'a second turn of his in one round' { param($p) $h = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'rider' -and $_.turn[1] -ceq 'rider' }); $h[2].turn[0] = $h[1].turn[0] }
 Alter 'flame-pair' 'wall-blaze reason' 'a charge refused for another reason' { param($p) (Row $p 'wall-blaze').result.policy = 'Mounted Charge requires the rider''s standard action.' }
 Alter 'flame-pair' 'wall-blaze measured' 'a mount slowed although Blaze of Glory burns' { param($p) (Row $p 'wall-blaze').result.range = 15.24 }
 Alter 'flame-pair' 'wall-plain action 0 after' 'a refused charge that cost his action' { param($p) (Seen $p 'wall-plain' 'rider').actions[0] = 6 }
