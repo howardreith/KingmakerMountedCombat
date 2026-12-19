@@ -39,6 +39,9 @@ records were forged to agree, what was lost without any trace, what a person see
   records of this lab and their hashes so that they agree; the records are not signed.
 - The lab is read from both sides. Every launch in a budget since the package is listed, and every file, receipt and folder that lies in the lab belongs to one listed run, or shows that it is of
   another build or older than the package.
+- Every pass needs each file that its kind of run leaves, and each file is tied to that very run: by its run ID, transaction and process, or by its hash in another record. The table is in
+  `scripts/cavalier/CavalierVerdict.ps1`, `$KmcVerdictFiles`. The minimal installation also needs both records of its isolation.
+- A failure needs a real cause. `-DescribeRun` leaves it empty, and the ledger is refused while any text in it still says that it is to be written.
 - A record belongs to a launch by its time, not by the run ID it lies under, so a launch refused under an old ID has an entry of its own. A refusal holds only if nothing
   at all lies under its run ID, or if every file there is shown to be another launch's. What a record leaves out is never read in the run's favor.
 - Every run that opened its transactions needs both restoration receipts and a settlement, or a recovery from that run's own snapshot and settings, whatever its verdict. A launch that
@@ -56,7 +59,7 @@ records were forged to agree, what was lost without any trace, what a person see
 .\scripts\Test-CavalierVerdict.ps1             # the gate, in four parts that can run at the same time
 .\scripts\Test-CavalierVerdictRefusals.ps1
 .\scripts\Test-CavalierVerdictEvidence.ps1
-.\scripts\Test-CavalierVerdictWalk.ps1         # a whole honest candidate, and one thing lost at each place, as a table
+.\scripts\Test-CavalierVerdictWalk.ps1         # a whole honest candidate, and one thing lost at each place, as tables
 .\scripts\Test-CavalierVerdict.ps1 -DescribeRun cav08-public-create-01   # one run's entry for the ledger, with its launch and hashes
 .\scripts\Test-CavalierVerdict.ps1 -Ledger docs\missions\cavalier\SPRINT-08C-LEDGER.json
 ```
