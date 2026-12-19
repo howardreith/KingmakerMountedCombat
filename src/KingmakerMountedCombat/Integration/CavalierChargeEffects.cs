@@ -8,6 +8,7 @@ using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.UnitLogic.Parts;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -192,7 +193,57 @@ namespace KingmakerMountedCombat.Integration
                 !ReferenceEquals(attack.Target, roll.Target)) return;
             var delta = strike.Take(roll.Initiator, roll.Target, command, attack, command.LastAttackRule,
                 roll.Weapon?.Blueprint?.IsMelee == true, attack.IsCharge, attack.IsAttackOfOpportunity);
-            if (delta != 0) bonus.AddBonus(delta, source);
+            if (delta == 0) return;
+            bonus.AddBonus(delta, source);
+            Qualify(attack);
+        }
+
+        // Cavalier Sprint 04. The one attack rule that received the mounted rider's charge bonus is the strike Mighty Charge and the
+        // capstones act on: never a follow-up, an attack of opportunity, the mount's attack or another command. The weak key keeps no
+        // command or unit alive, and nothing is saved.
+        private static readonly ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData> qualifying = new ConditionalWeakTable<RuleAttackWithWeapon, UnitEntityData>();
+        private RuleAttackWithWeapon struck;
+
+        internal static bool IsQualifying(RuleAttackWithWeapon attack, UnitEntityData attacker) =>
+            attack != null && attacker != null && qualifying.TryGetValue(attack, out var striker) && ReferenceEquals(striker, attacker);
+
+        private void Qualify(RuleAttackWithWeapon attack)
+        {
+            struck = attack;
+            qualifying.Add(attack, rider);
+            // Native RuleAttackRoll reads CriticalEdge after its attack bonus rule, so this reaches the current roll only. The native flag
+            // doubles the interval once however many sources (Keen, Improved Critical) also set it.
+            if (CavalierMightyCharge.Source(rider) != null) attack.WeaponStats.DoubleCriticalEdge = true;
+        }
+
+        // After the native action returned: its attack, damage and every reaction to them are complete and no delivery scope is open,
+        // so a maneuver or a critical effect here cannot recurse into the strike. Both re-read the pair and the target as they are now.
+        internal void Resolve()
+        {
+            var attack = struck;
+            struck = null;
+            if (attack?.AttackRoll == null || !attack.AttackRoll.IsHit) return;
+            try
+            {
+                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
+            }
+            catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
+        }
+
+        private bool Standing(UnitEntityData target) =>
+            live() && StaysConscious(rider) && StaysConscious(mount) && target != null && target.IsInGame && !target.Destroyed && !target.ShouldBeDestroyed &&
+            StaysConscious(target) && rider.IsEnemy(target);
+
+        // The inputs of the native UnitLifeController tick, read without starting Ferocity.
+        internal static bool StaysConscious(UnitEntityData unit)
+        {
+            var descriptor = unit.Descriptor;
+            var state = descriptor.State;
+            var drained = unit.Get<UnitPartNegativeLevels>()?.Count ?? 0;
+            return CavalierChargeRules.StaysConscious(state.IsConscious,
+                state.MarkedForDeath || state.ForceKill || state.HasCondition(UnitCondition.Petrified) || drained > 0 && drained >= descriptor.Progression.CharacterLevel,
+                state.IsRegenerate, (state.Features.Ferocity || state.Features.HalfOrcFerocity) && (unit.Get<UnitPartFerocity>()?.Active ?? true),
+                unit.Damage, unit.DamageNonLethal, unit.Stats.HitPoints.ModifiedValue, unit.Stats.Constitution.ModifiedValue);
         }
     }
 }

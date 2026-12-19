@@ -1679,12 +1679,15 @@ namespace KingmakerMountedCombat.Integration
             var first = Strike;
             Strike = null;
             CavalierChargeEffects.Delivering = first;
-            try { return base.OnAction(); }
+            ResultType result;
+            try { result = base.OnAction(); }
             finally
             {
                 CavalierChargeEffects.Delivering = previous;
                 first?.Revoke();
             }
+            first?.Resolve();
+            return result;
         }
 
         // Owner playtest of 0.2.16-alpha.7 (PR #73 review): the exact Horse Bite's native animation started no clip, so native acted
