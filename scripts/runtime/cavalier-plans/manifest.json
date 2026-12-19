@@ -12,6 +12,6 @@
     { "name": "shroud-l15", "sha256": "4ff46d4aaf7410f3f7610584bb702e59730224998c5446a49fd02ca865ecf090", "runs": ["cav06-plan-shroud-l15-01", "cav06-plan-shroud-l15-02"] },
     { "name": "paw-l15", "sha256": "01b5811baed4e133167c901916ccba30ed4b1bf03214098807b14f0cbf49e2ff", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
     { "name": "paw-turns", "sha256": "c2a7e09a90e7442a2a55662444ce5c7ee526ced0de7ac9c91e9a2f1b61721868", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
-    { "name": "paw-base", "sha256": "3f934ecfa535ddec9a63160b0992c544de1df851bbcc30332e0c27979f22bb55", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] }
+    { "name": "paw-base", "sha256": "d043d336ac0712203bf93fdd359889e78611ad56bcb890d264ca5068b9d509ef", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] }
   ]
 }

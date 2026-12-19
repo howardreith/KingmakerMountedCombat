@@ -419,7 +419,7 @@ function Assert-KmcPlanPaid($Run, $Act, [int]$Action, [string]$What) {
 function Assert-KmcPlanWardCast($Run, [string]$Step, [string]$Save, [string[]]$Among) {
     $before = Get-KmcPlanState $Run $Step 'rider' -Before; $after = Get-KmcPlanState $Run $Step 'rider'; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' })
     if ($act.Count -ne 1 -or $act[0].action -cne 'Standard') { throw "$Step is not one standard action." }
-    if ($before.combat) { Assert-KmcPlanEqual $before.actions[0] 0 "$Step standard action before"; Assert-KmcPlanPaid $Run $act[0] 0 $Step }; for ($i = 1; $i -lt 3; $i++) { if ([double]$after.actions[$i] -gt [double]$before.actions[$i]) { throw "$Step did not cost a standard action alone." } }
+    if ($before.combat) { Assert-KmcPlanEqual $before.actions[0] 0 "$Step standard action before"; Assert-KmcPlanPaid $Run $act[0] 0 $Step } else { foreach ($standard in (Get-KmcPlanField $act[0] 'paid')[0], $after.actions[0]) { if ([double]$standard -gt [double]$before.actions[0]) { throw "$Step paid a standard action outside combat." } } }; for ($i = 1; $i -lt 3; $i++) { if ([double]$after.actions[$i] -gt [double]$before.actions[$i]) { throw "$Step did not cost a standard action alone." } }
     Assert-KmcPlanEqual (Get-KmcPlanPool $before "CavalierPawWard${Save}Resource") 1 "$Step uses before"; Assert-KmcPlanEqual (Get-KmcPlanPool $after "CavalierPawWard${Save}Resource") 0 "$Step uses after"
     return Assert-KmcPlanReached $Run $Step "CavalierPawWard${Save}Buff" 30 60 $Among
 }

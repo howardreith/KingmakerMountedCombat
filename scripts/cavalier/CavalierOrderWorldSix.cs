@@ -263,12 +263,13 @@ public static partial class CavalierChassisProbe
         void Initiative(UnitEntityData unit, bool on) { unit.CombatState.Cooldown.Initiative = !on || OrderStubs.TurnBased || ReferenceEquals(unit, units["rider"]) ? 0f : !OrderStubs.Party.Contains(unit) ? 0.6f : Who(unit) == "main" ? (orderFault == "main-late" ? 5.2f : 0.3f) : 1.5f; }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
-        // A retraining: every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
+        // A retraining: all equipment is removed, every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
         void Retrain(JObject step, JObject result)
         {
             string name = (string)step["actor"]; var unit = units[name]; var d = unit.Descriptor; var old = units[name + "Mount"]; int to = d.Progression.CharacterLevel;
             foreach (var feature in d.Progression.Features.RawFacts.ToArray()) if (orderFault != "grant-kept" || names[feature.Blueprint] != "CavalierPawWardFeature") d.Progression.Features.RemoveFact(feature);
             foreach (var resource in d.Resources.PersistantResources.ToArray()) d.Resources.Remove(resource.Blueprint);
+            foreach (var worn in unit.Stats.AC.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
             field.Remove(old); game.State.Units.All.Remove(old); SetMember(old, "HoldingState", null); units.Remove(name + "Mount");
             var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = "halfling"; Add(name + "Mount", 0.9f, unit.Position.x, 0, 9000 + units.Count); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
             result["mount"] = new JArray(old.UniqueId, units[name + "Mount"].UniqueId);

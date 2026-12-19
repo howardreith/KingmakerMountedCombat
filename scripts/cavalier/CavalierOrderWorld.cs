@@ -62,7 +62,7 @@ public static partial class CavalierChassisProbe
     {
         public static bool TurnBased, Fighting; public static UnitEntityData Current; public static TimeSpan TurnStart;
         public static readonly Dictionary<UnitEntityData, ItemEntityWeapon> Hands = new Dictionary<UnitEntityData, ItemEntityWeapon>();
-        public static readonly HashSet<UnitEntityData> Party = new HashSet<UnitEntityData>();
+        public static readonly HashSet<UnitEntityData> Party = new HashSet<UnitEntityData>(), Kits = new HashSet<UnitEntityData>();
         public static readonly Dictionary<object, float> Bodies = new Dictionary<object, float>();
 
         // The engine's random number: always the middle face. Same shape as the native method, its counted-down argument included.
@@ -83,7 +83,12 @@ public static partial class CavalierChassisProbe
         public static bool Near(UnitEntityData unit, UnityEngine.Vector3 point, float radius, ref bool __result) { __result = Math.Abs(unit.Position.x - point.x) <= radius + Bodies[unit.View]; return false; }
         // The native modifier carries its component's engine name, which the product's shield recognizes as its own.
         public static ModifiableValue.Modifier Named(ModifiableValue stat, int value, GameLogicComponent source, ModifierDescriptor desc) { string name = null; if (!ReferenceEquals(source, null)) { FieldInfo own = source.GetType().GetField("ComponentName", F); if (own != null) name = (string)own.GetValue(null); else names.TryGetValue(source, out name); } return stat.AddModifier(value, ReferenceEquals(source, null) ? null : source.Fact, name, desc); }
-        public static bool Two(ItemEntityWeapon __instance, ref bool __result) { __result = false; return false; }
+        // The native grip: a one-handed melee weapon is held in both hands while the other hand holds nothing. Only who came with a class kit has a second hand here.
+        public static bool Two(ItemEntityWeapon __instance, ref bool __result)
+        {
+            var unit = Hands.FirstOrDefault(h => ReferenceEquals(h.Value, __instance)).Key; var type = __instance.Blueprint.Type;
+            __result = type.IsTwoHanded || unit != null && Kits.Contains(unit) && type.IsOneHandedWhichCanBeUsedWithTwoHands && !unit.Stats.AC.Modifiers.Any(a => a.SourceComponent == "shield"); return false;
+        }
         public static bool NameOfFact(ref string __result) { __result = "fact"; return false; }
         // The cast itself (its rule, animation and delivery process) is not run: its native availability, target check, cost and effects are.
         public static bool Cast(UnitUseAbility __instance, ref UnitCommand.ResultType __result)
@@ -232,7 +237,7 @@ public static partial class CavalierChassisProbe
             var view = (UnitEntityView)NewNative(typeof(UnitEntityView), null); OrderStubs.Bodies[view] = body; typeof(EntityDataBase).GetProperty("View", F).GetSetMethod(true).Invoke(unit, new object[] { view });
             units.Add(name, unit); field.Add(unit); game.State.Units.All.Add(unit); Place(unit, x); OrderStubs.Hands[unit] = Make("StandardLongsword", 19);
             if (!name.StartsWith("t-")) OrderStubs.Party.Add(unit);
-            if (name == "owner" || name == "rider" || name == "second") unit.Stats.AC.AddModifier(2, (Fact)null, "shield", ModifierDescriptor.Shield);   // the class's starting kit
+            if (name == "owner" || name == "rider" || name == "second") { unit.Stats.AC.AddModifier(2, (Fact)null, "shield", ModifierDescriptor.Shield); OrderStubs.Kits.Add(unit); }   // the class's starting kit
         }
         static void Place(UnitEntityData unit, float x) { Field(unit, "m_Position", new UnityEngine.Vector3(x, 0f, 0f)); }
         ItemEntityWeapon Make(string name, int edge)
@@ -428,9 +433,9 @@ public static partial class CavalierChassisProbe
                         case "dismount": Ride(false); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
-                            string item = (string)step["item"]; var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649");
+                            string item = (string)step["item"]; var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649") || item.StartsWith("f4cef3ba"); if (shield && orderFault == "shield-slips") break;
                             if (shield || item.StartsWith("2fff2921")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
-                            if (shield) armor.AddModifier(4, (Fact)null, "shield", ModifierDescriptor.Shield); break;
+                            if (shield) armor.AddModifier(item.StartsWith("d41ea649") ? 4 : 2, (Fact)null, "shield", ModifierDescriptor.Shield); break;
                         case "levelUp": Grow("rider", level, (int)step["to"]); level = (int)step["to"]; break;
                         case "rest": Rest(actor); break;
                         case "inject":
@@ -518,7 +523,7 @@ public static partial class CavalierChassisProbe
     public static string PlayOrderPlan(Assembly product, string text, string fault)
     {
         CockatriceStart(product); orderFault = fault ?? ""; reported.Clear(); CockatriceStubs.Faults.Clear(); swordLog.Clear(); field.Clear(); const string owner = "kmc.test.cavalier.orderworld"; var plan = JObject.Parse(text);
-        OrderStubs.TurnBased = OrderStubs.Fighting = false; OrderStubs.Current = null; OrderStubs.Hands.Clear(); OrderStubs.Party.Clear(); OrderStubs.Bodies.Clear(); ridden = ridingIt = null;
+        OrderStubs.TurnBased = OrderStubs.Fighting = false; OrderStubs.Current = null; OrderStubs.Hands.Clear(); OrderStubs.Party.Clear(); OrderStubs.Kits.Clear(); OrderStubs.Bodies.Clear(); ridden = ridingIt = null;
         Type service = K("KingmakerMountedCombat.Integration.CavalierChallengeService"), patches = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods"), liege = K("KingmakerMountedCombat.Integration.CavalierLionLiege"), cockatrice = K("KingmakerMountedCombat.Integration.CavalierCockatrice");
         var harmony = HarmonyInstance.Create(owner); FieldInfo instance = typeof(Game).GetField("s_Instance", F); BlueprintBuff mark = null;
         Action<MethodBase, Type, string> stub = (method, from, name) => { if (method == null) throw new MissingMethodException(name); try { harmony.Patch(method, new HarmonyMethod(from.GetMethod(name, F)), null, null); } catch (Exception error) { throw new InvalidOperationException("stub " + name + " of " + method.DeclaringType.Name + "." + method.Name, error); } };

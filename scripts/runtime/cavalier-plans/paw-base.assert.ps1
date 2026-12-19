@@ -19,5 +19,7 @@ Case 'C06B-2 the base Cavalier''s own ward answers once the ally agrees again, a
 }
 Case 'C06B-1 the new dog has 4 dodge while it threatens the mark' { [void](Get-KmcPlanDogArmor $Run 'dog-mark' 't-mark' 't-mark' $true 4) }
 Case 'C06B-4 the new dog''s tripping bite has Canine Ferocity, and the base Cavalier has Giant Slayer' {
+    # The retraining leaves him without his starting kit. Only a shield keeps the longsword in one hand, where it has his Strength once.
+    foreach ($step in 'bite','slay') { Assert-KmcPlanEqual (Get-KmcPlanField (Get-KmcPlanStrike $Run $step -To 't-mark' -Charge $false).weapon 'twoHanded') $false "$step longsword in two hands" }
     Assert-KmcPlanDogTrip $Run 'trip' 't-mark'; [void](Get-KmcPlanSlay $Run 'bite' 't-mark' 'Medium' $true 0); [void](Get-KmcPlanSlay $Run 'slay' 't-mark' 'Large' $true 7)
 }

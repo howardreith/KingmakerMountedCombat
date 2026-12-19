@@ -26,6 +26,7 @@
     {"id": "agree-old", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
     {"id": "retrain", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Paw", "mount": "RidingDog"},
     {"id": "rest-new", "do": "rest", "actor": "rider"},
+    {"id": "shield", "do": "equip", "actor": "rider", "item": "f4cef3ba1a15b0f4fa7fd66b602ff32b"},
     {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "arena-two", "do": "arena", "actor": "rider"},
     {"id": "mount", "do": "mount", "actor": "rider"},

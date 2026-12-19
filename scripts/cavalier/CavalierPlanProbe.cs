@@ -150,6 +150,7 @@ public static class CavalierPlanProbe
         var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; builder.IsShow = true; return made;
     }
     public static bool OpenRespec(object __instance) { Opened(Unit(retrained.UniqueId).Descriptor, 1); return false; }
+    public static bool OpenHire(object __instance) { var unit = Unit("id-hired").Descriptor; Opened(unit, 1); Set(__instance, "Hired", unit); return false; }
     public static bool CommitLevel(object __instance, Action assertBuilder, ref bool __result)
     {
         assertBuilder(); var levels = (JArray)Get(__instance, "Levels"); if (levels.Count + 1 == failsAt) throw new InvalidOperationException("the choice of level " + failsAt + " was refused"); commits++; levels.Add(new JObject()); __result = levels.Count < retrainedLevels;
@@ -527,6 +528,24 @@ public static class CavalierPlanProbe
                 else { bool done = finish(host, 10); before = record(); Check(done && untouched() && (before == null || !(bool)before) && ended.Contains(name + " was not returned"), "a box that stays open for eight seconds leaves it, named as not returned: " + route); open(false); }
             }
             object hands = start("cavalier-strike-ranger"); Set(hands, "rangerHands", 0); open(true); bool kept = false; string touched = Refused(() => kept = !(bool)type.GetMethod("RestoreRangerHands", F).Invoke(hands, null)); Check(kept && touched == null, "the Ranger's hands are not changed back under a message box"); open(false);
+
+            // A hire of an older scenario: its own iterator, stopped while it waits with the native builder open, and the common cleanup.
+            Type buildType = K("Diagnostics.Sprint8Build"); MethodInfo custody = K("Diagnostics.CavalierCombatFixtureAdmission").GetMethod("AssertLive", F); stub(custody, "Skip"); stub(buildType.GetMethod("StartHire", F), "OpenHire"); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(builder, new IntPtr(1));
+            foreach (string obstacle in new[] { "", "loading that ends", "a message box that is closed", "a message box that stays", "a window that closes late", "a window that stays", "another builder that stays", "another builder that goes" })
+            {
+                object host = start("cavalier-strike-rider"); game.UI.CharacterBuildController = builder; Set(builder, "LevelUpController", null); builder.IsShow = false; cancelled.Clear(); closings = 0; sticks = dialogNow = false;
+                var hire = (IEnumerator)type.GetMethod("CommitFixtureHire", F).Invoke(host, new object[] { game, Activator.CreateInstance(buildType, F, null, new object[] { null }, null) }); hire.MoveNext(); object own = builder.LevelUpController, at = own; Set(host, "challengeRulesSequence", hire);
+                bool asks = obstacle.StartsWith("a message box"), slow = obstacle.StartsWith("a window"), replaced = obstacle.StartsWith("another"), stays = obstacle.EndsWith("stays"); if (asks) open(true); dialogNow = obstacle.StartsWith("loading"); sticks = slow; if (replaced) at = Opened(Unit("id-hired").Descriptor, 1);
+                bool first = finish(host, 1), waited = first || finish(host, 5), kept2 = ReferenceEquals(builder.LevelUpController, at) && builder.IsShow;
+                if (obstacle == "") { Check(own != null && first && cancelled.Count == 1 && ReferenceEquals(cancelled[0], own) && closings == 1 && builder.LevelUpController == null && !builder.IsShow && !ended.Contains("native builder"), "an interrupted hire outside a plan cancels its level, closes its window and settles at once"); continue; }
+                bool held = !waited && kept2 && (slow ? cancelled.Count == 1 && ReferenceEquals(cancelled[0], own) && closings > 0 : cancelled.Count == 0 && closings == 0);
+                if (!stays) { if (asks) open(false); dialogNow = sticks = false; if (replaced) { Set(builder, "LevelUpController", null); builder.IsShow = false; } }
+                bool done = finish(host, stays ? 10 : 6), gone = builder.LevelUpController == null && !builder.IsShow, named = ended != null && ended.Contains("The native builder of an interrupted hire or retraining was not closed"); int once = cancelled.Count;
+                Check(held && done && named == stays && gone != stays && once == (replaced || asks && stays ? 0 : 1) && (once == 0 || ReferenceEquals(cancelled[0], own)) && (!replaced || closings == 0),
+                    "an interrupted hire outside a plan, " + obstacle + ": nothing is settled while a builder is open, and " + (stays ? "after eight seconds it is named as not closed" : replaced ? "the other one is never touched" : "its own level is cancelled once and its window closed"));
+                open(false); sticks = dialogNow = false; Set(builder, "LevelUpController", null); builder.IsShow = false;
+            }
+            harmony.Unpatch(custody, Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan");
             locks[1].Dispose(); object late = start(scenario); Admit(late, game, rider, root); pausedNow = true; type.GetMethod("ResumePlay", F).Invoke(late, null); Check(pausedNow, "nor does a pause end once the launcher has left its launch phase");
         }
         finally
