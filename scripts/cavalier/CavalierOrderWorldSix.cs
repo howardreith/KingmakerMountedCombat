@@ -238,7 +238,7 @@ public static partial class CavalierChassisProbe
             foreach (var feature in d.Progression.Features.RawFacts.ToArray()) if (orderFault != "grant-kept" || names[feature.Blueprint] != "CavalierPawWardFeature") d.Progression.Features.RemoveFact(feature);
             foreach (var resource in d.Resources.PersistantResources.ToArray()) d.Resources.Remove(resource.Blueprint);
             field.Remove(old); game.State.Units.All.Remove(old); SetMember(old, "HoldingState", null); units.Remove(name + "Mount");
-            var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = "halfling"; Add(name + "Mount", 0.9f, unit.Position.x, 0, 9000 + units.Count); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
+            var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; Add(name + "Mount", 0.9f, unit.Position.x, 0, 9000 + units.Count); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
             result["mount"] = new JArray(old.UniqueId, units[name + "Mount"].UniqueId);
         }
     }

@@ -26,7 +26,8 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
                 $rows[[int]$level - 1].choices = @('CavalierBonusMountedFeatSelection=' + $key) + $(if ($key -ceq 'WeaponFocus') { 'WeaponFocus=WeaponFocus' }); $rows[[int]$level - 1] | Add-Member -NotePropertyMembers ([ordered]@{ CavalierBonusMountedFeatSelectionIllegalAttempts = $illegal; CavalierBonusMountedFeatSelectionDuplicateAccepted = $false; CavalierBonusMountedFeatSelectionRankBefore = 0
                     CavalierBonusMountedFeatSelectionOffered = @($feats.Keys | Where-Object { $feats[$_] -cnotin @($illegal | ForEach-Object { $_.name }) } | Where-Object { -not $open.Count -or $_ -ceq $value } | ForEach-Object { $feats[$_] }) })
             }
-            $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value)) { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
+            if ($choice.Name -ceq 'Tactician.Selection') { $key = 'ShakeItOff' }
+            $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value) -or $key -ceq 'ShakeItOff') { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
         if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Paw') { $sheet.features += @('Challenge','Ward','Ferocity','Slayer' | ForEach-Object { "CavalierPaw${_}Feature:x:1" }) }
         if ($want.order -ceq 'Sword' -and $want.level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }
