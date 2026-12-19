@@ -5,10 +5,13 @@ $glory = 'CavalierCockatriceStealGloryFeature'; $sole = 'CavalierCockatriceChall
 function Critical([string]$Step, [string]$By, [switch]$Opportunity) { $s = Get-KmcPlanStrike $Run $Step -By $By -Charge $false -Opportunity:$Opportunity; Assert-KmcPlanEqual $s.roll.confirmed $true "the critical of $By in $Step"; return $s }
 function Left([string]$Step, [switch]$Before) { return [int](Get-KmcPlanState $Run $Step 'second' -Before:$Before).actions[3] }
 function Own([string[]]$Steps, [string]$Kind) { return @(foreach ($step in $Steps) { Get-KmcPlanEvents $Run $step $Kind | Where-Object { $(if ($Kind -ceq 'attack') { $_.by -ceq 'second' -and $_.opportunity } else { $_.unit -ceq 'second' }) } }) }
-# A charge of the Sword Gendarme: the mount's Strength modifier joins the weapon damage once, before the multiplier.
-function Charge([string]$Step, [int]$Factor, [bool]$Confirmed, [string]$Weapon) {
+# A charge of the Sword Gendarme: the mount's Strength modifier joins the weapon damage once, before the multiplier. The weapon's own statistics are those of
+# an ordinary strike with it at the same foe, so nothing of the charge stands in them already.
+function Charge([string]$Step, [string]$Ordinary, [int]$Factor, [bool]$Confirmed, [string]$Weapon, [int]$Challenge) {
     $s = Get-KmcPlanStrike $Run $Step; $m = Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run $Step 'riderMount' -Before) 'Strength'; Assert-KmcPlanTrue ($m -gt 0) 'The mount adds nothing to show.'; Assert-KmcPlanTrue ([string]$s.weapon.weapon -clike "*${Weapon}*") "The weapon of $Step is no $Weapon."
-    Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual $s.roll.confirmed $Confirmed "$Step critical"; Assert-KmcPlanFactor $s $Factor $Step -Added $m -Extra ([int]$Confirmed); return $s
+    Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual $s.roll.confirmed $Confirmed "$Step critical"; Assert-KmcPlanFactor $s $Factor $Step -Added $m -Extra ([int]$Confirmed)
+    $o = Get-KmcPlanStrike $Run $Ordinary -Charge $false; Assert-KmcPlanFactor $o 1 $Ordinary; Assert-KmcPlanEqual $s.weapon.weapon $o.weapon.weapon "the weapon of $Ordinary"; Assert-KmcPlanEqual ([int]$s.weapon.statBonus) ([int]$o.weapon.statBonus) "$Step weapon bonus over $Ordinary"; Assert-KmcPlanEqual ([int]$s.weapon.additional) ([int]$o.weapon.additional) "$Step damage bonus over $Ordinary"
+    foreach ($one in $s,$o) { Assert-KmcPlanModifier $one.weapon.modifiers 'CavalierChallengeFeature' $Challenge 'UntypedStackable' "The damage of $($one.step.id)" }; return $s
 }
 Case 'C12 both hires are Gendarmes of their orders, without Tactician, the one of 20 with Transfixing Charge' {
     foreach ($row in @('rider','Sword',1), @('second','Cockatrice',0)) {
@@ -18,10 +21,10 @@ Case 'C12 both hires are Gendarmes of their orders, without Tactician, the one o
     }
 }
 Case 'Q05 a confirmed critical charge on his mark multiplies weapon, challenge and the mount''s Strength together by 4 and rolls the weapon dice once more' {
-    $s = Charge 'charge-sword' 4 $true 'Longsword'; Assert-KmcPlanEqual $s.roll.multiplier 2 'weapon multiplier'; Assert-KmcPlanModifier $s.weapon.modifiers 'CavalierChallengeFeature' 20 'UntypedStackable' 'The charge damage'; Assert-KmcPlanModifier $s.roll.modifiers 'CavalierSwordChallengeFeature' 6 'Morale' 'The charge roll'
+    $s = Charge 'charge-sword' 'strike-sword' 4 $true 'Longsword' 20; Assert-KmcPlanEqual $s.roll.multiplier 2 'weapon multiplier'; Assert-KmcPlanModifier $s.roll.modifiers 'CavalierSwordChallengeFeature' 6 'Morale' 'The charge roll'
 }
-Case 'Q05 a longspear hit multiplies by 4 with the mount''s Strength in it and no more dice, and neither charge stuns or asks for a save' {
-    $s = Charge 'charge-spear' 4 $false 'Longspear'; Assert-KmcPlanEqual $s.roll.multiplier 3 'weapon multiplier'
+Case 'Q05 a longspear hit without a mark multiplies by 4 with the mount''s Strength in it and no more dice, and neither charge stuns or asks for a save' {
+    $s = Charge 'charge-spear' 'strike-spear' 4 $false 'Longspear' 0; Assert-KmcPlanEqual $s.roll.multiplier 3 'weapon multiplier'; Assert-KmcPlanModifier $s.roll.modifiers 'CavalierSwordChallengeFeature' 0 '' 'The charge roll without a mark'
     foreach ($step in 'charge-sword','charge-spear') { if (@(Get-KmcPlanEvents $Run $step 'save').Count -or @(Get-KmcPlanEvents $Run $step 'cond' | Where-Object { $_.condition -cin @('Stunned','Staggered') }).Count -or @(@($Run.steps | Where-Object { $_.id -ceq $step })[0].after | Where-Object { @($_.conditions | Where-Object { $_ -cin @('Stunned','Staggered') }).Count }).Count) { throw "$step stunned, staggered or asked for a save." } }
 }
 Case 'Q07 the Gendarme of the Cockatrice adds 8 of the challenge and 3 of the only threat to his damage' {
@@ -38,8 +41,13 @@ Case 'Q07 an ally''s critical hit on a foe immune to opportunity attacks gives h
     Assert-KmcPlanTrue ([int]$c.attack.standing.second[5] -gt 0) 'He had no opportunity left at the critical.'; Assert-KmcPlanTrue ([double](Get-KmcPlanRow $Run 'settle-immune').done.t - [double]$c.attack.t -gt 3) 'The wait was shorter than a waiting request.'
     Assert-KmcPlanEqual (@(Own $steps 'attack').Count + @(Own $steps 'aoo').Count) 0 'his opportunity attacks and requests'; Assert-KmcPlanTrue ((Left 'settle-immune') -ge [int]$c.attack.standing.second[5]) 'It cost him an opportunity.'
 }
-Case 'Q07 with Outflank on both the ally''s critical hit gives him one opportunity attack, Steal Glory''s, and spends one' {
-    $c = Critical 'crit-both' 'main'; $steps = 'crit-both','answer','settle-both'; Assert-KmcPlanTrue (@($c.attack.threats) -ccontains 'second') 'He did not threaten the foe.'; $foe = Get-KmcPlanState $Run 'crit-both' 't-foe' -Before; Assert-KmcPlanEqual @($foe.conditions | Where-Object { $_ -ceq 'ImmuneToAttackOfOpportunity' }).Count 0 'the immunity'
-    $all = @(Get-KmcPlanAnswers $Run 'second' $glory $c.roll); Assert-KmcPlanEqual $all.Count 1 'answers'; Assert-KmcPlanEqual @(Own $steps 'attack').Count 1 'his opportunity attacks'; Assert-KmcPlanEqual @(Own $steps 'aoo').Count 1 'requests for him'
-    Assert-KmcPlanEqual $all[0].left 3 'opportunities at the answer'; Assert-KmcPlanEqual (Left 'answer') 2 'opportunities after it'; foreach ($unit in 'second','main') { Assert-KmcPlanEqual (Get-KmcPlanRow $Run "outflank-$unit").result.injected $true "Outflank of $unit" }
+Case 'Q07 an ally''s critical hit for which Outflank gives another holder an attack gives him one, Steal Glory''s, and spends one' {
+    $c = Critical 'crit-both' 'owner'; $steps = 'crit-both','answer','settle-both'; foreach ($unit in 'second','rider') { Assert-KmcPlanTrue (@($c.attack.threats) -ccontains $unit) "$unit did not threaten the foe." }; $foe = Get-KmcPlanState $Run 'crit-both' 't-foe' -Before; Assert-KmcPlanEqual @($foe.conditions | Where-Object { $_ -ceq 'ImmuneToAttackOfOpportunity' }).Count 0 'the immunity'
+    foreach ($unit in 'second','owner','rider') { Assert-KmcPlanEqual (Get-KmcPlanRow $Run "outflank-$unit").result.injected $true "Outflank of $unit" }; Assert-KmcPlanEqual ([int]$c.attack.standing.second[5]) 3 'his opportunities at the critical'
+    # The other holder of Outflank, who has no Steal Glory, is asked by the native feat for the same critical hit: it went through everybody who engaged the foe.
+    $other = @($steps | ForEach-Object { Get-KmcPlanEvents $Run $_ 'command' @{ unit = 'rider'; phase = 'act' } } | Where-Object { $_.type -ceq 'UnitAttackOfOpportunity' }); if ($other.Count -lt 1 -or $null -ne $other[0].source -or $other[0].cause -ne 0 -or $other[0].n -lt $c.roll.n -or $other[0].to -cne 't-foe') { throw 'Native Outflank gave the other holder no attack.' }
+    $all = @(Get-KmcPlanAnswers $Run 'second' $glory $c.roll); Assert-KmcPlanEqual $all.Count 1 'answers'; Assert-KmcPlanTrue ([int]$all[0].left -in 2,3) 'He had fewer opportunities left at the answer.'
+    # A critical hit of another reaction may ask again; each of them is answered once too, and nothing else is.
+    $more = @($steps | ForEach-Object { Get-KmcPlanEvents $Run $_ 'attack' } | Where-Object { $_.opportunity -and $_.by -cne 'second' } | Where-Object { $a = $_; @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll -and $_.confirmed }).Count }).Count
+    Assert-KmcPlanEqual @(Own $steps 'attack').Count (1 + $more) 'his opportunity attacks'; Assert-KmcPlanEqual @(Own $steps 'aoo').Count (1 + $more) 'requests for him'; Assert-KmcPlanEqual (Left 'answer') (3 - @(Own @('crit-both','answer') 'aoo').Count) 'opportunities after it'
 }

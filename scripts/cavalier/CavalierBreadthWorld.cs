@@ -84,7 +84,7 @@ public static partial class CavalierChassisProbe
             if (Is("marks-double") && near > 1 || Is("marks-far") && marks.Length != 0 && near == 0 && At(evt.Initiator, "main") || Is("marks-stale") && foe && Units.ContainsKey("t-dead") && marks.Length == 0) Extra(evt, evt.Target.Stats.AC, -2, null);
         }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
-        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Is("marks-pet") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, Units["second"].Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierChallengeFeature")); }
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Is("mastery-early") && evt.AttackWithWeapon != null && evt.AttackWithWeapon.IsCharge) evt.AddBonusDamage(4); if (Is("marks-pet") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, Units["second"].Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierChallengeFeature")); }
         public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
@@ -98,19 +98,22 @@ public static partial class CavalierChassisProbe
             if (Is("guard-twice") && reaction && At(evt.Initiator, "t-guard") && !again) { again = true; state.AttackOfOpportunityCount = 2; state.AttackOfOpportunity(evt.Target, false); }
             if (Is("guard-free") && At(evt.Target, "riderMount") && Held(Units["rider"], "MountedCombatOwed") != null) Held(Units["rider"], "MountedCombatOwed").Remove();
             if (!evt.IsCriticalConfirmed) return; var foe = evt.Target; var own = Units.ContainsKey("second") ? Units["second"] : null;
-            if (Is("glory-self") && reaction && evt.Initiator == own && !again || Is("outflank-too") && At(evt.Initiator, "main") && Held(own, "None") == null && own.Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank")) { again = true; own.CombatState.AttackOfOpportunity(foe, false); }
+            if (Is("glory-self") && reaction && evt.Initiator == own && !again || Is("outflank-too") && At(evt.Initiator, "owner") && own.Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank")) { again = true; own.CombatState.AttackOfOpportunity(foe, false); }
             if (Is("immune-ignored") && At(evt.Initiator, "main")) ((sbyte[])Get(foe.Descriptor.State, "m_Conditions"))[(int)UnitCondition.ImmuneToAttackOfOpportunity] = 0;
         }
         public void HandleBuffDidAdded(Buff buff) { }
+        // Behind the product's back: a share still running would give a feat lost otherwise again.
+        static void Quietly(Action change) { var mutating = Integration("CavalierTacticianService").GetField("Mutating", F); mutating.SetValue(null, true); try { change(); } finally { mutating.SetValue(null, false); } }
+        static void Forget(UnitEntityData unit) { Quietly(() => { foreach (var feat in unit.Descriptor.Progression.Features.RawFacts.Where(f => names[f.Blueprint] == "ShakeItOff").ToArray()) unit.Descriptor.Progression.Features.RemoveFact(feat); }); }
+        // The share stands as a buff on the caster's horse and its feat never came.
+        public void Hollow() { if (Is("share-hollow")) Forget(Units["riderMount"]); }
         public void HandleBuffDidRemoved(Buff buff)
         {
             string name = names[buff.Blueprint]; var unit = buff.Owner.Unit;
             if (Is("rush-stays") && name == "CavalierFlameRushBuff") Units["riderMount"].Stats.Speed.AddModifier(10, (Fact)null, "defect", ModifierDescriptor.UntypedStackable);
-            if ((Is("share-drops-all") && At(unit, "ownerMount") && At(buff.Context.MaybeCaster, "second") || Is("share-takes-own") && At(unit, "main")) && name.StartsWith("CavalierTacticianShare"))
-            {
-                // Behind the product's back: a share still running would give a feat lost otherwise again.
-                var mutating = Integration("CavalierTacticianService").GetField("Mutating", F); mutating.SetValue(null, true); try { foreach (var feat in unit.Descriptor.Progression.Features.RawFacts.Where(f => names[f.Blueprint] == "ShakeItOff").ToArray()) unit.Descriptor.Progression.Features.RemoveFact(feat); } finally { mutating.SetValue(null, false); }
-            }
+            if (Is("control-keeps") && At(unit, "main") && name.StartsWith("CavalierTacticianShare")) unit.Descriptor.Progression.Features.AddFeature((BlueprintFeature)cockatriceNatives.ById["1a8149c09e0bdfc48a305ee6ac3729a8"]);
+            if (Is("share-renews") && At(unit, "owner") && name.StartsWith("CavalierTacticianShare")) { var own = (BlueprintFeature)unit.Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "ShakeItOff").Blueprint; Forget(unit); Quietly(() => unit.Descriptor.Progression.Features.AddFeature(own)); }
+            if ((Is("share-drops-all") && At(unit, "ownerMount") && At(buff.Context.MaybeCaster, "second") || Is("share-takes-own") && At(unit, "owner")) && name.StartsWith("CavalierTacticianShare")) Forget(unit);
         }
         public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState previous) { if (Is("marks-fall") && !unit.Descriptor.State.IsConscious && At(unit, "second")) foreach (var mark in Marks(Units["t-foe"]).Where(b => b.Context.MaybeCaster == unit)) mark.Remove(); }
         public void HandleNewCombatRound(UnitEntityData unit) { if (Is("rush-twice") && At(unit, "rider") && ++rounds == 2) unit.Descriptor.Buffs.AddBuff((BlueprintBuff)cockatriceNatives.ById[(string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Order.Flame.RushBuff")], unit, TimeSpan.FromSeconds(12)); }
@@ -141,6 +144,12 @@ public static partial class CavalierChassisProbe
         {
             var held = units["main"].Descriptor.Progression.Features.RawFacts.Select(f => names[f.Blueprint]).OrderBy(n => n, StringComparer.Ordinal).ToArray();
             return new JObject { { "id", units["main"].UniqueId }, { "hasPet", false }, { "cavalierLevel", 0 }, { "featureCount", held.Length }, { "features", new JArray(held) }, { "featureIdentities", new JArray(held.Select(n => "offline|1||" + n).ToArray()) } };
+        }
+        // Which instance of a feature the unit holds, as the engine's wait records it.
+        void Instance(JObject step, string on, JObject result)
+        {
+            if ((string)step["for"] != "fact" || step["caster"] != null) return; var fact = (BlueprintFact)Print(step["fact"]); var d = units[on].Descriptor;
+            result["instance"] = Id(fact is BlueprintFeature ? d.Progression.Features.RawFacts.FirstOrDefault(f => ReferenceEquals(f.Blueprint, fact)) : d.Buffs.RawFacts.FirstOrDefault(f => ReferenceEquals(f.Blueprint, fact)));
         }
         bool Feature(JObject step, string on)
         {

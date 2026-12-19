@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "name": "orders-gendarme",
-  "purpose": "Q05, Q07 and C12 with two Gendarmes in real time. One of the Sword at 20 charges with a longsword against his mark and with a longspear; one of the Cockatrice at 8 fights on foot: his damage as the only threat, his own critical hit, an ally's against a foe immune to opportunity attacks, and one that Outflank answers too.",
+  "purpose": "Q05, Q07 and C12 with two Gendarmes in real time. One of the Sword at 20 charges with a longsword against his mark and with a longspear without one, each beside an ordinary strike with that weapon; one of the Cockatrice at 8 fights on foot: his damage as the only threat, his own critical hit, an ally's against a foe immune to opportunity attacks, and one for which native Outflank asks him and another holder of it.",
   "cases": [
     "C12 both hires are Gendarmes of their orders, without Tactician, the one of 20 with Transfixing Charge",
     "Q05 a confirmed critical charge on his mark multiplies weapon, challenge and the mount's Strength together by 4 and rolls the weapon dice once more",
-    "Q05 a longspear hit multiplies by 4 with the mount's Strength in it and no more dice, and neither charge stuns or asks for a save",
+    "Q05 a longspear hit without a mark multiplies by 4 with the mount's Strength in it and no more dice, and neither charge stuns or asks for a save",
     "Q07 the Gendarme of the Cockatrice adds 8 of the challenge and 3 of the only threat to his damage",
     "Q07 his own critical hit on an opportunity attack gives him no second one, with opportunities left",
     "Q07 an ally's critical hit on a foe immune to opportunity attacks gives him none and costs nothing",
-    "Q07 with Outflank on both the ally's critical hit gives him one opportunity attack, Steal Glory's, and spends one"
+    "Q07 an ally's critical hit for which Outflank gives another holder an attack gives him one, Steal Glory's, and spends one"
   ],
   "actors": {
     "rider": {"level": 20, "order": "Sword", "mount": "Horse", "archetype": "Archetype.Gendarme"},
@@ -30,11 +30,13 @@
     {"id": "spawn-sword", "do": "spawn", "target": "foe", "actor": "rider", "lane": 9, "as": "t-sword"},
     {"id": "mark-sword", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-sword"},
     {"id": "charge-sword", "do": "charge", "actor": "rider", "target": "t-sword", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "strike-sword", "do": "attack", "actor": "rider", "target": "t-sword", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "clear-sword", "do": "remove", "unit": "t-sword"},
     {"id": "home-spear", "do": "move", "actor": "rider"},
     {"id": "spear", "do": "equip", "actor": "rider", "item": "f28f6031c2908d84d945865a80f67177"},
     {"id": "spawn-spear", "do": "spawn", "target": "foe", "actor": "rider", "lane": 9, "as": "t-spear"},
     {"id": "charge-spear", "do": "charge", "actor": "rider", "target": "t-spear", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "strike-spear", "do": "attack", "actor": "rider", "target": "t-spear", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "clear-spear", "do": "remove", "unit": "t-spear"},
     {"id": "down", "do": "dismount", "actor": "rider"},
     {"id": "arena-second", "do": "arena", "actor": "second"},
@@ -53,9 +55,12 @@
     {"id": "settle-immune", "do": "wait", "for": "seconds", "unit": "second", "count": 3.3},
     {"id": "immune-off", "do": "inject", "unit": "t-foe", "condition": "ImmuneToAttackOfOpportunity", "on": false},
     {"id": "outflank-second", "do": "inject", "unit": "second", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
-    {"id": "outflank-main", "do": "inject", "unit": "main", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "outflank-owner", "do": "inject", "unit": "owner", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "outflank-rider", "do": "inject", "unit": "rider", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "rider-near", "do": "place", "unit": "rider", "of": "t-foe", "min": 1.4, "max": 2.4},
+    {"id": "owner-near", "do": "place", "unit": "owner", "of": "t-foe", "min": 1.4, "max": 2.4},
     {"id": "round-both", "do": "wait", "for": "seconds", "unit": "second", "count": 7},
-    {"id": "crit-both", "do": "attack", "actor": "main", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "crit-both", "do": "attack", "actor": "owner", "target": "t-foe", "dice": [{"unit": "owner", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "owner", "roll": "confirm", "die": "1d20", "values": [20]}]},
     {"id": "answer", "do": "wait", "for": "event", "event": "attack", "unit": "second", "since": "crit-both", "within": 10},
     {"id": "settle-both", "do": "wait", "for": "seconds", "unit": "second", "count": 3.3},
     {"id": "clear-foe", "do": "remove", "unit": "t-foe"}

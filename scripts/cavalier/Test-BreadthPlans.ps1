@@ -38,9 +38,12 @@ Alter 'charge-tb' 'against the charged foe' 'a trip of somebody else' { param($p
 Alter 'charge-tb' 'Act 0 of charge-low left' 'a cooldown written anew at the strike' { param($p) $o = (Row $p 'charge-low').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[0].paid[0] = 5.9 }
 Alter 'charge-tb' 'the difficulty class' 'a save against another difficulty' { param($p) (At $p 'charge-last' 'save').dc -= 1 }
 Wide 'orders-gendarme' 'mastery-twice' 'charge-sword' 'the mount''s Strength counts twice'
+Wide 'orders-gendarme' 'mastery-early' 'weapon bonus over' 'the mount''s Strength stands in the weapon''s statistics too'
 Wide 'orders-gendarme' 'glory-self' 'holds not exactly one attack of second' 'his own critical hit gives him another attack'
 Wide 'orders-gendarme' 'immune-ignored' 'his opportunity attacks and requests' 'he attacks a foe that was immune'
-Wide 'orders-gendarme' 'outflank-too' 'his opportunity attacks' 'Outflank gives him a second attack for one critical hit'
+Wide 'orders-gendarme' 'outflank-too' 'his opportunities at the critical' 'Outflank gives him a second attack for one critical hit'
+Alter 'orders-gendarme' 'gave the other holder no attack' 'a critical hit that Outflank never answered' { param($p) foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.unit -ceq 'rider' -and $_.type -ceq 'UnitAttackOfOpportunity' })) { $e.unit = 'main' } }
+Alter 'orders-gendarme' 'The damage of charge-spear' 'a charge without a mark that has the Challenge''s damage' { param($p) $w = @($p.events | Where-Object { $_.step -ceq 'charge-spear' -and $_.k -ceq 'weapon' })[0]; $w.modifiers = @($w.modifiers) + [pscustomobject]@{ v = 20; d = 'UntypedStackable'; s = 'CavalierChallengeFeature:x' } }
 Alter 'orders-gendarme' 'holds a feature of the base path' 'a Gendarme with Tactician' { param($p) $p.actors.second.sheet.features += 'CavalierTacticianFeature:x:1' }
 Alter 'orders-gendarme' 'stunned, staggered or asked for a save' 'a stun of the Gendarme''s charge' { param($p) (Seen $p 'charge-sword' 't-sword').conditions = @('Stunned') }
 Wide 'flame-pair' 'rush-twice' 'the speed of walk-three' 'the second turn has a Rush again'
@@ -49,11 +52,15 @@ Wide 'flame-pair' 'uses-kept' 'did not end as declared' 'Blaze of Glory comes a 
 Alter 'flame-pair' 'wall-blaze reason' 'a charge refused for another reason' { param($p) (Row $p 'wall-blaze').result.policy = 'Mounted Charge requires the rider''s standard action.' }
 Alter 'flame-pair' 'wall-blaze measured' 'a mount slowed although Blaze of Glory burns' { param($p) (Row $p 'wall-blaze').result.range = 15.24 }
 Alter 'flame-pair' 'wall-plain action 0 after' 'a refused charge that cost his action' { param($p) (Seen $p 'wall-plain' 'rider').actions[0] = 6 }
-Stops 'lion-share' 'share-far' 'owner-late' 'the share reaches beyond 30 feet'
-Alter 'lion-share' 'who was given the share of share' 'an ally in reach who was given nothing' { param($p) @((Row $p 'share').result.field | Where-Object { $_[0] -ceq 'owner' })[0][1] = 9.0 }
-Wide 'lion-share' 'uses-kept' 'share uses after' 'a share costs no use'
+Stops 'lion-share' 'share-far' 'main-late' 'the share reaches beyond 30 feet'
+Stops 'lion-share' 'share-hollow' 'mount-shared' 'a horse has the share and not its feat'
 Stops 'lion-share' 'share-drops-all' 'pet-keeps' 'the end of one share takes the feat of the other'
-Stops 'lion-share' 'share-takes-own' 'main-keeps' 'the end of a share takes the trained ally''s own feat'
+Stops 'lion-share' 'share-takes-own' 'owner-keeps' 'the end of a share takes the trained ally''s own feat'
+Wide 'lion-share' 'share-renews' 'the trained ally before, under and after the shares' 'the trained ally''s feat is replaced by another one'
+Wide 'lion-share' 'control-keeps' 'The ordinary control changed' 'the ordinary control keeps a feature'
+Wide 'lion-share' 'uses-kept' 'share uses after' 'a share costs no use'
+Alter 'lion-share' 'who was given the share of share' 'an ally in reach who was given nothing' { param($p) @((Row $p 'share').result.field | Where-Object { $_[0] -ceq 'main' })[0][1] = 9.0 }
+Alter 'lion-share' 'from him afterwards' 'a late ally who never came near' { param($p) @((Row $p 'both').result.units | Where-Object { $_.unit -ceq 'main' })[0].at[0] += 30 }
 Alter 'lion-share' 'was not given for 30 s' 'a share of fewer rounds' { param($p) $e = @($p.events | Where-Object { $_.step -ceq 'share' -and $_.k -ceq 'buff+' })[0]; $e.seconds -= 6; $e.end -= 6 }
 Alter 'lion-share' 'the share command' 'a Gendarme who can share' { param($p) (Row $p 'share-gendarme').result.held = $true }
 Wide 'paw-reaction' 'guard-free' 'rolled 2 dice' 'the check of the dog''s defense costs nothing'

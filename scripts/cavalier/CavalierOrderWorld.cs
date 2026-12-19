@@ -509,7 +509,7 @@ public static partial class CavalierChassisProbe
                         case "spawn": Spawn(step, result); break;
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Ready(actor, false, false); var walks = new JArray(); result["walks"] = walks; Walk(actor, (float?)step["lane"] ?? 0f, walks); result["orders"] = 1; Pass(0.5); break;
-                        case "cast": CastAbility(step, result); break;
+                        case "cast": CastAbility(step, result); breadth.Hollow(); break;
                         case "charge": if (Refused(step, result)) break; Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
@@ -529,7 +529,7 @@ public static partial class CavalierChassisProbe
                         case "mode": if (rows.Count > 1) result["restored"] = Returned(); OrderStubs.TurnBased = (bool)step["turnBased"]; OrderStubs.Current = null; Field(game.TurnBasedCombatController, "m_CurrentTurn", null); break;
                         case "save": Save(result); break;
                         case "end": if (orderFault == "offer-early" && flame.Entered) { flame.Drop(); Pass(0.1); } Over(); break;
-                        case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); if (orderFault == "offer-forgets") flame.Retarget(""); } else Wait(step, on); break;
+                        case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); if (orderFault == "offer-forgets") flame.Retarget(""); } else { Wait(step, on); Instance(step, on, result); } break;
                         default: throw new InvalidOperationException("The offline world plays no step " + kind);
                     }
                     traceType.GetMethod("Flush", F).Invoke(trace, null);

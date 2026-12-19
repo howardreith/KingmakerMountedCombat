@@ -723,7 +723,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     case "seconds": return game.TimeController.GameTime.TotalSeconds >= until;
                     case "round": return CombatController.IsInTurnBasedCombat() ? turns.RoundNumber >= round + count : game.TimeController.GameTime.TotalSeconds >= until;
-                    case "fact": return present == (caster == null ? unit.Descriptor.HasFact(fact) :
+                    case "fact":
+                        // Which instance of it the unit holds, for a fact that no state shows.
+                        if (caster == null) result["instance"] = CavalierPlanTrace.Id(unit.Descriptor.GetFact(fact));
+                        return present == (caster == null ? unit.Descriptor.HasFact(fact) :
                         unit.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, fact) && ReferenceEquals(b.Context?.MaybeCaster, caster)));
                     case "condition": return present == (condition == UnitCondition.Prone ? unit.Descriptor.State.Prone.Active : unit.Descriptor.State.HasCondition(condition));
                     case "combat": return present ? game.Player.IsInCombat : PlanPeace(game);
