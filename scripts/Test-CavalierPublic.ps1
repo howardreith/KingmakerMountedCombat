@@ -138,6 +138,15 @@ foreach ($how in $entries) {
     Refuse 'REM' 'on file|another selections' "the Combat entry $($how[0]) after the load" { param($p) $p.paw.loaded.selections = @(& $how[1] @($p.paw.loaded.selections) $KmcPublicChoices.Combat) }
 }
 Refuse 'COLD' 'on file' 'the entry of By My Honor lost' { param($p) $p.sword.advanced.selections = @($p.sword.advanced.selections | Where-Object { $_.selection -cne $KmcPublicChoices.HonorSave }) }
+# Both entries of By My Honor by identity, through the whole reader: the right name with another identity, none, or twice.
+foreach ($one in @(@('HonorAlignment',$KmcPublicHonor,'CavalierHonorLawfulGood'),@('HonorSave',$KmcPublicHonorSave,'CavalierHonorWill'))) {
+    $at = $KmcPublicChoices[$one[0]]
+    foreach ($how in @(@('another identity under the right name',{ param($rows) foreach ($row in $rows) { if ($row.selection -ceq $at) { $row.feature = $one[1][$one[2]] } }; $rows }),@('no identity',{ param($rows) foreach ($row in $rows) { if ($row.selection -ceq $at) { $row.feature = $null } }; $rows }),
+            @('the entry twice',{ param($rows) @($rows) + @($rows | Where-Object { $_.selection -ceq $at }) }),@('two entries, one with another identity',{ param($rows) $more = Copy-Record @($rows | Where-Object { $_.selection -ceq $at })[0]; $more.feature = $one[1][$one[2]]; @($rows) + $more }),@('the entry lost',{ param($rows) @($rows | Where-Object { $_.selection -cne $at }) }))) {
+        Refuse 'COLD' 'on file' "$($one[0]) with $($how[0])" { param($p) $p.sword.advanced.selections = @(& $how[1] @($p.sword.advanced.selections)) }
+    }
+    Refuse 'COLD' 'other things of the mod' "$($one[0]) with another identity in the world alone" { param($p) $row = @($p.worldAdvanced.held | Where-Object { $_.id -ceq 'hire-0' })[0]; $row.has = @($row.has | ForEach-Object { if ($_.StartsWith('choice:' + $at + ':')) { 'choice:' + $at + ':2:' + $one[1][$one[2]] } else { $_ } }) }
+}
 Refuse 'REM' 'keeps selections' 'an entry of the class left on a retrained Fighter' { param($p) $p.removal.sword.selections = @($p.sword.loaded.selections[0]) }
 # A choice that is none of the choice's own: a proficiency he holds anyway, put in everywhere.
 Refuse 'PUB' 'was not offered' 'a proficiency in place of the teamwork feat' { param($p) $p.sword.builder[0].choices = @($p.sword.builder[0].choices | ForEach-Object { $_ -creplace '^CavalierTacticianSelection=.*$','CavalierTacticianSelection=HeavyArmorProficiency' })
@@ -148,6 +157,11 @@ Refuse 'PUB' 'was not offered' 'a combat feat that was not offered' { param($p) 
 Check ($script:eleven -ceq (@($KmcPublicTeamwork.Keys | ForEach-Object { $_ + '=' + $KmcPublicTeamwork[$_] } | Sort-Object) -join '|') -and $KmcPublicTeamwork.Count -eq 11) 'the eleven teamwork feats are those Cavalier Tactician pins'
 $ids = $kmc.GetType('KingmakerMountedCombat.Domain.CavalierBlueprintIds').GetMethod('Guid', [Reflection.BindingFlags]'Static,NonPublic,Public'); $named = @{ Order = 'OrderSelection'; Tactician = 'Tactician.Selection'; Combat = 'Gendarme.CombatSelection'; Mount = 'Bond.Selection'; PawMount = 'Bond.PawSelection'; HonorAlignment = 'Order.Sword.HonorAlignmentSelection'; HonorSave = 'Order.Sword.HonorSaveSelection'; Sword = 'Order.Sword'; Paw = 'Order.Paw'; Horse = 'Bond.Horse'; RidingDog = 'Bond.RidingDog' }
 Check (@($named.Keys | Where-Object { [string]$ids.Invoke($null, @($named[$_])) -cne $(if ($KmcPublicChoices.ContainsKey($_)) { $KmcPublicChoices[$_] } else { $KmcPublicChosen[$_] }) }).Count -eq 0) 'the readers know the choices of the class by the identities of the product'
+$honorKeys = @($KmcPublicHonor.Keys) + @($KmcPublicHonorSave.Keys)
+Check (@($honorKeys | Where-Object { [string]$ids.Invoke($null, [object[]]@('Order.Sword.Honor.' + $_.Substring('CavalierHonor'.Length))) -cne $(if ($KmcPublicHonor.Contains($_)) { $KmcPublicHonor[$_] } else { $KmcPublicHonorSave[$_] }) }).Count -eq 0 -and $honorKeys.Count -eq 12 -and @($KmcPublicIds.Keys | Where-Object { [string]$ids.Invoke($null, [object[]]@([string]$_.ToString())) -cne $KmcPublicIds[$_] }).Count -eq 0) 'the readers know the nine alignments, the three saves and every other thing of the class by the identities of the product'
+$constants = [Reflection.BindingFlags]'Static,NonPublic,Public'; $companions = $kmc.GetType('KingmakerMountedCombat.Integration.HorseCompanionBlueprintService'); $controls = $kmc.GetType('KingmakerMountedCombat.Integration.NativeMountedControlService')
+Check ($companions.GetField('UnitGuid', $constants).GetValue($null) -ceq $KmcPublicMounts.Horse -and $companions.GetField('RidingDogUnitGuid', $constants).GetValue($null) -ceq $KmcPublicMounts.RidingDog -and $companions.GetField('RidingDogSizeGuid', $constants).GetValue($null) -ceq $KmcPublicDogSize -and
+    $controls.GetField('MountAbilityGuid', $constants).GetValue($null) -ceq $KmcPublicControls.MountCompanion -and $controls.GetField('MountStateAbilityGuid', $constants).GetValue($null) -ceq $KmcPublicControls.MountState) 'and the companions and mounted controls by theirs'
 # The native feats both chose for the class: once, at rank one, at every reading.
 $picked = @{ sword = (Get-KmcPublicPick $samples.PUB.game.cavalierIsolatedCreate.public.sword 'Sword').name; paw = (Get-KmcPublicPick $samples.PUB.game.cavalierIsolatedCreate.public.paw 'Paw').name }; $teamwork = $picked.sword
 Check ($teamwork -cin @('AlliedSpellcaster','CoordinatedDefense','CoordinatedManeuvers','ShakeItOff','ShieldedCaster','ShieldWall')) ('the offline builder gives a level 1 Sword a teamwork feat whose native requirements he meets: ' + $teamwork)
@@ -165,7 +179,7 @@ Refuse 'PUB' 'class skill' 'the skill of the order missing, also in the save' { 
 Refuse 'PUB' 'does not follow the order' 'a skill of the Paw that stays with the Sword' { param($p) $p.paw.switch[1].skillGrants.SkillLoreNature = 1 }
 Refuse 'PUB' 'does not follow the order' 'a Sword without his skill in the preview' { param($p) $p.paw.switch[1].skillGrants.SkillLoreReligion = 0 }
 Refuse 'COLD' 'pet.classLevel' 'a dog that came back with two of its three class levels' { param($p) $p.paw.loaded.pet.classLevel = 2 }
-Refuse 'COLD' 'lost features' 'a native feature lost by the load' { param($p) $p.sword.loaded.features = @($p.sword.loaded.features | Where-Object { $_ -cne 'HeavyArmorProficiency:1' }) }
+Refuse 'COLD' 'lost featureIds' 'a native feature lost by the load' { param($p) $own = @($p.world.held | ForEach-Object { $_.has }) -join '|'; $native = @($p.sword.loaded.featureIds | Where-Object { -not $own.Contains($_.Split(':')[0]) }); $p.sword.loaded.featureIds = @($p.sword.loaded.featureIds | Where-Object { $_ -cne $native[0] }) }
 Refuse 'COLD' 'By My Honor' 'By My Honor filled with another thing' { param($p) $p.sword.builder[0].choices = @($p.sword.builder[0].choices | ForEach-Object { $_ -creplace '=CavalierHonorLawful.*$', '=CavalierHonorReflex' }) }
 foreach ($s in @('PUB','COLD','PRE','REM')) {
     Refuse $s 'nativeCastRequestCount|nothing else asked' 'one command more' { param($p, $h, $g) $g.nativeCastRequestCount = [int]$g.nativeCastRequestCount + 1 }
@@ -193,12 +207,12 @@ Refuse 'COLD' 'policy' 'a control kept against the policy' { param($p, $h, $g) @
 Refuse 'PRE' 'lost Dodge' 'a feat the older main character had' { param($p) $p.older.main.features = @('FighterProgression','WeaponFinesse') }
 Refuse 'PRE' 'another party' 'a companion that was not there' { param($p) $p.older.party = @($p.older.party) + 'hire-3' }
 Refuse 'PRE' 'another party' 'the Cavalier hired after that save' { param($p) $p.older.unitIds = @($p.older.unitIds) + 'hire-8' }
-Refuse 'COLD' 'another classes' 'an archetype lost by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.sword.classes = @('CavalierClass:1/CavalierGendarmeArchetype') }
+Refuse 'COLD' 'another classIds' 'an archetype lost by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.sword.classIds = @($cavalier + ':1/' + $KmcPublicIds['Archetype.Gendarme']) }
 Refuse 'COLD' 'another pools' 'a use given back by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.sword.pools[0] = 'CavalierChallengeResource:0/1' }
 Refuse 'COLD' 'another ofMod' 'a feature lost by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.paw.ofMod = @($pr.cavalierIsolatedCreate.public.saved.paw.ofMod) + 'CavalierExtra:1' }
 Refuse 'COLD' 'another pet id' 'a new dog after the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.paw.pet.id = 'another' }
 Refuse 'COLD' 'action bar slot' 'a lost action bar slot' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.paw.bar = @('3:CavalierPawWardAbility') }
-Refuse 'COLD' 'names other characters' 'a stale request' { param($p, $h, $g, $r) $r.cavalierCold.ownerId = 'hire-7' }
+Refuse 'COLD' 'names other characters|is not in it' 'a stale request' { param($p, $h, $g, $r) $r.cavalierCold.ownerId = 'hire-7' }
 Refuse 'COLD' 'other saves' 'a save written' { param($p) $p.files | Add-Member 'Manual_2.zks' ('2' * 64) }
 Refuse 'COLD' 'other saves' 'the loaded save changed' { param($p) $p.files.'Manual_1_KMC_CAV.zks' = '2' * 64 }
 Refuse 'COLD' 'another campaign' 'another campaign' { param($p, $h) $h.world.gameId = [Guid]::NewGuid().ToString() }
@@ -219,17 +233,45 @@ Refuse 'REM' 'no ally' 'a ward on an enemy' { param($p) $p.removal.wards = @($p.
 Refuse 'REM' 'as the Horse' 'the two companions named the wrong way round' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | ForEach-Object { if ($_ -cmatch 'is the KMC Horse$') { $_ -creplace 'Horse$','Riding Dog' } elseif ($_ -cmatch 'is the KMC Riding Dog$') { $_ -creplace 'Riding Dog$','Horse' } else { $_ } }) }
 # As many lines as before, but of something else, or of one thing twice.
 foreach ($swap in @(@('a pool','hire-1','Ward.Will.Resource','Ward.Reflex.Resource'),@('a pool of the human','hire-0','Tactician.Resource','Challenge.Resource'),@('a feature','hire-1','fact Order.Paw.Ability2','fact Order.Paw'),@('the mount','hire-0','fact Bond.Horse','fact Bond.RidingDog'),@('an ability','hire-1','Order.Paw.Ward.Ability','Challenge.Ability'),@('an ability he has not','hire-0','Tactician.Ability','Order.Paw.Ward.Ability'))) {
-    Refuse 'REM' 'names another|does not name the ability|cannot have' "$($swap[0]) named as another one" { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | ForEach-Object { if ($_.Contains('[' + $swap[1] + ']') -and $_.EndsWith($swap[2], [StringComparison]::Ordinal)) { $_.Substring(0, $_.Length - $swap[2].Length) + $swap[3] } else { $_ } }) }
+    Refuse 'REM' 'does not name exactly' "$($swap[0]) named as another one" { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | ForEach-Object { if ($_.Contains('[' + $swap[1] + ']') -and $_.EndsWith($swap[2], [StringComparison]::Ordinal)) { $_.Substring(0, $_.Length - $swap[2].Length) + $swap[3] } else { $_ } }) }
 }
-foreach ($extra in @('Tactician.SwiftAbility','Tactician.Outflank.Buff','DemandingChallenge.Ability','Banner.Aura.Buff','Order.Paw.Ward.Reflex.Buff')) { Refuse 'REM' 'cannot have' "the level 1 human with $extra" { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + ('character hire-0 [hire-0] carries the KMC Cavalier effect or ability ' + $extra) } }
-Refuse 'REM' 'cannot have' 'the same ward buff twice' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + (@('character hire-0 [hire-0] carries the KMC Cavalier effect or ability Order.Paw.Ward.Will.Buff') * 2) }
-Refuse 'REM' 'names another' 'a pool named twice' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'character hire-1 [hire-1] has the KMC Cavalier pool Challenge.Resource' }
-Refuse 'REM' 'does not name the ability' 'an ability named twice' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'character hire-1 [hire-1] carries the KMC Cavalier effect or ability Challenge.Ability' }
-Refuse 'REM' 'names another fact|names another' 'a feature the refusal leaves out' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-1\].*Order\.Paw\.Ability2' }) }
-Refuse 'REM' 'names another' 'a pool the refusal leaves out' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'pool Tactician' }) }
+foreach ($extra in @('Tactician.SwiftAbility','Tactician.Outflank.Buff','DemandingChallenge.Ability','Banner.Aura.Buff','Order.Paw.Ward.Reflex.Buff')) { Refuse 'REM' 'does not name exactly' "the level 1 human with $extra" { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + ('character hire-0 [hire-0] carries the KMC Cavalier effect or ability ' + $extra) } }
+foreach ($extra in @('Order.Paw.Ward.Will.Buff','Order.Paw.Ward.Toggle')) { Refuse 'REM' 'does not name exactly' "a ward that is over and still named: $extra" { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + ('character hire-0 [hire-0] carries the KMC Cavalier effect or ability ' + $extra) } }
+# The same for everybody else in the world, and for the world itself: whatever the refusal says, what stands on a unit is judged there.
+foreach ($who in @('hire-0-pet','hire-1-pet','main','townsman')) { foreach ($line in @('carries the KMC Cavalier effect or ability Tactician.SwiftAbility','has the KMC Cavalier pool Challenge.Resource','carries an effect caused by the KMC Cavalier Challenge.Ability','has Cavalier class levels','has a fact granted by the KMC Cavalier Order.Lion')) {
+    Refuse 'REM' 'does not name exactly' "$who named with: $line" { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + ("character x [$who] $line") } } }
+Refuse 'REM' 'another kind' 'a line nobody knows' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'something else' }
+$worlds = @(@('REM','loaded',{ param($p) $p.world }),@('REM','warded',{ param($p) $p.removal.worldWithWard }),@('REM','refused',{ param($p) $p.removal.refusal.world }),@('REM','retrained',{ param($p) $p.removal.worldRetrained }),@('COLD','loaded',{ param($p) $p.world }),@('COLD','advanced',{ param($p) $p.worldAdvanced }),@('PUB','saved',{ param($p) $p.saved.world }),@('PRE','older',{ param($p) $p.world }))
+foreach ($at in $worlds) {
+    foreach ($who in @('main','hire-0-pet','townsman')) { foreach ($thing in @(@('a swift Tactician','ability:' + $cavalier),@('an effect','buff:' + $KmcPublicIds['Order.Paw.Ward.ToggleBuff']),@('a use','pool:' + $KmcPublicIds['Challenge.Resource'] + ':1/1'),@('an effect of the class','caused:' + $KmcPublicIds['Challenge.Ability']),@('a feature given by another order','granted:' + $cavalier.Replace('a','b')),@('a choice on file','choice:' + $KmcPublicChoices.Order + ':1:' + $KmcPublicChosen.Sword))) {
+        if ($at[0] -ceq 'PRE' -and $who -ceq 'hire-0-pet') { continue }
+        Refuse $at[0] 'other things of the mod' "$($thing[0]) on $who, $($at[1])" { param($p) $world = & $at[2] $p; if ($world.units -cnotcontains $who) { $world.units = @($world.units) + $who }; $row = $world.held | Where-Object { $_.id -ceq $who } | Select-Object -First 1
+            if ($null -eq $row) { $world.held = @($world.held) + [pscustomobject]@{ id = $who; has = @($thing[1]) } } else { $row.has = @($row.has) + $thing[1] } }
+    } }
+    Refuse $at[0] 'not each read once|is not in it' "a unit left out of the world, $($at[1])" { param($p) $world = & $at[2] $p; $world.units = @($world.units | Where-Object { $_ -cne 'main' }) + @($world.units | Where-Object { $_ -cne 'main' }) }
+}
+foreach ($at in @($worlds | Where-Object { $_[0] -cne 'PRE' -and $_[1] -cne 'retrained' })) { foreach ($key in @('Challenge.Ability','Challenge.Resource','Order.Sword.Challenge','Bond.Horse')) {
+    Refuse $at[0] 'other things of the mod' "$key missing on the human, $($at[1])" { param($p) $row = @((& $at[2] $p).held | Where-Object { $_.id -ceq 'hire-0' })[0]; $row.has = @($row.has | Where-Object { -not $_.Contains(':' + $KmcPublicIds[$key]) -or $_.StartsWith('granted:') -or $_.StartsWith('choice:') }) }
+    Refuse $at[0] 'other things of the mod' "$key twice on the human, $($at[1])" { param($p) $row = @((& $at[2] $p).held | Where-Object { $_.id -ceq 'hire-0' })[0]; $row.has = @($row.has) + @($row.has | Where-Object { $_.Contains(':' + $KmcPublicIds[$key]) -and -not $_.StartsWith('granted:') }) } } }
+foreach ($who in @('main','hire-0','hire-1','hire-0-pet')) { foreach ($thing in @('Order.Paw.Ward.Will.Buff','Order.Paw.Ward.ToggleBuff')) {
+    Refuse 'REM' 'other things of the mod' "the ward over, and $thing still on $who" { param($p) $world = $p.removal.refusal.world; $row = $world.held | Where-Object { $_.id -ceq $who } | Select-Object -First 1; $row.has = @($row.has) + ('buff:' + $KmcPublicIds[$thing]) } } }
+Refuse 'REM' 'other things of the mod' 'the ward over, and the lent toggle still on the main character' { param($p) $row = @($p.removal.refusal.world.held | Where-Object { $_.id -ceq 'main' })[0]; $row.has = @($row.has) + ('toggle:' + $KmcPublicIds['Order.Paw.Ward.Toggle']) }
+Refuse 'REM' 'does not name exactly' 'a stale slot on the human that the refusal leaves out' { param($p) $row = @($p.removal.refusal.world.held | Where-Object { $_.id -ceq 'hire-0' })[0]; $row.has = @($row.has) + ('bar:3:' + $KmcPublicIds['Order.Paw.Ward.Toggle']) }
+Refuse 'REM' 'other things of the mod' 'a slot with an ability nobody lent him' { param($p) $row = @($p.removal.refusal.world.held | Where-Object { $_.id -ceq 'main' })[0]; $row.has = @($row.has) + ('bar:3:' + $KmcPublicIds['Challenge.Ability']) }
+Refuse 'REM' 'not on the units' 'the ward buff on somebody the run did not name' { param($p) $world = $p.removal.worldWithWard; $world.units = @($world.units) + 'townsman'; $world.held = @($world.held) + [pscustomobject]@{ id = 'townsman'; has = @('buff:' + $KmcPublicIds['Order.Paw.Ward.Will.Buff']) } }
+Refuse 'REM' 'other things of the mod' 'the lent toggle where no ward stands' { param($p) $row = @($p.removal.worldWithWard.held | Where-Object { $_.id -ceq 'hire-0-pet' })[0]; $row.has = @($row.has) + ('toggle:' + $KmcPublicIds['Order.Paw.Ward.Toggle']) }
+Refuse 'REM' 'not cast successfully' 'another ability under the name of the Will ward' { param($p) $p.removal.cast.abilityId = 'e76e0cda4da676941c99133c797f5d23' }
+foreach ($s in @('PUB','COLD')) { Refuse $s 'another ability than its kind' 'a mounted control that is another ability' { param($p, $h) @($h.controlOwners | Where-Object unit -ceq 'hire-0')[0].facts[0].guid = '3af2b81f4d72bbb30501fa730fcdf36e' } }
+Refuse 'COLD' 'by its identity' 'another class under the name of the Cavalier' { param($p) $p.sword.loaded.classIds = @($KmcPublicFighter + ':1') }
+Refuse 'REM' 'now a Fighter 2' 'another class under the name of the Fighter' { param($p) $p.removal.sword.classIds = @($cavalier + ':2') }
+Refuse 'COLD' 'lost featureIds' 'a feature replaced by another one of the same name' { param($p) $p.sword.loaded.featureIds = @('9' * 32 + ':1') + @($p.sword.loaded.featureIds | Select-Object -Skip 1) }
+Refuse 'REM' 'does not name exactly' 'a pool named twice' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'character hire-1 [hire-1] has the KMC Cavalier pool Challenge.Resource' }
+Refuse 'REM' 'does not name exactly' 'an ability named twice' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'character hire-1 [hire-1] carries the KMC Cavalier effect or ability Challenge.Ability' }
+Refuse 'REM' 'does not name exactly' 'a feature the refusal leaves out' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-1\].*Order\.Paw\.Ability2' }) }
+Refuse 'REM' 'does not name exactly' 'a pool the refusal leaves out' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'pool Tactician' }) }
 Refuse 'REM' 'another reason' 'a refusal for combat beside the content' { param($p) $p.removal.refusal.reasons = @('The party is in combat; end the encounter first.') + @($p.removal.refusal.reasons) }
 Refuse 'REM' 'another reason' 'a world that was not ready' { param($p) $p.removal.refusal.worldReasons = @('Saving is not allowed right now; retry when the game allows a manual save.') }
-Refuse 'REM' 'kept slot' 'a kept slot under another name' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | ForEach-Object { $_.Replace('still shows "CavalierPawWardReactionToggle"','still shows "Dodge"') }) }
+Refuse 'REM' 'does not name exactly' 'a kept slot under another name' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | ForEach-Object { $_.Replace('still shows "CavalierPawWardReactionToggle"','still shows "Dodge"') }) }
 Refuse 'REM' 'controls.rejected' 'a mount request that was rejected first' { param($p) $p.removal.controls.rejected = 1 }
 Refuse 'REM' 'switchOff.active' 'the manager that calls the mod off during the open level' { param($p) $p.removal.openLevel.switchOff.active = $false }
 Refuse 'REM' 'switchOff.setting' 'a manager setting left off after the refusal' { param($p) $p.removal.openLevel.switchOff.setting = $false }
@@ -244,7 +286,7 @@ Refuse 'REM' 'lacks barFilling' 'no toggle on the bar, and no word why' { param(
 Refuse 'REM' 'accepted' 'an accepted removal with Cavaliers' { param($p) $p.removal.refusal.accepted = $true }
 Refuse 'REM' 'name the Cavalier' 'one Cavalier not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-1\] has Cavalier' }) }
 Refuse 'REM' 'name the companion' 'one companion not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-0-pet\] is' }) }
-Refuse 'REM' 'kept slot' 'a kept slot not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch '\[main\]' }) }
+Refuse 'REM' 'does not name exactly' 'a kept slot not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch '\[main\]' }) }
 Refuse 'REM' 'kept slot' 'a slot named that is empty' { param($p) $p.removal.barAfterWard = @() }
 Refuse 'REM' 'mounted' 'a dismounted pair' { param($p) $p.removal.refusal.mounted = $false }
 Refuse 'REM' 'wrote or changed' 'a save written by the refusal' { param($p) $p.removal.refusal.filesAfter | Add-Member 'Manual_2_KMC_CLEANUP.zks' ('2' * 64) }
@@ -263,14 +305,20 @@ function Accept([string]$Sample, [string]$Note, [string]$Name, [scriptblock]$Alt
     & $Alter $holder.public $game; $why = Why { Assert-KmcPublicGame $request $game $producers[$Sample] }; $notes = $script:KmcPublicNotes -join ' | '
     Check ($why -ceq '' -and (($Note -ceq '' ) -or $notes -cmatch $Note)) ("$Sample accepted: $Name" + $(if ($why) { ', but: ' + $why } elseif ($Note) { ' (' + $notes + ')' } else { '' }))
 }
-Accept 'REM' 'automatic filling off' 'a bar that takes nothing by itself' { param($p) $p.removal.barWithWard = @(); $p.removal.barAfterWard = @(); $p.removal | Add-Member barFilling $false -Force; $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch '\[main\]' }) }
-Accept 'REM' '' 'an allied stranger of the map within the ward' { param($p) $p.removal.wards = @($p.removal.wards) + 'townsman:CavalierPawWardWillBuff' }
+Accept 'REM' 'automatic filling off' 'a bar that takes nothing by itself' { param($p) $p.removal.barWithWard = @(); $p.removal.barAfterWard = @(); $p.removal | Add-Member barFilling $false -Force; $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch '\[main\]' }) ; foreach ($world in @($p.removal.worldWithWard,$p.removal.refusal.world)) { foreach ($row in $world.held) { $row.has = @($row.has | Where-Object { $_ -cnotmatch '^bar:' }) }; $world.held = @($world.held | Where-Object { @($_.has).Count -ne 0 }) } }
+Accept 'REM' '' 'an allied stranger of the map within the ward' { param($p) $p.removal.wards = @($p.removal.wards) + 'townsman:CavalierPawWardWillBuff'; $p.removal.worldWithWard.units = @($p.removal.worldWithWard.units) + 'townsman'; $p.removal.worldWithWard.held = @($p.removal.worldWithWard.held) + [pscustomobject]@{ id = 'townsman'; has = @('buff:' + $KmcPublicIds['Order.Paw.Ward.Will.Buff']) } }
 Accept 'REM' '' 'bars read in another order, with an ability placed during the save' { param($p) $later = @($p.removal.memoryAfter); [Array]::Reverse($later); $later[0][1][0] = @($later[0][1][0]) + ('9' * 32); $p.removal.memoryAfter = $later }
 Accept 'PUB' '' 'an unproved window that is still open with the level of the human in it' { param($p, $g) $stuck = $script:stuck; foreach ($name in @('problem','stillOpen')) { $p.classRows | Add-Member $name $stuck.$name -Force }; $g.currentGameMode = 'FullScreenUi' }
 Accept 'PUB' '' 'an unproved window that closed' { param($p) $p.classRows | Add-Member problem 'window rows: x' -Force }
+# Every alignment and every save, put in everywhere the choice shows.
+$taken = @($samples.COLD.game.cavalierIsolatedCold.public.sword.builder[0].choices | Where-Object { $_ -cmatch '^CavalierHonor' } | ForEach-Object { $_.Split('=')[1] })
+foreach ($name in @($KmcPublicHonor.Keys) + @($KmcPublicHonorSave.Keys)) {
+    $table = if ($KmcPublicHonor.Contains($name)) { $KmcPublicHonor } else { $KmcPublicHonorSave }; $was = @($taken | Where-Object { $table.Contains($_) })[0]
+    $text = (ConvertTo-Json $samples.COLD.game -Depth 30 -Compress).Replace($was, $name).Replace($table[$was], $table[$name]) | ConvertFrom-Json; $public = $text.cavalierIsolatedCold.public
+    foreach ($row in @($public.sword.advanced)) { $sorted = [string[]]@($row.ofMod); [Array]::Sort($sorted, [StringComparer]::Ordinal); $row.ofMod = $sorted }
+    $why = Why { Assert-KmcPublicGame (Copy-Record $samples.COLD.request) $text $producers.COLD }; Check ($why -ceq '') ("COLD accepted with $name" + $(if ($why) { ': ' + $why } else { '' }))
+}
 Accept 'COLD' '' 'a class skill another mod adds on load' { param($p) $p.sword.loaded.skills = @($p.sword.loaded.skills) + 'SkillPerception' }
-Accept 'REM' 'effects that still ran' 'the Will ward still on the human' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'character hire-0 [hire-0] carries the KMC Cavalier effect or ability Order.Paw.Ward.Will.Buff' }
-Accept 'REM' 'effects that still ran' 'an effect of the class still running on a Cavalier' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'character hire-1 [hire-1] carries the KMC Cavalier effect or ability Order.Paw.Ward.ToggleBuff' }
 Accept 'COLD' 'nothing is shown about its slots' 'a feature of another mod that joins on load' { param($p) $p.sword.loaded.features = @($p.sword.loaded.features) + 'KMG_ExpandedSummoning_AlignmentMode_Feature:1' }
 Check ([CavalierChassisProbe]::PublicNoFilling -cmatch 'plays through') ('REM with the automatic filling off: ' + [CavalierChassisProbe]::PublicNoFilling)
 Refuse 'REM' 'other saves' 'a third save' { param($p) $p.files | Add-Member 'Auto_2.zks' ('3' * 64) }

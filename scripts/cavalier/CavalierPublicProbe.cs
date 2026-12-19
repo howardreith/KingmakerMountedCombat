@@ -217,6 +217,16 @@ public static partial class CavalierChassisProbe
         var answer = kind.GetField("OnToggle"); answer.SetValue(entry, Delegate.CreateDelegate(answer.FieldType, main.GetMethod("OnToggle", F)));
         main.GetField("root", F).SetValue(null, FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.CompositionRoot")));
     }
+    // The ward itself is stood in for, so the product's own reading of the world gets its buff and the lent toggle here, on the three who have them.
+    public static void PublicUnderWard(JObject __result)
+    {
+        if (!publicNow.ContainsKey("lent") || !(bool)PublicRemovalActs(current, "PublicLent", null)) return; var ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"); var held = (JArray)__result["held"];
+        foreach (string id in new[] { "main", "hire-0", "hire-1" })
+        {
+            var row = held.FirstOrDefault(x => (string)x["id"] == id); if (row == null) held.Add(row = new JObject { { "id", id }, { "has", new JArray() } });
+            row["has"] = new JArray(row["has"].Select(x => (string)x).Concat(new[] { "buff:" + Invoke(ids, "Guid", "Order.Paw.Ward.Will.Buff"), "toggle:" + Invoke(ids, "Guid", "Order.Paw.Ward.Toggle") }).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+        }
+    }
     // The native requirements of the teamwork feats (2.1.7b), which a character of level 1 meets or not.
     static void PublicTeamwork(Natives n)
     {
@@ -253,7 +263,7 @@ public static partial class CavalierChassisProbe
             PublicStandIn(world, typeof(CharacterBuildController).GetMethod("Commit", F)); PublicStandIn(world, typeof(CharacterBuildController).GetMethod("SetClass", F));
             PublicStandIn(world, typeof(LevelUpController).GetMethod("Cancel", F)); PublicStandIn(world, typeof(SaveManager).GetMethod("get_SavePath", F)); PublicStandIn(world, typeof(UnitDescriptor).GetMethod("get_Pet", F)); PublicStandIn(world, K("KingmakerMountedCombat.Diagnostics.CavalierBenefitObservation").GetMethod("Observe", F));
             world.Patch(typeof(LevelUpState).GetConstructors(F).Single(x => !x.IsStatic), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicFace", F)));
-            PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
+            PublicStandIn(world, typeof(Player).GetMethod("get_AllCharacters", F)); world.Patch(host.GetMethod("PublicWorld", F), null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicUnderWard", F))); PublicWorldStands(world); PublicNamed(world, build, m => true); PublicNamed(world, steps, m => true); PublicNamed(world, host, m => m.Name.Contains("Public"));
             PublicStandIn(world, typeof(Kingmaker.Blueprints.Facts.BlueprintUnitFact).GetMethod("get_Name", F));
             PublicAdmission(n, service);
             if (!publicOn) return;
@@ -287,6 +297,7 @@ public static partial class CavalierChassisProbe
                 if (built.Progression.Experience >= catalogRoot.Progression.XPTable.GetBonus(built.Progression.CharacterLevel + 1)) PublicOpenSession(window, built); return null;
             case "PublicQuietLevels": if (PublicHas("levelStuck")) Put(args[0], "createAutoLevelOriginal", Kingmaker.UI.SettingsUI.AutolevelupState.Companions); return null;
             case "BringToField": return null;
+            case "get_AllCharacters": return new List<UnitEntityData>();
             case "PublicWindowShown": return window.LevelUpController != null;
             case "PublicCloseBuilder": if (PublicHas("stuckWindow")) return null; Put(window, "LevelUpController", null); return null;
             case "Owner":

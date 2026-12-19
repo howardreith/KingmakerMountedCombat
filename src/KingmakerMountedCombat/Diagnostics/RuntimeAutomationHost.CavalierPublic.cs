@@ -181,10 +181,13 @@ namespace KingmakerMountedCombat.Diagnostics
             PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back");
         }
 
+        // The mod's own three feats stand in the same lists; a run about the class takes a native one.
+        private static readonly string[] OwnFeats = { HorseCompanionBlueprintService.MountedCombatFeatureGuid, HorseCompanionBlueprintService.MountedArcheryFeatureGuid, HorseCompanionBlueprintService.MountedShieldFeatureGuid };
+
         // The builder keeps what it did for the failure record; every order the character may take or not is read from the choice itself.
         private Sprint8Build PublicBuild(CavalierClassGraph graph, BlueprintRace race, string name, CavalierOrder order, JObject into)
         {
-            var build = new Sprint8Build(logger) { Race = race, ClassFor = level => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption };
+            var build = new Sprint8Build(logger) { Race = race, ClassFor = level => graph.Class, Name = name, AvoidOption = feature => CreateFaultingForeignOption(feature) || OwnFeats.Contains(feature.AssetGuid) };
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
             build.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
             build.Choices[graph.BondPawSelection.AssetGuid] = graph.BondRidingDog.AssetGuid;
@@ -252,7 +255,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Right before the save, so the run that loads it compares like with like.
         private void PublicBeforeSave(CavalierClassGraph graph) =>
-            publicEvidence["saved"] = new JObject { ["sword"] = PublicIdentity(createHired, graph), ["paw"] = PublicIdentity(pawHired, graph) };
+            publicEvidence["saved"] = new JObject { ["sword"] = PublicIdentity(createHired, graph), ["paw"] = PublicIdentity(pawHired, graph), ["world"] = PublicWorld(Game.Instance) };
+
+        private static JObject PublicWorld(Game game) => CavalierPublicSteps.World(PublicUnits(game).Concat(game.Player.AllCharacters.Where(unit => unit?.Descriptor != null)).Distinct());
 
         private JObject PublicIdentity(UnitDescriptor unit, CavalierClassGraph graph)
         {

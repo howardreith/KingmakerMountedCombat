@@ -13,6 +13,10 @@ using Kingmaker.Items.Slots;
 using Kingmaker.UI.LevelUp;
 using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.ActivatableAbilities;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Class.LevelUp;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -109,11 +113,56 @@ namespace KingmakerMountedCombat.Diagnostics
             ["classes"] = Classes(controller.Preview), ["orders"] = Orders(controller.Preview, graph), ["bonds"] = Bonds(controller.Preview, graph), ["selections"] = Selections(controller.Preview),
             ["ofMod"] = OfMod(controller.Preview), ["complete"] = controller.State.IsComplete() };
 
+        // Everything of the mod on every unit of the loaded world, by identity: what a unit is, has, can do, carries or was given, its uses, the
+        // game's entries of its choices, and the slots of its action bar. A unit without anything of the mod is named among the units only.
+        internal static JObject World(IEnumerable<UnitEntityData> units)
+        {
+            var ids = new JArray();
+            var held = new JArray();
+            foreach (var unit in units.OrderBy(unit => unit.UniqueId, StringComparer.Ordinal))
+            {
+                ids.Add(unit.UniqueId);
+                var has = new List<string>();
+                try { Held(unit, has); }
+                catch (Exception exception) { has.Add("unread:" + exception.GetType().Name); }
+                if (has.Count != 0) held.Add(new JObject { ["id"] = unit.UniqueId, ["has"] = Names(has) });
+            }
+            return new JObject { ["units"] = ids, ["held"] = held };
+        }
+
+        private static void Held(UnitEntityData unit, List<string> has)
+        {
+            var of = unit.Descriptor;
+            if (MountedRemovalPreparation.IsRegistered(unit.Blueprint)) has.Add("unit:" + unit.Blueprint.AssetGuid);
+            // A bystander of the map may lack a part a character has.
+            var progression = of.Progression;
+            foreach (var data in progression?.Classes ?? new List<ClassData>())
+                if (MountedRemovalPreparation.IsRegistered(data.CharacterClass)) has.Add("class:" + data.CharacterClass.AssetGuid + ":" + data.Level + string.Concat(data.Archetypes.Select(archetype => "/" + archetype.AssetGuid).ToArray()));
+            foreach (var fact in progression?.Features?.Enumerable ?? new Feature[0])
+            {
+                if (MountedRemovalPreparation.IsRegistered(fact.Blueprint)) has.Add("fact:" + fact.Blueprint.AssetGuid + ":" + fact.GetRank());
+                if (MountedRemovalPreparation.IsRegistered(fact.Source)) has.Add("granted:" + fact.Source.AssetGuid);
+            }
+            var abilities = (of.Abilities?.Enumerable ?? new Ability[0]).ToArray();
+            var toggles = (of.ActivatableAbilities?.Enumerable ?? new ActivatableAbility[0]).ToArray();
+            var buffs = (of.Buffs?.Enumerable ?? new Buff[0]).ToArray();
+            foreach (var fact in abilities.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint)))
+                has.Add((MountedRemovalPreparation.IsCharacterContent(fact.Blueprint) ? "ability:" : "control:") + fact.Blueprint.AssetGuid);
+            foreach (var fact in toggles.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint))) has.Add("toggle:" + fact.Blueprint.AssetGuid);
+            foreach (var fact in buffs.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint))) has.Add("buff:" + fact.Blueprint.AssetGuid);
+            foreach (var fact in abilities.Cast<Fact>().Concat(toggles).Concat(buffs).Where(fact => !MountedRemovalPreparation.IsRegistered(fact.Blueprint)))
+                for (var context = fact.MaybeContext; context != null; context = context.ParentContext)
+                    if (MountedRemovalPreparation.IsRegistered(context.AssociatedBlueprint)) { has.Add("caused:" + context.AssociatedBlueprint.AssetGuid); break; }
+            if (of.Resources != null) foreach (var pool in Pools(of).Where(MountedRemovalPreparation.IsRegistered)) has.Add("pool:" + pool.AssetGuid + ":" + of.Resources.GetResourceAmount(pool) + "/" + pool.GetMaxAmount(of));
+            if (progression != null) foreach (var row in Selections(of)) has.Add("choice:" + (string)row["selection"] + ":" + row["level"] + ":" + (string)row["feature"]);
+            foreach (var slot in Slots(of)) has.Add("bar:" + slot.Key + ":" + slot.Value.AssetGuid);
+        }
+
         // What a save has to bring back: choices, pools, abilities, toggles and the action bar, with the claims on the pet.
         internal static JObject Identity(UnitDescriptor unit, CavalierClassGraph graph) => new JObject {
             ["id"] = unit.Unit.UniqueId, ["level"] = unit.Progression.CharacterLevel, ["experience"] = unit.Progression.Experience, ["race"] = unit.Progression.Race?.RaceId.ToString(),
-            ["classes"] = Classes(unit), ["orders"] = Orders(unit, graph), ["bonds"] = Bonds(unit, graph), ["ofMod"] = OfMod(unit),
-            ["features"] = Features(unit), ["skills"] = Skills(unit), ["selections"] = Selections(unit),
+            ["classes"] = Classes(unit), ["classIds"] = new JArray(unit.Progression.Classes.Select(data => data.CharacterClass.AssetGuid + ":" + data.Level + string.Concat(data.Archetypes.Select(archetype => "/" + archetype.AssetGuid).ToArray())).ToArray()), ["orders"] = Orders(unit, graph), ["bonds"] = Bonds(unit, graph), ["ofMod"] = OfMod(unit),
+            ["features"] = Features(unit), ["featureIds"] = Names(unit.Progression.Features.Enumerable.Select(fact => fact.Blueprint?.AssetGuid + ":" + fact.GetRank())), ["skills"] = Skills(unit), ["selections"] = Selections(unit),
             ["pools"] = Names(Pools(unit).Where(MountedRemovalPreparation.IsRegistered)
                 .Select(pool => pool.name + ":" + unit.Resources.GetResourceAmount(pool) + "/" + pool.GetMaxAmount(unit))),
             ["abilities"] = Names(unit.Abilities.Enumerable.Where(fact => MountedRemovalPreparation.IsCharacterContent(fact.Blueprint)).Select(fact => fact.Blueprint.name)),
@@ -128,10 +177,12 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The mod's abilities on the action bar, as "slot:name", slots counted from one as the removal check counts them.
-        internal static JArray Bar(UnitDescriptor unit) => new JArray((unit.UISettings?.Slots ?? new MechanicActionBarSlot[0])
+        internal static JArray Bar(UnitDescriptor unit) => new JArray(Slots(unit).Select(row => row.Key + ":" + row.Value.name).ToArray());
+
+        private static IEnumerable<KeyValuePair<int, BlueprintUnitFact>> Slots(UnitDescriptor unit) => (unit.UISettings?.Slots ?? new MechanicActionBarSlot[0])
             .Select((slot, index) => new KeyValuePair<int, BlueprintUnitFact>(index + 1, (slot as MechanicActionBarSlotAbility)?.Ability?.Blueprint ??
                 (BlueprintUnitFact)(slot as MechanicActionBarSlotActivableAbility)?.ActivatableAbility?.Blueprint))
-            .Where(row => MountedRemovalPreparation.IsCharacterContent(row.Value)).Select(row => row.Key + ":" + row.Value.name).ToArray());
+            .Where(row => MountedRemovalPreparation.IsCharacterContent(row.Value));
 
         // What a player sees of a character, before and after he is retrained: what the game does not give back is told to the player, it fails
         // no run.
