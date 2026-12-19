@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "paw-reaction",
+  "purpose": "Q09: one immediate action for two defenses. A base Cavalier of the Paw with Danger Ward and Mounted Combat rides his dog in turn-based combat; in one round a hit on the dog comes before his failed save, in the next the save comes first.",
+  "cases": [
+    "Q09 he holds Mounted Combat and a Will ward, and the hostiles act between two of his turns",
+    "Q09 a hit on the dog is checked first and negated, and his failed save in the same round keeps its one die and the ward",
+    "Q09 the failed save comes first and the ward answers it, and a hit on the dog in the same round stands without a check",
+    "Q09 each answer is paid with the swift action of his next turn, once",
+    "Q09 after a round that owed nothing new the dog is defended again, and a check that fails leaves the hit"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Paw", "race": "halfling", "mount": "RidingDog", "choices": {"8": {"Order.BonusMountedFeatSelection": "a7d2e94c6f1b4830b5c9e28d17f3a604"}}}
+  },
+  "targets": {
+    "first": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 60}, "facts": ["16f7754287811724abe1e0ead88f74ca"]},
+    "last": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 30}, "facts": ["16f7754287811724abe1e0ead88f74ca"]}
+  },
+  "steps": [
+    {"id": "turns-on", "do": "mode", "turnBased": true},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "first-rider", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
+    {"id": "skilled", "do": "inject", "unit": "rider", "stat": "SkillMobility", "add": 60},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-one", "do": "spawn", "target": "first", "actor": "rider", "lane": 3.2, "as": "t-one"},
+    {"id": "spawn-two", "do": "spawn", "target": "last", "actor": "rider", "lane": 9, "as": "t-two"},
+    {"id": "rider-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "ward-will", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Will.Ability"},
+    {"id": "agree", "do": "toggle", "actor": "rider", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "one-one", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "hit-checked", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [2]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "two-one", "do": "wait", "for": "turn", "unit": "t-two", "within": 120},
+    {"id": "litany-owed", "do": "cast", "actor": "t-two", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5]}]},
+    {"id": "rider-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "one-far", "do": "place", "unit": "t-one", "lane": 10.5},
+    {"id": "two-near", "do": "place", "unit": "t-two", "lane": 3.2},
+    {"id": "one-two", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "litany-answered", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "two-two", "do": "wait", "for": "turn", "unit": "t-two", "within": 120},
+    {"id": "hit-owed", "do": "attack", "actor": "t-two", "target": "riderMount", "dice": [{"unit": "t-two", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-two", "roll": "confirm", "die": "1d20", "values": [2]}]},
+    {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "unskilled", "do": "inject", "unit": "rider", "stat": "SkillMobility", "add": -200},
+    {"id": "one-three", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "two-three", "do": "wait", "for": "turn", "unit": "t-two", "within": 120},
+    {"id": "hit-again", "do": "attack", "actor": "t-two", "target": "riderMount", "dice": [{"unit": "t-two", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-two", "roll": "confirm", "die": "1d20", "values": [2]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [1]}]},
+    {"id": "clear-one", "do": "remove", "unit": "t-one"},
+    {"id": "clear-two", "do": "remove", "unit": "t-two"}
+  ]
+}

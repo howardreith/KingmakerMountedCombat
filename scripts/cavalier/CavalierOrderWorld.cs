@@ -246,6 +246,7 @@ public static partial class CavalierChassisProbe
             foreach (var pair in new[] { new { at = 1, key = "Challenge.Feature" }, new { at = 3, key = "Charge.Feature" }, new { at = 11, key = "MightyCharge.Feature" }, new { at = 12, key = "DemandingChallenge.Feature" }, new { at = 20, key = Capstone(name) } })
                 if (pair.at >= from && pair.at <= to) features.AddFeature((BlueprintFeature)Print(pair.key));
             foreach (var entry in CockatriceEntries(cockatriceGraph, order).Where(e => e.Level >= from && e.Level <= to)) foreach (var feature in entry.Features.OfType<BlueprintFeature>().Where(f => !(f is BlueprintFeatureSelection))) features.AddFeature(feature);
+            if (Chose(name, from, to)) features.AddFeature(cockatriceNatives.MountedFeats[0]);
             foreach (var chosen in (plan["actors"][name]["choices"] as JObject ?? new JObject()).Properties().Where(p => int.Parse(p.Name) >= from && int.Parse(p.Name) <= to).SelectMany(p => ((JObject)p.Value).Properties()).Where(p => ((string)p.Value).StartsWith("Order.Sword.Honor"))) features.AddFeature((BlueprintFeature)Print(chosen.Value));
         }
         // Level by level, as the native builder: a higher level raises a pool's maximum and leaves its amount; only the creation and a rest fill it.
@@ -446,7 +447,7 @@ public static partial class CavalierChassisProbe
                     switch (kind)
                     {
                         case "arena": To("rider", 0f); Place(units["riderMount"], 0f); break;
-                        case "mount": if (actor == "second") { Couple(true); result["pair"] = new JObject(); break; } Ride(true); To("rider", units["riderMount"].Position.x); result["pair"] = new JObject(); break;
+                        case "mount": if (actor == "second") { Couple(true); result["pair"] = new JObject(); break; } Ride(true); To("rider", units["riderMount"].Position.x); Guarded(); result["pair"] = new JObject(); break;
                         case "dismount": if (actor == "second") Couple(false); else Ride(false); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
@@ -575,7 +576,7 @@ public static partial class CavalierChassisProbe
             orderCalls.Clear(); Action<string, Type, string> call = (from, type, to) => orderCalls[from] = type.GetMethod(to, F);
             call("Fact.InitializeLogicInternal", typeof(CockatriceStubs), "Components"); call("Fact.Dispose", typeof(CockatriceStubs), "Disposed"); call("ModifiableValueArmorClass.SelectMissReason", typeof(CockatriceStubs), "Missed"); call("UnitCommand.TickApproaching", typeof(CockatriceStubs), "NoApproach"); call("Buff.SpawnParticleEffect", typeof(CockatriceStubs), "NoParticles");
             call("ModifiableValue.AddModifier", typeof(OrderStubs), "Named"); call("Dice.D", typeof(OrderStubs), "Formula"); call("ActionList.Run", typeof(CavalierChassisProbe), "RunActions"); call("ConditionsChecker.Check", typeof(CavalierChassisProbe), "HoldsAll"); call("RuleSkillCheck..ctor", typeof(CavalierChassisProbe), "Checked"); call("HitPlayer.PlayDamageHit", typeof(CavalierChassisProbe), "NoHit");
-            BreadthCalls(call); FlameWorld.Install(stub, calls, call, game);
+            BreadthCalls(call, calls); FlameWorld.Install(stub, calls, call, game);
             foreach (MethodBase caller in new MethodBase[] { facts.GetConstructor(F & ~BindingFlags.Static, null, new[] { typeof(BlueprintFact), facts }, null), typeof(FactCollection).GetMethod("RemoveFact", F, null, new[] { facts }, null), typeof(FactCollection).GetMethod("RemoveFact", F, null, new[] { typeof(BlueprintFact) }, null), Native(typeof(RuleAttackRoll), "OnTrigger"),
                 Native(typeof(Kingmaker.Controllers.Units.UnitActionController), "TickCommand"), Native(typeof(Buff), "Activate"), Native(typeof(ModifiableValueArmorClass), "UpdateInternalModifiers"), Native(typeof(ModifiableValueInitiative), "UpdateInternalModifiers"), Native(typeof(ModifiableValueHitPoints), "UpdateInternalModifiers"), Native(typeof(AddStatBonus), "OnTurnOn"), Native(typeof(AddContextStatBonus), "OnTurnOn"),
                 Native(typeof(RuleRollDice), "Roll"), Native(typeof(RuleRollD20), "Roll"), typeof(RuleCalculateDamage).GetMethod("Roll", F), Native(typeof(RuleDealDamage), "OnTrigger"), typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F), typeof(ContextActionConditionalSaved).GetMethod("RunAction", F), typeof(Conditional).GetMethod("RunAction", F), typeof(SavingThrowBonusAgainstDescriptor).GetMethod("OnEventAboutToTrigger", F) }) calls(caller);
@@ -604,7 +605,7 @@ public static partial class CavalierChassisProbe
         finally
         {
             foreach (var unit in field.ToArray()) foreach (var fact in unit.Descriptor.Progression.Features.RawFacts.Concat(unit.Descriptor.Buffs.RawFacts).ToArray()) if (fact.Active) fact.Deactivate();
-            field.Clear(); SixthStop(); liege.GetField("MountOf", F).SetValue(null, liegeSeam); cockatrice.GetField("MountOf", F).SetValue(null, cockatriceSeam); Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); if (mark != null) Invoke(service, "Stop", mark);
+            field.Clear(); BreadthStop(); SixthStop(); liege.GetField("MountOf", F).SetValue(null, liegeSeam); cockatrice.GetField("MountOf", F).SetValue(null, cockatriceSeam); Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); if (mark != null) Invoke(service, "Stop", mark);
             FlameWorld.Remove(); harmony.UnpatchAll(owner); instance.SetValue(null, held); orderFault = "";
         }
     }
