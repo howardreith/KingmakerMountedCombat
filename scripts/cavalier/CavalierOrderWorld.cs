@@ -297,7 +297,7 @@ public static partial class CavalierChassisProbe
             if (done == UnitCommand.ResultType.Success) { if (blueprint.ActionType == UnitCommand.CommandType.Standard) c.StandardAction = 6f; else if (blueprint.ActionType == UnitCommand.CommandType.Swift) c.SwiftAction = 6f; else if (orderFault == "triumph-costs") c.MoveAction = 3f; Act(command, done); }
             if (orderFault == "uses-kept") foreach (var logic in blueprint.ComponentsArray.OfType<AbilityResourceLogic>()) caster.Descriptor.Resources.Restore(logic.RequiredResource);
             if (orderFault == "called-twice") Deliver(data, new TargetWrapper(target));
-            if (orderFault == "rounds-doubled") foreach (var unit in field.ToArray()) foreach (var buff in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => !b.IsPermanent && ReferenceEquals(b.Context.SourceAbility, blueprint)).ToArray()) Field(buff, "m_EndTime", buff.EndTime + TimeSpan.FromSeconds(6));
+            if (orderFault.StartsWith("rounds-")) foreach (var unit in field.ToArray()) foreach (var buff in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => !b.IsPermanent && ReferenceEquals(b.Context.SourceAbility, blueprint)).ToArray()) Field(buff, "m_EndTime", buff.EndTime + TimeSpan.FromSeconds(orderFault == "rounds-doubled" ? 6 : -0.53));
             result["result"] = done.ToString(); result["acted"] = done == UnitCommand.ResultType.Success; Pass(0.2);
         }
         void Spawn(JObject step, JObject result)

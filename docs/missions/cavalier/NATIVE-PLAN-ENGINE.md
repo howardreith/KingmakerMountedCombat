@@ -78,7 +78,7 @@ A gate that uses the probes restarts itself once before its first check, with it
 
 `Get-KmcPlanStrike` accepts one chain only: the step's order, its first attack, that attack's weapon statistics, roll, calculation and single delivery to the intended target, and the hit points the target lost. Every real delivery of the step, by anyone to anyone, must be one attack's own, one for each hit: damage without an attack roll is refused. `Assert-KmcPlanFactor` then requires exactly the prepared damage, the stated number of sneak attack and extra weapon rolls, and nothing else; no bonus against the target, pre-rolled or maximized value, or unexplained chunk passes.
 
-`Assert-KmcPlanModifier` asks for one modifier of a named feature or buff and refuses it when a higher one of the same type hides it. An opportunity attack is read with `-Opportunity`. A held order belongs to its pair from its own step to the `stop`; in every other step only the ordered units may attack, except by opportunity.
+`Assert-KmcPlanModifier` asks for one modifier of a named feature or buff and refuses it when a higher one of the same type hides it. An opportunity attack is read with `-Opportunity`. `Assert-KmcPlanEnded` and `Assert-KmcPlanRunning` hold a buff to its native clock: removed once with nothing left of its time, or still running with exactly the rest of it. In turn-based combat a buff goes when the turn of its caster or of its owner starts after its time, so a plan must not expect one round of a buff on another unit to reach that unit's own turn. A held order belongs to its pair from its own step to the `stop`; in every other step only the ordered units may attack, except by opportunity.
 
 ## Offline run of a plan
 

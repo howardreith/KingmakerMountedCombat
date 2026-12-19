@@ -336,7 +336,13 @@ Order 'lion-shield' 'shield-everywhere' 'case C05B-3 an adjacent ally' 'the shie
 Order 'lion-shield' 'shield-everywhere' 'case C05B-3 a stronger real shield' 'it adds to a real shield'
 Order 'lion-shield' 'uses-kept' 'case C05B-2 a second use' 'For the King can be used again in the same fight'
 Order 'lion-shield' 'not-renewed' 'case C05B-2 the use returns' 'the use does not return with the next fight'
-Order 'lion-shield' 'rounds-doubled' 'did not last six seconds' 'For the King lasts twelve seconds'
+Order 'lion-shield' 'rounds-doubled' 'lasted longer than its rounds' 'For the King lasts twelve seconds'
+Order 'lion-shield' 'rounds-clipped' 'did not last its rounds' 'For the King ends half a second early'
+Order 'lion-call' 'rounds-clipped' 'did not last its rounds' 'the calls end half a second early'
+Refuse $call 'is not running out its own time' 'a call that became permanent' { param($p) @((Row $p 'seen-after').result.units[0].buffs | Where-Object { [string]$_.buff -clike 'CavalierLionCallBuff:*' })[0].seconds = $null }
+Refuse $call 'is not running out its own time' 'a call with a second cut from its time' { param($p) @((Row $p 'seen-after').result.units[0].buffs | Where-Object { [string]$_.buff -clike 'CavalierLionCallBuff:*' })[0].seconds -= 1 }
+Order 'cockatrice-l15' 'rounds-clipped' 'The moment did not last its rounds' 'the moment ends half a second early'
+Refuse $call 'did not end with a turn' 'For the King removed in a stranger''s turn' { param($p) @($p.events | Where-Object { $_.k -ceq 'buff-' -and $_.unit -ceq 'main' -and [string]$_.buff -clike 'CavalierLionKingBuff:*' })[0].turn = @(2, 't-turns') }
 Order 'cockatrice-l8' 'always-alone' 'the damage over a shared foe' 'the damage bonus stays beside another threat'
 Order 'cockatrice-l8' 'braggart-none' 'case C05C-1 the free display' 'the bonus against a demoralized foe is listed and takes no effect'
 Order 'cockatrice-l8' 'glory-unlimited' 'case C05C-2 without an opportunity' 'Steal Glory needs no opportunity'

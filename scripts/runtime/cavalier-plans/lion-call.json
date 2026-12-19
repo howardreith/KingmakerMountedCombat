@@ -49,14 +49,16 @@
     {"id": "spawn-turns", "do": "spawn", "target": "plain", "as": "t-turns", "actor": "rider", "lane": 5},
     {"id": "near-main", "do": "place", "unit": "main", "of": "t-turns", "min": 1.4, "max": 2.4},
     {"id": "turn-first", "do": "wait", "for": "turn", "unit": "rider", "within": 90},
-    {"id": "call-turns", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
     {"id": "king-turns", "do": "cast", "actor": "rider", "ability": "Order.Lion.King.Ability"},
+    {"id": "attack-king", "do": "attack", "actor": "rider", "target": "t-turns", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "seen-king", "do": "observe", "units": ["rider", "main"]},
     {"id": "end-first", "do": "end", "actor": "rider"},
-    {"id": "turn-main", "do": "wait", "for": "turn", "unit": "main", "within": 90},
-    {"id": "attack-king", "do": "attack", "actor": "main", "target": "t-turns", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [1]}]},
     {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "seen-next", "do": "observe", "units": ["rider", "main"]},
+    {"id": "call-turns", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
+    {"id": "end-next", "do": "end", "actor": "rider"},
+    {"id": "turn-last", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "seen-last", "do": "observe", "units": ["rider", "main"]},
     {"id": "clear-turns", "do": "remove", "unit": "t-turns"}
   ]
 }

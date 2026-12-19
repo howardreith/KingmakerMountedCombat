@@ -26,6 +26,7 @@ Case 'C05C-1 the free display demoralizes and gives 2 on melee attacks against t
     $skill = @(Get-KmcPlanEvents $Run 'display' 'skill' @{ by = 'rider' }); if ($skill.Count -ne 1 -or $skill[0].stat -cne 'CheckIntimidate' -or $skill[0].passed -ne $true -or [string]$skill[0].source -cnotlike 'CavalierCockatriceDisplayAbility:*') { throw 'The display is not one Intimidate check that succeeded.' }
     $given = @(Get-KmcPlanEvents $Run 'display' 'buff+' @{ unit = 't-foe' } | ForEach-Object { ([string]$_.buff).Split(':')[0] } | Sort-Object); if (($given -join ',') -cne 'CavalierCockatriceDemoralizedBuff,Shaken') { throw "The foe took $($given -join ',')." }
     $before = (Get-KmcPlanState $Run 'display' 'rider' -Before).actions; $after = (Get-KmcPlanState $Run 'display' 'rider').actions; Assert-KmcPlanTrue ([double]$after[0] -gt [double]$before[0]) 'It cost no standard action.'
+    foreach ($buff in 'Shaken','CavalierCockatriceDemoralizedBuff') { $own = @(Get-KmcPlanEvents $Run 'display' 'buff+' @{ unit = 't-foe' } | Where-Object { [string]$_.buff -clike "${buff}:*" })[0]; Assert-KmcPlanRunning (Get-KmcPlanState $Run 'attack-shaken' 't-foe' -Before) $own $buff }
     $plain = Strike 'attack-again' $true; $s = Strike 'attack-shaken' $true; Assert-KmcPlanModifier $plain.roll.modifiers $bragging 0 '' 'The attack before'; Assert-KmcPlanModifier $s.roll.modifiers $bragging 2 'Morale' 'The attack after'
     Assert-KmcPlanEqual ((Get-KmcPlanBonus $s.roll) - (Get-KmcPlanBonus $plain.roll)) 2 'the attack bonus against the demoralized foe'
 }

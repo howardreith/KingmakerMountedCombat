@@ -11,7 +11,7 @@ function Liege([string]$Step, [string]$By, [string]$To, [int]$Adds) { $a = Armor
 function Apart([string]$Step, [string]$By) { $at = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By })[0].standing; return [Math]::Sqrt([Math]::Pow($at.rider[0] - $at.owner[0], 2) + [Math]::Pow($at.rider[1] - $at.owner[1], 2)) }
 function Given([string]$Step) {
     $all = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${king}:*" }); foreach ($group in @($all | Group-Object unit)) { if ($group.Count -ne 1 -or $Run.party -cnotcontains [string]$group.Name) { throw "$Step reached $($group.Name) $($group.Count) times." } }
-    foreach ($row in $all) { if ($row.caster -cne 'rider' -or [double]$row.seconds -gt 6 -or [double]$row.seconds -le 5.5) { throw "$Step did not give one round." } }; return $all
+    foreach ($row in $all) { if ($row.caster -cne 'rider' -or [Math]::Abs([double]$row.seconds - 6) -gt 0.005) { throw "$Step did not give one round." } }; return $all
 }
 function Uses([string]$Step, [switch]$Before) { return Get-KmcPlanPool (Get-KmcPlanState $Run $Step 'rider' -Before:$Before) 'CavalierLionKingResource' }
 Case 'C05B-3 an adjacent ally has 3 more armor class and a distant one has not' {
@@ -27,7 +27,7 @@ Case 'C05B-3 the Lion''s mount has it and the Lion has not' { [void](Liege 'stri
 Case 'C05B-2 For the King adds Charisma to attack and damage for one round' {
     $all = Given 'king-one'; $c = Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run 'king-one' 'rider' -Before) 'Charisma'; Assert-KmcPlanEqual $c 4 'Charisma bonus'; $own = @($all | Where-Object { $_.unit -ceq 'main' }); if ($own.Count -ne 1) { throw 'For the King did not reach the other fighter.' }
     $s = Get-KmcPlanStrike $Run 'attack-king' -By 'main' -Charge $false; Assert-KmcPlanModifier $s.roll.modifiers $king $c 'Competence' 'The attack roll'; Assert-KmcPlanModifier $s.weapon.modifiers $king $c 'Competence' 'The damage'; Assert-KmcPlanFactor $s 1 'The hit'
-    $gone = @($Run.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $own[0].instance }); if ($gone.Count -ne 1 -or [Math]::Abs([double]$gone[0].t - [double]$own[0].t - 6) -gt 0.5) { throw 'For the King did not last six seconds.' }
+    foreach ($given in $all) { Assert-KmcPlanEnded $Run $given 6 "For the King on $($given.unit)" }
     foreach ($unit in 'rider','main') { Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run 'seen-ended' $unit) $king).Count 0 "For the King on $unit afterwards" }
     $before = (Get-KmcPlanState $Run 'king-one' 'rider' -Before).actions; $after = (Get-KmcPlanState $Run 'king-one' 'rider').actions; Assert-KmcPlanTrue ([double]$after[2] -gt [double]$before[2] -and [double]$after[0] -le [double]$before[0]) 'It did not cost a swift action alone.'
 }

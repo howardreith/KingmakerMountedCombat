@@ -353,6 +353,22 @@ function Get-KmcPlanPool($State, [string]$Resource) {
 # A state's buffs of one native name, by one caster if named.
 function Get-KmcPlanBuffs($State, [string]$Buff, [string]$Caster) { return @($State.buffs | Where-Object { [string]$_.buff -clike "${Buff}:*" -and (-not $Caster -or $_.caster -ceq $Caster) }) }
 
+# A buff's own end, by its native clock: it is removed once, only when its time has run out, with nothing left of it and at most a tick late.
+# In turn-based combat the rounds count from the start of the turn it was given in, and it goes when its caster's or its owner's turn starts.
+function Assert-KmcPlanEnded($Run, $Given, [double]$Seconds, [string]$What) {
+    $turns = $null -ne (Get-KmcPlanField $Given 'turn')
+    if ($null -eq $Given.seconds -or [double]$Given.seconds -gt $Seconds + 0.005 -or [double]$Given.seconds -lt $(if ($turns) { 0 } else { $Seconds - 0.005 })) { throw "$What was not given for $Seconds s." }
+    $gone = @($Run.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $Given.instance }); $expiry = [double]$Given.t + [double]$Given.seconds
+    if ($gone.Count -ne 1 -or $gone[0].unit -cne $Given.unit -or $null -eq $gone[0].seconds -or [double]$gone[0].seconds -gt 0.005 -or [double]$gone[0].t -lt $expiry - 0.005) { throw "$What did not last its rounds." }
+    if ($turns) { $turn = Get-KmcPlanField $gone[0] 'turn'; if ($null -eq $turn -or [string]@($turn)[1] -cnotin @([string]$Given.caster, [string]$Given.unit)) { throw "$What did not end with a turn of its caster or its owner." } }
+    elseif ([double]$gone[0].t -gt $expiry + 0.5) { throw "$What lasted longer than its rounds." }
+}
+# A state in which the buff is still running, with exactly the rest of the time it was given. No remaining time (null) is a permanent buff.
+function Assert-KmcPlanRunning($State, $Given, [string]$What) {
+    $own = @($State.buffs | Where-Object { $_.instance -eq $Given.instance })
+    if ($own.Count -ne 1 -or $null -eq $own[0].seconds -or [Math]::Abs([double]$State.t + [double]$own[0].seconds - [double]$Given.t - [double]$Given.seconds) -gt 0.005) { throw "$What is not running out its own time." }
+}
+
 # The weapon's own chunk is counted exactly Factor times in all (dice and flat bonus) and every other chunk once. The chunks are exactly the
 # damage the weapon statistics prepared (Added on top of the weapon's own flat bonus), Sneak precision chunks and Extra further rolls of the weapon's dice without any bonus.
 function Assert-KmcPlanFactor($Strike, [int]$Factor, [string]$What, [int]$Sneak = 0, [int]$Extra = 0, [int]$Reduction = 0, [int]$Added = 0) {
