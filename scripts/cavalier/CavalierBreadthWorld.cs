@@ -64,7 +64,8 @@ public static partial class CavalierChassisProbe
         var stuns = New<AddCondition>("$Stunned"); stuns.Condition = UnitCondition.Stunned; ((BlueprintBuff)n.ById["09d39b38bb7c6014394b6daced9bacd3"]).ComponentsArray = orderFault == "stun-hollow" ? new BlueprintComponent[0] : new BlueprintComponent[] { stuns };
         var ability = New<BlueprintAbility>("KMC_MountedChargeAbility"); ability.ComponentsArray = new BlueprintComponent[0]; n.Add("d79eaec224a7a832e738eb81baef9d49", ability);
         var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank);
-        var moment = (BlueprintFeature)n.ById["1191ef3065e6f8e4f9fbe1b7e3c0f760"]; moment.Ranks = 1; var seizes = New<SiezeTheMoment>("$SiezeTheMoment"); seizes.SiezeTheMomentFact = moment; moment.ComponentsArray = new BlueprintComponent[] { seizes }; n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
+        var moment = (BlueprintFeature)n.ById["1191ef3065e6f8e4f9fbe1b7e3c0f760"]; moment.Ranks = 1; var seizes = New<SiezeTheMoment>("$SiezeTheMoment"); seizes.SiezeTheMomentFact = moment; moment.ComponentsArray = new BlueprintComponent[] { seizes };
+        var solo = New<BlueprintFeature>("SoloTactics"); solo.Ranks = 1; var alone = New<AddMechanicsFeature>("$AddMechanicsFeature"); typeof(AddMechanicsFeature).GetField("m_Feature", F).SetValue(alone, Enum.Parse(typeof(AddMechanicsFeature).GetField("m_Feature", F).FieldType, "SoloTactics")); solo.ComponentsArray = new BlueprintComponent[] { alone }; n.Add("5602845cd22683840a6f28ec46331051", solo); n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
     }
 
     // Deliberate defects of the rules these plans read, each for one refusal.
@@ -105,6 +106,7 @@ public static partial class CavalierChassisProbe
             if (Is("glory-self") && reaction && evt.Initiator == own && !again || Is("outflank-too") && At(evt.Initiator, "owner") && own.Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank")) { again = true; own.CombatState.AttackOfOpportunity(foe, false); }
             // The other Cockatrice spends a second opportunity on the critical hit of an answer.
             if (Is("answer-double") && reaction && At(evt.Initiator, "second") && !again) { again = true; Units["rider"].CombatState.AttackOfOpportunity(foe, false); }
+            if (Is("ally-loop") && reaction && At(evt.Initiator, "owner") && !again) { again = true; Units["rider"].CombatState.AttackOfOpportunity(foe, false); }
             if (Is("immune-ignored") && At(evt.Initiator, "main")) ((sbyte[])Get(foe.Descriptor.State, "m_Conditions"))[(int)UnitCondition.ImmuneToAttackOfOpportunity] = 0;
         }
         public void HandleBuffDidAdded(Buff buff) { }

@@ -371,8 +371,11 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     $hp = [int](Get-KmcPlanState $Run $Step $To -Before).hp
     foreach ($e in @(Get-KmcPlanEvents $Run $Step 'deal' @{ to = $To } | Where-Object { -not $_.fake })) { $hp -= [int]$e.damage; Assert-KmcPlanEqual $e.hp $hp "$Step hit points after delivery $($e.n)" }
     Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step $To).hp $hp "$Step hit points"
-    # The declared dice decided this strike and no other rule; of several swings each roll shows its own.
+    # The declared dice decided this strike and no other rule; of several swings each roll shows its own. After the strike's own die a further declared one
+    # may have fallen in an opportunity attack of the same unit in this step.
+    $own = @{}; $later = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity } | ForEach-Object { $_.roll })
     foreach ($e in @(Get-KmcPlanEvents $Run $Step 'die' @{ by = $By } | Where-Object { -not $Opportunity -and -not $Several -and $null -ne (Get-KmcPlanField $_ 'forced') -and $_.roll -cin @('attack','confirm','damage') })) {
+        if ($own[[string]$e.roll] -and $e.roll -cne 'damage' -and $later -ccontains $e.rule) { continue }; $own[[string]$e.roll] = $true
         Assert-KmcPlanEqual $e.rule $(if ($e.roll -ceq 'damage') { if ($calc) { $calc.id } else { 0 } } else { $roll.id }) "$Step owner of the declared $($e.roll) die"
     }
     return [pscustomobject]@{ step = $row; attack = $attack; roll = $roll; weapon = $weapon; deal = $deal; calc = $calc
