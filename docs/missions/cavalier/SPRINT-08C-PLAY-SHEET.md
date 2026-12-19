@@ -77,15 +77,24 @@ available" for line 2. Two foes at charging distance on open ground, one of them
 
 ## Step 3 · A ward, and loading (20 minutes)
 
-**Prepared:** a Cavalier of the Paw of level 2 or more with all three wards unspent, a companion with poor Fortitude and Will saves, and foes that ask him for **both kinds in the same round**. A second
+**Prepared:** a Cavalier of the Paw of level 2 or more with all three wards unspent, a companion with poor Fortitude and Will saves, and foes that ask him for **both kinds in one turn**, and something that asks him for one in his own turn, such as a stinking cloud. A second
 companion who also stands under a ward and makes no save. A base Cavalier with a teamwork feat, and a Gendarme.
 
 1. Give **two** wards, Fortitude and Will. They reach him and every ally near him. Each companion gets a button **Danger Ward Reaction**. It
    goes to his own bar if the game fills bars by itself; if not, select him and find it among his abilities. That the bar stays empty then is no fault. Turn it on for the first one.
 2. Let him fail such a save with an immediate action free. The log shows both dice and the ward. The second roll has +4 **competence**, so it adds less if he already has a
    competence bonus on that save. The second die counts even if it is worse.
-3. Watch what it costs. On another's turn: the swift action of his next turn. On his own turn: this turn's swift action. In real time: no swift or immediate action for six
-   seconds. The ward that answered is used up. So the second failed save in the same round has to be of the **other** kind, whose ward he still has: it is not answered, and that ward stays.
+3. Watch what it costs. An answer takes his immediate action, and the ward that answered is used up. What he pays with depends on whose turn it is:
+
+   | When he fails | He pays with | When he can answer again |
+   | --- | --- | --- |
+   | In somebody else's turn | the swift action of his **next** turn | after that turn |
+   | In his own turn, for example when he walks into a stinking cloud | the swift action of **this** turn | as soon as it is somebody else's turn |
+   | In real time | no swift or immediate action for six seconds | after six seconds |
+
+   So two things are right, and both are worth seeing:
+   - In **one turn of a foe** let him fail both saves, one after the other. Only the first is answered; the second is not, and that ward stays.
+   - Let him fail the first in **his own turn** and the second in the foe's turn after it. Both are answered, also within one round.
 4. A save that was already rolled twice, for example under Lion's Call, is not rolled again. That is meant so.
 5. A ward lasts one minute, so save at once, outside combat, while the second companion still has his unused one, and note the time it has left. Use a new name, leave the game, load. The pair, the bar and the
    remaining uses are as before, and his ward has the time that was left. Then dismount, mount again and walk into another area. Pair, bar and uses are still the same.

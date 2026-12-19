@@ -34,6 +34,13 @@
       "next": "It passed on an older build (cavalier-paladin-closeout-live-2). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
+      "selection": "cavalier-own-cold",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Scenario and reader are written (codex/kmc-cav-08-own) and not accepted yet (own r02). It needs a passed own-save run of the same package, and one run in each combat mode. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
       "selection": "cavalier-public-base",
       "status": "NOT RUN",
       "attempts": [],
@@ -173,63 +180,63 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/cockatrice-l15",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). The Cockatrice was corrected after its passes, so it runs again. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/cockatrice-l8",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans05 r05). The Cockatrice was corrected after its passes, so it runs again. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-blaze",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r07). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-kills",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r07). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-l15",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r07). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-l5",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r07). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-pair",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-turns",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r07). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/gendarme-l20",
@@ -243,7 +250,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/lion-call",
@@ -257,7 +264,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/lion-shield",
@@ -271,7 +278,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/mighty-l11",
@@ -285,42 +292,49 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/own-save",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It writes the save that cavalier-own-cold reads and shows no point alone. Plan and reader are written (codex/kmc-cav-08-own) and not accepted yet (own r02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/paw-base",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans06 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans06 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/paw-l15",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans06 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans06 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/paw-reaction",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r03) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/paw-turns",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans06 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans06 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/shroud-l15",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is accepted (plans06 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans06 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/supreme-l20",
@@ -339,12 +353,6 @@
   ],
   "uncovered": [
     {
-      "point": "Q01.orphan",
-      "cause": "technical",
-      "reason": "cavalier-public-create records the two hires, but not whether another animal of the mod is left in the world or the party.",
-      "next": "Let the run count the animals of the mod in the world and the party after the commit, and its reader refuse any but the two."
-    },
-    {
       "point": "Q02.after",
       "cause": "technical",
       "reason": "No scenario takes a companion class after Cavalier.",
@@ -353,20 +361,20 @@
     {
       "point": "Q02.twenty",
       "cause": "technical",
-      "reason": "No scenario saves and loads a level 20 pair. The charter names level 20, so a lower level does not do.",
-      "next": "Let the OWN case of SPRINT-08B-DESIGN.md save one pair at level 20."
+      "reason": "Plan own-save saves a level 15 and a level 8 Cavalier. The charter names level 20, so a lower level does not do.",
+      "next": "Save and load one pair at level 20 the same way."
     },
     {
       "point": "Q05.defense",
       "cause": "technical",
-      "reason": "The target of plan supreme-l20 has no damage reduction.",
+      "reason": "The target of plan supreme-l20 has no damage reduction. Plan shroud-l15 reads damage reduction, but not under a capstone strike.",
       "next": "One capstone strike against a foe with damage reduction, read before and after it."
     },
     {
       "point": "Q05.gpackets",
       "cause": "technical",
-      "reason": "Plan orders-gendarme shows a confirmed critical and a longspear hit of a Gendarme of the Sword. No threat fails there and no precision or energy damage is in the strike.",
-      "next": "One unconfirmed threat and one strike with a flaming weapon and sneak attack of the same rider."
+      "reason": "Plan gendarme-l20 shows an unconfirmed threat and strikes with precision and fire damage, but for a Gendarme of the Lion. Plan orders-gendarme shows the Sword's, with a confirmed critical and a longspear hit only.",
+      "next": "The same two strikes by a Gendarme of the Sword."
     },
     {
       "point": "Q06.sixty",
@@ -389,32 +397,14 @@
     {
       "point": "Q10.barrier",
       "cause": "technical",
-      "reason": "Plan flame-pair shows the refusal for a creature on the landing point, not for a wall.",
+      "reason": "Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls.",
       "next": "One charge past a wall under Blaze of Glory, and its refusal."
     },
     {
-      "point": "Q11.feats",
+      "point": "Q11.parameter",
       "cause": "technical",
-      "reason": "The cold run compares what the mod granted. A lost native feat, for example one of the Gendarme's combat feats, would not show.",
-      "next": "Record every chosen feat with its selection, parameter and rank before the save and after the load, and compare them."
-    },
-    {
-      "point": "Q11.uses",
-      "cause": "technical",
-      "reason": "The plan engine writes no save, and cavalier-public-create saves with every use left.",
-      "next": "The OWN case of SPRINT-08B-DESIGN.md (codex/kmc-cav-08-own), saved with spent uses."
-    },
-    {
-      "point": "Q11.mount",
-      "cause": "technical",
-      "reason": "No Cavalier save holds a mounted pair and a switched preference on the new build.",
-      "next": "The OWN case, saved mounted and with one preference off."
-    },
-    {
-      "point": "Q11.timed",
-      "cause": "technical",
-      "reason": "No Cavalier save holds a running effect on the new build.",
-      "next": "The OWN case, saved with a ward and Lion's Call running, and their time compared after the load."
+      "reason": "The cold runs compare every feature by identity and rank and every choice by selection, level and feature. None of them records the parameter of a feat, such as its weapon.",
+      "next": "Record the parameter of each chosen feat before the save and after the load, with one Cavalier who has such a feat."
     },
     {
       "point": "Q11.mark",
@@ -443,20 +433,20 @@
     {
       "point": "Q12.versions",
       "cause": "technical",
-      "reason": "The runs record the assemblies of the mods. Their assembly versions are not the mods' own versions.",
+      "reason": "Every run lists the active mods and the assemblies the game has loaded. It does not record the version each mod gives itself.",
       "next": "Let the loader inventory record the version in each active mod's Info.json."
     },
     {
       "point": "Q12.cotw",
       "cause": "time",
-      "reason": "Nothing uses a pet or a charge of Call of the Wild on the new build.",
+      "reason": "Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod.",
       "next": "One companion and one charge of that mod beside a Cavalier's, compared with the same without him."
     },
     {
       "point": "Q12.partner",
       "cause": "time",
-      "reason": "Nothing reads cover or opportunity attacks of the pair under Proper Flanking 2 on the new build.",
-      "next": "The rider's and the mount's cover and opportunity attacks against one foe, with that mod on."
+      "reason": "Proper Flanking 2 is active in every run but the minimal one, and several plans read opportunity attacks of rider and mount with it. No run reads cover.",
+      "next": "The rider's and the mount's cover against one foe, with that mod on."
     },
     {
       "point": "Q12.cover",
@@ -473,7 +463,7 @@
     {
       "point": "Q12.unmounted",
       "cause": "technical",
-      "reason": "No control on foot without a Cavalier is planned on the candidate.",
+      "reason": "Plans marks-l12 and shroud-l15 have an ordinary fighter on foot as their control, but only beside Cavaliers. No run on the candidate looks at Mounted Combat's own rules for an ordinary pair that has dismounted.",
       "next": "One existing control of Mounted Combat on foot, on the candidate."
     }
   ],
@@ -647,6 +637,46 @@
       "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
       "gameResultSha256": "512a8aa16b401ee890570035a0af1e20fce4d1bc1ce2382f29dd0a1ee35032bc",
       "note": "Sprint 05 with the corrected plan and reader, the same DLL as the first attempts."
+    },
+    {
+      "runId": "cav06-plan-paw-l15-01",
+      "entry": "cavalier-sprint06-20261219:20261219T095703885Z:30048:bf4a0632",
+      "selection": "plan/paw-l15",
+      "result": "FAIL",
+      "commit": "0d242bacc882879d95526e2e94214a0135d6cc09",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "a3ae8d3b1491d977fe6909b1d090498b28524619ffcc1c20006cb3a4c357c2cd",
+      "note": "The plan's reader, not the product: the game completed the run. Proper Flanking 2 replaces the base of a trip inside a bite by the bite's own attack bonus, and the reader expected the native sum. The corrected reader is 4b9fb911; the attempt stays a failure. Restored exactly."
+    },
+    {
+      "runId": "cav06-plan-shroud-l15-02",
+      "entry": "cavalier-sprint06-20261219:20261219T100355947Z:30528:660cfb2e",
+      "selection": "plan/shroud-l15",
+      "result": "PASS",
+      "commit": "0d242bacc882879d95526e2e94214a0135d6cc09",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "9bdd6f25ba5e6e393e09d60b3a56ed7576e0dd7d21c2546fbd504a818b13daeb",
+      "note": "Sprint 06 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav07-plan-flame-l15-01",
+      "entry": "cavalier-sprint07-20261219:20261219T101158666Z:12064:5c69c8de",
+      "selection": "plan/flame-l15",
+      "result": "FAIL",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "a17b87a93ffb658db9ca25aaf1103175835d87ad9cd48e1907fe6a8eec04c32f",
+      "note": "The lab's plan engine, not the product: it gave every point of a lane the height of the lane's start. The ground rose by 5 m, and the walk ended 1.9 m short of its point. Restored exactly."
+    },
+    {
+      "runId": "cav07-plan-flame-kills-01",
+      "entry": "cavalier-sprint07-20261219:20261219T101803271Z:10128:9ae15a4f",
+      "selection": "plan/flame-kills",
+      "result": "PASS",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "123ca31ef887341b3b5fd03779fdba7b44dc2ffe7bb30b4581606705c9c7ec34",
+      "note": "Sprint 07 as its candidate was accepted, older than the public offer."
     }
   ],
   "reviews": [
@@ -698,7 +728,8 @@
       "commit": "c4927e886b349e96d5e5baca8525cbf9d914a461",
       "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/charges-codex-r03",
       "reviewSha256": "448a8f570c9f2266ad418a427227f2e9cd62c3de843a9ef498bcb177040b5b74",
-      "runSha256": "8833d22b59e714da19f6394bc06374809da2a510f6f71d4e29f4da5fa4693102"
+      "runSha256": "8833d22b59e714da19f6394bc06374809da2a510f6f71d4e29f4da5fa4693102",
+      "main": "#101, 5a7254f3"
     },
     {
       "child": "04B",
@@ -706,7 +737,8 @@
       "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
       "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/charges-codex-r06",
       "reviewSha256": "5d5f4b5a95fa4c4f54dac3ebc55fe24c3c0275a00684b3fb3c469e699d0cfc47",
-      "runSha256": "a8a2e08460308074d6a92816768988cdfd2d40a46cf19f680b8aee3e8d1d09af"
+      "runSha256": "a8a2e08460308074d6a92816768988cdfd2d40a46cf19f680b8aee3e8d1d09af",
+      "main": "#102, 6ddd6bdf"
     },
     {
       "child": "04C",
@@ -714,7 +746,8 @@
       "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
       "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/charges-codex-r06",
       "reviewSha256": "5d5f4b5a95fa4c4f54dac3ebc55fe24c3c0275a00684b3fb3c469e699d0cfc47",
-      "runSha256": "a8a2e08460308074d6a92816768988cdfd2d40a46cf19f680b8aee3e8d1d09af"
+      "runSha256": "a8a2e08460308074d6a92816768988cdfd2d40a46cf19f680b8aee3e8d1d09af",
+      "main": "#103, 481c157a"
     },
     {
       "child": "05A",
@@ -735,10 +768,10 @@
     {
       "child": "05C",
       "verdict": "accepted",
-      "commit": "ec5042c56e97f0789ae426e389edd06a2922d7c7",
-      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/cockatrice-codex-r04",
-      "reviewSha256": "2633e8f3eecc4a0170eac06fa4f99589ee01eb66f14cfe7f2f4ebec24fc8cc6d",
-      "runSha256": "a126da5dcb2f86823fd09b93337a9a0d516cb4bb542daede002ae974548b9253"
+      "commit": "696b2848d621fb4774ef11440f82874e2b5bc651",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/cockatrice-codex-r08",
+      "reviewSha256": "e4d794e3380063e6e7c319383c5087da269f8191cdad1c4bcfb6ee202f4d0f72",
+      "runSha256": "17417ad84bf13125a9acf59f90f326963e328088651b8f9053789d357d8919d1"
     },
     {
       "child": "06A",
@@ -843,7 +876,7 @@
       "id": "K08",
       "level": "blocking",
       "status": "open",
-      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04 and r06). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their second review (breadth r02). Their passes cannot be accepted before the plans are."
+      "text": "The plans of Sprints 05 to 07 are accepted (plans05 r05, plans06 r04, plans07 r07). Two of the seven plans of codex/kmc-cav-08-breadth, orders-gendarme and glory-pair, still had findings in their third review (breadth r03), and the save plan of codex/kmc-cav-08-own in its second (own r02). Their passes cannot be accepted before the plans are."
     }
   ]
 }

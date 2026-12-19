@@ -1,13 +1,14 @@
 # Sprint 08C · What must have been seen
 
-149 points: 137 for the rows Q01 to Q12 of the charter's matrix and 12 for the twelve pairs of path and order. 51 are negative controls. 23 have nothing written yet that could show them; each of those
-names what is missing. The words of the charter stand at the head of each row.
+150 points: 138 for the rows Q01 to Q12 of the charter's matrix and 12 for the twelve pairs of path and order. 51 are negative controls. 19 have nothing written yet that could show them; each of those
+names what is missing, after a comparison with the branches of 19 December 2026 (`codex/kmc-cav-08-scenarios`, `-08-own`, `-08-breadth`). The words of the charter stand at the head of each row.
 
 A point is shown when one of its ways is: the named run on the candidate passed, and its reader passed **every** assertion named here. `case ...` is a case of that plan; `identity`, `hires`, `steps`
 and `arithmetic` are what a plan's reader asserts of every plan. Where a scenario's reader names no assertions, the names are observations, and the last section says which values of the record they
 look at. How the evidence itself is judged is in [SPRINT-08C-VERDICT.md](SPRINT-08C-VERDICT.md), section 2.
 
-The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `gendarme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `cockatrice-l8`, `cockatrice-l15`); `0901af26` (`shroud-l15`, `paw-l15`, `paw-base`, `paw-turns`); `d9362309` (`flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`); `7e474245` (`marks-l12`, `charge-tb`, `orders-gendarme`, `flame-pair`, `lion-share`, `paw-reaction`, `glory-pair`).
+The plans are those of `codex/kmc-cav-08-breadth` at `064f6590`, which holds all of them. A row of the matrix says what **can** show a point; whether it has been shown on the candidate stands in the ledger. `cavalier-own-cold` and the
+plan `own-save` are written and wait for their last review, for being merged and for a run.
 
 ## Q01 · creation
 
@@ -30,7 +31,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q01.switch** (Gendarme Paw): the order changed and changed back in the preview, every state whole, then committed.
   - `cavalier-public-create`: the order changed and changed back
 - **Q01.orphan** (negative control, Gendarme Paw): no second animal, of either order, is left in the world or the party after the change and the commit.
-  - **Open.** cavalier-public-create records the two hires, but not whether another animal of the mod is left in the world or the party. Next: Let the run count the animals of the mod in the world and the party after the commit, and its reader refuse any but the two.
+  - `cavalier-public-create`: no second animal
 - **Q01.race** (negative control, base Paw): a human is refused the Paw with a reason.
   - `cavalier-public-create`: the human refused the Paw with a reason
 - **Q01.occupied** (negative control): the refusal of an occupied or unsuitable companion says why.
@@ -53,7 +54,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q02.cold**: owners, animals and ranks after a cold load, and the next level raises the rank.
   - `cavalier-public-cold`: both pairs after a cold load; the next level after a cold load
 - **Q02.twenty**: a level 20 pair after a cold load.
-  - **Open.** No scenario saves and loads a level 20 pair. The charter names level 20, so a lower level does not do. Next: Let the OWN case of SPRINT-08B-DESIGN.md save one pair at level 20.
+  - **Open.** Plan own-save saves a level 15 and a level 8 Cavalier. The charter names level 20, so a lower level does not do. Next: Save and load one pair at level 20 the same way.
 - **Q02.travel**: a mounted pair from the world map into an encounter.
   - step M2: the pair in the encounter
 - **Q02.remount**: dismounted and mounted again after the arrival.
@@ -131,7 +132,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q05.longspear** (base Sword, real time): the base capstone with the longspear: hit and critical.
   - plan `supreme-l20`: case C04B-1 a longspear hit triples; case C04B-1 a longspear critical multiplies by 5; arithmetic
 - **Q05.defense** (base Sword, real time): the packets of a base capstone strike before and after damage reduction.
-  - **Open.** The target of plan supreme-l20 has no damage reduction. Next: One capstone strike against a foe with damage reduction, read before and after it.
+  - **Open.** The target of plan supreme-l20 has no damage reduction. Plan shroud-l15 reads damage reduction, but not under a capstone strike. Next: One capstone strike against a foe with damage reduction, read before and after it.
 - **Q05.gordinary** (Gendarme, real time): the Gendarme's capstone with the ordinary weapon: hit, confirmed and failed threat, with precision and energy.
   - plan `gendarme-l20`: case C04C-3 a hit triples the weapon's own damage, precision and energy once; case C04C-3 a confirmed critical multiplies it by 4 and rolls the weapon dice once more; case C04C-3 an unconfirmed threat stays at 3; arithmetic
 - **Q05.glongspear** (Gendarme, real time): the Gendarme's capstone with the longspear: hit and critical.
@@ -146,7 +147,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q05.gonce** (Gendarme Sword, real time): a Gendarme of the Sword: the order's own part once, in a critical with the ordinary weapon and in a hit with the longspear.
   - plan `orders-gendarme`: case Q05 a confirmed critical charge on his mark multiplies weapon, challenge and the mount's Strength together by 4 and rolls the weapon dice once more; case Q05 a longspear hit without a mark multiplies by 4 with the mount's Strength in it and no more dice, and neither charge stuns or asks for a save; arithmetic
 - **Q05.gpackets** (Gendarme Sword, real time): a Gendarme of the Sword: an unconfirmed threat, and a strike with precision and energy damage beside the order's own part.
-  - **Open.** Plan orders-gendarme shows a confirmed critical and a longspear hit of a Gendarme of the Sword. No threat fails there and no precision or energy damage is in the strike. Next: One unconfirmed threat and one strike with a flaming weapon and sneak attack of the same rider.
+  - **Open.** Plan gendarme-l20 shows an unconfirmed threat and strikes with precision and fire damage, but for a Gendarme of the Lion. Plan orders-gendarme shows the Sword's, with a confirmed critical and a longspear hit only. Next: The same two strikes by a Gendarme of the Sword.
 - **Q05.other** (negative control, any order but Sword, real time): a capstone strike of a rider without the Sword has nothing of its part.
   - plan `gendarme-l20`: case C04C-3 a hit triples the weapon's own damage, precision and energy once; arithmetic
 - **Q05.turns** (turn-based): a capstone charge in turn-based combat.
@@ -208,7 +209,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
   - plan `orders-gendarme`: case Q07 an ally's critical hit for which Outflank gives another holder an attack gives him one, Steal Glory's, and spends one
 - **Q07.loop** (negative control, Cockatrice, real time): his own critical hit on an opportunity attack gives him no further one, with opportunities left.
   - plan `orders-gendarme`: case Q07 his own critical hit on an opportunity attack gives him no second one, with opportunities left
-- **Q07.recursion** (negative control, Cockatrice, real time): a second Cockatrice who threatens the same foe does not answer the critical hit of the first one's answer.
+- **Q07.recursion** (negative control, Cockatrice, real time): Steal Glory never answers the critical hit of another Steal Glory. A native teamwork feat that earns its own attack for that hit still gives it, once and for one opportunity.
   - plan `glory-pair`: case Q07 without a teamwork feat an ally's critical hit gives each of the two one answer, and the critical hit of one answer gives the other nothing; case Q07 then the critical hit of each answer gives the other one more attack for one more opportunity, and nobody anything after that
 - **Q07.spent** (negative control, base Cockatrice, real time): no answer without an opportunity left.
   - plan `cockatrice-l8`: case C05C-2 without an opportunity left there is none
@@ -306,7 +307,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q10.obstruction** (negative control, Flame): a creature where the charge would end refuses it under Blaze of Glory, and it costs nothing.
   - plan `flame-pair`: case Q10 a creature on the landing point stops the mounted charge with Blaze of Glory and without it, and costs him nothing
 - **Q10.barrier** (negative control, Flame): a wall in the way still refuses the charge under Blaze of Glory.
-  - **Open.** Plan flame-pair shows the refusal for a creature on the landing point, not for a wall. Next: One charge past a wall under Blaze of Glory, and its refusal.
+  - **Open.** Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls. Next: One charge past a wall under Blaze of Glory, and its refusal.
 - **Q10.turns** (base Flame, turn-based): offer, continuation and Daunting Success in turn-based combat.
   - plan `flame-turns`: case C07A-1 he uses that offer in his very next turn for that turn's swift action, nothing of it is left, and the chain counts one; case C07A-1 mounted, an unused offer stands through the others' turns and all of his next turn, and is gone when the very next turn begins; case C07B-2 his critical that fells the mark demoralizes the standing foe once for that turn's swift action, and the offer stands beside it; case C07B-2 a critical off his turn demoralizes both foes, and his next turn starts without its swift action
 - **Q10.rushturns** (Flame, turn-based): the Rush and the charge through difficult terrain in turn-based combat.
@@ -325,16 +326,19 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
   - step M3: the older campaign as it was
 - **Q11.oldpair** (negative control): a mounted pair of that older build is the same pair after the load.
   - step M3: the older pair as it was
-- **Q11.feats**: every chosen feat of a new save, the game's own and the mod's, with its parameter and rank, before and after a cold start.
-  - **Open.** The cold run compares what the mod granted. A lost native feat, for example one of the Gendarme's combat feats, would not show. Next: Record every chosen feat with its selection, parameter and rank before the save and after the load, and compare them.
+- **Q11.feats**: every feature and every choice of a new save, the game's own and the mod's, with its level and rank, is there after a cold start.
+  - `cavalier-public-cold`: nothing lost over the load
+  - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; continuity
+- **Q11.parameter**: what a chosen feat was chosen for, for example the weapon of Weapon Focus, is the same after a cold start.
+  - **Open.** The cold runs compare every feature by identity and rank and every choice by selection, level and feature. None of them records the parameter of a feat, such as its weapon. Next: Record the parameter of each chosen feat before the save and after the load, with one Cavalier who has such a feat.
 - **Q11.bond**: order, bond and animal of a new save after a cold start.
   - `cavalier-public-cold`: both pairs after a cold load
 - **Q11.uses**: spent uses stay spent.
-  - **Open.** The plan engine writes no save, and cavalier-public-create saves with every use left. Next: The OWN case of SPRINT-08B-DESIGN.md (codex/kmc-cav-08-own), saved with spent uses.
+  - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: lineage; persistence
 - **Q11.mount**: the mounted pair and its preferences come back.
-  - **Open.** No Cavalier save holds a mounted pair and a switched preference on the new build. Next: The OWN case, saved mounted and with one preference off.
-- **Q11.timed**: a running effect comes back with the time it had left.
-  - **Open.** No Cavalier save holds a running effect on the new build. Next: The OWN case, saved with a ward and Lion's Call running, and their time compared after the load.
+  - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; pair
+- **Q11.timed**: a running effect comes back with the time it had left, and ends at that time.
+  - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; ends
 - **Q11.mark**: a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart.
   - **Open.** Nothing records the game's own refusal to save with a running mark on the new build. Next: Ask for a save with a running mark, keep the refusal or the save, then the nearest legal save; the serializer is tested offline.
 - **Q11.respec**: two Cavaliers retrained by the game leave nothing of the class behind.
@@ -361,11 +365,11 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q12.minimal**: the mod alone with its loader: the class once, and both characters made.
   - `cavalier-public-base`: the mod alone
 - **Q12.versions**: the exact version of every active mod, recorded by the run.
-  - **Open.** The runs record the assemblies of the mods. Their assembly versions are not the mods' own versions. Next: Let the loader inventory record the version in each active mod's Info.json.
+  - **Open.** Every run lists the active mods and the assemblies the game has loaded. It does not record the version each mod gives itself. Next: Let the loader inventory record the version in each active mod's Info.json.
 - **Q12.cotw**: a pet and a charge on Call of the Wild's own paths beside the Cavalier's.
-  - **Open.** Nothing uses a pet or a charge of Call of the Wild on the new build. Next: One companion and one charge of that mod beside a Cavalier's, compared with the same without him.
+  - **Open.** Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod. Next: One companion and one charge of that mod beside a Cavalier's, compared with the same without him.
 - **Q12.partner**: the pair's own cover and opportunity attacks under Proper Flanking 2.
-  - **Open.** Nothing reads cover or opportunity attacks of the pair under Proper Flanking 2 on the new build. Next: The rider's and the mount's cover and opportunity attacks against one foe, with that mod on.
+  - **Open.** Proper Flanking 2 is active in every run but the minimal one, and several plans read opportunity attacks of rider and mount with it. No run reads cover. Next: The rider's and the mount's cover against one foe, with that mod on.
 - **Q12.cover** (negative control): cover from a unit that is no partner is the same as without a Cavalier.
   - **Open.** Nothing compares cover from an unrelated unit. Next: The same shot past a stranger with and without a Cavalier in the party.
 - **Q12.gun**: the Gunslinger's class and the Cavalier once each in one list.
@@ -375,7 +379,7 @@ The plans were read at these commits: `605b533b` (`mighty-l11`, `supreme-l20`, `
 - **Q12.mounted** (negative control): an ordinary mounted pair on the candidate.
   - `cavalier-strike-ranger`: an ordinary rider
 - **Q12.unmounted** (negative control): an ordinary fighter on foot on the candidate.
-  - **Open.** No control on foot without a Cavalier is planned on the candidate. Next: One existing control of Mounted Combat on foot, on the candidate.
+  - **Open.** Plans marks-l12 and shroud-l15 have an ordinary fighter on foot as their control, but only beside Cavaliers. No run on the candidate looks at Mounted Combat's own rules for an ordinary pair that has dismounted. Next: One existing control of Mounted Combat on foot, on the candidate.
 
 ## C12 · every pair of path and order played once
 
@@ -480,3 +484,10 @@ Each is a value of the run's game record, read only after the candidate's own re
 - `cavalier-strike-rider`, **the rider first in initiative**: `cavalierIsolatedCold.combatFixture.strike.turns` is `true`; `cavalierIsolatedCold.combatFixture.strike.acts` has this many rows: `1`; `cavalierIsolatedCold.combatFixture.strike.admissions` is `1`; `cavalierIsolatedCold.combatFixture.strike.result` is `Success`; `cavalierIsolatedCold.combatFixture.strike.rolls` has this many rows: `1`; `cavalierIsolatedCold.combatFixture.strike.rolls[0].charge` is `true`; `cavalierIsolatedCold.combatFixture.strike.riderInit` is above `cavalierIsolatedCold.combatFixture.strike.horseInit`
 - `cavalier-strike-horse`, **the mount first in initiative**: `cavalierIsolatedCold.combatFixture.strike.turns` is `true`; `cavalierIsolatedCold.combatFixture.strike.acts` has this many rows: `1`; `cavalierIsolatedCold.combatFixture.strike.admissions` is `1`; `cavalierIsolatedCold.combatFixture.strike.result` is `Success`; `cavalierIsolatedCold.combatFixture.strike.rolls` has this many rows: `1`; `cavalierIsolatedCold.combatFixture.strike.rolls[0].charge` is `true`; `cavalierIsolatedCold.combatFixture.strike.horseInit` is above `cavalierIsolatedCold.combatFixture.strike.riderInit`
 - `cavalier-strike-ranger`, **an ordinary rider**: `cavalierIsolatedCold.combatFixture.strike.turns` is `false`; `cavalierIsolatedCold.combatFixture.strike.acts` has this many rows: `1`; `cavalierIsolatedCold.combatFixture.strike.admissions` is `1`; `cavalierIsolatedCold.combatFixture.strike.result` is `Success`; `cavalierIsolatedCold.combatFixture.strike.rolls` has this many rows: `1`; `cavalierIsolatedCold.combatFixture.strike.rolls[0].charge` is `true`; `cavalierIsolatedCold.combatFixture.strike.rolls[0].sources` has this many rows: `0`; `cavalierIsolatedCold.combatFixture.strike.ranger.levels[0].class` is `RangerClass`
+- `cavalier-public-create`, **no second animal**: The run lists every animal of the mod in the world and in the party after each commit, with its master. Its reader refuses a mount without a master and any but the two, and compares everything of the mod in the world right before the save. Values: `cavalierIsolatedCreate.public.paw.created.mounts` has this many rows: `2`; `cavalierIsolatedCreate.public.paw.advanced.mounts` has this many rows: `2`.
+- `cavalier-public-cold`, **nothing lost over the load**: The reader compares each loaded character with the record the save run made right before the save: every native feature by identity and rank, every choice by its selection, level and feature, uses, abilities, toggles and the animal. A feature may join over a load; none may be lost.
+- `cavalier-own-cold`, **lineage**: The cold run reads the very save that plan `own-save` wrote.
+- `cavalier-own-cold`, **persistence**: Everything of the seven in the party is as it was right before the save: level, hit points, uses, toggles, effects, features with rank, choices.
+- `cavalier-own-cold`, **continuity**: It is still so when the world has settled and three seconds later.
+- `cavalier-own-cold`, **pair**: The same rider sits on the same mount, as the same pair.
+- `cavalier-own-cold`, **ends**: Every running effect ends at the moment it would have ended without the load, in the combat mode of that run, and takes only its own gifts along.
