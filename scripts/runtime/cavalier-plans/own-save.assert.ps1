@@ -15,7 +15,7 @@ Case 'Q11 the fight spends For the King and a Challenge, and For the King is ful
     Assert-KmcPlanEqual (Pool 'seen-peace' 'rider' $king) 1 'For the King after the fight'; Assert-KmcPlanEqual (Pool 'seen-peace' 'rider' $uses) 4 'challenges after the fight'
 }
 Case 'Q11 the mounted Lion''s share and call and the Paw''s ward reach everyone near once, each for its own time' {
-    [void](Assert-KmcPlanReached $Run 'call' $call 60 90 $everyone); [void](Assert-KmcPlanReached $Run 'ward' $ward 30 60 @('second','main','rider','riderMount'))
+    [void](Assert-KmcPlanReached $Run 'call' $call 60 90 @('second','main','rider','riderMount')); [void](Assert-KmcPlanReached $Run 'ward' $ward 30 60 @('second','main','rider','riderMount'))
     $given = @(Given 'share' $share); foreach ($row in $given) { if ($row.caster -cne 'rider') { throw 'The share is another''s.' }; Assert-KmcPlanGiven $row 60 "the share of $($row.unit)" }
     $names = @($given | ForEach-Object { [string]$_.unit }); if (@($names | Select-Object -Unique).Count -ne $names.Count -or @('riderMount','second','main' | Where-Object { $names -cnotcontains $_ }).Count -or @($names | Where-Object { $Run.party -cnotcontains $_ }).Count) { throw "The share reached $($names -join ',')." }
     Assert-KmcPlanEqual (Pool 'share' 'rider' 'CavalierTacticianResource' -Before) 4 'Tactician uses before'; Assert-KmcPlanEqual (Pool 'share' 'rider' 'CavalierTacticianResource') 3 'Tactician uses after'

@@ -2,9 +2,15 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
+using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -17,7 +23,8 @@ namespace KingmakerMountedCombat.Diagnostics
     // Cavalier Sprint 08 (lab-only): the state a player owns, over a save. The plan own-save writes its one guarded Manual with the one step
     // save, through the checkpoint path of the party save run and under the same one-load one-write authority; it has no write of its own.
     // Each run of cavalier-own-cold loads the Manual of its one save run and records the same state on the first eligible frame, settled,
-    // three seconds later and at every change of a timed effect until the last has ended: in real time, or turn by turn. Observation only.
+    // three seconds later and at every change of a timed effect until the last has ended: in real time, or turn by turn. Observation only,
+    // except one failed saving throw in real time, which an unused ward has to answer.
     internal sealed partial class RuntimeAutomationHost
     {
         private const double OwnHorizon = 120;
@@ -28,14 +35,18 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static JArray OwnRows<T>(IEnumerable<T> values, Func<T, object> row) => new JArray(values.Select(row).ToArray());
         private static string OwnId(UnitEntityData unit) => unit?.UniqueId;
+        private static readonly FieldInfo OwnPicks = typeof(UnitProgressionData).GetField("m_Selections", BindingFlags.Instance | BindingFlags.NonPublic);
 
         // Everything by native unique ID and blueprint GUID, so that two processes can be compared. An effect's end is absolute game time.
         private JObject OwnState(Game game, UnitEntityData[] all, bool whole) => new JObject {
             ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused,
             ["peaceful"] = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value, ["turnBased"] = CombatController.IsInTurnBasedCombat(),
+            ["turnStart"] = CombatController.IsInTurnBasedCombat() ? (double?)game.TurnBasedCombatController.TurnStartTime.TotalSeconds : null,
             ["units"] = OwnRows(all, unit => OwnUnit(unit, whole)),
-            ["pairs"] = OwnRows(relationship.World.Registry.Owners, pair => new JObject { ["rider"] = pair.Rider.UniqueId, ["mount"] = pair.Mount.UniqueId, ["state"] = pair.Boundary.State.ToString(),
-                ["seated"] = pair.Boundary.Runtime?.MovementAgent?.RiderOnSaddle(), ["riderAt"] = StrikeXYZ(pair.Rider.Position), ["mountAt"] = StrikeXYZ(pair.Mount.Position) }) };
+            ["pairs"] = OwnPairs() };
+
+        private JArray OwnPairs() => OwnRows(relationship.World.Registry.Owners, pair => new JObject { ["id"] = pair.Id.ToString("N"), ["generation"] = pair.Generation, ["rider"] = pair.Rider.UniqueId, ["mount"] = pair.Mount.UniqueId, ["state"] = pair.Boundary.State.ToString(),
+                ["seated"] = pair.Boundary.Runtime?.MovementAgent?.RiderOnSaddle(), ["riderAt"] = StrikeXYZ(pair.Rider.Position), ["mountAt"] = StrikeXYZ(pair.Mount.Position) });
 
         private static JObject OwnUnit(UnitEntityData unit, bool whole)
         {
@@ -45,14 +56,50 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["pools"] = OwnRows(d.Resources.PersistantResources, pool => new JArray(CavalierPlanTrace.Of(pool.Blueprint), pool.Amount)),
                 ["toggles"] = OwnRows(d.ActivatableAbilities.Enumerable, toggle => new JArray(CavalierPlanTrace.Of(toggle.Blueprint), toggle.IsOn)),
                 ["buffs"] = OwnRows(d.Buffs.RawFacts.OfType<Buff>(), buff => new JArray(CavalierPlanTrace.Of(buff.Blueprint), OwnId(buff.Context?.MaybeCaster),
-                    CavalierPlanTrace.Of(buff.Context?.ParentContext?.AssociatedBlueprint), buff.GetRank(), buff.IsPermanent ? null : (double?)buff.EndTime.TotalSeconds)) };
-            if (whole) row["features"] = OwnRows(d.Progression.Features.Enumerable, feature => CavalierPlanTrace.Of(feature.Blueprint) + ":" + feature.GetRank());
+                    CavalierPlanTrace.Of(buff.Context?.ParentContext?.AssociatedBlueprint), buff.GetRank(), buff.IsPermanent ? null : (double?)buff.EndTime.TotalSeconds)),
+                // Each Tactician share: the feat it lends, and whether it brought the fact or found the unit's own.
+                ["loans"] = OwnRows(d.Buffs.RawFacts.OfType<Buff>().SelectMany(buff => buff.SelectComponents<CavalierTacticianShare>()), loan => new JArray(CavalierPlanTrace.Of(loan.Feat), loan.Carries)) };
+            if (!whole) return row;
+            row["features"] = OwnRows(d.Progression.Features.Enumerable, feature => CavalierPlanTrace.Of(feature.Blueprint) + ":" + feature.GetRank());
+            row["picks"] = OwnRows(((Dictionary<BlueprintFeatureSelection, FeatureSelectionData>)OwnPicks.GetValue(d.Progression)).SelectMany(made => made.Value.SelectionsByLevel.SelectMany(at => at.Value.Select(feature =>
+                CavalierPlanTrace.Of(made.Key) + "/" + at.Key + "/" + CavalierPlanTrace.Of(feature)))), pick => pick);
             return row;
         }
 
         // The effects that end within two minutes of the first record: what the plan cast, and nothing native that lasts for hours.
         private static Buff[] OwnTimed(IEnumerable<UnitEntityData> all, double until) =>
             all.SelectMany(unit => unit.Descriptor.Buffs.RawFacts.OfType<Buff>()).Where(buff => !buff.IsPermanent && buff.EndTime.TotalSeconds <= until).ToArray();
+
+        // The frame on which the loaded pair is first mounted: native may present it after the first eligible frame.
+        private void OwnPairSeen()
+        {
+            if (OwnReload && party["pairSeen"] == null && relationship.World.Registry.Owners.Any(pair => pair.Boundary.State == RelationshipState.Mounted))
+                party["pairSeen"] = new JObject { ["frame"] = Time.frameCount, ["pairs"] = OwnPairs() };
+        }
+
+        // The ally who agreed fails a Will save: his ward, restored with the grant it was cast from, has to answer it once. A natural 20 leaves
+        // nothing to answer and is thrown again.
+        private JObject OwnAnswer(Game game, UnitEntityData[] all)
+        {
+            var toggle = CavalierBlueprintIds.Guid("Order.Paw.Ward.Toggle");
+            var unit = all.FirstOrDefault(u => u.Descriptor.ActivatableAbilities.Enumerable.Any(a => a.IsOn && a.Blueprint.AssetGuid == toggle));
+            return unit == null ? null : new JObject { ["unit"] = unit.UniqueId, ["before"] = OwnState(game, all, false), ["saves"] = OwnFail(unit), ["after"] = OwnState(game, all, false) };
+        }
+
+        private static JArray OwnFail(UnitEntityData unit)
+        {
+            var saves = new JArray();
+            do
+            {
+                var before = unit.CombatState.Cooldown.SwiftAction;
+                var save = Rulebook.Trigger(new RuleSavingThrow(unit, SavingThrowType.Will, 100));
+                saves.Add(new JObject { ["d20"] = CavalierPlanTrace.Dice(save.D20), ["reroll"] = save.D20.RerollSource, ["stat"] = save.StatValue, ["own"] = unit.Stats.SaveWill.ModifiedValue, ["dc"] = save.DifficultyClass,
+                    ["passed"] = save.IsPassed, ["swift"] = new JArray(before, unit.CombatState.Cooldown.SwiftAction) });
+                if (save.D20.RerollSource != null || !save.IsPassed) break;
+            }
+            while (saves.Count < 6);
+            return saves;
+        }
 
         // ---- the save
 

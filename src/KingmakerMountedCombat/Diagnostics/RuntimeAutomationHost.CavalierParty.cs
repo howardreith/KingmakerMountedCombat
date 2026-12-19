@@ -196,6 +196,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The first eligible frame after the native load (stage 3's first idle Default frame), before any settling.
         private void PartyColdFirst(Game game, CavalierClassGraph graph)
         {
+            OwnPairSeen();
             if (!PartyReload || party["first"] != null) return;
             party["hostile"] = request.CavalierCold.ChargeTargetId;
             // The serialized game clock (the save header's native GameSaveTime), the anchor of the load time.
@@ -218,7 +219,8 @@ namespace KingmakerMountedCombat.Diagnostics
             PartyCustody(game);
             party["later"] = PartyLook(game, graph, all);
             var main = game.Player.MainCharacter.Value;
-            if (!OwnReload) party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId, party);
+            if (OwnReload) { if (!RuntimeRequest.OwnTurns(request.RunId)) party["answer"] = OwnAnswer(game, all); }
+            else party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId, party);
             var wait = RuntimeRequest.PartyTurns(request.RunId) || RuntimeRequest.OwnTurns(request.RunId) ? PartyTurns(game, graph, all) : null;
             if (wait == null)
             {

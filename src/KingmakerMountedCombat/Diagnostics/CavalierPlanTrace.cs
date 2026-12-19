@@ -248,7 +248,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JArray Sources(List<BonusSource> sources) => Rows(sources ?? new List<BonusSource>(), s => new JObject { ["v"] = s.Bonus, ["s"] = Of(s.Source) });
 
         // One value, or for a native reroll the value used followed by every die of it.
-        private static JToken Dice(RulebookEvent.RollEntry roll) => roll.RollHistory == null || roll.RollHistory.Count < 2 ? (JToken)roll.Value : new JArray(new[] { roll.Value }.Concat(roll.RollHistory));
+        internal static JToken Dice(RulebookEvent.RollEntry roll) => roll.RollHistory == null || roll.RollHistory.Count < 2 ? (JToken)roll.Value : new JArray(new[] { roll.Value }.Concat(roll.RollHistory));
 
         private static string Reason(RulebookEvent rule) => Of(rule.Reason?.Fact) ?? Of(rule.Reason?.Ability?.Blueprint) ?? Of(rule.Reason?.Context?.AssociatedBlueprint) ?? rule.Reason?.Rule?.GetType().Name;
 

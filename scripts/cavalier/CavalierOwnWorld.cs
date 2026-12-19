@@ -42,9 +42,22 @@ public static partial class CavalierChassisProbe
             var choice = plan["actors"][name]["choices"] == null ? null : plan["actors"][name]["choices"]["1"]; if (choice == null || choice["Tactician.Selection"] == null) return;
             var progression = units[name].Descriptor.Progression; string chosen = (string)choice["Tactician.Selection"], key = chosen == "d26eb8ab2aabd0e45a4d7eec0340bbce" ? "TandemTrip" : chosen == "6337b37f2a7c11b4ab0831d6780bce2a" ? "ShakeItOff" : null; if (key == null) throw new InvalidOperationException("The offline library shares Tandem Trip and Shake It Off only");
             var feat = (BlueprintFeature)Get(((Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility)Print("Tactician." + key + ".Swift")).ComponentsArray.Single(c => c.GetType().Name == "CavalierTacticianEarned"), "Feat");
+            feat.AssetGuid = chosen;
             if (Get(progression, "m_Selections") == null) Field(progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
             if (from <= 1) { progression.AddSelection((BlueprintFeatureSelection)Print("Tactician.Selection"), 1, feat); progression.Features.AddFeature(feat); progression.Features.AddFeature((BlueprintFeature)Print("Tactician.Feature")); }
             if (from <= 9 && to >= 9) progression.Features.AddFeature((BlueprintFeature)Print("GreaterTactician.Feature"));
+        }
+
+        // The hires' and the foundation's bonds, and the same Tactician choice for everybody who chose one himself, as the native builder takes it.
+        void Bond()
+        {
+            if (units["rider"].Descriptor.Pet != null) return;
+            foreach (string name in new[] { "rider", "second", "owner" })
+            {
+                Field(units[name].Descriptor, "m_Pet", Ref(units[name + "Mount"], units[name + "Mount"].UniqueId)); Field(units[name + "Mount"].Descriptor, "Master", Ref(units[name], units[name].UniqueId));
+                var progression = units[name].Descriptor.Progression; var selection = (BlueprintFeatureSelection)Print("Tactician.Selection"); if (Get(progression, "m_Selections") == null) Field(progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
+                if (name == "rider") continue; var feat = units["rider"].Descriptor.Progression.GetSelections(selection, 1).Single(); progression.AddSelection(selection, 1, feat); progression.Features.AddFeature(feat);
+            }
         }
 
         UnitEntityData[] Everyone() { return units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value).ToArray(); }
@@ -53,10 +66,15 @@ public static partial class CavalierChassisProbe
         // The host's OwnState around its own record of every unit; the pair and the modes are this world's.
         JObject Own(bool whole)
         {
-            var rider = units["rider"]; var mount = units["riderMount"];
-            return new JObject { { "frame", frame }, { "gameSeconds", Clock }, { "inCombat", OrderStubs.Fighting }, { "paused", false }, { "peaceful", !OrderStubs.Fighting }, { "turnBased", OrderStubs.TurnBased },
+            foreach (var unit in Everyone().Where(u => Get(u.Descriptor.Progression, "m_Selections") == null)) Field(unit.Descriptor.Progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
+            return new JObject { { "frame", frame }, { "gameSeconds", Clock }, { "inCombat", OrderStubs.Fighting }, { "paused", false }, { "peaceful", !OrderStubs.Fighting }, { "turnBased", OrderStubs.TurnBased }, { "turnStart", OrderStubs.TurnBased ? (double?)OrderStubs.TurnStart.TotalSeconds : null },
                 { "units", new JArray(Everyone().Select(u => (object)host.GetMethod("OwnUnit", F).Invoke(null, new object[] { u, whole })).ToArray()) },
-                { "pairs", new JArray(new JObject { { "rider", rider.UniqueId }, { "mount", mount.UniqueId }, { "state", "Mounted" }, { "seated", true }, { "riderAt", At(rider) }, { "mountAt", At(mount) } }) } };
+                { "pairs", Pairs() } };
+        }
+        JArray Pairs()
+        {
+            var rider = units["rider"]; var mount = units["riderMount"];
+            return new JArray(new JObject { { "id", new string('7', 32) }, { "generation", 3 }, { "rider", rider.UniqueId }, { "mount", mount.UniqueId }, { "state", "Mounted" }, { "seated", true }, { "riderAt", At(rider) }, { "mountAt", At(mount) } });
         }
         Buff[] Timed(double until) { return (Buff[])host.GetMethod("OwnTimed", F).Invoke(null, new object[] { Everyone(), until }); }
         static string Picture(IEnumerable<Buff> all) { return string.Join(";", all.Select(b => b.Owner.Unit.UniqueId + b.Blueprint.AssetGuid + b.EndTime.Ticks).ToArray()); }
@@ -72,9 +90,13 @@ public static partial class CavalierChassisProbe
         // The loaded run as the host records it, from the world as the save left it.
         void Load(double saved)
         {
-            own = new JObject { { "peace", new JArray(0, 1, 1, 0) }, { "savedGameSeconds", saved } }; double until = Clock + 120; own["first"] = Own(true); Pass(0.9); own["settled"] = Own(true); Pass(3); own["later"] = Own(true);
+            own = new JObject { { "peace", new JArray(0, 1, 1, 0) }, { "savedGameSeconds", saved } }; double until = Clock + 120; own["first"] = Own(true); own["pairSeen"] = new JObject { { "frame", frame }, { "pairs", Pairs() } };
+            // Native may mount the loaded pair some frames after the first eligible one.
+            if (orderFault == "pair-later") { own["first"]["pairs"] = new JArray(); own["pairSeen"]["frame"] = frame + 4; } Pass(0.9); own["settled"] = Own(true); Pass(3); own["later"] = Own(true);
             if (Loaded == "real")
             {
+                // The product's own failed save of the ally who agreed; the dice are the trace's seeded ones or a plain 2.
+                var before1 = Own(false); var saves = (JArray)host.GetMethod("OwnFail", F).Invoke(null, new object[] { units["main"] }); own["answer"] = new JObject { { "unit", units["main"].UniqueId }, { "before", before1 }, { "saves", saves }, { "after", Own(false) } };
                 var rows = new JArray(); var calm = new JArray(); own["expiries"] = rows; own["expiryCalm"] = calm; string seen = Picture(Timed(until)); double before = game.Player.GameTime.TotalSeconds; int at = frame;
                 while (seen != "")
                 {

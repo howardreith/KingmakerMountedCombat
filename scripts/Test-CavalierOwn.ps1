@@ -15,7 +15,7 @@ function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass
 function Reason([scriptblock]$Body) { try { $null = & $Body 6>$null; return '' } catch { return $_.Exception.Message } }
 foreach ($file in 'RuntimeHarness.Common.ps1','RuntimeArtifactManifestEvidence.ps1','CavalierCombatFixture.ps1','CavalierDisplay.ps1','CavalierColdSource.ps1') { . (Join-Path $PSScriptRoot "runtime/$file") }
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierOwnWorld.cs, CavalierOwnProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierOwnWorld.cs, CavalierOwnProbe.cs
 $writer = 'cav08-plan-own-save-01'
 
 # ---- 1. the compiled guard
@@ -70,7 +70,7 @@ function Without($State, [string]$Name, [string]$Like) { $u = Row $State $Name; 
 function Save-Of($E) { return @($E.game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.do -ceq 'save' })[0].result }
 
 # The save run.
-foreach ($row in @(@('save-loses','the write loses the effect','Lion''s Call is lost while the save is written'), @('save-spends','the write changes','a use is spent while the save is written'))) { $bad = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer $row[0]); Refuse $readSave $bad $row[1] "a world where $($row[2])" { } }
+foreach ($row in @(@('save-loses','does not hold what the casts gave','Lion''s Call is lost while the save is written'), @('save-spends','the write changes','a use is spent while the save is written'))) { $bad = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer $row[0]); Refuse $readSave $bad $row[1] "a world where $($row[2])" { } }
 Refuse $readSave $saved 'belong together' 'the save run without its save step' { param($e) $e.request.cavalierPlan.text = $e.request.cavalierPlan.text.Replace('"do": "save"', '"do": "observe", "units": []') }
 Refuse $readSave $saved 'the record at the save is missing' 'a save without its record' { param($e) (Save-Of $e).atSave = $null }
 Refuse $readSave $saved 'not a quiet real-time record' 'a save in a fight' { param($e) (Save-Of $e).atSave.inCombat = $true }
@@ -87,6 +87,19 @@ Refuse $readSave $saved 'its one kept hostile' 'a save with another hostile' { p
 Refuse $readSave $saved 'guard was not held' 'a guard that was never released' { param($e) $e.game.cavalierIsolatedCold.combatFixture.plan.peace = @(0, 1) }
 Refuse $readSave $saved 'For the King after the fight' 'For the King still spent after the fight' { param($e) $s = @($e.game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.id -ceq 'seen-peace' })[0]; foreach ($r in @($s.result.units | Where-Object { $_.unit -ceq 'rider' })[0].resources) { if ([string]$r[0] -clike 'CavalierLionKing*') { $r[1] = 0 } } }
 Refuse $readSave $saved 'in the save is' 'a save with a Challenge given back' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { (Pool $s 'rider' 'CavalierChallenge')[1] = 5 } }
+# The same error in both records of the save run: every later comparison would agree with it.
+$both = { param($e) (Save-Of $e).atSave; (Save-Of $e).committed }
+Refuse $readSave $saved 'does not hold what the casts gave' 'a share missing from one ally in both records' { param($e) foreach ($s in & $both $e) { Without $s 'main' 'TandemTrip'; (Row $s 'main').loans = @() } }
+Refuse $readSave $saved '0 share(s) and 1 loan(s)' 'another share in its place in both records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'TandemTrip')[0] = 'CavalierTacticianShareOutflank:d43627e1ca57cb5b9cd47bd854b277e2' } }
+Refuse $readSave $saved 'another source, caster or rank' 'a ward of another ability in both records' { param($e) foreach ($s in & $both $e) { foreach ($n in $everyone) { $r = Effect $s $n 'PawWardWill'; if ($null -ne $r) { $r[2] = 'CavalierPawWardReflexAbility:e76e0cda4da676941c99133c797f5d23' } } } }
+Refuse $readSave $saved 'another source, caster or rank' 'a call of two casters in both records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'LionCall')[1] = $ids.second.id } }
+Refuse $readSave $saved 'does not hold what the casts gave' 'a call with another end in both records' { param($e) foreach ($s in & $both $e) { $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 6 } }
+Refuse $readSave $saved 'shows second at level 7, not 8' 'another level in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').level = 7 } }
+Refuse $readSave $saved 'gives second another companion' 'another companion in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').pet = $ids.ownerMount.id } }
+Refuse $readSave $saved 'without his one Tactician choice' 'a lost Tactician choice in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'rider').picks = @() } }
+Refuse $readSave $saved 'mistakes whose feat' 'a feat of his own taken for a lent one in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').loans[0][1] = $true } }
+Refuse $readSave $saved 'was not cast exactly once' 'a second ward cast' { param($e) $ev = $e.game.cavalierIsolatedCold.combatFixture.plan.events; $act = @($ev | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.step -ceq 'ward' })[0]; $other = @($ev | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.step -ceq 'challenge' })[0]; $other.ability = $act.ability }
+Refuse $readSave $saved 'one mounted pair' 'a pair without its identity' { param($e) foreach ($s in & $both $e) { $s.pairs[0].id = '' } }
 $plain = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01')
 Refuse $readSave $plain 'without a save step carries a save' 'a checkpoint in a plan without a save step' { param($e) $e.game.cavalierIsolatedCold.combatFixture | Add-Member -NotePropertyName checkpoint -NotePropertyValue ([pscustomobject]@{ writes = 1 }) }
 
@@ -95,8 +108,12 @@ $states = { param($e) $e.cold.party.first; $e.cold.party.settled; $e.cold.party.
 Refuse $readCold $real 'shows no Danger Ward' 'a load without any ward' { param($e) foreach ($s in & $states $e) { foreach ($n in $everyone) { Without $s $n 'PawWard' } } }
 Refuse $readCold $real 'one effect twice' 'an effect that is there twice' { param($e) foreach ($s in & $states $e) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,(Effect $s 'main' 'LionCall') } }
 Refuse $readCold $real 'loses the effect' 'an effect lost while the world settles' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'main' 'LionCall' } }
+$later = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-01' 'pair-later'); $said = @(& $readCold (Copy-Evidence $later) 6>&1 | ForEach-Object { [string]$_ } | Where-Object { $_ -clike 'OWN first frame*no mounted pair yet, it came back 4 frame(s) later; then: pair Mounted*' })
+Check ($said.Count -eq 1 -and (Reason { & $readCross (Copy-Evidence $later) }) -ceq '') 'a pair that native presents four frames after the first one is accepted, and the reader says so'
+Refuse $readCold $real 'No mounted pair came back' 'a pair that never came back' { param($e) $e.cold.party.first.pairs = @(); $e.cold.party.pairSeen = $null }
+Refuse $readCold $real 'not one pair that came back' 'a pair that came back after the world had settled' { param($e) $e.cold.party.first.pairs = @(); $e.cold.party.pairSeen.frame = [long]$e.cold.party.settled.frame + 1 }
 Refuse $readCold $real 'one mounted pair' 'a pair unmounted after the first frame' { param($e) $e.cold.party.settled.pairs[0].state = 'Unmounted' }
-Refuse $readCold $real 'The first record holds 0' 'no pair on the first frame' { param($e) $e.cold.party.first.pairs = @() }
+Refuse $readCold $real 'not one pair that came back' 'a first frame whose record and whose pair disagree' { param($e) $e.cold.party.first.pairs = @() }
 Refuse $readCold $real 'off his saddle' 'a rider who never sits' { param($e) $e.cold.party.later.pairs[0].seated = $false }
 Refuse $readCold $real 'precedes the serialized' 'a clock before the save' { param($e) $e.cold.party.savedGameSeconds = [double]$e.cold.party.first.gameSeconds + 5 }
 Refuse $readCold $real 'The clock stood still' 'a clock that stands' { param($e) $e.cold.party.later.gameSeconds = $e.cold.party.settled.gameSeconds }
@@ -104,35 +121,70 @@ Refuse $readCold $real 'guard was not held' 'a guard that was never held' { para
 Refuse $readCold $real 'source, run or mode' 'a real-time run under a turn-based name' { param($e) $e.request.runId = 'cav08-own-cold-03' }
 Refuse $readCold $real 'source, run or mode' 'a load of the other save run' { param($e) $e.request.cavalierCold.producerRunId = 'cav08-plan-own-save-02' }
 Refuse $readCold $real 'No end of an effect' 'no recorded end' { param($e) $e.cold.party.expiries = @() }
-Refuse $readCold $real 'stops before the last' 'a run that stops early' { param($e) $e.cold.party.expiries = @($e.cold.party.expiries | Select-Object -First 1); $e.cold.party.expiryCalm = @($true) }
-Refuse $readCold $real 'lacks' 'a share that ends early' { param($e) $r = $e.cold.party.expiries[0]; $r.gameSeconds = [double]$r.gameSeconds - 3; $r.previousGameSeconds = [double]$r.previousGameSeconds - 3; $r.world[0].gameSeconds = [double]$r.world[0].gameSeconds - 3 }
-Refuse $readCold $real 'still holds' 'a ward that outlives its end' { param($e) foreach ($i in 1,2) { $u = Row $e.cold.party.expiries[$i].world[0] 'main'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawWard'); $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'main') } }
+# The ends in real time: first the owed action, then the share, the ward and the call. The ally who agreed spent his ward already.
+Refuse $readCold $real 'stops before the last' 'a run that stops early' { param($e) $e.cold.party.expiries = @($e.cold.party.expiries | Select-Object -First 2); $e.cold.party.expiryCalm = @($true, $true) }
+Refuse $readCold $real 'lacks' 'a share that ends early' { param($e) $r = $e.cold.party.expiries[1]; $r.gameSeconds = [double]$r.gameSeconds - 3; $r.previousGameSeconds = [double]$r.previousGameSeconds - 3; $r.world[0].gameSeconds = [double]$r.world[0].gameSeconds - 3 }
+Refuse $readCold $real 'still holds' 'a ward that outlives its end' { param($e) $u = Row $e.cold.party.expiries[3].world[0] 'riderMount'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'riderMount' 'PawWard'); $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'riderMount') }
 Refuse $readCold $real 'which the first record did not' 'an effect with another end' { param($e) $r = Effect $e.cold.party.expiries[0].world[0] 'main' 'LionCall'; $r[4] = [double]$r[4] + 6 }
-Refuse $readCold $real 'changes the ward''s reaction' 'a reaction that outlives its ward' { param($e) $u = Row $e.cold.party.expiries[1].world[0] 'main'; $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'main') }
-Refuse $readCold $real 'changes the ward''s reaction' 'a reaction switched off at the first end' { param($e) (Choice $e.cold.party.expiries[0].world[0] 'main')[1] = $false }
+Refuse $readCold $real '0 ward(s), 1 reaction(s)' 'a reaction that outlives its ward' { param($e) $u = Row $e.cold.party.expiries[2].world[0] 'riderMount'; $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'riderMount') }
+Refuse $readCold $real '1 applied reaction effect(s)' 'the reaction''s own effect that outlives its ward' { param($e) $u = Row $e.cold.party.expiries[2].world[0] 'riderMount'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawReactionBuff') }
+Refuse $readCold $real '1 applied reaction effect(s)' 'that effect still there at the end' { param($e) $u = Row $e.cold.party.final 'riderMount'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawReactionBuff') }
+Refuse $readCold $real 'changes the ward''s reaction' 'a reaction switched on at the first end' { param($e) $u = Row $e.cold.party.expiries[0].world[0] 'riderMount'; (Choice $e.cold.party.expiries[0].world[0] 'riderMount')[1] = $true; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawReactionBuff') }
 Refuse $readCold $real 'changes' 'a use given back at an end' { param($e) (Pool $e.cold.party.expiries[0].world[0] 'second' 'WardWill')[1] = 1 }
-Refuse $readCold $real 'nobody had shared' 'a feat lost by its owner' { param($e) $u = Row $e.cold.party.final 'rider'; $u.features = @($u.features | Select-Object -Skip 1) }
+Refuse $readCold $real 'another pair: its mount' 'another mount under the rider at one end' { param($e) $e.cold.party.expiries[1].world[0].pairs[0].mount = $ids.secondMount.id }
+Refuse $readCold $real 'another pair: its mount' 'another mount under the rider in the final record' { param($e) $e.cold.party.final.pairs[0].mount = $ids.secondMount.id }
+Refuse $readCold $real 'another pair: its id' 'the same two as a new pair' { param($e) $e.cold.party.expiries[2].world[0].pairs[0].id = '8' * 32 }
+Refuse $readCold $real 'another pair: its generation' 'the same two in another generation' { param($e) $e.cold.party.final.pairs[0].generation = 4 }
+# What a share and a ward leave behind, in both modes.
+foreach ($mode in @(@('in real time', $real), @('turn by turn', $turns))) {
+    Refuse $readCold $mode[1] 'not its own at the end' "a lent feat that stays, $($mode[0])" { param($e) $u = Row $e.cold.party.final 'main'; $u.features = @($u.features) + 'TandemTrip:d26eb8ab2aabd0e45a4d7eec0340bbce:1' }
+    Refuse $readCold $mode[1] 'not its own at the end' "a feat of his own lost with the share, $($mode[0])" { param($e) $u = Row $e.cold.party.final 'second'; $u.features = @($u.features | Where-Object { [string]$_ -cnotlike 'TandemTrip:*' }) }
+    Refuse $readCold $mode[1] 'not its own at the end' "another feature lost with the share, $($mode[0])" { param($e) $u = Row $e.cold.party.final 'rider'; $u.features = @($u.features | Select-Object -Skip 1) }
+    Refuse $readCold $mode[1] 'The choices of' "an earned choice lost at the end, $($mode[0])" { param($e) (Row $e.cold.party.final 'rider').picks = @() }
+    Refuse $readCold $mode[1] 'reaction(s)' "the reaction''s effect left at the end, $($mode[0])" { param($e) $u = Row $e.cold.party.final 'main'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawReactionBuff') }
+}
+# The ward that answers after the load.
+$hit = { param($e) $e.cold.party.answer }
+Refuse $readCold $real 'did not answer' 'a restored ward that stays silent' { param($e) $a = & $hit $e; $a.saves[0].reroll = $null; $a.saves[0].d20 = 10; $a.after = Copy-Evidence $a.before }
+Refuse $readCold $real 'a second die at 4 more' 'an answer without its bonus' { param($e) $a = & $hit $e; $a.saves[0].stat = $a.saves[0].own }
+Refuse $readCold $real 'did not cost the immediate action' 'an answer that costs nothing' { param($e) Without (& $hit $e).after 'main' 'Window' }
+Refuse $readCold $real 'did not cost the immediate action' 'an answer owed for twelve seconds' { param($e) $r = Effect (& $hit $e).after 'main' 'Window'; $r[4] = [double]$r[4] + 6 }
+Refuse $readCold $real 'more or less than the one ward' 'another ally''s ward spent too' { param($e) $u = Row (& $hit $e).after 'second'; Without (& $hit $e).after 'second' 'PawWard'; $u.toggles = @($u.toggles | Where-Object { [string]$_[0] -cnotlike '*Reaction*' }) }
+Refuse $readCold $real 'not a natural 20' 'an earlier save that passed without one' { param($e) $a = & $hit $e; $one = Copy-Evidence $a.saves[0]; $one.reroll = $null; $one.d20 = 12; $one.passed = $true; $a.saves = @($one) + @($a.saves) }
+Refuse $readCold $real 'source, run or mode' 'a real-time run without the failed save' { param($e) $e.cold.party.PSObject.Properties.Remove('answer') }
 foreach ($row in @(@('an effect lost over the load','loses the effect',{ param($s) Without $s 'owner' 'LionCall' }), @('an effect that ends later than saved','ends ',{ param($s) $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 1 }),
     @('another caster after the load','loses the effect',{ param($s) (Effect $s 'main' 'PawWard')[1] = $ids.rider.id }), @('another source after the load','loses the effect',{ param($s) (Effect $s 'main' 'PawWard')[2] = 'other:' + ('a' * 32) }),
     @('a Challenge given back by the load','changes',{ param($s) (Pool $s 'rider' 'CavalierChallenge')[1] = 5 }), @('For the King spent by the load','changes',{ param($s) (Pool $s 'rider' 'CavalierLionKing')[1] = 0 }),
-    @('a choice moved to another ally by the load','changes',{ param($s) (Choice $s 'main')[1] = $false; (Choice $s 'second')[1] = $true }),
+    @('a choice moved to another ally by the load','changes',{ param($s) (Choice $s 'main')[1] = $false; (Choice $s 'second')[1] = $true; $b = Effect $s 'main' 'PawReactionBuff'; Without $s 'main' 'PawReactionBuff'; $u = Row $s 'second'; $u.buffs = @($u.buffs) + ,$b }),
     @('a companion of somebody else','changes',{ param($s) (Row $s 'rider').pet = $ids.secondMount.id }), @('another level','changes',{ param($s) (Row $s 'second').level = 7 }), @('a feature doubled by the load','changes',{ param($s) $u = Row $s 'rider'; $u.features = @($u.features) + @($u.features[0]) }),
-    @('a feature lost over the load','changes',{ param($s) $u = Row $s 'second'; $u.features = @($u.features | Select-Object -Skip 1) }), @('another hit point total','changes',{ param($s) (Row $s 'owner').hp = 1 }))) {
+    @('a feature lost over the load','changes',{ param($s) $u = Row $s 'rider'; $u.features = @($u.features | Select-Object -Skip 1) }), @('an earned choice lost over the load','changes',{ param($s) (Row $s 'rider').picks = @() }), @('another hit point total','changes',{ param($s) (Row $s 'owner').hp = 1 }))) {
     Refuse $readCross $real $row[1] $row[0] { param($e) foreach ($s in & $states $e) { & $row[2] $s } }
 }
 Refuse $readCross $real 'does not read its own producer' 'another Manual' { param($e) $e.producer.checkpoint.manual.sha256 = 'e' * 64 }
 Refuse $readCross $real 'does not read its own producer' 'a producer without a save step' { param($e) $e.producer.plan.steps = @() }
 Refuse $readCross $real 'serialized game clock' 'a clock the save run never wrote' { param($e) $e.cold.party.savedGameSeconds = [double]$e.cold.party.savedGameSeconds - 2 }
-Refuse $readCross $real 'one mounted pair' 'the other cavalier in the saddle' { param($e) $e.cold.party.first.pairs[0].rider = $ids.second.id; $e.cold.party.first.pairs[0].mount = $ids.secondMount.id }
+Refuse $readCross $real 'brought back another pair' 'the other cavalier in the saddle' { param($e) foreach ($q in $e.cold.party.first.pairs[0], $e.cold.party.pairSeen.pairs[0]) { $q.rider = $ids.second.id; $q.mount = $ids.secondMount.id } }
+Refuse $readCross $real 'brought back another pair' 'the same two as a new pair' { param($e) $e.cold.party.pairSeen.pairs[0].id = '8' * 32 }
 
 # Turn by turn.
 Refuse $readCold $turns 'not set and restored' 'a preference that was not returned' { param($e) $e.cold.party.mode[2] = $false }
-Refuse $readCold $turns 'not the next turn' 'a turn outside turn-based combat' { param($e) $e.cold.party.rounds[3].state.turnBased = $false }
+# The last round in which an effect of one unit is still there, as the index of the first row without it.
+function First-Without($Rows, [string]$Name, [string]$Like) { for ($i = 1; $i -lt $Rows.Count; $i++) { if ($null -eq (Effect $Rows[$i].state $Name $Like)) { return $i } }; return $Rows.Count }
+Refuse $readCold $turns 'not a record of turn-based combat' 'a turn outside turn-based combat' { param($e) $e.cold.party.rounds[3].state.turnBased = $false }
+Refuse $readCold $turns 'not a record of turn-based combat' 'a final record in real time' { param($e) $e.cold.party.final.turnBased = $false; $e.cold.party.final.inCombat = $false }
 Refuse $readCold $turns 'two recorded turns' 'a unit with two turns in a round' { param($e) $e.cold.party.rounds[1].turn.unit = $e.cold.party.rounds[0].turn.unit }
-Refuse $readCold $turns 'stops before the last' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 10); $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.gameSeconds = $p.rounds[9].state.gameSeconds }
-Refuse $readCold $turns 'ends in round' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); for ($i = 1; $i -lt $rows.Count; $i++) { if (@(Get-KmcOwnGone $rows[$i - 1].state $rows[$i].state 1e9 | Where-Object { $_.unit -ceq $ids.owner.id }).Count) { $rows[$i].turn.unit = $ids.riderMount.id; break } } }
-Refuse $readCold $turns 'lacks' 'a call that ends a round early' { param($e) $rows = @($e.cold.party.rounds); for ($i = 1; $i -lt $rows.Count; $i++) { if (@(Get-KmcOwnTimed $rows[$i].state 1e9 | Where-Object { $_.unit -ceq $ids.main.id -and $_.buff -ceq 'c4dbaf87690aadafe54ad2d5209fd4a8' }).Count -eq 0) { Without $rows[$i - 5].state 'main' 'LionCall'; break } } }
-Refuse $readCold $turns 'still holds' 'a share that lasts longer' { param($e) $rows = @($e.cold.party.rounds); $u = Row $rows[-1].state 'main'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'TandemTrip') }
+Refuse $readCold $turns 'leaves out' 'a round that is missing around an end' { param($e) $p = $e.cold.party; $rows = @($p.rounds); $r = $rows[(First-Without $rows 'main' 'PawWard')].turn.round; $p.rounds = @($rows | Where-Object { $_.turn.round -ne $r }) }
+Refuse $readCold $turns 'leaves out' 'one turn that is missing around an end' { param($e) $p = $e.cold.party; $rows = @($p.rounds); $at = First-Without $rows 'main' 'PawWard'; $p.rounds = @(for ($i = 0; $i -lt $rows.Count; $i++) { if ($i -ne $at) { $rows[$i] } }) }
+Refuse $readCold $turns 'outlived the turn' 'a call that first goes a round late' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'main' 'TandemTrip'; $round = $rows[$at].turn.round; $from = $rows[$at - 1].state; foreach ($row in $rows) { if ($row.turn.round -in @($round, ($round + 1)) -and $null -eq (Effect $row.state 'main' 'TandemTrip')) { $u = Row $row.state 'main'; $u.buffs = @($u.buffs) + ,(Effect $from 'main' 'TandemTrip'); $u.loans = @((Row $from 'main').loans) } } }
+Refuse $readCold $turns 'stops before' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 21); $last = $p.rounds[20].state; $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.peaceful = $false; $p.final.turnStart = $last.turnStart; $p.final.gameSeconds = $last.gameSeconds }
+# The lent feat of the rider's own mount ends in the rider's turn; here it is already gone two turns before, on a stranger's.
+Refuse $readCold $turns 'not in one of its holder or caster' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'main' 'TandemTrip'; $end = [double](Effect $e.cold.party.later 'main' 'TandemTrip')[4]; $was = $rows[$at].state
+    for ($i = $at; $i -lt $rows.Count -and $i -lt $at + 2; $i++) { } ; $share = Effect $e.cold.party.later 'main' 'TandemTrip'; $loans = @((Row $e.cold.party.later 'main').loans)
+    # It stays through the turn in which it ended, and is first gone in the turn after the next one, whose unit is neither of the two.
+    for ($i = $at; $i -lt $at + 2; $i++) { $u = Row $rows[$i].state 'main'; $u.buffs = @($u.buffs) + ,$share; $u.loans = $loans } }
+Refuse $readCold $turns 'lacks' 'a call that ends a round early' { param($e) $rows = @($e.cold.party.rounds); Without $rows[(First-Without $rows 'main' 'LionCall') - 8].state 'main' 'LionCall' }
+Refuse $readCold $turns 'another pair: its mount' 'another mount under the rider during a turn' { param($e) $e.cold.party.rounds[9].state.pairs[0].mount = $ids.secondMount.id }
+Refuse $readCold $turns 'another pair: its id' 'a new pair of the same two during a turn' { param($e) $e.cold.party.rounds[9].state.pairs[0].id = '8' * 32 }
 
 # ---- 4. the launcher's two admission blocks on a sandbox lab
 $lab = Join-Path ([IO.Path]::GetTempPath()) ('kmc-own-lab-' + [guid]::NewGuid().ToString('N')); $realSha = ${function:Get-KmcSha256}; $pinned = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'

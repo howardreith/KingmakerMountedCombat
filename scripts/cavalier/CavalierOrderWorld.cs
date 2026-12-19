@@ -468,6 +468,7 @@ public static partial class CavalierChassisProbe
             var rows = new JArray(); string[] injected = { "arena", "equip", "inject", "spawn", "place", "rest" };
             game.Player.GameTime = TimeSpan.FromSeconds(1000); var control = Control();
             trace = Activator.CreateInstance(traceType, F, null, new object[] { typeof(OrderStubs).GetMethod("Die", F), (Func<UnitEntityData, string>)Who, (Func<int>)(() => frame), (Func<bool>)(() => true), units.Values, (Func<RuleAttackWithWeapon, UnitCommand>)OrderOf }, null);
+            if (plan["steps"].Any(s => (string)s["do"] == "save")) Bond();
             banner.Level = () => new[] { "rider", "second" }.Where(units.ContainsKey).Max(n => units[n].Descriptor.Progression.CharacterLevel); RulebookEventBus.GlobalRulebookSubscribers.Subscribe(banner);
             if (orderFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(meddler);
             flame = new FlameWorld.Meddler { Fault = orderFault, Rider = units["rider"], Print = key => (BlueprintBuff)Print(key) }; var breadth = new BreadthMeddler { Units = units, Riding = who => Mover(who) != units[who] }; if (orderFault != "") { EventBus.Subscribe(flame); EventBus.Subscribe(breadth); }
