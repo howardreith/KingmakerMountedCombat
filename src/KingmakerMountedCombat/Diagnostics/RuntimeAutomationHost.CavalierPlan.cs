@@ -411,7 +411,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool SettlePlan()
         {
             if (fixtureAdmission?.Plan != true || planSelection == null) return true;
-            if (CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
+            if (!ReleaseBuilder() || CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();
             if (rider == null && PlanControlsSettled()) plan["drained"] = PlanDrained();
             if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
