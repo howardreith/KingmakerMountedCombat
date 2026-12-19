@@ -119,6 +119,7 @@ namespace UnityModManagerNet {
   public class ModInfo { public string Id; public string DisplayName; public string Version; }
   public class ModEntry {
    public readonly ModInfo Info; public readonly ModLogger Logger;
+   /*ENABLED*/public bool Enabled;/*END*/
    public Action<ModEntry> OnGUI; public Action<ModEntry> OnSessionStop;
    public /*ONUPDATE*/Action<ModEntry,float> OnUpdate;
    public Func<ModEntry,bool> OnUnload;
@@ -167,6 +168,8 @@ if([string]::IsNullOrWhiteSpace($compiler)-or-not(Test-Path -LiteralPath $unityC
     # name, source change, the explicit check that must fail, whether the product's own reference also fails to bind
     $breaks=@(
         @('a missing member (no ModEntry.OnToggle)',{param($s)[regex]::Replace($s,'/\*ONTOGGLE\*/.*?/\*END\*/','')},'FAIL UMM API ModEntry.OnToggle *',$true),
+        @('a missing setting (no ModEntry.Enabled)',{param($s)[regex]::Replace($s,'/\*ENABLED\*/.*?/\*END\*/','')},'FAIL UMM API ModEntry.Enabled *',$true),
+        @('a retyped setting (ModEntry.Enabled is an Int32)',{param($s)[regex]::Replace($s,'/\*ENABLED\*/.*?/\*END\*/','public int Enabled;')},'FAIL UMM API ModEntry.Enabled *',$true),
         @('an incompatible signature (ModLogger.Log takes an Int32)',{param($s)$s.Replace('/*LOGPARAMETER*/string/*END*/','int')},'FAIL UMM API ModLogger.Log(System.String) void',$true),
         @('a callback that cannot be assigned (readonly ModEntry.OnUpdate)',{param($s)$s.Replace('/*ONUPDATE*/','readonly ')},'FAIL UMM API ModEntry.OnUpdate *',$false),
         @('a retyped callback (OnToggle without its second argument)',{param($s)[regex]::Replace($s,'/\*ONTOGGLE\*/.*?/\*END\*/','public Func<ModEntry,bool> OnToggle;')},'FAIL UMM API ModEntry.OnToggle *',$true),

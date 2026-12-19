@@ -70,8 +70,15 @@ namespace KingmakerMountedCombat.Integration
             var session = (LevelUpController)typeof(CharGenPhaseBaseVM).GetField("m_LevelUpController", Members).GetValue(phase);
             var rows = (IEnumerable<CharGenClassSelectorItemVM>)typeof(CharGenClassPhaseVM).GetField("m_ClassesForListSelector", Members).GetValue(phase);
             var chosen = typeof(CharGenClassPhaseVM).GetField("ChosenClass", Members).GetValue(phase);
+            // The arrows of character creation and retraining keep an index and a title of their own.
+            var arrows = typeof(CharGenClassPhaseVM).GetField("ClassSequentionalSelectorVM", Members).GetValue(phase);
+            var order = (List<BlueprintCharacterClass>)typeof(CharGenClassPhaseVM).GetField("m_ClassesForSequentionalSelector", Members).GetValue(phase);
             restoring = true;
-            try { chosen.GetType().GetProperty("Value").SetValue(chosen, rows.FirstOrDefault(item => ReferenceEquals(item.Class, session.State.SelectedClass)), null); }
+            try
+            {
+                chosen.GetType().GetProperty("Value").SetValue(chosen, rows.FirstOrDefault(item => ReferenceEquals(item.Class, session.State.SelectedClass)), null);
+                if (arrows != null && order != null) arrows.GetType().GetMethod("SetCurrentIndex").Invoke(arrows, new object[] { order.IndexOf(session.State.SelectedClass) });
+            }
             finally { restoring = false; }
             return false;
         }

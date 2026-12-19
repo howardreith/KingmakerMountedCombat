@@ -125,7 +125,8 @@ Braggart's feat; the mount's unit is recorded, not created. What an ability does
 **What some cases do not prove.** The mercenary case is character creation with the same class list; the unit is not a custom companion, so
 hiring, its cost and its starting kit are open. The saved level 20 owner is his facts, choices, resources and action bar written with the
 game's serializer settings, not a whole campaign file. The real switch-off is run without the world's own teardown (pairs, saves, controls),
-which needs a running game. The class rows are shown to be emptied; that the window then draws them again is the game's own code and not run. The companion class with Continue is a stand-in with the same native
+which needs a running game. The class rows are shown to be emptied; that the window then draws them again is the game's own
+code: after a rejected click a copy of it runs here without the engine, and the look on the screen is open. The companion class with Continue is a stand-in with the same native
 selection, choice and list; Call of the Wild itself is not loaded. The mod manager's setting goes through its own property, callback, save
 format and reading code in memory; its window and its file are not used.
 The 184 old identities prove that the names continue, not that an old save loads.
@@ -157,7 +158,8 @@ seeing the class; the action bar's memory not given back, or its live list filte
 empty; a combat use not renewed. After review 2: a switch-off that ignores an open level; a canceled level counted as open; an old row that admits
 the class; an accepted choice forgotten; rows kept; stray entries left until the next offer; a lent feat left until the buffs turn on; a
 used-up second choice offered, or dropped when another choice used it up. After review 3: a Continue choice overlooked; the manager's setting
-left off; a late click passed on, with the mouse and with the gamepad; the class known by its identity. A duplicated identity, Greater Banner at 15 and an exchanged order ability never reach
+left off; a late click passed on, with the mouse and with the gamepad; the class known by its identity. After review 4: the gamepad arrows left on the
+withdrawn class; a redraw that does not happen. A duplicated identity, Greater Banner at 15 and an exchanged order ability never reach
 the table: the registration itself refuses them, and the gate fails with that message.
 
 ## Not done here

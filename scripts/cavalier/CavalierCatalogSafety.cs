@@ -114,7 +114,7 @@ public static partial class CavalierChassisProbe
     // ---- The class rows the mouse window keeps from one level-up to the next, and a new choice from a row that is out of date.
     static CharBSelectorLayer CatalogRowsOf(object phase)
     {
-        var selector = New<CharBFeatureSelector>("Selector"); var layer = New<CharBSelectorLayer>("Layer"); selector.SelectorLayerBody = layer; Put(phase, "m_Selector", selector); return layer;
+        var selector = New<CharBFeatureSelector>("Selector"); var layer = New<CharBSelectorLayer>("Layer"); selector.SelectorLayerBody = layer; selector.SelectorLayerBodySecond = New<CharBSelectorLayer>("SecondLayer"); Put(phase, "m_Selector", selector); return layer;
     }
     static void CatalogRows(Natives n, object service, object graph)
     {
@@ -156,18 +156,70 @@ public static partial class CavalierChassisProbe
         public void OnError(Exception error) { throw error; }
         public void OnCompleted() { }
     }
+    // The native redraw of the class rows with nothing but the engine taken out: copies of the game's own phase, selector and layer methods,
+    // in which calls into Unity, the doll, the scores and the labels are dropped and a row is a plain object that remembers its class. The
+    // product's call goes to the copies, because a method that calls the engine cannot itself be patched here.
+    static readonly string[] engineTypes = { "CharDollBase", "CharSScores", "CharBAttentionMark", "CharSLoadDefaultProgressionButton", "CharBClothColorSelector", "UISection", "LocalizedString" };
+    static readonly string[] engineMethods = { "UpdateMark", "SetDescriptionData", "SetupAutolevelupButton", "SetupColors", "SetLabel", "ActivateDescription", "Init", "Clear", "UpdateLayout", "Show", "ReInit", "TryUpdateClassLevel" };
+    static readonly Dictionary<MethodBase, MethodInfo> copies = new Dictionary<MethodBase, MethodInfo>();
+    static bool rowFault;
+    static IEnumerable<HarmonyLib.CodeInstruction> WithoutEngine(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo; MethodInfo copy; string space = called == null ? "" : called.DeclaringType.Namespace ?? "";
+            if (called != null && copies.TryGetValue(called, out copy)) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = copy; yield return instruction; continue; }
+            bool dropped = called != null && !(called.Name.StartsWith("op_") && called.DeclaringType == typeof(UnityEngine.Object)) && (space.StartsWith("UnityEngine") || space.StartsWith("TMPro") || engineTypes.Contains(called.DeclaringType.Name) || space.StartsWith("Kingmaker") && engineMethods.Contains(called.Name));
+            if (!dropped) { yield return instruction; continue; }
+            int arguments = called.GetParameters().Length + (called.IsStatic ? 0 : 1); yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Nop) { labels = instruction.labels, blocks = instruction.blocks };
+            for (int i = 0; i < arguments; i++) yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Pop);
+            if (called.ReturnType != typeof(void)) yield return new HarmonyLib.CodeInstruction(called.ReturnType.IsValueType ? System.Reflection.Emit.OpCodes.Ldc_I4_0 : System.Reflection.Emit.OpCodes.Ldnull);
+        }
+    }
+    static bool SkipNative() { return false; }
+    static void LevelPage(CharBPhaseClass page) { throw new NotImplementedException(); }
+    static void CreationPage(CharBPhaseClassInChargen page) { throw new NotImplementedException(); }
+    static void SelectorFill(CharBFeatureSelector selector, BlueprintCharacterClass[] classes, bool description) { throw new NotImplementedException(); }
+    static void LayerFill(CharBSelectorLayer layer, BlueprintCharacterClass[] classes, CharBFeatureSelector selector) { throw new NotImplementedException(); }
+    static void LayerLight(CharBSelectorLayer layer) { throw new NotImplementedException(); }
+    static void LayerSwitch(CharBSelectorLayer layer, bool state, CharBuildSelectorItem item) { throw new NotImplementedException(); }
+    static CharBuildSelectorItem NextRow(CharBSelectorLayer layer, int index) { if (rowFault) throw new InvalidOperationException("injected redraw fault"); var row = New<CharBuildSelectorItem>("Row"); layer.SelectorItems.Add(row); return row; }
+    static void RowInit(CharBuildSelectorItem row, BlueprintCharacterClass taken, bool level, CharBSelectorLayer layer, UnityEngine.Events.UnityAction action) { Put(row, "CharacterClass", taken); }
+    static void CatalogRedraw(HarmonyLib.Harmony engine)
+    {
+        Func<string, MethodInfo> mine = name => typeof(CavalierChassisProbe).GetMethod(name, F); Type layer = typeof(CharBSelectorLayer); copies.Clear();
+        copies[layer.GetMethod("GetNextItem", F)] = mine("NextRow"); copies[typeof(CharBuildSelectorItem).GetMethods(F).Single(m => m.Name == "Init" && m.GetParameters()[0].ParameterType == typeof(BlueprintCharacterClass))] = mine("RowInit");
+        copies[layer.GetMethod("SilentSwitch", F)] = mine("LayerSwitch"); copies[layer.GetMethod("FillDataLightClass", F)] = mine("LayerLight"); copies[layer.GetMethod("FillData", F, null, new[] { typeof(BlueprintCharacterClass[]), typeof(CharBFeatureSelector) }, null)] = mine("LayerFill");
+        copies[typeof(CharBFeatureSelector).GetMethod("FillData", F, null, new[] { typeof(BlueprintCharacterClass[]), typeof(bool) }, null)] = mine("SelectorFill"); copies[typeof(CharBPhaseClass).GetMethod("SetupSelector", F)] = mine("LevelPage"); copies[typeof(CharBPhaseClassInChargen).GetMethod("SetupSelector", F)] = mine("CreationPage");
+        foreach (var pair in copies.Where(p => p.Value.Name != "NextRow" && p.Value.Name != "RowInit").ToArray()) HarmonyLib.Harmony.ReversePatch(pair.Key, new HarmonyLib.HarmonyMethod(pair.Value), mine("WithoutEngine"));
+        engine.Patch(K("KingmakerMountedCombat.Integration.CavalierLevelSessions").GetMethod("Takes", F, null, new[] { typeof(CharacterBuildController), typeof(BlueprintCharacterClass) }, null), null, null, new HarmonyLib.HarmonyMethod(mine("WithoutEngine")));
+    }
+
     // A rejected click on an old row, on both interfaces: what was chosen before stays.
     static void CatalogClicks(Natives n, object service, BlueprintCharacterClass c, CharacterBuildController window, Func<LevelUpController> open)
     {
         var archetype = New<BlueprintArchetype>("FighterArchetype"); var trick = New<BlueprintFeature>("ArchetypeTrick"); trick.Ranks = 1; trick.ComponentsArray = new BlueprintComponent[0]; archetype.AddFeatures = new[] { new LevelEntry { Level = 1, Features = new List<BlueprintFeatureBase> { trick } } }; archetype.RemoveFeatures = new LevelEntry[0]; archetype.ComponentsArray = new BlueprintComponent[0]; n.Fighter.Archetypes = new[] { archetype };
-        Func<LevelUpController> fighter = () => { var screen = open(); if (!screen.SelectClass(n.Fighter) || !screen.AddArchetype(archetype) || !Choose(screen, "FighterFeatSelection", null)) throw new InvalidOperationException("fighter"); return screen; };
+        Func<Func<LevelUpController>, LevelUpController> armed = from => { var screen = from(); if (!screen.SelectClass(n.Fighter) || !screen.AddArchetype(archetype) || !Choose(screen, "FighterFeatSelection", null)) throw new InvalidOperationException("fighter"); return screen; }; Func<LevelUpController> fighter = () => armed(open);
         Func<LevelUpController, string> all = s => CatalogState(s.Preview) + " / " + string.Join("+", s.LevelUpActions.Select(a => a.GetType().Name).ToArray()) + " / " + s.State.RemainingSelections();
         CatalogOffer(service); var mouse = fighter(); var pad = fighter(); string before = all(mouse); Withdraw(service); var native = fighter(); bool cleared = !native.SelectClass(c) && native.State.SelectedClass == null;
         Check(cleared && before.Contains("FighterClass1*") && before.EndsWith(" / 0"), "control: the game gives the earlier class up before it asks about the new one");
 
-        Put(window, "LevelUpController", mouse); object preview = mouse.Preview; string fault = ""; try { window.SetClass(c); } catch (Exception error) { fault = error.GetType().Name; }
-        Check(fault == "" && all(mouse) == before && ReferenceEquals(mouse.Preview, preview), "C08A-2 the mouse window: a click on a Cavalier row that outlived the offer changes nothing, the fighter, his archetype, feat and preview stay (" + before.Split('/')[0].Trim() + ")");
-        Put(window, "LevelUpController", null);
+        // Character creation has a class page of its own, level-up and retraining share the other; both are redrawn by the game's own code.
+        object preview; FieldInfo log = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Logger", F); object heldLog = log.GetValue(null), texts = catalogRoot.LocalizedTexts; var engine = new HarmonyLib.Harmony("probe.redraw"); int sessions = 0;
+        try
+        {
+            log.SetValue(null, Recorder()); catalogRoot.LocalizedTexts = Blank<LocalizedTexts>(); catalogRoot.LocalizedTexts.UserInterfacesText = Blank<Kingmaker.Blueprints.Root.Strings.UIStrings>(); catalogRoot.LocalizedTexts.UserInterfacesText.CharGen = Blank<Kingmaker.Blueprints.Root.Strings.UICharGen>(); CatalogRedraw(engine);
+            foreach (var page in new[] { new { Name = "creating a character", Mode = LevelUpState.CharBuildMode.CharGen, Phase = (object)window.ClassInChargen, Other = (object)window.Class }, new { Name = "retraining one", Mode = LevelUpState.CharBuildMode.Respec, Phase = (object)window.Class, Other = (object)window.ClassInChargen } })
+            {
+                var session = armed(() => CatalogScreen(() => CatalogUnit(n.Human, "click-" + sessions++), page.Mode)); string chose = all(session); preview = session.Preview; Put(window, "LevelUpController", session);
+                Func<object, CharBSelectorLayer> rowsOf = of => ((CharBFeatureSelector)Get(of, "m_Selector")).SelectorLayerBody; var drawnRows = rowsOf(page.Phase); rowsOf(page.Other).SelectorItems.Clear();
+                Action stale = () => { drawnRows.SelectorItems = new List<CharBuildSelectorItem>(); drawnRows.CurrentItem = null; }; Func<string> click = () => { string fault = ""; try { window.SetClass(c); } catch (Exception error) { fault = error.GetType().Name; } return fault; };
+                stale(); int from = logged.Count; string thrown = click(); bool drawn = drawnRows.SelectorItems.Select(r => r.CharacterClass).SequenceEqual(catalogRoot.Progression.CharacterClasses) && drawnRows.SelectorItems.Count > 1 && !drawnRows.SelectorItems.Any(r => r.CharacterClass == c) && drawnRows.CurrentItem != null && drawnRows.CurrentItem.CharacterClass == n.Fighter && rowsOf(page.Other).SelectorItems.Count == 0;
+                Check(thrown == "" && Logged(from, "Cavalier class rows") == 0 && drawn && all(session) == chose && ReferenceEquals(session.Preview, preview), "C08A-2 the mouse window " + page.Name + ": a click on a Cavalier row that outlived the offer changes nothing, the fighter, his archetype, feat and preview stay, and the game draws the rows again without the Cavalier and with the fighter chosen");
+                stale(); rowFault = true; from = logged.Count; thrown = click(); rowFault = false; Check(thrown == "" && Logged(from, "Cavalier class rows") == 1 && Logged(from, "injected redraw fault") == 1 && all(session) == chose && ReferenceEquals(session.Preview, preview), "C08A-2 and a redraw that fails is reported, with the choice still untouched");
+            }
+        }
+        finally { rowFault = false; engine.UnpatchAll("probe.redraw"); log.SetValue(null, heldLog); catalogRoot.LocalizedTexts = (LocalizedTexts)texts; Put(window, "LevelUpController", null); }
 
         var phase = (CharGenClassPhaseVM)FormatterServices.GetUninitializedObject(typeof(CharGenClassPhaseVM)); Func<BlueprintCharacterClass, CharGenClassSelectorItemVM> row = taken => { var made = (CharGenClassSelectorItemVM)FormatterServices.GetUninitializedObject(typeof(CharGenClassSelectorItemVM)); Put(made, "Class", taken); return made; };
         CharGenClassSelectorItemVM cavalierRow = row(c), fighterRow = row(n.Fighter); var rows = new List<CharGenClassSelectorItemVM> { fighterRow, cavalierRow }; Put(phase, "m_ClassesForListSelector", rows); Put(phase, "m_LevelUpController", pad);
@@ -175,7 +227,18 @@ public static partial class CavalierChassisProbe
         object chosen = Activator.CreateInstance(chosenField.FieldType); Put(phase, "ChosenClass", chosen); PropertyInfo value = chosenField.FieldType.GetProperty("Value"); value.SetValue(chosen, fighterRow, null); preview = pad.Preview; int calls = 0;
         ((IObservable<CharGenClassSelectorItemVM>)chosen).Subscribe(new RowObserver { Next = item => { if (calls++ > 0) phase.OnSelectorClassChanged(item == null ? null : item.Class); } });
         value.SetValue(chosen, cavalierRow, null); bool same = all(pad) == before && ReferenceEquals(pad.Preview, preview), back = ReferenceEquals(value.GetValue(chosen, null), fighterRow);
-        CatalogOffer(service); value.SetValue(chosen, cavalierRow, null); bool later = pad.State.SelectedClass == c; Withdraw(service); value.SetValue(chosen, fighterRow, null); bool away = pad.State.SelectedClass == n.Fighter;
+        engine.Patch(typeof(Kingmaker.UI.Common.UILog).GetMethod("VMCreated", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("SkipNative", F)));
+        // The arrows of character creation and retraining, with the native selector and setters as GetClassSelectorVm makes them.
+        Type arrowType = typeof(CharGenClassPhaseVM).GetField("ClassSequentionalSelectorVM", F).FieldType, entryType = arrowType.BaseType.GetGenericArguments()[0]; var entries = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(entryType));
+        foreach (var one in rows) { var target = one; object entry = Activator.CreateInstance(entryType); Put(entry, "Title", names[one.Class]); Put(entry, "Setter", (Action)(() => value.SetValue(chosen, target, null))); entries.Add(entry); }
+        object arrows = Activator.CreateInstance(arrowType, entries, entries[0], true); Put(phase, "m_ClassesForSequentionalSelector", rows.Select(r => r.Class).ToList()); Put(phase, "ClassSequentionalSelectorVM", arrows);
+        Func<string> shows = () => { object title = Get(arrows, "Value"), index = Get(arrows, "CurrentIndex"); return title.GetType().GetProperty("Value").GetValue(title, null) + " " + index.GetType().GetProperty("Value").GetValue(index, null); };
+        foreach (string way in new[] { "OnRight", "OnLeft" })
+        {
+            string at = shows(); InvokeOn(arrows, way); bool agrees = at == "FighterClass 0" && shows() == at && ReferenceEquals(value.GetValue(chosen, null), fighterRow) && all(pad) == before && ReferenceEquals(pad.Preview, preview);
+            Check(agrees, "C08A-2 the gamepad's " + (way == "OnRight" ? "right" : "left") + " arrow onto the withdrawn Cavalier: title, index, chosen row, preview and choices all stay with the fighter (" + shows() + ")");
+        }
+        CatalogOffer(service); InvokeOn(arrows, "OnRight"); bool later = pad.State.SelectedClass == c && shows() == "CavalierClass 1"; Withdraw(service); InvokeOn(arrows, "OnRight"); bool away = pad.State.SelectedClass == n.Fighter && shows() == "FighterClass 0";
         Check(same && back && later && away, "C08A-2 the gamepad: the same click changes nothing and the fighter's row is the chosen one again; with the offer back the class is taken as usual, and another class can always be");
     }
 
