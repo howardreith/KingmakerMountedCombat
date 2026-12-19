@@ -8,6 +8,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # The real turn order, movement, charge path, terrain areas and skill rolls are the milestone's native runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

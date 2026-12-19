@@ -375,7 +375,7 @@ Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($
 Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) (At $p 'strike-near' 'roll').acSources = @() }
 Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = At $p 'strike-far' 'roll'; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
 Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
-Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
+Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { ($_.step -ceq 'answer-first' -or $_.step -ceq 'crit-first') -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
 Refuse $cock 'opportunity attacks, not the rider''s four' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
 Refuse $moment 'confirms with a die that was never rolled' 'a confirmation that was neither rolled nor automatic' { param($p) (At $p 'attack-real' 'roll').autoConfirm = $false }
 Refuse $moment 'automatic confirmation' 'an automatic confirmation that shows a die' { param($p) (At $p 'attack-real' 'roll').confirmRoll = 12 }
@@ -437,7 +437,12 @@ try {
     $env:COMPLUS_JITMinOpts = $null; [IO.File]::WriteAllText($seen, ''); & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$gate' -Code 0"; Check ([IO.File]::ReadAllText($seen) -ceq 'start;run Release False ;') 'a gate called from a session runs there, unrestarted'
 } finally { $env:COMPLUS_JITMinOpts = $optimized; Remove-Item -LiteralPath $temp -Recurse -Force }
 $gates = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Test-*.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '(?m)^\. [^\r\n]*Load-CavalierProbe\.ps1' })
-Check ($gates.Count -ge 4 -and @($gates | Where-Object { $text = [IO.File]::ReadAllText($_.FullName); $at = $text.IndexOf('Start-CavalierGate.ps1'); $first = [regex]::Match($text, '(?m)^\s*(Check|Assert|Add-Type|foreach)\b'); $at -lt 0 -or $first.Success -and $first.Index -lt $at }).Count -eq 0) 'every probe gate restarts before its first check'
+# -or and -and bind alike in PowerShell, from left to right: the two conditions stand apart.
+function Test-Restarts([string]$Text) { $call = [regex]::Match($Text, '(?m)^\. [^\r\n]*Start-CavalierGate\.ps1'); $first = [regex]::Match($Text, '(?m)^\s*(Check|Assert|Add-Type|foreach)\b'); return $call.Success -and ((-not $first.Success) -or ($call.Index -lt $first.Index)) }
+$restart = ". (Join-Path `$PSScriptRoot 'cavalier\Start-CavalierGate.ps1')`r`n"; $check = "Check `$true 'a check'`r`n"
+Check ((Test-Restarts ($restart + $check)) -and -not (Test-Restarts $check) -and -not (Test-Restarts ($check + $restart)) -and -not (Test-Restarts ('# ' + $restart + $check))) 'the restart audit takes an early call and refuses a missing, a late and a commented one'
+$late = @($gates | Where-Object { -not (Test-Restarts ([IO.File]::ReadAllText($_.FullName))) } | ForEach-Object { $_.Name })
+Check ($gates.Count -ge 11 -and $late.Count -eq 0) "every probe gate restarts before its first check$(if ($late.Count) { ': ' + ($late -join ', ') })"
 Check ([CavalierPlanProbe]::Run($kmc) -eq 0) 'the compiled engine''s request checks, step shapes, custody, settlement, trace and dice hold on the genuine rules'
 Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); offline plans, readers on offline runs of the compiled product, and the compiled engine, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
