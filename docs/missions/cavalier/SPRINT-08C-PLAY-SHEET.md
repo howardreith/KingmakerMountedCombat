@@ -29,7 +29,7 @@ A safe session needs all of this, and a trial of it on throwaway saves first:
 
 The trial has to show that a full set of autosaves in the session touches none of yours, and that a failed restoration stops everything.
 
-**Your decision:** whether this tool is to be built. Until then M1 to M3 stay open, the recommendation stays HOLD, and the ledger refuses any record of a
+**Your decision:** whether this tool is to be built. Until then M1 to M3 stay open, the verdict stays HOLD, and the ledger refuses any record of a
 step played outside such a session.
 
 ## For the day it exists

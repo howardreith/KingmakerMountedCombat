@@ -4,7 +4,11 @@
 the matrix has run on a candidate with all orders and the public offer, because that candidate does not exist yet. Nothing below is a pass.
 
 The ledger [SPRINT-08C-LEDGER.json](SPRINT-08C-LEDGER.json) carries the claims and the hashes, and `scripts/Test-CavalierVerdict.ps1` decides what they are
-worth. If this text and the ledger differ, the ledger counts. Human acceptance and publication are the owner's decisions, whatever the ledger says.
+worth. If this text and the ledger differ, the ledger counts.
+
+**The validator recommends nothing.** Its answer is HOLD, or at best "COMPLETE: READY FOR INDEPENDENT REVIEW": the evidence is whole and fits together. Whether the Cavalier is good enough is
+decided by the independent review of the frozen evidence and by the owner. Each answer lists what was asked and what it does not say: whether the contract asks the right questions, whether
+records were forged to agree, what was lost without any trace, what a person sees when playing, and whether to publish.
 
 ## 1 · The candidate
 
@@ -40,7 +44,7 @@ worth. If this text and the ledger differ, the ledger counts. Human acceptance a
 - Every run that opened its transactions needs both restoration receipts and a settlement, or a recovery from that run's own snapshot and settings, whatever its verdict. A launch that
   failed under its lock before them, on a changed display or on another run's lock, has no receipt to show that. It is listed as a failure and keeps the verdict at HOLD; only a new package or a
   reviewed ruling ends that. Three old receipts without either are named
-  in the contract, bound to their bytes.
+  in the contract, bound to their bytes, each with the one fault it is excused from. A run of an older package with the same DLL is history: it is settled like any other and earns nothing.
 - The candidate is the reviewed source with one line changed. The package is opened and its files are hashed, and every run must have staged that very package. A review counts with the
   reviewer's preserved text on that child and the commit he was given. For the six children of Sprints 01 to 03 the contract names the owner's merge of each. A blocking issue closes only by the condition the contract sets for it. The combined source under the switch needs a review of its own.
 - A case is PASS, FAIL, BLOCKED or NOT RUN. The last attempt on the candidate decides, and every earlier one stays listed with its cause. A row is PASS when all its points are. Anything open
@@ -49,9 +53,10 @@ worth. If this text and the ledger differ, the ledger counts. Human acceptance a
   ([SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md), "What is missing").
 
 ```powershell
-.\scripts\Test-CavalierVerdict.ps1             # the gate, in three parts that can run at the same time
+.\scripts\Test-CavalierVerdict.ps1             # the gate, in four parts that can run at the same time
 .\scripts\Test-CavalierVerdictRefusals.ps1
 .\scripts\Test-CavalierVerdictEvidence.ps1
+.\scripts\Test-CavalierVerdictWalk.ps1         # a whole honest candidate, and one thing lost at each place, as a table
 .\scripts\Test-CavalierVerdict.ps1 -DescribeRun cav08-public-create-01   # one run's entry for the ledger, with its launch and hashes
 .\scripts\Test-CavalierVerdict.ps1 -Ledger docs\missions\cavalier\SPRINT-08C-LEDGER.json
 ```
