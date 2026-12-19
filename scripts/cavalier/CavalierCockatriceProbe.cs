@@ -885,6 +885,53 @@ public static partial class CavalierChassisProbe
         Check(Frames(rider, 3) == 1 && CockatriceStubs.Struck.Single(a => ReferenceEquals(a.Initiator, rider)).AttackRoll.IsCriticalConfirmed && left() == 2 && second.CombatState.AttackOfOpportunityCount == 3,
             "C05C-2 of two waiting responses native refuses the second; the first keeps its source, so its critical hit starts no chain");
 
+        // Two Cavaliers with the teamwork feats as well: the first answers an ally's critical hit by Steal Glory, and that answer is a critical
+        // hit too. Its native triggers ask for the second, who gets one opportunity from them, not two, and Steal Glory does not come back.
+        // S: Seize the Moment, O: Outflank, each one feat that both know, before or after Steal Glory in the bus order.
+        Action<string, bool> learn = (which, nativeFirst) =>
+        {
+            foreach (char feat in which)
+            {
+                BlueprintFeature shared = null;
+                foreach (var unit in new[] { rider, second })
+                {
+                    var known = unit.Descriptor.Progression.Features; bool has = nativeFirst && known.HasFact(glory); if (has) known.RemoveFact(glory);
+                    if (shared != null) known.AddFeature(shared); else if (feat == 'O') { var part = New<OutflankProvokeAttack>("$Outflank"); Give(unit, "Outflank", part, f => shared = Bind(part, f)); } else { var part = New<SiezeTheMoment>("$Seize"); Give(unit, "Seize", part, f => { part.SiezeTheMomentFact = f; shared = f; }); }
+                    if (has) known.AddFeature(glory);
+                }
+            }
+        };
+        Func<UnitEntityData, int> reactions = unit => unit.CombatState.AttackOfOpportunityCount; Action criticalNext = () => { CockatriceStubs.Dice.Enqueue(20); CockatriceStubs.Dice.Enqueue(19); };
+        // The ally's strike is answered by the first Cavalier alone: the second comes into reach after it.
+        Action<int> answer = allowance => { Reaches(second, foe, false); crit(ally, foe, 20, 19); Reaches(second, foe, true); second.CombatState.AttackOfOpportunityCount = allowance; criticalNext(); Frames(rider, 1); };
+        foreach (bool nativeFirst in new[] { true, false }) foreach (int allowance in new[] { 3, 1 })
+        {
+            string when = "C05C-2 a critical answer, the native triggers " + (nativeFirst ? "before" : "after") + " Steal Glory, " + allowance + " left: ";
+            pair(); learn("SO", nativeFirst); answer(allowance);
+            bool answeredOnce = CockatriceStubs.Struck.Count == 1 && Opportunities(rider) == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed && left() == 2; int queued = Queue().Count, made = Frames(second, 4);
+            Check(answeredOnce && queued == 0 && made == 1 && CockatriceStubs.Struck.Count == 1 && reactions(second) == allowance - 1, when + "Outflank and Seize the Moment give the other Cavalier one attack for one opportunity (queued natively " + queued + ", made " + made + ", spent " + (allowance - reactions(second)) + ")");
+            second.CombatState.AttackOfOpportunityCount = rider.CombatState.AttackOfOpportunityCount = 3; crit(ally, foe, 20, 19); cockatriceGame.CombatEngagementController.Tick(); CockatriceStubs.Struck.Clear(); Act();
+            Check(Opportunities(rider) == 1 && Opportunities(second) == 1 && Frames(rider, 3) == 0 && CockatriceStubs.Struck.Count == 0 && left() == 2 && reactions(second) == 2, when + "a later critical hit of the ally is answered by both, once each");
+        }
+        foreach (string feat in new[] { "O", "S", "" })
+        {
+            pair(); learn(feat, false); answer(3); int made = Frames(second, 3), expected = feat.Length;
+            Check(made == expected && reactions(second) == 3 - expected, "C05C-2 a critical answer, the other Cavalier has " + (feat == "O" ? "Outflank alone" : feat == "S" ? "Seize the Moment alone" : "neither feat") + ": " + expected + " attack, " + expected + " spent");
+        }
+        // That one attack scores a critical hit as well. Here only the second has the feat (and Solo Tactics), so nothing but Steal Glory could answer it.
+        pair(); seize(second); second.Descriptor.State.Features.SoloTactics.Retain(); answer(3); criticalNext(); int relayed = Frames(second, 1); bool again = CockatriceStubs.Struck.Count == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed; int came = Frames(rider, 4);
+        Check(relayed == 1 && again && came == 0 && left() == 2, "C05C-2 a critical hit of the attack a teamwork feat then gave does not bring Steal Glory back");
+        pair(); learn("SO", false); answer(3); criticalNext(); relayed = Frames(second, 1); came = Frames(rider, 4);
+        Check(relayed == 1 && came == 1 && left() == 1 && reactions(second) == 2, "C05C-2 when the first Cavalier knows the feats too, they answer it as they do for any unit, once and for one opportunity");
+        pair(); learn("SO", false); answer(3); Reaches(second, foe, false); Check(Frames(second, 3) == 0 && reactions(second) == 3, "C05C-2 a foe that leaves reach before that attack costs nothing");
+        // The stock game, and an ordinary ally beside one Cavalier, keep what native does with both feats.
+        foreach (string beside in new[] { "no Cavalier", "an ordinary ally beside one Cavalier" })
+        {
+            pair(); bool stock = beside[0] == 'n'; second.Descriptor.Progression.Features.RemoveFact(glory); if (stock) rider.Descriptor.Progression.Features.RemoveFact(glory); learn("SO", false);
+            if (stock) crit(rider, foe, 20, 19); else answer(3);
+            int queued = Queue().Count(u => ReferenceEquals(u, second)), made = Frames(second, 4); Check(queued == 2 && made == 1 && reactions(second) == 1, "C05C-2 control, " + beside + ": the two feats queue two natively, spend two and deliver one");
+        }
+
         CockatriceHold(setup, () => rider, () => mount, () => foe, () => crit(ally, foe, 20, 19));
     }
     // An attack command between its first blow and the end of its animations.
