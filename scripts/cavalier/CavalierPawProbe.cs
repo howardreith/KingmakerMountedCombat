@@ -356,9 +356,9 @@ public static class CavalierPawProbe
             HarmonyLib.Harmony.ReversePatch(reaction.GetMethod("SetBuff", F), new HarmonyLib.HarmonyMethod(typeof(CavalierPawProbe).GetMethod("SetBuff", F)), typeof(CavalierPawProbe).GetMethod("Calls", F));
             int names = renamed; calls(reaction.GetMethod("Apply", F)); calls(reaction.GetMethod("HandleUnitLeaveCombat", F));
             Check(names == 1 && renamed == 5, "the product's reaction service runs with only that name read, and the engine's loading screen, rewritten (" + names + ", " + renamed + ")");
-            // The product's own transpiler, at the native call it patches in the game, then the seams above.
+            // The product's own transpilers, at the native calls they patch in the game, then the seams above.
             MethodInfo attackRoll = typeof(RuleAttackRoll).GetMethod("OnTrigger", F);
-            attackRolls.Patch(attackRoll, null, null, new Harmony12.HarmonyMethod(K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("MountedCombatDefenseTranspiler", F)));
+            foreach (string hook in new[] { "MountedCombatDefenseTranspiler", "CavalierRollTranspiler" }) attackRolls.Patch(attackRoll, null, null, new Harmony12.HarmonyMethod(K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod(hook, F)));
             attackRolls.Patch(attackRoll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierPawProbe).GetMethod("AttackCalls", F)));
 
             Registration();
