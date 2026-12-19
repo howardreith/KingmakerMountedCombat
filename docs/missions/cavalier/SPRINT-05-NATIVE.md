@@ -29,7 +29,7 @@ Batches `milestone05` and `milestone05b`, isolated copy of the read-only foundat
 
 Both failures were the lab's, not the product's, and both stay failures:
 
-- `cockatrice-l8-01` finished in the game and was refused by its reader. Whoever becomes shaken by anything gets a marker buff from the game itself (`ShakenSystemCondition`), and the reader did not expect a third effect. The corrected reader accepts the same record.
+- `cockatrice-l8-01` finished in the game and was refused by its reader. Whoever becomes shaken by anything gets a marker buff from the game itself (`ShakenSystemCondition`), and the reader did not expect a third effect. The corrected check of that case accepts the marker in the same record. The complete current reader still refuses the old request, because it names an older list of plans, and the attempt stays a FAIL.
 - `cockatrice-l15-01` ended in the turn-based part. After dismounting, the rider in heavy armour stood 7.2 m from the foe. His walk took 3.07 seconds; above 3 seconds the game counts two move actions and ends the attack order without a blow. The foe now stands nearer.
 
 ## What each plan shows
@@ -87,6 +87,11 @@ These are the plans' own case names; a reader checks each against the recorded e
 - C05C-3 a second use is refused and a rest returns it
 - C05C-3 in turn-based combat it costs nothing and is gone at his next turn
 - C05C-2 Steal Glory answers in an ally's turn
+
+Two of these names say more than the record alone:
+
+- **The mount's Strength (`sword-l20`, C05A-2 and Q05).** Rider and mount had the same Strength in every charge that counted: 23 at level 15 and 25 at level 20. The record proves the amount and that it is added once, before the critical. That it comes from the mount and not from the rider rests on the code and on an offline test that changes the mount's Strength alone.
+- **The free display (`cockatrice-l8`, C05C-1).** It costs a standard action, which the record shows as paid, and it was shown with a longsword in hand. That it also works without a weapon is an offline result.
 
 One check was made by hand: the reader of `lion-call` would have overlooked a dodge bonus listed twice. In the raw record it is listed once (+4 against the mark) and not at all for the other foe.
 
