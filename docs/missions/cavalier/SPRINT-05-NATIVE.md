@@ -2,20 +2,20 @@
 
 19 December 2026. Owner's weekend assignment of 18 December: Claude develops, Codex reviews directly. The class stays hidden.
 
-**The five Sprint 05 plans have passed in the real game, all on the same product bytes, with exact restoration of every attempt.** Source `605b533bd336b4f48fc6cd7995614d0d39ab5a06` (this records commit follows it): 05A `1831aa04`, 05B `b007a764`, 05C `bcd5dc1b`, and Sprint 04.
+**The five Sprint 05 plans have passed in the real game, with exact restoration of every attempt. Sword and Lion passed on the first product build; the two Cockatrice plans passed on it and again on the second, which is the one to integrate.** Source `edacec7256637dc8f1f5d13410d2011d4d284917` (this records commit follows it): 05A `1831aa04`, 05B `b007a764`, 05C `bcd5dc1b`, and Sprint 04.
 
 | | |
 | --- | --- |
-| Candidate | 30 of 30 in 16.0 minutes (and 30 of 30 on `e233e315`) |
-| DLL | `4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c`, 10,383,360 bytes (102,400 below 10 MiB) |
-| Diagnostic packages | `b68965ce34e17b0c5d5f464fa86d09d899dc8a44980bf62ece8bff4da17056f4` (`e233e315`), `ff8489c0cdda2922b15d634f15d8b8932e4518b845b17146324e50b595e41867` (`605b533b`); the DLL in both is the same file |
-| Ledger | `cavalier-sprint05-20261219`, 74.38 of 360 minutes |
+| Candidate | 30 of 30 in 15.83 minutes on `edacec72`; earlier 30 of 30 in 16.0 minutes on `605b533b`, and 30 of 30 on `e233e315` |
+| DLL | second build (`edacec72`): `ae8b6faa4741dd101b4dc277f487657525f7b47144cd83787485c63864443073`, 10,386,944 bytes (98,816 below 10 MiB); first build (`e233e315`, `605b533b`): `4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c`, 10,383,360 bytes |
+| Diagnostic packages | second build: `735942ab3bfc3443131c232d6531aaed75c88776886fd65e3a3e417cf6ef2ae6` (`edacec72`); first build: `b68965ce34e17b0c5d5f464fa86d09d899dc8a44980bf62ece8bff4da17056f4` (`e233e315`) and `ff8489c0cdda2922b15d634f15d8b8932e4518b845b17146324e50b595e41867` (`605b533b`), which hold the same DLL file |
+| Ledger | `cavalier-sprint05-20261219`, 101.62 of 360 minutes |
 
-The five long reader tests (Banner, Party, Tactician, its combat and its life) were run on `e233e315` outside the Candidate gate; all passed. `605b533b` changes only lab scripts and one document: one plan with its manifest entry, one plan's reader, a message in the shared plan reader, the offline world and the plan gate. Those five tests read none of them.
+The five long reader tests (Banner, Party, Tactician, its combat and its life) were run on `e233e315` outside the Candidate gate; all passed. `605b533b` changes only lab scripts and one document: one plan with its manifest entry, one plan's reader, a message in the shared plan reader, the offline world and the plan gate. Those five tests read none of them. They were run again on `edacec72`; all passed.
 
 ## Native runs
 
-Batches `milestone05` and `milestone05b`, isolated copy of the read-only foundation `cav02-foundation-horse-01`, the installed mod set. 5 of 7 attempts passed. Dice that decide a case are declared in the plan and marked in the record; weapon dice are the game's.
+Batches `milestone05`, `milestone05b` and `milestone05c`, isolated copy of the read-only foundation `cav02-foundation-horse-01`, the installed mod set. 7 of 9 attempts passed. Dice that decide a case are declared in the plan and marked in the record; weapon dice are the game's.
 
 | Run | Build | Final | Steps / events | Game result |
 | --- | --- | --- | --- | --- |
@@ -24,8 +24,16 @@ Batches `milestone05` and `milestone05b`, isolated copy of the read-only foundat
 | `cav05-plan-lion-shield-01` | `e233e315` | **PASS** | 34 / 171 | `6a7da3432d565544...` |
 | `cav05-plan-cockatrice-l8-01` | `e233e315` | **FAIL** | 44 / 278 | `4165dca49413b3a5...` |
 | `cav05-plan-cockatrice-l8-02` | `605b533b` | **PASS** | 44 / 274 | `60813e4e8718305a...` |
+| `cav05-plan-cockatrice-l8-03` | `edacec72` | **PASS** | 44 / 274 | `67771015cad6de73...` |
 | `cav05-plan-cockatrice-l15-01` | `e233e315` | **FAIL** | 21 / 65 | `c4539e083a86ef33...` |
 | `cav05-plan-cockatrice-l15-02` | `605b533b` | **PASS** | 29 / 99 | `512a8aa16b401ee8...` |
+| `cav05-plan-cockatrice-l15-03` | `edacec72` | **PASS** | 29 / 99 | `492c2f63a9b131c6...` |
+
+### Two product builds
+
+The exit review (`exit05-codex-r01`) found that Steal Glory could spend two opportunities, or start again, when an attack it had given was itself a critical hit and teamwork feats answered it. The correction changes the product, so the second build has other bytes. Codex ruled in `cockatrice-codex-r05` which passes carry over: only `cockatrice-l8` and `cockatrice-l15` had to be repeated. Sword and Lion, and the passed plans of Sprints 04 and 06, stand. Every pass stays recorded with the DLL on which it was made; none of the earlier ones is a run of the second build.
+
+In the first build's passes none of Steal Glory's own attacks was a critical hit. The corrected chain itself therefore rests on offline tests, and the repeats show that the ordinary answers are unchanged.
 
 Both failures were the lab's, not the product's, and both stay failures:
 
@@ -97,8 +105,8 @@ One check was made by hand: the reader of `lion-call` would have overlooked a do
 
 ## What remains open
 
-Not observed in the game: saving and loading with these orders' effects running, retraining into or out of them, the choice screens, Lion's Call at the edge of its range, Seize the Moment beside Steal Glory, two Cockatrices answering each other, Triumph against a creature immune to critical hits, and a Gendarme of these orders. Sprint 08 plans some of these.
+Not observed in the game: saving and loading with these orders' effects running, retraining into or out of them, the choice screens, Lion's Call at the edge of its range, Seize the Moment beside Steal Glory, two Cockatrices answering each other, Triumph against a creature immune to critical hits, and a Gendarme of these orders. Sprint 08 plans some of these. Also not observed: a critical hit by an attack that Steal Glory gave, with teamwork feats answering it, which is the case the second build corrects.
 
 ## Reviews
 
-Codex, read only: 05A accepted in round 3 (its one P3, a test example, is corrected in `c0af0653`), 05B in round 5, 05C in round 4 (`sword-`, `lion-`, `cockatrice-codex-*`); the orders' patch policy in `orderpolicy-codex-r01`; the plans in rounds 3 to 5 (`plans05-codex-r03` to `r05`; two small notes on readers are corrected with Sprint 06). Briefs, reviews and event streams are kept outside the repository in `analysis-cache/cavalier-weekend-20261218/reviews/`.
+Codex, read only: 05A accepted in round 3 (its one P3, a test example, is corrected in `c0af0653`), 05B in round 5, 05C in round 4 (`sword-`, `lion-`, `cockatrice-codex-*`); the orders' patch policy in `orderpolicy-codex-r01`; the plans in rounds 3 to 5 (`plans05-codex-r03` to `r05`; two small notes on readers are corrected with Sprint 06). The exit review is `exit05-codex-r01`; its corrections were reviewed up to `cockatrice-codex-r08`. Briefs, reviews and event streams are kept outside the repository in `analysis-cache/cavalier-weekend-20261218/reviews/`.
