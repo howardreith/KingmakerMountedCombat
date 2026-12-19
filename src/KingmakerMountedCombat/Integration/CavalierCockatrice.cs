@@ -355,34 +355,39 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
 
-        public void OnEventDidTrigger(RuleAttackRoll evt) => Answers(evt);
+        public void OnEventDidTrigger(RuleAttackRoll evt) => Answers(evt, false);
 
-        // Whether this strike is, or now becomes, this unit's one guarded response.
-        private bool Answers(RuleAttackRoll evt)
+        // Whether this strike is, or now becomes, this unit's one guarded response. asked: a native trigger asks for it, not Steal Glory.
+        // A critical hit scored by an attack Steal Glory gave never earns another by itself. What a teamwork feat asks for then is that
+        // feat's own opportunity: still one, with the same source, so its critical hit does not bring Steal Glory back either.
+        private bool Answers(RuleAttackRoll evt, bool asked)
         {
             // Without the prefix below, the native answer and this one would both come.
             if (CavalierPatchPolicy.Lost(CavalierPatchPolicy.StealGlory)) return false;
             var self = Owner.Unit;
             var target = evt.Target;
             if (answered.TryGetValue(evt, out var units) && units.Contains(self)) return true;
+            var relayed = CavalierOpportunity.SourceOf(evt.RuleAttackWithWeapon) is CavalierStealGlory;
             if (!evt.IsCriticalConfirmed || ReferenceEquals(target?.View, null) || !CavalierCockatriceRules.StealsGlory(true, evt.IsHit, ReferenceEquals(evt.Initiator, self),
-                    CavalierOpportunity.SourceOf(evt.RuleAttackWithWeapon) is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), self.CombatState.CanAttackOfOpportunity,
+                    relayed && !asked, !target.Descriptor.State.IsDead && self.IsEnemy(target), self.CombatState.CanAttackOfOpportunity,
                     CavalierCockatrice.Threatens(self, target))) return false;
             answered.GetOrCreateValue(evt).Add(self);
-            CavalierOpportunity.Offer(this, self, target, evt, () => Fact != null && Fact.Active && CavalierCockatrice.Threatens(self, target));
+            CavalierOpportunity.Offer(this, self, target, evt, () => (relayed || Fact != null && Fact.Active) && CavalierCockatrice.Threatens(self, target));
             return true;
         }
 
         // Harmony prefix of the native ForceAttackOfOpportunity: native triggers for the same strike (Outflank, Seize the Moment,
         // Opportunist on its damage) call it one after another, before or after this feature, and no event lets a handler see or stop them.
         // A strike that Steal Glory answers is answered once and only through CavalierOpportunity: whichever of them comes first makes
-        // that one request, and none reaches the native queue, which can spend two opportunities and deliver one. Everything else stays
+        // that one request, and none is worked off from the native queue, which can spend two opportunities and deliver one. Everything else stays
         // native: a strike Steal Glory does not answer, another target, a combat maneuver, no strike at all, every other unit.
         internal static bool Admits(UnitEntityData attacker, UnitEntityData target)
         {
             var glory = attacker?.Descriptor?.Progression.Features.RawFacts.Where(fact => fact.Active).Select(fact => fact.Get<CavalierStealGlory>()).FirstOrDefault(part => part != null);
             var strike = glory == null ? null : Strike(Rulebook.CurrentContext.EventStack);
-            return strike == null || !ReferenceEquals(strike.Target, target) || !glory.Answers(strike);
+            if (strike == null || !ReferenceEquals(strike.Target, target) || !glory.Answers(strike, true)) return true;
+            CavalierOpportunity.Stand(attacker, target);
+            return false;
         }
 
         private static RuleAttackRoll Strike(IEnumerable<RulebookEvent> stack)

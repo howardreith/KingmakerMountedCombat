@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Controllers.Combat;
@@ -78,7 +79,44 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
-        internal static void Clear() => waiting.Clear();
+        internal static void Clear()
+        {
+            waiting.Clear();
+            TakeOut();
+        }
+
+        // Native's own list of forced opportunities, which the next engagement tick works off.
+        private static readonly FieldInfo ForcedList = typeof(UnitCombatEngagementController).GetField("m_ForceAttackOfOpportunity", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly ConstructorInfo ForcedPair = typeof(UnitCombatEngagementController).GetNestedType("AoOPair", BindingFlags.NonPublic)?.GetConstructor(new[] { typeof(UnitEntityData), typeof(UnitEntityData) });
+
+        private sealed class Marker
+        {
+            internal System.Collections.IList List;
+            internal object Pair;
+            internal UnitEntityData Actor, Target;
+        }
+
+        private static readonly List<Marker> standing = new List<Marker>();
+
+        // A forced opportunity this service delivers instead of native still shows in native's list, as it would have, until the tick that
+        // would work it off starts. Other mods read that list to see who already has one: a teamwork feat that passes an opportunity on to
+        // a neighbour with the same feat asks again for ever between two units whose requests it never finds there.
+        internal static void Stand(UnitEntityData actor, UnitEntityData target)
+        {
+            if (standing.Any(shown => ReferenceEquals(shown.Actor, actor) && ReferenceEquals(shown.Target, target))) return;
+            var marker = new Marker { List = (System.Collections.IList)ForcedList.GetValue(Game.Instance.CombatEngagementController), Pair = ForcedPair.Invoke(new object[] { actor, target }), Actor = actor, Target = target };
+            marker.List.Add(marker.Pair);
+            standing.Add(marker);
+        }
+
+        // Before native reads the list, whatever any other mod did in between. One native queued for the same pair itself stays.
+        private static void TakeOut()
+        {
+            if (standing.Count == 0) return;
+            var markers = standing.ToArray();
+            standing.Clear();
+            foreach (var marker in markers) marker.List.Remove(marker.Pair);
+        }
 
         // For the diagnostics: what one native command answers (nulls for native's own opportunities), and whether a unit still has a request here.
         internal static void Answered(UnitAttackOfOpportunity command, out object source, out RuleAttackRoll cause)
@@ -93,6 +131,7 @@ namespace KingmakerMountedCombat.Integration
         // The start of the native engagement tick. Native clears its one-tick refusals (a teleport) at the end of that tick.
         internal static void TickStarting()
         {
+            TakeOut();
             if (waiting.Count == 0) return;
             var now = Game.Instance.TimeController.GameTime;
             waiting.RemoveAll(request => !ReferenceEquals(request.Session, Game.Instance.Player) || now < request.Asked || (now - request.Asked).TotalSeconds > ExpirySeconds ||
