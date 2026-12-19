@@ -23,49 +23,74 @@ worth. If this text and the ledger differ, the ledger counts. Human acceptance a
 
 ## 2 · How the verdict is made
 
-- The contract in `scripts/cavalier/CavalierVerdict.ps1` splits Q01 to Q12 into 88 points and adds C12, the twelve pairs of path and order. Each point names
-  its path, order and mode, and the plans, scenarios or play steps that can show it. 28 of the 100 points are negative controls.
-- A case is PASS, FAIL, BLOCKED or NOT RUN. The last attempt on the candidate decides. Every earlier attempt stays listed with its cause.
-- A pass counts only with the candidate's commit, DLL and package, the plan text of its own source, every file of the evidence folder by hash, and a
-  complete restoration receipt. Runs of other builds stand under "earlier" and count for nothing.
-- A row is PASS when all its points are. "CONSIDER FOR RELEASE" needs all rows, all reviews, the gate, no open blocking issue, no pending restoration and no
-  unlisted run. Anything else is HOLD, and the validator prints each gap with its next step.
+- The contract, `scripts/cavalier/cavalier-verdict-contract.json`, has 141 points: 129 for the charter's rows Q01 to Q12 and 12 for the pairs of path and order (C12). 46 are negative
+  controls. Each point quotes its row's setup and pass signal word for word, and the gate refuses a contract that quotes wrongly or leaves a part of a row out.
+- Each point names what shows it: a plan or scenario **and the assertions of that run's reader**. A run's PASS alone shows nothing. The readers are the candidate's own, taken from its
+  source and asked again about the recorded evidence. Scenarios whose readers name no assertions have named observations of single values, looked at only after their reader has accepted
+  the record. Where several runs can show a point, any one will do.
+- The outcome of a run is the launcher's last word, the closed entry of the workflow budget, not the result file written before it. Every launch since the package was built is
+  listed once, also one refused before it touched anything.
+- Every run that touched saves, Mods or the profile must be settled, or recovered by a record of that very run, whatever its verdict. Three old receipts without either are named
+  in the contract, bound to their bytes.
+- The candidate is the reviewed source with one line changed. The package is opened and its files are hashed, and every run must have staged that very package. A review counts with the
+  reviewer's preserved text and the commit he was given, or with the merge by which the owner took it into main. The combined source under the switch needs a review of its own.
+- A case is PASS, FAIL, BLOCKED or NOT RUN. The last attempt on the candidate decides, and every earlier one stays listed with its cause. A row is PASS when all its points are. Anything open
+  is HOLD, and the validator prints each gap with its next step.
+- What a person plays counts only inside a guarded session that keeps his own saves out of reach. There is none, so steps M1 to M3 are blocked
+  ([SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md), "What is missing").
 
 ```powershell
 .\scripts\Test-CavalierVerdict.ps1                                    # the gate
-.\scripts\Test-CavalierVerdict.ps1 -DescribeRun cav08-public-create-01   # one run's entry for the ledger, with its hashes
+.\scripts\Test-CavalierVerdict.ps1 -DescribeRun cav08-public-create-01   # one run's entry for the ledger, with its launch and hashes
 .\scripts\Test-CavalierVerdict.ps1 -Ledger docs\missions\cavalier\SPRINT-08C-LEDGER.json
 ```
 
+### Where the contract keeps its own reading
+
+The first review of this record named further expectations. The charter's words decide, so these differ:
+
+- **Q01, the combat pick** is in the charter's play sheet, not in the row's pass signal. The sheet asks to look at it; no point waits for it.
+- **Q05, the two capstones.** The row lists weapons, threats, precision and energy for both paths. The contract asks for all of them of a base Cavalier of the Sword, and of a Gendarme of any
+  order, because his capstone is the same in each. Of a Gendarme of the Sword it asks for the order's own part, with both weapons.
+- **Q05 and Q07 in turn-based combat.** The row of Q05 names no mode. The charter asks for the high-risk behaviors in both, and a capstone charge is one, so one point stays. Moment of
+  Triumph has no such point.
+- **Q07, loop and immunity.** "Critical loop" is read as his own critical hit on such an attack giving him another one, and "bypassed immunity" as immunity to opportunity attacks, which the
+  game checks before it pays.
+- **Q10, second activation** is read as a second turn for the pair. That no Rush and no Blaze comes twice is a point of its own.
+- **Q10, barriers.** A creature in the way and a wall are two points. Only the first can be shown so far.
+- **Q08, the Gendarme.** Attack bonus, deflection and damage are what the row's signal limits. Stand Against Darkness is asked of the base path, in both modes.
+- **Q11, the older save.** One pre-Cavalier save is enough: the lab's own, or the owner's with a mounted pair. The lab's holds nothing of the mod, so it shows less.
+
 ## 3 · Coverage
 
-Status on the candidate: **nothing has run.** "Can be shown by" names what exists or is planned; a plan in brackets is not written.
+Status on the candidate: **nothing has run.** The last column lists the 20 points nothing written so far can show; the ledger gives the reason and the next step for each.
 
-| Row | Status | Can be shown by | Nothing written can show yet |
-| --- | --- | --- | --- |
-| Q01 creation | NOT RUN | `cavalier-public-create`, `cavalier-isolated-paladin`, step M1 | - |
-| Q02 companion | NOT RUN | `cavalier-isolated-paladin`, `cavalier-public-cold`, step M2 | a companion class after Cavalier; a level 20 pair after a cold load |
-| Q03 marks | NOT RUN | (`marks-l12`) | - |
-| Q04 charge | NOT RUN | `mighty-l11`, (`charge-tb`), four charge scenarios of Sprint 02 | - |
-| Q05 capstones | NOT RUN | `supreme-l20`, `sword-l20`, `gendarme-l20`, (`charge-tb`) | a Gendarme of the Sword |
-| Q06 Lion, shares | NOT RUN | `lion-call`, `lion-shield`, `cavalier-tactician-life`, `gendarme-l20` | a Gendarme using the Lion's abilities; the 60 foot edge |
-| Q07 Cockatrice | NOT RUN | `cockatrice-l8`, `cockatrice-l15` | a Gendarme; Outflank or Seize the Moment beside Steal Glory |
-| Q08 Shroud | NOT RUN | `shroud-l15` | turn-based combat |
-| Q09 Paw | NOT RUN | `paw-l15`, `paw-turns`, `paw-base` | - |
-| Q10 Flame | NOT RUN | `flame-l5`, `flame-l15`, `flame-turns`, `flame-blaze` | a Gendarme; an obstructed charge |
-| Q11 saves, removal | NOT RUN | `cavalier-public-pre`, `cavalier-removal`, `cavalier-removal-absent`, step M3 | a save with the orders' own state, and its two cold loads |
-| Q12 other mods | NOT RUN | `cavalier-public-base` | each partner alone; load orders; controls without a Cavalier |
+| Row | Status | Points shown | Can be shown by | Nothing written can show yet |
+| --- | --- | --- | --- | --- |
+| Q01 creation | BLOCKED | 0 of 10 | `cavalier-public-create`, step M1 | no second animal, of either order, is left in the world or the party after the change and the commit |
+| Q02 companion | BLOCKED | 0 of 9 | `cavalier-isolated-paladin`, `cavalier-public-cold`, step M2 | a companion class taken after Cavalier raises the same animal; a level 20 pair after a cold load |
+| Q03 marks | NOT RUN | 0 of 8 | `marks-l12` | - |
+| Q04 charge | NOT RUN | 0 of 12 | `cavalier-strike-low`, `cavalier-strike-base`, `charge-tb`, `mighty-l11`, `cavalier-strike-stop`, `cavalier-strike-pounce`, `cavalier-strike-rider`, `cavalier-strike-horse`, `cavalier-strike-ranger` | - |
+| Q05 capstones | BLOCKED | 0 of 11 | `supreme-l20`, `gendarme-l20`, `orders-gendarme`, `sword-l20`, `charge-tb` | the packets of a base capstone strike before and after damage reduction |
+| Q06 Lion, shares | BLOCKED | 0 of 11 | `lion-share`, `cavalier-tactician-share`, `lion-shield`, `lion-call`, `cavalier-tactician-life`, `gendarme-l20` | Lion's Call reaches just inside 60 feet and not just outside |
+| Q07 Cockatrice | NOT RUN | 0 of 12 | `cockatrice-l8`, `orders-gendarme`, `cockatrice-l15` | - |
+| Q08 Shroud | NOT RUN | 0 of 8 | `shroud-l15`, `marks-l12` | - |
+| Q09 Paw | NOT RUN | 0 of 11 | `paw-l15`, `paw-turns`, `paw-reaction`, `paw-base` | - |
+| Q10 Flame | BLOCKED | 0 of 15 | `flame-l15`, `flame-l5`, `flame-pair`, `flame-blaze`, `flame-turns` | a continuation, the Rush or Daunting Success never gives the pair a second turn; a wall in the way still refuses the charge under Blaze of Glory |
+| Q11 saves, removal | BLOCKED | 0 of 13 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-removal`, `cavalier-removal-absent` | spent uses stay spent; the mounted pair and its preferences come back; a running effect comes back with the time it had left; a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart; a Cavalier and his animal left behind and taken back; the pair through a change of area; the pair after an interrupted session |
+| Q12 other mods | BLOCKED | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `cavalier-strike-ranger` | the exact version of every active mod, recorded by the run; a pet and a charge on Call of the Wild's own paths beside the Cavalier's; the pair's own cover and opportunity attacks under Proper Flanking 2; cover from a unit that is no partner is the same as without a Cavalier; the applicable load orders of the installed partners; an ordinary fighter on foot on the candidate |
+| C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `paw-l15`, `flame-pair` | - |
 
 ### By order, path and mode
 
 | Order | Base, real time | Base, turn-based | Gendarme, real time | Gendarme, turn-based |
 | --- | --- | --- | --- | --- |
-| Sword | `mighty-l11`, `supreme-l20`, `sword-l20` | (`charge-tb`) | none | none |
-| Lion | `lion-call`, `lion-shield` | `lion-call` | `gendarme-l20`, the charge only | none |
-| Cockatrice | `cockatrice-l8`, `cockatrice-l15` | `cockatrice-l15` | none | none |
-| Shroud | `shroud-l15` | none | `shroud-l15` | none |
-| Paw | `paw-base` | `paw-turns` | `paw-l15` | none |
-| Flame | `flame-l5`, `flame-l15`, `flame-blaze` | `flame-turns` | none | none |
+| Sword | `mighty-l11`, `supreme-l20`, `sword-l20`, the charge scenarios | `cavalier-strike-rider`, `cavalier-strike-horse` | `marks-l12`, `orders-gendarme` | `marks-l12` |
+| Lion | `lion-call`, `lion-shield`, `lion-share`, `charge-tb` | `lion-call`, `charge-tb` | `gendarme-l20`, the charge only | none |
+| Cockatrice | `cockatrice-l8`, `cockatrice-l15` | `cockatrice-l15` | `orders-gendarme` | none |
+| Shroud | `shroud-l15`, `marks-l12` | `marks-l12` | `shroud-l15` | none |
+| Paw | `paw-base` | `paw-turns`, `paw-reaction` | `paw-l15`, `paw-base` | none |
+| Flame | `flame-l5`, `flame-l15`, `flame-blaze` | `flame-turns` | none | `flame-pair` |
 
 The contract does not ask for a Gendarme in turn-based combat: the charter wants each order on both paths and the high-risk behavior in both modes, not every
 combination. The planned `ROSTER` case would play the missing pairs at level 2 only. The level records (12 pairs, 20 levels, 240 records) are checked offline by
@@ -76,6 +101,11 @@ combination. The planned `ROSTER` case would play the missing pairs at level 2 o
 | Case | Run | Result | Cause of a failure | Restored |
 | --- | --- | --- | --- | --- |
 | TO FILL IN | | | | |
+
+### Run identities
+
+The charge and Tactician scenarios know only the run IDs of Sprints 02 and 03. New ones have to be declared before any of them can run on the candidate, and the charge readers expect
+totals without the Sword's bonus. They are replayed offline first.
 
 ## 4 · What ran before, on older builds
 
@@ -97,42 +127,47 @@ History only. None of it counts for the candidate; the matrix in [SPRINT-08B-DES
 
 ## 6 · Reviews
 
-Each child was judged by an independent reviewer: Pro or Codex in Sprints 01 to 03, Codex since. "Accepted" means accepted for integration with the class hidden.
+Each child was judged by an independent reviewer: Pro or Codex in Sprints 01 to 03, Codex since. "Accepted" means accepted for integration with the class hidden. The ledger binds every
+acceptance to a preserved record: for Sprints 01 to 03 the owner's merge into main, for the others the reviewer's text and the commit he was given.
 
-| Child | Reviewed commit | Rounds | State |
-| --- | --- | --- | --- |
-| 01A class and orders | `0db3c378` | 18, Codex | accepted, merged (#91) |
-| 01B mount bond | `77cd7005` | 29, Codex; later owner and Pro reviews | accepted, merged (#92) |
-| 02A Challenge | `92003b1a` | Pro, not numbered | accepted, merged (#96) |
-| 02B Cavalier's Charge | `c38e9a1e` | Pro, not numbered | accepted, merged (#98) |
-| 03A Tactician | `24d28dea` | 3, Pro | accepted, merged (#99) |
-| 03B Banner | `d4e19e20` | 3, Pro | accepted, merged (#100) |
-| 04A, 04B, 04C charges and Gendarme | `c804fe20` | 6, Codex; rounds 2 to 6 together | accepted; drafts #101 to #103 open |
-| 05A Sword | `fbaefa26` | 3, Codex | accepted with one finding in a test, corrected in `e504d4a5` |
-| 05B Lion | `2aa2c2c1` | 5, Codex | accepted |
-| 05C Cockatrice | `ec5042c5` | 4, Codex | accepted |
-| 06A Shroud | `61487c6d` | 2, Codex | accepted |
-| 06B Paw | `2ceb2419` | 5, Codex | accepted |
-| 07A, 07B Flame | `66c45d6b` | 5, Codex, together | accepted |
-| 08A public offer | `38799969` | 4, Codex | accepted with two minor findings, corrected in `b71a20a4` |
-| 08B scenarios | - | - | TO FILL IN |
-| 08C this verdict | - | - | TO FILL IN, outside its own review |
+| Child | Accepted commit | Record |
+| --- | --- | --- |
+| 01A class and orders | `0db3c378` | merge of #91 |
+| 01B mount bond | `77cd7005` | merge of #92 |
+| 02A Challenge | `92003b1a` | merge of #96 |
+| 02B Cavalier's Charge | `c38e9a1e` | merge of #98 |
+| 03A Tactician | `24d28dea` | merge of #99 |
+| 03B Banner | `d4e19e20` | merge of #100 |
+| 04A Mighty Charge | `c4927e88` | `charges-codex-r03` |
+| 04B Supreme Charge, 04C Gendarme | `c804fe20` | `charges-codex-r06` |
+| 05A Sword | `fbaefa26` | `sword-codex-r03`, with one finding in a test, corrected in `e504d4a5` |
+| 05B Lion | `2aa2c2c1` | `lion-codex-r05` |
+| 05C Cockatrice | `ec5042c5` | `cockatrice-codex-r04` |
+| 06A Shroud | `61487c6d` | `shroud-codex-r02` |
+| 06B Paw | `2ceb2419` | `paw-codex-r05` |
+| 07A Glorious Challenge | `a96d0282` | `flame-codex-r03` |
+| 07B Rush, Success, Blaze | `66c45d6b` | `flame-codex-r05` |
+| 08A public offer | `38799969` | `publish-codex-r04`, with two minor findings, corrected in `b71a20a4` |
+| 08B scenarios | - | TO FILL IN |
+| The combined source under the switch | - | TO FILL IN. Without it the ledger stays at HOLD |
+| 08C this verdict | - | TO FILL IN, outside its own review |
 
 Supporting work: plan engine and Sprint 04 plans, 8 rounds, accepted at `b6febe99`; Sprint 04 exit, 3 rounds, accepted at `9fa2532f` on the condition that its three
-plans pass again on that exact build; smaller DLL (old lab code), 1 round, accepted with one minor finding; Sprint 05 plans, 2 rounds, changes required; Sprint 06 and 07
-plans TO FILL IN.
+plans pass again on that exact build; smaller DLL, 1 round, accepted with one minor finding; patch policy of the orders, 1 round, accepted; Sprint 05 plans, 3 rounds, accepted at
+`a030c94c`; Sprint 06 and 07 plans, 1 round each, changes required.
 
 ## 7 · Known issues
 
 | ID | Weight | Issue |
 | --- | --- | --- |
-| K01 | blocks the verdict | `sword-l20`, `lion-call` and `cockatrice-l8` had open review findings in round 2. A pass counts only after the corrected plans are accepted |
+| K01 | closed | `sword-l20`, `lion-call` and `cockatrice-l8` had open review findings in round 2. The corrected plans were accepted in round 3 at `a030c94c`, which the candidate must contain |
 | K02 | blocks the verdict | The DLL with everything in it must stay below 10,485,760 bytes |
 | K03 | known | `Test-MarkerOwnershipContracts.ps1` does not know two move commands of `MountedPairAttackCommand.NewApproachMove`; same on main |
 | K04 | known | `Test-Harness.ps1` line 6534 pins a text that 04A changed. Corrected on `codex/kmc-cav-04-scenarios`; the candidate must contain that |
 | K05 | known | Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call |
 | K06 | known | A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. Older than the Cavalier, not corrected |
 | K07 | known | A Remote Desktop connection during a lab run can stop its settlement; the lab then stays locked until a reviewed recovery |
+| K08 | blocks the verdict | The plans of Sprints 06 and 07 have open review findings (round 1), and the six plans of `codex/kmc-cav-08-breadth` are in their first review. Their passes count only after the corrected plans are accepted |
 
 ## 8 · Limits a player can meet
 
@@ -141,16 +176,18 @@ Chosen adaptations are in [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.m
 
 - **Charges.** The attack bonus, the damage multipliers and Mighty Charge count for the first melee attack against the charge target only. Trip and bull rush are not tried
   on an immune target, and not if either side has left the strike's reach. A target immune to critical hits still takes the multiplied damage, but nothing critical (seen
-  in Sprint 04).
+  in Sprint 04). If another mod or effect sets the multiplier of the same blow itself, that one stands, the capstone's is left out, and the mod log says so.
 - **Sword.** A weakened mount lowers the damage of Mounted Mastery. The +4 to confirm critical hits of Knight's Challenge adds to every other bonus to confirm.
 - **Lion.** Lion's Call gives the second die only where failing that save could frighten the ally; where the game does not say so clearly it gives none. Shield of
   the Liege shows no icon on allies and does not appear on their character sheet, only in the attack log.
 - **Cockatrice.** Anyone hostile to the mark who threatens it ends the bonus of the only threat, third parties included; only the mount he rides does not count.
-  Steal Glory waits at most three seconds for a free moment and is then lost without cost. Automatic hits are not confirmed by Moment of Triumph.
+  Steal Glory waits at most three seconds for a free moment and is then lost without cost.
+  A foe counts as demoralized only if somebody with Braggart was in the world when it happened. Automatic hits are not confirmed by Moment of Triumph.
 - **Shroud.** In real time a queued order, hands changing weapons or a starting charge can hold an answer back for up to three seconds; then it is dropped without cost.
   A damage reduction pool is still used up by damage that ignores it, as in the native game.
 - **Paw.** Canine Ferocity helps the dog's trip only; a ridden dog has no usable bull rush or overrun in turn-based combat. A ward answers only for characters whose
-  reaction is turned on. In the floating text and the log's tooltip the reroll is shown less clearly than in the log line itself.
+  reaction is turned on; companions
+  nobody controls, such as guests, react by themselves. A save that was already rolled twice, for example under Lion's Call, is not rolled a third time. In the floating text and the log's tooltip the reroll is shown less clearly than in the log line itself.
 - **Flame.** Loading a save ends a running chain, and the spent daily use stays spent. An unused offer survives a load with the time it had left. Blaze of Glory keeps the
   range and pace of a mounted charge through difficult terrain; on foot the game still refuses to start a charge from such ground. With a Charisma modifier of 0 or 1 it
   is gone in turn-based combat before he can charge.
@@ -164,13 +201,16 @@ Open for the owner, if he wants it otherwise: bull rush for the dog on the pair'
 
 ## 9 · What cannot be shown here
 
-- **An older save with a mounted pair.** None is on this machine. It needs the owner's copy (step M3).
-- **The screens as a person sees them** (step M1) and **a journey into an encounter** (step M2).
-- **Saving in combat with a running mark**, where the game refuses a save. The refusal is kept; the written form is tested offline.
+- **The screens as a person sees them** (step M1), **a journey into an encounter** (step M2) and **the owner's older campaign with a mounted pair** (step M3). No guarded session exists in
+  which a person could play them without risk to his own saves. Whether one is built is the owner's decision.
+- **Saving in combat with a running mark.** The game itself refuses to save in the middle of some fights. No such refusal has been recorded on a build with the orders: the run that asks for
+  it, keeps the answer and then uses the nearest legal save is still to be written (Q11.mark). The written form is tested offline.
 - **All load orders of all optional mods.**
 - Further gaps found while running: TO FILL IN.
 
 ## 10 · Upgrade and going back
+
+This is for a released version. The candidate of this record is not to be put into an installation with a real playthrough.
 
 For the owner and for the release notes; details and messages are in [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.md). The steps are written from the product's
 code and its offline checks. The refused and the accepted removal with a Cavalier have not run in the game.
