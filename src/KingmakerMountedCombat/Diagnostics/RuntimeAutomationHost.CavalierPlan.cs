@@ -417,7 +417,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (fixtureAdmission?.Plan != true || planSelection == null) return true;
             plan["stopHeld"] = !PlayMayGoOn();
-            if ((bool)plan["stopHeld"]) return false;
+            if ((bool)plan["stopHeld"] || !ReleaseBuilder()) return false;
             if (planMode != null) plan["abortedMode"] = PlanEndMode();
             if (!PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();

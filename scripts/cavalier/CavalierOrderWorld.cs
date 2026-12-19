@@ -276,7 +276,9 @@ public static partial class CavalierChassisProbe
                 foreach (var name in units.Keys.Where(n => !gone.Contains(n)).ToArray())
                 {
                     var unit = units[name]; var state = unit.CombatState; var c = state.Cooldown;
-                    if (!OrderStubs.TurnBased) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.Initiative = Math.Max(0f, c.Initiative - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; }
+                    // Until its initiative comes a unit only waits: nothing else of it runs (native UnitCombatCooldownsController).
+                    if (!OrderStubs.TurnBased && c.Initiative > 0f) c.Initiative = Math.Max(0f, c.Initiative - (float)each);
+                    else if (!OrderStubs.TurnBased) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; }
                     unit.Descriptor.Buffs.Tick(); FlameWorld.Fall(unit); Lie(unit);
                 }
                 FlameWorld.Follow();
@@ -288,7 +290,7 @@ public static partial class CavalierChassisProbe
         void Ready(string name, bool swift, bool full)
         {
             if (OrderStubs.TurnBased) return;
-            for (var c = units[name].CombatState.Cooldown; OrderStubs.Fighting && c.Initiative > 0f || (swift ? c.SwiftAction : c.StandardAction) > 0f || full && c.MoveAction > 0f; ) Pass(0.1);
+            for (var c = units[name].CombatState.Cooldown; c.Initiative > 0f || (swift ? c.SwiftAction : c.StandardAction) > 0f || full && c.MoveAction > 0f; ) Pass(0.1);
         }
         void Frame()
         {
@@ -302,7 +304,7 @@ public static partial class CavalierChassisProbe
             OrderStubs.Fighting = on; if (!on) SetMember(game.Player, "IsInCombat", false);
             foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); unit.CombatState.Prepared = false; if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
             SetMember(game.Player, "IsInCombat", on); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(on));
-            if (on) FlameWorld.Initiative(units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)); else foreach (var unit in units.Values) { unit.CombatState.Prepared = false; FlameWorld.Clear(unit.CombatState.Cooldown); }
+            if (on) { FlameWorld.Initiative(units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)); Late(); } else foreach (var unit in units.Values) { unit.CombatState.Prepared = false; FlameWorld.Clear(unit.CombatState.Cooldown); }
             if (!on) { order.Clear(); slot = -1; } if (!on) fights++; if (fights > 0 && orderFault == "not-renewed") { var king = (BlueprintAbilityResource)Print("Order.Lion.King.Resource"); if (units["rider"].Descriptor.Resources.ContainsResource(king)) units["rider"].Descriptor.Resources.Spend(king, units["rider"].Descriptor.Resources.GetResourceAmount(king)); }
         }
         void Ride(bool on)
@@ -423,7 +425,7 @@ public static partial class CavalierChassisProbe
             if (spec["fit"] != null) { try { K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanFit", F).Invoke(null, new object[] { units[(string)spec["fit"]["by"] ?? (string)step["actor"]], unit, spec["fit"], result }); } catch (TargetInvocationException error) { throw error.InnerException; } }
             result["target"] = new JObject { { "name", name }, { "id", unit.UniqueId }, { "hostile", true }, { "noLoot", true }, { "noXp", true }, { "canProne", true }, { "undead", unit.Descriptor.IsUndead }, { "size", unit.Descriptor.State.Size.ToString() }, { "features", features } };
             if ((bool?)step["peace"] == true) { Pass(0.1); return; }
-            if (OrderStubs.Fighting) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, true); EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); FlameWorld.Initiative(new[] { unit }); } else Fight(true); Pass(0.1);
+            if (OrderStubs.Fighting) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, true); EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); FlameWorld.Initiative(new[] { unit }); Late(); } else Fight(true); Pass(0.1);
         }
         // The running turn has ended; the next one begins with the next unit's.
         void Over() { var turn = Get(game.TurnBasedCombatController, "m_CurrentTurn"); if (turn != null) SetMember(turn, "Status", TurnController.TurnStatus.Ended); OrderStubs.Current = null; }

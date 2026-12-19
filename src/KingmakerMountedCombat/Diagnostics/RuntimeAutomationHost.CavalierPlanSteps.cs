@@ -176,13 +176,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var of = PlanUnit(step["of"]);
             var taken = planUnits.Values.Where(unit => unit.IsInState && unit != moving && unit != of).Select(unit => unit.Position).ToList();
             var beside = step["beside"] == null ? null : PlanUnit(step["beside"]);
-            for (var start = 0; start < 48; start++)
-            {
-                var point = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, start, taken);
-                var apart = point == null || beside == null ? 0f : BannerDistance(point.Value, beside.Position);
-                if (point != null && (beside == null || apart >= (float)step["least"] && apart <= (float)step["most"])) return point.Value;
-            }
-            throw new InvalidOperationException("No free point near " + step["of"]);
+            Func<Vector3, bool> within = null;
+            if (beside != null) within = point => BannerDistance(point, beside.Position) >= (float)step["least"] && BannerDistance(point, beside.Position) <= (float)step["most"];
+            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within) ?? throw new InvalidOperationException("No free point near " + step["of"]);
         }
 
         private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
@@ -801,6 +797,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
                 own = next;
                 subject = unit;
+                HoldBuilder(ui, own, subject);
             }
             var ended = false;
             try
@@ -817,7 +814,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return null;
                 }
             }
-            finally { if (!ended && Owns()) own.Cancel(); }
+            // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
+            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
         }
     }
 }

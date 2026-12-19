@@ -12,10 +12,12 @@ function Given([string]$Step, [string]$Foe) { $all = @(Get-KmcPlanEvents $Run $S
 function Attack([string]$Step, [string]$Foe, [int]$Marks, [int]$Bonus, [int]$Resisted, [string]$By = 'rider') {
     $s = Get-KmcPlanStrike $Run $Step -By $By -To $Foe -Charge $false; Assert-KmcPlanEqual (Marked $Step $Foe $By) $Marks "$Step marks on $Foe"; Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"
     Assert-KmcPlanModifier $s.roll.modifiers $wrath $Bonus 'Morale' "The attack roll of $Step"; Assert-KmcPlanModifier $s.weapon.modifiers 'CavalierChallengeFeature' $(if ($Marks) { 15 } else { 0 }) 'UntypedStackable' "The damage of $Step"
-    Resisted $s $Resisted $Step; return $s
+    $undead = [bool](Get-KmcPlanRow $Run (@($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' -and $_.as -ceq $Foe })[0].id)).result.target.undead
+    Resisted $s $Resisted $Step $(if ($undead) { 'Good','Lawful' }) ($undead -and $Marks -eq 1); return $s
 }
-# The weapon's one physical chunk loses exactly this much, or all of a smaller hit.
-function Resisted($Strike, [int]$Amount, [string]$What) { if ($Strike.chunks.Count -ne 1 -or $Strike.chunks[0].type -cne 'Physical') { throw "$What is not one physical damage." }; Assert-KmcPlanFactor $Strike $(if ($Strike.roll.confirmed) { [int]$Strike.roll.multiplier } else { 1 }) $What -Reduction ([Math]::Min($Amount, [int]$Strike.chunks[0].before)) }
+# The weapon's one physical damage counts as exactly these alignments, ignores reduction or not, and loses exactly this much, or all of a smaller
+# hit: a low roll that any reduction would swallow still shows whose alignment it carried.
+function Resisted($Strike, [int]$Amount, [string]$What, [string[]]$Own, [bool]$Ignores = $false) { if ($Strike.chunks.Count -ne 1 -or $Strike.chunks[0].type -cne 'Physical') { throw "$What is not one physical damage." }; $Lends = if ($Own) { $Own } else { @() }; $chunk = $Strike.chunks[0]; foreach ($kind in 'Good','Lawful') { Assert-KmcPlanEqual (([string]$chunk.alignment).Split(',').Trim() -ccontains $kind) ($Lends -ccontains $kind) "$What counts as $kind" }; Assert-KmcPlanEqual $chunk.ignores $Ignores "$What ignores reduction"; Assert-KmcPlanFactor $Strike $(if ($Strike.roll.confirmed) { [int]$Strike.roll.multiplier } else { 1 }) $What -Reduction ([Math]::Min($Amount, [int]$Strike.chunks[0].before)) }
 # The armor class of one roll over the target's own statistic, by which modifier, and less 2 (Exposed) against everybody but his mark.
 function Deflects([string]$Step, [string]$By, [string]$To, [int]$Adds, [int]$Exposed = 0) {
     $s = Get-KmcPlanStrike $Run $Step -By $By -To $To -Charge $false; Assert-KmcPlanEqual $s.roll.flatFooted $false "$Step flat-footed"; Assert-KmcPlanModifier $s.roll.acModifiers $shield $Adds 'Deflection' "The armor class of $Step"
@@ -58,11 +60,11 @@ Case 'C06A-2 against an unmarked undead his own alignment overcomes the reductio
 }
 Case 'C06A-3 a melee hit of the marked undead on him gives one opportunity attack with 2 on its roll and spends his opportunity' { [void](Answer 'hit-rider' 'rider' 'settle-rider') }
 Case 'C06A-3 a hit on an adjacent ally gives one too, and a hit on an ally who stands away gives none' {
-    $near = Answer 'hit-near' 'main' 'settle-near'; $far = Unanswered 'hit-far' 't-marked' 'main' 'settle-far'; Assert-KmcPlanEqual ([int]$far.attack.standing.rider[5]) 1 'opportunities at the hit on the distant ally'; Assert-KmcPlanTrue ((Apart $far.attack 'rider' 't-marked') -le (Apart $near.attack 'rider' 't-marked') + 0.3) 'The mark had left the rider.'
+    $near = Answer 'hit-near' 'main' 'settle-near'; $far = Unanswered 'hit-far' 't-marked' 'main' 'settle-far'; Assert-KmcPlanEqual ([int]$far.attack.standing.rider[5]) 1 'opportunities at the hit on the distant ally'; Assert-KmcPlanEqual (Left 'settle-far') 1 'opportunities long after the hit on the distant ally'; Assert-KmcPlanTrue ((Apart $far.attack 'rider' 't-marked') -le (Apart $near.attack 'rider' 't-marked') + 0.3) 'The mark had left the rider.'
     $close = Apart $near.attack 'riderMount' 'main'; $away = Apart $far.attack 'riderMount' 'main'; Assert-KmcPlanTrue ($close -le 2.9 -and $away -gt 3) "The ally stood $close m and $away m from the mount."
 }
 Case 'C06A-3 with his opportunity spent there is none, and that ordinary opportunity attack has no bonus' {
-    Assert-KmcPlanEqual (Left 'spend' -Before) 1 'opportunities before'; $own = Get-KmcPlanStrike $Run 'spend' -Charge $false -Opportunity; Assert-KmcPlanModifier $own.roll.modifiers $stand 0 '' 'The ordinary opportunity attack'; Resisted $own 0 'The ordinary opportunity attack'
+    Assert-KmcPlanEqual (Left 'spend' -Before) 1 'opportunities before'; $own = Get-KmcPlanStrike $Run 'spend' -Charge $false -Opportunity; Assert-KmcPlanModifier $own.roll.modifiers $stand 0 '' 'The ordinary opportunity attack'; Assert-KmcPlanEqual ((Get-KmcPlanBonus $own.roll) - (Get-KmcPlanBonus (Get-KmcPlanStrike $Run 'attack-late' -Charge $false).roll)) 0 'the attack bonus of the ordinary opportunity attack'; Assert-KmcPlanEqual $own.roll.hit $true 'its hit'; Resisted $own 0 'The ordinary opportunity attack' 'Good','Lawful' $true
     $c = Unanswered 'hit-spent' 't-marked' 'rider' 'settle-spent'; Assert-KmcPlanEqual ([int]$c.attack.standing.rider[5]) 0 'opportunities at the hit'
 }
 Case 'C06A-3 his deflection counts once on a roll to confirm against him, and an ally has none' {
@@ -74,6 +76,8 @@ Case 'C06A-3 his deflection counts once on a roll to confirm against him, and an
 Case 'C06A-3 neither he nor another of the party makes another opportunity attack in the whole run' {
     $due = @('hit-rider','rider'), @('hit-near','main') | ForEach-Object { (Get-KmcPlanStrike $Run $_[0] -By 't-marked' -To $_[1] -Charge $false).roll.id }; $own = (Get-KmcPlanStrike $Run 'spend' -Charge $false -Opportunity).attack.id
     $strikes = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.opportunity -and $Run.party -ccontains [string]$_.by }); $causes = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $Run.party -ccontains [string]$_.unit } | ForEach-Object { $_.cause } | Sort-Object)
+    # Each opportunity is asked for and paid for before it is delivered: the party's requests, commands and strikes are the same three.
+    $asked = @($Run.events | Where-Object { $_.k -ceq 'aoo' -and $Run.party -ccontains [string]$_.unit }); if ($asked.Count -ne 3 -or @($asked | Where-Object { $_.unit -cne 'rider' -or $_.to -cne 't-marked' -or $_.left -ne 1 }).Count) { throw "The party asked for and paid $($asked.Count) opportunities, not the rider's three." }
     if ($strikes.Count -ne 3 -or @($strikes | Where-Object { $_.by -cne 'rider' }).Count -or @($strikes | Where-Object { $_.id -eq $own }).Count -ne 1 -or ($causes -join ',') -cne ((@(0) + @($due) | Sort-Object) -join ',')) { throw "The party made $($strikes.Count) opportunity attacks, not the rider's three." }
 }
 Case 'Q08 a Gendarme of the order has the same attack bonus, deflection and damage against his own marked undead' {

@@ -136,8 +136,8 @@ namespace KingmakerMountedCombat.Diagnostics
             Game.Instance.State.Units.Where(u => u?.Descriptor != null && (!inGame || u.IsInGame) && !observed.Contains(u) && u.IsAlly(unit) &&
                 u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
 
-        // The life run also asks for at least awayMin horizontal metres from away.
-        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken, Vector3 away = default(Vector3), float awayMin = 0f)
+        // The life run also asks for at least awayMin horizontal metres from away, and a plan for a point that meets a second condition.
+        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken, Vector3 away = default(Vector3), float awayMin = 0f, Func<Vector3, bool> within = null)
         {
             foreach (var f in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f })
                 for (var k = 0; k < 48; k++)
@@ -147,7 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var distance = BannerDistance(nearest.clampedPosition, origin);
                     if (nearest.node != null && nearest.node.Walkable && distance >= min && distance <= max && BannerDistance(nearest.clampedPosition, away) >= awayMin &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance) &&
-                        (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition))) return nearest.clampedPosition;
+                        (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition)) && (within == null || within(nearest.clampedPosition))) return nearest.clampedPosition;
                 }
             return null;
         }
