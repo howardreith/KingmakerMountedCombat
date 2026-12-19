@@ -12,7 +12,7 @@ $script:KmcPlanShapes = [ordered]@{
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('choices')
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability')
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
@@ -192,7 +192,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.class -ceq 'Cavalier') { Build $step $where; if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
                 else { [void]$known.Remove([string]$step.actor + 'Mount') }
             }
-            'observe' { if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." } }
+            'observe' { if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." }; if (($null -eq (Get-KmcPlanField $step 'actor')) -ne ($null -eq (Get-KmcPlanField $step 'ability'))) { Fail "$where asks an ability without its actor." } }
         }
         foreach ($dice in @(Get-KmcPlanField $step 'dice')) {
             if ($null -eq $dice) { continue }
@@ -354,6 +354,10 @@ function Get-KmcPlanFoes($Run, $Strike, [string]$Owner, [double]$Feet, [string]$
         $edges = @(@($Owner, $With) | Where-Object { $_ } | ForEach-Object { $own = $Strike.attack.standing.$_; [Math]::Sqrt([Math]::Pow([double]$own[0] - [double]$foe[0], 2) + [Math]::Pow([double]$own[1] - [double]$foe[1], 2)) - [double]$Run.units.$_.body - [double]$Run.units.$name.body })
         [pscustomobject]@{ name = $name; fit = $_[1] -and $_[2] -and $_[3] -and $_[4]; near = ($edges | Measure-Object -Minimum).Minimum -le $Feet * 0.3048 + 0.001; edge = ($edges | Measure-Object -Minimum).Minimum } })
 }
+# The foe's own sight of the attacker at a strike: not blind, the attacker not hidden from it, and its native line of sight.
+function Assert-KmcPlanSeen($Strike, [string]$Foe, [string]$What) { $own = @($Strike.attack.sight | Where-Object { [string]$_[0] -ceq $Foe }); if ($own.Count -ne 1 -or $own[0][1] -ne $false -or $own[0][2] -ne $false -or $own[0][3] -ne $true) { throw "$Foe did not see $($Strike.attack.by) at $What." } }
+# The units an observed ability of the step's actor could take at that moment, by the native question.
+function Get-KmcPlanTakes($Run, [string]$Step) { return @((Get-KmcPlanRow $Run $Step).result.targets | Where-Object { $_[1] -eq $true -and $_[2] -eq $true } | ForEach-Object { [string]$_[0] }) }
 # What one order's act was charged: the action at Index (0 standard, 1 move, 2 swift), six seconds less the time since its start, and no other.
 function Assert-KmcPlanCost($Run, [string]$Step, [string]$Unit, [int]$Index) {
     $command = (Get-KmcPlanRow $Run $Step).result.command; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $Unit; phase = 'act' } | Where-Object { $_.command -eq $command }); $begun = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $Unit; phase = 'start' } | Where-Object { $_.command -eq $command })

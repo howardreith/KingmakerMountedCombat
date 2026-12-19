@@ -443,6 +443,8 @@ public static partial class CavalierChassisProbe
         }
         void Next()
         {
+            // A turn takes its frames, played or not, though the clock stands still in it.
+            if (OrderStubs.Current != null) Pass(0.1);
             UnitEntityData unit;
             do { slot++; if (slot % order.Count == 0) { slot = 0; opened += TimeSpan.FromSeconds(6); SetMember(game.TurnBasedCombatController, "RoundNumber", game.TurnBasedCombatController.RoundNumber + 1); } unit = order[slot]; }
             while (gone.Contains(Who(unit)) || !unit.Descriptor.State.IsConscious || Riding && ReferenceEquals(unit, units["riderMount"]));

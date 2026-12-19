@@ -26,6 +26,11 @@ Refuse $chain 'kill-d did not bring down t-d' 'a foe that had no hit points left
 Flame 'flame-kills' 'offer-any' 'offers of ally-g' 'an ally''s kill gives him an offer'
 Flame 'flame-kills' 'owners-all' 'The kill gave 2 offers' 'the kill gives every owner of the mark an offer'
 Flame 'flame-kills' 'offer-lasts' 'The offer after the pause' 'an offer lasts twelve seconds'
+Flame 'flame-kills' 'offer-nobody' 'whom he could take after the kill' 'the offer names nobody'
+Flame 'flame-kills' 'offer-fallen' 'whom he could take after the kill' 'the offer names the foe who fell'
+Flame 'flame-kills' 'offer-forgets' 'whom he could take after the pause' 'the offer loses its foe in the pause'
+Refuse $kills 'whom he could take after the kill' 'an offer of a foe who could not be its target' { param($p) @((Row $p 'seen-offer').result.targets | Where-Object { $_[0] -ceq 't-g' })[0][2] = $false }
+Broken { param($p) $p.steps += [pscustomobject]@{ id = 'ask-nobody'; do = 'observe'; units = @('rider'); ability = 'Order.Flame.ContinueAbility' } } 'an observed ability without its actor'
 Refuse $kills 'the pause let time pass' 'a pause in which the game went on' { param($p) (Row $p 'pause').result.paused[1] += 1 }
 Refuse $kills 'the mark of second' 'a mark the other cavalier never made' { param($p) $f = @((Row $p 'kill-f').before | Where-Object { $_.unit -ceq 't-f' })[0]; $f.buffs = @($f.buffs | Where-Object { $_.caster -cne 'second' }) }
 Refuse $kills 't-g within 15 feet of second' 'a second cavalier who had nobody to be offered' { param($p) (At $p 'kill-f' 'attack').standing.second[0] += 12 }
@@ -38,6 +43,12 @@ Flame 'flame-turns' 'daunting-free' 'the swift action after' 'Daunting Success c
 Flame 'flame-turns' 'offer-lasts' 'The offer is not running out its own time' 'an offer lasts a round longer'
 Flame 'flame-turns' 'offer-kept' 'new offers' 'the continuation leaves another offer'
 Flame 'flame-turns' 'preference-ignored' 'the swift action after' 'Daunting Success ignores its preference'
+Flame 'flame-turns' 'offer-late' 'not with the start of the turn of' 'the unused offer ends only with the end of the turn after his'
+Flame 'flame-turns' 'offer-early' 'The offer went in the turn of rider' 'the unused offer ends before he has ended his next turn'
+Flame 'flame-turns' '@crit-seven' 't-stand did not see rider' 'the other foe does not see him at the critical without the preference'
+Flame 'flame-turns' 'preference-ignored@crit-seven' 't-stand did not see rider' 'Daunting Success ignores its preference and finds nobody who sees him'
+foreach ($row in @(1,'blind'), @(2,'without the sight of somebody hidden')) { Refuse $turns 't-stand did not see rider' "a standing foe who is $($row[1])" { param($p) @((At $p 'crit-seven' 'attack').sight | Where-Object { $_[0] -ceq 't-stand' })[0][$row[0]] = $true } }
+Refuse $turns 'whom he could take after the kill' 'an unused offer that names nobody' { param($p) (Row $p 'seen-seven').result.targets[1][2] = $false }
 Refuse $turns 'his turns from the kill to the continuation' 'a continuation one turn later' { param($p) $t = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'main' -and $_.step -ceq 'turn-main' })[0]; $t.unit = 'rider'; $t.turn[1] = 'rider' }
 function Expiry($Plan) { $o = @(@((Row $Plan 'seen-eight').result.units)[0].buffs | Where-Object { $_.buff -clike 'CavalierFlameOffer*' })[0]; return @($Plan.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $o.instance })[0] }
 Refuse $turns 'not with the start of the turn of' 'an offer that went one turn late' { param($p) $e = Expiry $p; $e.turn[2] = [double]$e.turn[2] + 0.9; $e.turn[1] = 'ownerMount' }
@@ -45,11 +56,22 @@ Refuse $turns 'did not last to the end of his next turn' 'an offer that ended in
 Refuse $turns 'the swift action of his next turn' 'a borrowed action that was never paid' { param($p) @((Row $p 'seen-five').result.units | Where-Object { $_.unit -ceq 'rider' })[0].actions[2] = 0 }
 Refuse $turns 'opportunities spent' 'a critical off his turn that cost no opportunity' { param($p) @((Row $p 'crit-ally').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[3] += 1 }
 Refuse $turns 'demoralize checks' 'a check that was no demoralization' { param($p) (At $p 'crit-ally' 'skill').stat = 'SkillStealth' }
-# The same end while his own turn is closing: stamped with that turn, and recorded before the next one starts.
-$ending = Read-Sample $turns { param($p) $e = Expiry $p; $e.turn = @($e.turn[0], 'rider', ([double]$e.turn[2] - 0.5)); $own = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'rider' -and $_.n -lt $e.n })[-1]
-    $next = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.n -gt $own.n -and $_.unit -cne 'riderMount' })[0]; if ($next.n -gt $e.n) { throw 'the sample already ends it before the next turn' }
-    $at = $next.n; $e.t = $next.t; foreach ($row in $p.events) { if ($row.n -ge $at -and $row.n -lt $e.n) { $row.n++ } }; $e.n = $at; $p.events = @($p.events | Sort-Object { [int]$_.n }) }
-Check ($null -eq $ending) ('OFFLINE an offer that goes while his own turn is ending is accepted' + $(if ($ending) { ' -- ' + $ending.Substring(0, [Math]::Min(300, $ending.Length)) }))
+# The legal ways to end it beside the world's own: before the trace hears of the turn's start in that same frame, and between two turns. Then the same
+# places with his own turn still running, and a later frame of the right turn, whose game time and stamp are those of its start.
+function Expire($Plan, $Unit, [int]$Frames, [bool]$Before) {
+    $e = Expiry $Plan; $starts = @($Plan.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -cne 'riderMount' }); $own = @($starts | Where-Object { $_.unit -ceq 'rider' -and $_.n -lt $e.n })[-1]; $next = @($starts | Where-Object { $_.n -gt $own.n })[0]
+    if ($next.n -gt $e.n -or $next.f -ne $e.f) { throw 'the sample does not end it with the next start' }
+    $e.f = $next.f + $Frames; $e.turn = @($e.turn[0], $Unit, $e.turn[2]); if (-not $Before) { return }
+    $at = $next.n; foreach ($row in $Plan.events) { if ($row.n -ge $at -and $row.n -lt $e.n) { $row.n++ } }; $e.n = $at; $Plan.events = @($Plan.events | Sort-Object { [int]$_.n })
+}
+function Follower($Plan) { return [string](Expiry $Plan).turn[1] }
+foreach ($row in @('in the frame of the start, before the trace hears of it', 0, $true), @('between two turns', -3, $false)) {
+    $why = Read-Sample $turns { param($p) $unit = if ($row[2]) { Follower $p } else { $null }; Expire $p $unit $row[1] $true }; Check ($null -eq $why) ("OFFLINE an unused offer that ends $($row[0]) is accepted" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(300, $why.Length)) }))
+}
+Refuse $turns 'not with the start of the turn of' 'an offer that went while he was still acting' { param($p) Expire $p 'rider' -3 $true }
+Refuse $turns 'not with the start of the turn of' 'an offer that went some frames into the right turn' { param($p) Expire $p (Follower $p) 9 $false }
+$followers = @(@('') + @(1..3 | ForEach-Object { "seed-$_" }) | ForEach-Object { Follower (ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc 'cav07-plan-flame-turns-01' $_)).game.cavalierIsolatedCold.combatFixture.plan } | Select-Object -Unique)
+Check ($followers.Count -gt 1) "OFFLINE the accepted samples let different units follow him: $($followers -join ', ')"
 
 # Foolhardy Rush and Daunting Success.
 Flame 'flame-l15' 'rush-total' 'roll-ten Rush' 'the total of the initiative decides about the Rush'
@@ -57,6 +79,14 @@ Flame 'flame-l15' 'rush-caught' 'strike-flat flat-footed' 'the Rush leaves him f
 Flame 'flame-l15' 'rush-short' 'The speed changed on the way in walk-mounted' 'the Rush ends in the middle of the first move'
 Flame 'flame-l15' 'walk-again' 'times as fast as the second' 'the second move is faster than its speed'
 Flame 'flame-l15' 'daunting-free' 'crit-on left a swift action' 'Daunting Success costs no swift action'
+Flame 'flame-l15' 'rush-brakes' 'The speed changed on the way in walk-mounted' 'the Rush ends while the mover brakes, less than half a metre before the end'
+Accept (New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'sampled-first') 'flame-l15 with the last step measured before the product sees the path end'
+Check (@((Row (ConvertFrom-Json -InputObject $dash).game.cavalierIsolatedCold.combatFixture.plan 'walk-foot').result.walks[0]).Count -eq 2) 'OFFLINE the accepted sample ends the Rush in the frame of the last step'
+Refuse $dash 'The speed changed on the way in walk-foot' 'a last step without the Rush while the path went on' { param($p) (Row $p 'walk-foot').result.walks[0][1][4] = 1 }
+Refuse $dash 'The speed changed on the way in walk-foot' 'two last frames without the Rush' { param($p) (Row $p 'walk-foot').result.walks[0][1][3] = 2 }
+Refuse $dash 'The speed changed on the way in back-foot' 'a second move whose last step had another speed' { param($p) $w = (Row $p 'back-foot').result.walks; $w[0] = @($w[0][0], @(0.1, 0.05, 50, 1, 0)) }
+Flame 'flame-l15' '@crit-off' 't-two did not see rider at crit-off' 'the other foe does not see him at the critical without the preference'
+Flame 'flame-l15' '@crit-again' 't-two did not see rider at crit-again' 'the other foe does not see him at the second critical'
 Refuse $dash 'no single move' 'a first order that ended short' { param($p) (Row $p 'walk-foot').result.orders = 2 }
 Refuse $dash 'the speed of the second move' 'a second move with the Rush''s speed' { param($p) (Row $p 'back-foot').result.walks[0][0][2] += 10 }
 Refuse $dash 'he still waited at the blow' 'a blow after he could act' { param($p) (At $p 'strike-flat' 'attack').waiting = @() }
