@@ -28,11 +28,12 @@ worth. If this text and the ledger differ, the ledger counts. Human acceptance a
 - Each point names what shows it: a plan or scenario **and the assertions of that run's reader**. A run's PASS alone shows nothing. The readers are the candidate's own, taken from its
   source and asked again about the recorded evidence. Scenarios whose readers name no assertions have named observations of single values, looked at only after their reader has accepted
   the record. Where several runs can show a point, any one will do. The start without the mod is judged by its observer's
-  two files, from which the record is composed again.
+  two files, from which the record is composed again. If the game ended before the observer wrote, the run is a failure and shows nothing.
 - The outcome of a run is the launcher's last word, the closed entry of the workflow budget, not the result file written before it. Every launch since the package was built is
   listed once, also one refused before it touched anything.
 - A record belongs to a launch by its time, not by the run ID it lies under, so a launch refused under an old ID has an entry of its own.
-- Every run that opened its transactions needs both restoration receipts and a settlement, or a recovery from that run's own snapshot, whatever its verdict. Three old receipts without either are named
+- Every run that opened its transactions needs both restoration receipts and a settlement, or a recovery from that run's own snapshot and settings, whatever its verdict. A launch that failed before them
+  needs the launcher's own records of that: no game started, Mods and saves unchanged, the profile settled. Anything less stays open. Three old receipts without either are named
   in the contract, bound to their bytes.
 - The candidate is the reviewed source with one line changed. The package is opened and its files are hashed, and every run must have staged that very package. A review counts with the
   reviewer's preserved text on that child and the commit he was given. For the six children of Sprints 01 to 03 the contract names the owner's merge of each. A blocking issue closes only by the condition the contract sets for it. The combined source under the switch needs a review of its own.
@@ -117,7 +118,8 @@ History only. None of it counts for the candidate; the matrix in [SPRINT-08B-DES
 - Sprints 01 to 03 have passing native runs for creation, the bond, Challenge, Cavalier's Charge, Tactician, Banner, and saves with cold loads, on 19 builds older
   than the orders, the Gendarme and the public offer.
 - Sprint 04, build `b6febe99`, DLL `1ba40463...`: `mighty-l11`, `supreme-l20` and `gendarme-l20` passed with exact restoration. The first attempts of the first two, on
-  `eaef83a5`, failed through a fault of the lab's trace. All five runs are in the ledger under "earlier".
+  `eaef83a5`, failed through a fault of the lab's trace. On the build that goes to main, `eec0e7ef`, all three have passed again. All eight runs are in the ledger
+  under "earlier".
 - Sprints 05 to 07: TO FILL IN.
 
 ## 5 · Regression
@@ -155,9 +157,9 @@ acceptance to a preserved record: for Sprints 01 to 03 the owner's merge into ma
 | The combined source under the switch | - | TO FILL IN. Without it the ledger stays at HOLD |
 | 08C this verdict | - | TO FILL IN, outside its own review |
 
-Supporting work: plan engine and Sprint 04 plans, 8 rounds, accepted at `b6febe99`; Sprint 04 exit, 3 rounds, accepted at `9fa2532f` on the condition that its three
-plans pass again on that exact build; smaller DLL, 1 round, accepted with one minor finding; patch policy of the orders, 1 round, accepted; Sprint 05 plans, 4 rounds, accepted at
-`e233e315`; Sprint 06 plans, 3 rounds, accepted at `0901af26`; Sprint 07 plans, 2 rounds, changes required, corrected at `a82d4b7f` and in round 3; breadth plans, 1 round, changes required, corrected at
+Supporting work: plan engine and Sprint 04 plans, 8 rounds, accepted at `b6febe99`; Sprint 04 exit, 5 rounds, accepted at `eec0e7ef` on the condition that its three
+plans pass again on that exact build, which they did; smaller DLL, 1 round, accepted with one minor finding; patch policy of the orders, 1 round, accepted; Sprint 05 plans, 4 rounds, accepted at
+`e233e315`; Sprint 06 plans, 3 rounds, accepted at `0901af26`; Sprint 07 plans, 4 rounds, accepted with minor findings at `dd3f72b3`; breadth plans, 1 round, changes required, corrected at
 `19dc59d9`.
 
 ## 7 · Known issues
@@ -171,7 +173,7 @@ plans pass again on that exact build; smaller DLL, 1 round, accepted with one mi
 | K05 | known | Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call |
 | K06 | known | A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. Older than the Cavalier, not corrected |
 | K07 | known | A Remote Desktop connection during a lab run can stop its settlement; the lab then stays locked until a reviewed recovery |
-| K08 | blocks the verdict | The plans of Sprint 06 are accepted. The corrected plans of Sprint 07 are in round 3, and those of `codex/kmc-cav-08-breadth` are not accepted after round 1. Their passes count only after the plans are accepted |
+| K08 | blocks the verdict | The plans of Sprints 06 and 07 are accepted. Those of `codex/kmc-cav-08-breadth` are corrected and not accepted after round 1. Their passes count only after the plans are accepted |
 
 ## 8 · Limits a player can meet
 
@@ -222,10 +224,10 @@ code and its offline checks. The refused and the accepted removal with a Cavalie
 1. **Before the upgrade** copy the whole `Saved Games` folder, keep the 0.2.22 package, and make a save named for "before Cavalier".
 2. **Upgrade** by installing the new package over the old one. Saves without a Cavalier are meant to stay as they are; loading such a save on the candidate is TO FILL IN (Q11).
 3. **Going back to 0.2.22**: load a save from before the first Cavalier level. No older version knows the class, and nobody promises that it loads a save with one.
-4. **Removing the mod** has a price: a retrained character keeps his experience and place, but loses his action bar, his running effects and his Horse or Riding Dog for good, and what he wears
-   goes to the shared inventory. Take off what the animal wears first. (Read from the game's code, not seen yet.) Retrain every Cavalier and every owner of the mod's mounts and feats, let effects end, press Ctrl+Shift+F11 outside combat, and remove the mod only
+4. **Removing the mod** has a price: a retrained character keeps his experience and place, but the layout of his action bar is reset, many running effects end while some can stay,
+   what he wears goes to the shared inventory, and his Horse or Riding Dog is gone for good. Take off what the animal wears first. (Read from the game's code, not seen yet.) Retrain every Cavalier and every owner of the mod's mounts and feats, let effects end, press Ctrl+Shift+F11 outside combat, and remove the mod only
    when the message says "Prepared" and names the save. Load that save and no other. It is refused while anyone in the party or the loaded area still has something of the mod. After a lent Danger
-   Ward button is gone its place on the bar can stay until that character is selected once; the refusal names the place. The mod cannot be switched off during an open level-up that needs it.
+   Ward button is gone, its place on the bar can stay until that character is selected once; the refusal names the place. The mod cannot be switched off during an open level-up that needs it.
 5. **If the class is missing after an upgrade**, do not save over anything. Read the reason in the mod log first.
 
 ## 11 · Sources and archives

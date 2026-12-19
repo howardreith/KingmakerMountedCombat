@@ -194,28 +194,28 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The corrected plan is in review (plans07 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-kills",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The corrected plan is in review (plans07 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-l15",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The corrected plan is in review (plans07 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-l5",
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The corrected plan is in review (plans07 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-pair",
@@ -229,7 +229,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The corrected plan is in review (plans07 r03). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is accepted (plans07 r04). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/gendarme-l20",
@@ -526,6 +526,36 @@
       "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
       "gameResultSha256": "cda2756998e04d1ed86a3e7e9e5ebd33828cae211759dee1e6c2a46b872f10bd",
       "note": "Sprint 04 milestone build, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-mighty-l11-03",
+      "entry": "cavalier-sprint04-20261218:20261219T060038351Z:45628:9aa6e21b",
+      "selection": "plan/mighty-l11",
+      "result": "PASS",
+      "commit": "eec0e7ef9de7e407744134701c72d6948e785ba8",
+      "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
+      "gameResultSha256": "c0da4c1b8fa742f4158e2d79c33c7129caf7185177ac00da2e2126f545d6b3e7",
+      "note": "Sprint 04 as reviewed for its merge, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-supreme-l20-03",
+      "entry": "cavalier-sprint04-20261218:20261219T060813709Z:46956:64799a7e",
+      "selection": "plan/supreme-l20",
+      "result": "PASS",
+      "commit": "eec0e7ef9de7e407744134701c72d6948e785ba8",
+      "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
+      "gameResultSha256": "2787d87ae258645d7dc3fd600835124760c50bc520de47058fac2f634543aca7",
+      "note": "Sprint 04 as reviewed for its merge, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-gendarme-l20-02",
+      "entry": "cavalier-sprint04-20261218:20261219T061558214Z:10788:600b5382",
+      "selection": "plan/gendarme-l20",
+      "result": "PASS",
+      "commit": "eec0e7ef9de7e407744134701c72d6948e785ba8",
+      "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
+      "gameResultSha256": "d591d60570604049c621884b4740da1d408f134567f51afaffb499246ae90b1f",
+      "note": "Sprint 04 as reviewed for its merge, older than the orders."
     }
   ],
   "reviews": [
@@ -722,7 +752,7 @@
       "id": "K08",
       "level": "blocking",
       "status": "open",
-      "text": "The plans of Sprint 06 are accepted (plans06 r03). The corrected plans of Sprint 07 are in review (plans07 r03), and those of codex/kmc-cav-08-breadth are not accepted after their first review (breadth r01). Their passes cannot be accepted before the plans are."
+      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their first review (breadth r01). Their passes cannot be accepted before the plans are."
     }
   ]
 }

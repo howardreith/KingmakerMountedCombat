@@ -80,7 +80,8 @@ available" for line 2. Two foes at charging distance on open ground, one of them
 **Prepared:** a Cavalier of the Paw of level 2 or more with all three wards unspent, a companion with poor Fortitude and Will saves, and foes that ask him for **both kinds in the same round**. A second
 companion who also stands under a ward and makes no save. A base Cavalier with a teamwork feat, and a Gendarme.
 
-1. Give **two** wards, Fortitude and Will. They reach him and every ally near him. A button **Danger Ward Reaction** appears on each companion's own bar. Turn it on for the first one.
+1. Give **two** wards, Fortitude and Will. They reach him and every ally near him. Each companion gets a button **Danger Ward Reaction**. It
+   goes to his own bar if the game fills bars by itself; if not, select him and find it among his abilities. That the bar stays empty then is no fault. Turn it on for the first one.
 2. Let him fail such a save with an immediate action free. The log shows both dice and the ward. The second roll has +4 **competence**, so it adds less if he already has a
    competence bonus on that save. The second die counts even if it is worse.
 3. Watch what it costs. On another's turn: the swift action of his next turn. On his own turn: this turn's swift action. In real time: no swift or immediate action for six
@@ -119,8 +120,8 @@ left. Charge damage can be read in the log beside the blow; the multiplier stand
 5. Retrain one of them out of Cavalier. **Outside combat** press Ctrl+Shift+F11 and confirm the question. The message must **refuse** and name the other Cavaliers, and no save
    appears. Do not go further in this step.
 
-   Retraining has its price, also in a test. The character, his experience and his place stay. His action bar is emptied, what he wears goes to the shared inventory, running effects end, and the Horse or Riding
-   Dog is gone for good. Take off what the animal wears first; it is not known yet what becomes of it. All this is read from the game's code and was not seen in the game.
+   Retraining has its price, also in a test. The character, his experience and his place stay. The layout of his action bar is reset: the game may fill it anew, but not as you had it. What he
+   wears goes to the shared inventory. Many running effects end, and some can stay. The Horse or Riding Dog is gone for good. Take off what the animal wears first; it is not known yet what becomes of it. All this is read from the game's code and was not seen in the game.
 
 ## M2 · On the road (15 minutes)
 
