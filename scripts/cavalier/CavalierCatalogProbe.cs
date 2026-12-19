@@ -444,6 +444,8 @@ public static partial class CavalierChassisProbe
             if (graph == null) throw new InvalidOperationException("not registered: " + Get(service, "Failure"));
             var finished = ((IEnumerable)Get(K("KingmakerMountedCombat.Integration.CavalierOrderBlueprints"), "Modules")).Cast<object>().Select(m => Get(m, "Order").ToString()).ToArray();
             unfinished = CatalogOrders.Except(finished).ToArray();
+            // The gate of Sprint 08B plays its own cases in this world (CavalierPublicProbe.cs).
+            if (publicCases != null) { publicCases(n, service, graph); Console.WriteLine("CAVALIER PUBLIC RUNS PASS=" + passed + " FAIL=" + failures.Count); return failures.Count > 0 || passed == 0 ? 1 : 0; }
             CatalogIdentities(graph, priorIdentities);
             CatalogPresentation(n, graph, dump);
             CatalogRefusals();

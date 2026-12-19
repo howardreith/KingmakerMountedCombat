@@ -86,47 +86,55 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!Sprint5Fixture.Click(nativeControls, rider, ability, target)) throw new InvalidOperationException("The native click was refused: " + ability.name + ".");
         }
 
+        // Will, the third save: cast as the ability's own button does, with its native action.
+        private static UnitUseAbility PublicCast(UnitDescriptor paw)
+        {
+            var parent = PublicWard(paw);
+            var cast = new UnitUseAbility(new AbilityData(parent.Data, parent.Blueprint.GetComponent<AbilityVariants>().Variants[2]), new TargetWrapper(paw.Unit));
+            paw.Unit.Commands.Run(cast);
+            return cast;
+        }
+
+        private static bool PublicLent(UnitDescriptor unit) => unit.ActivatableAbilities.Enumerable.Any(fact => fact.Blueprint.AssetGuid == CavalierBlueprintIds.Guid("Order.Paw.Ward.Toggle"));
+
+        private static JArray PublicWards(Game game) => new JArray(PublicUnits(game).SelectMany(unit => unit.Descriptor.Buffs.Enumerable.Where(buff => buff.Blueprint.GetComponent<CavalierDangerWard>() != null)
+            .Select(buff => unit.UniqueId + ":" + buff.Blueprint.name)).ToArray());
+
+        private bool PublicMounted(UnitDescriptor rider) => relationship.World.Registry.FindActive(rider.Unit)?.Boundary.State == RelationshipState.Mounted;
+
         private void PublicRemovalSteps(Game game, CavalierClassService service, UnitDescriptor sword, UnitDescriptor paw, JToken into)
         {
             var graph = service.Graph;
             var main = game.Player.MainCharacter.Value.Descriptor;
-            var toggle = CavalierBlueprintIds.Guid("Order.Paw.Ward.Toggle");
-            var registry = relationship.World.Registry;
             UnitUseAbility cast = null;
             var frames = 0;
-            Func<bool> lent = () => main.ActivatableAbilities.Enumerable.Any(fact => fact.Blueprint.AssetGuid == toggle);
-            Func<bool> mounted = () => registry.FindActive(sword.Unit)?.Boundary.State == RelationshipState.Mounted;
-            Func<JArray> wards = () => new JArray(PublicUnits(game).SelectMany(unit => unit.Descriptor.Buffs.Enumerable.Where(buff => buff.Blueprint.GetComponent<CavalierDangerWard>() != null)
-                .Select(buff => unit.UniqueId + ":" + buff.Blueprint.name)).ToArray());
             Func<JArray> memories = () => new JArray(PublicUnits(game).Where(unit => unit.Descriptor.UISettings != null).Select(unit => (object)new JArray(unit.UniqueId, CavalierPublicSteps.Memory(unit.Descriptor))).ToArray());
             Func<JObject> check = () => new JObject { ["accepted"] = removal.Begin(), ["state"] = removal.State.ToString(), ["status"] = removal.Status, ["references"] = new JArray(removal.LastAssessment.PermanentReferences.ToArray()) };
 
             // A ward on an ally who is no Cavalier: the toggle it lends stands on his action bar, and the bar may keep the slot after the ward.
             Then("cast", () => {
                 game.IsPaused = false;
-                var parent = PublicWard(paw);
-                cast = new UnitUseAbility(new AbilityData(parent.Data, parent.Blueprint.GetComponent<AbilityVariants>().Variants[2]), new TargetWrapper(paw.Unit));
-                paw.Unit.Commands.Run(cast);
+                cast = PublicCast(paw);
             });
-            Then("toggle lent", () => { into["cast"] = cast.Result + "/" + cast.IsActed; return cast.IsFinished && lent(); }, 30);
-            Then("select main", () => { into["wards"] = wards(); PublicSelect(main.Unit); });
+            Then("toggle lent", () => { into["cast"] = cast.Result + "/" + cast.IsActed; return cast.IsFinished && PublicLent(main); }, 30);
+            Then("select main", () => { into["wards"] = PublicWards(game); PublicSelect(main.Unit); });
             Then("toggle on the bar", () => (into["barWithWard"] = CavalierPublicSteps.Bar(main)).Any(), 15);
             // The pair mounts, through the native ability, so the refusal below can be seen to leave it alone.
             Then("mount", () => PublicClick(sword.Unit, nativeControls.MountAbility, sword.Pet));
-            Then("mounted", () => mounted() && sword.Unit.Commands.Empty, 30);
-            Then("ward ends", () => { game.IsPaused = false; return !wards().Any() && !lent(); }, 120);
+            Then("mounted", () => PublicMounted(sword) && sword.Unit.Commands.Empty, 30);
+            Then("ward ends", () => { game.IsPaused = false; return !PublicWards(game).Any() && !PublicLent(main); }, 120);
             Then("refusal", () => {
                 into["barAfterWard"] = CavalierPublicSteps.Bar(main);
                 var files = PublicFiles();
                 var refusal = check();
                 into["refusal"] = refusal;
-                refusal["mounted"] = mounted();
+                refusal["mounted"] = PublicMounted(sword);
                 refusal["filesBefore"] = files;
                 refusal["filesAfter"] = PublicFiles();
-                ColdAssert(!refusal.Value<bool>("accepted") && refusal["references"].Any() && mounted(), "refused, still mounted");
+                ColdAssert(!refusal.Value<bool>("accepted") && refusal["references"].Any() && PublicMounted(sword), "refused, still mounted");
                 PublicClick(sword.Unit, nativeControls.DismountAbility, sword.Unit);
             });
-            Then("dismounted", () => registry.FindActive(sword.Unit) == null && sword.Unit.Commands.Empty, 30);
+            Then("dismounted", () => !PublicMounted(sword) && sword.Unit.Commands.Empty, 30);
 
             // An open level that took the class holds the switch-off up; canceled, it does not.
             Then("experience", () => PublicRaise(game, sword, 2, (JObject)into));
