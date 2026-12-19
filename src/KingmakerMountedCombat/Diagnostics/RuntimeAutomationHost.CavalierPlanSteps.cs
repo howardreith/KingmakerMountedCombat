@@ -378,12 +378,14 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var mount = rider.Descriptor.Pet;
             yield return PlanReady(rider, false);
-            var refused = nativeControls.DispatchRejectedCount;
+            var earlier = nativeControls.LastDispatchRefusal;
             if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
             yield return PlanWait(() =>
             {
                 // The ability then ends in success without a pair: its reason belongs in the record.
-                if (nativeControls.DispatchRejectedCount != refused) throw new InvalidOperationException("The mount was refused: " + relationship.LastResult);
+                var refusal = nativeControls.LastDispatchRefusal;
+                if (!ReferenceEquals(refusal, earlier) && refusal.Kind == NativeMountedControlKind.MountCompanion && refusal.CasterId == rider.UniqueId && refusal.TargetId == mount.UniqueId)
+                    throw new InvalidOperationException("The mount was refused: " + refusal.Reason);
                 return PlanMounted(rider) && rider.Commands.Empty && mount.Commands.Empty;
             }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);

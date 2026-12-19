@@ -16,10 +16,6 @@ namespace KingmakerMountedCombat.Domain
     /// elsewhere, or past the end. Each lease therefore owns one inert
     /// reservation that occupies its target's exact slot from before detachment
     /// until the target is verified back in front of it.
-    /// A parentless target has no slot: the game's player keeps no order of scene
-    /// roots (every root reads sibling index 0, and placing one does nothing). It
-    /// is returned to its exact scene, and nothing reserves a place there. Native
-    /// leaves a unit's view parentless when it rebuilds it, as a retraining does.
     /// </remarks>
     public sealed class ScopedTransformAttachmentLease<TNode, TPosition, TRotation, TScale>
         where TNode : class
@@ -132,15 +128,14 @@ namespace KingmakerMountedCombat.Domain
         public bool HoldsSiblingReservation => reservation != null;
 
         /// <summary>
-        /// Read-only observation: the place the target returns to is still held, by the
-        /// owned reservation in the captured container; a detached scene root needs none.
-        /// False for an inactive lease or before the slot was verified.
+        /// Read-only observation: the owned reservation still exists in the captured
+        /// container. False for an inactive lease or before the slot was verified.
         /// </summary>
         public bool SiblingReservationIntact
         {
             get
             {
-                try { return IsAcquired && (originalParent == null ? detachStarted : SlotReservation() != null); }
+                try { return IsAcquired && SlotReservation() != null; }
                 catch { return false; }
             }
         }
@@ -186,17 +181,6 @@ namespace KingmakerMountedCombat.Domain
             // Own the lease before mutation. If an engine call throws after partial
             // work, ordinary rollback still has the complete snapshot.
             IsAcquired = true;
-
-            if (originalParent == null)
-            {
-                detachStarted = true;
-                setParent(target, attachmentParent, true);
-                if (!nodeComparer.Equals(getParent(target), attachmentParent))
-                {
-                    throw new InvalidOperationException("The scene root did not take its attachment parent.");
-                }
-                return;
-            }
 
             // Hold the exact slot before the target leaves it, so returning it can
             // never depend on which siblings are absent at that later moment.
@@ -315,19 +299,10 @@ namespace KingmakerMountedCombat.Domain
             return true;
         }
 
-        // Returns the verified slot index of the target, or -1 when unverified or when it is a scene root, which has none.
+        // Returns the verified slot index of the target, or -1 when unverified.
         private int ReturnTargetToSlot(ICollection<Exception> failures)
         {
             var priorFailures = failures.Count;
-            if (originalParent == null)
-            {
-                LastRestoreUsedReservation = false;
-                LastRestoreUsedCapturedOrdinal = false;
-                TryRestore(() => moveToContainer(node, originalContainer), "parent", failures);
-                TryVerify(() => IsInOriginalContainer(node), "parent", failures);
-                slotVerified = failures.Count == priorFailures;
-                return -1;
-            }
             TNode slot = null;
             TryRestore(() => slot = SlotReservation(), "sibling slot reservation lookup", failures);
             LastRestoreUsedReservation = slot != null;
