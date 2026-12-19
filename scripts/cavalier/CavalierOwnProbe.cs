@@ -51,12 +51,13 @@ public static class CavalierOwnProbe
         Func<string, string> hash = text => (string)Call(selection, "Hash", text);
         Func<string, string, string, string> read = (name, plan, manifest) =>
         {
-            object s = Activator.CreateInstance(selection); Set(s, "Name", "own-save"); Set(s, "Text", plan); Set(s, "Manifest", manifest.Replace("HASH", hash(plan))); Set(s, "Sha256", hash(plan)); Set(s, "ManifestSha256", hash(manifest.Replace("HASH", hash(plan))));
+            object s = Activator.CreateInstance(selection); Set(s, "Name", (string)JObject.Parse(plan)["name"]); Set(s, "Text", plan); Set(s, "Manifest", manifest.Replace("HASH", hash(plan))); Set(s, "Sha256", hash(plan)); Set(s, "ManifestSha256", hash(manifest.Replace("HASH", hash(plan))));
             return Refused(() => Call(host, "PlanListed", s, name));
         };
         const string save = "{\"name\":\"own-save\",\"steps\":[{\"do\":\"mode\"},{\"do\":\"save\"}]}", none = "{\"name\":\"own-save\",\"steps\":[{\"do\":\"mode\"}]}", twice = "{\"name\":\"own-save\",\"steps\":[{\"do\":\"save\"},{\"do\":\"save\"}]}";
         Func<string, string, string> row = (run, leaf) => "{\"schema\":1,\"plans\":[{\"name\":\"own-save\",\"sha256\":\"HASH\",\"runs\":[\"" + run + "\"]" + (leaf == null ? "" : ",\"save\":\"" + leaf + "\"") + "}]}";
         Check(read(First, save, row(First, own)) == null, "the declared writer with its declared leaf and one save step is read");
+        const string named = "{\"name\":\"own-saved\",\"steps\":[{\"do\":\"save\"}]}"; Check(read(First, named, row(First, own).Replace("own-save", "own-saved")) != null, "a writer's plan of another name is refused, whatever its row says");
         foreach (var wrong in new[] { new[] { First, save, null, "without its declared leaf" }, new[] { First, save, "Manual_2_KMC_CAV_PARTY.zks", "with another run's leaf" }, new[] { First, none, own, "without the step" }, new[] { First, twice, own, "with two save steps" },
             new[] { "cav08-plan-own-save-03", save, own, "as an undeclared run" }, new[] { "cav05-plan-lion-call-01", save, null, "in another plan's run" }, new[] { "cav05-plan-lion-call-01", none, own, "as a leaf declared for another run" } })
             Check(read(wrong[0], wrong[1], row(wrong[0], wrong[2])) != null, "the save step is refused " + wrong[3]);
