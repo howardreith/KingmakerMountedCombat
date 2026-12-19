@@ -317,6 +317,10 @@
       "id": "cavalier-charges",
       "title": "Cavalier Mighty Charge and the level 20 capstones (Sprint 04)",
       "paths": [
+        "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
+        "src/KingmakerMountedCombat/Integration/MountedChargeGeometry.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierChargeEffects.cs",
         "src/KingmakerMountedCombat/Domain/CavalierChargeRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierMightyCharge.cs",
         "src/KingmakerMountedCombat/Integration/CavalierCapstones.cs",
