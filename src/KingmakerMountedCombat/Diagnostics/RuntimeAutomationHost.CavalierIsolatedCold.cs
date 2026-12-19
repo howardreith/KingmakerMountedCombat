@@ -295,7 +295,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             PartyPeace(false);
-            if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;
+            if (coldPause == true) Game.Instance.IsPaused = true; else if (coldPause == false) ResumePlay();
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();
             coldEvidence["assertionPassCount"] = coldPasses;

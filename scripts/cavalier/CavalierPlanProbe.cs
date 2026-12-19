@@ -98,7 +98,7 @@ public static class CavalierPlanProbe
         Set(request, "Scenario", "cavalier-plan"); Set(admission, "request", request); Set(host, "fixtureAdmission", admission); Set(host, "plan", new JObject()); Set(host, "planUnits", new Dictionary<string, UnitEntityData>());
         UnitEntityData rider = Unit("id-rider"), other = Unit("id-other"); var manager = Blank<Kingmaker.UI.Selection.SelectionManager>(); Set(manager, "SelectedUnits", new List<UnitEntityData> { rider });
         var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object held = shown.GetValue(null, null);
-        foreach (var pair in new[] { new { on = type, name = "CavalierDialogShown", with = "No" }, new { on = type, name = "PlanControlsSettled", with = "Yes" } })
+        foreach (var pair in new[] { new { on = type, name = "CavalierDialogShown", with = "Dialogs" }, new { on = type, name = "PlanControlsSettled", with = "Yes" } })
             harmony.Patch(pair.on.GetMethod(pair.name, F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(pair.with, F)), null, null);
         harmony.Patch(type.GetMethod("PlanReselect", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("SelectHere", F)));
         try
@@ -123,8 +123,8 @@ public static class CavalierPlanProbe
         var settings = Blank<Kingmaker.UI.SettingsUI.SettingsRoot.SettingsListScreen>(); var root = Blank<Kingmaker.UI.SettingsUI.SettingsRoot>(); Set(root, "Settings", settings);
         blueprintRoot = Blank<Kingmaker.Blueprints.Root.BlueprintRoot>(); Set(blueprintRoot, "SettingsRoot", root);
         harmony.Patch(typeof(Game).GetProperty("BlueprintRoot", F).GetGetMethod(), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("GiveRoot", F)), null, null);
+        harmony.Patch(type.GetMethod("PlanHeld", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Held", F)), null, null);
         harmony.Patch(typeof(Kingmaker.UI.SettingsUI.SettingsEntityBase).GetMethod("GetSavedValueString", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Saved", F)), null, null);
-        harmony.Patch(type.GetMethod("PlanHeld", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Yes", F)), null, null);
         harmony.Patch(K("Diagnostics.CavalierCombatFixtureAdmission").GetMethod("AssertLive", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Skip", F)), null, null);
         foreach (bool prefers in new[] { false, true }) foreach (bool turns in new[] { false, true })
         {
@@ -144,37 +144,65 @@ public static class CavalierPlanProbe
 
     // ---- retraining: the product's own iterator over a builder whose commits close it and open its successor in the same call, as the native
     // one does. The commits themselves, their level-up and the two cancelled windows are stand-ins.
-    static CharacterBuildController builder; static UnitEntityData retrained; static int retrainedLevels, commits, wrongLevel; static readonly List<object> cancelled = new List<object>();
+    static CharacterBuildController builder; static UnitEntityData retrained; static int retrainedLevels, commits, wrongLevel, failsAt, closings; static bool sticks; static readonly List<object> cancelled = new List<object>();
     static LevelUpController Opened(UnitDescriptor unit, int next)
     {
-        var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; return made;
+        var made = Blank<LevelUpController>(); var state = Blank<LevelUpState>(); Set(state, "NextLevel", next); Set(made, "State", state); Set(made, "Unit", unit); Set(builder, "LevelUpController", made); builder.Unit = unit; builder.IsShow = true; return made;
     }
     public static bool OpenRespec(object __instance) { Opened(Unit(retrained.UniqueId).Descriptor, 1); return false; }
     public static bool CommitLevel(object __instance, Action assertBuilder, ref bool __result)
     {
-        assertBuilder(); commits++; var levels = (JArray)Get(__instance, "Levels"); levels.Add(new JObject()); __result = levels.Count < retrainedLevels;
-        if (__result) Opened(retrained.Descriptor, levels.Count + 1 + wrongLevel); else { Set(builder, "LevelUpController", null); builder.Unit = null; }
+        assertBuilder(); var levels = (JArray)Get(__instance, "Levels"); if (levels.Count + 1 == failsAt) throw new InvalidOperationException("the choice of level " + failsAt + " was refused"); commits++; levels.Add(new JObject()); __result = levels.Count < retrainedLevels;
+        if (__result) Opened(retrained.Descriptor, levels.Count + 1 + wrongLevel); else { Set(builder, "LevelUpController", null); builder.Unit = null; builder.IsShow = false; }
         return false;
     }
+    // Cancelling a level leaves the window and its controller as they are; only the window's own hiding clears them (CharacterBuildController.OnHide).
     public static bool CancelLevel(object __instance) { cancelled.Add(__instance); return false; }
+    // The window's own Show and the engine's loading screen cannot be compiled here: the product's one release method calls these in their place.
+    public static void ShowWindow(Kingmaker.UI.ServiceWindow.UIWindow window, bool state) { if (state || !ReferenceEquals(window, builder)) throw new InvalidOperationException("another window"); closings++; if (sticks) return; Set(builder, "LevelUpController", null); builder.IsShow = false; }
+    public static bool Busy() { return dialogNow; }
+    static IEnumerable<Harmony12.CodeInstruction> Releasing(IEnumerable<Harmony12.CodeInstruction> code)
+    {
+        foreach (var each in code)
+        {
+            var called = each.operand as MethodInfo; string to = called == null ? null : called.Name == "Show" ? "ShowWindow" : called.Name == "BuilderBusy" ? "Busy" : null;
+            if (to != null) { each.opcode = System.Reflection.Emit.OpCodes.Call; each.operand = typeof(CavalierPlanProbe).GetMethod(to, F); }
+            yield return each;
+        }
+    }
     static void Retraining(Harmony12.HarmonyInstance harmony, Game game)
     {
         Type type = K("Diagnostics.RuntimeAutomationHost"), build = K("Diagnostics.Sprint8Build");
         Set(game, "UI", Blank(typeof(Game).GetField("UI", F).FieldType)); builder = Blank<CharacterBuildController>(); game.UI.CharacterBuildController = builder;
         Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
-        stub(type.GetMethod("PlanLive", F), "Skip"); stub(type.GetMethod("CavalierDialogShown", F), "No"); stub(build.GetMethod("StartRespec", F), "OpenRespec"); stub(build.GetMethods(F).Single(m => m.Name == "CommitBuilderLevel" && m.GetParameters().Length == 1), "CommitLevel"); stub(typeof(LevelUpController).GetMethod("Cancel", F), "CancelLevel");
+        stub(type.GetMethod("PlanLive", F), "Skip"); stub(type.GetMethod("CavalierDialogShown", F), "Dialogs"); stub(build.GetMethod("StartRespec", F), "OpenRespec"); stub(build.GetMethods(F).Single(m => m.Name == "CommitBuilderLevel" && m.GetParameters().Length == 1), "CommitLevel"); stub(typeof(LevelUpController).GetMethod("Cancel", F), "CancelLevel"); harmony.Patch(type.GetMethod("ReleaseBuilder", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Releasing", F)));
+        object running = null; Func<bool> released = () => (bool)type.GetMethod("ReleaseBuilder", F).Invoke(running, null); Func<bool> open = () => builder.LevelUpController != null || builder.IsShow;
         Func<int, IEnumerator> start = wrong =>
         {
-            retrained = Unit("id-retrained"); retrainedLevels = 3; commits = 0; wrongLevel = wrong; cancelled.Clear(); Set(builder, "LevelUpController", null);
-            return (IEnumerator)type.GetMethod("PlanRebuild", F).Invoke(Blank(type), new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3 });
+            retrained = Unit("id-retrained"); retrainedLevels = 3; commits = closings = 0; failsAt = 0; sticks = false; wrongLevel = wrong; cancelled.Clear(); Set(builder, "LevelUpController", null); builder.IsShow = false; running = Blank(type);
+            return (IEnumerator)type.GetMethod("PlanRebuild", F).Invoke(running, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3 });
         };
         Func<IEnumerator, string> finish = steps => { try { while (steps.MoveNext()) { } return null; } catch (InvalidOperationException error) { return error.Message; } };
-        Check(finish(start(0)) == null && commits == 3 && cancelled.Count == 0, "a retraining commits each successor its own commit opened, and cancels nothing");
+        Check(finish(start(0)) == null && commits == 3 && cancelled.Count == 0 && closings == 0 && !open() && released(), "a retraining commits each successor its own commit opened, and cancels nothing");
         var lost = start(0); lost.MoveNext(); object successor = builder.LevelUpController; ((IDisposable)lost).Dispose();
-        Check(commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor), "custody lost between two levels cancels the successor the last commit opened");
+        Check(commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) && closings == 1 && !open() && released() && closings == 1, "a retraining that ends between two levels cancels the successor the last commit opened and closes its window, once");
+        foreach (int level in new[] { 1, 2 })
+        {
+            var refused = start(0); failsAt = level; string said = finish(refused); Check(said != null && said.Contains("level " + level) && commits == level - 1 && cancelled.Count == 1 && closings == 1 && !open() && released(), "a choice refused at level " + level + " cancels that level and closes the window: " + said);
+        }
+        foreach (string stop in new[] { "a native dialog", "lost custody" })
+        {
+            var halted = start(0); halted.MoveNext(); successor = builder.LevelUpController; object admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")), request = Blank(K("Diagnostics.RuntimeRequest")); Set(request, "Scenario", "cavalier-plan"); Set(admission, "request", request);
+            Set(running, "fixtureAdmission", admission); Set(running, "plan", new JObject()); Set(running, "planSelection", new UnitEntityData[0]); Func<bool> settled = () => (bool)type.GetMethod("SettlePlan", F).Invoke(running, null);
+            if (stop == "lost custody") heldNow = false; else dialogNow = true;
+            ((IDisposable)halted).Dispose(); bool untouched = cancelled.Count == 0 && closings == 0 && ReferenceEquals(builder.LevelUpController, successor), refusedThen = !settled() && !settled();
+            heldNow = true; dialogNow = false; sticks = true; bool still = !settled() && cancelled.Count == 1 && closings == 1; sticks = false; bool closed = released() && !open() && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor);
+            Check(untouched && refusedThen && still && closed, "after " + stop + " the open builder stays as it is and nothing is settled; with the way clear its level is cancelled once, and it is settled only when the window is gone");
+        }
         var replaced = start(0); replaced.MoveNext(); object other = Opened(retrained.Descriptor, 2); string why = finish(replaced);
-        Check(why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other), "a builder that replaced it during the wait is neither filled, committed nor cancelled: " + why);
-        why = finish(start(1)); Check(why != null && commits == 1 && cancelled.Count == 0, "a successor for another level ends the retraining at once: " + why);
+        Check(why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other) && closings == 0 && !released() && cancelled.Count == 0 && closings == 0, "a builder that replaced it during the wait is neither filled, committed, cancelled nor closed, and while it is open nothing is settled: " + why);
+        Set(builder, "LevelUpController", null); builder.IsShow = false; Check(released() && cancelled.Count == 0 && closings == 0, "once the replacement is gone by itself the claim ends");
+        why = finish(start(1)); Check(why != null && commits == 1 && cancelled.Count == 0 && closings == 0 && !released(), "a successor for another level ends the retraining at once: " + why);
     }
 
     // ---- the same retraining inside the product's own private publication: whatever ends it, the class leaves the native list again. The
@@ -190,15 +218,15 @@ public static class CavalierPlanProbe
         stub(service.GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 2), "Publish"); stub(type.GetMethod("WithdrawCreatePublication", F), "Withdraw"); stub(type.GetMethod("OpenGuardedAuthorization", F), "Authorize");
         classList = Blank<Kingmaker.Blueprints.Root.ProgressionRoot>(); published = Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>(); var native = Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>(); classList.CharacterClasses = new[] { native }; Set(blueprintRoot, "Progression", classList);
         FieldInfo level = typeof(Kingmaker.UI.SettingsUI.SettingsRoot.SettingsListScreen).GetField("AutoLevelup", F); object auto = Blank(level.FieldType); level.SetValue(Kingmaker.UI.SettingsUI.SettingsRoot.Instance, auto); PropertyInfo value = level.FieldType.GetProperty("CurrentValue", F); stub(value.GetGetMethod(), "Preferred"); stub(value.GetSetMethod(), "Prefer"); prefers = (AutolevelupState)2;
-        object graph = Blank(K("Integration.CavalierClassGraph")); Set(graph, "Class", published); string file = System.IO.Path.GetTempFileName();
+        Func<bool> open = () => builder.LevelUpController != null || builder.IsShow; object graph = Blank(K("Integration.CavalierClassGraph")); Set(graph, "Class", published); string file = System.IO.Path.GetTempFileName();
         foreach (string end in new[] { "", "replaced", "custody" })
         {
             object host = Blank(type), request = Blank(K("Diagnostics.RuntimeRequest")); Set(host, "CavalierClass", Blank(service)); Set(host, "request", request); authority = new System.IO.FileStream(file, System.IO.FileMode.Open); withdrawals = 0; var into = new JObject(); object before = value.GetValue(auto, null);
-            retrained = Unit("id-retrained"); retrainedLevels = 3; commits = 0; wrongLevel = 0; cancelled.Clear(); Set(builder, "LevelUpController", null);
+            retrained = Unit("id-retrained"); retrainedLevels = 3; commits = closings = failsAt = 0; sticks = false; wrongLevel = 0; cancelled.Clear(); Set(builder, "LevelUpController", null); builder.IsShow = false;
             object sequence = type.GetMethod("PlanRebuild", F).Invoke(host, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3 });
             var whole = (IEnumerator)type.GetMethod("PlanPublished", F).Invoke(host, new[] { game, graph, into, sequence }); whole.MoveNext(); bool shown = classList.CharacterClasses.Contains(published) && prefers == AutolevelupState.Off; object successor = builder.LevelUpController, other = null; string why = null;
             if (end == "custody") ((IDisposable)whole).Dispose(); else { if (end == "replaced") other = Opened(retrained.Descriptor, 2); try { while (whole.MoveNext()) { } } catch (InvalidOperationException error) { why = error.Message; } }
-            bool own = end == "" ? why == null && commits == 3 && cancelled.Count == 0 : end == "custody" ? commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) : why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other);
+            bool own = end == "" ? why == null && commits == 3 && cancelled.Count == 0 : end == "custody" ? commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) && !open() : why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other);
             Check(shown && own && withdrawals == 1 && classList.CharacterClasses.Length == 1 && ReferenceEquals(classList.CharacterClasses[0], native) && (bool)into["withdrawnExact"] && (bool)into["autoLevelRestored"] && Equals(value.GetValue(auto, null), before) && !authority.CanRead,
                 "a retraining that " + (end == "" ? "ends" : end == "replaced" ? "finds its builder replaced (" + why + ")" : "loses its custody") + " withdraws the private publication, its authorization and the auto-level setting");
         }
@@ -315,6 +343,50 @@ public static class CavalierPlanProbe
             Check(busy && at >= 169 && at <= 171 && game.Player.GameTime == clock, "the idle wait ends thirty quiet frames after the last order, with the game clock standing still");
         }
         finally { ((IDisposable)trace).Dispose(); shown.GetSetMethod(true).Invoke(null, new object[] { held }); harmony.Unpatch(run, Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan"); }
+    }
+
+    // ---- a run stopped by a native dialog or by lost custody in the middle of a held pause, in turn-based mode: on the product's own sequence
+    // runner, pause end, release and settlement nothing lets the game go on, gives an order or changes its mode; with the way clear again all of
+    // it is returned. The held pause itself is this probe's: the product's three stand in the fights of other scenarios.
+    static bool heldNow = true, dialogNow, pausedNow; static readonly List<bool> pauseWrites = new List<bool>();
+    public static bool Held(ref bool __result) { __result = heldNow; return false; }
+    public static bool Dialogs(ref bool __result) { __result = dialogNow; return false; }
+    public static bool Paused(ref bool __result) { __result = pausedNow; return false; }
+    public static bool SetPaused(bool value) { pausedNow = value; pauseWrites.Add(value); return false; }
+    static IEnumerator HeldPause(Type type, object host, Game game)
+    {
+        Set(host, "tacticianHoldPause", true);
+        try { game.IsPaused = true; for (int i = 0; i < 5; i++) yield return null; }
+        finally { type.GetMethod("EndHeldPause", F).Invoke(host, null); }
+    }
+    static void Interrupted(Harmony12.HarmonyInstance harmony, Game game)
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"), probe = K("Diagnostics.NativeModeTransitionProbe"); var paused = typeof(Game).GetProperty("IsPaused", F);
+        harmony.Patch(paused.GetGetMethod(), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Paused", F)), null, null); harmony.Patch(paused.GetSetMethod(), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("SetPaused", F)), null, null);
+        foreach (string idle in new[] { "PlanPeace", "PlanIdle" }) harmony.Patch(type.GetMethod(idle, F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Yes", F)), null, null);
+        var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object window = shown.GetValue(null, null); var manager = Blank<Kingmaker.UI.Selection.SelectionManager>(); var rider = Unit("id-rider"); Set(manager, "SelectedUnits", new List<UnitEntityData> { rider }); shown.GetSetMethod(true).Invoke(null, new object[] { manager });
+        try
+        {
+            foreach (string end in new[] { "", "a native dialog", "lost custody" })
+            {
+                var setting = Blank<Kingmaker.UI.SettingsUI.SettingsEntityBool>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(setting, new IntPtr(1)); setting.DefaultValue = false; setting.OnOptionUpdatedCallback = () => { }; blueprintRoot.SettingsRoot.Settings.EnableTurnBasedMode = setting;
+                object host = Blank(type), request = Blank(K("Diagnostics.RuntimeRequest")), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")); Set(request, "Scenario", "cavalier-plan"); Set(admission, "request", request); Set(host, "fixtureAdmission", admission);
+                Set(host, "plan", JObject.Parse("{\"steps\":[{\"id\":\"a\",\"done\":{}}],\"finish\":{}}")); Set(host, "planUnits", new Dictionary<string, UnitEntityData>()); Set(host, "planSelection", new[] { rider }); Set(host, "fixtureEvidence", new JObject());
+                object mode = Activator.CreateInstance(probe, F, null, new object[] { true }, null); probe.GetMethod("DispatchTemporaryValueIfRequired", F).Invoke(mode, null); Set(host, "planMode", mode);
+                object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 1), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null);
+                Set(host, "planTrace", trace); heldNow = true; dialogNow = pausedNow = false; pauseWrites.Clear(); returned = new[] { rider };
+                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { HeldPause(type, host, game), (Action)(() => { }) });
+                for (int i = 0; i < 3; i++) flat.MoveNext(); bool inside = pausedNow && (bool)Get(host, "tacticianHoldPause");
+                if (end == "") while (flat.MoveNext()) { } else if (end == "lost custody") heldNow = false; else dialogNow = true;
+                ((IDisposable)flat).Dispose(); type.GetMethod("PlanRelease", F).Invoke(host, null); bool first = (bool)type.GetMethod("SettlePlan", F).Invoke(host, null), turns = setting.CurrentValue; var plan = (JObject)Get(host, "plan");
+                if (end == "") { Check(inside && !pausedNow && first && !turns && !(bool)Get(host, "tacticianHoldPause"), "a pause that ends as planned lets the game go on, and the plan settles with its mode returned"); continue; }
+                Check(inside && pausedNow && !pauseWrites.Contains(false) && !first && turns && !(bool)Get(host, "tacticianHoldPause") && (bool)plan["modeHeld"] && (bool)plan["stopHeld"] && (bool)plan["diceReleased"],
+                    end + " during a held pause: the game stays paused in its mode, the observers are gone and nothing is called settled");
+                type.GetMethod("SettleChallengeFixture", F).Invoke(host, null); Check(pausedNow && !pauseWrites.Contains(false) && !(bool)((JObject)Get(host, "fixtureEvidence"))["cleanup"]["pauseRestored"], "nor does the last release of the fixture resume it after " + end + ": the pause is recorded as not returned");
+                heldNow = true; dialogNow = false; type.GetMethod("ResumePlay", F).Invoke(host, null); Check((bool)type.GetMethod("SettlePlan", F).Invoke(host, null) && !setting.CurrentValue && !pausedNow, "with the way clear again, before the cleanup's time is over, play and mode are returned");
+            }
+        }
+        finally { heldNow = true; dialogNow = false; shown.GetSetMethod(true).Invoke(null, new object[] { window }); }
     }
 
     static void Selection()
@@ -473,7 +545,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
+            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);

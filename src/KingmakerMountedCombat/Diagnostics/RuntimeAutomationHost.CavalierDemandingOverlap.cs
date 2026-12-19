@@ -69,7 +69,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool ReleaseBuilder()
         {
             if (heldLevel == null) return true;
-            if (BuilderBusy()) return false;
+            if (!PlayMayGoOn() || BuilderBusy()) return false;
             if (HoldsBuilder())
             {
                 if (!heldCancelled)
