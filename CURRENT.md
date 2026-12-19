@@ -1,5 +1,7 @@
 # Cavalier current status · 19 December 2026
 
+**Sprint 05 is on main:** merged as `9285b382` (#105), `908896b5` (#108), `9e5c6f19` (#106) and `0aeed110` (#107), branches kept, after `exit05-codex-r02` accepted it.
+
 ## Sprint 05 natively validated · 19 December 2026
 
 **The Orders of the Sword, the Lion and the Cockatrice are written, and their five plans passed in the game.** Sword and Lion passed on the first product build; the two Cockatrice plans were repeated and passed on the second, after a correction of Steal Glory, and by the ruling of `cockatrice-codex-r05` the other passes stand. Source `edacec72`, Candidate 30 of 30 in 15.83 minutes, exact restoration of all 9 attempts, 101.62 of 360 validation minutes. Two first attempts failed because of the lab (a reader and a distance), not the product; the record says why. What the plans do not show is listed there too. The class stays hidden. [Sprint 05 record](docs/missions/cavalier/SPRINT-05-NATIVE.md)
