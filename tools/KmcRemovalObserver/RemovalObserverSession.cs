@@ -242,6 +242,7 @@ namespace KmcRemovalObserver
         {
             if (completed || ending != null) return;
             if (cavalier.Lost() is string lost) { Fail("The run may not go on before the load: " + lost + "."); return; }
+            cavalier.Loading = true;
             game.LoadGameFromMainMenu(descriptor);
         }
 
@@ -322,7 +323,7 @@ namespace KmcRemovalObserver
             completed = true;
             Application.logMessageReceived -= HandleLog;
             chargeProbe?.Dispose();
-            if (cavalier != null) observations["absent"] = new JObject { ["missed"] = new JArray(cavalier.Missed), ["refusedSaves"] = new JArray(cavalier.RefusedSaves), ["identities"] = request.KmcBlueprintGuids.Length };
+            if (cavalier != null) observations["absent"] = new JObject { ["missed"] = new JArray(cavalier.Missed), ["missedBeforeLoad"] = new JArray(cavalier.MissedBefore), ["refusedSaves"] = new JArray(cavalier.RefusedSaves), ["identities"] = request.KmcBlueprintGuids.Length };
             observations["log"] = new JObject { ["errors"] = logErrors, ["exceptions"] = logExceptions, ["loadWindowErrors"] = loadWindowErrors,
                 ["loadWindowExceptions"] = loadWindowExceptions, ["first"] = new JArray(firstLogErrors), ["kmcRelated"] = new JArray(kmcRelatedLog) };
             var passed = checks.Count(c => (bool)c["passed"]);

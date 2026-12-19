@@ -55,7 +55,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (publicOffer == null) return true;
             if (PublicLost(false) is string lost) failures.Add("Custody is lost: " + lost + ".");
             else if (service.PrivatelyPublished && !publicOffer.IsOpen) failures.Add("The class is offered after the run closed the offer.");
-            else if (publicPublished && publicOffer.IsOpen && !PublicKept(service)) failures.Add("The class was taken back while the run offers it.");
+            else if (publicPublished && publicOffer.IsOpen && !PublicKept(service)) failures.Add("The class was taken back while the run offers it (" + (service.WithdrawCalls - publicWithdrawals) + " withdrawals, " + (service.OfferRefusal ?? "no refusal") + ").");
             return failures.Count == 0;
         }
 

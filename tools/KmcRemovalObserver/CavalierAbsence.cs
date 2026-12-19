@@ -41,7 +41,7 @@ namespace KmcRemovalObserver
         private static CavalierAbsence current;
         private readonly ObserverCavalier expected;
         private readonly HashSet<string> identities;
-        private readonly HashSet<string> missed = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> missed = new HashSet<string>(StringComparer.Ordinal), missedBefore = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<string> refusedSaves = new List<string>();
         private readonly Func<bool> dialog, working;
         private HarmonyInstance harmony;
@@ -93,17 +93,21 @@ namespace KmcRemovalObserver
             if (current != null && ReferenceEquals(__result, null)) current.Looked(assetId);
         }
 
+        // Set as the save is loaded. Before that another mod may ask whether this one is there, which says nothing about the save.
+        internal volatile bool Loading;
+
         internal void Looked(string identity)
         {
             if (identity == null || !identities.Contains(identity)) return;
-            lock (missed) missed.Add(identity);
+            lock (missed) (Loading ? missed : missedBefore).Add(identity);
         }
 
         internal string[] Missed { get { lock (missed) return missed.OrderBy(id => id, StringComparer.Ordinal).ToArray(); } }
+        internal string[] MissedBefore { get { lock (missed) return missedBefore.OrderBy(id => id, StringComparer.Ordinal).ToArray(); } }
         internal string[] RefusedSaves => refusedSaves.ToArray();
 
         // Whether a line of the engine's log speaks of the mod by one of its identities.
-        internal bool Names(string text) => text != null && identities.Any(id => text.IndexOf(id, StringComparison.OrdinalIgnoreCase) >= 0);
+        internal bool Names(string text) => Loading && text != null && identities.Any(id => text.IndexOf(id, StringComparison.OrdinalIgnoreCase) >= 0);
 
         // Why the run may not go on, null when it may. Asked on every frame, and again when the menu calls back.
         internal string Lost()

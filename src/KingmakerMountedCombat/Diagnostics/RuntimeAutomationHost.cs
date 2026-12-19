@@ -675,6 +675,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (CavalierPublic.Is(request.Scenario)) hostDeadline = 600.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
+                    // A public run ends here even while it loads, and gives its result only when nothing is loading or saving any more.
+                    if (publicOffer != null)
+                    {
+                        if (!publicEnding) PublicFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
+                        if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold();
+                        return;
+                    }
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
                     // there to answer it), withdrawing and verifying first.
                     if (IsCavalierPublicationScenario(request.Scenario) && CavalierDialogShown())
@@ -684,13 +691,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         FinishCavalierPublication(CavalierClass);
                         return;
                     }
-                    // A public run ends here too, but gives its result only when nothing is loading or saving any more.
-                    if (CavalierPublic.Is(request.Scenario) && publicEnding)
-                    {
-                        if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold();
-                        return;
-                    }
-                    if (IsLoadingProcessActive() && publicOffer == null)
+                    if (IsLoadingProcessActive())
                     {
                         return;
                     }
