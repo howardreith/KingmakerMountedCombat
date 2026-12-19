@@ -482,6 +482,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var weapon = (RuleCalculateWeaponStats)rule;
                     row["attack"] = Id(weapon.AttackWithWeapon);
                     row["weapon"] = Of(weapon.Weapon.Blueprint);
+                    row["twoHanded"] = weapon.Weapon.HoldInTwoHands;
                     row["nativeEdge"] = weapon.Weapon.Blueprint.CriticalRollEdge;
                     row["edge"] = weapon.CriticalEdge;
                     row["edgeBonus"] = weapon.CriticalEdgeBonus;

@@ -44,6 +44,8 @@ Alter 'charge-tb' 'holds 2 deliveries for 3 hits' 'a second swing whose damage i
 Alter 'charge-tb' 'phases of the order' 'an order that was interrupted and went on' { param($p) $o = (Row $p 'charge-pounce').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[1].phase = 'end' }
 Alter 'charge-tb' 'phases of the order' 'swings without their acts' { param($p) $o = (Row $p 'charge-pounce').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[2].command = 999999 }
 Alter 'charge-tb' 'counts 1 charged attacks and holds 3' 'a count of one attack for three swings' { param($p) (Row $p 'charge-pounce').result.attacks = 1 }
+Alter 'charge-tb' 'Act 1 of charge-pounce is not its own swing''s' 'a swing recorded after its own act' { param($p) $o = (Row $p 'charge-pounce').result.order; $s = @($p.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $o })[1]; $s.n = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[1].n + 0.5 }
+Alter 'charge-tb' 'charge-pounce' 'a swing of another order, counted as it is' { param($p) $r = (Row $p 'charge-pounce').result; @($p.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $r.order })[1].order = 999999; $r.attacks = 2 }
 Alter 'charge-tb' 'against the charged foe' 'a trip of somebody else' { param($p) (At $p 'charge-pounce' 'maneuver').to = 'main' }
 Alter 'charge-tb' 'Act 0 of charge-low left' 'a cooldown written anew at the strike' { param($p) $o = (Row $p 'charge-low').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[0].paid[0] = 5.9 }
 Alter 'charge-tb' 'the difficulty class' 'a save against another difficulty' { param($p) (At $p 'charge-last' 'save').dc -= 1 }
@@ -58,12 +60,23 @@ Alter 'orders-gendarme' 'gave the other holder no attack' 'a critical hit that O
 Alter 'orders-gendarme' 'The damage of charge-spear' 'a charge without a mark that has the Challenge''s damage' { param($p) $w = @($p.events | Where-Object { $_.step -ceq 'charge-spear' -and $_.k -ceq 'weapon' })[0]; $w.modifiers = @($w.modifiers) + [pscustomobject]@{ v = 20; d = 'UntypedStackable'; s = 'CavalierChallengeFeature:x' } }
 Alter 'orders-gendarme' 'holds a feature of the base path' 'a Gendarme with Tactician' { param($p) $p.actors.second.sheet.features += 'CavalierTacticianFeature:x:1' }
 Alter 'orders-gendarme' 'stunned, staggered or asked for a save' 'a stun of the Gendarme''s charge' { param($p) (Seen $p 'charge-sword' 't-sword').conditions = @('Stunned') }
-Wide 'flame-pair' 'rush-twice' 'walk-three is not one walk' 'the second turn has a Rush again'
+Wide 'flame-pair' 'rush-twice' 'the speed of walk-three' 'the second turn has a Rush again'
 Wide 'flame-pair' 'rush-stays' 'the speed after it' 'the Rush''s speed stays after the first move'
-Wide 'flame-pair' 'rush-short' 'is not one walk of 2.5 m' 'the Rush ends on the way'
-Wide 'flame-pair' 'pace-terrain' 'The mount ran at' 'the mount runs slower than its range says'
+Wide 'flame-pair' 'rush-short' 'm only at its first speed' 'the Rush ends on the way'
+Wide 'flame-pair' 'pace-terrain' 'all the way' 'the mount runs slower than its range says'
+Wide 'flame-pair' 'pace-lost' 'all the way' 'the mount''s given speed goes in the middle of the charge and is there again at its end'
+Wide 'flame-pair' 'pace-changed' 'all the way' 'the mount runs at another speed in the middle of the charge'
+Wide 'flame-pair' 'mount-twice' 'prepared the mount 2 times' 'one turn of his prepares the mount a second time'
+Wide 'flame-pair' 'turn-over' 'did not run inside one open turn of his' 'his orders come after the end of his turn'
+# A first move whose last single step came after the Rush is a correct one; one that stopped, lost the Rush and went on is not.
+$whole = Read-Sample $breadth['flame-pair'] { param($p) $r = (Row $p 'walk-one').result; $f = [int]@($r.walks[0])[0][2]; $r.walks = @(, @(@(3.9, 0, $f, 12, 12), @(0.1, 0, ($f - 10), 1, 0))) }
+Check ($null -eq $whole) ('OFFLINE flame-pair accepts a first move whose last step, with the path over, came after the Rush' + $(if ($whole) { " -- $whole" }))
+Alter 'flame-pair' 'The speed changed on the way in walk-one' 'a last step without the Rush while the path went on' { param($p) $r = (Row $p 'walk-one').result; $f = [int]@($r.walks[0])[0][2]; $r.walks = @(, @(@(3.9, 0, $f, 12, 12), @(0.1, 0, ($f - 10), 1, 1))) }
+Alter 'flame-pair' 'let the mount go on its way' 'a charge that loses the mount in the middle of its run' { param($p) $r = (Row $p 'charge-terrain').result; $d = @($r.drives | Where-Object { $_[1] -gt 1 })[0]; $r.drives = @(@(3.0, 5, $d[2], $d[3], $true), @(1.0, 2, $d[2], $d[3], $false), @(4.0, 6, $d[2], $d[3], $true)) }
+Alter 'flame-pair' 'm only at its first speed' 'a first move interrupted after a metre' { param($p) $r = (Row $p 'walk-one').result; $r.walks = @(, @(@(1.0, 0, 60, 4, 4), @(0.1, 0, 50, 1, 0), @(2.9, 0, 50, 15, 14))) }
+Alter 'flame-pair' 'The speed changed on the way in walk-one' 'a first move interrupted after three metres' { param($p) $r = (Row $p 'walk-one').result; $f = [int]@($r.walks[0])[0][2]; $r.walks = @(, @(@(3.0, 0, $f, 8, 8), @(0.1, 0, ($f - 10), 1, 0), @(0.9, 0, ($f - 10), 5, 4))) }
 Wide 'flame-pair' 'uses-kept' 'did not end as declared' 'Blaze of Glory comes a second time'
-Alter 'flame-pair' 'turns of the mount' 'a turn of the mount''s own' { param($p) $e = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'main' })[1]; $e.unit = 'riderMount'; $e.turn[1] = 'riderMount' }
+Alter 'flame-pair' 'The mount began a turn of its own' 'a turn of the mount''s own' { param($p) $e = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'main' })[1]; $e.unit = 'riderMount'; $e.turn[1] = 'riderMount' }
 Alter 'flame-pair' 'the round of his turn' 'a second turn of his in one round' { param($p) $h = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'rider' -and $_.turn[1] -ceq 'rider' }); $h[2].turn[0] = $h[1].turn[0] }
 Alter 'flame-pair' 'wall-blaze reason' 'a charge refused for another reason' { param($p) (Row $p 'wall-blaze').result.policy = 'Mounted Charge requires the rider''s standard action.' }
 Alter 'flame-pair' 'wall-blaze measured' 'a mount slowed although Blaze of Glory burns' { param($p) (Row $p 'wall-blaze').result.range = 15.24 }
@@ -91,6 +104,11 @@ Alter 'paw-reaction' 'rider-two actions of the dog' 'a debt that the dog pays wi
 Alter 'paw-reaction' 'the reason of hit-owed' 'a dog that was not defended because the preference was off' { param($p) (At $p 'hit-owed' 'defense').refusal = 'PreferenceOff' }
 Alter 'paw-reaction' 'hit-checked total' 'a check whose sum is another one' { param($p) (At $p 'hit-checked' 'skill').total += 1 }
 Alter 'paw-reaction' 'effects of the spell' 'a failed save without its effect' { param($p) foreach ($e in @($p.events | Where-Object { $_.step -ceq 'litany-owed' -and $_.k -ceq 'buff+' })) { $e.unit = 'riderMount' } }
+# One source listed twice, the right value first, in three readers of earlier sprints.
+function Twice([string]$Run, [string]$Step, [string]$List, [string]$Source, [string]$Why) { Refuse (New-KmcPlanSample $kmc $Run) $Why "$Source counted twice in $Step" { param($p) $roll = At $p $Step 'roll'; $one = @($roll.$List | Where-Object { [string]$_.s -clike "${Source}:*" })[0]; $roll.$List = @($one) + @($roll.$List) } }
+Twice 'cav07-plan-flame-blaze-01' 'charge-terrain' 'sources' 'CavalierChargeFeature' 'holds 2 bonuses of CavalierChargeFeature'
+Twice 'cav07-plan-flame-l5-01' 'mark-strikes' 'acSources' 'CavalierFlameSpreeBuff' 'mark-strikes does not show the chain''s 6'
+Twice 'cav05-plan-lion-call-01' 'mark-strikes' 'acSources' 'CavalierLionChallengeFeature' 'mark-strikes does not show the dodge bonus as it counts'
 # The engine's own verdict on a mounted charge: the compiled method that PlanCharge asks, on the traces recorded above and on the same ones altered.
 $decides = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost').GetMethod('PlanOneCharge', [Reflection.BindingFlags]'Static,NonPublic')
 function Charged([string]$Step, [bool]$Pounce, [bool]$Accepted, [string]$Name, [scriptblock]$Edit, [string]$Foe = $Step.Replace('charge-', 't-')) {

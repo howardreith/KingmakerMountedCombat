@@ -80,10 +80,23 @@ Flame 'flame-l15' 'rush-short' 'The speed changed on the way in walk-mounted' 't
 Flame 'flame-l15' 'walk-again' 'times as fast as the second' 'the second move is faster than its speed'
 Flame 'flame-l15' 'daunting-free' 'crit-on left a swift action' 'Daunting Success costs no swift action'
 Flame 'flame-l15' 'rush-brakes' 'The speed changed on the way in walk-mounted' 'the Rush ends while the mover brakes, less than half a metre before the end'
-Accept (New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'sampled-first') 'flame-l15 with the last step measured before the product sees the path end'
-Check (@((Row (ConvertFrom-Json -InputObject $dash).game.cavalierIsolatedCold.combatFixture.plan 'walk-foot').result.walks[0]).Count -eq 2) 'OFFLINE the accepted sample ends the Rush in the frame of the last step'
-Refuse $dash 'The speed changed on the way in walk-foot' 'a last step without the Rush while the path went on' { param($p) (Row $p 'walk-foot').result.walks[0][1][4] = 1 }
-Refuse $dash 'The speed changed on the way in walk-foot' 'two last frames without the Rush' { param($p) (Row $p 'walk-foot').result.walks[0][1][3] = 2 }
+Flame 'flame-l15' 'rush-kept' 'the speed of the second move' 'the Rush stays when the first move is over'
+Flame 'flame-l15' 'stops-short' 'walk-mounted took 2 orders' 'the first order stops half way and the engine gives it again'
+# The engine's own walk step in the host's update: the game moves, the engine goes on, then the product looks who walks. The other order of the last two
+# puts the last step of a first move into a part of its own; a push after the walk is no part of it. All three are correct runs.
+$ahead = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'product-first'; $pushed = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'shifts-after'
+Accept $ahead 'flame-l15 with the product ending the Rush before the last step is measured'; Accept $pushed 'flame-l15 with the mover pushed aside after its walk'
+$last = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'shifts-late'; Accept $last 'flame-l15 with the mover pushed in the update after its walk'
+function Walked([string]$Json) { return (Row (ConvertFrom-Json -InputObject $Json).game.cavalierIsolatedCold.combatFixture.plan 'walk-foot').result }
+Check (@((Walked $dash).walks[0]).Count -eq 1 -and @((Walked $ahead).walks[0]).Count -eq 2) 'OFFLINE the two orders of an update give one part and two'
+Check ([Math]::Abs((Walked $pushed).shifts[0] - 0.2) -lt 0.001 -and (Walked $dash).shifts[0] -eq 0 -and @((Walked $pushed).walks[0]).Count -eq 1) 'OFFLINE a push after the walk is recorded apart from it'
+$late = Walked $last; $plain = Walked $dash
+Check ([Math]::Abs($late.shifts[0] - 0.2) -lt 0.001 -and [Math]::Abs($late.gap - 0.2) -lt 0.001 -and ((@($late.walks[0]) | ForEach-Object { @($_) -join '/' }) -join ' ') -ceq ((@($plain.walks[0]) | ForEach-Object { @($_) -join '/' }) -join ' ')) "OFFLINE a push in the last update of a move is recorded too, and the walk stays as measured: $($late.shifts[0]) m"
+Refuse $dash 'The speed changed on the way in walk-mounted' 'a first move whose third part has yet another speed' { param($p) (Row $p 'walk-mounted').result.walks[0] = @(@(4.95, 0.825, 60, 33, 33), @(0.05, 0.01, 50, 1, 0), @(2.0, 0.5, 40, 20, 19)) }
+Refuse $dash 'walk-mounted walked' 'a first move that is too short, with a permitted last step' { param($p) (Row $p 'walk-mounted').result.walks[0] = @(@(3.0, 0.5, 60, 20, 20), @(0.05, 0.01, 50, 1, 0)) }
+Refuse $ahead 'The speed changed on the way in walk-foot' 'a last step at a speed that is not the settled one' { param($p) (Row $p 'walk-foot').result.walks[0][1][2] = 20 }
+Refuse $ahead 'The speed changed on the way in walk-foot' 'a last step without the Rush while the path went on' { param($p) (Row $p 'walk-foot').result.walks[0][1][4] = 1 }
+Refuse $ahead 'The speed changed on the way in walk-foot' 'two last frames without the Rush' { param($p) (Row $p 'walk-foot').result.walks[0][1][3] = 2 }
 Refuse $dash 'The speed changed on the way in back-foot' 'a second move whose last step had another speed' { param($p) $w = (Row $p 'back-foot').result.walks; $w[0] = @($w[0][0], @(0.1, 0.05, 50, 1, 0)) }
 Flame 'flame-l15' '@crit-off' 't-two did not see rider at crit-off' 'the other foe does not see him at the critical without the preference'
 Flame 'flame-l15' '@crit-again' 't-two did not see rider at crit-again' 'the other foe does not see him at the second critical'

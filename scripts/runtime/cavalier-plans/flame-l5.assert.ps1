@@ -13,7 +13,7 @@ function Adds($Strike, [int]$Challenge, [int]$Chain, [string]$What) {
 }
 # A foe's blow at him: what his armor class really loses, beside the chain's named penalty.
 function Loses([string]$Step, [string]$By, [int]$All, [int]$Chain) {
-    $s = Get-KmcPlanStrike $Run $Step -By $By -To 'rider' -Charge $false; Assert-KmcPlanEqual $s.roll.flatFooted $false "$Step flat-footed"; $own = @($s.roll.acSources | Where-Object { [string]$_.s -clike "${spree}:*" }); if ($own.Count -ne [int]($Chain -ne 0) -or $own.Count -and $own[0].v -ne -$Chain) { throw "$Step does not show the chain's $Chain." }
+    $s = Get-KmcPlanStrike $Run $Step -By $By -To 'rider' -Charge $false; Assert-KmcPlanEqual $s.roll.flatFooted $false "$Step flat-footed"; $own = @($s.roll.acSources | Where-Object { [string]$_.s -clike "${spree}:*" }); if ($own.Count -ne [int]($Chain -ne 0) -or ($own.Count -and $own[0].v -ne -$Chain)) { throw "$Step does not show the chain's $Chain." }
     Assert-KmcPlanEqual ([int](Get-KmcPlanState $Run 'neutral' 'rider' -Before).stats.AC - [int]$s.roll.ac) $All "the armor class lost in $Step"; return $s
 }
 # A blow of his that took the mark from positive hit points to 0 or fewer, ended it and gave the one offer for six seconds, with a foe to take it.

@@ -194,36 +194,77 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // What a unit's movement covered, frame by frame: metres, the game seconds of the frames in which it moved, and its speed. A speed that
-        // changes on the way begins another part, so a walk at one speed is one part.
+        // changes on the way begins another part, so a walk at one speed is one part. With path, only the walk along the mover's path counts: the step
+        // that ends the path is its last, whatever moves the unit afterwards is its shift, and a path that goes on begins another part.
         private sealed class PlanPace
         {
+            private readonly bool path;
+            private bool walked;
+            private bool over;
+            internal double Shift { get; private set; }
             private readonly UnitEntityData mover;
             private Vector3 last;
             private double at;
             internal readonly JArray Parts = new JArray();
 
-            internal PlanPace(UnitEntityData unit)
+            // What drove a charging mount in every frame it moved in: metres, frames, the speed its agent was given (null: none) at the start and at
+            // the end of them, and whether the charge still owned it. In turn-based combat no game time measures the run.
+            internal readonly JArray Drives = new JArray();
+            private float? drive;
+            private object driven;
+
+            internal void Drive(float? now, bool owned)
             {
+                var step = BannerDistance(mover.Position, last);
+                if (step > 0f)
+                {
+                    object kind = Tuple.Create(drive, now, owned);
+                    if (!kind.Equals(driven)) Drives.Add(new JArray(0d, 0, drive, now, owned));
+                    driven = kind;
+                    var part = (JArray)Drives.Last;
+                    part[0] = (double)part[0] + step;
+                    part[1] = (int)part[1] + 1;
+                }
+                drive = now;
+            }
+
+            internal PlanPace(UnitEntityData unit, bool path)
+            {
+                this.path = path;
                 mover = unit;
                 last = unit.Position;
                 at = CavalierPlanTrace.Now;
+            }
+
+            // After the walk: a push counts as shift, and the parts stay as they are.
+            internal void Rest()
+            {
+                Shift += BannerDistance(mover.Position, last);
+                last = mover.Position;
             }
 
             internal void Sample()
             {
                 var step = BannerDistance(mover.Position, last);
                 var now = CavalierPlanTrace.Now;
-                if (step > 0f)
+                var walks = CavalierMoverSpeed.Walks(mover);
+                if (step > 0f && path && over && !walks) Rest();
+                else if (step > 0f)
                 {
                     var speed = mover.Stats.Speed.ModifiedValue;
                     var part = Parts.Count == 0 ? null : (JArray)Parts[Parts.Count - 1];
-                    if (part == null || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed, 0, 0));
+                    if (part == null || over || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed, 0, 0));
                     part[0] = (double)part[0] + step;
                     part[1] = (double)part[1] + now - at;
                     // The frames it moved in, and in how many of them it was still on its path afterwards.
                     part[3] = (int)part[3] + 1;
-                    if (CavalierMoverSpeed.Walks(mover)) part[4] = (int)part[4] + 1;
+                    if (walks) part[4] = (int)part[4] + 1;
                     last = mover.Position;
+                }
+                if (path)
+                {
+                    walked |= walks;
+                    over = walked && !walks;
                 }
                 at = now;
             }
@@ -237,6 +278,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var mover = PlanMountOf(actor) ?? actor;
             var walks = new JArray();
             result["walks"] = walks;
+            var shifts = new JArray();
+            result["shifts"] = shifts;
             // An order that ends short of the point (a body in the way) is given again, three times at most.
             for (var order = 1; order == 1 || order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
             {
@@ -245,9 +288,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
                 result["orders"] = order;
                 var given = elapsedSeconds;
-                var pace = new PlanPace(mover);
+                var pace = new PlanPace(mover, true);
                 walks.Add(pace.Parts);
                 yield return PlanWait(() => { pace.Sample(); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
+                // The walk is measured. Native ends the path and the order in one tick, and the product's ordinary pass, which sees the first move end,
+                // comes after this one in the same update: what is recorded or ordered next waits for the next update.
+                var updates = 0;
+                yield return PlanWait(() => { pace.Rest(); return updates++ != 0; }, 5, "the update after the walk");
+                shifts.Add(pace.Shift);
             }
             if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);
@@ -612,14 +660,14 @@ namespace KingmakerMountedCombat.Diagnostics
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
-                var pace = new PlanPace(mount);
+                var pace = new PlanPace(mount, false);
                 result["run"] = pace.Parts;
+                result["drives"] = pace.Drives;
+                pace.Drive(mount.View.AgentASP.MaxSpeedOverride, true);
                 yield return PlanWait(() =>
                 {
+                    pace.Drive(mount.View.AgentASP.MaxSpeedOverride, pair.HasChargeOwnership);
                     pace.Sample();
-                    // The speed the charge gave the mount's own agent: in turn-based combat no game time measures the run.
-                    var most = mount.View.AgentASP.MaxSpeedOverride;
-                    if (most != null) result["pace"] = most.Value;
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
