@@ -52,7 +52,9 @@ replaced by what ends the save and the cleanup. Ordinary play and every other ru
 
 The bound is 150 seconds without an outstanding save. What forbids an attempt (an owned save or load, a pair held by its stick movement, a question that fails) uses up the same time. The
 record has the state, the number of attempts and the last obstacle (`cleanup`). A quit from outside goes the ordinary way of the session's end and leaves no result. The component tests play every
-cell of the state; the gate plays them through the real root, with the failure in the first frame, before and behind the old place of the cleanup, and in the pairs.
+cell of the state, a quit only as the question whether the run may end. The gate plays runs through the real root, with the failure in the first frame, before and behind the old place of the
+cleanup, and in the pairs, with a stand-in for the host's dispatcher and for the stop of the session; a real quit is not played. A native plan ends by its own finish alone, also when a second
+update fails while its fixture is still being settled (`Test-CavalierPlan.ps1`).
 
 A setting that cannot be given back fails the run it was changed in.
 

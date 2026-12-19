@@ -4,8 +4,9 @@ using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Tests
 {
-    // Every cell of the table in GuardedFailureCleanup: each state, reached by its own events, then each event once. The row without a declared
-    // scenario is the composition root's (scripts/Test-CavalierPublic.ps1 plays it, and this table, through the real root).
+    // Every cell of the table in GuardedFailureCleanup: each state, reached by its own events, then each event once; for a quit only that the state
+    // says whether the run may end. The row without a declared scenario, and the order of events in a run, are played through the composition root
+    // by scripts/Test-CavalierPublic.ps1; the host's own dispatcher and a real quit are not.
     internal static class GuardedFailureCleanupTests
     {
         private const double Start = 1000;
@@ -80,6 +81,16 @@ namespace KingmakerMountedCombat.Tests
                 for (var now = Start; now < Start + 10; now += 0.05) cleanup.Step(now, false, null, () => { if (++asked < 5) throw new InvalidOperationException("residue " + asked); });
                 TestRunner.True(cleanup.State == GuardedCleanupState.Succeeded && asked == 5 && cleanup.Attempts == 5 && cleanup.Last.Contains("residue 4"), "The cleanup was asked for " + asked + " times: " + cleanup.State + ", " + cleanup.Last);
             });
+            foreach (var at in new[] { 149.9, 150.0, 151.0 })
+                runner.Run("guarded failure cleanup: an obstacle that is gone after " + at + " seconds is " + (at < GuardedFailureCleanup.BoundSeconds ? "in time" : "too late, and nothing is tried any more"), () =>
+                {
+                    var cleanup = In(GuardedCleanupState.Outstanding); var asked = 0;
+                    cleanup.Step(Start, false, "stick", () => asked++);
+                    cleanup.Step(Start + 149.8, false, "stick", () => asked++);
+                    cleanup.Step(Start + at, false, null, () => asked++);
+                    var intime = at < GuardedFailureCleanup.BoundSeconds;
+                    TestRunner.True(cleanup.State == (intime ? GuardedCleanupState.Succeeded : GuardedCleanupState.Failed) && asked == (intime ? 1 : 0) && cleanup.Last == "stick", cleanup.State + " after " + asked + " attempts.");
+                });
             runner.Run("guarded failure cleanup: what forbids the attempt uses up the same time, and is named; a save that comes back starts it anew", () =>
             {
                 var cleanup = In(GuardedCleanupState.Outstanding); var asked = 0;

@@ -17,7 +17,7 @@ namespace KingmakerMountedCombat.Domain
     //
     // (a) and tried again half a second later; a question before the attempt that says no, or cannot be asked, counts like one that throws.
     // (b) by the run itself. A quit from outside goes the ordinary way of the session's end and changes nothing here: it leaves no result.
-    // While a save is outstanding nothing is tried and no time counts: the host waits for saves by its own rules.
+    // The bound is asked before each attempt, so a late one is not made. While a save is outstanding nothing is tried and no time counts: the host waits for saves by its own rules.
     internal sealed class GuardedFailureCleanup
     {
         internal const double BoundSeconds = 150, RetrySeconds = 0.5;
@@ -38,19 +38,16 @@ namespace KingmakerMountedCombat.Domain
             if (saveOutstanding) { since = null; return; }
             if (!since.HasValue) since = now;
             if (heldBy != null) Last = heldBy;
-            else if (now >= next)
+            if (now - since.Value >= BoundSeconds) { State = GuardedCleanupState.Failed; return; }
+            if (heldBy != null || now < next) return;
+            Attempts++;
+            next = now + RetrySeconds;
+            try
             {
-                Attempts++;
-                next = now + RetrySeconds;
-                try
-                {
-                    cleanup();
-                    State = GuardedCleanupState.Succeeded;
-                    return;
-                }
-                catch (Exception exception) { Last = exception.GetType().Name + ": " + exception.Message; }
+                cleanup();
+                State = GuardedCleanupState.Succeeded;
             }
-            if (now - since.Value >= BoundSeconds) State = GuardedCleanupState.Failed;
+            catch (Exception exception) { Last = exception.GetType().Name + ": " + exception.Message; }
         }
     }
 }

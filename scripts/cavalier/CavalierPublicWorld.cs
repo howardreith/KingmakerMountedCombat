@@ -314,6 +314,15 @@ public static partial class CavalierChassisProbe
             Check(never[0] == "waits" && never[1] == "waits" && never[2].StartsWith("ends Not settled 150 seconds") && never[2].Contains("a save is not closed") && never[3] == "ends", title + ": a record that never clears ends after 150 seconds with a failure that names it, once: " + string.Join(" / ", never));
             object four = start(); var clears = new[] { ask(four, 0, busy), ask(four, 1, left), ask(four, 2, none), ask(four, 3, busy) };
             Check(clears[0] == "waits" && clears[1] == "waits" && clears[2] == "ends" && clears[3] == "ends", title + ": ends without a failure as soon as nothing is left: " + string.Join(" / ", clears)); publicJob = null;
+            // An update that fails before the host, 160 seconds after the host's last frame, while only a record is left: it still has its whole time. A worker has no limit.
+            Func<double, System.Diagnostics.Stopwatch> clock = seconds => { var watch = new System.Diagnostics.Stopwatch(); typeof(System.Diagnostics.Stopwatch).GetField("elapsed", F).SetValue(watch, TimeSpan.FromSeconds(seconds).Ticks); return watch; };
+            foreach (bool works in new[] { false, true })
+            {
+                object five = start(); if (scenario == "cavalier-plan") { Put(five, "coldEvidence", new JObject()); Put(five, "coldFailures", new List<string>()); } int at = works ? busy : left; publicJob = new PublicJob { At = at, Loading = 0, CommitFrom = 0, CommitTo = 10, Closed = 100, Written = () => { } };
+                Put(five, "elapsedSeconds", 10.0); Put(five, "runtimeClock", clock(170)); publicNow.Remove("completed"); PublicCall(five, "Abort", new InvalidOperationException("before the host")); var said = new[] { ask(five, 170.1, at), ask(five, 319.9, at), ask(five, 320, at) };
+                Check(!publicNow.ContainsKey("completed") && said[0] == "waits" && said[1] == "waits" && (works ? said[2] == "waits" : said[2].StartsWith("ends Not settled 150 seconds")), title + ": a failure before the host, long after its last frame, " + (works ? "waits for a worker without a limit" : "gives a record its whole 150 seconds") + ": " + string.Join(" / ", said));
+            }
+            publicJob = null;
         }
     }
 
