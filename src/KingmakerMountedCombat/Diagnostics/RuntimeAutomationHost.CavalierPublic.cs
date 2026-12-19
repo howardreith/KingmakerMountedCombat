@@ -47,8 +47,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot));
             publicEvidence["route"] = "Offer";
             publicEvidence["switchOn"] = CavalierClassService.OfferedInOrdinaryPlay;
-            if (!CavalierClassService.OfferedInOrdinaryPlay) failures.Add("This build is not the private candidate: its public switch is off, so no run can reach the public offer.");
-            else if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken)) failures.Add("No live guarded runtime transaction; the public offer is not opened.");
+            if (!CavalierClassService.OfferedInOrdinaryPlay) failures.Add(publicOffer.Refusal() + ".");
+            else if (!GuardedTransactionLive(request.EvidenceRoot, request.RunId, request.TransactionToken)) failures.Add("No live guarded runtime transaction.");
             return failures.Count == 0;
         }
 
@@ -56,8 +56,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool PublicStands(CavalierClassService service, List<string> failures)
         {
             if (publicOffer == null || publicClassesBefore == null) return true;
-            if (publicOffer.Refusal() is string lost) failures.Add("The public offer lost its admission: " + lost + ".");
-            else if (service.PrivatelyPublished && !publicOffer.IsOpen) failures.Add("The class is offered after the run had closed the offer.");
+            if (publicOffer.Refusal() is string lost) failures.Add("The public offer is lost: " + lost + ".");
+            else if (service.PrivatelyPublished && !publicOffer.IsOpen) failures.Add("The class is offered after the run closed the offer.");
             return failures.Count == 0;
         }
 
@@ -75,7 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!service.PrivatelyPublished) return false;
             publicEvidence["classesOffered"] = CavalierPublicSteps.Ids(root.CharacterClasses);
             publicEvidence["privateAuthorization"] = createHeldAuthorization != null || cavalierHeldAuthorization != null || cavalierAuthorizationInUse != null;
-            PublicAssert(root.CharacterClasses.SequenceEqual(publicClassesBefore.Concat(new[] { service.Graph.Class })) && CavalierLevelSessions.Offered, "the public offer adds exactly the Cavalier, last, to the native class list");
+            PublicAssert(root.CharacterClasses.SequenceEqual(publicClassesBefore.Concat(new[] { service.Graph.Class })) && CavalierLevelSessions.Offered, "the Cavalier is offered, last");
             return true;
         }
 
@@ -101,7 +101,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 publicOffer.Close();
                 publicSteps.Clear();
                 if (service == null || publicClassesBefore == null) return;
-                if (!WithdrawCreatePublication(service) || !PublicNative(service)) failures.Add("The public offer could not be taken back to the exact native class list.");
+                if (!WithdrawCreatePublication(service) || !PublicNative(service)) failures.Add("The native class list is not restored.");
                 PublicCloseBuilder();
                 RestoreCreateAutoLevel();
             }
@@ -161,7 +161,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             publicOffer.Close();
             PublicCloseBuilder();
-            PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back, the native class list is as before");
+            PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back");
         }
 
         // The builder keeps what it did for the failure record; every order the character may take or not is read from the choice itself.
@@ -190,10 +190,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 paw["switch"] = states;
                 states.Add(CavalierPublicSteps.TakeOrder(level, graph, CavalierOrder.Sword, graph.BondHorse));
                 states.Add(CavalierPublicSteps.TakeOrder(level, graph, CavalierOrder.Paw, graph.BondRidingDog));
-                if (!level.State.IsComplete()) throw new InvalidOperationException("The level is not complete after the order was changed and changed back.");
+                if (!level.State.IsComplete()) throw new InvalidOperationException("The level is not complete after the change.");
             };
             Then("offer", () => PublicOffered(service, createEvidence), 20);
-            Then("hire the human", () => {
+            Then("human", () => {
                 publicEvidence["mods"] = new JArray(UnityModManager.modEntries.Where(entry => entry.Active).Select(entry => entry.Info.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
                 publicEvidence["sword"] = sword;
                 publicEvidence["paw"] = paw;
@@ -201,26 +201,26 @@ namespace KingmakerMountedCombat.Diagnostics
                 createBuild = PublicBuild(graph, ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid), "KMC Cavalier", CavalierOrder.Sword, sword);
                 createBuild.StartHire();
             });
-            Then("build the human", () => !createBuild.CommitBuilderLevel(), 20);
-            Then("field the human", () => Sprint8Build.BringToField((createHired = createBuild.Hired).Unit, game.Player.MainCharacter.Value.Position));
-            Then("settle the Horse", () => PublicSettled(createHired, horseCompanion.HorseUpgrade, sword), 20);
-            Then("hire the halfling", () => {
-                CreateAssert(PublicPair(createHired, graph, sword, "created", 1, horseCompanion.HorseUnit, 2), "a Cavalier 1 with one Horse of 2 HD");
+            Then("human levels", () => !createBuild.CommitBuilderLevel(), 20);
+            Then("human field", () => Sprint8Build.BringToField((createHired = createBuild.Hired).Unit, game.Player.MainCharacter.Value.Position));
+            Then("Horse", () => PublicSettled(createHired, horseCompanion.HorseUpgrade, sword), 20);
+            Then("halfling", () => {
+                CreateAssert(PublicPair(createHired, graph, sword, "created", 1, horseCompanion.HorseUnit, 2), "Cavalier 1, one Horse");
                 pawBuild = PublicBuild(graph, graph.HalflingRace, "KMC Paw Gendarme", CavalierOrder.Paw, paw);
                 pawBuild.Archetype = graph.Gendarme.AssetGuid;
                 pawBuild.StartHire();
             });
-            Then("build the halfling", () => !pawBuild.CommitBuilderLevel(change), 20);
-            Then("field the halfling", () => Sprint8Build.BringToField((pawHired = pawBuild.Hired).Unit, game.Player.MainCharacter.Value.Position));
-            Then("settle the Riding Dog", () => PublicSettled(pawHired, horseCompanion.RidingDogUpgrade, paw), 20);
-            Then("level the halfling", () => {
-                CreateAssert(PublicPair(pawHired, graph, paw, "created", 1, horseCompanion.RidingDogUnit, 2), "a Cavalier 1 with one Riding Dog of 2 HD");
+            Then("halfling levels", () => !pawBuild.CommitBuilderLevel(change), 20);
+            Then("halfling field", () => Sprint8Build.BringToField((pawHired = pawBuild.Hired).Unit, game.Player.MainCharacter.Value.Position));
+            Then("Riding Dog", () => PublicSettled(pawHired, horseCompanion.RidingDogUpgrade, paw), 20);
+            Then("halfling 2", () => {
+                CreateAssert(PublicPair(pawHired, graph, paw, "created", 1, horseCompanion.RidingDogUnit, 2), "Cavalier 1, one Riding Dog");
                 PublicRaise(game, pawHired, 2, paw);
                 pawBuild.CommitOwnLevel(pawHired);
             });
-            Then("settle the Riding Dog again", () => PublicSettled(pawHired, horseCompanion.RidingDogUpgrade, paw), 20);
+            Then("Riding Dog 2", () => PublicSettled(pawHired, horseCompanion.RidingDogUpgrade, paw), 20);
             Then("control", () => {
-                CreateAssert(PublicPair(pawHired, graph, paw, "advanced", 2, horseCompanion.RidingDogUnit, 3), "a Cavalier 2 with one Riding Dog of 3 HD");
+                CreateAssert(PublicPair(pawHired, graph, paw, "advanced", 2, horseCompanion.RidingDogUnit, 3), "Cavalier 2, the Riding Dog");
                 var control = CreateControlFacts(game.Player.MainCharacter.Value.Descriptor);
                 createEvidence["control"] = new JObject { ["before"] = createControlBefore, ["after"] = control };
                 CreateAssert(CreateControlUnchanged(createControlBefore, control), "the main character is unchanged");
@@ -258,9 +258,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var before = unit.Progression.Experience;
             var target = BlueprintRoot.Instance.Progression.XPTable.GetBonus(level);
             into["experience"] = new JObject { ["before"] = before, ["target"] = target, ["level"] = level, ["ratePercent"] = game.Player.ExperienceRatePercent };
-            if (game.Player.ExperienceRatePercent != 100) throw new InvalidOperationException("The disclosed experience needs the native rate of 100 percent.");
+            if (game.Player.ExperienceRatePercent != 100) throw new InvalidOperationException("Experience rate");
             if (target > before) unit.Progression.GainExperience(target - before, false);
-            if (unit.Progression.Experience != target) throw new InvalidOperationException("The experience is not exactly that of level " + level + ".");
+            if (unit.Progression.Experience != target) throw new InvalidOperationException("Experience");
         }
 
         // True once the pet is there and has made its own native levels, one a frame.
@@ -274,7 +274,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var commits = into["petLevels"] as JArray;
             if (commits == null) into["petLevels"] = commits = new JArray();
             commits.Add(record);
-            if (commits.Count > 12 || record.Value<bool?>("committed") != true) throw new InvalidOperationException("The native levels of the companion did not settle: " + record);
+            if (commits.Count > 12 || record.Value<bool?>("committed") != true) throw new InvalidOperationException("The companion did not settle: " + record);
             return false;
         }
 
@@ -283,11 +283,11 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var window = game.UI.CharacterBuildController;
             var frames = 0;
-            Then("open the level-up window", () => {
-                if (window.LevelUpController != null || window.HideInterface) throw new InvalidOperationException("The native level-up window is busy or hidden.");
+            Then("window", () => {
+                if (window.LevelUpController != null || window.HideInterface) throw new InvalidOperationException("The level-up window is busy or hidden.");
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(unit(), null, null, LevelUpState.CharBuildMode.LevelUp));
             });
-            Then("class rows in the window", () => CavalierPublicSteps.Rows(window).Length != 0 && ++frames > 5, 15);
+            Then("window rows", () => CavalierPublicSteps.Rows(window).Length != 0 && ++frames > 5, 15);
         }
 
         // The mouse window builds its class rows once and keeps them. A player opens it for the human, sees the class, takes it, takes the Fighter
@@ -305,19 +305,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 CavalierPublicSteps.Click(CavalierPublicSteps.Rows(window).Single(row => ReferenceEquals(row.CharacterClass, item)));
                 into[name] = window.LevelUpController.State.SelectedClass?.AssetGuid;
             };
-            Then("experience for the window", () => PublicRaise(game, createHired, 2, into));
+            Then("experience", () => PublicRaise(game, createHired, 2, into));
             PublicOpenLevel(game, () => createHired);
-            Then("take the Cavalier row", () => { shown("rows"); click(graph.Class, "afterCavalier"); });
-            Then("take the Fighter row", () => click(graph.Fighter, "afterFighter"));
-            Then("click the late row", () => {
+            Then("Cavalier row", () => { shown("rows"); click(graph.Class, "afterCavalier"); });
+            Then("Fighter row", () => click(graph.Fighter, "afterFighter"));
+            Then("late row", () => {
                 var late = CavalierPublicSteps.Rows(window).Single(row => ReferenceEquals(row.CharacterClass, graph.Class));
                 publicOffer.Close();
                 into["withdrawn"] = WithdrawCreatePublication(service);
                 CavalierPublicSteps.Click(late);
                 into["afterLateClick"] = window.LevelUpController.State.SelectedClass?.AssetGuid;
             });
-            Then("rows without the class", () => ++frames > 5, 15);
-            Then("read the rows again", () => shown("rowsAfter"));
+            Then("redraw", () => ++frames > 5, 15);
+            Then("rows again", () => shown("rowsAfter"));
         }
     }
 }

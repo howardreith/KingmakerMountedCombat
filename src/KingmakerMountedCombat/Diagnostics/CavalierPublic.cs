@@ -31,23 +31,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal static List<string> SourceErrors(string scenario, CavalierColdSource source)
         {
-            var errors = new List<string>();
             var manual = source?.Manual;
-            if (manual == null) { errors.Add("A public cold run requires its cold source."); return errors; }
             var older = scenario == Older;
             Guid minted;
-            if (older ? source.ProducerRunId != OlderProducer || manual.Sha256 != OlderSha256 : !Declared(Create, source.ProducerRunId))
-                errors.Add("The cold source names another producer than this run's.");
-            if (manual.FileName != (older ? OlderLeaf : CavalierColdSource.ManualLeaf) || string.IsNullOrWhiteSpace(manual.InternalName) ||
+            string[] ids;
+            if (manual == null || (older ? source.ProducerRunId != OlderProducer || manual.Sha256 != OlderSha256 : !Declared(Create, source.ProducerRunId)) ||
+                manual.FileName != (older ? OlderLeaf : CavalierColdSource.ManualLeaf) || string.IsNullOrWhiteSpace(manual.InternalName) ||
                 !older && manual.InternalName != CavalierColdSource.ManualName || manual.Length <= 0 || string.IsNullOrWhiteSpace(manual.GameName) ||
                 !Regex.IsMatch(manual.Sha256 ?? "", "^[0-9a-f]{64}$") || !Regex.IsMatch(manual.Area ?? "", "^[0-9a-f]{32}$") ||
-                !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty)
-                errors.Add("The cold source save is not the declared one of a real created campaign.");
-            var ids = older ? new[] { source.MainId } : new[] { source.MainId, source.OwnerId, source.PetId, source.PawOwnerId, source.PawPetId };
-            if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length || source.ChargeTargetId != null ||
+                !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty ||
+                (ids = older ? new[] { source.MainId } : new[] { source.MainId, source.OwnerId, source.PetId, source.PawOwnerId, source.PawPetId }).Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length || source.ChargeTargetId != null ||
                 older && (source.OwnerId ?? source.PetId ?? source.PawOwnerId ?? source.PawPetId) != null)
-                errors.Add("The cold source does not name the distinct identities of its campaign.");
-            return errors;
+                return new List<string> { "The cold source is not the declared save, producer and identities of a public run." };
+            return new List<string>();
         }
     }
 
