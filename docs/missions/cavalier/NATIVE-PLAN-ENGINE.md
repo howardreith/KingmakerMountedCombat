@@ -11,7 +11,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | Plans, reviewed list | `scripts/runtime/cavalier-plans/<name>.json`, `manifest.json` |
 | Admission, reader library | `scripts/runtime/CavalierPlan.ps1` |
 | Per-plan assertions | `scripts/runtime/cavalier-plans/<name>.assert.ps1` |
-| Tests | `scripts/Test-CavalierPlan.ps1`; `scripts/cavalier/CavalierPlanWorld.cs` (Sprint 04 plans played offline), `CavalierOrderWorld.cs` with `CavalierOrderWorldSix.cs` (the orders' plans), `Test-SprintSixPlans.ps1` (the defects of the Sprint 06 plans), `CavalierPlanProbe.cs` |
+| Tests | `scripts/Test-CavalierPlan.ps1`; `scripts/cavalier/CavalierPlanWorld.cs` (Sprint 04 plans played offline), `CavalierOrderWorld.cs` with `CavalierOrderWorldSix.cs` (the orders' plans), `Test-SprintSixPlans.ps1` (the defects of the Sprint 06 plans), `CavalierBreadthWorld.cs` with `Test-BreadthPlans.ps1` (the same for the Sprint 08 breadth plans), `CavalierPlanProbe.cs` |
 
 ## Admission
 
@@ -120,6 +120,23 @@ Injected beside places, weapons and Charisma: hit points that a declared blow ta
 The wards are tested with spells the hostile really casts: Flare (Fortitude), Chains of Light (Reflex) and Litany of Entanglement (Will), chosen because they deal no damage, and the last because neither the Banner nor a trait of the hires touches it. The hostile's Charisma is raised by 40, so that the first die, an ordinary 5, fails by the difficulty class and not as a natural 1. The declared dice come from the native random number, below every rule: to the product they are rolled dice. A die imposed on the rule (`RuleRollD20.Override`) would silence the ward, as intended.
 
 `Get-KmcPlanWard` reads one such save: its dice, its bonus over the recipient's own statistic, which ward went, and what it cost. `Assert-KmcPlanWardCast` reads the cast. A tripped foe gets up three seconds later, and everyone engaged may answer with an opportunity attack; a plan waits for that before its next declared strike.
+
+## Sprint 08 breadth plans
+
+They fill what the orders' own plans leave open in the matrix Q01 to Q12. A run ID is `cav08-plan-<name>-01` or `-02`.
+
+| Plan | What it shows in the game | What it does not show |
+| --- | --- | --- |
+| `marks-l12` | Q03 in both modes: two riders mark one foe, each with his own mark, use and swift action; 12 damage for the caster alone; one penalty of 2 to the mark's armor class for everybody else, his own mount included, while a standing caster threatens it; a caster on foot, one who falls unconscious, one out of reach and back; the uses and the armor class after a rest. Q08 in turn-based combat: the Shroud's attack, deflection and damage reduction with the mark, and its answer in the undead's turn | a caster who dies, a mark that changes hands, a third mark |
+| `charge-tb` | Q04: a delivered charge at 3 and one at 11 whose Pounce follows it up; in turn-based combat the rider first and the mount first in initiative, and a hostile that answers the pair leaving its reach. Q05: a critical capstone charge in turn-based combat with its stun | an opportunity attack that stops the charge, a natural Pounce (it is injected), a delayed turn |
+| `orders-gendarme` | Q05: Transfixing Charge of a Sword Gendarme, a critical longsword charge on his mark and a longspear hit, with the mount's Strength once. Q07: a Cockatrice Gendarme as the only threat, his own critical, an immune foe, and Steal Glory beside Outflank | Seize the Moment, precision and energy (`gendarme-l20`), a second Cockatrice |
+| `flame-pair` | Q10 in turn-based combat, a mounted Gendarme of the Flame: the Rush for one move and never again, Blaze of Glory once in a fight, the mounted charge refused for a creature on its landing point with and without it, and then through difficult terrain | a wall (the arena is clear of walls), a Rush on foot |
+| `lion-share` | Q06: Tactician of a base Lion at 5 with a trained ally at the edge of 30 feet, untrained ones and horses, one beyond it; who leaves and who comes late; a second cavalier's share of the same feat; what stays when each ends; a Gendarme of the Lion without the command | the share's effect in combat, the edge of 60 feet of Lion's Call |
+| `paw-reaction` | Q09 in turn-based combat: Mounted Combat and Danger Ward for one immediate action, once with the hit first and once with the save first, and each debt | the same contention in real time |
+
+With them every order has a hired Gendarme and a hired base Cavalier in a listed plan, so no separate roster plan is needed. Injected beside places, weapons and Charisma: Constitution and hit points of the caster who falls, so that one amount of damage leaves him unconscious whatever the level-ups gave; the initiative statistics; Pounce; Outflank on two; three opportunities a round; the immunity to opportunity attacks; Shake It Off on the trained ally; 60 and then -200 Mobility, which decide the two checks.
+
+`acSources` on a roll names the mark that cost the target armor class, but not its caster: the reader takes the casters from the target's marks before the attack, who of them threatened from `threats`, and who had fallen from the `life` events. A charge with Pounce holds several acts of one command; every swing is a charge, only the first `qualifies`, and `Get-KmcPlanStrike` still accepts a charge of one strike alone. Whether a unit holds a feat no state shows: a `wait` for the `fact` asks the native facts and ends at once or not at all.
 
 ## Places
 

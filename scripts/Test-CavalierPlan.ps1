@@ -19,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
@@ -423,6 +423,7 @@ $frozen = [IO.File]::ReadAllText((Join-Path $plans 'cockatrice-l15.json')).Repla
 Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -clike '*settle-turns waited in vain*') 'OFFLINE a wait for game time inside a turn never ends'
 
 . (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Test-BreadthPlans.ps1')
 
 # Sprint 07. One deliberate defect of the order in the world, or one consistent change of the record, for each refusal.
 function Flame([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav07-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }

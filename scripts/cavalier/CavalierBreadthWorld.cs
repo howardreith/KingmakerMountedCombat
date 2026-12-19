@@ -3,7 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
 using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.Blueprints.Facts;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
 using Kingmaker.Blueprints;
@@ -50,11 +55,58 @@ public static partial class CavalierChassisProbe
     // Leaving the reach of a unit that stands still provokes it (native asks this for a hostile engaged with one unit, and always with the turn-based
     // preference on); the older plans stand without it.
     static bool leaving;
-    public static bool Leaves(UnitCombatState __instance, ref bool __result) { __result = leaving && !FlameWorld.Walking.Contains(ReferenceEquals(__instance.Unit, ridingIt) ? ridden : __instance.Unit); return false; }
+    public static bool Leaves(UnitCombatState __instance, ref bool __result) { __result = leaving && orderFault != "guard-silent" && !FlameWorld.Walking.Contains(ReferenceEquals(__instance.Unit, ridingIt) ? ridden : __instance.Unit); return false; }
     static void BreadthEffects(Natives n)
     {
         var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
         var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank); n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
+    }
+
+    // Deliberate defects of the rules these plans read, each for one refusal.
+    sealed class BreadthMeddler : IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RuleAttackRoll>, IUnitBuffHandler, IUnitLifeStateChanged, IUnitNewCombatRoundHandler
+    {
+        public Dictionary<string, UnitEntityData> Units; int rounds; bool again;
+        static bool Is(string fault) { return orderFault == fault; }
+        static BlueprintBuff Mark { get { return (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark"); } }
+        static Buff[] Marks(UnitEntityData unit) { return unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => ReferenceEquals(b.Blueprint, Mark)).ToArray(); }
+        bool At(UnitEntityData unit, string name) { UnitEntityData one; return Units.TryGetValue(name, out one) && ReferenceEquals(one, unit); }
+        static Buff Held(UnitEntityData unit, string name) { return unit.Descriptor.Buffs.RawFacts.OfType<Buff>().FirstOrDefault(b => names[b.Blueprint].StartsWith(name)); }
+        static void Extra(RulebookEvent evt, ModifiableValue stat, int value, Fact source) { evt.AddTemporaryModifier(stat.AddModifier(value, source, "defect", ModifierDescriptor.UntypedStackable)); }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt)
+        {
+            var marks = Marks(evt.Target); int near = marks.Count(b => b.Context.MaybeCaster != evt.Initiator && b.Context.MaybeCaster.IsEngage(evt.Target)); bool foe = !OrderStubs.Party.Contains(evt.Target);
+            if (Is("marks-double") && near > 1 || Is("marks-far") && marks.Length != 0 && near == 0 && At(evt.Initiator, "main") || Is("marks-stale") && foe && Units.ContainsKey("t-dead") && marks.Length == 0) Extra(evt, evt.Target.Stats.AC, -2, null);
+        }
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Is("marks-pet") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, Units["second"].Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierChallengeFeature")); }
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
+        public void OnEventAboutToTrigger(RuleAttackRoll evt)
+        {
+            var attack = evt.RuleAttackWithWeapon; if (attack == null || !At(evt.Initiator, "rider")) return;
+            if (Is("pounce-all") && attack.IsCharge && !attack.IsFirstAttack || Is("charge-lasts") && OrderStubs.TurnBased && !attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 2, null);
+        }
+        public void OnEventDidTrigger(RuleAttackRoll evt)
+        {
+            bool reaction = evt.RuleAttackWithWeapon != null && evt.RuleAttackWithWeapon.IsAttackOfOpportunity; var state = evt.Initiator.CombatState;
+            if (Is("guard-twice") && reaction && At(evt.Initiator, "t-guard") && !again) { again = true; state.AttackOfOpportunityCount = 2; state.AttackOfOpportunity(evt.Target, false); }
+            if (Is("guard-free") && At(evt.Target, "riderMount") && Held(Units["rider"], "MountedCombatOwed") != null) Held(Units["rider"], "MountedCombatOwed").Remove();
+            if (!evt.IsCriticalConfirmed) return; var foe = evt.Target; var own = Units.ContainsKey("second") ? Units["second"] : null;
+            if (Is("glory-self") && reaction && evt.Initiator == own && !again || Is("outflank-too") && At(evt.Initiator, "main") && Held(own, "None") == null && own.Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank")) { again = true; own.CombatState.AttackOfOpportunity(foe, false); }
+            if (Is("immune-ignored") && At(evt.Initiator, "main")) ((sbyte[])Get(foe.Descriptor.State, "m_Conditions"))[(int)UnitCondition.ImmuneToAttackOfOpportunity] = 0;
+        }
+        public void HandleBuffDidAdded(Buff buff) { }
+        public void HandleBuffDidRemoved(Buff buff)
+        {
+            string name = names[buff.Blueprint]; var unit = buff.Owner.Unit;
+            if (Is("rush-stays") && name == "CavalierFlameRushBuff") Units["riderMount"].Stats.Speed.AddModifier(10, (Fact)null, "defect", ModifierDescriptor.UntypedStackable);
+            if ((Is("share-drops-all") && At(unit, "ownerMount") && At(buff.Context.MaybeCaster, "second") || Is("share-takes-own") && At(unit, "main")) && name.StartsWith("CavalierTacticianShare"))
+            {
+                // Behind the product's back: a share still running would give a feat lost otherwise again.
+                var mutating = Integration("CavalierTacticianService").GetField("Mutating", F); mutating.SetValue(null, true); try { foreach (var feat in unit.Descriptor.Progression.Features.RawFacts.Where(f => names[f.Blueprint] == "ShakeItOff").ToArray()) unit.Descriptor.Progression.Features.RemoveFact(feat); } finally { mutating.SetValue(null, false); }
+            }
+        }
+        public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState previous) { if (Is("marks-fall") && !unit.Descriptor.State.IsConscious && At(unit, "second")) foreach (var mark in Marks(Units["t-foe"]).Where(b => b.Context.MaybeCaster == unit)) mark.Remove(); }
+        public void HandleNewCombatRound(UnitEntityData unit) { if (Is("rush-twice") && At(unit, "rider") && ++rounds == 2) unit.Descriptor.Buffs.AddBuff((BlueprintBuff)cockatriceNatives.ById[(string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Order.Flame.RushBuff")], unit, TimeSpan.FromSeconds(12)); }
     }
 
     sealed partial class OrderPlay
@@ -69,7 +121,7 @@ public static partial class CavalierChassisProbe
         // The later swings of a charge with Pounce, on the one command.
         void Pounce(Order order) { while (order.Index < order.Count) { Pass(0.6); Strike(order); } if (order.Count > 1) Phase(order.Command, false, UnitCommand.ResultType.Success); }
         // A full-round action takes the standard and the move action of a turn.
-        void Whole(string by) { if (OrderStubs.TurnBased) units[by].CombatState.Cooldown.MoveAction = 3f; }
+        void Whole(string by) { if (OrderStubs.TurnBased && orderFault != "charge-short") units[by].CombatState.Cooldown.MoveAction = 3f; }
         bool Feature(JObject step, string on)
         {
             var features = units[on].Descriptor.Progression.Features; var given = step["fact"] == null ? null : Print(step["fact"]) as BlueprintFeature; if (given != null) { features.AddFeature(given); return true; }
