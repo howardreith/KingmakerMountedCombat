@@ -37,7 +37,7 @@ using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.EntitySystem.Persistence.JsonUtility;
 
-public static class CavalierChassisProbe
+public static partial class CavalierChassisProbe
 {
     const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
     static int passed;
@@ -2116,6 +2116,31 @@ public static class CavalierChassisProbe
             EndShare(loadedHolderA);
             Check(FeatCount(loadedA, outflank) == 0 && CreatedOf(loadedHolderA) == null,
                 "C03A-3 persistence: a loaded carrier whose share then ends (native expiry) removes the restored fact by reference, leaving no feat behind");
+
+            // Review r02 of 08A: a Tactician patch is lost, and the recipient is a Sacred Huntsmaster whose native class feature, turned on
+            // before any buff, copies the feat to the pet. No companion patch stands here.
+            Type patchPolicy = K("KingmakerMountedCombat.Integration.CavalierPatchPolicy"); Func<string, bool, UnitDescriptor[]> hunter = (id, owned) =>
+            {
+                UnitDescriptor master = LoadUnit(jsonA, id, false), beast = PersistUnit(id + "-pet"); typeof(UnitDescriptor).GetField("Master", F).SetValue(beast, Ref(Entity(master, id), id)); typeof(UnitDescriptor).GetField("m_Pet", F).SetValue(master, Ref(beast.Unit, beast.Unit.UniqueId));
+                ShareFeaturesWithCompanion tactics = New<ShareFeaturesWithCompanion>("probe-r2-tactics"); tactics.Features = new[] { outflank }; Feature hunt = SourceFact<Feature>(New<BlueprintFeature>("probe-r2-hunter-tactics"), master, tactics); SourceState(hunt, true, false, false);
+                master.Buffs.PostLoad(master); if (owned) master.Progression.Features.RawFacts.Add(SourceFact<Feature>(outflank, master)); foreach (Fact fact in master.Progression.Features.RawFacts.Where(item => !ReferenceEquals(item, hunt)).ToArray()) fact.PostLoad();
+                master.Progression.Features.RawFacts.Insert(0, hunt); TurnOnUnit(master); return new[] { master, beast };
+            };
+            UnitDescriptor[] passed = hunter("tactician-hunter-open", false); Check(FeatCount(passed[1], outflank) == 1, "control: without the companion patch the native class feature copies a lent feat to the pet on load");
+            foreach (string lost in new[] { "LevelUpController.ApplyLevelup", "ShareFeaturesWithCompanion.OnTurnOn", "FeatureCollection.AddFact" })
+            {
+                Invoke(patchPolicy, "Start", null, null); Invoke(patchPolicy, "Apply", "Tactician", lost, (Action)(() => { throw new InvalidOperationException("changed"); }), null);
+                try
+                {
+                    UnitDescriptor[] pair = hunter("tactician-hunter-lost", false); object holder = HoldersOn(pair[0]).Single(); bool away = FeatCount(pair[0], outflank) == 0 && FeatCount(pair[1], outflank) == 0 && CreatedOf(holder) == null && SuspendedOf(holder); EndShare(holder);
+                    UnitDescriptor[] ownPair = hunter("tactician-hunter-own", true); object second2 = HoldersOn(ownPair[0]).Single(); bool kept = FeatCount(ownPair[0], outflank) == 1 && FeatCount(ownPair[1], outflank) == 1; EndShare(second2);
+                    Check(away && FeatCount(pair[0], outflank) == 0 && FeatCount(pair[1], outflank) == 0 && kept && FeatCount(ownPair[0], outflank) == 1 && FeatCount(ownPair[1], outflank) == 1,
+                        "C08A-3 with " + lost + " lost a saved share is inert before any feature turns on: nothing reaches the pet, also after the share ends, while a master's own feat stays and is passed on as the game does");
+                    UnitDescriptor back = hunter("tactician-hunter-back", false)[0]; back.Progression.Features.RawFacts.RemoveAt(0); string resaved = SaveUnit(back, false); Invoke(patchPolicy, "Start", null, null); UnitDescriptor healthy = LoadUnit(resaved, "tactician-hunter-back", false); PostLoadUnit(healthy); TurnOnUnit(healthy);
+                    Check(FeatCount(healthy, outflank) == 1, "C08A-3 saved so and loaded with every patch in place, the running share lends again");
+                }
+                finally { Invoke(patchPolicy, "Start", null, null); }
+            }
 
             // The reverse order: the feature collection first, the share's data naming the feature by reference.
             UnitDescriptor b = PersistUnit("tactician-persist-b");
