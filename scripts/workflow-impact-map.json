@@ -325,7 +325,13 @@
         "scripts/Test-CavalierSupreme.ps1",
         "scripts/Test-CavalierGendarme.ps1",
         "scripts/cavalier/CavalierChargeProbe.cs",
-        "scripts/cavalier/Load-CavalierProbe.ps1"
+        "scripts/cavalier/Load-CavalierProbe.ps1",
+        "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
+        "src/KingmakerMountedCombat/Integration/MountedChargeGeometry.cs",
+        "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierChargeEffects.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierPatchPolicy.cs",
+        "scripts/cavalier/CavalierPolicyProbe.cs"
       ],
       "focusedTests": [
         "Test-CavalierMighty.ps1",
