@@ -320,11 +320,13 @@
         "src/KingmakerMountedCombat/Domain/CavalierChargeRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierMightyCharge.cs",
         "src/KingmakerMountedCombat/Integration/CavalierCapstones.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierPatchPolicy.cs",
         "src/KingmakerMountedCombat/Integration/CavalierGendarme.cs",
         "scripts/Test-CavalierMighty.ps1",
         "scripts/Test-CavalierSupreme.ps1",
         "scripts/Test-CavalierGendarme.ps1",
         "scripts/cavalier/CavalierChargeProbe.cs",
+        "scripts/cavalier/CavalierPolicyProbe.cs",
         "scripts/cavalier/Load-CavalierProbe.ps1"
       ],
       "focusedTests": [
