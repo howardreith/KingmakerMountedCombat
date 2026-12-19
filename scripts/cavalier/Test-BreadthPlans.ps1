@@ -7,6 +7,7 @@ function Stops([string]$Plan, [string]$Fault, [string]$Step, [string]$Name) { Re
 function Alter([string]$Plan, [string]$Why, [string]$Name, [scriptblock]$Edit) { Refuse $breadth[$Plan] $Why $Name $Edit }
 function Seen($Plan, [string]$Step, [string]$Unit, [string]$When = 'after') { return @((Row $Plan $Step).$When | Where-Object { $_.unit -ceq $Unit })[0] }
 Wide 'marks-l12' 'marks-double' 'armor class over the foe''s own' 'two casters near give the penalty twice'
+Wide 'marks-l12' 'marks-pair' 'main-single armor class over the foe''s own' 'one mark alone costs no armor class'
 Wide 'marks-l12' 'marks-far' 'main-fallen armor class over the foe''s own' 'a mark without a caster near still costs armor class'
 Wide 'marks-l12' 'marks-pet' 'The damage of horse-second holds 12' 'the caster''s horse has his Challenge damage'
 Wide 'marks-l12' 'horse-more' 'the damage of horse-second over horse-fresh' 'the caster''s horse has 12 more damage from elsewhere'
@@ -42,6 +43,7 @@ Alter 'charge-tb' 'qualifying strike' 'a second swing that owns the charge''s ef
 Alter 'charge-tb' 'holds 2 deliveries for 3 hits' 'a second swing whose damage is missing' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'charge-pounce' -and $_.k -ceq 'attack' })[1]; @($p.events | Where-Object { $_.k -ceq 'deal' -and $_.id -eq $a.deal })[0].fake = $true }
 Alter 'charge-tb' 'phases of the order' 'an order that was interrupted and went on' { param($p) $o = (Row $p 'charge-pounce').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[1].phase = 'end' }
 Alter 'charge-tb' 'phases of the order' 'swings without their acts' { param($p) $o = (Row $p 'charge-pounce').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[2].command = 999999 }
+Alter 'charge-tb' 'counts 1 charged attacks and holds 3' 'a count of one attack for three swings' { param($p) (Row $p 'charge-pounce').result.attacks = 1 }
 Alter 'charge-tb' 'against the charged foe' 'a trip of somebody else' { param($p) (At $p 'charge-pounce' 'maneuver').to = 'main' }
 Alter 'charge-tb' 'Act 0 of charge-low left' 'a cooldown written anew at the strike' { param($p) $o = (Row $p 'charge-low').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[0].paid[0] = 5.9 }
 Alter 'charge-tb' 'the difficulty class' 'a save against another difficulty' { param($p) (At $p 'charge-last' 'save').dc -= 1 }
@@ -50,6 +52,8 @@ Wide 'orders-gendarme' 'mastery-early' 'weapon bonus over' 'the mount''s Strengt
 Wide 'orders-gendarme' 'glory-self' 'holds not exactly one attack of second' 'his own critical hit gives him another attack'
 Wide 'orders-gendarme' 'immune-ignored' 'his opportunity attacks and requests' 'he attacks a foe that was immune'
 Wide 'orders-gendarme' 'outflank-too' 'his opportunities at the critical' 'Outflank gives him a second attack for one critical hit'
+Wide 'orders-gendarme' 'outflank-late' 'did not ask the other holder before another attack' 'only the answer to the critical hit asks the other holder of Outflank'
+Refuse (New-KmcPlanSample $kmc 'cav08-plan-orders-gendarme-01' 'outflank-late') 'did not ask the other holder before another attack' 'an answer that is a critical hit itself and is the only one to ask the other holder' { param($p) $a = @($p.events | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'second' -and $_.opportunity } | Select-Object -Last 1)[0]; $r = @($p.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })[0]; $r.threat = $true; $r.confirmed = $true }
 Alter 'orders-gendarme' 'gave the other holder no attack' 'a critical hit that Outflank never answered' { param($p) foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.unit -ceq 'rider' -and $_.type -ceq 'UnitAttackOfOpportunity' })) { $e.unit = 'main' } }
 Alter 'orders-gendarme' 'The damage of charge-spear' 'a charge without a mark that has the Challenge''s damage' { param($p) $w = @($p.events | Where-Object { $_.step -ceq 'charge-spear' -and $_.k -ceq 'weapon' })[0]; $w.modifiers = @($w.modifiers) + [pscustomobject]@{ v = 20; d = 'UntypedStackable'; s = 'CavalierChallengeFeature:x' } }
 Alter 'orders-gendarme' 'holds a feature of the base path' 'a Gendarme with Tactician' { param($p) $p.actors.second.sheet.features += 'CavalierTacticianFeature:x:1' }
@@ -69,6 +73,7 @@ Stops 'lion-share' 'share-hollow' 'mount-shared' 'a horse has the share and not 
 Stops 'lion-share' 'share-drops-all' 'pet-keeps' 'the end of one share takes the feat of the other'
 Stops 'lion-share' 'share-takes-own' 'owner-keeps' 'the end of a share takes the trained ally''s own feat'
 Wide 'lion-share' 'share-renews' 'the trained ally before, under and after the shares' 'the trained ally''s feat is replaced by another one'
+Wide 'lion-share' 'share-renews-own' 'the cavalier before and after the shares' 'the cavalier''s own feat is replaced by another one'
 Wide 'lion-share' 'control-keeps' 'The ordinary control changed' 'the ordinary control keeps a feature'
 Wide 'lion-share' 'uses-kept' 'share uses after' 'a share costs no use'
 Alter 'lion-share' 'who was given the share of share' 'an ally in reach who was given nothing' { param($p) @((Row $p 'share').result.field | Where-Object { $_[0] -ceq 'main' })[0][1] = 9.0 }

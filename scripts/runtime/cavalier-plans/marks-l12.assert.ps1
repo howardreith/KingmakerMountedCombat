@@ -63,7 +63,8 @@ Case 'Q03 in turn-based combat the penalty comes with the first mark for everybo
         Assert-KmcPlanEqual ((Uses $row[0] $row[1] -Before) - (Uses $row[0] $row[1])) 1 "uses spent by $($row[0])"; Assert-KmcPlanCost $Run $row[0] $row[1] 2
     }
     Assert-KmcPlanEqual (Turn (Hit 'second-marked' 'second' 't-dead' 12 @('second') @() -1).attack) 'second' 'the turn of the second'; Assert-KmcPlanEqual (Turn (Hit 'rider-marked' 'rider' 't-dead' 15 $both @('second')).attack) 'rider' 'the turn of the rider'
-    Assert-KmcPlanEqual (Turn (Hit 'main-marked' 'main' 't-dead' 0 $both $both -1).attack) 'main' 'the turn of the third attacker'
+    # The first mark alone, its caster near, against somebody else: before the second is cast and after it.
+    Assert-KmcPlanEqual (Turn (Hit 'main-single' 'main' 't-dead' 0 @('second') @('second') -1).attack) 'main' 'the turn of the third attacker under one mark'; Assert-KmcPlanEqual (Turn (Hit 'main-marked' 'main' 't-dead' 0 $both $both -1).attack) 'main' 'the turn of the third attacker under both'
 }
 Case 'Q08 in turn-based combat the Shroud cavalier has his attack bonus, his deflection, once on the confirmation too, and no damage reduction against him with the mark, and none of it before' {
     $t = (Get-KmcPlanRow $Run 'spawn-dead').result.target; Assert-KmcPlanEqual $t.undead $true 'undead'; Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'level-15').result.sheet.level 15 'level'; $old = Hit 'rider-fresh' 'rider' 't-dead' 0 @() @() 10; $new = Hit 'rider-marked' 'rider' 't-dead' 15 @('rider','second') @('second')

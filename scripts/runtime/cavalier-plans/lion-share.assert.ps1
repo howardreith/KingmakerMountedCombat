@@ -38,7 +38,7 @@ Case 'Q06 when the shorter share ends a horse keeps the feat by the other one an
 }
 Case 'Q06 when the last share ends the horses lose the feat, and the trained ally and the cavalier keep their own' {
     $c = Shared 'share' 'rider' 5 2; foreach ($unit in 'ownerMount','riderMount','owner') { Assert-KmcPlanEnded $Run (Of $c $unit) 30 "The first share of $unit" }; foreach ($unit in $everybody) { Assert-KmcPlanEqual (Held 'after-both' $unit '') 0 "shares of $unit" }
-    [void](Asked 'pet-loses' 'ownerMount' $false); [void](Asked 'mount-loses' 'riderMount' $false); Same 'owner' @('owner-before','owner-shared','owner-keeps','owner-still') 'the trained ally before, under and after the shares'; Same 'rider' @('rider-keeps','rider-still') 'the cavalier after the shares'
+    [void](Asked 'pet-loses' 'ownerMount' $false); [void](Asked 'mount-loses' 'riderMount' $false); Same 'owner' @('owner-before','owner-shared','owner-keeps','owner-still') 'the trained ally before, under and after the shares'; Same 'rider' @('rider-before','rider-keeps','rider-still') 'the cavalier before and after the shares'
 }
 Case 'Q06 retrained as a Gendarme of the Lion the second has no share command and no Tactician' {
     $sheet = (Get-KmcPlanRow $Run 'retrain').result.sheet; Assert-KmcPlanEqual (@($sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ',') '25d03c8015ffc2c5485ec5a7251a176b' 'archetype'; Assert-KmcPlanEqual (@($sheet.orders) -join ',') 'Lion' 'order'
