@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "name": "glory-twice",
+  "purpose": "Q07, the recursive case, with two Gendarmes of the Cockatrice on foot in real time, each with Steal Glory, Outflank and Seize the Moment. An ally without any of them scores a critical hit; each answers it with a critical hit of his own, for which both feats ask the other one.",
+  "cases": [
+    "Q07 both hires are Gendarmes of the Cockatrice at 8 and are given Outflank and Seize the Moment, and the ally who hits has none of them",
+    "Q07 an ally's critical hit gives each of the two one answer, for one opportunity",
+    "Q07 the critical hit of each answer gives the other one more attack for one more opportunity, though two feats ask, and nobody anything after that"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Cockatrice", "mount": "Horse", "archetype": "Archetype.Gendarme"},
+    "second": {"level": 8, "order": "Cockatrice", "mount": "Horse", "archetype": "Archetype.Gendarme"}
+  },
+  "targets": {
+    "easy": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": -8}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon-rider", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "weapon-second", "do": "equip", "actor": "second", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest-rider", "do": "rest", "actor": "rider"},
+    {"id": "rest-second", "do": "rest", "actor": "second"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "spawn-foe", "do": "spawn", "target": "easy", "actor": "rider", "lane": 3.5, "as": "t-foe"},
+    {"id": "foe-ready", "do": "wait", "for": "ready", "unit": "t-foe"},
+    {"id": "second-near", "do": "place", "unit": "second", "of": "t-foe", "min": 2.4, "max": 3.4},
+    {"id": "owner-near", "do": "place", "unit": "owner", "of": "t-foe", "min": 2.4, "max": 3.4},
+    {"id": "rider-up", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "second-up", "do": "attack", "actor": "second", "target": "t-foe", "dice": [{"unit": "second", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "owner-up", "do": "attack", "actor": "owner", "target": "t-foe", "dice": [{"unit": "owner", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "more-rider", "do": "inject", "unit": "rider", "stat": "AttackOfOpportunityCount", "set": 3},
+    {"id": "outflank-rider", "do": "inject", "unit": "rider", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "seize-rider", "do": "inject", "unit": "rider", "fact": "1191ef3065e6f8e4f9fbe1b7e3c0f760"},
+    {"id": "more-second", "do": "inject", "unit": "second", "stat": "AttackOfOpportunityCount", "set": 3},
+    {"id": "outflank-second", "do": "inject", "unit": "second", "fact": "422dab7309e1ad343935f33a4d6e9f11"},
+    {"id": "seize-second", "do": "inject", "unit": "second", "fact": "1191ef3065e6f8e4f9fbe1b7e3c0f760"},
+    {"id": "round", "do": "wait", "for": "seconds", "unit": "second", "count": 7},
+    {"id": "crit", "do": "attack", "actor": "owner", "target": "t-foe", "dice": [{"unit": "owner", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "owner", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "second", "roll": "attack", "die": "1d20", "values": [20, 12]}, {"unit": "second", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "attack", "die": "1d20", "values": [20, 12]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "settle", "do": "wait", "for": "seconds", "unit": "second", "count": 3.3},
+    {"id": "after", "do": "observe", "units": ["rider", "second", "owner"]},
+    {"id": "clear-foe", "do": "remove", "unit": "t-foe"}
+  ]
+}

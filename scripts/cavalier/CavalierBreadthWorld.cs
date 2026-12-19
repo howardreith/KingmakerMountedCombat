@@ -63,7 +63,8 @@ public static partial class CavalierChassisProbe
         var pounce = New<AddMechanicsFeature>("$AddMechanicsFeature"); CavalierChassisProbe.Field(pounce, "m_Feature", AddMechanicsFeature.MechanicsFeatureType.Pounce); Trait(n, "1a8149c09e0bdfc48a305ee6ac3729a8", "Pounce", pounce);
         var stuns = New<AddCondition>("$Stunned"); stuns.Condition = UnitCondition.Stunned; ((BlueprintBuff)n.ById["09d39b38bb7c6014394b6daced9bacd3"]).ComponentsArray = orderFault == "stun-hollow" ? new BlueprintComponent[0] : new BlueprintComponent[] { stuns };
         var ability = New<BlueprintAbility>("KMC_MountedChargeAbility"); ability.ComponentsArray = new BlueprintComponent[0]; n.Add("d79eaec224a7a832e738eb81baef9d49", ability);
-        var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank); n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
+        var outflank = New<BlueprintFeature>("Outflank"); outflank.Ranks = 1; var provokes = New<OutflankProvokeAttack>("$OutflankProvokeAttack"); provokes.OutflankFact = outflank; outflank.ComponentsArray = new BlueprintComponent[] { provokes }; n.Add("422dab7309e1ad343935f33a4d6e9f11", outflank);
+        var moment = (BlueprintFeature)n.ById["1191ef3065e6f8e4f9fbe1b7e3c0f760"]; moment.Ranks = 1; var seizes = New<SiezeTheMoment>("$SiezeTheMoment"); seizes.SiezeTheMomentFact = moment; moment.ComponentsArray = new BlueprintComponent[] { seizes }; n.Add("6337b37f2a7c11b4ab0831d6780bce2a", n.Teamwork.Single(feat => names[feat] == "ShakeItOff"));
     }
 
     // Deliberate defects of the rules these plans read, each for one refusal.
@@ -102,6 +103,8 @@ public static partial class CavalierChassisProbe
             if (Is("guard-free") && At(evt.Target, "riderMount") && Held(Units["rider"], "MountedCombatOwed") != null) Held(Units["rider"], "MountedCombatOwed").Remove();
             if (!evt.IsCriticalConfirmed) return; var foe = evt.Target; var own = Units.ContainsKey("second") ? Units["second"] : null;
             if (Is("glory-self") && reaction && evt.Initiator == own && !again || Is("outflank-too") && At(evt.Initiator, "owner") && own.Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank")) { again = true; own.CombatState.AttackOfOpportunity(foe, false); }
+            // The other Cockatrice spends a second opportunity on the critical hit of an answer.
+            if (Is("answer-double") && reaction && At(evt.Initiator, "second") && !again) { again = true; Units["rider"].CombatState.AttackOfOpportunity(foe, false); }
             if (Is("immune-ignored") && At(evt.Initiator, "main")) ((sbyte[])Get(foe.Descriptor.State, "m_Conditions"))[(int)UnitCondition.ImmuneToAttackOfOpportunity] = 0;
         }
         public void HandleBuffDidAdded(Buff buff) { }
