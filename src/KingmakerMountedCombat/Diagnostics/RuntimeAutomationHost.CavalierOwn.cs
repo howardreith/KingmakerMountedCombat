@@ -24,7 +24,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool planSaving;
         private double ownUntil;
         private UnitEntityData planKept;
-        private bool OwnReload => request.Scenario == RuntimeRequest.OwnCold;
+        private bool OwnReload => request?.Scenario == RuntimeRequest.OwnCold;
 
         private static JArray OwnRows<T>(IEnumerable<T> values, Func<T, object> row) => new JArray(values.Select(row).ToArray());
         private static double OwnRound(double value) => Math.Round(value, 3);

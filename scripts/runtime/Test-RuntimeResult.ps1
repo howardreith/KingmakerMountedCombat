@@ -200,8 +200,8 @@ if ($schemaVersion -eq 1) {
         $chargeReload = $request.scenario -ceq 'cavalier-strike-cold'
     $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
         $ownReload = $request.scenario -ceq 'cavalier-own-cold'
-        $partyReload = $ownReload -or $request.scenario -ceq 'cavalier-party-cold'
-        if ($spentReload -or $chargeReload -or $partyReload) {
+        $partyReload = $request.scenario -ceq 'cavalier-party-cold'
+        if ($spentReload -or $chargeReload -or $partyReload -or $ownReload) {
             $producerDir=Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $request.cavalierCold.producerRunId
             $producerRequest=Read-KmcJson (Join-Path $producerDir 'runtime-request.json')
             $producerResult=Read-KmcJson (Join-Path $producerDir 'runtime-result.json')
@@ -209,7 +209,7 @@ if ($schemaVersion -eq 1) {
                 $producerResult.status -cne 'PASS' -or $producerResult.gameResultSha256 -cne (Get-KmcSha256 (Join-Path $producerDir 'runtime-game-result.json'))) {
                 throw 'Checkpoint source candidate or preserved result changed.'
             }
-            [void](Get-KmcVerifiedSpentManual (Get-KmcLabRoot) $producerDir $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$chargeReload -PartyCheckpoint:($partyReload -and !$ownReload) -OwnCheckpoint:$ownReload)
+            [void](Get-KmcVerifiedSpentManual (Get-KmcLabRoot) $producerDir $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$chargeReload -PartyCheckpoint:$partyReload -OwnCheckpoint:$ownReload)
             $cp=$producerGame.cavalierIsolatedCold.combatFixture.checkpoint
             if ($partyReload) {
                 $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
@@ -217,8 +217,14 @@ if ($schemaVersion -eq 1) {
                     $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
                 Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
             }
-            if ($ownReload) { Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture } elseif ($partyReload) { Assert-KmcCavalierPartyCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture } else {
-            if ($chargeReload) {
+            if ($partyReload) { Assert-KmcCavalierPartyCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture } else {
+            if ($ownReload) {
+                $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
+                if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
+                    $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
+                Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
+                Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
+            } elseif ($chargeReload) {
             if ($request.runId -cin (Get-KmcStrikeAttempts Clock)) {
                 $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
                 if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
@@ -231,7 +237,7 @@ if ($schemaVersion -eq 1) {
         }
         }
         }
-        $before = if ($spentReload -or $chargeReload -or $partyReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        $before = if ($spentReload -or $chargeReload -or $partyReload -or $ownReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
         if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
             throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
         }

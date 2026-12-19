@@ -74,8 +74,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Each expiry record's world, with the combat state at that sample appended to calm (one entry per record).
-        private Func<UnitEntityData[], JArray> PartyWorld(Game game, CavalierClassGraph graph, JArray calm) =>
-            u => { calm.Add(!game.Player.IsInCombat); return OwnReload ? new JArray(OwnState(game, u, false)) : TacticianWorld(graph, u); };
+        private static Func<UnitEntityData[], JArray> PartyWorld(Game game, CavalierClassGraph graph, JArray calm) =>
+            u => { calm.Add(!game.Player.IsInCombat); return TacticianWorld(graph, u); };
 
         // The cold run's custody, every frame: the one-load authority held and bound, the loaded plan exact, saves in the root.
         private void PartyCustody(Game game)
@@ -225,7 +225,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var expiries = new JArray();
                 party["expiries"] = expiries;
                 party["expiryCalm"] = new JArray();
-                wait = TacticianExpiries(game, graph, all, expiries, PartyWorld(game, graph, (JArray)party["expiryCalm"]));
+                wait = TacticianExpiries(game, graph, all, expiries, OwnReload ? u => { ((JArray)party["expiryCalm"]).Add(!game.Player.IsInCombat); return new JArray(OwnState(game, u, false)); } : PartyWorld(game, graph, (JArray)party["expiryCalm"]));
             }
             PartyCustody(game);
             try { while (wait.MoveNext()) { PartyCustody(game); yield return null; } }
