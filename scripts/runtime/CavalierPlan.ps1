@@ -410,10 +410,10 @@ function Assert-KmcPlanRunning($State, $Given, [string]$What) {
     if ($own.Count -ne 1 -or $null -eq $own[0].seconds -or [Math]::Abs([double]$State.t + [double]$own[0].seconds - [double]$Given.t - [double]$Given.seconds) -gt 0.005) { throw "$What is not running out its own time." }
 }
 
-# Danger Ward (Order of the Paw). One cast: a standard action and one use of its own pool, and its buff for a minute on everyone in reach.
+# Danger Ward (Order of the Paw). One cast: a standard action (native charges it in combat only) and one use of its own pool, and its buff for a minute on everyone in reach.
 function Assert-KmcPlanWardCast($Run, [string]$Step, [string]$Save, [string[]]$Among) {
     $before = Get-KmcPlanState $Run $Step 'rider' -Before; $after = Get-KmcPlanState $Run $Step 'rider'; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' })
-    if ($act.Count -ne 1 -or $act[0].action -cne 'Standard') { throw "$Step is not one standard action." }; for ($i = 0; $i -lt 3; $i++) { if (($i -eq 0) -ne ([double]$after.actions[$i] -gt [double]$before.actions[$i])) { throw "$Step did not cost a standard action alone." } }
+    if ($act.Count -ne 1 -or $act[0].action -cne 'Standard') { throw "$Step is not one standard action." }; for ($i = 0; $i -lt 3; $i++) { if (($i -eq 0 -and $before.combat) -ne ([double]$after.actions[$i] -gt [double]$before.actions[$i])) { throw "$Step did not cost a standard action alone." } }
     Assert-KmcPlanEqual (Get-KmcPlanPool $before "CavalierPawWard${Save}Resource") 1 "$Step uses before"; Assert-KmcPlanEqual (Get-KmcPlanPool $after "CavalierPawWard${Save}Resource") 0 "$Step uses after"
     return Assert-KmcPlanReached $Run $Step "CavalierPawWard${Save}Buff" 30 60 $Among
 }

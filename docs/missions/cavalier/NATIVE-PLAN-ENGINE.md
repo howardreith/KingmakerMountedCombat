@@ -11,7 +11,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | Plans, reviewed list | `scripts/runtime/cavalier-plans/<name>.json`, `manifest.json` |
 | Admission, reader library | `scripts/runtime/CavalierPlan.ps1` |
 | Per-plan assertions | `scripts/runtime/cavalier-plans/<name>.assert.ps1` |
-| Tests | `scripts/Test-CavalierPlan.ps1`; `scripts/cavalier/CavalierPlanWorld.cs` (Sprint 04 plans played offline), `CavalierOrderWorld.cs` (the orders' plans), `CavalierPlanProbe.cs` |
+| Tests | `scripts/Test-CavalierPlan.ps1`; `scripts/cavalier/CavalierPlanWorld.cs` (Sprint 04 plans played offline), `CavalierOrderWorld.cs` with `CavalierOrderWorldSix.cs` (the orders' plans), `Test-SprintSixPlans.ps1` (the defects of the Sprint 06 plans), `CavalierPlanProbe.cs` |
 
 ## Admission
 
@@ -24,7 +24,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 
 ## Plan
 
-`actors`: `rider` and optionally `second`, hired and levelled through the native builder (`level`, `order`, `archetype`, `race`, `mount`, `choices` per level, other picks native first legal). Fixed names: `rider`, `riderMount`, `second`, `secondMount`, `owner`, `ownerMount`, `main`. `targets`: native blueprint plus disclosed `hp`, `stats`, `facts` and `fit`. `"fit": {"AC": 17, "CMD": 12}` sets the hostile's armor class that far above the spawning rider's own attack bonus with the weapon in hand, and its trip defense above the rider's maneuver bonus, so the declared dice decide whatever the native level-ups gave; the run ends at the spawn if the defenses do not take. A charge adds 4 to the attack (and the Banner up to 4), an exposed target loses its Dexterity. Blueprints are a KMC key (`MightyCharge.TripToggle`) or a 32-digit native GUID.
+`actors`: `rider` and optionally `second`, hired and levelled through the native builder (`level`, `order`, `archetype`, `race`, `mount`, `choices` per level, other picks native first legal). Fixed names: `rider`, `riderMount`, `second`, `secondMount`, `owner`, `ownerMount`, `main`. `targets`: native blueprint plus disclosed `hp`, `stats`, `facts` and `fit`. `"fit": {"AC": 17, "CMD": 12}` (with `"by": "riderMount"` measured against the mount instead of the spawning rider) sets the hostile's armor class that far above the spawning rider's own attack bonus with the weapon in hand, and its trip defense above the rider's maneuver bonus, so the declared dice decide whatever the native level-ups gave; the run ends at the spawn if the defenses do not take. A charge adds 4 to the attack (and the Banner up to 4), an exposed target loses its Dexterity. Blueprints are a KMC key (`MightyCharge.TripToggle`) or a 32-digit native GUID.
 
 | Step | Meaning | Kind |
 | --- | --- | --- |
@@ -98,9 +98,22 @@ A gate that uses the probes restarts itself once before its first check, with it
 
 Setup that the plans inject is named in their steps: Charisma, a fear immunity, opportunities per round, places, weapons and shields, and the abilities of the hostile that casts. Every class starts with a shield, so the ally of `lion-shield` first takes a two-handed weapon.
 
+## Sprint 06 plans
+
+| Plan | What it shows in the game | What it does not show |
+| --- | --- | --- |
+| `shroud-l15` | real time, riding: the attack bonus inside and after its minute, Spiritual Shield on ordinary and confirmation rolls, damage reduction of a marked and an unmarked skeleton and of a marked living foe, each with another fighter as control, Stand Against Darkness after a hit on the rider, on an adjacent and on a distant ally and with the opportunity spent; a Gendarme of the order on foot | a ring of protection, a type that changes, a mark that ends early, energy, incorporeal foes and immunity, the mount's own attacks, a neutral rider, a ranged or touch hit, turn-based combat, a confirmed critical |
+| `paw-l15` | real time, a halfling Gendarme: the dog's dodge bonus far from and near the mark, its own tripping bite with Canine Ferocity, his Mighty Charge trip without it, Giant Slayer on a critical hit against the same mark at Medium and at Large size and on another large foe, the bonus mounted feat; every ward on him and on an ally, the reaction turned off, a worse second die, the six seconds of the immediate action | the dodge bonus after a dismount, a second cavalier's ward, a ward that expires, a save rerolled by something else, a recipient outside 30 ft, the dog as recipient of a spell, both capstones |
+| `paw-turns` | turn-based, a base Cavalier of level 8: the three wards on three turns, each answering for him and for an ally in a hostile's turn, the debt, a second failed save while it is owed, its payment at the next turn and a free swift action after a quiet round | a reaction in the recipient's own turn, a change of mode with a debt, the Mounted Combat check in contention for the same action |
+| `paw-base` | a native retraining from the Gendarme to the base Cavalier of the same order: the sheets, another Riding Dog, the old grant's ward without an answer, then the new ward, the new dog's dodge and trip, Giant Slayer | a retraining out of the order or of the mount |
+
+The wards are tested with spells the hostile really casts: Flare (Fortitude), Chains of Light (Reflex) and Litany of Entanglement (Will), chosen because they deal no damage, and the last because neither the Banner nor a trait of the hires touches it. The hostile's Charisma is raised by 40, so that the first die, an ordinary 5, fails by the difficulty class and not as a natural 1. The declared dice come from the native random number, below every rule: to the product they are rolled dice. A die imposed on the rule (`RuleRollD20.Override`) would silence the ward, as intended.
+
+`Get-KmcPlanWard` reads one such save: its dice, its bonus over the recipient's own statistic, which ward went, and what it cost. `Assert-KmcPlanWardCast` reads the cast. A tripped foe gets up three seconds later, and everyone engaged may answer with an opportunity attack; a plan waits for that before its next declared strike.
+
 ## Places
 
-A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
+A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. A `place` may add a second band (`beside`, `least`, `most`): the point then lies in both, such as an ally whom the mark reaches and who stands next to the cavalier. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
 
 ## Measuring against the fixture
 

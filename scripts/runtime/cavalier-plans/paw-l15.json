@@ -41,7 +41,7 @@
     {"id": "dog-near", "do": "attack", "actor": "t-other", "target": "riderMount", "dice": [{"unit": "t-other", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "dog-mark", "do": "attack", "actor": "t-mark", "target": "riderMount", "dice": [{"unit": "t-mark", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "bite", "do": "attack", "actor": "rider", "target": "t-mark", "hold": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
-    {"id": "trip", "do": "wait", "for": "event", "event": "maneuver", "unit": "riderMount", "within": 25, "dice": [{"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [19]}, {"unit": "riderMount", "roll": "maneuver", "die": "1d20", "values": [12]}]},
+    {"id": "trip", "do": "wait", "for": "event", "event": "maneuver", "unit": "riderMount", "within": 25, "dice": [{"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [19]}, {"unit": "riderMount", "roll": "maneuver", "die": "1d20", "values": [15]}]},
     {"id": "stop-bite", "do": "stop", "actor": "rider"},
     {"id": "standing", "do": "wait", "for": "condition", "unit": "t-mark", "condition": "Prone", "present": false, "within": 20},
     {"id": "stood", "do": "wait", "for": "seconds", "unit": "rider", "count": 2},

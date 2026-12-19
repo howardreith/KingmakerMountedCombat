@@ -10,8 +10,8 @@
     { "name": "cockatrice-l8", "sha256": "c71cf0575434671a649be98ddaffc806a1fc5eca870d0ee18cd1a67c5ff93e13", "runs": ["cav05-plan-cockatrice-l8-01", "cav05-plan-cockatrice-l8-02"] },
     { "name": "cockatrice-l15", "sha256": "1d7ea83ce253b76ae79189fb7044b458fa0a3351a875e892acadc5066e74b42e", "runs": ["cav05-plan-cockatrice-l15-01", "cav05-plan-cockatrice-l15-02"] },
     { "name": "shroud-l15", "sha256": "7f34f0624a11802ed8824086cf5d4b75e3da4280f9185ed17bffbe74306a28c3", "runs": ["cav06-plan-shroud-l15-01", "cav06-plan-shroud-l15-02"] },
-    { "name": "paw-l15", "sha256": "c675c6f2a3703acc58fa06942420f39dd7fb7c784febb79e069807af4c2f5f0d", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
+    { "name": "paw-l15", "sha256": "528d40e6bb73dfc4dceebf6f2d0abaeff47452db635f9040a3fcbe0834927a94", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
     { "name": "paw-turns", "sha256": "99cfa07f1e76453d47d287154e23543b40c4cf648d96c4ca38655eb097410fa6", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
-    { "name": "paw-base", "sha256": "b47cacf212f3be1ab0d26a21d6fe1c71afaec757a93a38e40c4f9e75f12c5bd8", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] }
+    { "name": "paw-base", "sha256": "65d54554e171388859e5e521e4e315d397ff2687da0fee87540c0253449701ba", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02"] }
   ]
 }
