@@ -527,8 +527,8 @@ public static partial class CavalierChassisProbe
         {
             var rows = new JArray(); string[] injected = { "arena", "equip", "inject", "spawn", "place", "rest" };
             game.Player.GameTime = TimeSpan.FromSeconds(1000); var control = Control();
-            trace = Activator.CreateInstance(traceType, F, null, new object[] { typeof(OrderStubs).GetMethod("Die", F), (Func<UnitEntityData, string>)Who, (Func<int>)(() => frame), (Func<bool>)(() => true), units.Values, (Func<RuleAttackWithWeapon, UnitCommand>)OrderOf }, null);
             if (plan["steps"].Any(s => (string)s["do"] == "save")) Bond();
+            trace = Activator.CreateInstance(traceType, F, null, new object[] { typeof(OrderStubs).GetMethod("Die", F), (Func<UnitEntityData, string>)Who, (Func<int>)(() => frame), (Func<bool>)(() => true), units.Values, (Func<RuleAttackWithWeapon, UnitCommand>)OrderOf }, null);
             banner.Level = () => new[] { "rider", "second" }.Where(units.ContainsKey).Max(n => units[n].Descriptor.Progression.CharacterLevel); RulebookEventBus.GlobalRulebookSubscribers.Subscribe(banner);
             if (orderFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(meddler);
             flame = new FlameWorld.Meddler { Fault = orderFault, Rider = units["rider"], Print = key => (BlueprintBuff)Print(key) }; var breadth = new BreadthMeddler { Units = units, Riding = who => Mover(who) != who }; if (orderFault != "") { EventBus.Subscribe(flame); EventBus.Subscribe(breadth); }
@@ -610,7 +610,7 @@ public static partial class CavalierChassisProbe
             {
                 case "seconds":
                     if (OrderStubs.TurnBased) throw new InvalidOperationException("Step " + step["id"] + " waited in vain: game time stands still inside a turn");
-                    Pass(count); return;
+                    if (orderFault != "casts-together") Pass(count); return;
                 case "ready": if (orderFault != "main-unwaited" || on != "main") Ready(on, false, true); return;
                 case "idle": for (int i = 0; i < count; i++) Pass(0.03); return;
                 case "turn": TurnTo(on); return;

@@ -33,6 +33,7 @@
     {"id": "spawn-kept", "do": "spawn", "target": "kept", "as": "t-kept", "actor": "rider", "lane": 9, "peace": true},
     {"id": "share", "do": "cast", "actor": "rider", "ability": "Tactician.TandemTrip.Swift"},
     {"id": "call", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
+    {"id": "apart", "do": "wait", "for": "seconds", "count": 9, "within": 20},
     {"id": "ward", "do": "cast", "actor": "second", "ability": "Order.Paw.Ward.Will.Ability"},
     {"id": "agree", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
     {"id": "seen-save", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "main", "owner", "ownerMount"]},

@@ -97,6 +97,8 @@ Refuse $readSave $saved 'does not hold what the casts gave' 'a call with another
 Refuse $readSave $saved 'shows second at level 7, not 8' 'another level in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').level = 7 } }
 Refuse $readSave $saved 'gives second another companion' 'another companion in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').pet = $ids.ownerMount.id } }
 Refuse $readSave $saved 'without his one Tactician choice' 'a lost Tactician choice in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'rider').picks = @() } }
+Refuse $readSave $saved 'who never made one' 'a Tactician choice of the foundation''s owner, who made none in the game' { param($e) foreach ($s in & $both $e) { (Row $s 'owner').picks = @((Row $s 'second').picks) } }
+Refuse $readSave $saved 'without his one Tactician choice' 'a lost choice of the second hire in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').picks = @() } }
 Refuse $readSave $saved 'mistakes whose feat' 'a feat of his own taken for a lent one in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').loans[0][1] = $true } }
 Refuse $readSave $saved 'was not cast exactly once' 'a second ward cast' { param($e) $ev = $e.game.cavalierIsolatedCold.combatFixture.plan.events; $act = @($ev | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.step -ceq 'ward' })[0]; $other = @($ev | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.step -ceq 'challenge' })[0]; $other.ability = $act.ability }
 Refuse $readSave $saved 'one mounted pair' 'a pair without its identity' { param($e) foreach ($s in & $both $e) { $s.pairs[0].id = '' } }
@@ -143,12 +145,36 @@ foreach ($mode in @(@('in real time', $real), @('turn by turn', $turns))) {
     Refuse $readCold $mode[1] 'The choices of' "an earned choice lost at the end, $($mode[0])" { param($e) (Row $e.cold.party.final 'rider').picks = @() }
     Refuse $readCold $mode[1] 'reaction(s)' "the reaction''s effect left at the end, $($mode[0])" { param($e) $u = Row $e.cold.party.final 'main'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawReactionBuff') }
 }
+# The arena's lane points in another direction in every native run (0 to 180 degrees were seen): the plan's places and reaches hold in all of them.
+$crooked = @(foreach ($degrees in 0..23 | ForEach-Object { 15 * $_ }) { $got = Reason { & $readSave (ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer "lane-$degrees")) }; if ($got) { "${degrees}: $got" } })
+Check ($crooked.Count -eq 0) "the save run holds in all 24 directions of the lane$(if ($crooked.Count) { ': ' + ($crooked -join ' | ') })"
+Refuse $readSave $saved 'm from second, out of sight, at ' 'an ally whom the ward did not reach is named with his distance and the caster''s sight of him' { param($e) $run = $e.game.cavalierIsolatedCold.combatFixture.plan; @(@($run.steps | Where-Object { $_.id -ceq 'ward' })[0].result.field | Where-Object { $_[0] -ceq 'main' })[0][3] = $false; $run.events = @($run.events | Where-Object { $_.k -cne 'buff+' -or $_.step -cne 'ward' -or $_.unit -cne 'main' }) }
+# What the first native records show beside the plan's own effects: another mod's mark under its own identity, and the two banners.
+$mark = 'GlitterdustBlindnessBuff(Clone):52e4be2ba79c8c94d907bdbaf23ec15f#CraftMagicItems(timer)'
+Check (@($real.cold.party.first.units | Where-Object { @($_.buffs | Where-Object { [string]$_[0] -ceq $mark }).Count -eq 1 }).Count -eq 1 -and @((Row $real.cold.party.first 'owner').buffs | Where-Object { [string]$_[0] -clike 'CavalierBannerEffectBuff:*' }).Count -eq 2 -and @((Row $real.cold.party.first 'owner').picks).Count -eq 0) 'the offline records hold the other mod''s mark, both banners and an owner without a choice, as the native ones do'
+Check ((Reason { & $readCross (& { $e = Copy-Evidence $real; foreach ($s in $e.cold.party.first, $e.cold.party.settled, $e.cold.party.later, $e.cold.party.final) { $u = Row $s 'main'; $u.buffs = @($u.buffs | Where-Object { [string]$_[0] -cne $mark }) }; $e }) }) -ceq '') 'another mod''s own mark may go or come back over the load'
+$grown = { $e = Copy-Evidence $real; foreach ($s in $e.cold.party.settled, $e.cold.party.later, $e.cold.party.final) { $u = Row $s 'main'; $u.features = @($u.features) + 'SomeNativeFeature:0123456789abcdef0123456789abcdef:1' }; $e }
+$said = @(& $readCold (& $grown) 6>&1 | ForEach-Object { [string]$_ } | Where-Object { $_ -clike 'OWN note, not ours*SomeNativeFeature*' }); Check ($said.Count -ge 1) 'a feature that the game adds after a load is accepted and said'
+Refuse $readCold $real 'changes' 'a lasting effect of this mod that nobody cast' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later, $e.cold.party.final) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,@('MountedCombatToggleBuff:e96b0d47c3a2485f8d21f07ea5c4193b', $u.id, $null, 1, $null) } }
+Refuse $readCold $real 'changes' 'a banner that is lost on the way' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'owner' 'CavalierBannerEffectBuff' } }
+# The order in which a unit's events are taken: the casts lie more than a round apart, and any order of initiative ends them in time.
+foreach ($seat in 'order-1','order-2','order-3','order-4','order-5','order-6','order-7','order-r0','order-r3','order-r6') { $other = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' $seat); $got = Reason { & $readCold (Copy-Evidence $other) }; Check ($got -ceq '' -and [string]$other.cold.party.rounds[1].turn.unit -cne '') "the same ends with another initiative ($seat): $got" }
+$close = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer 'casts-together'); $got = Reason { & $readSave $close }; Check ($got -clike '*end within one round*') "casts whose ends would wait for each other are refused before any reload: $got"
+$close = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' 'casts-together'); $got = Reason { & $readCold $close }; Check ($got -clike '*end within one round*') "and in the reload as well: $got"
 # The ward that answers after the load.
 $hit = { param($e) $e.cold.party.answer }
 Refuse $readCold $real 'did not answer' 'a restored ward that stays silent' { param($e) $a = & $hit $e; $a.saves[0].reroll = $null; $a.saves[0].d20 = 10; $a.after = Copy-Evidence $a.before }
 Refuse $readCold $real 'a second die at 4 more' 'an answer without its bonus' { param($e) $a = & $hit $e; $a.saves[0].stat = $a.saves[0].own }
 Refuse $readCold $real 'did not cost the immediate action' 'an answer that costs nothing' { param($e) Without (& $hit $e).after 'main' 'Window' }
 Refuse $readCold $real 'did not cost the immediate action' 'an answer owed for twelve seconds' { param($e) $r = Effect (& $hit $e).after 'main' 'Window'; $r[4] = [double]$r[4] + 6 }
+Refuse $readCold $real 'did not cost the immediate action' 'a window without the Swift action owed beside it' { param($e) Without (& $hit $e).after 'main' 'MountedCombatOwed' }
+Refuse $readCold $real 'did not cost the immediate action' 'a debt that ends later than its window' { param($e) $r = Effect (& $hit $e).after 'main' 'MountedCombatOwed'; $r[4] = [double]$r[4] + 0.5 }
+Refuse $readCold $real 'did not cost the immediate action' 'a debt of another caster' { param($e) $r = Effect (& $hit $e).after 'main' 'MountedCombatOwed'; $r[1] = $ids.second.id }
+Refuse $readCold $real 'still holds' 'a debt that outlives its six seconds' { param($e) $u = Row $e.cold.party.expiries[1].world[0] 'main'; $u.buffs = @($u.buffs) + ,(Effect (& $hit $e).after 'main' 'MountedCombatOwed') }
+Refuse $readCold $real 'changed the Swift cooldown' 'a cooldown charged outside combat' { param($e) (& $hit $e).saves[0].swift[1] = 6 }
+Refuse $readCold $real 'shows 0 on a d20' 'a die of nought' { param($e) (& $hit $e).saves[0].d20 = @(2, 0, 2) }
+Refuse $readCold $real 'shows 21 on a d20' 'a die of twenty-one' { param($e) (& $hit $e).saves[0].d20 = @(21, 5, 21) }
+Refuse $readCold $real 'did not answer' 'an answer of another ward' { param($e) (& $hit $e).saves[0].reroll = 'Danger Ward: Reflex' }
 Refuse $readCold $real 'more or less than the one ward' 'another ally''s ward spent too' { param($e) $u = Row (& $hit $e).after 'second'; Without (& $hit $e).after 'second' 'PawWard'; $u.toggles = @($u.toggles | Where-Object { [string]$_[0] -cnotlike '*Reaction*' }) }
 Refuse $readCold $real 'not a natural 20' 'an earlier save that passed without one' { param($e) $a = & $hit $e; $one = Copy-Evidence $a.saves[0]; $one.reroll = $null; $one.d20 = 12; $one.passed = $true; $a.saves = @($one) + @($a.saves) }
 Refuse $readCold $real 'source, run or mode' 'a real-time run without the failed save' { param($e) $e.cold.party.PSObject.Properties.Remove('answer') }
@@ -178,10 +204,10 @@ Refuse $readCold $turns 'leaves out' 'one turn that is missing around an end' { 
 Refuse $readCold $turns 'outlived the turn' 'a call that first goes a round late' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'main' 'TandemTrip'; $round = $rows[$at].turn.round; $from = $rows[$at - 1].state; foreach ($row in $rows) { if ($row.turn.round -in @($round, ($round + 1)) -and $null -eq (Effect $row.state 'main' 'TandemTrip')) { $u = Row $row.state 'main'; $u.buffs = @($u.buffs) + ,(Effect $from 'main' 'TandemTrip'); $u.loans = @((Row $from 'main').loans) } } }
 Refuse $readCold $turns 'stops before' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 21); $last = $p.rounds[20].state; $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.peaceful = $false; $p.final.turnStart = $last.turnStart; $p.final.gameSeconds = $last.gameSeconds }
 # The lent feat of the rider's own mount ends in the rider's turn; here it is already gone two turns before, on a stranger's.
-Refuse $readCold $turns 'not in one of its holder or caster' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'main' 'TandemTrip'; $end = [double](Effect $e.cold.party.later 'main' 'TandemTrip')[4]; $was = $rows[$at].state
-    for ($i = $at; $i -lt $rows.Count -and $i -lt $at + 2; $i++) { } ; $share = Effect $e.cold.party.later 'main' 'TandemTrip'; $loans = @((Row $e.cold.party.later 'main').loans)
-    # It stays through the turn in which it ended, and is first gone in the turn after the next one, whose unit is neither of the two.
-    for ($i = $at; $i -lt $at + 2; $i++) { $u = Row $rows[$i].state 'main'; $u.buffs = @($u.buffs) + ,$share; $u.loans = $loans } }
+Refuse $readCold $turns 'not in one of its holder or caster' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'riderMount' 'TandemTrip'
+    # It stays through the rider's turn and the next one, and is first gone in the turn after that, whose unit is neither of the two.
+    $share = Effect $e.cold.party.later 'riderMount' 'TandemTrip'; $loans = @((Row $e.cold.party.later 'riderMount').loans)
+    for ($i = $at; $i -lt $at + 2; $i++) { $u = Row $rows[$i].state 'riderMount'; $u.buffs = @($u.buffs) + ,$share; $u.loans = $loans } }
 Refuse $readCold $turns 'lacks' 'a call that ends a round early' { param($e) $rows = @($e.cold.party.rounds); Without $rows[(First-Without $rows 'main' 'LionCall') - 8].state 'main' 'LionCall' }
 Refuse $readCold $turns 'another pair: its mount' 'another mount under the rider during a turn' { param($e) $e.cold.party.rounds[9].state.pairs[0].mount = $ids.secondMount.id }
 Refuse $readCold $turns 'another pair: its id' 'a new pair of the same two during a turn' { param($e) $e.cold.party.rounds[9].state.pairs[0].id = '8' * 32 }

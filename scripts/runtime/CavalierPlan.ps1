@@ -424,6 +424,13 @@ function Assert-KmcPlanGiven($Given, [double]$Seconds, [string]$What) {
     $turn = Get-KmcPlanField $Given 'turn'; $from = if ($null -ne $turn) { [double]@($turn)[2] } else { [double]$Given.t }
     if ($null -eq $Given.seconds -or $null -eq $Given.end -or [Math]::Abs([double]$Given.end - $from - $Seconds) -gt 0.005 -or [Math]::Abs([double]$Given.t + [double]$Given.seconds - [double]$Given.end) -gt 0.005) { throw "$What was not given for $Seconds s." }
 }
+# Where one unit stood when a step's effect went out from its caster: the space between them, the native sight, and the first place recorded for it
+# from that step on (nobody moves between a cast and the observation after it).
+function Get-KmcPlanSight($Run, [string]$Step, [string]$Name) {
+    $row = Get-KmcPlanRow $Run $Step; $seen = @(@($row.result.field) | Where-Object { $_[0] -ceq $Name }); if ($seen.Count -ne 1) { return 'nothing is recorded of it' }
+    $at = @($Run.steps | Select-Object -Skip ([Array]::IndexOf(@($Run.steps | ForEach-Object { [string]$_.id }), $Step)) | ForEach-Object { @($_.before) + @($_.after) } | Where-Object { $null -ne $_ -and $_.unit -ceq $Name })
+    return "$([Math]::Round([double]$seen[0][1] - [double]$seen[0][2], 2)) m from $(@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].actor), $(if ($seen[0][3]) { 'in' } else { 'out of' }) sight, at $(if ($at.Count) { @($at[0].at) -join ' ' } else { 'no recorded place' })"
+}
 # Everyone an effect around the caster reaches by the native test (GameHelper.IsUnitInRange: distance to the target's edge, and sight), from
 # the places recorded with the cast: exactly these units, each once, and no enemy.
 function Assert-KmcPlanReached($Run, [string]$Step, [string]$Buff, [double]$Feet, [double]$Seconds, [string[]]$Among) {
@@ -431,7 +438,7 @@ function Assert-KmcPlanReached($Run, [string]$Step, [string]$Buff, [double]$Feet
     $live = @(Get-KmcPlanNames $Run.units | Where-Object { $name = $_; @($Run.party) -ccontains $name }); if (@($live | Where-Object { $name = $_; @($field | Where-Object { $_[0] -ceq $name }).Count -ne 1 }).Count) { throw "$Step does not record where every ally stood." }
     $due = @($field | Where-Object { $_[0] -ceq $caster -or $_[4] -and $_[5] -and $_[3] -and [double]$_[1] -le $Feet * 0.3048 + [double]$_[2] } | ForEach-Object { [string]$_[0] } | Sort-Object)
     if ((@($all | ForEach-Object { [string]$_.unit } | Sort-Object) -join ',') -cne ($due -join ',')) { throw "$Step reached $(@($all | ForEach-Object { [string]$_.unit } | Sort-Object) -join ','), not $($due -join ',')." }
-    foreach ($name in $Among) { if ($due -cnotcontains $name) { throw "$name was not in reach of $Step." } }
+    foreach ($name in $Among) { if ($due -cnotcontains $name) { throw "$name was not in reach of $Step`: $(Get-KmcPlanSight $Run $Step $name)." } }
     foreach ($given in $all) { if ($given.caster -cne $caster -or $Run.party -cnotcontains [string]$given.unit) { throw "$Step gave $Buff of $($given.caster) to $($given.unit)." }; Assert-KmcPlanGiven $given $Seconds "$Buff of $Step on $($given.unit)" }
     return $all
 }

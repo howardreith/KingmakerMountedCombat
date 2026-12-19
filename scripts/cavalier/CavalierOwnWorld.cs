@@ -48,7 +48,10 @@ public static partial class CavalierChassisProbe
             if (from <= 9 && to >= 9) progression.Features.AddFeature((BlueprintFeature)Print("GreaterTactician.Feature"));
         }
 
-        // The hires' and the foundation's bonds, and the same Tactician choice for everybody who chose one himself, as the native builder takes it.
+        // The hires' and the foundation's bonds, and what the first native records show on them beside the plan's own effects: the second hire's
+        // Tactician choice (the builder's first one is Tandem Trip for everybody), none for the foundation's owner, who was made before the
+        // class had it (cav03-tactician-share-04, cav03-party-cold-04), both banners on whoever is near, the second's running Mounted Combat and the
+        // mark that another mod keeps on the main character, under an identity of its own (cav05-plan-*, cav06-plan-*).
         void Bond()
         {
             if (units["rider"].Descriptor.Pet != null) return;
@@ -56,8 +59,16 @@ public static partial class CavalierChassisProbe
             {
                 Field(units[name].Descriptor, "m_Pet", Ref(units[name + "Mount"], units[name + "Mount"].UniqueId)); Field(units[name + "Mount"].Descriptor, "Master", Ref(units[name], units[name].UniqueId));
                 var progression = units[name].Descriptor.Progression; var selection = (BlueprintFeatureSelection)Print("Tactician.Selection"); if (Get(progression, "m_Selections") == null) Field(progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
-                if (name == "rider") continue; var feat = units["rider"].Descriptor.Progression.GetSelections(selection, 1).Single(); progression.AddSelection(selection, 1, feat); progression.Features.AddFeature(feat);
+                if (name != "second") continue; progression.Features.AddFeature((BlueprintFeature)Print("Tactician.Feature")); var feat = units["rider"].Descriptor.Progression.GetSelections(selection, 1).Single(); progression.AddSelection(selection, 1, feat); progression.Features.AddFeature(feat);
             }
+            foreach (string cavalier in new[] { "rider", "second" }) { Lasting(cavalier, cavalier, "CavalierBannerAuraBuff", "40c9c4727d931698bf3d8cc8ee17d4fa"); foreach (string near in new[] { "rider", "riderMount", "second", "secondMount", "main", "owner", "ownerMount" }) Lasting(near, cavalier, "CavalierBannerEffectBuff", "07304bf9dd716aab1da05007b40d4803"); }
+            Lasting("second", "second", "MountedCombatToggleBuff", "e96b0d47c3a2485f8d21f07ea5c4193b"); Lasting("main", "main", "GlitterdustBlindnessBuff(Clone)", "52e4be2ba79c8c94d907bdbaf23ec15f#CraftMagicItems(timer)");
+        }
+        readonly Dictionary<string, Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff> lasting = new Dictionary<string, Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>();
+        void Lasting(string on, string by, string name, string guid)
+        {
+            Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff print; if (!lasting.TryGetValue(guid, out print)) { print = New<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(name); print.AssetGuid = guid; print.Stacking = Kingmaker.UnitLogic.Buffs.Blueprints.StackingType.Stack; lasting[guid] = print; }
+            units[on].Descriptor.Buffs.AddBuff(print, units[by], (TimeSpan?)null);
         }
 
         UnitEntityData[] Everyone() { return units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value).ToArray(); }
@@ -108,6 +119,8 @@ public static partial class CavalierChassisProbe
             else
             {
                 own["mode"] = new JArray(false, true, true, true); var rows = new JArray(); own["rounds"] = rows; OrderStubs.TurnBased = true; Fight(true); Enlist(); int token = 1;
+                // Another order of initiative: the same one begun with somebody else, or the other way round.
+                if (orderFault.StartsWith("order-")) { string asked = orderFault.Substring(6); if (asked.StartsWith("r")) { order.Reverse(); asked = asked.Substring(1); } int by = int.Parse(asked) % order.Count; var head = order.Take(by).ToArray(); order.RemoveRange(0, by); order.AddRange(head); }
                 // Whoever is next in the order of initiative: everybody has one turn in a round, the mount inside its rider's.
                 while (Timed(until).Length != 0)
                 {
