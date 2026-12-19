@@ -103,8 +103,8 @@ public static partial class CavalierChassisProbe
 
     static bool Taken(LevelUpController session)
     {
-        var ui = Game.Instance.UI; var held = ui.LevelUpController; ui.LevelUpController = session;
-        try { return (bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassService"), "BeingTaken"); } finally { ui.LevelUpController = held; }
+        object held = Game.Instance.UI; var ui = Blank<Kingmaker.UI.UIAccess>(); ui.LevelUpController = session; Put(Game.Instance, "UI", ui);
+        try { return (bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassService"), "BeingTaken"); } finally { Put(Game.Instance, "UI", held); }
     }
 
     // ---- 2. Patches that depend on each other: all or none, and the lent feat never reaches a permanent choice without them.

@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Domain
             if (!facts.SaveAllowed)
                 reasons.Add("Saving is not allowed right now; retry when the game allows a manual save.");
             if (facts.OnlyOneSave)
-                reasons.Add("The campaign keeps one save only, so no separate cleanup save can be written; turn that option off first.");
+                reasons.Add("The campaign keeps one save only (Last Azlanti), so no separate cleanup save can be written and it cannot be prepared.");
             if (facts.InspectionFailed)
                 reasons.Add("The loaded world could not be inspected for KMC references (" + (facts.InspectionFailure ?? "unknown failure") +
                     "); removal cannot be established and nothing was changed.");
