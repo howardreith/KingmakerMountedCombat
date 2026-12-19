@@ -33,7 +33,7 @@
     {"id": "rest", "do": "rest", "actor": "rider"},
     {"id": "arena-two", "do": "arena", "actor": "rider"},
     {"id": "turns-on", "do": "mode", "turnBased": true},
-    {"id": "spawn-turns", "do": "spawn", "target": "foe", "as": "t-turns", "actor": "rider", "lane": 5},
+    {"id": "spawn-turns", "do": "spawn", "target": "foe", "as": "t-turns", "actor": "rider", "lane": 3.5},
     {"id": "near-main", "do": "place", "unit": "main", "of": "t-turns", "min": 1.4, "max": 2.4},
     {"id": "turn-first", "do": "wait", "for": "turn", "unit": "rider", "within": 90},
     {"id": "triumph-turns", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility"},

@@ -303,6 +303,8 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     $row = Get-KmcPlanRow $Run $Step
     if (-not $To) { $To = [string](@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].target) }
     $attacks = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity -eq [bool]$Opportunity })
+    # In turn-based combat native ends an order as a success, without a start or a blow, when the walk to the foe took more than one move action (three seconds).
+    if ($attacks.Count -eq 0) { foreach ($end in @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $By; phase = 'end' } | Where-Object { -not $_.ability })) { if (@($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $end.command }).Count -eq 0) { throw "The game ended the order of step $Step before it began: no standard action was left after the walk." } } }
     if ($attacks.Count -eq 0 -or (($Charge -or $Opportunity) -and $attacks.Count -ne 1) -or $attacks[0].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
     $attack = $attacks[0]
     if ($attack.charge -ne $Charge) { throw "The attack of step $Step is $(if ($Charge) { 'no' } else { 'a' }) charge." }
