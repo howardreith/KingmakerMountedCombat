@@ -46,7 +46,7 @@
     {"id": "clear-other", "do": "remove", "unit": "t-other"},
     {"id": "clear-caster", "do": "remove", "unit": "t-caster"},
     {"id": "turns-on", "do": "mode", "turnBased": true},
-    {"id": "spawn-turns", "do": "spawn", "target": "plain", "as": "t-turns", "actor": "rider", "lane": 5},
+    {"id": "spawn-turns", "do": "spawn", "target": "plain", "as": "t-turns", "actor": "rider", "lane": 4},
     {"id": "near-main", "do": "place", "unit": "main", "of": "t-turns", "min": 1.4, "max": 2.4},
     {"id": "turn-first", "do": "wait", "for": "turn", "unit": "rider", "within": 90},
     {"id": "king-turns", "do": "cast", "actor": "rider", "ability": "Order.Lion.King.Ability"},
