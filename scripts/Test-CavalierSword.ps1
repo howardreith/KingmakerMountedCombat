@@ -8,6 +8,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # The level-up screens, the mark buff's real life, the swift action, a saved game, rest and a real mounted charge are native runs of their own.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

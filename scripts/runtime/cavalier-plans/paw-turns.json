@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "name": "paw-turns",
+  "purpose": "C06B-2 and C06B-3 in turn-based combat with a halfling Cavalier of the Paw of level 8 and one ally: the three Danger Wards given on three turns, each answering a real failed save of him and of the ally in a hostile's turn, the immediate action owed at once and paid with the swift action of the next turn, a second failed save while it is owed, and a turn on which nothing is owed.",
+  "cases": [
+    "C06B-2 in turn-based combat each ward costs the standard action of his turn and reaches him and the ally for ten rounds",
+    "C06B-2 in a hostile's turn each ward rerolls the first failed save of its kind once at 4 more, for him and for an ally",
+    "C06B-3 the immediate action is owed at once, and while it is owed a second failed save is not answered",
+    "C06B-3 the debt is paid with the swift action of the next turn, once, and the next ward can answer after it",
+    "C06B-3 on a turn after a round without a reroll the swift action is free"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {
+    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 60}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "16f7754287811724abe1e0ead88f74ca"]}
+  },
+  "steps": [
+    {"id": "turns-on", "do": "mode", "turnBased": true},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "first-rider", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
+    {"id": "second-main", "do": "inject", "unit": "main", "stat": "Initiative", "add": 90},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-one", "do": "spawn", "target": "caster", "as": "t-one", "actor": "rider", "lane": 6},
+    {"id": "main-here", "do": "place", "unit": "main", "of": "rider", "min": 2.2, "max": 4.5, "beside": "t-one", "least": 3.5, "most": 8},
+    {"id": "rider-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "ward-fortitude", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Fortitude.Ability"},
+    {"id": "agree-rider", "do": "toggle", "actor": "rider", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "main-one", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "agree-main", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "rider-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "ward-will", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Will.Ability"},
+    {"id": "one-two", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "litany-main", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "flare-owed", "do": "cast", "actor": "t-one", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5]}]},
+    {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "ward-reflex", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Reflex.Ability"},
+    {"id": "main-three", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "one-three", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "litany-rider", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "flare-main", "do": "cast", "actor": "t-one", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "rider-four", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "main-four", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "one-four", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "chains-main", "do": "cast", "actor": "t-one", "ability": "f8cea58227f59c64399044a82c9735c4", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "rider-five", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "main-five", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "one-five", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "chains-rider", "do": "cast", "actor": "t-one", "ability": "f8cea58227f59c64399044a82c9735c4", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "rider-six", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "main-six", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "one-six", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "flare-rider", "do": "cast", "actor": "t-one", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "rider-seven", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "clear-one", "do": "remove", "unit": "t-one"}
+  ]
+}

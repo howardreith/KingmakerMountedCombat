@@ -57,6 +57,7 @@ public static partial class CavalierChargeProbe
     public static bool TrueDeath(GameDifficulty difficulty) { return true; }
     public static bool IsFalse(UnitEntityData unit) { return false; }
     public static bool Hostile(UnitEntityData unit, UnitEntityData other) { return true; }
+    public static bool Engages(UnitEntityData unit, UnitEntityData enemy, ref bool __result) { __result = (unit.Position - enemy.Position).magnitude < 3f; return false; }
     public static bool InTheOpen(ref Concealment __result) { __result = Concealment.None; return false; }
     public static bool Never(ref bool __result) { __result = false; return false; }
     public static bool FirstWeapon(UnitEntityData __instance, ref ItemEntityWeapon __result) { __result = hands[__instance]; return false; }
@@ -324,7 +325,7 @@ public static partial class CavalierChargeProbe
         var harmony = HarmonyInstance.Create(owner); Func<string, MethodInfo> own = name => typeof(CavalierChargeProbe).GetMethod(name, F);
         harmony.Patch(typeof(Game).GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), new HarmonyMethod(own("Skip")), null, null);
         var game = Blank<Game>(); Set(game, "Rulebook", new Rulebook()); Set(game, "TimeController", Blank<Kingmaker.Controllers.TimeController>());
-        var state = Blank(typeof(Game).GetField("State", F).FieldType); var player = Blank<Player>(); Set(player, "Difficulty", Blank<GameDifficulty>()); Set(state, "PlayerState", player); Set(game, "State", state);
+        var state = Blank(typeof(Game).GetField("State", F).FieldType); var player = Blank<Player>(); Set(player, "Difficulty", Blank<GameDifficulty>()); Set(state, "PlayerState", player); Set(game, "State", state); Set(game, "m_GameModes", Activator.CreateInstance(typeof(Game).GetField("m_GameModes", F).FieldType));
         object held = typeof(Game).GetField("s_Instance", F).GetValue(null);
         Action<MethodBase, string> stub = (method, name) => { if (method == null) throw new MissingMethodException(name); try { harmony.Patch(method, new HarmonyMethod(own(name)), null, null); } catch (Exception error) { throw new InvalidOperationException("stub " + name + " of " + method, error); } };
         try
@@ -347,7 +348,7 @@ public static partial class CavalierChargeProbe
             stub(typeof(UnitEntityData).GetMethod("GetFirstWeapon", F), "FirstWeapon"); stub(typeof(RuleCheckTargetFlatFooted).GetMethod("OnTrigger", F), "FlatFooted");
             stub(typeof(ItemEntityWeapon).GetMethod("get_HoldInTwoHands", F), "OneHand"); stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "Never"); stub(typeof(Kingmaker.View.UnitEntityView).GetMethod("get_IsGetUp", F), "Never");
             stub(typeof(Kingmaker.View.UnitEntityView).GetMethod("HandleDamage", F), "Skip"); stub(typeof(UnitState).GetMethod("UpdateStatusEffect", F), "Skip");
-            stub(typeof(UnitPartConcealment).GetMethod("Calculate", F), "InTheOpen");
+            stub(typeof(UnitPartConcealment).GetMethod("Calculate", F), "InTheOpen"); stub(typeof(Kingmaker.Controllers.Combat.UnitEngagementExtension).GetMethod("IsEngage", F), "Engages");
             stub(typeof(UnitHelper).GetMethods(F).Single(m => m.Name == "AddBuff" && m.GetParameters()[2].ParameterType == typeof(MechanicsContext)), "PlanBuff");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
             K("Diagnostics.CavalierPlanTrace").GetField("NameOf", F).SetValue(null, (Func<BlueprintScriptableObject, string>)NameOf);
