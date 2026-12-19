@@ -4,32 +4,51 @@ using System.Linq;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Facts;
+using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.ElementsSystem;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
+using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
+using Kingmaker.UnitLogic.Mechanics.Actions;
 using Kingmaker.Visual.Animation.Kingmaker.Actions;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // Cavalier Sprint 07: Order of the Flame. Glorious Challenge (level 1) is the order's Challenge modifier.
+    // Cavalier Sprint 07: Order of the Flame. Glorious Challenge (level 1) is the order's Challenge modifier (CavalierGlorious.cs);
+    // Foolhardy Rush, Daunting Success and Blaze of Glory follow at 2, 8 and 15 (CavalierBlaze.cs).
     internal static class CavalierFlameBlueprints
     {
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Flame.Glorious.Name", "Glorious Challenge" },
-            { "KMC.Cavalier.Flame.Glorious.Description", "When the cavalier himself brings down the target of his challenge with an attack, he can challenge another foe within 15 feet as a swift action without spending a daily use. He must choose a foe that was already within 15 feet and in sight when the first one fell, and must do so before the end of his next turn (within 6 seconds in real time). Each such challenge in a row adds a cumulative +2 morale bonus on melee damage rolls against the new target and a cumulative -2 penalty to Armor Class. The chain ends when the offer lapses, the challenge ends in any other way, or the cavalier issues an ordinary challenge." },
+            { "KMC.Cavalier.Flame.Glorious.Description", "When the cavalier himself brings down the target of his challenge with an attack (its splash damage included), he can challenge another foe within 15 feet as a swift action without spending a daily use. He must choose a foe that was already within 15 feet and in sight when the first one fell, and must do so before the end of his next turn (within 6 seconds in real time). Each such challenge in a row adds a cumulative +2 morale bonus on melee damage rolls against the new target and a cumulative -2 penalty to Armor Class. The chain ends when the offer lapses, the challenge ends in any other way, or the cavalier issues an ordinary challenge." },
             { "KMC.Cavalier.Flame.Offer.Name", "Glorious Challenge Offered" },
             { "KMC.Cavalier.Flame.Offer.Description", "The cavalier has brought down the target of his challenge. Until the end of his next turn (6 seconds in real time) he can use Glorious Challenge on another foe that was within 15 feet." },
             { "KMC.Cavalier.Flame.Spree.Name", "Glorious Challenge" },
             { "KMC.Cavalier.Flame.Spree.Description", "The cavalier deals +2 damage on melee attacks against the target of his challenge (morale bonus) and takes a -2 penalty to Armor Class for each glorious challenge in a row." },
             { "KMC.Cavalier.Flame.Continue.Duration", "Until the target falls or the combat ends" },
+            { "KMC.Cavalier.Flame.Rush.Name", "Foolhardy Rush" },
+            { "KMC.Cavalier.Flame.Rush.Description", "At 2nd level, whenever the cavalier rolls a natural 11 or higher on an initiative check, he is not flat-footed merely because he has not acted yet, and his speed (or that of his mount while he rides) increases by 10 feet for the first move of his first turn (within the first 6 seconds in real time). He can still be caught flat-footed for any other reason." },
+            { "KMC.Cavalier.Flame.Daunting.Name", "Daunting Success" },
+            { "KMC.Cavalier.Flame.Daunting.Description", "At 8th level, once per combat when the cavalier confirms a critical hit with a melee attack, he can attempt to demoralize each enemy within 15 feet that can see him as an immediate action. Turn on the Daunting Success toggle to do this automatically at the first opportunity." },
+            { "KMC.Cavalier.Flame.DauntingToggle.Name", "Daunting Success" },
+            { "KMC.Cavalier.Flame.DauntingToggle.Description", "When the cavalier confirms a critical hit with a melee attack, he spends an immediate action to attempt to demoralize each enemy within 15 feet that can see him, once per combat." },
+            { "KMC.Cavalier.Flame.Blaze.Name", "Blaze of Glory" },
+            { "KMC.Cavalier.Flame.Blaze.Description", "At 15th level, once per combat as a standard action, the cavalier throws himself into the fight for a number of rounds equal to his Charisma modifier (minimum 1). His speed, or that of his mount while he rides, increases by 10 feet, his mount is not slowed by difficult terrain when it charges, and he gains a +4 bonus instead of +2 on the first melee attack roll of a charge, even on foot. This does not stack with Cavalier's Charge. A charge on foot still cannot begin in difficult terrain." },
+            { "KMC.Cavalier.Flame.Blaze.Duration", "1 round per point of Charisma modifier (minimum 1)" },
         };
 
-        // Native abilities whose icons are borrowed (both have one in 2.1.7b): Challenge Evil.
+        // Native abilities whose icons are borrowed (each has one in 2.1.7b): Challenge Evil, Expeditious Retreat and Fire Storm. The
+        // native Demoralize (Persuasion) ability supplies both the icon and the action of Daunting Success.
         internal const string GloriousIconGuid = "57aae1aa36b8022479e1cd39f3a85ef9";
+        internal const string RushIconGuid = "4f8181e7a7f1d904fbaea64220e83379";
+        internal const string BlazeIconGuid = "e3d0dfe1c8527934294f241e0ae96a8d";
+        internal const string DemoralizeGuid = "7d2233c3b7a0b984ba058a83b736e6ac";
 
         internal static CavalierOrderContent Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
@@ -52,7 +71,89 @@ namespace KingmakerMountedCombat.Integration
             var chain = host.Create<CavalierGloriousChain>("$KMC_Cavalier_Flame_Chain");
             chain.Mark = graph.ChallengeMark; chain.Offer = offer; chain.Spree = spree;
             return new CavalierOrderContent(Feature(graph, "Glorious", "Order.Flame.Challenge", glorious, host, Grant(host, "Glorious", next), chain),
-                new BlueprintFeatureBase[0], new BlueprintFeatureBase[0], new BlueprintFeatureBase[0]);
+                new BlueprintFeatureBase[] { Rush(graph, byId, host) }, new BlueprintFeatureBase[] { Daunting(graph, byId, host) },
+                new BlueprintFeatureBase[] { Blaze(graph, byId, host) });
+        }
+
+        private static BlueprintFeature Rush(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, RushIconGuid, "Foolhardy Rush");
+            var buff = NewBuff(graph, "Rush", "Order.Flame.RushBuff", "Rush", icon, host);
+            buff.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierRush>("$KMC_Cavalier_Flame_Rush") };
+            var start = host.Create<CavalierFoolhardyRush>("$KMC_Cavalier_Flame_Initiative");
+            start.Rush = buff; start.Use = Use(graph, "Rush", host);
+            return Feature(graph, "Rush", "Order.Flame.Ability2", icon, host, Hold(start.Use, host), Renew(start.Use, host), start);
+        }
+
+        private static BlueprintFeature Daunting(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            var donor = CavalierClassBlueprints.Require<BlueprintAbility>(byId, DemoralizeGuid, "Demoralize ability (Order of the Flame)", host, graph);
+            var action = donor.ComponentsArray.OfType<AbilityEffectRunAction>().FirstOrDefault()?.Actions;
+            if (action?.Actions?.Length != 1 || !(action.Actions[0] is Demoralize))
+                throw new InvalidOperationException("Cavalier was not registered: the native Demoralize ability " + DemoralizeGuid + " does not hold its one demoralize action; nothing was changed.");
+            var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, DemoralizeGuid, "Daunting Success");
+            var preference = NewBuff(graph, "Daunting", "Order.Flame.DauntingBuff", "DauntingToggle", icon, host);
+            if (!CavalierClassBlueprints.Hide(preference)) graph.Warnings.Add("the Daunting Success preference buff could not be hidden; it shows beside its toggle");
+            var toggle = host.Create<BlueprintActivatableAbility>("CavalierFlameDauntingToggle");
+            toggle.AssetGuid = CavalierBlueprintIds.Guid("Order.Flame.DauntingToggle");
+            toggle.Buff = preference;
+            toggle.Group = ActivatableAbilityGroup.None;
+            toggle.IsOnByDefault = false;
+            toggle.DeactivateImmediately = true;
+            toggle.ActivationType = AbilityActivationType.Immediately;
+            toggle.ResourceAssetIds = new string[0];
+            toggle.ComponentsArray = new BlueprintComponent[0];
+            CavalierClassBlueprints.Present(toggle, "KMC.Cavalier.Flame.DauntingToggle", icon, host);
+            graph.Registered.Add(toggle);
+            var react = host.Create<CavalierDauntingSuccess>("$KMC_Cavalier_Flame_Daunting");
+            react.Preference = preference; react.Use = Use(graph, "Daunting", host); react.Demoralize = action;
+            return Feature(graph, "Daunting", "Order.Flame.Ability8", icon, host, Hold(react.Use, host), Renew(react.Use, host), react, Grant(host, "Daunting", toggle));
+        }
+
+        private static BlueprintFeature Blaze(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, BlazeIconGuid, "Blaze of Glory");
+            var buff = NewBuff(graph, "Blaze", "Order.Flame.BlazeBuff", "Blaze", icon, host);
+            buff.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierBlaze>("$KMC_Cavalier_Flame_Blaze") };
+            var ability = NewAbility(graph, "Blaze", "Order.Flame.BlazeAbility", "Blaze", icon, UnitCommand.CommandType.Standard, host);
+            ability.Range = AbilityRange.Personal;
+            ability.CanTargetSelf = true;
+            ability.LocalizedDuration = host.Text("KMC.Cavalier.Flame.Blaze.Duration");
+            var logic = host.Create<CavalierBlazeLogic>("$KMC_Cavalier_Flame_BlazeLogic");
+            logic.Blaze = buff;
+            var spend = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Flame_BlazeUse");
+            spend.RequiredResource = Use(graph, "Blaze", host);
+            spend.IsSpendResource = true;
+            spend.Amount = 1;
+            spend.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
+            ability.ComponentsArray = new BlueprintComponent[] { logic, spend, host.Create<Kingmaker.UnitLogic.Abilities.Components.CasterCheckers.AbilityCasterInCombat>("$KMC_Cavalier_Flame_InCombat") };
+            return Feature(graph, "Blaze", "Order.Flame.Ability15", icon, host, Hold(spend.RequiredResource, host), Renew(spend.RequiredResource, host), Grant(host, "Blaze", ability));
+        }
+
+        // One use in each fight, held and renewed as Order of the Lion's For the King.
+        private static BlueprintAbilityResource Use(CavalierClassGraph graph, string name, CavalierBlueprintHost host)
+        {
+            var use = host.Create<BlueprintAbilityResource>("CavalierFlame" + name + "Use");
+            use.AssetGuid = CavalierBlueprintIds.Guid("Order.Flame." + name + "Use");
+            use.ComponentsArray = new BlueprintComponent[0];
+            CavalierLionBlueprints.SingleUse(use);
+            graph.Registered.Add(use);
+            return use;
+        }
+
+        private static AddAbilityResources Hold(BlueprintAbilityResource use, CavalierBlueprintHost host)
+        {
+            var hold = host.Create<AddAbilityResources>("$KMC_Cavalier_Flame_Use");
+            hold.Resource = use;
+            hold.RestoreAmount = true;
+            return hold;
+        }
+
+        private static CavalierCombatUse Renew(BlueprintAbilityResource use, CavalierBlueprintHost host)
+        {
+            var renew = host.Create<CavalierCombatUse>("$KMC_Cavalier_Flame_Renew");
+            renew.Resource = use;
+            return renew;
         }
 
         private static BlueprintFeature Feature(CavalierClassGraph graph, string name, string key, UnityEngine.Sprite icon, CavalierBlueprintHost host, params BlueprintComponent[] components)
@@ -101,12 +202,28 @@ namespace KingmakerMountedCombat.Integration
             return ability;
         }
 
+        // A level's one feature: it holds and renews one use, and the part at index 2 is the one that spends it.
+        private static T Once<T>(BlueprintFeatureBase[] features, int parts, Func<T, BlueprintAbilityResource> use) where T : BlueprintComponent
+        {
+            var held = features.Length == 1 ? features[0].ComponentsArray : new BlueprintComponent[0];
+            return held.Length == parts && held[0] is AddAbilityResources hold && hold.RestoreAmount && held[1] is CavalierCombatUse renew && held[2] is T part &&
+                ReferenceEquals(hold.Resource, renew.Resource) && ReferenceEquals(use(part), hold.Resource) ? part : null;
+        }
+
         internal static bool Shape(CavalierClassGraph graph, CavalierOrderContent content)
         {
             var parts = content.Challenge.ComponentsArray;
             var next = parts.Length == 2 ? (parts[0] as AddFacts)?.Facts.Single() as BlueprintAbility : null;
             var logic = next?.ComponentsArray.Single() as CavalierGloriousLogic;
-            return logic != null && next.ActionType == UnitCommand.CommandType.Swift && next.CanTargetEnemies && !next.CanTargetFriends && !next.CanTargetSelf &&
+            var rush = Once<CavalierFoolhardyRush>(content.Level2, 3, part => part.Use);
+            var react = Once<CavalierDauntingSuccess>(content.Level8, 4, part => part.Use);
+            var toggle = react == null ? null : (content.Level8[0].ComponentsArray[3] as AddFacts)?.Facts.Single() as BlueprintActivatableAbility;
+            var blaze = Once<AddFacts>(content.Level15, 3, part => ((part.Facts.Single() as BlueprintAbility)?.ComponentsArray[1] as AbilityResourceLogic)?.RequiredResource)?.Facts.Single() as BlueprintAbility;
+            if (rush == null || toggle == null || blaze == null || !(blaze.ComponentsArray[0] is CavalierBlazeLogic burn) || !(blaze.ComponentsArray[1] is AbilityResourceLogic spend)) return false;
+            return rush.Rush.ComponentsArray.Single() is CavalierRush && ReferenceEquals(toggle.Buff, react.Preference) && !toggle.IsOnByDefault && !toggle.OnlyInCombat &&
+                toggle.Group == ActivatableAbilityGroup.None && react.Demoralize.Actions.Single() is Demoralize && spend.IsSpendResource && spend.Amount == 1 && blaze.ComponentsArray.Length == 3 &&
+                blaze.ActionType == UnitCommand.CommandType.Standard && blaze.CanTargetSelf && !blaze.CanTargetEnemies && burn.Blaze.ComponentsArray.Single() is CavalierBlaze &&
+                logic != null && next.ActionType == UnitCommand.CommandType.Swift && next.CanTargetEnemies && !next.CanTargetFriends && !next.CanTargetSelf &&
                 parts[1] is CavalierGloriousChain chain && ReferenceEquals(logic.Mark, graph.ChallengeMark) && ReferenceEquals(chain.Mark, graph.ChallengeMark) &&
                 ReferenceEquals(chain.Offer, logic.Offer) && ReferenceEquals(chain.Spree, logic.Spree) && logic.Offer.Stacking == StackingType.Replace &&
                 logic.Offer.ComponentsArray.Single() is CavalierGloriousOffer && logic.Spree.Stacking == StackingType.Replace &&

@@ -180,9 +180,19 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Order.Flame.ContinueAbility", "e0998683401a71e1d34ec3394169dca0", true),
             new CavalierBlueprintId("Order.Flame.OfferBuff", "1d3f0f6a561acc7d4c016f72d0981f48", true),
             new CavalierBlueprintId("Order.Flame.GloriousBuff", "c4182b71d7998580042c30d4a888e738", true),
-            new CavalierBlueprintId("Order.Flame.Ability2", "dbbdfbbe0b416a61779dc668c1c4ea7e", false),
-            new CavalierBlueprintId("Order.Flame.Ability8", "1a82331c88fbc9d6ebfaf5c8061e11b1", false),
-            new CavalierBlueprintId("Order.Flame.Ability15", "30bd32ad82dfef5eaa265ff1d42c3644", false),
+            // Sprint 07B: one native use per combat for each ability, the Rush, the automatic-reaction toggle and Blaze of Glory.
+            new CavalierBlueprintId("Order.Flame.RushUse", "f6ca2e08bee6810b838af580e634abb4", true),
+            new CavalierBlueprintId("Order.Flame.DauntingUse", "ae1f5ea2395b0b845bcbacb79f48e1a9", true),
+            new CavalierBlueprintId("Order.Flame.BlazeUse", "16fbe196bf285758e04df85b507befe1", true),
+            new CavalierBlueprintId("Order.Flame.RushBuff", "144d105d0f4d9e9723ddf67ccea1b030", true),
+            new CavalierBlueprintId("Order.Flame.DauntingToggle", "f22a464c14c1365f13e1a9a35e028729", true),
+            new CavalierBlueprintId("Order.Flame.DauntingBuff", "40b2cbd9512af7fec28a16dc5e962529", true),
+            new CavalierBlueprintId("Order.Flame.BlazeAbility", "24fc7a9a455c743f1e362743586b3b73", true),
+            new CavalierBlueprintId("Order.Flame.BlazeBuff", "157c6b15d4ed5f76abae54c547790e3c", true),
+            new CavalierBlueprintId("Order.Flame.Ability2", "dbbdfbbe0b416a61779dc668c1c4ea7e", true),
+            new CavalierBlueprintId("Order.Flame.Ability8", "1a82331c88fbc9d6ebfaf5c8061e11b1", true),
+            new CavalierBlueprintId("Order.Flame.Ability15", "30bd32ad82dfef5eaa265ff1d42c3644", true),
+            // Sprint 07B: the fight's used-up marker, the Rush, the automatic-reaction toggle and Blaze of Glory.
         };
 
         internal static string Guid(string key)

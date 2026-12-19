@@ -29,7 +29,7 @@ foreach ($case in @(@($false, $false, $false, $false, 'Keep'), @($false, $true, 
 $kept = $R::Capture([string[]]@('aa', 'bb'))
 Check ($R::Captured($kept, 'aa') -and $R::Captured($kept, 'bb') -and -not $R::Captured($kept, 'a') -and -not $R::Captured($kept, 'aa|bb') -and -not $R::Captured($null, 'aa') -and -not $R::Captured($kept, '')) 'C07A-1 only an exact captured identity is eligible'
 
-. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierFlameProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierFlameProbe.cs, CavalierBlazeProbe.cs
 Check ([CavalierChassisProbe]::RunGlorious($kmc) -eq 0) 'the compiled product''s Glorious Challenge probe passed'
 Write-Output ("  Cavalier Glorious Challenge: PASS=$($script:pass) FAIL=$($script:fail); offline rules and behavior on native rule types, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
