@@ -218,29 +218,29 @@ namespace KingmakerMountedCombat.Diagnostics
 
     internal sealed class MountedCombatRuleProbeEvent
     {
-        public int Ordinal { get; private set; }
-        public bool Expected { get; private set; }
-        public string InitiatorId { get; private set; }
-        public string TargetId { get; private set; }
-        public long GameTicks { get; private set; }
-        public bool IsAttackOfOpportunity { get; private set; }
-        public bool IsFullAttack { get; private set; }
-        public bool IsCharge { get; private set; }
-        public bool IsFirstAttack { get; private set; }
-        public int AttackNumber { get; private set; }
-        public int AttacksCount { get; private set; }
-        public string WeaponBlueprintId { get; private set; }
-        public bool InitiatorAiEnabled { get; private set; }
-        public string CommandType { get; private set; }
-        public bool? CommandCreatedByPlayer { get; private set; }
-        public string CommandAiActionBlueprintId { get; private set; }
-        public bool? CommandIsStarted { get; private set; }
-        public bool? CommandIsActed { get; private set; }
-        public string CommandTargetId { get; private set; }
-        public float StandardCooldownBefore { get; private set; }
-        public float StandardCooldownAfter { get; private set; }
-        public string Result { get; private set; }
-        public bool? Hit { get; private set; }
+        public int Ordinal;
+        public bool Expected;
+        public string InitiatorId;
+        public string TargetId;
+        public long GameTicks;
+        public bool IsAttackOfOpportunity;
+        public bool IsFullAttack;
+        public bool IsCharge;
+        public bool IsFirstAttack;
+        public int AttackNumber;
+        public int AttacksCount;
+        public string WeaponBlueprintId;
+        public bool InitiatorAiEnabled;
+        public string CommandType;
+        public bool? CommandCreatedByPlayer;
+        public string CommandAiActionBlueprintId;
+        public bool? CommandIsStarted;
+        public bool? CommandIsActed;
+        public string CommandTargetId;
+        public float StandardCooldownBefore;
+        public float StandardCooldownAfter;
+        public string Result;
+        public bool? Hit;
 
         internal static MountedCombatRuleProbeEvent Capture(RuleAttackWithWeapon evt, bool expected, int ordinal)
         {

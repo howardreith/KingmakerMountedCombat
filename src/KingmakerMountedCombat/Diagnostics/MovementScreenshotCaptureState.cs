@@ -144,11 +144,11 @@ namespace KingmakerMountedCombat.Diagnostics
             ReadyFrame = readyFrame;
         }
 
-        public string Row { get; }
+        public readonly string Row;
 
-        public string Milestone { get; }
+        public readonly string Milestone;
 
-        public int ReadyFrame { get; }
+        public readonly int ReadyFrame;
     }
 
     internal sealed class MovementScreenshotCaptureQueue
