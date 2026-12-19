@@ -70,6 +70,16 @@ public static partial class CavalierChassisProbe
         // With a seed every die nobody declared falls as it may, so that no plan rests on the middle face.
         public static Random Chance;
         public static int Formula(DiceFormula formula) { return Die(formula.Rolls, formula.Dice); }
+        // The game shows a marker buff of its own on whoever falls under one of these conditions, before the condition is announced, unless the buff that
+        // gave it is that marker itself, and takes it back with the condition (UnitState.UpdateStatusEffect, StatusEffectFactory).
+        public static readonly Dictionary<UnitCondition, BlueprintBuff> Markers = new Dictionary<UnitCondition, BlueprintBuff>();
+        public static bool Marked(UnitState __instance, UnitCondition condition, Buff sourceBuff)
+        {
+            BlueprintBuff marker; if (!Markers.TryGetValue(condition, out marker)) return false;
+            bool on = __instance.HasCondition(condition); var owner = __instance.Owner; var shown = owner.Buffs.RawFacts.OfType<Buff>().FirstOrDefault(buff => ReferenceEquals(buff.Blueprint, marker) && ReferenceEquals(buff.Context.MaybeCaster, owner.Unit));
+            if (on && shown == null && (sourceBuff == null || !ReferenceEquals(sourceBuff.Blueprint, marker))) owner.Buffs.AddBuff(marker, owner.Unit, null); else if (!on && shown != null) shown.Remove();
+            return false;
+        }
         public static bool Mode(ref bool __result) { __result = TurnBased && Fighting; return false; }
         public static bool Turn(ref UnitEntityData __result) { __result = Current; return false; }
         public static bool Start(ref TimeSpan __result) { __result = TurnStart; return false; }
@@ -553,7 +563,7 @@ public static partial class CavalierChassisProbe
                         case "toggle": Switch(step, result); break;
                         case "retrain": Retrain(step, result); break;
                         case "spawn": Spawn(step, result); break;
-                        case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
+                        case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.Where(b => !OrderStubs.Markers.ContainsValue(b.Blueprint as BlueprintBuff)).ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
                         case "cast": CastAbility(step, result); breadth.Hollow(); break;
                         case "charge": if (Refused(step, result)) break; Ready(actor, false, true); int swung = Events.Count; Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = Events.Skip(swung).Count(e => (string)e["k"] == "attack" && (string)e["by"] == actor && (bool)e["charge"]); Pass(0.3); break;
@@ -620,6 +630,12 @@ public static partial class CavalierChassisProbe
     static void NativeEffects(Natives n)
     {
         var shaken = (BlueprintBuff)n.ById["25ec6cb6ab1845c48a95f9c20b034220"]; var frightened = New<BlueprintBuff>("Frightened"); var fright = New<AddCondition>("$Frightened"); fright.Condition = UnitCondition.Frightened; frightened.ComponentsArray = new BlueprintComponent[] { fright }; n.Add("f08a7239aa961f34c8301518e71d4cdf", frightened);
+        // The native Persuasion ability, whose action Daunting Success borrows, gives these two (PersuasionUseAbility).
+        foreach (var run in ((BlueprintAbility)n.ById[(string)Get(K("KingmakerMountedCombat.Integration.CavalierFlameBlueprints"), "DemoralizeGuid")]).ComponentsArray.OfType<AbilityEffectRunAction>()) foreach (var act in run.Actions.Actions.OfType<Demoralize>()) { act.Buff = shaken; act.GreaterBuff = frightened; }
+        OrderStubs.Markers.Clear(); Action<UnitCondition, string, string> marks = (condition, guid, name) => { var marker = New<BlueprintBuff>(name); marker.ComponentsArray = new BlueprintComponent[0]; OrderStubs.Markers[condition] = marker; n.Add(guid, marker); };
+        marks(UnitCondition.Shaken, "54754f00bb628d547a089d7c94ee3c68", "ShakenSystemCondition"); marks(UnitCondition.Frightened, "c4648cecc52c32945a5748098a2b9b32", "FrightenedSystemCondition"); marks(UnitCondition.Sickened, "734110da0270fce4e8f663be0364aa82", "SickenedSystemCondition");
+        marks(UnitCondition.Stunned, "4397f91671007c5488e9787f5c0e6541", "StunnedBuff"); marks(UnitCondition.Entangled, "d1aea643c260c5e4ea66012876f2b7f5", "EntangledBuff"); marks(UnitCondition.Cowering, "02924d88f80c5374eacbbccb499d5778", "CoweringCommonBuff");
+        marks(UnitCondition.Petrified, "ea0361160ee769242b6de33b4e82c093", "PetrifiedBuff"); marks(UnitCondition.DeathDoor, "1fcc9bf39f4bb6843a951923b58987dd", "CrippledIndicatorBuff");
         var upTo = New<ContextConditionHitDice>("$HitDice"); upTo.HitDice = 5; var saved = Action<ContextActionConditionalSaved>("$Saved", a => { a.Succeed = List(Suffer(shaken, 1)); a.Failed = List(Suffer(frightened, 2)); });
         Spell(n, "bd81a3931aa285a4f9844585b5d97e51", "CauseFear", SpellDescriptor.Fear, SavingThrowType.Unknown, Action<Conditional>("$Small", c => { c.ConditionsChecker = new ConditionsChecker { Conditions = new Condition[] { upTo } }; c.IfTrue = List(Action<ContextActionSavingThrow>("$Will", s => { s.Type = SavingThrowType.Will; s.Actions = List(saved); })); c.IfFalse = List(); }));
         Spell(n, "fbdd8c455ac4cde4a9a3e18c84af9485", "Doom", SpellDescriptor.Fear, SavingThrowType.Will, Action<ContextActionConditionalSaved>("$DoomSaved", a => { a.Succeed = List(); a.Failed = List(Suffer(shaken, 10)); }));
@@ -657,7 +673,7 @@ public static partial class CavalierChassisProbe
             old(Native(difficulty, "get_CritsOnParty"), "Crits"); old(Native(difficulty, "get_StatsAdjustmentsType"), "Adjust"); old(Native(difficulty, "get_TrueDeath"), "True"); old(Native(typeof(UnitEntityView), "get_IsGetUp"), "False"); old(Native(typeof(UnitEntityView), "HandleDamage"), "Skip");
             old(Native(entity, "get_IsPlayerFaction"), "False"); old(Native(typeof(UnitDescriptor), "get_IsPlayerFaction"), "False"); old(Native(entity, "get_IsPlayersEnemy"), "False"); old(typeof(UnitDescriptor).GetMethod("ToString"), "Words"); old(typeof(UnitCommand).GetMethod("ToString"), "Words"); old(typeof(TargetWrapper).GetMethod("ToString"), "Words");
             own(Native(entity, "IsEnemy"), "Hostile"); own(Native(entity, "IsAlly"), "Friendly"); old(Native(entity, "get_HasMotionThisTick"), "False"); old(Native(typeof(EntityDataBase), "get_IsInGame"), "True"); old(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).DeclaringType.GetProperty("IsVisibleForPlayer").GetGetMethod(true), "True"); own(Native(entity, "GetFirstWeapon"), "Weapon"); own(Native(typeof(UnitEntityView), "get_Corpulence"), "Body"); own(Native(typeof(UnitEngagementExtension), "IsEngage"), "Engages"); own(Native(typeof(Kingmaker.Designers.GameHelper), "IsUnitInRange"), "Near");
-            own(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "Looks"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); old(Native(typeof(UnitState), "UpdateStatusEffect"), "Skip"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
+            own(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "Looks"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); own(Native(typeof(UnitState), "UpdateStatusEffect"), "Marked"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
             old(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Skip"); old(Native(entity, "get_AreHandsBusyWithAnimation"), "False"); old(Native(typeof(Game), "get_IsPaused"), "False"); old(Native(typeof(UnitCommand), "get_IsUnitEnoughClose"), "True"); old(Native(typeof(UnitCommand), "TurnToTarget"), "Skip"); old(Native(typeof(UnitAttackOfOpportunity), "OnRun"), "Skip");
             old(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); old(Native(entity, "CanAttack"), "True"); old(Native(entity, "UpdateGroup"), "Skip"); old(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); old(Native(hands, "IsUpdateScheduledFor"), "False"); own(Native(typeof(ItemEntityWeapon), "get_HoldInTwoHands"), "Two");
             own(Native(typeof(CombatController), "IsInTurnBasedCombat"), "Mode"); own(Native(typeof(CombatController), "get_CurrentUnit"), "Turn"); own(Native(typeof(CombatController), "get_TurnStartTime"), "Start"); stub(typeof(Fact).GetMethod("get_Name", F), typeof(CavalierChassisProbe), "SixthFactName");
