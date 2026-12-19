@@ -75,6 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
         {
             var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
+            if (attack.IsAttackOfOpportunity) return attack.Initiator.Commands.Free as UnitAttackOfOpportunity;
             return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
                 .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
         }
@@ -240,7 +241,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private Sprint8Build PlanBuild(CavalierClassGraph graph, JObject spec, string name)
         {
             var order = (CavalierOrder)Enum.Parse(typeof(CavalierOrder), (string)spec["order"]);
-            var build = new Sprint8Build(logger) { ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption,
+            var build = new Sprint8Build(logger) { ClassFor = _ => graph.Class, Name = name, Offers = true, AvoidOption = CreateFaultingForeignOption,
                 Race = (string)spec["race"] == "halfling" ? graph.HalflingRace : ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid),
                 Archetype = spec["archetype"] == null ? null : PlanBlueprint<BlueprintArchetype>(spec["archetype"]).AssetGuid };
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
@@ -275,17 +276,17 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JObject PlanSheet(UnitEntityData unit, CavalierClassGraph graph)
         {
             var d = unit.Descriptor;
-            return new JObject { ["level"] = d.Progression.CharacterLevel, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["race"] = d.Progression.Race?.RaceId.ToString(),
+            return new JObject { ["level"] = d.Progression.CharacterLevel, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["race"] = d.Progression.Race?.RaceId.ToString(), ["alignment"] = d.Alignment.Value.ToString(),
                 ["archetypes"] = new JArray(d.Progression.Classes.SelectMany(c => c.Archetypes).Select(a => (object)CavalierPlanTrace.Of(a)).ToArray()),
                 ["orders"] = new JArray(graph.Orders.Where(o => d.Progression.Features.HasFact(o.Value)).Select(o => (object)o.Key.ToString()).ToArray()),
                 ["resources"] = new JArray(d.Resources.PersistantResources.Select(r => (object)(CavalierPlanTrace.Of(r.Blueprint) + ":" + r.Amount)).ToArray()),
                 ["stats"] = PlanStats(unit, StatType.BaseAttackBonus, StatType.Strength, StatType.Dexterity, StatType.Charisma, StatType.Initiative, StatType.AC, StatType.HitPoints),
-                ["features"] = new JArray(d.Progression.Features.Enumerable.Select(f => (object)(CavalierPlanTrace.Of(f.Blueprint) + ":" + f.GetRank())).ToArray()),
+                ["features"] = new JArray(d.Progression.Features.Enumerable.Select(f => (object)(CavalierPlanTrace.Of(f.Blueprint) + ":" + f.GetRank() + (f.Param?.WeaponCategory == null ? "" : ":" + f.Param.WeaponCategory))).ToArray()),
                 ["abilities"] = new JArray(d.Abilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint)).Concat(
                     d.ActivatableAbilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint))).ToArray()) };
         }
 
-        private static JObject PlanStats(UnitEntityData unit, params StatType[] types)
+        internal static JObject PlanStats(UnitEntityData unit, params StatType[] types)
         {
             var stats = new JObject();
             foreach (var type in types) stats[type.ToString()] = unit.Stats.GetStat(type).ModifiedValue;
@@ -316,7 +317,19 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool PlanPeace(Game game) => !game.Player.IsInCombat && planUnits.Values.All(unit => !unit.IsInState || !unit.IsInCombat);
 
-        private bool PlanIdle() => planUnits.Values.All(unit => !unit.IsInState || unit.Commands.Empty);
+        // Nothing of an order is left: no command in a slot or in the native queue, no maintained order of a pair, no reaction still to come.
+        private bool PlanIdle() => planUnits.Values.All(unit => !unit.IsInState || PlanQuiet(unit));
+
+        private bool PlanQuiet(UnitEntityData unit) => unit.Commands.Empty && unit.Commands.Queue.Count == 0 && !CavalierOpportunity.Waiting(unit) && !PlanHolds(unit);
+
+        private bool PlanHolds(UnitEntityData unit) => relationship.World.ForActor(unit)?.Combat?.HasStockAttackIntent == true;
+
+        // The receipt of it at the settlement: commands, queued commands, maintained orders and waiting reactions.
+        private JArray PlanDrained()
+        {
+            var live = planUnits.Values.Where(unit => unit.IsInState).ToArray();
+            return new JArray(live.Sum(unit => unit.Commands.Raw.Count(command => command != null)), live.Sum(unit => unit.Commands.Queue.Count), live.Count(PlanHolds), live.Count(CavalierOpportunity.Waiting));
+        }
 
         // After the last step: every hostile removed and verified, combat over, every pair dismounted by its own native order, the turn-based
         // preference and the selection as they were.
@@ -326,6 +339,7 @@ namespace KingmakerMountedCombat.Diagnostics
             plan["finish"] = finish;
             foreach (var service in new[] { challengeBystander, fixtureTargets }) if (service?.Target != null) yield return PlanRemove(service, new JObject());
             yield return PlanWait(() => PlanPeace(game) && PlanIdle(), 40, "the end of combat");
+            finish["drained"] = PlanDrained();
             for (var rider = PlanMountedRider(); rider != null; rider = PlanMountedRider()) yield return PlanDismount(rider, new JObject());
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls");
             if (planMode != null) finish["mode"] = PlanEndMode();
@@ -370,7 +384,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var turn = game.TurnBasedCombatController.CurrentTurn;
             var live = planUnits.Values.Where(unit => unit.IsInState).ToArray();
             var rider = PlanMountedRider();
-            return new JObject { ["f"] = Time.frameCount, ["seconds"] = elapsedSeconds, ["paused"] = game.IsPaused, ["mode"] = game.CurrentMode.ToString(), ["combat"] = game.Player.IsInCombat,
+            return new JObject { ["f"] = planTrace.Frame, ["seconds"] = elapsedSeconds, ["paused"] = game.IsPaused, ["mode"] = game.CurrentMode.ToString(), ["combat"] = game.Player.IsInCombat,
                 ["turnBased"] = CombatController.IsInTurnBasedCombat(), ["turn"] = turn == null ? null : new JArray(PlanName(turn.Unit), turn.Status.ToString()),
                 ["lane"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd)), ["units"] = PlanStates(live),
                 ["commands"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue).Where(command => command != null).Select(command => (object)new JArray(PlanName(unit), command.GetType().Name,
@@ -384,7 +398,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
-            try { if (planMode != null) plan["abortedMode"] = PlanEndMode(); }
+            // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
+            try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
                 planTrace.Dispose();
@@ -397,8 +412,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool SettlePlan()
         {
             if (fixtureAdmission?.Plan != true || planSelection == null) return true;
-            if (CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
+            plan["stopHeld"] = !PlayMayGoOn();
+            if ((bool)plan["stopHeld"] || !ReleaseBuilder()) return false;
+            if (planMode != null) plan["abortedMode"] = PlanEndMode();
+            if (!PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();
+            if (rider == null && PlanControlsSettled()) plan["drained"] = PlanDrained();
             if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
             if (planDismounting || !nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled) return false;
             planDismounting = true;
