@@ -355,7 +355,9 @@ Order 'cockatrice-l15' 'rounds-doubled' 'case C05C-3 in turn-based combat' 'the 
 Order 'cockatrice-l15' 'glory-doubled' 'opportunity attacks of the party' 'the ally''s critical is answered twice in his turn'
 Refuse $sword 'The attack of attack-foot holds 3 Morale' 'the mounted bonus still there on foot' { param($p) $r = At $p 'attack-foot' 'roll'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'CavalierSwordChallengeFeature:x' } }
 Refuse $sword 'hides CavalierByMyHonorFeature' 'a higher morale bonus in the save' { param($p) $r = At $p 'hold-rider' 'save'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'Other:x' } }
-Refuse $sword 'charge-knight confirmation bonus' 'the Charisma bonus in place of the 4 to confirm' { param($p) (At $p 'charge-knight' 'roll').confirmBonus = 5 }
+Check ((At (ConvertFrom-Json -InputObject $sword).game.cavalierIsolatedCold.combatFixture.plan 'attack-unmarked' 'roll').confirmBonus -eq 1) 'OFFLINE the hire carries the builder''s own +1 to confirm'
+foreach ($bonus in @(1,'no bonus to confirm'), @(4,'a 4 that replaces what he had'), @(6,'the Charisma bonus in place of the 4')) { Refuse $sword 'charge-knight confirmation bonus over' $bonus[1] { param($p) (At $p 'charge-knight' 'roll').confirmBonus = $bonus[0] } }
+Refuse $sword 'rider Will save' 'another bonus in the save that no trait explains' { param($p) (At $p 'hold-rider' 'save').stat += 1 }
 Refuse $sword 'or refuses none' 'a slot that refused nothing' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts = @() }
 Refuse $sword 'accepted a feat it does not offer' 'a slot that took a refused feat' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts[0].accepted = $true }
 Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its weapon' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace(':Longsword', '') }) }
@@ -381,6 +383,7 @@ Order 'lion-call' 'grant-short' 'CavalierLionKingBuff of king-turns on' 'For the
 Order 'cockatrice-l15' 'grant-short' 'The moment of triumph-turns was not given for 6 s' 'the moment is granted short'
 Order 'lion-call' 'pet-omitted' 'call-first reached' 'the companions in reach are left out'
 Order 'lion-shield' 'pet-omitted' 'king-one reached' 'For the King leaves the companions out'
+Order 'lion-call' 'first-no-reroll' 'The save of fear-first rolled 1 dice' 'the stronger Lion''s call asks for no second die'
 Order 'lion-call' 'second-inert' 'the other Lion''s bonus to the save' 'the weaker Lion''s call does nothing'
 Refuse $call 'fear-both dice kept' 'a third die under both calls' { param($p) (At $p 'fear-both' 'save').d20 = @(20, 3, 20, 20) }
 Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @((At $p 'mark-strikes' 'roll').acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
@@ -397,7 +400,11 @@ function Reacts($Plan, [string]$Kind) { return @($Plan.events | Where-Object { $
 Refuse $cock 'between two swings of one full attack' 'two separate single attacks around the answer' { param($p) (Swings $p)[1].order = 999999 }
 Refuse $cock 'orders:' 'two swings with the same number' { param($p) (Swings $p)[1].number = 0 }
 Refuse $cock 'orders:' 'a first swing that already ended its command' { param($p) $s = (Swings $p)[0]; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })[0].result = 'Success' }
-Refuse $cock 'was charged again' 'a full attack paid twice' { param($p) (Swings $p)[1].standing.rider[2] = 6 }
+Order 'cockatrice-l8' 'paid-again' 'paid again at swing' 'every swing of a full attack pays'
+Order 'cockatrice-l8' 'unpaid' 'did not pay at its first swing' 'a full attack pays nothing'
+Order 'cockatrice-l8' 'display-free' 'did not cost a standard action' 'the display costs nothing'
+Refuse $cock 'does not show what it paid' 'a full attack without its payment' { param($p) $s = (Swings $p)[0]; foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })) { $e.PSObject.Properties.Remove('paid') } }
+Refuse $mighty 'no charged attack' 'a charge that ended in an ordinary attack' { param($p) (At $p 'charge-trip' 'attack').charge = $false }
 Refuse $cock 'answers' 'both answers to the first of two criticals' { param($p) $a = Reacts $p 'command'; $a[2].cause = $a[1].cause }
 Refuse $cock 'is not the one answer of' 'an opportunity attack that another rule gave' { param($p) (Reacts $p 'command')[0].source = $null }
 Refuse $cock 'answers something else' 'one more answer for no critical' { param($p) (Reacts $p 'command')[3].cause = 0 }

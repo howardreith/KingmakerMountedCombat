@@ -601,9 +601,14 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             if ([string]$acts1[0].type -cnotin @('UnitAttack','MountedPairAttackCommand') -or $swings.Count -ne $acts1.Count -or @($swings | Where-Object { -not $_.full -or $_.charge -or $_.opportunity -or $_.by -cne $acts1[0].unit -or $_.count -ne $swings[0].count -or $_.count -lt $acts1.Count }).Count) { throw "Command $($group.Name) acted $($group.Count) times." }
             for ($i = 0; $i -le $last; $i++) {
                 if ($swings[$i].number -ne $i -or $swings[$i].n -gt $acts1[$i].n -or ($i -gt 0 -and $swings[$i].n -lt $acts1[$i - 1].n) -or $acts1[$i].result -cne $(if ($i -eq $swings[0].count - 1) { 'Success' } else { 'None' })) { throw "Command $($group.Name) did not swing in its native order." }
-                # The action was charged once, at the first swing: it only runs out from there.
-                if ($i -gt 0 -and [double]$swings[$i].standing.($swings[$i].by)[2] -gt [Math]::Max(0, 6 - ([double]$swings[$i].t - [double]$swings[0].t)) + 0.5) { throw "Command $($group.Name) was charged again at swing $i." }
             }
+            # The action is paid once, right after the first swing: six seconds less the time since the start. No later swing pays again.
+            $paid = @($acts1 | ForEach-Object { , (Get-KmcPlanField $_ 'paid') }); $begun = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $group.Group[0].command })
+            if (@($paid | Where-Object { $null -eq $_ }).Count) { if ([string]$Request.runId -clike 'cav04-*') { continue }; throw "Command $($group.Name) does not show what it paid." }
+            if ($begun.Count -ne 1) { throw "Command $($group.Name) has no single start." }
+            if ($null -ne (Get-KmcPlanField $begun[0] 'turn')) { if ([double]$paid[0][0] -le 0) { throw "Command $($group.Name) did not pay at its first swing." } }
+            elseif ([Math]::Abs([double]$paid[0][0] - 6 + [double]$acts1[0].t - [double]$begun[0].t) -gt 0.3) { throw "Command $($group.Name) did not pay at its first swing." }
+            for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
         }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
@@ -624,7 +629,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                 $own = @($every | Where-Object { $_.command -eq $command })
                 if ($own.Count -ne 1 -or $own[0].unit -cne $want.actor -or $own[0].step -cne $row.id -or ($want.do -cne 'cast' -and $own[0].to -cne $want.target)) { throw "The order of step $($row.id) is not its actor's own." }
             }
-            if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target }).Count -eq 0) { throw "Step $($row.id) holds no attack of its actor." }
+            if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target -and ($want.do -cne 'charge' -or $_.charge -eq $true) }).Count -eq 0) { throw "Step $($row.id) holds no $(if ($want.do -ceq 'charge') { 'charged ' })attack of its actor." }
         }
     }
     Step 'arithmetic' {

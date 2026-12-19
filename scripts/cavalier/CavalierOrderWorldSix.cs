@@ -147,7 +147,17 @@ public static partial class CavalierChassisProbe
             result["attacks"] = Events.Skip(since).Count(e => (string)e["k"] == "attack" && (string)e["by"] == by); result["acted"] = asked && (int)result["attacks"] != 0;
         }
         // The companion's own part of a maintained order, after its rider's full attack.
-        void Bite() { if (holding == null || held == null || held.Actor != units["rider"] || held.Index < held.Count || units["riderMount"].CombatState.Cooldown.StandardAction > 0f) return; var order = Begin("riderMount", holding, false, new JObject()); Strike(order); Phase(order.Command, false, UnitCommand.ResultType.Success); }
+        Order biting;
+        void Bite()
+        {
+            if (biting != null)
+            {
+                if ((game.Player.GameTime - biting.Started).TotalSeconds < Strikes) return;
+                Strike(biting); Phase(biting.Command, false, UnitCommand.ResultType.Success); biting = null; return;
+            }
+            if (holding == null || held == null || held.Actor != units["rider"] || held.Index < held.Count || units["riderMount"].CombatState.Cooldown.StandardAction > 0f) return;
+            biting = Begin("riderMount", holding, false, new JObject());
+        }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
         // A retraining: every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.

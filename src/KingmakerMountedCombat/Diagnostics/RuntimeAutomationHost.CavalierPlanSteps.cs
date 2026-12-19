@@ -534,7 +534,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!(bool)result["mounted"])
             {
                 yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result);
+                // The native charge may end in an ordinary attack after a failed approach: only its own charged strike counts.
                 result["attacks"] = PlanAttacks(actor, target, since, true);
+                PlanVerdict((int)result["attacks"] != 0, refuse, result, "The charge");
                 yield break;
             }
             var mount = PlanMountOf(actor);
