@@ -12,7 +12,7 @@ Branch `codex/kmc-cav-08-publish`, with all six orders and the corrections of 07
 
 - `BoonLogicPartyBuff.GetCharacterClass` draws the class of a random dungeon boon from it, and the save keeps that class.
 
-So the narrow way in is the exact append-only lease the lab runs have used since Sprint 01. Two patches keep the last two of these uses right.
+So the narrow way in is the exact append-only lease the lab runs have used since Sprint 01. Three patches keep these uses right.
 
 ## The public offer
 
@@ -21,14 +21,22 @@ So the narrow way in is the exact append-only lease the lab runs have used since
   every order has its abilities, the graph and its identities validate, the borrowed native blueprints fit, and every patch the class needs is
   in place. A refusal leaves the array itself in place and is logged once per reason.
 - Each frame it checks that the list the game reads now holds the class exactly once and no other class with its identity, and it looks up one
-  registered identity, so the whole graph about every second. If something is wrong the offer ends in that frame, in the old and in the
-  current root. Foreign entries and their order stay. The next offer follows at most 30 seconds after the last.
-- **A level being chosen when the offer ends.** The game has six owners of a level-up session and no common sign that one was cancelled, so
-  the withdrawal does not wait. The patch of `ApplyClassMechanics.Apply` lists the class for that one call, if the level is one of Cavalier.
-  The level is then complete as chosen, with its 11 hit points, after a switch-off, a lost patch or a replaced list. Sessions of other classes
+  registered identity, so the whole graph of 151 about every 2.5 seconds at 60 frames. If something is wrong the offer ends in that frame, in the old and in the
+  current root. Foreign entries and their order stay. An entry that another mod puts back without an offer goes in the same frame, each
+  time; only the next offer waits, at most 30 seconds after the last.
+- **An open level and a switch-off or unload.** Both are refused while an open level holds a choice that needs the mod: the class, or one of
+  the mod's feats, companions or bonds taken with any class. The switch-off takes those out of the game's lists, and the native commit would
+  then drop the choice without a word and still apply the level. `CavalierLevelSessions` asks the screens themselves: the mouse window and
+  the five gamepad contexts clear their session when they close. The session in `UIAccess`, which survives a cancel, is not asked.
+- **An open level when the offer ends for another reason** (a lost patch, a rewritten list). Nothing waits, because the mod's feats stay. The
+  patch of `ApplyClassMechanics.Apply` lists the class for that one call, if the level is one of Cavalier.
+  The level is then complete as chosen, with its 11 hit points, after a lost patch or a replaced list. Sessions of other classes
   never reach it.
-- An unload takes that patch away, so it is refused while a Cavalier level is open. With a gamepad a level-up that was cancelled counts as open
-  until another begins.
+- **Class rows from an earlier offer.** The mouse window builds its rows once and keeps them, so a withdrawn class stayed selectable and a new
+  offer stayed invisible. Each change of the offer empties both selectors; the game builds them again when they are next filled. The native
+  check asks only for prerequisites, so a patch of `SelectClass.Check` refuses a new Cavalier level without an offer. The choice a player
+  has already made is the same action object at every replay and at the commit, and stays valid. A gamepad screen that is open when the
+  offer begins shows the class the next time it opens.
 - The dungeon boon draws from the list without the class, by the same means. The draw is the native one and gives the same class as before.
   `HideIfRestricted` would also keep the class out, but it would hide the reason why a character cannot take it.
 - Switching the mod off, a session stop and an unload withdraw the class. If that fails, the switch-off or unload is refused, as before.
@@ -37,7 +45,7 @@ So the narrow way in is the exact append-only lease the lab runs have used since
 
 ## Patches only the Cavalier needs
 
-`CavalierPatchPolicy` is the one rule for them. Twenty registrations (class list, Challenge, Tactician, charge, bonus feat, Lion, Cockatrice, Paw) go through
+`CavalierPatchPolicy` is the one rule for them. Twenty-one registrations (class list, Challenge, Tactician, charge, bonus feat, Lion, Cockatrice, Paw) go through
 `PatchCavalier`, and the transpilers go through `CavalierPatchPolicy.Change`. Where another mod changed the method, it stays as it is. One log line
 names the method, the cause and the patches already on it. The class is then not offered, or is withdrawn if it was, with the method as the
 reason. Saved Cavaliers load with what remains. When the method fits again, the class returns.
@@ -49,15 +57,15 @@ reason. Saved Cavaliers load with what remains. When the method fits again, the 
 
 | Patches | Rule |
 | --- | --- |
-| Tactician, eight | Group. Alone, one could leave a lent feat on the character while a level or a retraining is applied, and the same feat chosen for good was lost. Without the group nothing is lent, and a share in a save gives its feat back when it loads. |
-| Bonus mounted feat, two | Group. One refuses a feat, the other keeps the choice open. The refusal alone could end a level without the feat. |
+| Tactician, eight | Group. Alone, one could leave a lent feat on the character while a level or a retraining is applied, and the same feat chosen for good was lost. Without the group nothing is lent. A share in a save gives its feat back before any feature turns on: the Sacred Huntsmaster's class feature would otherwise copy it to the pet first. |
+| Bonus combat feat with a second choice, two | Group. One refuses a feat, the other keeps the choice open. The refusal alone could end a level without the feat. |
 | Charge damage, one | It also takes Transfixing Charge's extra roll back from a target immune to critical hits. Without it there is no extra roll. |
 | Steal Glory's native answer, one | Without it the native attack and the order's own would both come. The order then gives none. |
 | Charge armor; charge attack bonus | Independent: each only adds its own bonus. |
 | The two saving throw origins of the Lion | Independent: each names only the saves it rolls itself. |
 | Danger Ward | One transpiler with two places, both or neither. |
 | Demoralize, Challenge interruption | Independent: without it the Braggart's bonus never applies, or the native interruption rule stays. |
-| Class list while a level is applied; dungeon boon | Independent. Without either the class is not offered. No offer, no open level to protect. |
+| Class list while a level is applied; new choice of the class; dungeon boon | Independent. Without either the class is not offered. No offer, no open level to protect. |
 | Order of the Flame | Has no such patch. |
 
 - The gate refuses a `PatchExact` line that names a Cavalier or Tactician hook, so a later order cannot forget the policy.
@@ -75,6 +83,10 @@ reason. Saved Cavaliers load with what remains. When the method fits again, the 
   fighter's selection, so a fighter 6/cavalier 6 saw both level 6 feats in both tabs. `Gendarme.CombatSelection` is now the class's own
   selection (`CavalierCombatSelection`). It asks the fighter's live selection every question, so the legal feats are the same, also those
   another mod adds later. One character follows one path, so the base path uses it too; no second identity was needed.
+
+**A second choice with nothing left.** A combat feat with its own list (Fencing Grace) is offered only while something in that list can be taken.
+If another choice of the same level takes the last entry, the level stays open and the player goes back. Order of the Sword had this rule; it
+now belongs to the class's combat feat selection, and both bonus choices share it.
 
 ## Removal protection
 
@@ -97,11 +109,17 @@ refuse the second save.
 | ID | Offline evidence (`Test-CavalierCatalog.ps1`, about 10 seconds) | Needs the game |
 | --- | --- | --- |
 | C08A-1 | The genuine `LevelUpController` takes all twelve class and order paths from 1 to 20. Every level is compared with a table transcribed from the charter: choices, features by displayed name, base attack bonus, saves, class skills, the one class entry and archetype, the mount and its rank, and each pool with its daily or combat uses. Every registered blueprint is reachable from the class; every feature, ability, toggle, effect, choice and pool has a name, description and icon; every text is shown somewhere; every icon donor has an icon in the native dump. The class tabs and rows come from the genuine `UIProgressionLayout` and `UIUtilityUnit`. | The screens themselves: class list, tabs, tooltips, icons, clothes, starting kit, action bar. |
-| C08A-2 | Each needed native blueprint missing in turn; each active identity taken in turn; a repeated load; all 184 identities of main `607afd67` unchanged; no reference to another mod. A level open while the offer ends, in three ways, beside a fighter level; a rewritten, doubled, copied or imitated list; a lost Tactician patch with a share new and saved. The offer: refused with one log line for an unfinished order, a changed graph, a taken identity and a changed native table; kept through a rewritten list and a reload; withdrawn exactly; left out, withdrawn and restored beside a mod that changes a patched method before or after us, through the product's own registration. On a genuine level-up preview: order reversed and restored, Gendarme on and off, another class and back, fighter/cavalier both ways, commit equal to preview. New character, level-up and retraining list the class once; an animal companion cannot take it. | The installed mods beside it (Q12), in their real load orders. |
+| C08A-2 | Each needed native blueprint missing in turn; each active identity taken in turn; a repeated load; all 184 identities of main `607afd67` unchanged; no reference to another mod. A level open while the offer ends, in three ways, beside a fighter level; the real switch-off (`CompositionRoot.SetEnabled`, the class service and the companion service with its lists) during a level 6 and a level 8 with Mounted Combat as bonus feat, base class and gendarme, completed and canceled; class rows kept by the mouse window; a rewritten, doubled, copied or imitated list; a lost Tactician patch with a share new and saved. The offer: refused with one log line for an unfinished order, a changed graph, a taken identity and a changed native table; kept through a rewritten list and a reload; withdrawn exactly; left out, withdrawn and restored beside a mod that changes a patched method before or after us, through the product's own registration. On a genuine level-up preview: order reversed and restored, Gendarme on and off, another class and back, fighter/cavalier both ways, commit equal to preview. New character, level-up and retraining list the class once; an animal companion cannot take it. | The installed mods beside it (Q12), in their real load orders. |
 | C08A-3 | All facts, choices and spent pools of each level 20 path written and read back by the game's serializer settings while the class is not offered. The removal check names each of them, and each registered blueprint alone on a stranger; the whole live check refuses a benched cavalier and an ally under his ward. The genuine boon draw at 60 stages with and without the class. The cleanup save of an action bar, and the bar afterward on each way out; a slot that outlived its toggle. | A real save, a real retraining, a refused and an accepted removal preparation. An area effect still in the world is found only by the scan of the cleanup save. |
 
 The level records use real facts, statistics, pools and selections. Only the native components that grant something are activated, and the
 Braggart's feat; the mount's unit is recorded, not created. What an ability does in play has its own gates.
+
+**What some cases do not prove.** The mercenary case is character creation with the same class list; the unit is not a custom companion, so
+hiring, its cost and its starting kit are open. The saved level 20 owner is his facts, choices, resources and action bar written with the
+game's serializer settings, not a whole campaign file. The real switch-off is run without the world's own teardown (pairs, saves, controls),
+which needs a running game. The class rows are shown to be emptied; that the window then draws them again is the game's own code and not run.
+The 184 old identities prove that the names continue, not that an old save loads.
 
 **An unfinished order.** The table holds all six orders and the gate reads which of them the product has. Before the merge it reported Order of
 the Flame as `INCOMPLETE=1`, established 200 of the 240 records and exited with 3. With Flame merged it establishes all 240, without a change
@@ -127,7 +145,9 @@ changed old identity; the offer ignoring an unfinished order; the offer ignoring
 without buffs and toggles. After review 1: the open level not listed, or the list not given back; lent feats not inert; the group not taken back;
 the extra charge roll or Steal Glory without its patch; a doubled entry, a foreign twin, a taken identity or a replaced root overlooked; the boon
 seeing the class; the action bar's memory not given back, or its live list filtered; a stale slot not named; Knight's Challenge granted
-empty; a combat use not renewed. A duplicated identity, Greater Banner at 15 and an exchanged order ability never reach
+empty; a combat use not renewed. After review 2: a switch-off that ignores an open level; a canceled level counted as open; an old row that admits
+the class; an accepted choice forgotten; rows kept; stray entries left until the next offer; a lent feat left until the buffs turn on; a
+used-up second choice offered, or dropped when another choice used it up. A duplicated identity, Greater Banner at 15 and an exchanged order ability never reach
 the table: the registration itself refuses them, and the gate fails with that message.
 
 ## Not done here
