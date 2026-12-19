@@ -7,7 +7,7 @@ function Strike([string]$Step, [string]$Preference, [bool]$Hits = $true, [bool]$
     $held = (@($s.attack.toggles | Where-Object { [string]$_[0] -clike 'CavalierMightyCharge*' } | ForEach-Object { "$((Get-KmcPlanGuid $_[0])) on=$($_[1]) running=$($_[2])" }) -join ', ')
     $want = switch ($Preference) { 'Trip' { 'ec6d76d48e70963ed378f2716e4797ed on=True running=True' } 'BullRush' { '89ef64ef7634f5488f1e265b08ee635f on=True running=True' } 'Off' { '' } }
     Assert-KmcPlanEqual $held $want "$Step preference at the strike"
-    Assert-KmcPlanEqual $s.roll.hit $Hits "$Step hit"; if ($Hits) { Assert-KmcPlanFactor $s 1 $Step }
+    Assert-KmcPlanEqual $s.roll.hit $Hits "$Step hit"; if ($Hits) { Assert-KmcPlanFactor $s 1 $Step -Added $(if ($Charge) { Get-KmcPlanMastery $Run $Step } else { 0 }) }
     return $s
 }
 function Off([string]$Step) {
