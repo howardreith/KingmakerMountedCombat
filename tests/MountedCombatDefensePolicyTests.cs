@@ -121,7 +121,8 @@ namespace KingmakerMountedCombat.Tests
         //   joining:  in combat, the fight not prepared yet
         //   fight:    real time in a prepared fight (it was just prepared, the mode changed, a world was loaded into it)
         //   turn:     the native preparation of the unit's turn
-        //   expire:   six seconds passed
+        //   expire:   six seconds passed. The timed states end there, also while the engine still has their buffs attached (its cleanup
+        //             comes after these events, in turn-based combat only on the owner's turn): the service reads them by their end.
         private static readonly string[,] Transitions =
         {
             // state   away   joining fight  turn   expire
@@ -143,13 +144,33 @@ namespace KingmakerMountedCombat.Tests
         private static MountedCombatDefenseState Parse(string name) =>
             new MountedCombatDefenseState { Spent = name.Contains("S"), Owed = name.Contains("O"), Window = name.Contains("W") };
 
-        // One event as the service carries it out; a window ends with the debt beside it.
+        // What is attached to the unit: the untimed state, and the timed one with whether its end has passed.
+        private struct Attached
+        {
+            internal MountedCombatDefenseState State;
+            internal bool Elapsed;
+            // As MountedCombatDefenseService.ReadState reads it. A debt beside a window is timed with it.
+            internal MountedCombatDefenseState Read => State.Window && Elapsed ? new MountedCombatDefenseState { Spent = State.Spent } : State;
+        }
+
+        // One event as the service carries it out on what it reads; cleaning says whether the engine's cleanup has run as well.
+        private static Attached Happen(Attached attached, string happening, bool cleaning, out bool charged)
+        {
+            charged = false;
+            if (happening == "expire")
+            {
+                attached.Elapsed |= attached.State.Window;
+                return cleaning ? new Attached { State = attached.Read } : attached;
+            }
+            var read = attached.Read; var next = Happen(read, happening); charged = next.ChargeSwift;
+            return next.State.Equals(read) ? attached : new Attached { State = next.State };
+        }
+
         private static MountedCombatDefenseTransition Happen(MountedCombatDefenseState state, string happening)
         {
             switch (happening)
             {
                 case "turn": return MountedCombatDefensePolicy.Settle(MountedCombatDefensePolicy.RiderTurnPrepared(state), true);
-                case "expire": return new MountedCombatDefenseTransition { State = state.Window ? default(MountedCombatDefenseState) : state };
                 default: return MountedCombatDefensePolicy.Settle(MountedCombatDefensePolicy.RealTimeObserved(state, happening == "fight"), happening == "fight");
             }
         }
@@ -159,8 +180,12 @@ namespace KingmakerMountedCombat.Tests
             for (var row = 0; row < Transitions.GetLength(0); row++)
                 for (var column = 0; column < Events.Length; column++)
                 {
-                    var next = Happen(Parse(Transitions[row, 0]), Events[column]);
-                    TestRunner.Equal(Transitions[row, column + 1], Name(next.State) + (next.ChargeSwift ? "+" : ""), Transitions[row, 0] + " " + Events[column]);
+                    foreach (var cleaning in new[] { true, false })
+                    {
+                        bool charged;
+                        var next = Happen(new Attached { State = Parse(Transitions[row, 0]) }, Events[column], cleaning, out charged);
+                        TestRunner.Equal(Transitions[row, column + 1], Name(next.Read) + (charged ? "+" : ""), Transitions[row, 0] + " " + Events[column] + (cleaning ? "" : ", still attached"));
+                    }
                 }
         }
 
@@ -175,23 +200,24 @@ namespace KingmakerMountedCombat.Tests
                 new { State = "W", Due = false }, new { State = "OW", Due = true }
             };
             var orders = 0;
+            foreach (var cleaning in new[] { true, false })
             foreach (var use in uses)
                 for (var order = 0; order < 3125; order++, orders++)
                 {
-                    var state = Parse(use.State); var due = use.Due; var path = use.State;
+                    var attached = new Attached { State = Parse(use.State) }; var due = use.Due; var path = use.State + (cleaning ? "" : ", never cleaned up");
                     for (int step = 0, rest = order; step < 5; step++, rest /= 5)
                     {
-                        var happening = Events[rest % 5]; var before = state;
-                        var next = Happen(state, happening); state = next.State; path += " " + happening;
+                        var happening = Events[rest % 5]; var before = attached.Read; bool charged;
+                        attached = Happen(attached, happening, cleaning, out charged); var state = attached.Read; path += " " + happening;
                         var payable = happening == "fight" || happening == "turn";
-                        if (happening == "turn") TestRunner.True(next.ChargeSwift == (due || before.Window) && !state.Any, path + ": a prepared turn settles everything");
-                        else TestRunner.True(next.ChargeSwift == (due && payable), path + ": charged exactly when it is due and can be kept");
-                        if (next.ChargeSwift || happening == "expire" && before.Window) due = false;
+                        if (happening == "turn") TestRunner.True(charged == (due || before.Window) && !state.Any, path + ": a prepared turn settles everything");
+                        else TestRunner.True(charged == (due && payable), path + ": charged exactly when it is due and can be kept");
+                        if (charged || happening == "expire" && before.Window) due = false;
                         TestRunner.Equal(due, state.Owed, path + ": the debt is recorded while it is due");
                         if (due && happening != "expire") TestRunner.True(MountedCombatDefensePolicy.EvaluateImmediate(true, true, false, true, state, out _) == MountedCombatDefenseRefusal.SwiftOwed, path + ": and blocks another reaction");
                     }
                 }
-            TestRunner.Equal(15625, orders, "every order was tried");
+            TestRunner.Equal(31250, orders, "every order was tried");
         }
 
         private static void ClassReaction()
