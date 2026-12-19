@@ -66,3 +66,13 @@ Codex accepted C05A-1 and C05A-3 and found one more way to lose the bonus feat. 
 | P3 empty assertion | the check read a newly made character | the same level-up's own character is read before the commit and after the native `Cancel` | a test correction only |
 
 When the fighter's list has nothing at all to take, the slot is still skipped, as the native one is. If the last weapon is taken by another feat of the same level, the player goes back on the slot and chooses another feat; the native replay then numbers the remaining second steps again, so the other feat's weapon may have to be confirmed once more. The stock fighter list has no feat with more than these two steps.
+
+## A patch that does not fit
+
+Both patches of this order go through `CavalierPatchPolicy` (Sprint 04 exit review, F1; the rule is in `SPRINT-04B-SUPREME.md`). Another mod that changed one of the methods no longer stops Mounted Combat.
+
+| Patch | Rule |
+| --- | --- |
+| `SelectFeature.Check` and `FeatureSelectionState.CanSelectAnything` | One group. The first refuses a second choice, the second keeps the level open until it is filled; the refusal alone could end a level without the feat. If one is lost, the other is taken back, and the slot's own list still follows its rule. |
+
+`Test-CavalierSupreme.ps1` makes each of the two impossible in turn: exactly this group is left out, every other hook stays, the other mod's patch stays, and there is one log line. The same gate refuses a Cavalier patch that is registered outside the policy.
