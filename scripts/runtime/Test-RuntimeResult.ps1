@@ -218,13 +218,7 @@ if ($schemaVersion -eq 1) {
                 Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
             }
             if ($partyReload) { Assert-KmcCavalierPartyCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture } else {
-            if ($ownReload) {
-                $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
-                if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
-                    $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
-                Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
-                Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
-            } elseif ($chargeReload) {
+            if ($chargeReload) {
             if ($request.runId -cin (Get-KmcStrikeAttempts Clock)) {
                 $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
                 if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
@@ -232,6 +226,12 @@ if ($schemaVersion -eq 1) {
                 Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
             }
             Assert-KmcCavalierChargeCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
+        } elseif ($ownReload) {
+                $packageIdentity=Read-KmcJson ($PackagePath+'.manifest.json')
+                if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
+                    $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
+                Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
+                Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
         } else {
             Assert-KmcCavalierSpentReload $request $coldGame.cavalierIsolatedCold $cp $producerGame.cavalierIsolatedCold.combatFixture.controlIdentityAfter
         }
