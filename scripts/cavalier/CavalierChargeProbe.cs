@@ -34,7 +34,7 @@ using Kingmaker.Utility;
 // UnitAttack.OnAction, the product's strike scope and its transpiled call site, the level 11 feature and toggles read from the
 // rider's own native collections, the reach and life rules, and the native rule objects, rulebook and event bus. Stubbed by name
 // below: what needs a loaded world or random numbers. Offline evidence only.
-public static class CavalierChargeProbe
+public static partial class CavalierChargeProbe
 {
     const BindingFlags F = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     const int WeaponReachFeet = 5;
@@ -99,7 +99,18 @@ public static class CavalierChargeProbe
     sealed class Applied { public UnitDescriptor Owner; public BlueprintBuff Buff; public MechanicsContext Context; public TimeSpan? Duration; }
     static readonly List<Applied> applied = new List<Applied>();
     public static bool NotPlayer(ref bool __result) { __result = false; return false; }
-    public static bool NormalCrits(ref Kingmaker.UI.SettingsUI.CriticalHitPower __result) { __result = Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; return false; }
+    public static Kingmaker.UI.SettingsUI.CriticalHitPower NormalCrits(GameDifficulty difficulty) { return Kingmaker.UI.SettingsUI.CriticalHitPower.Normal; }
+    public static IEnumerable<Harmony12.CodeInstruction> NormalCritsCall(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        int replaced = 0;
+        foreach (var instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo;
+            if (called != null && called.Name == "get_CritsOnParty") { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChargeProbe).GetMethod("NormalCrits", F); replaced++; }
+            yield return instruction;
+        }
+        if (replaced != 1) throw new InvalidOperationException("The native damage count no longer asks for CritsOnParty once.");
+    }
     public static bool Named(UnitEntityData __instance, ref string __result) { __result = __instance.UniqueId; return false; }
     public static bool Save(RuleSavingThrow __instance) { saves.Add(__instance); Set(__instance, "D20", (RulebookEvent.RollEntry)saveRoll); Set(__instance, "StatValue", 15); return false; }
     public static bool Duration(RuleRollDice __instance) { durations.Add(__instance); Set(__instance, "m_Result", durationRoll); return false; }
@@ -121,6 +132,16 @@ public static class CavalierChargeProbe
     public static void Postfix_after(RuleCalculateDamage __instance) { Compete("postfix after", __instance); }
     public static void Prefix_last(RuleCalculateDamage __instance) { Compete("prefix last", __instance); }
     public static void Postfix_last(RuleCalculateDamage __instance) { }
+    static int forwarded;
+    public static void Forward(List<DamageValue> values, int index, IEnumerable<DamageValue> computed) { forwarded++; values.InsertRange(index, computed); }
+    public static IEnumerable<Harmony12.CodeInstruction> Forwarding(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (Equals(instruction.operand, typeof(List<DamageValue>).GetMethod("InsertRange"))) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChargeProbe).GetMethod("Forward", F); }
+            yield return instruction;
+        }
+    }
     // Two other mods' transpilers of the same method, one before the product's and one after, both writing at its entry.
     public static void Entry_before(RuleCalculateDamage rule) { Compete("transpiler before", rule); }
     public static void Entry_after(RuleCalculateDamage rule) { Compete("transpiler after", rule); }
@@ -205,7 +226,8 @@ public static class CavalierChargeProbe
         public Strike()
         {
             Rider = Unit("rider", 0.5f, 0f); Mount = Unit("mount", 0.9f, 0f); Target = Unit("target", 0.5f, Reach + addedReach.Feet().Meters + 1.3f);
-            values[Rider.Stats.Reach] = 5 + addedReach;
+            // Also the value itself: its small native getter may already be compiled into a caller that the stub no longer reaches.
+            values[Rider.Stats.Reach] = 5 + addedReach; Set(Rider.Stats.Reach, "ModifiedValue", 5 + addedReach);
             Type pair = K("Integration.MountedPairAttackCommand");
             Command = (UnitAttack)Blank(pair);
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", Target);
@@ -298,7 +320,9 @@ public static class CavalierChargeProbe
             harmony.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, production("CavalierCalculationTranspiler"));
             competitor("after", -1); competitor("last", Harmony12.Priority.Last);
             stub(typeof(RuleCalculateDamage).GetMethod("CountDamageValue", F), "Counting");
-            stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer"); stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits");
+            stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "NotPlayer");
+            // The difficulty's small getter may be compiled into its caller, where a patch of the getter is never reached: replace the call.
+            harmony.Patch(typeof(RuleCalculateDamage).GetMethod("CountDamageValue", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("NormalCritsCall", F)));
             stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
             stub(typeof(RuleSavingThrow).GetMethod("OnTrigger", F), "Save"); stub(typeof(RuleRollDice).GetMethod("OnTrigger", F), "Duration");
             stub(typeof(UnitHelper).GetMethods(F).Single(m => m.Name == "AddBuff" && m.GetParameters()[2].ParameterType == typeof(MechanicsContext)), "Buffed");
@@ -628,6 +652,17 @@ public static class CavalierChargeProbe
             Action<Strike> watch = s => during = rule => order.Add("maneuver after " + saves.Count + " saves");
             var both = Land(new Hit { Confirmed = true, Choice = "Trip", Outcome = watch });
             Check(order.SequenceEqual(new[] { "maneuver after 0 saves" }) && maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1 && both.Weapon == 30, "C04B-3 one strike: its damage, one free maneuver, then one save and one condition");
+
+            // Exit review F1: another mod computes the damage through its own method, so the charge multiplier has no place.
+            var other = Harmony12.HarmonyInstance.Create("kmc.test.other.forward");
+            other.Patch(typeof(RuleCalculateDamage).GetMethod("OnTrigger", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierChargeProbe).GetMethod("Forwarding", F)) { prioritiy = 800 });
+            try
+            {
+                forwarded = 0; var hit = Land(new Hit()); int once = forwarded; var critical = Land(new Hit { Confirmed = true });
+                Check(once == 1 && forwarded == 2 && hit.Weapon == 10 && critical.Weapon == 20 && hit.Chunks.Count == 3 && critical.Chunks.Count == 3 && critical.Modifier == 2, "F1 the damage is computed exactly once and is the ordinary one, no charge multiplier: " + hit.Text + ", critical " + critical.Text);
+            }
+            finally { other.UnpatchAll("kmc.test.other.forward"); }
+            var again = Land(new Hit { Confirmed = true }); Check(again.Weapon == 30, "F1 without that mod the charge multiplies again: " + again.Text);
         });
     }
     public static int RunGendarme(Assembly product)
@@ -641,6 +676,10 @@ public static class CavalierChargeProbe
             var spear = Land(new Hit { Confirmed = true, Category = Spear });
             Check(spear.Weapon == 60 && spear.Before == 72 && spear.Chunks.SequenceEqual(new[] { "Physical=60", "Physical/precision=4", "Energy=3", "Physical=5" }), "C04C-3 the charter example, 10 eligible x6, 4 precision, 3 energy and a bonus die of 5: " + spear.Text);
             Check(saves.Count == 0 && applied.Count == 0 && durations.Count == 0 && log.SequenceEqual(new[] { "TransfixingCharge x6" }), "C04C-3 a confirmed critical of a gendarme asks for no save and stuns or staggers nobody");
+            // The patch that multiplies the damage also takes the extra roll back from an immune target: without it there is none at all.
+            Type policy = K("Integration.CavalierPatchPolicy"); policy.GetMethod("Apply", F).Invoke(null, new object[] { "charge damage", "RuleCalculateDamage.OnTrigger", (Action)(() => { throw new InvalidOperationException("changed"); }), null });
+            var without = Land(new Hit { Confirmed = true }); policy.GetMethod("Start", F).Invoke(null, new object[] { null, null });
+            Check(without.Chunks.Count == 3, "C08A-2 with the charge damage patch lost a confirmed critical gets no extra dice: " + without.Text);
             var reduced = Land(new Hit { Confirmed = true, Defenses = t => new[] { Reduction(t, 5, false) } });
             Check(reduced.Before == 52 && reduced.After == 47, "C04C-3 damage reduction 5/- is applied once across the weapon and its extra dice: " + reduced.Before + " to " + reduced.After);
             var magic = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, true) } });
