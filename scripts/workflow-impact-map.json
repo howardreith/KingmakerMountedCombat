@@ -761,6 +761,7 @@
       "title": "Cavalier own state over a save: the plan's save step and the cold runs (Sprint 08)",
       "paths": [
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierOwn.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.SaveDrain.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs",
         "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
@@ -793,7 +794,8 @@
       "safetyChecks": [
         "one guarded Manual leaf in the run's own root, only for the two declared runs whose manifest row names it and whose plan holds one save step",
         "nothing is written in combat, in turn-based mode, in a pause, beside an order, a reaction, a challenge, an ordinary hostile or another save",
-        "the cold run writes nothing and reads only its one declared save run"
+        "the cold run writes nothing and reads only its one declared save run",
+        "a run that ends while its save is outstanding gives no order, resumes no time, removes nothing and gives no result until the loading process, the routine, the worker and the lease have ended"
       ]
     }
   ]

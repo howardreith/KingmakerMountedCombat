@@ -609,6 +609,7 @@ public static partial class CavalierChassisProbe
         public string Commit() { typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(Controller, new object[] { Unit }); return Known(Unit); }
     }
 
+    static BlueprintScriptableObject ordinarySource;
     public static string EngineName(UnityEngine.Object value) { string name; return names.TryGetValue(value, out name) ? name : "unnamed"; }
     static IEnumerable<Harmony12.CodeInstruction> EngineNames(IEnumerable<Harmony12.CodeInstruction> instructions)
     {

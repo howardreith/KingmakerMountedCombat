@@ -12,7 +12,8 @@ using Newtonsoft.Json.Linq;
 
 // The compiled guard of the one save step (Sprint 08, plan own-save): which request, plan and authority may hold it, and, on the product's own
 // iterator, that nothing is written when any one of its conditions has gone between the wait and the write. The conditions' own sources (the
-// party, the orders, the native rule) and the write itself are stand-ins here; no file of a save is read beyond the copy of the foundation
+// party, the orders, the native rule), the custody and the write itself are stand-ins here; what a run does that ends during the write is in
+// CavalierPlanProbe.cs, on the product's own custody; no file of a save is read beyond the copy of the foundation
 // Manual that the caller gives. Offline evidence only.
 public static class CavalierOwnProbe
 {
@@ -132,7 +133,7 @@ public static class CavalierOwnProbe
         try
         {
             stub(typeof(Game).GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), "Skip"); held = instance.GetValue(null);
-            foreach (var pair in new Dictionary<string, string> { { "PlanPeace", "Peace" }, { "PlanIdle", "Idle" }, { "PlanControlsSettled", "Settled" }, { "CavalierDialogShown", "Dialog" }, { "PlanLive", "Live" }, { "PlanTick", "Skip" }, { "PartyUnits", "Units" }, { "ObserveChallenge", "Challenge" } }) stub(type.GetMethod(pair.Key, F), pair.Value);
+            foreach (var pair in new Dictionary<string, string> { { "PlanPeace", "Peace" }, { "PlanIdle", "Idle" }, { "PlanControlsSettled", "Settled" }, { "CavalierDialogShown", "Dialog" }, { "PlanLive", "Live" }, { "PlanTick", "Skip" }, { "IsLoadingProcessActive", "Loading" }, { "SaveCommitting", "Pending" }, { "PartyUnits", "Units" }, { "ObserveChallenge", "Challenge" } }) stub(type.GetMethod(pair.Key, F), pair.Value);
             rewritten = 0; foreach (var method in type.GetNestedTypes(F).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => t.Name.StartsWith("<PlanSave>") && m.Name == "MoveNext" || m.Name.StartsWith("<PlanSave>")))) harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierOwnProbe).GetMethod("Here", F)));
             Check(rewritten == 4, "the step records twice, writes in one place and waits for its one write (" + rewritten + " calls)");
             stub(typeof(Game).GetProperty("IsPaused", F).GetGetMethod(), "Paused"); stub(typeof(Game).GetProperty("CutsceneLock", F).GetGetMethod(), "Scene"); stub(typeof(Game).GetProperty("CurrentMode", F).GetGetMethod(), "Screen");

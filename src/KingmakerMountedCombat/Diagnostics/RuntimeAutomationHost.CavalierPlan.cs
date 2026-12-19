@@ -111,6 +111,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             fixtureStepStarted = elapsedSeconds;
             if (elapsedSeconds - started > limit) throw new InvalidOperationException("Plan step " + planTrace?.Step + " waited " + limit + " s for " + what);
+            // The save's worker reads the living world: it is only watched.
+            if (planSaving) return;
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }

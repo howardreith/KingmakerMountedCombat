@@ -118,13 +118,15 @@ namespace KingmakerMountedCombat.Diagnostics
             result["atSave"] = OwnState(game, PartyUnits(game, planKept.UniqueId), true);
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
-            yield return PlanWait(() => PollChallengeCheckpoint(game, graph), 60, "the native save");
+            yield return PlanWait(() => SavesOutstanding(out _) == null && PollChallengeCheckpoint(game, graph), 60, "the native save");
             planSaving = false;
             PlanLive();
             result["committed"] = OwnState(game, PartyUnits(game, planKept.UniqueId), true);
         }
 
-        // While the one write is under way the admission is neither of its two plans; its authority stays bound all the same.
+        // While the one write is under way the admission is neither of its two plans; its authority stays bound all the same. This much is asked
+        // only to go on watching that write: nothing acts on the world, and nothing lets the game go on (PlayMayGoOn), until it has ended. If
+        // the step does not see its end, the ending does (SavesDraining), and the whole admission is asked again from there on.
         private bool PlanWriting()
         {
             if (!planSaving) return false;
