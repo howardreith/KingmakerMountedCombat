@@ -472,7 +472,7 @@ public static partial class CavalierChassisProbe
                             if ((bool?)step["opportunity"] == true)
                             {
                                 // The native order of an opportunity attack; the action controller delivers it, as every one of them here.
-                                var by = units[actor]; result["reactions"] = by.CombatState.AttackOfOpportunityCount; foreach (var other in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) if (by.IsEngage(other) && OrderStubs.Party.Contains(by) != OrderStubs.Party.Contains(other)) by.CombatState.Engage(other);
+                                var by = units[actor]; result["reactions"] = by.CombatState.AttackOfOpportunityCount; foreach (var near in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) if (by.IsEngage(near) && OrderStubs.Party.Contains(by) != OrderStubs.Party.Contains(near)) by.CombatState.Engage(near);
                                 result["acted"] = by.CombatState.AttackOfOpportunity(units[target], false); Pass(0.6); result["attacks"] = 1; break;
                             }
                             Ready(actor, false, false); if (step["also"] != null) Ready((string)step["also"], false, false); Pass(0.5);
