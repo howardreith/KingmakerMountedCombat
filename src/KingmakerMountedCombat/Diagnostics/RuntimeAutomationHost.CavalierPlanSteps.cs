@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane" }, { "rest", "actor" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
@@ -168,13 +168,21 @@ namespace KingmakerMountedCombat.Diagnostics
             return point;
         }
 
-        // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit.
+        // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit and, with
+        // beside, also between least and most metres of a second one.
         private Vector3 PlanPoint(JObject step, UnitEntityData moving)
         {
             if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
             var of = PlanUnit(step["of"]);
             var taken = planUnits.Values.Where(unit => unit.IsInState && unit != moving && unit != of).Select(unit => unit.Position).ToList();
-            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken) ?? throw new InvalidOperationException("No free point near " + step["of"]);
+            var beside = step["beside"] == null ? null : PlanUnit(step["beside"]);
+            for (var start = 0; start < 48; start++)
+            {
+                var point = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, start, taken);
+                var apart = point == null || beside == null ? 0f : BannerDistance(point.Value, beside.Position);
+                if (point != null && (beside == null || apart >= (float)step["least"] && apart <= (float)step["most"])) return point.Value;
+            }
+            throw new InvalidOperationException("No free point near " + step["of"]);
         }
 
         private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
@@ -308,7 +316,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanAdd(target.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), stat.Name)), (int)stat.Value);
             var fit = spec["fit"] as JObject;
             result["injected"] = new JObject { ["hp"] = spec["hp"], ["stats"] = spec["stats"], ["facts"] = spec["facts"], ["fit"] = fit };
-            if (fit != null) PlanFit(observer, target, fit, result);
+            if (fit != null) PlanFit(fit["by"] == null ? observer : PlanUnit(fit["by"]), target, fit, result);
             result["target"] = new JObject { ["name"] = step["as"], ["id"] = target.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(target.Blueprint), ["group"] = service.CreatedRuntimeGroupId,
                 ["hostile"] = service.BidirectionalHostilityVerified, ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["at"] = StrikeXYZ(target.Position),
                 ["size"] = target.Descriptor.State.Size.ToString(), ["undead"] = target.Descriptor.IsUndead, ["canProne"] = target.CanBeKnockedOff(),
