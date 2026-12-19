@@ -41,6 +41,8 @@ namespace KingmakerMountedCombat.Integration
         internal Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage Calculation;
         // The weapon's critical multiplier as the engine left it after the target's immunities; 1 when the hit was not a critical.
         internal int Critical = 1;
+        // Transfixing Charge's one extra roll of the weapon's dice, when the hit was a confirmed critical.
+        internal Kingmaker.RuleSystem.Rules.Damage.BaseDamage ExtraDice;
         // The multiplier applied to this strike, or 0 when none was.
         internal int Multiplier;
     }

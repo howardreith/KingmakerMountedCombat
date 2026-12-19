@@ -78,6 +78,9 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature MightyCharge;
         // Sprint 04B (CavalierCapstoneBlueprints): Supreme Charge and the two native conditions it applies.
         internal BlueprintFeature SupremeCharge;
+        // Sprint 04C (CavalierGendarmeBlueprints): the archetype and its own capstone.
+        internal BlueprintArchetype Gendarme;
+        internal BlueprintFeature TransfixingCharge;
         internal BlueprintBuff Stunned, Staggered;
         internal Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility MightyTrip, MightyBullRush;
         internal BlueprintAbility ChallengeAbility;
@@ -389,7 +392,7 @@ namespace KingmakerMountedCombat.Integration
             progression.ExclusiveProgression = null;
             progression.ComponentsArray = new BlueprintComponent[0];
             progression.LevelEntries = Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).Select(level =>
-                new LevelEntry { Level = level, Features = CavalierProgressionTable.BoundGrants(level).SelectMany(grant => BindAll(graph, grant)).ToList() }).ToArray();
+                new LevelEntry { Level = level, Features = Bound(graph, CavalierPath.Base, level).ToList() }).ToArray();
 
             characterClass.AssetGuid = CavalierBlueprintIds.Guid("Class");
             characterClass.LocalizedName = host.Text("KMC.Cavalier.Name");
@@ -409,7 +412,6 @@ namespace KingmakerMountedCombat.Integration
             characterClass.ClassSkills = CavalierProgressionTable.BaseClassSkills.Select(ToStat).ToArray();
             characterClass.IsDivineCaster = false;
             characterClass.IsArcaneCaster = false;
-            characterClass.Archetypes = new BlueprintArchetype[0];
             characterClass.StartingGold = fighter.StartingGold;
             characterClass.StartingItems = Clone(fighter.StartingItems);
             characterClass.PrimaryColor = fighter.PrimaryColor;
@@ -430,6 +432,7 @@ namespace KingmakerMountedCombat.Integration
             notPet.Text = host.Text("KMC.Cavalier.NotPet");
             characterClass.ComponentsArray = new BlueprintComponent[] { noAnimalLevels, notPet };
 
+            CavalierGendarmeBlueprints.Build(graph, host);
             graph.Registered.Add(characterClass);
             graph.Registered.Add(progression);
             graph.Registered.Add(graph.Proficiencies);
@@ -454,9 +457,16 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.GreaterBanner: return graph.GreaterBanner;
                 case CavalierGrant.MightyCharge: return graph.MightyCharge;
                 case CavalierGrant.SupremeCharge: return graph.SupremeCharge;
+                case CavalierGrant.TransfixingCharge: return graph.TransfixingCharge;
+                // Both paths pick from the fighter's own combat feat selection, where the installed mounted feats are offered too.
+                case CavalierGrant.GendarmeCombatPick: return graph.CombatPick;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
+
+        // What the class itself binds at one level of one path, in order.
+        internal static IEnumerable<BlueprintFeatureBase> Bound(CavalierClassGraph graph, CavalierPath path, int level) =>
+            CavalierProgressionTable.BoundGrants(path, level).SelectMany(grant => BindAll(graph, grant));
 
         // Each Tactician tier grants its own feature and one more pick from the shared Tactician selection (levels 1, 9 and 17).
         private static IEnumerable<BlueprintFeatureBase> BindAll(CavalierClassGraph graph, CavalierGrant grant)
@@ -534,7 +544,7 @@ namespace KingmakerMountedCombat.Integration
                 Need(c.ComponentsArray.Length == 3 && c.ComponentsArray[0] is PrerequisiteNoClassLevel noAnimal && ReferenceEquals(noAnimal.CharacterClass, graph.AnimalClass) &&
                     c.ComponentsArray[1] is CavalierNotPetPrerequisite && c.ComponentsArray[2] is CavalierExistingPetPrerequisite orderPath && orderPath.AllowNone && orderPath.AnyPet &&
                     ReferenceEquals(orderPath.RequiredRank, graph.Bond?.LevelRank) && ReferenceEquals(orderPath.PassesWithLevelsIn, c), "pet exclusion and an order path for every first-level candidate");
-                Need(c.Archetypes.Length == 0, "no archetype yet");
+                Need(CavalierGendarmeBlueprints.Shape(graph), "the gendarme is the only archetype and turns the base path into its own");
                 var grantedFacts = graph.Proficiencies.ComponentsArray.OfType<AddFacts>().ToArray();
                 Need(graph.ProficiencyDonors != null && graph.ProficiencyDonors.Length == 6 && grantedFacts.Length == 1 && grantedFacts[0].Facts != null &&
                     grantedFacts[0].Facts.Length == 6 && grantedFacts[0].Facts.Zip(graph.ProficiencyDonors, ReferenceEquals).All(same => same), "proficiencies grant exactly the six donors");
@@ -545,11 +555,11 @@ namespace KingmakerMountedCombat.Integration
                 Need(CavalierTacticianBlueprints.Shape(graph), "the Tactician tiers, selection, pool, both forms, variants and share buffs");
                 Need(CavalierBannerBlueprints.Shape(graph), "the Banner feature, aura, 60-foot area and member effect, and Greater Banner");
                 Need(CavalierMightyBlueprints.Shape(graph), "Mighty Charge and its two exclusive preference toggles");
-                Need(CavalierCapstoneBlueprints.Shape(graph), "Supreme Charge at 20 and its native conditions");
+                Need(CavalierCapstoneBlueprints.Shape(graph), "Supreme Charge, its native conditions and Transfixing Charge");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
                     var entry = graph.Progression.LevelEntries[level - 1];
-                    var expected = CavalierProgressionTable.BoundGrants(level).SelectMany(grant => BindAll(graph, grant)).ToArray();
+                    var expected = Bound(graph, CavalierPath.Base, level).ToArray();
                     Need(entry.Level == level && entry.Features.Count == expected.Length && entry.Features.Zip(expected, ReferenceEquals).All(same => same), "level " + level + " entry");
                 }
                 Need(graph.OrderSelection.Obligatory && graph.OrderSelection.AllFeatures.Length == 6 &&

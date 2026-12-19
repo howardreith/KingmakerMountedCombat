@@ -8,6 +8,7 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Facts;
+using Kingmaker.Blueprints.Items.Ecnchantments;
 using Kingmaker.Blueprints.Items.Weapons;
 using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.EntitySystem;
@@ -411,7 +412,7 @@ public static class CavalierChargeProbe
     const Kingmaker.Enums.WeaponCategory Sword = Kingmaker.Enums.WeaponCategory.Longsword, Spear = Kingmaker.Enums.WeaponCategory.Longspear;
     sealed class Hit
     {
-        public bool Threat, Confirmed, Charge = true, OtherDamage; public Kingmaker.Enums.WeaponCategory Category = Sword; public string Choice = "Off";
+        public bool Threat, Confirmed, Charge = true, OtherDamage, NoPrecision, GhostTouch, Blessed, OthersFirst; public int Enchantment, Amulet; public Kingmaker.Enums.WeaponCategory Category = Sword; public string Choice = "Off";
         public Func<UnitEntityData, object[]> Defenses; public Action<Strike> Outcome; public int? Foreign; public string ForeignPlace; public bool Again;
     }
     sealed class Trace { public Trace Second; public Strike Strike; public int Before, After, Weapon; public int? Modifier; public List<string> Chunks; public string Text { get { return string.Join(" + ", Chunks.ToArray()) + " = " + Before; } } }
@@ -442,6 +443,19 @@ public static class CavalierChargeProbe
         if (hit.Category == Spear) Set(weapon.Blueprint.Type, "m_CriticalModifier", Kingmaker.Enums.Damage.DamageCriticalModifierType.X3);
         var strike = new Strike(); Trace trace = null;
         var mine = RulebookEventBus.InitiatorRulebookSubscribers.Sure(strike.Rider); var theirs = RulebookEventBus.TargetRulebookSubscribers.Sure(strike.Target);
+        // What else prepares the weapon's damage, subscribed before or after the capstone's own handler: a ghost touch enchantment (before the
+        // native preparation) and an alignment a buff gives the weapon (after it, as Angelic Aspect does).
+        var ghostTouch = Blank<WeaponReality>(); ghostTouch.Reality = Kingmaker.Enums.Damage.DamageRealityType.Ghost; Set(ghostTouch, "Owner", weapon);
+        var blessing = Blank<AddOutgoingPhysicalDamageProperty>(); blessing.AddAlignment = true; blessing.Alignment = Kingmaker.Enums.Damage.DamageAlignment.Good; Set(blessing, "Owner", strike.Rider.Descriptor);
+        // Equipment that enhances the weapon damage again while the calculation's own handlers run, as an Amulet of Mighty Fists does.
+        var amulet = Blank<Kingmaker.Designers.Mechanics.EquipmentEnchants.EquipmentWeaponTypeEnhancement>(); amulet.Enhancement = hit.Amulet; amulet.Category = hit.Category;
+        Action others = () => { if (hit.GhostTouch) mine.Subscribe(ghostTouch); if (hit.Blessed) mine.Subscribe(blessing); if (hit.Amulet > 0) mine.Subscribe(amulet); };
+
+        GameLogicComponent dice = null;
+        if (hasCapstone) foreach (var part in capstoneBlueprint.ComponentsArray.OfType<GameLogicComponent>()) { dice = (GameLogicComponent)Blank(part.GetType()); Set(dice, "Owner", strike.Rider.Descriptor); }
+        if (hit.OthersFirst) others();
+        if (!ReferenceEquals(dice, null)) RulebookEventBus.GlobalRulebookSubscribers.Subscribe((IGlobalRulebookSubscriber)dice);
+        if (!hit.OthersFirst) others();
         if (hit.Defenses != null) foreach (object defense in hit.Defenses(strike.Target)) theirs.Subscribe((ITargetRulebookSubscriber)defense);
         var foreign = hit.Foreign.HasValue && hit.ForeignPlace == null ? new ForeignMultiplier { Value = hit.Foreign.Value } : null; if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Subscribe(foreign);
         if (hit.Foreign.HasValue && hit.ForeignPlace != null) mine.Subscribe(new ForeignAttacker { Value = hit.Foreign.Value, Late = hit.ForeignPlace == "late", Unit = strike.Rider });
@@ -450,7 +464,7 @@ public static class CavalierChargeProbe
             var blow = s.Blows.Last(); Set(blow.Roll, "IsCriticalRoll", hit.Threat || hit.Confirmed); Set(blow.Roll, "IsCriticalConfirmed", hit.Confirmed);
             var first = Physical(5, 5, false); if (hit.Confirmed) first.CriticalModifier = blow.Stats.CriticalMultiplier;
             var bundle = new DamageBundle(weapon, Kingmaker.Enums.Size.Medium, first);
-            bundle.Add(Physical(0, 4, true));
+            first.Enchantment = hit.Enchantment; first.EnchantmentTotal = hit.Enchantment; if (!hit.NoPrecision) bundle.Add(Physical(0, 4, true));
             var energy = new EnergyDamage(new DiceFormula(0, DiceType.Zero), Kingmaker.Enums.Damage.DamageEnergyType.Fire); energy.AddBonus(3); bundle.Add(energy);
             if (independent > 0) bundle.Add(Physical(independent, 0, false));
             var damage = new RuleDealDamage(s.Rider, s.Target, bundle) { AttackRoll = blow.Roll, Reason = blow.Attack };
@@ -467,7 +481,7 @@ public static class CavalierChargeProbe
         {
             for (int swing = 0; swing < (hit.Again ? 2 : 1); swing++) strike.Act(hit.Confirmed ? AttackResult.CriticalHit : AttackResult.Hit, 19, hit.Charge, false, false, deal, weapon);
         }
-        finally { if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(foreign); RulebookEventBus.InitiatorRulebookSubscribers.Remove(strike.Rider); RulebookEventBus.TargetRulebookSubscribers.Remove(strike.Target); }
+        finally { if (!ReferenceEquals(dice, null)) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe((IGlobalRulebookSubscriber)dice); if (foreign != null) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(foreign); RulebookEventBus.InitiatorRulebookSubscribers.Remove(strike.Rider); RulebookEventBus.TargetRulebookSubscribers.Remove(strike.Target); }
         return trace;
     }
     static int level = 20, nextSave = 1, nextDuration = 1; static bool capstoneOwned = true; static string[] nextResists = new string[0];
@@ -477,16 +491,17 @@ public static class CavalierChargeProbe
         var made = Blank<T>(); Set(made, "Owner", target.Descriptor); var fact = Blank<Feature>(); Set(fact, "m_Components", new List<GameLogicComponent> { made }); Set(fact, "Active", true); Facts(target).Add(fact); return made;
     }
     static object[] CriticalImmunity(UnitEntityData target) { return new object[] { Defense<AddImmunityToCriticalHits>(target) }; }
-    static object[] Incorporeal(UnitEntityData target) { return new object[] { Defense<GhostCriticalAndPrecisionImmunity>(target) }; }
+    static object[] Incorporeal(UnitEntityData target) { return new object[] { Defense<GhostCriticalAndPrecisionImmunity>(target), Defense<AddIncorporealDamageDivisor>(target) }; }
     // Native damage reduction held by a genuine UnitPartDamageReduction.
-    static object Reduction(UnitEntityData target, int value, bool magic)
+    static object Reduction(UnitEntityData target, int value, bool magic, bool good = false)
     {
-        var resistance = Blank<AddDamageResistancePhysical>(); resistance.Value = value; resistance.BypassedByMagic = magic; resistance.MinEnhancementBonus = 1; resistance.Fact = Blank<Feature>();
+        var resistance = Blank<AddDamageResistancePhysical>(); resistance.Value = value; resistance.BypassedByMagic = magic; resistance.MinEnhancementBonus = 1; resistance.BypassedByAlignment = good; resistance.Alignment = Kingmaker.Enums.Damage.DamageAlignment.Good; resistance.Fact = Blank<Feature>();
         var part = Blank<UnitPartDamageReduction>(); Type type = part.GetType();
         var chunks = (IList)Activator.CreateInstance(type.GetField("m_Chunks", F).FieldType); chunks.Add(Activator.CreateInstance(type.GetNestedType("Chunk", F), F, null, new object[] { resistance }, null));
         Set(part, "m_Chunks", chunks); Set(part, "m_SourceFacts", new List<Fact>()); Set(part, "m_Initialized", true); Set(part, "<Owner>k__BackingField", target.Descriptor);
         return part;
     }
+    static AddDamageResistancePhysical Resistance(object part) { object chunk = ((IList)Read(part, "m_Chunks"))[0]; return (AddDamageResistancePhysical)chunk.GetType().GetProperty("DR", F).GetValue(chunk, null); }
     static void InstallCapstone(string key, bool transfixing)
     {
         capstoneKey = key; level = 20; capstoneOwned = true; nextSave = 1; nextDuration = 1; nextResists = new string[0];
@@ -496,7 +511,9 @@ public static class CavalierChargeProbe
             var words = new LocalizedString(); Set(words, "m_Key", text == "Log" ? key + " x{0}" : text == "Resisted" ? "{0} not affected" : "{0} " + text.ToLowerInvariant() + " {1}");
             component.GetType().GetField(text).SetValue(component, words);
         }
-        capstoneBlueprint.ComponentsArray = new[] { component }; Set(graph, key, capstoneBlueprint);
+        capstoneBlueprint.ComponentsArray = transfixing ? new[] { component, (BlueprintComponent)Blank(K("Integration.CavalierTransfixingDice")) } : new[] { component };
+        // Both capstones exist in the graph; the rider has only the one under test, and the product looks it up itself.
+        Set(graph, "SupremeCharge", Asset<BlueprintFeature>()); Set(graph, "TransfixingCharge", Asset<BlueprintFeature>()); Set(graph, key, capstoneBlueprint);
     }
 
     static void CommonDamage(string id, int charge)
@@ -509,7 +526,7 @@ public static class CavalierChargeProbe
         var dice = Land(new Hit(), 2);
         Check(dice.Before == 10 * charge + 9 && dice.Chunks.Last() == "Physical=2", id + " an independent physical die is not multiplied: " + dice.Text);
         var threat = Land(new Hit { Threat = true });
-        Check(threat.Weapon == 10 * charge && saves.Count == 0, id + " a threat that is not confirmed is an ordinary charge hit");
+        Check(threat.Weapon == 10 * charge && threat.Chunks.Count == 3 && threat.Before == 10 * charge + 7 && saves.Count == 0, id + " a threat that is not confirmed is an ordinary charge hit, with nothing added: " + threat.Text);
         Action<string, Hit, int> plain = (what, hit, expected) => { var trace = Land(hit); Check(trace.Before == expected && log.Count == 0 && saves.Count == 0, id + " " + what + ": " + trace.Text); };
         plain("an attack that is not the qualifying strike is unmultiplied", new Hit { Charge = false }, 17);
         plain("an ordinary critical elsewhere keeps its native x2 and asks for no save", new Hit { Charge = false, Confirmed = true }, 27);
@@ -567,7 +584,7 @@ public static class CavalierChargeProbe
             id + " a second confirmed critical of the same command is an ordinary x2 (" + twice.Second.Text + ") with no second maneuver, save, condition or log line");
     }
     // Chunks a capstone itself adds to a genuine critical.
-    static int ExtraChunks(bool critical) { return 0; }
+    static int ExtraChunks(bool critical) { return critical && capstoneKey == "TransfixingCharge" ? 1 : 0; }
 
     public static int RunSupreme(Assembly product)
     {
@@ -611,6 +628,42 @@ public static class CavalierChargeProbe
             Action<Strike> watch = s => during = rule => order.Add("maneuver after " + saves.Count + " saves");
             var both = Land(new Hit { Confirmed = true, Choice = "Trip", Outcome = watch });
             Check(order.SequenceEqual(new[] { "maneuver after 0 saves" }) && maneuvers.Count == 1 && saves.Count == 1 && applied.Count == 1 && both.Weapon == 30, "C04B-3 one strike: its damage, one free maneuver, then one save and one condition");
+        });
+    }
+    public static int RunGendarme(Assembly product)
+    {
+        return WithWorld(product, "Transfixing Charge", game =>
+        {
+            InstallCapstone("TransfixingCharge", true);
+            CommonDamage("C04C-3", 3);
+            var sword = Land(new Hit { Confirmed = true });
+            Check(sword.Weapon == 40 && sword.Before == 52 && sword.Modifier == 4, "C04C-3 a x2 critical with an ordinary weapon is x4 and one extra unmultiplied 5: " + sword.Text);
+            var spear = Land(new Hit { Confirmed = true, Category = Spear });
+            Check(spear.Weapon == 60 && spear.Before == 72 && spear.Chunks.SequenceEqual(new[] { "Physical=60", "Physical/precision=4", "Energy=3", "Physical=5" }), "C04C-3 the charter example, 10 eligible x6, 4 precision, 3 energy and a bonus die of 5: " + spear.Text);
+            Check(saves.Count == 0 && applied.Count == 0 && durations.Count == 0 && log.SequenceEqual(new[] { "TransfixingCharge x6" }), "C04C-3 a confirmed critical of a gendarme asks for no save and stuns or staggers nobody");
+            var reduced = Land(new Hit { Confirmed = true, Defenses = t => new[] { Reduction(t, 5, false) } });
+            Check(reduced.Before == 52 && reduced.After == 47, "C04C-3 damage reduction 5/- is applied once across the weapon and its extra dice: " + reduced.Before + " to " + reduced.After);
+            var magic = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, true) } });
+            Check(magic.After == magic.Before && magic.Before == 48, "C04C-3 the extra dice overcome the same damage reduction as the magic weapon they belong to: " + magic.Text);
+            foreach (bool first in new[] { true, false })
+            {
+                string when = first ? "before" : "after";
+                var touch = Land(new Hit { Confirmed = true, NoPrecision = true, GhostTouch = true, OthersFirst = first, Enchantment = 2, Defenses = Incorporeal });
+                Check(touch.Weapon == 40 && touch.Chunks.Last() == "Physical=5" && touch.After == 40 + 5 + 1, "C04C-3 a ghost touch critical against an incorporeal target keeps its extra dice at full value, the enchantment added " + when + " the capstone: " + touch.Text + ", dealt " + touch.After);
+                var blessed = Land(new Hit { Confirmed = true, NoPrecision = true, Blessed = true, OthersFirst = first, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, false, true) } });
+                Check(blessed.Before == 48 && blessed.After == 48, "C04C-3 a good alignment the weapon gains late in the native preparation overcomes DR 5/good for both chunks, the buff added " + when + " the capstone: " + blessed.Before + " to " + blessed.After);
+            }
+            foreach (int bonus in new[] { 2, 1 })
+            {
+                AddDamageResistancePhysical stoneskin = null;
+                var amuletHit = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 2, Amulet = bonus, Defenses = t => { var part = Reduction(t, 10, false); stoneskin = Resistance(part); stoneskin.BypassedByMaterial = true; stoneskin.Material = Kingmaker.Enums.Damage.PhysicalDamageMaterial.Adamantite; stoneskin.UsePool = true; Set(stoneskin, "m_RemainPool", 150); return new[] { part }; } });
+                int left = (int)Read(stoneskin, "m_RemainPool");
+                Check(amuletHit.Before == 48 && (bonus == 2 ? amuletHit.After == 48 && left == 150 : amuletHit.After == 38 && left == 140), "C04C-3 a +2 weapon with a +" + bonus + " amulet added during the calculation " + (bonus == 2 ? "overcomes Stoneskin with both chunks and spends none of its pool" : "does not, and loses 10 once from the pool") + ": " + amuletHit.Before + " to " + amuletHit.After + ", pool " + left);
+            }
+            var unaligned = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = t => new[] { Reduction(t, 5, false, true) } });
+            Check(unaligned.Before == 48 && unaligned.After == 43, "C04C-3 without it DR 5/good takes 5 once: " + unaligned.Before + " to " + unaligned.After);
+            var plain = Land(new Hit { Confirmed = true, NoPrecision = true, Enchantment = 1, Defenses = Incorporeal });
+            Check(plain.Chunks.Count == 2 && plain.After == 15 + 1, "C04C-3 without ghost touch the incorporeal target cancels the critical and its extra dice, and halves the rest: " + plain.Text);
         });
     }
     static UnitPart Spent(UnitEntityData unit)
