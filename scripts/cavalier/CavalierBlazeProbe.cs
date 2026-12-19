@@ -129,7 +129,7 @@ public static partial class CavalierChassisProbe
         foreach (BlueprintFeature feature in new[] { blazeRushFeature, blazeDauntingFeature, blazeFeature }) FlameFeature(rider, feature);
         foreach (BlueprintAbilityResource use in new[] { blazeRoll, blazeReaction, blazeUse }) rider.Descriptor.Resources.Add(use, true);
         FlameField(flameGame.Player, "IsInCombat", inFight);
-        if (!inFight) FlameField(rider.CombatState, "m_InCombat", false);
+        if (!inFight) { FlameField(rider.CombatState, "m_InCombat", false); rider.CombatState.Prepared = false; }
         return rider;
     }
     // The native condition counter itself; its status icon needs the loaded library.

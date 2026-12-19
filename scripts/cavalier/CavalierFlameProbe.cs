@@ -77,7 +77,7 @@ public static partial class CavalierChassisProbe
         FlameField(fact, "IsDisposed", true); FlameField(fact, "Active", false);
     }
     static void FlamePlayHit(RuleDealDamage rule) { }
-    static void FlameLeave(UnitEntityData unit) { FlameField(unit.CombatState, "m_InCombat", false); }
+    static void FlameLeave(UnitEntityData unit) { FlameField(unit.CombatState, "m_InCombat", false); unit.CombatState.Prepared = false; }
     static void FlameDeath(UnitEntityData unit, bool alreadyDead) { }
     static int flameSeams;
     static void FlameSeam(MethodBase method, int expected)
@@ -231,7 +231,7 @@ public static partial class CavalierChassisProbe
         unit.Stats.Speed.BaseValue = 30;
         unit.State.LifeState = UnitLifeState.Conscious;
         FlameField(entity, "CombatState", new UnitCombatState(entity)); FlameField(entity, "PreventDirectControl", new CountableFlag());
-        FlameField(entity.CombatState, "m_InCombat", true);
+        FlameField(entity.CombatState, "m_InCombat", true); entity.CombatState.Prepared = true;
         FlameField(entity, "Commands", new UnitCommands(entity));
         FlameField(entity, "m_IsInGame", true);
         FlameMove(entity, feetAway);
