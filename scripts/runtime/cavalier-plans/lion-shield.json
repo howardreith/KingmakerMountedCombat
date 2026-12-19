@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "name": "lion-shield",
+  "purpose": "C05B-2 and C05B-3 in real time: Shield of the Liege on an adjacent ally, away from the Lion, beside a stronger real shield, on his own mount and not on himself, with the armor class of the real attacks; For the King once in one combat, its six seconds, and again in a second fight.",
+  "cases": [
+    "C05B-3 an adjacent ally has 3 more armor class and a distant one has not",
+    "C05B-3 a stronger real shield keeps its own value",
+    "C05B-3 the Lion's mount has it and the Lion has not",
+    "C05B-2 For the King adds Charisma to attack and damage for one round",
+    "C05B-2 a second use in the same combat is refused",
+    "C05B-2 the use returns with the next combat"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Lion", "mount": "Horse"}
+  },
+  "targets": {
+    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
+    {"id": "near-owner", "do": "place", "unit": "owner", "of": "rider", "min": 1.0, "max": 1.8},
+    {"id": "spawn-one", "do": "spawn", "target": "guard", "as": "t-one", "actor": "rider", "lane": 5},
+    {"id": "strike-near", "do": "attack", "actor": "t-one", "target": "owner", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "far-owner", "do": "place", "unit": "owner", "of": "rider", "min": 6, "max": 9},
+    {"id": "strike-far", "do": "attack", "actor": "t-one", "target": "owner", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "shield", "do": "equip", "actor": "owner", "item": "d41ea649a1054b647aafc5b2cb4f8543"},
+    {"id": "strike-shield-far", "do": "attack", "actor": "t-one", "target": "owner", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "near-again", "do": "place", "unit": "owner", "of": "rider", "min": 1.0, "max": 1.8},
+    {"id": "strike-shield-near", "do": "attack", "actor": "t-one", "target": "owner", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "strike-lion", "do": "attack", "actor": "t-one", "target": "rider", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "mount-one", "do": "mount", "actor": "rider"},
+    {"id": "strike-mount", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "near-main", "do": "place", "unit": "main", "of": "t-one", "min": 1.4, "max": 2.4},
+    {"id": "king-one", "do": "cast", "actor": "rider", "ability": "Order.Lion.King.Ability"},
+    {"id": "attack-king", "do": "attack", "actor": "main", "target": "t-one", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "king-again", "do": "cast", "actor": "rider", "ability": "Order.Lion.King.Ability", "refuse": true},
+    {"id": "wait-king", "do": "wait", "for": "fact", "unit": "main", "fact": "Order.Lion.King.Buff", "present": false, "within": 20},
+    {"id": "seen-ended", "do": "observe", "units": ["rider", "main"]},
+    {"id": "clear-one", "do": "remove", "unit": "t-one"},
+    {"id": "seen-peace", "do": "observe", "units": ["rider"]},
+    {"id": "spawn-two", "do": "spawn", "target": "guard", "as": "t-two", "actor": "rider", "of": "rider", "min": 5, "max": 8},
+    {"id": "king-two", "do": "cast", "actor": "rider", "ability": "Order.Lion.King.Ability"},
+    {"id": "clear-two", "do": "remove", "unit": "t-two"}
+  ]
+}

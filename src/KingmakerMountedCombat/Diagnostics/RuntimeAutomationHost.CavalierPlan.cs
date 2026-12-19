@@ -273,16 +273,16 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JObject PlanSheet(UnitEntityData unit, CavalierClassGraph graph)
         {
             var d = unit.Descriptor;
-            return new JObject { ["level"] = d.Progression.CharacterLevel, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["race"] = d.Progression.Race?.RaceId.ToString(),
+            return new JObject { ["level"] = d.Progression.CharacterLevel, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["race"] = d.Progression.Race?.RaceId.ToString(), ["alignment"] = d.Alignment.Value.ToString(),
                 ["archetypes"] = new JArray(d.Progression.Classes.SelectMany(c => c.Archetypes).Select(a => (object)CavalierPlanTrace.Of(a)).ToArray()),
                 ["orders"] = new JArray(graph.Orders.Where(o => d.Progression.Features.HasFact(o.Value)).Select(o => (object)o.Key.ToString()).ToArray()),
                 ["stats"] = PlanStats(unit, StatType.BaseAttackBonus, StatType.Strength, StatType.Dexterity, StatType.Charisma, StatType.Initiative, StatType.AC, StatType.HitPoints),
-                ["features"] = new JArray(d.Progression.Features.Enumerable.Select(f => (object)(CavalierPlanTrace.Of(f.Blueprint) + ":" + f.GetRank())).ToArray()),
+                ["features"] = new JArray(d.Progression.Features.Enumerable.Select(f => (object)(CavalierPlanTrace.Of(f.Blueprint) + ":" + f.GetRank() + (f.Param?.WeaponCategory == null ? "" : ":" + f.Param.WeaponCategory))).ToArray()),
                 ["abilities"] = new JArray(d.Abilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint)).Concat(
                     d.ActivatableAbilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint))).ToArray()) };
         }
 
-        private static JObject PlanStats(UnitEntityData unit, params StatType[] types)
+        internal static JObject PlanStats(UnitEntityData unit, params StatType[] types)
         {
             var stats = new JObject();
             foreach (var type in types) stats[type.ToString()] = unit.Stats.GetStat(type).ModifiedValue;

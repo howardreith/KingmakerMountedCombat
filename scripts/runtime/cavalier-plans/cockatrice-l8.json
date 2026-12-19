@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "name": "cockatrice-l8",
+  "purpose": "C05C-1 and C05C-2 in real time with a mounted Cockatrice of level 8: the sole-threat damage beside the own mount, beside a threatening party member and after that member stepped back; the free Dazzling Display and the bonus against the demoralized foe; Steal Glory once for one ally's critical, none without an opportunity left, twice for two in one moment, and during the rider's running full attack.",
+  "cases": [
+    "C05C-1 alone with his own mount the rider has the damage bonus",
+    "C05C-1 a threatening ally ends it and a near one that does not threaten does not",
+    "C05C-1 the free display demoralizes and gives 2 on melee attacks against that foe",
+    "C05C-2 an ally's confirmed critical gives one opportunity attack and spends it",
+    "C05C-2 without an opportunity left there is none",
+    "C05C-2 two criticals in one moment give two attacks and spend two",
+    "C05C-2 the answer comes during a running full attack",
+    "C05C-2 nobody else answers"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Cockatrice", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "mount-one", "do": "mount", "actor": "rider"},
+    {"id": "spawn-foe", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 9},
+    {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-foe"},
+    {"id": "attack-alone", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "near-main", "do": "place", "unit": "main", "of": "t-foe", "min": 1.4, "max": 2.2},
+    {"id": "attack-shared", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "back-main", "do": "place", "unit": "main", "of": "t-foe", "min": 4.5, "max": 6.5},
+    {"id": "attack-again", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "display", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.DisplayAbility", "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "attack-shaken", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "main-returns", "do": "place", "unit": "main", "of": "t-foe", "min": 1.4, "max": 2.2},
+    {"id": "near-owner", "do": "place", "unit": "owner", "of": "t-foe", "min": 1.4, "max": 2.6},
+    {"id": "round-one", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "crit-first", "do": "attack", "actor": "main", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "answer-first", "do": "wait", "for": "event", "event": "aoo", "unit": "rider", "since": "crit-first", "within": 10},
+    {"id": "settle-first", "do": "wait", "for": "seconds", "count": 1.5},
+    {"id": "crit-spent", "do": "attack", "actor": "owner", "target": "t-foe", "dice": [{"unit": "owner", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "owner", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "settle-spent", "do": "wait", "for": "seconds", "count": 1},
+    {"id": "more", "do": "inject", "unit": "rider", "stat": "AttackOfOpportunityCount", "set": 3},
+    {"id": "round-two", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "crit-both", "do": "attack", "actor": "main", "also": "owner", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "owner", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "owner", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "answer-both", "do": "wait", "for": "event", "event": "aoo", "unit": "rider", "count": 2, "since": "crit-both", "within": 12},
+    {"id": "settle-both", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "round-three", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "running", "do": "attack", "actor": "rider", "target": "t-foe", "hold": true},
+    {"id": "crit-running", "do": "attack", "actor": "main", "target": "t-foe", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "answer-running", "do": "wait", "for": "event", "event": "aoo", "unit": "rider", "since": "crit-running", "within": 10},
+    {"id": "settle-running", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "stop-running", "do": "stop", "actor": "rider"},
+    {"id": "clear-foe", "do": "remove", "unit": "t-foe"}
+  ]
+}

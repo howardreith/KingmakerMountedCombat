@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "cockatrice-l15",
+  "purpose": "C05C-3 in both modes and C05C-2 in turn-based combat, at level 15 with Charisma 18: Moment of Triumph costs no action, lasts one round, confirms the rider's own threat and is refused a second time; after a rest, in turn-based combat, with Steal Glory during an ally's turn.",
+  "cases": [
+    "C05C-3 in real time the moment costs no movement or other action",
+    "C05C-3 it adds Charisma to attack, damage, saves and armor class",
+    "C05C-3 it confirms his threat without a roll",
+    "C05C-3 a second use is refused and a rest returns it",
+    "C05C-3 in turn-based combat it costs nothing and is gone at his next turn",
+    "C05C-2 Steal Glory answers in an ally's turn"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Cockatrice", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": -4}}
+  },
+  "steps": [
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "mount-one", "do": "mount", "actor": "rider"},
+    {"id": "spawn-real", "do": "spawn", "target": "foe", "as": "t-real", "actor": "rider", "lane": 9},
+    {"id": "triumph-real", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility"},
+    {"id": "attack-real", "do": "attack", "actor": "rider", "target": "t-real", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}]},
+    {"id": "triumph-again", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility", "refuse": true},
+    {"id": "wait-real", "do": "wait", "for": "fact", "unit": "rider", "fact": "Order.Cockatrice.TriumphBuff", "present": false, "within": 20},
+    {"id": "seen-real", "do": "observe", "units": ["rider"]},
+    {"id": "clear-real", "do": "remove", "unit": "t-real"},
+    {"id": "down-one", "do": "dismount", "actor": "rider"},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena-two", "do": "arena", "actor": "rider"},
+    {"id": "turns-on", "do": "mode", "turnBased": true},
+    {"id": "spawn-turns", "do": "spawn", "target": "foe", "as": "t-turns", "actor": "rider", "lane": 5},
+    {"id": "near-main", "do": "place", "unit": "main", "of": "t-turns", "min": 1.4, "max": 2.4},
+    {"id": "turn-first", "do": "wait", "for": "turn", "unit": "rider", "within": 90},
+    {"id": "triumph-turns", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility"},
+    {"id": "attack-turns", "do": "attack", "actor": "rider", "target": "t-turns", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}]},
+    {"id": "end-first", "do": "end", "actor": "rider"},
+    {"id": "turn-main", "do": "wait", "for": "turn", "unit": "main", "within": 90},
+    {"id": "crit-turns", "do": "attack", "actor": "main", "target": "t-turns", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "answer-turns", "do": "wait", "for": "event", "event": "aoo", "unit": "rider", "since": "crit-turns", "within": 15},
+    {"id": "settle-turns", "do": "wait", "for": "seconds", "count": 1},
+    {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "seen-next", "do": "observe", "units": ["rider"]},
+    {"id": "clear-turns", "do": "remove", "unit": "t-turns"},
+    {"id": "turns-off", "do": "mode", "turnBased": false}
+  ]
+}

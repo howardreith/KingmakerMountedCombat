@@ -7,6 +7,7 @@ using Harmony12;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
+using Kingmaker.Controllers.Combat;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.PubSubSystem;
@@ -332,6 +333,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["order"] = Id(order(attack));
                     row["qualifies"] = CavalierChargeEffects.IsQualifying(attack, attack.Initiator);
                     row["standing"] = Standing();
+                    // Who threatens the target at this strike: the native test of reach, body, sight and weapon, for each named unit.
+                    row["threats"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEngage(attack.Target)), unit => name(unit));
                     return;
                 case "roll":
                     var roll = (RuleAttackRoll)rule;
@@ -354,6 +357,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["prepared"] = Prepared(roll.WeaponStats);
                     row["sneakDice"] = roll.Initiator.Stats.SneakAttack.ModifiedValue;
                     row["confirmBonus"] = roll.CriticalConfirmationBonus;
+                    row["autoConfirm"] = roll.AutoCriticalConfirmation;
                     row["confirmAC"] = roll.TargetCriticalAC;
                     row["immuneCritical"] = roll.ImmuneToCriticalHit;
                     row["fortification"] = new JArray(roll.FortificationChance, roll.FortificationRoll);
@@ -545,6 +549,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["at"] = new JArray(Round(unit.Position.x), Round(unit.Position.y), Round(unit.Position.z)), ["combat"] = unit.IsInCombat, ["prone"] = d.State.Prone.Active,
                 ["actions"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction), unit.CombatState.AttackOfOpportunityCount),
                 ["idle"] = unit.Commands.Empty,
+                ["stats"] = RuntimeAutomationHost.PlanStats(unit, StatType.Strength, StatType.Charisma, StatType.AC, StatType.SaveFortitude, StatType.SaveReflex, StatType.SaveWill, StatType.SkillPersuasion),
                 ["conditions"] = Rows(Enum.GetValues(typeof(UnitCondition)).Cast<UnitCondition>().Where(d.State.HasCondition), c => c.ToString()),
                 ["buffs"] = Rows(d.Buffs.RawFacts.OfType<Buff>(), BuffFacts),
                 ["resources"] = Rows(d.Resources.PersistantResources, r => new JArray(Of(r.Blueprint), r.Amount)),

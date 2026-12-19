@@ -43,8 +43,8 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity refuse" }, { "charge", "actor target refuse" }, { "move", "actor" }, { "mode", "turnBased" }, { "end", "actor" },
-            { "wait", "for unit fact caster condition present count event within" }, { "levelUp", "actor to choices" },
+            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }
         };
 
@@ -82,7 +82,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, refuse, result);
+                case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
+                case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result);
                 case "move": return PlanMoveHome(actor, result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
@@ -407,7 +408,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var data = PlanAbility(actor, blueprint);
             result["held"] = data != null;
             UnitUseAbility command = null;
-            if (data != null)
+            // The action bar offers no unavailable ability.
+            if (data != null && (!refuse || data.IsAvailable))
             {
                 var action = data.RuntimeActionType;
                 if (!refuse) yield return PlanReady(actor, false, action == UnitCommand.CommandType.Swift);
@@ -415,7 +417,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["visible"] = data.IsVisible();
                 result["available"] = data.IsAvailableForCast;
                 result["canTarget"] = data.CanTarget(new TargetWrapper(target));
-                if (PlanMountOf(actor) == null) { command = new UnitUseAbility(data, new TargetWrapper(target)); actor.Commands.Run(command); }
+                // The action bar runs an ability of the caster's own at once, mounted or not.
+                if (PlanMountOf(actor) == null || data.TargetAnchor == AbilityTargetAnchor.Owner) { command = new UnitUseAbility(data, new TargetWrapper(target)); actor.Commands.Run(command); }
                 else
                 {
                     // A mounted rider casts as the player does: select, choose the ability, click the target.
@@ -439,12 +442,14 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanVerdict(command != null && PlanActs(command) == 1, refuse, result, "The cast");
         }
 
-        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (int)row["command"] == StrikeId(command));
+        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] == "Success" && (int)row["command"] == StrikeId(command));
 
         private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge) => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
             (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) && (charge == null || (bool)row["charge"] == charge));
 
-        private IEnumerator PlanAttack(UnitEntityData actor, UnitEntityData target, bool full, bool opportunity, bool refuse, JObject result)
+        // also: a second unit on foot that gets the same order in the same frame. hold: a mounted pair's maintained order is left running for
+        // the steps until a stop.
+        private IEnumerator PlanAttack(UnitEntityData actor, UnitEntityData target, bool full, bool opportunity, UnitEntityData also, bool hold, bool refuse, JObject result)
         {
             var since = planTrace.Events.Count;
             var mount = PlanMountOf(actor);
@@ -462,21 +467,32 @@ namespace KingmakerMountedCombat.Diagnostics
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
                 using (var input = new NativeOrdinaryAttackInput(target)) result["clicked"] = input.Click();
                 yield return PlanWait(() => PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty, 30, "the mounted attack");
-                SelectionManager.Instance.Stop();
-                yield return PlanWait(() => !pair.HasStockAttackIntent && pair.CurrentPairCommand == null && actor.Commands.Empty && mount.Commands.Empty, 20, "the stopped order");
+                if (!hold) yield return PlanStop(actor, result);
             }
             else
             {
-                yield return PlanReady(actor, full);
-                var command = new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full };
-                result["command"] = StrikeId(command);
-                actor.Commands.Run(command);
-                yield return PlanWait(() => command.IsFinished && actor.Commands.Empty, 30, "the attack");
-                result["result"] = command.Result.ToString();
-                PlanSettleOrder(actor, result);
+                var actors = also == null ? new[] { actor } : new[] { actor, also };
+                foreach (var one in actors) yield return PlanReady(one, full);
+                var commands = actors.Select(_ => new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full }).ToArray();
+                result["command"] = StrikeId(commands[0]);
+                for (var i = 0; i < actors.Length; i++) actors[i].Commands.Run(commands[i]);
+                yield return PlanWait(() => commands.All(one => one.IsFinished) && actors.All(one => one.Commands.Empty), 30, "the attack");
+                result["result"] = commands[0].Result.ToString();
+                foreach (var one in actors) PlanSettleOrder(one, result);
             }
             result["attacks"] = PlanAttacks(actor, target, since, null);
             PlanVerdict((int)result["attacks"] != 0, refuse, result, "The attack");
+        }
+
+        // The player's Stop for a mounted pair's maintained order.
+        private IEnumerator PlanStop(UnitEntityData actor, JObject result)
+        {
+            var mount = PlanMountOf(actor);
+            var pair = relationship.World.ForActor(actor).Combat;
+            SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
+            SelectionManager.Instance.Stop();
+            yield return PlanWait(() => !pair.HasStockAttackIntent && pair.CurrentPairCommand == null && actor.Commands.Empty && mount.Commands.Empty, 20, "the stopped order");
+            result["stopped"] = true;
         }
 
         // The mounted pair's own charge, or the stock charge of a unit on foot. A hostile the charge policy refuses is moved along the
@@ -586,7 +602,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var until = game.TimeController.GameTime.TotalSeconds + count * (kind == "round" ? 6 : 1);
             var turns = game.TurnBasedCombatController;
             var round = turns.RoundNumber;
-            var since = planTrace.Events.Count;
+            // An event that may already have happened is counted from the start of the earlier step that caused it.
+            var since = step["since"] == null ? planTrace.Events.Count : (int)plan["steps"].Single(row => (string)row["id"] == (string)step["since"])["events"];
             var fact = step["fact"] == null ? null : PlanBlueprint<BlueprintUnitFact>(step["fact"]);
             var caster = step["caster"] == null ? null : PlanUnit(step["caster"]);
             var condition = step["condition"] == null ? default(UnitCondition) : (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);
