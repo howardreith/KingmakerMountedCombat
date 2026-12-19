@@ -581,7 +581,7 @@ public static partial class CavalierChassisProbe
                 case "seconds":
                     if (OrderStubs.TurnBased) throw new InvalidOperationException("Step " + step["id"] + " waited in vain: game time stands still inside a turn");
                     Pass(count); return;
-                case "ready": Ready(on, false, true); return;
+                case "ready": if (orderFault != "main-unwaited" || on != "main") Ready(on, false, true); return;
                 case "idle": for (int i = 0; i < count; i++) Pass(0.03); return;
                 case "turn": TurnTo(on); return;
                 case "event": done = () => Events.Skip(since).Count(e => (string)e["k"] == (string)step["event"] && ((string)e["by"] == on || (string)e["unit"] == on)) >= count; break;
