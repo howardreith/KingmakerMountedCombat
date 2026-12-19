@@ -99,9 +99,32 @@ function Played([string]$Plan, [scriptblock]$Edit) {
     $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "../runtime/cavalier-plans/$Plan.json")) | ConvertFrom-Json; & $Edit $text
     try { return [CavalierChassisProbe]::PlayOrderPlan($kmc, (ConvertTo-Json $text -Depth 20), '') } catch { $said = $_.Exception; while ($said.InnerException) { $said = $said.InnerException }; return $said.Message }
 }
-foreach ($variant in 'saddle-short','dog-wide','rider-late','lane-30','lane-105','lane-210','lane-270') { foreach ($plan in 'shroud-l15','paw-l15','paw-base') { Same $plan $variant "in the world '$variant'" } }
+foreach ($variant in 'saddle-short','rider-late','lane-30','lane-105','lane-210','lane-270') { Same 'shroud-l15' $variant "in the world '$variant'" }
+foreach ($variant in 'dog-slim','rider-late','lane-30','lane-105','lane-210','lane-270') { foreach ($plan in 'paw-l15','paw-base') { Same $plan $variant "in the world '$variant'" } }
+Check ([CavalierChassisProbe]::GroundReach(0.9, 0.7, $true) -lt 3.441 -and [CavalierChassisProbe]::GroundReach(0.9, 0.7, $true) -gt 3.42 -and [Math]::Abs([CavalierChassisProbe]::GroundReach(0.5, 0.7, $false) - 1.8096) -lt 0.001) 'OFFLINE a horse threatens the mammoth up to 3.43 m, short of the 3.441 m where lion-shield-01 shows it no longer did, and a rider up to 1.81 m'
+# One maintained order gives the dog one bite at a time, also when it still has to walk up.
+foreach ($run in @('paw-l15',''), @('paw-l15','dog-slim'), @('paw-base',''), @('paw-base','dog-slim')) {
+    $bites = @((ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc "cav06-plan-$($run[0])-01" $run[1])).game.cavalierIsolatedCold.combatFixture.plan.events | Where-Object { $_.k -ceq 'command' -and $_.unit -ceq 'riderMount' -and $_.type -cne 'UnitAttackOfOpportunity' })
+    $ids = @($bites | ForEach-Object { $_.command } | Select-Object -Unique); $whole = @($ids | Where-Object { $id = $_; (@($bites | Where-Object { $_.command -eq $id } | ForEach-Object { $_.phase }) -join ',') -ceq 'start,act,end' })
+    Check ($ids.Count -gt 0 -and $whole.Count -eq $ids.Count) "OFFLINE $($run[0]) $($run[1]): each of the $($ids.Count) bites of the maintained order starts, acts and ends once"
+}
+# A foe that leaves his reach, returns and leaves again: native answers the second time only after the opportunities have come back (UnitCombatCooldownsController, TurnController.Prepare).
+function Departures([bool]$Turns) {
+    $text = Played 'cockatrice-l8' { param($p)
+        $near = { param($id) @{ id = "near-$id"; do = 'place'; unit = 't-foe'; of = 'rider'; min = 1.1; max = 1.6 } }; $far = { param($id) @{ id = "far-$id"; do = 'place'; unit = 't-foe'; lane = 9 } }
+        $again = if ($Turns) { @{ id = 'again'; do = 'wait'; for = 'turn'; unit = 'rider' } } else { @{ id = 'again'; do = 'wait'; for = 'seconds'; unit = 'rider'; count = 7 } }
+        $p.steps = @(@{ id = 'mode'; do = 'mode'; turnBased = $Turns }, @{ id = 'more'; do = 'inject'; unit = 'rider'; stat = 'AttackOfOpportunityCount'; set = 4 }, @{ id = 'arena'; do = 'arena'; actor = 'rider' }, @{ id = 'spawn'; do = 'spawn'; target = 'foe'; as = 't-foe'; actor = 'rider'; lane = 9 }) +
+            $(if ($Turns) { @{ id = 'first'; do = 'wait'; for = 'turn'; unit = 'rider' } } else { @{ id = 'first'; do = 'wait'; for = 'seconds'; unit = 'rider'; count = 7 } }) + (& $near 'one') + (& $far 'one') + (& $near 'two') + (& $far 'two') + $again + (& $near 'three') + (& $far 'three')
+    }
+    return (@((ConvertFrom-Json -InputObject $text).events | Where-Object { $_.k -ceq 'aoo' -and $_.unit -ceq 'rider' } | ForEach-Object { $_.step }) -join ',')
+}
+foreach ($turns in $false, $true) { $answered = Departures $turns; Check ($answered -ceq 'far-one,far-three') "OFFLINE in $(if ($turns) { 'turn-based combat' } else { 'real time' }) the second departure before the opportunities return is not answered, the one after it is ($answered)" }
 Refused (Played 'cockatrice-l15' { param($p) (Of $p 'spawn-turns').lane = 5 }) 'rider walks more than one move action' 'a foe 7.2 m from a rider on foot in his turn (cockatrice-l15-01)'
 Refused (Played 'shroud-l15' { param($p) $s = Of $p 'main-far'; $s.min = 1.4; $s.max = 2.2; $s.least = 3.3 }) 'waited 20 s for the threatened target' 'a distant ally whom the mark has to step to (shroud-l15-01)'
+# The same placement up to that blow: the step itself provoked him and spent the opportunity, as the native record shows before the hit.
+$stepped = Played 'shroud-l15' { param($p) $s = Of $p 'main-far'; $s.min = 1.4; $s.max = 2.2; $s.least = 3.3; $p.steps = @($p.steps | Select-Object -First ([array]::IndexOf(@($p.steps | ForEach-Object { $_.id }), 'settle-far'))) } | ConvertFrom-Json
+$asked = @($stepped.events | Where-Object { $_.step -ceq 'hit-far' -and $_.k -ceq 'aoo' -and $_.unit -ceq 'rider' }); $blow = @($stepped.events | Where-Object { $_.step -ceq 'hit-far' -and $_.k -ceq 'attack' -and $_.by -ceq 't-marked' })
+Check ($asked.Count -eq 1 -and $blow.Count -eq 1 -and $asked[0].n -lt $blow[0].n -and $blow[0].standing.rider[5] -eq 0) 'OFFLINE there the mark''s own step provokes the rider before its blow, and leaves him no opportunity at the hit on the distant ally'
 $loose = Played 'paw-l15' { param($p) $near = Of $p 'dog-near'; $list = [Collections.ArrayList]@($p.steps); $list.Remove($near); $list.Insert($list.IndexOf((Of $p 'dog-mark')), $near); $p.steps = @($list) } | ConvertFrom-Json
 Check (@(@($loose.events | Where-Object { $_.step -ceq 'dog-near' -and $_.k -ceq 'roll' })[0].around.mountThreatens) -cnotcontains 't-mark') 'OFFLINE a mark placed 2.0 to 2.5 m from the dog is out of its reach until it has walked up itself'
 Refuse $shroud 'He did not threaten the mark' 'a mark that had stepped out of his reach before it hit the distant ally' { param($p) $at = (At $p 'hit-far' 'attack').standing; $at.'t-marked'[0] = [double]$at.rider[0] + ([double]$at.'t-marked'[0] - [double]$at.rider[0]) * 1.2; $at.'t-marked'[1] = [double]$at.rider[1] + ([double]$at.'t-marked'[1] - [double]$at.rider[1]) * 1.2 }

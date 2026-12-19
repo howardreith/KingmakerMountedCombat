@@ -373,7 +373,7 @@ Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its 
 Refuse $call 'fear-second dice kept' 'one die where two are due' { param($p) (At $p 'fear-second' 'save').d20 = 20 }
 Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($p) (At $p 'attack-king' 'attack').PSObject.Properties.Remove('turn') }
 Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) @($p.events | Where-Object { $_.step -ceq 'strike-near' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0].acSources = @() }
-Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = At $p 'strike-far' 'roll'; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
+Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = @($p.events | Where-Object { $_.step -ceq 'strike-far' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0]; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
 Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
 Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
 Refuse $cock 'opportunity attacks, not the rider''s four' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
