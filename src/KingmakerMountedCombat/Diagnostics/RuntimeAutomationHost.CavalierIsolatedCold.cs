@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal static bool IsCavalierIsolatedColdScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedColdScenario(scenario);
         private bool SpentReload => request.Scenario == RuntimeRequest.CavalierChallengeReloadScenario;
-        private int ColdExpectedAssertions => SpentReload || ChargeReload ? 8 : 7;
+        private int ColdExpectedAssertions => CavalierPublic.IsCold(request.Scenario) ? PublicColdAssertions : SpentReload || ChargeReload ? 8 : 7;
         private int coldStage;
         private IsolatedCampaignColdIsolation coldIsolation;
         private readonly JObject coldEvidence = new JObject();
@@ -135,7 +135,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
-                if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
+                if (coldFailures.Count != 0 || !PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
                 switch (coldStage)
                 {
                     case 0:
@@ -143,7 +143,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (service.State == CavalierClassState.Pending || horseCompanion.State == HorseCompanionBlueprintState.Pending) return;
                         if (service.State != CavalierClassState.Registered || horseCompanion.State != HorseCompanionBlueprintState.Registered)
                         { coldFailures.Add("The Cavalier or Horse service is not registered: " + service.State + " / " + horseCompanion.State); return; }
-                        if (!CreateMenuIdle(game)) return;
+                        if (!PublicBegin(coldFailures) || !CreateMenuIdle(game)) return;
                         coldIsolation = new IsolatedCampaignColdIsolation(request, saveAuthorization);
                         coldStage = 1; coldStageStarted = elapsedSeconds;
                         return;
@@ -157,6 +157,11 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 2:
                         if (!CreateMenuIdle(game)) { coldFailures.Add("The idle main menu was lost before the native load."); return; }
+                        if (CavalierPublic.IsCold(request.Scenario) && !PublicOffered(service, coldEvidence))
+                        {
+                            if (elapsedSeconds - coldStageStarted > 20.0) coldFailures.Add("The class was not offered within 20 seconds.");
+                            return;
+                        }
                         coldStage = 3; coldStageStarted = elapsedSeconds;
                         if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId))
                         {
@@ -195,6 +200,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
+                        if (CavalierPublic.IsCold(request.Scenario))
+                        {
+                            PublicColdSteps(game, service);
+                            coldStage = 7;
+                            return;
+                        }
                         CloseArmorProbe();
                         VerifyColdPair(service, game);
                         if (ChargeReload && coldFailures.Count == 0 && coldPasses == 7)
@@ -217,6 +228,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 5:
                         AdvanceChargeCold(game, service.Graph);
+                        return;
+                    case 7:
+                        if (PublicStepped()) FinishCavalierIsolatedCold();
                         return;
                     case 6:
                         if (partyCold.MoveNext()) return;
@@ -293,6 +307,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             PartyPeace(false);
+            PublicFinish(CavalierClass, coldFailures, coldEvidence);
             if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();

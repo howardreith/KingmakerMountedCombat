@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Kingmaker.Assets.UI.LevelUp;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Prerequisites;
+using Kingmaker.Blueprints.Facts;
+using Kingmaker.UI.LevelUp;
+using Kingmaker.UI.UnitSettings;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Class.LevelUp;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // What the public runs do and read on native level-up and character objects, apart from the host, so the offline gate plays the same code.
+    internal static class CavalierPublicSteps
+    {
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        private static JArray Names(IEnumerable<string> names) => new JArray(names.OrderBy(name => name, StringComparer.Ordinal).ToArray());
+
+        private static JArray Orders(UnitDescriptor unit, CavalierClassGraph graph) =>
+            Names(graph.Orders.Where(pair => unit.Progression.Features.HasFact(pair.Value)).Select(pair => pair.Key.ToString()));
+
+        private static JArray Bonds(UnitDescriptor unit, CavalierClassGraph graph) => Names(new Dictionary<string, BlueprintFeature> {
+            { "Horse", graph.BondHorse }, { "RidingDog", graph.BondRidingDog }, { "Continue", graph.BondContinue }, { "ContinueDog", graph.BondContinueDog } }
+            .Where(bond => !ReferenceEquals(bond.Value, null) && unit.Progression.Features.HasFact(bond.Value)).Select(bond => bond.Key));
+
+        private static JArray OfMod(UnitDescriptor unit) => Names(unit.Progression.Features.Enumerable.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint))
+            .Select(fact => fact.Blueprint.name + ":" + fact.GetRank()));
+
+        private static JArray Classes(UnitDescriptor unit) => new JArray(unit.Progression.Classes.Select(data => data.CharacterClass.name + ":" + data.Level +
+            string.Concat(data.Archetypes.Select(archetype => "/" + archetype.name).ToArray())).ToArray());
+
+        // Which orders this character may take, as the selection itself answers, and why one is refused, in the words the player reads.
+        internal static JArray Ladder(LevelUpController controller, FeatureSelectionState state, CavalierClassGraph graph) => new JArray(state.Selection.Items.Select(item => (object)new JObject {
+            ["order"] = graph.Orders.Where(pair => ReferenceEquals(pair.Value, item.Feature)).Select(pair => pair.Key.ToString()).SingleOrDefault(),
+            ["can"] = state.Selection.CanSelect(controller.Preview, controller.State, state, item),
+            ["reason"] = string.Join("; ", item.Feature.ComponentsArray.OfType<Prerequisite>().Where(rule => !rule.Check(state, controller.Preview, controller.State)).Select(rule => rule.GetUIText()).ToArray())
+        }).ToArray());
+
+        // The player changes the order of a complete level: the old choice is taken back, the new one and its mount are made.
+        internal static JObject TakeOrder(LevelUpController controller, CavalierClassGraph graph, CavalierOrder order, BlueprintFeature mount)
+        {
+            Choose(controller, graph.OrderSelection, graph.Orders[order]);
+            Choose(controller, order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection, mount);
+            return Preview(controller, graph);
+        }
+
+        // A taken back choice rebuilds the preview, so the open choice is looked up again each time.
+        private static void Choose(LevelUpController controller, BlueprintFeature selection, BlueprintFeature feature)
+        {
+            if (Open(controller, selection).Selected) controller.UnselectFeature(Open(controller, selection));
+            var item = Open(controller, selection).Selection.Items.Single(candidate => ReferenceEquals(candidate.Feature, feature));
+            if (!controller.SelectFeature(Open(controller, selection), item)) throw new InvalidOperationException("The level refused " + feature.name + ".");
+        }
+
+        private static FeatureSelectionState Open(LevelUpController controller, BlueprintFeature selection)
+        {
+            var open = controller.State.Selections.Where(state => ReferenceEquals(state.Selection, selection)).ToArray();
+            if (open.Length != 1) throw new InvalidOperationException("The level has " + open.Length + " choices " + selection.name + ", not one.");
+            return open[0];
+        }
+
+        internal static JObject Preview(LevelUpController controller, CavalierClassGraph graph) => new JObject {
+            ["classes"] = Classes(controller.Preview), ["orders"] = Orders(controller.Preview, graph), ["bonds"] = Bonds(controller.Preview, graph),
+            ["ofMod"] = OfMod(controller.Preview), ["complete"] = controller.State.IsComplete() };
+
+        // What a save has to bring back: choices, pools, abilities, toggles and the action bar, with the claims on the pet.
+        internal static JObject Identity(UnitDescriptor unit, CavalierClassGraph graph) => new JObject {
+            ["id"] = unit.Unit.UniqueId, ["level"] = unit.Progression.CharacterLevel, ["experience"] = unit.Progression.Experience, ["race"] = unit.Progression.Race?.RaceId.ToString(),
+            ["classes"] = Classes(unit), ["orders"] = Orders(unit, graph), ["bonds"] = Bonds(unit, graph), ["ofMod"] = OfMod(unit),
+            ["pools"] = Names(Pools(unit).Where(MountedRemovalPreparation.IsRegistered)
+                .Select(pool => pool.name + ":" + unit.Resources.GetResourceAmount(pool) + "/" + pool.GetMaxAmount(unit))),
+            ["abilities"] = Names(unit.Abilities.Enumerable.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint)).Select(fact => fact.Blueprint.name)),
+            ["toggles"] = Names(unit.ActivatableAbilities.Enumerable.Where(fact => MountedRemovalPreparation.IsRegistered(fact.Blueprint)).Select(fact => fact.Blueprint.name + ":" + fact.IsOn)),
+            ["benefits"] = CavalierBenefitObservation.Observe(unit), ["bar"] = Bar(unit) };
+
+        private static List<BlueprintAbilityResource> Pools(UnitDescriptor unit)
+        {
+            var pools = new List<BlueprintAbilityResource>();
+            foreach (var pool in unit.Resources) if (pool is BlueprintAbilityResource resource) pools.Add(resource);
+            return pools;
+        }
+
+        // The mod's abilities on the action bar, as "slot:name", slots counted from one as the removal check counts them.
+        internal static JArray Bar(UnitDescriptor unit) => new JArray((unit.UISettings?.Slots ?? new MechanicActionBarSlot[0])
+            .Select((slot, index) => new KeyValuePair<int, BlueprintUnitFact>(index + 1, (slot as MechanicActionBarSlotAbility)?.Ability?.Blueprint ??
+                (BlueprintUnitFact)(slot as MechanicActionBarSlotActivableAbility)?.ActivatableAbility?.Blueprint))
+            .Where(row => MountedRemovalPreparation.IsRegistered(row.Value)).Select(row => row.Key + ":" + row.Value.name).ToArray());
+
+        // What the action bar remembers to have placed by itself.
+        internal static JArray Memory(UnitDescriptor unit) => new JArray(MountedRemovalPreparation.AutoPlaced.Select(field => (object)new JArray(
+            ((System.Collections.IEnumerable)field.GetValue(unit.UISettings) ?? new object[0]).OfType<BlueprintScriptableObject>().Select(ability => ability.AssetGuid).ToArray())).ToArray());
+
+        // The rows of the native level-up window a player can click now.
+        internal static CharBuildSelectorItem[] Rows(CharacterBuildController window)
+        {
+            var selector = window?.Class?.GetType().GetField("m_Selector", Members)?.GetValue(window.Class) as CharBFeatureSelector;
+            return (selector?.SelectorLayerBody?.SelectorItems ?? new List<CharBuildSelectorItem>()).Where(row => row != null && row.gameObject.activeSelf && !ReferenceEquals(row.CharacterClass, null)).ToArray();
+        }
+
+        // A click on a row: its toggle turns on, and the native row does the rest.
+        internal static void Click(CharBuildSelectorItem row)
+        {
+            var toggle = typeof(CharBuildSelectorItem).GetField("Toggle").GetValue(row);
+            toggle.GetType().GetProperty("isOn").SetValue(toggle, true, null);
+        }
+
+        internal static JArray Ids(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item => ReferenceEquals(item, null) ? null : item.AssetGuid).ToArray());
+    }
+}

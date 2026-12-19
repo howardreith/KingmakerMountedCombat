@@ -27,6 +27,10 @@
     <Compile Include="Diagnostics\CavalierCreationProbe.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs" />
+    <Compile Include="Diagnostics\CavalierPublic.cs" />
+    <Compile Include="Diagnostics\CavalierPublicSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublic.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCold.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />

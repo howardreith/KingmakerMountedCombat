@@ -611,7 +611,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             // A Cavalier publication whose withdrawal kept failing past the bound is still withdrawn on every later update until
             // the process exits (the result is already committed as a failure).
-            if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
+            if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) || CavalierPublic.IsCold(request.Scenario) ||
                 request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" || RuntimeRequest.IsCavalierTactician(request.Scenario) ||
                 request.Scenario == RuntimeRequest.CavalierBannerAuraScenario || request.Scenario == RuntimeRequest.PartySave)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
@@ -671,6 +671,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
                 if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = 360.0;
+                if (CavalierPublic.Is(request.Scenario)) hostDeadline = 600.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is

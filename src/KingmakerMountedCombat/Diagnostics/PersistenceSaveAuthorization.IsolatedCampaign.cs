@@ -28,8 +28,19 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool ChargeCheckpoint { get; private set; }
         // Sprint 03: the party save run's checkpoint, the same one-load one-write plan under its own name and leaf.
         internal bool PartyCheckpoint { get; private set; }
-        internal string CheckpointName => ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : CavalierColdSource.SpentName;
-        internal string CheckpointLeaf => ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : CavalierColdSource.SpentLeaf;
+        // Sprint 08B: the cleanup save of the removal preparation, which names its own save.
+        internal bool RemovalCheckpoint { get; private set; }
+        internal string CheckpointName => RemovalCheckpoint ? CavalierPublic.CleanupName : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : CavalierColdSource.SpentName;
+        internal string CheckpointLeaf => RemovalCheckpoint ? CavalierPublic.CleanupLeaf : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : CavalierColdSource.SpentLeaf;
+
+        internal static PersistenceSaveAuthorization ForRemovalCleanup(string runRoot, string runId, RuntimeSaveDescriptor input)
+        {
+            if (!CavalierPublic.Declared(CavalierPublic.Removal, runId) || input?.FileName != CavalierColdSource.ManualLeaf || input.InternalName != CavalierColdSource.ManualName)
+                throw new ArgumentException("A removal cleanup needs its declared run and the Manual of a public campaign.");
+            var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256, input.GameId, input.GameName, true);
+            scope.RemovalCheckpoint = true;
+            return scope;
+        }
 
         internal static PersistenceSaveAuthorization ForChargeCheckpoint(string runRoot, string runId, RuntimeSaveDescriptor input)
         {
@@ -67,9 +78,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // holds nothing but that ordinary copy and the area stash is empty. No fixture or baseline exists; the baseline hash is the
         // impossible value, so the ordinary rules (identity, hash, read-only, one load) decide everything.
         internal static PersistenceSaveAuthorization ForIsolatedCampaignCold(string authorizedRunRoot, string runId, string fileName, string internalName,
-            string area, string sha256, string campaignId, string campaignName)
+            string area, string sha256, string campaignId, string campaignName, string saveType = "Manual")
         {
-            return CreateColdAuthority(authorizedRunRoot, runId, fileName, internalName, area, sha256, campaignId, campaignName, false);
+            return CreateColdAuthority(authorizedRunRoot, runId, fileName, internalName, area, sha256, campaignId, campaignName, false, saveType);
         }
 
         internal static PersistenceSaveAuthorization ForCavalierSpentProducer(string runRoot, string runId, RuntimeSaveDescriptor manual)
@@ -82,7 +93,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private static PersistenceSaveAuthorization CreateColdAuthority(string authorizedRunRoot, string runId, string fileName,
-            string internalName, string area, string sha256, string campaignId, string campaignName, bool spentProducer)
+            string internalName, string area, string sha256, string campaignId, string campaignName, bool spentProducer, string saveType = "Manual")
         {
             if (runId == null || !Regex.IsMatch(runId, "^[A-Za-z0-9._-]{1,120}$")) throw new ArgumentException("An isolated cold reload needs its exact run id.");
             Guid minted;
@@ -100,7 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var held = Directory.EnumerateFileSystemEntries(root).Select(Path.GetFileName).ToArray();
             if (held.Length != 1 || held[0] != fileName || Directory.EnumerateFileSystemEntries(areas).Any())
                 throw new ArgumentException("An isolated cold reload's root holds exactly its one copied Manual and an empty area stash.");
-            var input = new PersistenceSaveEntry { FileName = fileName, InternalName = internalName, SaveType = "Manual",
+            var input = new PersistenceSaveEntry { FileName = fileName, InternalName = internalName, SaveType = saveType,
                 Area = area, InitialSha256 = sha256, Writable = false };
             var scope = new PersistenceSaveAuthorization(authorizedRunRoot, campaignId, campaignName, IsolatedCampaignNoBaseline,
                 new[] { input }, null, null, spentProducer ? (int?)1 : null, 1);

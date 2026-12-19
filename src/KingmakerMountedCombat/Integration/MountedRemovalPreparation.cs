@@ -248,7 +248,7 @@ namespace KingmakerMountedCombat.Integration
             return game.State.Units.Concat(game.Player.AllCharacters).Where(unit => unit != null && seen.Add(unit.UniqueId)).ToArray();
         }
 
-        private static readonly FieldInfo[] AutoPlaced = new[] { "m_AlreadyAutomaniclyAdded", "m_ActivatableAbilityAlreadyAutomaniclyAdded" }
+        internal static readonly FieldInfo[] AutoPlaced = new[] { "m_AlreadyAutomaniclyAdded", "m_ActivatableAbilityAlreadyAutomaniclyAdded" }
             .Select(name => typeof(UnitUISettings).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)).Where(field => field != null).ToArray();
 
         private sealed class Memory { internal UnitUISettings Bar; internal FieldInfo Field; internal IList Own, Written; }
