@@ -73,9 +73,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // The frame on which the loaded pair is first mounted: native may present it after the first eligible frame.
         private void OwnPairSeen()
         {
-            if (OwnReload && party["pairSeen"] == null && relationship.World.Registry.Owners.Any(pair => pair.Boundary.State == RelationshipState.Mounted))
+            if (party["pairSeen"] == null && relationship.World.Registry.Owners.Any(pair => pair.Boundary.State == RelationshipState.Mounted))
                 party["pairSeen"] = new JObject { ["frame"] = Time.frameCount, ["pairs"] = OwnPairs() };
         }
+
+        private void OwnAnswered(Game game, UnitEntityData[] all) { if (!RuntimeRequest.OwnTurns(request.RunId)) party["answer"] = OwnAnswer(game, all); }
 
         // The ally who agreed fails a Will save: his ward, restored with the grant it was cast from, has to answer it once. A natural 20 leaves
         // nothing to answer and is thrown again.
