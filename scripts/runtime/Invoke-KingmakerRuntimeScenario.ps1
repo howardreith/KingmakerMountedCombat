@@ -511,8 +511,7 @@ if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','
 if($isCavalierPublic){
     # The private candidate, and the producer of a loading run, before anything is recorded.
     if([string]::IsNullOrEmpty($PackagePath)-or-not[IO.Path]::IsPathRooted($PackagePath)){throw 'A public Cavalier run needs the exact absolute path of its package.'}
-    Assert-KmcPublicCandidate $repoRoot $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json')) ([string]$intake.requestedLayout.kingmakerInstallDir)
-    if($cavalierPublicLoads){$cavalierPublicSource=Get-KmcPublicSource $labRoot $f1Budget.Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256}
+    $cavalierPublicSource=Get-KmcPublicAdmission $repoRoot $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json')) ([string]$intake.requestedLayout.kingmakerInstallDir) $labRoot $f1Budget.Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
 }
 Assert-KmcFinalizeF1LaunchAllowance $f1Budget.Record $requestedWhatIf
 $workflowAdmission=Request-KmcWorkflowAdmission -RepoRoot $repoRoot -Kind native `
@@ -1013,11 +1012,10 @@ try{
         -LiveModsRoot $liveMods -SaveRoot $saveRoot -StateRoot $runtimeState -ModsBefore $beforeMods -SavesBefore $beforeSaves `
         -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic)) @startupBinding @suiteBinding
     if($isCavalierPublic){
-        if($cavalierPublicLoads){
-            $heldPublicSource=Get-KmcPublicSource $labRoot (Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')).Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
-            if((ConvertTo-Json $heldPublicSource.request -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierPublicSource.request -Depth 6 -Compress)){throw 'The public producer changed before locked staging.'}
-        }
-        Assert-KmcPublicCandidate $repoRoot $PackagePath $manifest ([string]$intake.requestedLayout.kingmakerInstallDir)
+        # Asked again in full, and from here on only what was read under the lock is used.
+        $heldPublicSource=Get-KmcPublicAdmission $repoRoot $PackagePath $manifest ([string]$intake.requestedLayout.kingmakerInstallDir) $labRoot (Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')).Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
+        if((ConvertTo-Json $heldPublicSource -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierPublicSource -Depth 6 -Compress)){throw 'The public producer changed before locked staging.'}
+        $cavalierPublicSource=$heldPublicSource
         $profileRoot=New-KmcPublicRoot $lock $runtimeStaging $Scenario $manifest $cavalierPublicSource
         $isolatedSaves=Join-Path $profileRoot 'Saved Games'
         if($cavalierPublicLoads){$copySource=$cavalierPublicSource.path}
@@ -1371,6 +1369,11 @@ try{
             observer=[ordered]@{version=[string]$observerManifest.version;packageSha256=[string]$observerManifest.packageSha256;dllSha256=[string]$observerManifest.dllSha256;dllMvid=[string]$observerManifest.dllMvid}
             timeoutSeconds=300
         }
+        if($isCavalierAbsent){
+            # Every identity the removed build registers, as that build itself listed them in its removal run.
+            $observerRequest.kmcBlueprintGuids=@($cavalierPublicSource.registered)
+            $observerRequest.cavalier=Get-KmcPublicObserver $labRoot $cavalierPublicSource
+        }
         if($PersistenceCase-ceq'mounted-charge-removal-no-dll'){
             $observerRequest.schemaVersion=2
             $observerRequest.chargeSource=Get-KmcChargeRemovalSourceProof $PersistenceSourceRunId $ExpectedPersistenceSourceSha256 $request.commit $request.dllSha256
@@ -1397,7 +1400,7 @@ try{
     $workflowLaunchStarted=[DateTime]::UtcNow
     # The Cavalier's lab-only publication is authorized only while this launcher runs this transaction: the run's id, token,
     # this launcher's process id and start time, written just before the game starts and deleted as soon as settlement begins.
-    if((Test-KmcPublicScenario $Scenario 'Game')-or[string]$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or ($Scenario -ceq 'cavalier-strike-dual' -and $actualRunId -ceq 'cav02-strike-dual-01')){
+    if($isCavalierPublic-or[string]$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or ($Scenario -ceq 'cavalier-strike-dual' -and $actualRunId -ceq 'cav02-strike-dual-01')){
         # A file left by an earlier run is moved aside (its bytes preserved), never deleted unverified.
         if(Test-Path -LiteralPath $cavalierAuthorizationPath){Move-Item -LiteralPath $cavalierAuthorizationPath -Destination ($cavalierAuthorizationPath+'.preserved-'+$actualRunId) -Force}
         Write-KmcJsonAtomic $cavalierAuthorizationPath ([ordered]@{schemaVersion=1;runId=$actualRunId;token=[string]$lock.Token;launcherProcessId=$PID;launcherStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')})

@@ -93,6 +93,7 @@ else {
         'engine-reads-the-cleanup-archive-header-as-declared','the-cleanup-archive-opened-its-own-campaign-and-area','the-world-holds-a-party-and-no-KMC-blueprint-unit',
         'the-engine-raised-no-exception-while-loading-without-KMC','the-engine-logged-nothing-about-KMC-or-its-save-member',
         'the-main-character-moved-through-ordinary-native-input-without-KMC')
+    if ($absent) { $required += @('both-retrained-characters-are-Fighters-and-no-companion-of-KMC-is-left','the-game-looked-for-no-identity-of-KMC','the-game-asked-for-no-save') }
     $names = @($passedRows | ForEach-Object { [string]$_.name })
     foreach ($name in $required) { if ($names -cnotcontains $name) { throw "Observer PASS lacks its required check $name." } }
     if ($names.Count -ne $required.Count) { throw 'Observer PASS carries checks outside its declared set.' }
@@ -101,6 +102,7 @@ else {
     $chargeAbsent=$case-ceq'mounted-charge-removal-no-dll'
     $observationFields=@('routing','absence','descriptor','world','movement','archive','log')
     if($chargeAbsent){$observationFields+=@('chargeLoaded','chargeSettled')}
+    if($absent){$observationFields+=@('people','absent')}
     Assert-KmcExactProperties $o $observationFields 'observer observations'
     if($chargeAbsent){
         Assert-KmcChargeAbsentFacts $observerRequest $o
@@ -191,6 +193,7 @@ $game = [ordered]@{
     subscenarioResults = @([ordered]@{ name = [string]$request.scenario; status = [string]$result.status
         assertionPassCount = [int]$result.checkPassCount; assertionFailCount = [int]$result.checkFailCount; errors = @($result.errors | ForEach-Object { [string]$_ }) })
 }
+if ($absent -and $null -ne $after) { $game.archiveMembers.header = Get-KmcPublicHeaderDelta $SourceArchivePath $archiveOnDisk }
 if ($absent) { Assert-KmcPublicAbsent $request (ConvertTo-Json $game -Depth 20 | ConvertFrom-Json) }
 Write-KmcJsonAtomic $GameResultPath $game
 Write-Host "OBSERVER RESULT CHECKS PASS=$checks FAIL=0 status=$($result.status)"
