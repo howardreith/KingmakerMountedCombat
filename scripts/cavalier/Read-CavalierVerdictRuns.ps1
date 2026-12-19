@@ -5,9 +5,14 @@
 # For each run: the candidate's reader of the game record and its reader of the launcher's record must accept the whole evidence again. Then the
 # names of the assertions that passed are listed: a plan's and a Tactician or Banner run's own, else the named observations of the contract,
 # which look at single values of a record that its reader has just accepted.
+#
+# The start without the mod has no game record of the mod's own. Its record is composed from the removal observer's two files by the candidate's
+# observer reader, so that reader composes it again, beside the answer file, and it must come out the same. The scenario alone decides this: a
+# file of the observer in any other run is refused.
+#
+# Dot-sourced without -AskPath it gives its functions and the source's readers, for the gate.
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$Source, [Parameter(Mandatory = $true)][string]$LabRoot, [Parameter(Mandatory = $true)][string]$ContractPath,
-    [Parameter(Mandatory = $true)][string]$AskPath, [Parameter(Mandatory = $true)][string]$AnswerPath)
+param([Parameter(Mandatory = $true)][string]$Source, [Parameter(Mandatory = $true)][string]$LabRoot, [string]$ContractPath, [string]$AskPath, [string]$AnswerPath)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $runtime = Join-Path $Source 'scripts\runtime'
@@ -53,6 +58,15 @@ function Test-KmcVerdictObservation($Observation, $Game, [string]$Folder) {
         }
     }
 }
+function Assert-KmcVerdictObserved([string]$Runtime, [string]$Folder, $Game, $Started, [string]$Scratch) {
+    $files = @('observer-request.json','observer-result.json' | ForEach-Object { Join-Path $Folder $_ }); foreach ($path in $files) { if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw ('the observer''s ' + (Split-Path -Leaf $path) + ' is missing') } }
+    if ((Get-KmcSha256 $files[0]) -cne [string]$Game.observerRequestSha256 -or (Get-KmcSha256 $files[1]) -cne [string]$Game.observerResultSha256) { throw 'the record was composed from other observer files' }
+    try {
+        $null = & (Join-Path $Runtime 'Test-KmcObserverResult.ps1') -ObserverResultPath $files[1] -RequestPath (Join-Path $Folder 'runtime-request.json') -ObserverRequestPath $files[0] -GameResultPath $Scratch -ExpectedProcessId ([int]$Started.kingmakerProcessId) -NotBeforeUtc ([DateTimeOffset]$Started.startedAtUtc) -SourceArchivePath ([string]$Game.archiveMembers.sourcePath)
+        if ((ConvertTo-Json -InputObject (Read-KmcJson $Scratch) -Depth 30 -Compress) -cne (ConvertTo-Json -InputObject $Game -Depth 30 -Compress)) { throw 'the observer''s files give another record than the preserved one' }
+    } finally { if (Test-Path -LiteralPath $Scratch) { [IO.File]::Delete($Scratch) } }
+}
+if (-not $AskPath) { return }
 
 $contract = [IO.File]::ReadAllText($ContractPath) | ConvertFrom-Json; $asked = [IO.File]::ReadAllText($AskPath) | ConvertFrom-Json
 $answers = foreach ($ask in @($asked.runs)) {
@@ -60,8 +74,9 @@ $answers = foreach ($ask in @($asked.runs)) {
     try {
         $folder = Join-Path (Join-Path $LabRoot 'runtime-evidence') $run; $requestPath = Join-Path $folder 'runtime-request.json'; $gamePath = Join-Path $folder 'runtime-game-result.json'
         $request = Read-KmcJson $requestPath; $game = Read-KmcJson $gamePath; $started = Read-KmcJson (Join-Path $folder 'orchestration.json'); $scenario = [string]$request.scenario
-        # The start without the mod has no game record of the mod's own: its observer's record is judged with the launcher's.
-        if (-not (Test-Path -LiteralPath (Join-Path $folder 'observer-result.json'))) {
+        if ($scenario -ceq 'cavalier-removal-absent') { Assert-KmcVerdictObserved $runtime $folder $game $started ($AnswerPath + '.observed.json') }
+        else {
+            if (@('observer-request.json','observer-result.json' | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) }).Count -ne 0) { throw 'the run holds a file of the removal observer, which did not watch it' }
             $null = & (Join-Path $runtime 'Test-RuntimeGameResult.ps1') -GameResultPath $gamePath -RequestPath $requestPath -FingerprintPath (Join-Path $Source 'planning\ENVIRONMENT-FINGERPRINT.json') -ExpectedProcessId ([int]$started.kingmakerProcessId) -NotBeforeUtc ([DateTimeOffset]$started.startedAtUtc) -RequirePass -PackagePath ([string]$asked.packagePath)
         }
         $null = & (Join-Path $runtime 'Test-RuntimeResult.ps1') -ResultPath (Join-Path $folder 'runtime-result.json') -RequestPath $requestPath -PackagePath ([string]$asked.packagePath)
