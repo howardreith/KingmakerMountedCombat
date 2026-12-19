@@ -400,6 +400,7 @@
         "scripts/runtime/cavalier-plans/*",
         "scripts/cavalier/CavalierPlanProbe.cs",
         "scripts/cavalier/CavalierPlanWorld.cs",
+        "scripts/cavalier/Start-CavalierGate.ps1",
         "scripts/cavalier/New-CavalierPlanSample.ps1",
         "scripts/Test-CavalierPlan.ps1"
       ],

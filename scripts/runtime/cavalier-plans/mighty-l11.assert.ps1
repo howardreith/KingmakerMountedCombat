@@ -1,8 +1,12 @@
 param($Run)
 # Sprint 04A on one rider at level 10, then 11 (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). Each target's defenses are fitted to the rider's
 # own bonuses when it is created, so the declared dice decide: 16 to 18 hit, 1 misses or confirms nothing, a maneuver 14 or 20 succeeds and a 1 fails.
-function Strike([string]$Step, [bool]$Hits = $true, [bool]$Charge = $true) {
+# The rider's maneuver preference as it stood at the strike itself: switched on and running, or neither for both.
+function Strike([string]$Step, [string]$Preference, [bool]$Hits = $true, [bool]$Charge = $true) {
     $s = Get-KmcPlanStrike $Run $Step -Charge $Charge
+    $held = (@($s.attack.toggles | Where-Object { [string]$_[0] -clike 'CavalierMightyCharge*' } | ForEach-Object { "$((Get-KmcPlanGuid $_[0])) on=$($_[1]) running=$($_[2])" }) -join ', ')
+    $want = switch ($Preference) { 'Trip' { 'ec6d76d48e70963ed378f2716e4797ed on=True running=True' } 'BullRush' { '89ef64ef7634f5488f1e265b08ee635f on=True running=True' } 'Off' { '' } }
+    Assert-KmcPlanEqual $held $want "$Step preference at the strike"
     Assert-KmcPlanEqual $s.roll.hit $Hits "$Step hit"; if ($Hits) { Assert-KmcPlanFactor $s 1 $Step }
     return $s
 }
@@ -18,7 +22,7 @@ function Range($Strike, [int]$Edge, [bool]$Doubled, [int]$Die, [string]$What) {
 # One native check by the rider against the struck target, sourced by Mighty Charge, after the delivered strike. It provokes nothing, moves
 # nobody but its target, and changes no action or reaction.
 function Check([string]$Step, [string]$Type, [bool]$Success) {
-    $s = Strike $Step; $to = [string]$s.attack.to
+    $s = Strike $Step $Type; $to = [string]$s.attack.to
     if ($s.maneuvers.Count -ne 1 -or @(Get-KmcPlanEvents $Run $Step 'maneuver').Count -ne 1) { throw "Not exactly one maneuver in $Step." }
     $m = $s.maneuvers[0]
     Assert-KmcPlanEqual $m.type $Type 'maneuver'; Assert-KmcPlanEqual $m.to $to 'maneuver target'; Assert-KmcPlanEqual $m.success $Success 'maneuver outcome'; Assert-KmcPlanEqual $m.autoFail $false 'automatic failure'
@@ -43,18 +47,17 @@ function Check([string]$Step, [string]$Type, [bool]$Success) {
 }
 Case 'C04A-1 level 10 keeps the native threat range' {
     Assert-KmcPlanEqual $Run.actors.rider.sheet.level 10 'level'
-    $s = Strike 'charge-ten'; Range $s 19 $false 17 'charge-ten'; Assert-KmcPlanEqual $s.roll.threat $false 'threat'; Off 'charge-ten'
+    $s = Strike 'charge-ten' 'Off'; Range $s 19 $false 17 'charge-ten'; Assert-KmcPlanEqual $s.roll.threat $false 'threat'; Off 'charge-ten'
 }
 Case 'C04A-1 level 11 doubles it for the charge strike' {
     Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'level-11').result.sheet.level 11 'level'
-    $s = Strike 'charge-off'; Range $s 17 $true 17 'charge-off'; Assert-KmcPlanEqual $s.roll.threat $true 'threat'; Assert-KmcPlanEqual $s.roll.confirmed $false 'confirmation'
+    $s = Strike 'charge-off' 'Off'; Range $s 17 $true 17 'charge-off'; Assert-KmcPlanEqual $s.roll.threat $true 'threat'; Assert-KmcPlanEqual $s.roll.confirmed $false 'confirmation'
     foreach ($e in @($Run.events | Where-Object { $_.k -ceq 'roll' -and -not ($_.by -ceq 'rider' -and $_.charge) })) { Assert-KmcPlanEqual $e.edge $e.nativeEdge "the edge of $($e.by) in $($e.step)" }
 }
 Case 'C04A-1 an ordinary attack of the same rider keeps its range and attempts nothing' {
-    Assert-KmcPlanEqual @((Get-KmcPlanState $Run 'charge-tripfails' 'rider').toggles | Where-Object { [string]$_ -clike 'CavalierMightyChargeTripToggle:*' }).Count 1 'the Trip preference'
-    $s = Strike 'strike-ordinary' $true $false; Range $s 19 $false 18 'strike-ordinary'; Assert-KmcPlanEqual $s.roll.threat $false 'threat'; Off 'strike-ordinary'
+    $s = Strike 'strike-ordinary' 'Trip' $true $false; Range $s 19 $false 18 'strike-ordinary'; Assert-KmcPlanEqual $s.roll.threat $false 'threat'; Off 'strike-ordinary'
 }
-Case 'C04A-2 Off attempts nothing' { foreach ($step in 'charge-off','charge-after') { [void](Strike $step); Off $step } }
+Case 'C04A-2 Off attempts nothing' { foreach ($step in 'charge-off','charge-after') { [void](Strike $step 'Off'); Off $step } }
 Case 'C04A-2 Trip knocks a legal target down once' {
     Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'spawn-trip').result.target.canProne $true 'legal target'
     [void](Check 'charge-trip' 'Trip' $true)
@@ -65,11 +68,11 @@ Case 'C04A-2 Trip knocks a legal target down once' {
 Case 'C04A-2 a failed trip leaves the strike intact' { [void](Check 'charge-tripfails' 'Trip' $false); Standing 'charge-tripfails' 't-tripfails' }
 Case 'C04A-2 a target immune to Trip or Bull Rush is not attempted' {
     Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'spawn-tripimmune').result.target.canProne $false 'target that cannot fall'
-    [void](Strike 'charge-tripimmune'); Off 'charge-tripimmune'; Standing 'charge-tripimmune' 't-tripimmune'
+    [void](Strike 'charge-tripimmune' 'Trip'); Off 'charge-tripimmune'; Standing 'charge-tripimmune' 't-tripimmune'
     Assert-KmcPlanEqual @((Get-KmcPlanRow $Run 'spawn-rushimmune').result.target.features | Where-Object { [string]$_ -clike '*:783c4048cef012c4382457e37b528e4c' }).Count 1 'immunity to Bull Rush'
-    [void](Strike 'charge-rushimmune'); Off 'charge-rushimmune'
+    [void](Strike 'charge-rushimmune' 'BullRush'); Off 'charge-rushimmune'
 }
-Case 'C04A-2 a miss attempts nothing' { foreach ($step in 'charge-tripmiss','charge-rushmiss','charge-offmiss') { [void](Strike $step $false); Off $step; Standing $step ($step.Replace('charge-', 't-')) } }
+Case 'C04A-2 a miss attempts nothing' { foreach ($pair in @('charge-tripmiss','Trip'), @('charge-rushmiss','BullRush'), @('charge-offmiss','Off')) { $step = $pair[0]; [void](Strike $step $pair[1] $false); Off $step; Standing $step ($step.Replace('charge-', 't-')) } }
 Case 'C04A-2 Bull Rush pushes the target, moves nobody else and returns no action' {
     $s = Check 'charge-rush' 'BullRush' $true; Standing 'charge-rush' 't-rush'; $m = $s.maneuvers[0]
     # From the instant before the maneuver to the settled end. A native push is 5 feet and one for each point of success, shorter against an

@@ -9,6 +9,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switc
 # -UpdateManifest rewrites only the hashes of plans already listed (their runs and review stay the author's).
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 function Reason([scriptblock]$Body) { try { $null = & $Body; return $null } catch { return $_.Exception.Message } }
@@ -66,10 +67,10 @@ Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -Inp
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'
 Broken { param($p) Put $p 'grant' 1 } 'an unknown plan property'
-Broken { param($p) $p.steps[0].do = 'grant' } 'a step outside the vocabulary'
-Broken { param($p) Put $p.steps[0] 'free' $true } 'an unknown step property'
+Broken { param($p) $p.steps[1].do = 'grant' } 'a step outside the vocabulary'
+Broken { param($p) Put $p.steps[1] 'free' $true } 'an unknown step property'
 Broken { param($p) $p.steps[1].id = $p.steps[0].id } 'a repeated step ID'
-Broken { param($p) $p.steps[1].actor = 'second' } 'an actor the plan does not have'
+Broken { param($p) $p.steps[2].actor = 'second' } 'an actor the plan does not have'
 Broken { param($p) $p.actors.rider.level = 21 } 'level 21'
 Broken { param($p) $p.actors.rider.order = 'Paw' } 'a human Paw'
 Broken { param($p) $p.steps = @($p.steps | Where-Object { $_.do -cne 'arena' }) } 'a lane without an arena'
@@ -77,6 +78,7 @@ Broken { param($p) $p.steps = @($p.steps | Where-Object { $_.do -cne 'remove' })
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0].values = @(21) } 'a d20 of 21'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0].die = 20 } 'a die without its number of dice'
 Broken { param($p) $d = @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0]; $d.die = '3d6'; $d.values = @(2) } 'three dice that show 2'
+Broken { param($p) $p.steps = @($p.steps | Select-Object -Skip 1) } 'a plan that leaves the combat mode to the installation'
 Broken { param($p) Put $p.targets.plain.fit 'HP' 3 } 'a fit of something else'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0].unit = 'nobody' } 'dice of an unknown unit'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'levelUp' })[0].to = 10 } 'a level-up that does not raise the level'
@@ -128,7 +130,6 @@ Check ($launcher -match 'Write-KmcJsonAtomic \$requestPath \$request\n[^\n]*\n\s
 $host1 = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs')).Replace("`r", '')
 Check ([regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Z]').Count -eq [regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Za-z]+\([^;]*, PlanLive\)').Count -and $host1 -match 'if \(!PlanHeld\(\)\) throw [^\n]*\n\s*fixtureAdmission\.AssertLive\(\);') 'every plan sequence runs under the launch phase, the lock and the whole admission'
 Check ($host1 -match 'yield return PlanStep\(game, graph, step, result\);\n[^\n]*\n[^\n]*\n\s*if \(planTrace\.Unused != 0\) throw') 'a declared value a step did not use ends the run at that step'
-Check ($steps -match 'CommitBuilderLevel\(Require\)' -and $steps -match 'finally \{ if \(!ended && Owns\(\)\) own\.Cancel\(\); \}' -and $steps -notmatch 'LevelUpController\?\.Cancel') 'retraining commits and cancels only the builder it opened'
 
 # ---- 2. the readers on offline runs
 $mighty = New-KmcPlanSample $kmc 'cav04-plan-mighty-l11-01'; $supreme = New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01'; $gendarme = New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01'
@@ -196,7 +197,19 @@ Refuse $mighty 'not the first of its own order' 'a follow-up attack credited as 
 Refuse $mighty 'not the first of its own order' 'the strike of another order' { param($p) (At $p 'charge-trip' 'attack').order = 7 }
 Refuse $mighty 'qualifying strike' 'a strike the product did not mark' { param($p) (At $p 'charge-trip' 'attack').qualifies = $false }
 Refuse $mighty 'owner of the declared attack die' 'a declared die that decided another roll' { param($p) $d = At $p 'charge-trip' 'die'; $d.rule = 5 }
+foreach ($pair in @('mighty-l11','charge-tripmiss'), @('supreme-l20','charge-critical'), @('gendarme-l20','charge-critical')) {
+    $world = New-KmcPlanSample $kmc "cav04-plan-$($pair[0])-01" 'unlinked-delivery'; $got = Read-Sample $world $null
+    Refused $got "Step $($pair[1]) holds a delivery of 5 by rider that no attack made" "a world where $($pair[0]) deals a second damage without an attack roll"
+    Check ($got -and $got -notlike '*arithmetic:*' -and $got -notlike '*hit points*') "OFFLINE $($pair[0]): that damage is otherwise consistent, its own natural die and hit points included"
+}
 # Sprint 04A.
+foreach ($state in 'stopped','lost') { foreach ($case in 'case C04A-2 a target immune','case C04A-2 a miss','case C04A-1 an ordinary attack') { Defect 'mighty-l11' "$state-preference" $case "the preference was $state before the strike" } }
+foreach ($step in 'charge-trip','charge-tripfails','strike-ordinary','charge-tripimmune','charge-tripmiss','charge-rush','charge-rushimmune','charge-rushmiss') {
+    Refuse $mighty "$step preference at the strike" "$step with a preference switched on that did not run" { param($p) (At $p $step 'attack').toggles[0][2] = $false }
+}
+Refuse $mighty 'charge-after preference at the strike' 'a preference still running after it was switched off' { param($p) (At $p 'charge-after' 'attack').toggles = @(,@('CavalierMightyChargeBullRushToggle:89ef64ef7634f5488f1e265b08ee635f', $false, $true)) }
+Refuse $mighty 'ran in turn-based combat' 'a step in the wrong combat mode' { param($p) Put (At $p 'charge-trip' 'attack') 'turn' @(1, 'rider') }
+Refuse $mighty 'preference was not returned' 'a combat mode that did not return' { param($p) $p.finish.mode.modeRestored = $false }
 Defect 'mighty-l11' 'any-doubled' 'case C04A-1 level 10' 'every attack has the doubled range'
 Defect 'mighty-l11' 'any-doubled' 'case C04A-1 an ordinary attack' 'an ordinary attack has the doubled range'
 Defect 'mighty-l11' 'no-immunity' 'case C04A-2 a target immune' 'the immune target is pushed'
@@ -228,7 +241,7 @@ Refuse $supreme 'multiplier left on the damage' 'an ordinary hit that the game w
 Refuse $supreme 'multiplies damage beside the weapon' 'multiplied precision damage' { param($p) @((At $p 'charge-hit' 'calc').chunks | Where-Object { $_.precision })[0].critical = 2 }
 Refuse $supreme 'multiplies damage beside the weapon' 'multiplied fire' { param($p) @((At $p 'charge-critical' 'calc').chunks | Where-Object { $_.type -ceq 'Fire' })[0].critical = 3 }
 Defect 'supreme-l20' 'no-condition' 'did not become Stunned' 'the target takes the buff and not the condition'
-Defect 'supreme-l20' 'brief-condition' 'did not become Stunned' 'the condition ends at once'
+Defect 'supreme-l20' 'brief-condition' 'did not last its rounds' 'the condition ends at once'
 Refuse $supreme 'case C04B-2 a failed save' 'a stun of the wrong length' { param($p) (At $p 'charge-critical' 'buff+').seconds = 18 }
 Refuse $supreme 'is not one d4' 'a duration of 2d4' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-critical' -and $_.k -ceq 'die' -and $_.roll -ceq 'dice' })[0].rolls = 2 }
 Refuse $supreme 'case C04B-2 a failed save' 'the wrong difficulty' { param($p) (At $p 'charge-critical' 'save').dc = 29 }
@@ -240,6 +253,8 @@ Refuse $supreme 'case C04B-2 only' 'a save after an unconfirmed threat' { param(
 Refuse $supreme 'case C04B-3' 'a save after an ordinary critical' { param($p) (At $p 'charge-critical' 'save').step = 'strike-ordinary' }
 Refuse $supreme 'case C04B-1 the base path' 'both capstones on the base path' { param($p) (Row $p 'level-20').result.sheet.features += 'CavalierTransfixingChargeFeature:x:1' }
 Refuse $gendarme 'case C04C-1' 'a Tactician on the Gendarme path' { param($p) $p.actors.rider.sheet.features += 'CavalierTacticianFeature:x:1' }
+foreach ($uses in 0, 3) { foreach ($at in 19, 20) { Refuse $gendarme "The Tactician pool remains at $at" "a hidden Tactician pool with $uses uses at level $at" { param($p)
+    $sheet = if ($at -eq 19) { $p.actors.rider.sheet } else { (Row $p 'level-20').result.sheet }; $sheet.resources = @($sheet.resources) + "CavalierTacticianResource:6fcc16a6de4db5a16f804dfad3dcc7d8:$uses" } } }
 Refuse $gendarme 'case C04C-3 no strike stuns' 'a target stunned without any buff' { param($p) @((Row $p 'charge-critical').after | Where-Object { $_.unit -ceq 't-critical' })[0].conditions = @('Stunned') }
 Refuse $gendarme 'case C04C-3 no strike stuns' 'a stunning buff' { param($p) $e = At $p 'charge-critical' 'command'; $e.k = 'buff+'; Put $e 'buff' 'Stunned:09d39b38bb7c6014394b6daced9bacd3' }
 # Zero, missing or extra cases.
@@ -281,6 +296,19 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
 } else { Write-Output '    SKIPPED the launcher''s own readers: the genuine receipt cav03-banner-charge-02 is not on this machine' }
 
 # ---- 3. the compiled engine
+# A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($temp); $optimized = $env:COMPLUS_JITMinOpts
+try {
+    $gate = Join-Path $temp 'Test-Restarted.ps1'; $seen = Join-Path $temp 'seen.txt'
+    [IO.File]::WriteAllText($gate, "param([string]`$Configuration = 'Release', [switch]`$UpdateManifest, [int]`$Code)`r`n[IO.File]::AppendAllText('$seen', 'start;')`r`n. '$(Join-Path $PSScriptRoot 'cavalier/Start-CavalierGate.ps1')'`r`n[IO.File]::AppendAllText('$seen', ('run ' + `$Configuration + ' ' + `$UpdateManifest + ' ' + `$env:COMPLUS_JITMinOpts + ';'))`r`nexit `$Code`r`n")
+    foreach ($code in 0, 7) {
+        $env:COMPLUS_JITMinOpts = $null; [IO.File]::WriteAllText($seen, ''); & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $gate -UpdateManifest -Configuration Debug -Code $code; $got = $LASTEXITCODE
+        Check ($got -eq $code -and [IO.File]::ReadAllText($seen) -ceq 'start;start;run Debug True 1;') "a restarted gate runs once, with -UpdateManifest and its configuration, and exits with $code"
+    }
+    $env:COMPLUS_JITMinOpts = $null; [IO.File]::WriteAllText($seen, ''); & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$gate' -Code 0"; Check ([IO.File]::ReadAllText($seen) -ceq 'start;run Release False ;') 'a gate called from a session runs there, unrestarted'
+} finally { $env:COMPLUS_JITMinOpts = $optimized; Remove-Item -LiteralPath $temp -Recurse -Force }
+$gates = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Test-*.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '(?m)^\. [^\r\n]*Load-CavalierProbe\.ps1' })
+Check ($gates.Count -ge 4 -and @($gates | Where-Object { $text = [IO.File]::ReadAllText($_.FullName); $at = $text.IndexOf('Start-CavalierGate.ps1'); $first = [regex]::Match($text, '(?m)^\s*(Check|Assert|Add-Type|foreach)\b'); $at -lt 0 -or $first.Success -and $first.Index -lt $at }).Count -eq 0) 'every probe gate restarts before its first check'
 Check ([CavalierPlanProbe]::Run($kmc) -eq 0) 'the compiled engine''s request checks, step shapes, custody, settlement, trace and dice hold on the genuine rules'
 Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); offline plans, readers on offline runs of the compiled product, and the compiled engine, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

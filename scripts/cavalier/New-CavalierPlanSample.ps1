@@ -11,7 +11,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
         $features = @('CavalierChargeFeature:x:1'); if (-not $gendarme) { $features += 'CavalierTacticianFeature:x:1' }
         if ($Level -eq 20) { $features += $(if ($gendarme) { 'CavalierTransfixingChargeFeature:x:1' } else { 'CavalierSupremeChargeFeature:x:1' }) }
         return [ordered]@{ level = $Level; cavalier = $Level; race = 'Human'; archetypes = @($(if ($gendarme) { 'CavalierGendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })); orders = @([string]$plan.actors.rider.order)
-            stats = [ordered]@{ BaseAttackBonus = $Level }; features = $features; abilities = @() }
+            stats = [ordered]@{ BaseAttackBonus = $Level }; features = $features; abilities = @(); resources = @('CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f:6') + $(if (-not $gendarme) { 'CavalierTacticianResource:6fcc16a6de4db5a16f804dfad3dcc7d8:1' }) }
     }
     for ($i = 0; $i -lt $plan.steps.Count; $i++) { if ($plan.steps[$i].do -ceq 'levelUp') { $played.steps[$i].result = [ordered]@{ levels = @(); sheet = Sheet ([int]$plan.steps[$i].to) } } }
     $first = [int]$plan.actors.rider.level; $mounts = 2 * @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count; $charges = @($plan.steps | Where-Object { $_.do -ceq 'charge' }).Count
@@ -23,7 +23,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
         plan = [ordered]@{ identity = [ordered]@{ version = 1; name = $selection.name; sha256 = $selection.sha256; manifestSha256 = $selection.manifestSha256; steps = $plan.steps.Count }; units = $units
             actors = [ordered]@{ rider = [ordered]@{ levels = @(1..$first | ForEach-Object { @{ nextLevel = $_ } }); petLevels = @(); sheet = Sheet $first } }
             publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true }; events = $played.events; forced = $played.forced; errors = $played.errors; steps = $played.steps
-            finish = [ordered]@{ unusedDice = $played.unused; selection = $true; peace = $true; mounted = 0; marks = 0; aiReasserted = 0; controls = $controls; f = 999999 }; diceReleased = $played.released } }
+            finish = [ordered]@{ unusedDice = $played.unused; selection = $true; peace = $true; mounted = 0; marks = 0; aiReasserted = 0; controls = $controls; mode = [ordered]@{ turnBased = $false; autoEndRestored = $true; modeRestored = $true }; f = 999999 }; diceReleased = $played.released } }
     $request = [ordered]@{ runId = $RunId; scenario = 'cavalier-plan'; commit = 'a' * 40; dllSha256 = 'b' * 64; cavalierCold = $source; cavalierPlan = $selection }
     $game = [ordered]@{ scenario = 'cavalier-plan'; nativeCastRequestCount = $controls.requests; dispatchAcceptedCount = $controls.accepted; dispatchRejectedCount = 0; registeredRelationshipShellCount = $controls.shells
         relationshipProcessBindingCount = $controls.bindings; cavalierIsolatedCold = [ordered]@{ owner = [ordered]@{ id = $units.owner.id }; combatFixture = $fixture } }

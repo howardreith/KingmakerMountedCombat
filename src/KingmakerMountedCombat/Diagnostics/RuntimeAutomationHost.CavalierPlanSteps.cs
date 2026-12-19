@@ -188,10 +188,17 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var goal = PlanLanePoint(0f);
             var mover = PlanMountOf(actor) ?? actor;
-            yield return PlanReady(actor, false);
-            SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
-            ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
-            yield return PlanWait(() => BannerDistance(mover.Position, goal) < 1f && actor.Commands.Empty && mover.Commands.Empty, 20, "the ground order");
+            // An order that ends short of the point (a body in the way) is given again, three times at most.
+            for (var order = 1; order == 1 || order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
+            {
+                yield return PlanReady(actor, false);
+                SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
+                ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
+                result["orders"] = order;
+                var given = elapsedSeconds;
+                yield return PlanWait(() => elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty, 20, "the ground order");
+            }
+            if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from the arena's start");
             result["gap"] = BannerDistance(mover.Position, goal);
         }
 
@@ -533,13 +540,14 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanSetMode(Game game, bool turns, JObject result)
         {
-            if (!PlanPeace(game) || turns == (planMode != null)) throw new InvalidOperationException("The mode changes only out of combat, and only when it differs");
-            if (!turns) { result["restored"] = PlanEndMode(); return PlanFrames(2); }
-            planMode = new NativeModeTransitionProbe(true);
+            // Each mode is the plan's own, whatever the installation prefers: the one before it is returned first, the last one at the finish.
+            if (!PlanPeace(game)) throw new InvalidOperationException("The mode changes only out of combat");
+            if (planMode != null) result["restored"] = PlanEndMode();
+            planMode = new NativeModeTransitionProbe(turns);
             result["original"] = planMode.OriginalValue;
             planMode.DispatchTemporaryValueIfRequired();
-            planAutoEnd = new Phase3dHorseScenarioTranche.NativeAutomaticEndProbe(false);
-            return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, "turn-based mode");
+            if (turns) planAutoEnd = new Phase3dHorseScenarioTranche.NativeAutomaticEndProbe(false);
+            return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
         }
 
         // The actor's next turn. Every other controllable turn of the plan's units is ended by the native End input.
@@ -668,16 +676,27 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanLive();
                 if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
             }
+            // Taken in the same call that opened it, before anything else can run: after a wait only this controller is still the retraining's.
+            // The first level fills a native copy under the same identity; its commit turns the actor itself into that copy.
+            void Take()
+            {
+                var next = ui.LevelUpController;
+                var unit = ui.Unit;
+                if (next == null || ReferenceEquals(next, own) || !ReferenceEquals(ui, game.UI.CharacterBuildController) || !ReferenceEquals(next.Unit, unit) ||
+                    (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
+                own = next;
+                subject = unit;
+            }
             var ended = false;
             try
             {
                 build.StartRespec(actor.Descriptor);
+                Take();
                 while (!ended)
                 {
-                    own = ui.LevelUpController;
-                    subject = ui.Unit;
                     PlanChoices(build, step, build.Levels.Count + 1);
                     ended = !build.CommitBuilderLevel(Require);
+                    if (!ended) Take();
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;

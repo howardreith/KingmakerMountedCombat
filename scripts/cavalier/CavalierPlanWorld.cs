@@ -225,6 +225,9 @@ public static partial class CavalierChargeProbe
                 var root = Blank<Buff>(); Set(root, "Owner", rider.Descriptor); Set(root, "Active", true); effects.GetMethod("Capture", F).Invoke(scope, new object[] { root }); Set(command, "Strike", scope);
                 var shell = Blank<UnitUseAbility>(); Set(shell, "Executor", rider); Set(shell, "Target", wrapper); Act(shell); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
             }
+            // A preference that is no longer what the player set when the strike lands.
+            var toggles = ((FactCollection)rider.Descriptor.ActivatableAbilities).RawFacts.Cast<ActivatableAbility>().Where(a => a.IsOn).ToArray(); bool control = new[] { "t-tripimmune", "t-tripmiss", "t-rushimmune", "t-rushmiss", "t-tripfails" }.Contains(target) && (target != "t-tripfails" || !charge);
+            if (control && (planFault == "stopped-preference" || planFault == "lost-preference")) foreach (var toggle in toggles) { Set(toggle, "IsRunning", false); if (planFault == "lost-preference") Set(toggle, "m_IsOn", false); }
             Pass(0.5); rider.CombatState.Cooldown.StandardAction = 6f; rider.CombatState.Cooldown.MoveAction = charge ? 3f : 0f; delivering = command;
             Action<int> swing = number =>
             {
@@ -238,6 +241,9 @@ public static partial class CavalierChargeProbe
             };
             swing(0); if (planFault == "second-swing" && charge) swing(1);
             if (planFault == "extra-delivery" && charge && delivered.AttackRoll.IsHit) Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(weapon, Size.Medium, new PhysicalDamage(new DiceFormula(1, DiceType.D8)))) { AttackRoll = delivered.AttackRoll });
+            // A native damage rule of the rider's own that no attack roll belongs to, with its own natural die and real hit points.
+            if (planFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
+            foreach (var toggle in toggles) { Set(toggle, "IsRunning", true); Set(toggle, "m_IsOn", true); }
             Act(command); delivering = null; Pass(0.5); result["attacks"] = 1; result["acted"] = true;
         }
 
@@ -260,7 +266,7 @@ public static partial class CavalierChargeProbe
                     if (injected.Contains(kind)) result["injected"] = true;
                     switch (kind)
                     {
-                        case "arena": case "mount": break;
+                        case "arena": case "mount": case "mode": break;
                         case "equip": string item = (string)step["item"]; Hold(item.StartsWith("b0bd0c59") ? spear : item.StartsWith("308494ef") ? sword : item.StartsWith("6fd0a849") ? plain : null); break;
                         case "levelUp": Level((int)step["to"]); break;
                         case "toggle": Toggle(!(bool)step["on"] ? "Off" : ((string)step["ability"]).Contains("Trip") ? "Trip" : "BullRush"); result["acted"] = true; break;

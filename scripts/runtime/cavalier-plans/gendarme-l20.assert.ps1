@@ -14,6 +14,9 @@ Case 'C04C-1 the Gendarme path holds Transfixing Charge alone, from level 20, an
         Assert-KmcPlanEqual (@($sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ',') '25d03c8015ffc2c5485ec5a7251a176b' 'archetype'
         $all = @($sheet.features) + @($sheet.abilities)
         if (@($all | Where-Object { [string]$_ -clike 'Cavalier*Tactician*' -or [string]$_ -clike 'CavalierSupremeCharge*' }).Count) { throw 'A base-path feature remains.' }
+        # A pool can outlive the feature that brought it, also when it is empty.
+        if (@($sheet.resources | Where-Object { [string]$_ -clike '*:6fcc16a6de4db5a16f804dfad3dcc7d8:*' }).Count) { throw "The Tactician pool remains at $($sheet.level)." }
+        if (@($sheet.resources).Count -eq 0) { throw "No resource was recorded at $($sheet.level)." }
         Assert-KmcPlanEqual @($all | Where-Object { [string]$_ -clike 'CavalierTransfixingChargeFeature:*' }).Count ([int]($sheet.level -eq 20)) 'capstone'
     }
     Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'level-20').result.sheet.level 20 'level'

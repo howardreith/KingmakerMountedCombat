@@ -23,6 +23,7 @@
     "rooted": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 17, "CMD": 12}, "facts": ["783c4048cef012c4382457e37b528e4c"]}
   },
   "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "weapon-10", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "arena-10", "do": "arena", "actor": "rider"},
     {"id": "mount-10", "do": "mount", "actor": "rider"},

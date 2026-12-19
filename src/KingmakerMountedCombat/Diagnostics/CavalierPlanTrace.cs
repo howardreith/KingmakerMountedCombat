@@ -332,6 +332,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["order"] = Id(order(attack));
                     row["qualifies"] = CavalierChargeEffects.IsQualifying(attack, attack.Initiator);
                     row["standing"] = Standing();
+                    // The attacker's preferences as they stand at this strike: switched on and running are two native states.
+                    row["toggles"] = Rows(attack.Initiator.Descriptor.ActivatableAbilities.Enumerable.Where(a => a.IsOn || a.IsRunning), a => new JArray(Of(a.Blueprint), a.IsOn, a.IsRunning));
                     return;
                 case "roll":
                     var roll = (RuleAttackRoll)rule;

@@ -10,6 +10,7 @@ using Kingmaker.EntitySystem.Stats;
 using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
+using TurnBased.Controllers;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -66,6 +67,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
             fixtureAdmission.AssertLive();
+            if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
         private bool PlanHeld() => LaunchPhaseHeld(request.EvidenceRoot) && LockStillHeld(request.EvidenceRoot);
@@ -276,6 +278,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["level"] = d.Progression.CharacterLevel, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["race"] = d.Progression.Race?.RaceId.ToString(),
                 ["archetypes"] = new JArray(d.Progression.Classes.SelectMany(c => c.Archetypes).Select(a => (object)CavalierPlanTrace.Of(a)).ToArray()),
                 ["orders"] = new JArray(graph.Orders.Where(o => d.Progression.Features.HasFact(o.Value)).Select(o => (object)o.Key.ToString()).ToArray()),
+                ["resources"] = new JArray(d.Resources.PersistantResources.Select(r => (object)(CavalierPlanTrace.Of(r.Blueprint) + ":" + r.Amount)).ToArray()),
                 ["stats"] = PlanStats(unit, StatType.BaseAttackBonus, StatType.Strength, StatType.Dexterity, StatType.Charisma, StatType.Initiative, StatType.AC, StatType.HitPoints),
                 ["features"] = new JArray(d.Progression.Features.Enumerable.Select(f => (object)(CavalierPlanTrace.Of(f.Blueprint) + ":" + f.GetRank())).ToArray()),
                 ["abilities"] = new JArray(d.Abilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint)).Concat(
@@ -350,7 +353,9 @@ namespace KingmakerMountedCombat.Diagnostics
             try { planAutoEnd?.Dispose(); }
             finally
             {
-                row["autoEndRestored"] = planAutoEnd != null && planAutoEnd.Restored && planAutoEnd.MatchesOriginal;
+                row["turnBased"] = planMode.TemporaryValue;
+                // Only a turn-based segment holds the native automatic end of a turn.
+                row["autoEndRestored"] = planAutoEnd == null ? !planMode.TemporaryValue : planAutoEnd.Restored && planAutoEnd.MatchesOriginal;
                 planAutoEnd = null;
                 var mode = planMode;
                 planMode = null;
@@ -359,9 +364,26 @@ namespace KingmakerMountedCombat.Diagnostics
             return row;
         }
 
+        private JObject PlanStopped()
+        {
+            var game = Game.Instance;
+            var turn = game.TurnBasedCombatController.CurrentTurn;
+            var live = planUnits.Values.Where(unit => unit.IsInState).ToArray();
+            var rider = PlanMountedRider();
+            return new JObject { ["f"] = Time.frameCount, ["seconds"] = elapsedSeconds, ["paused"] = game.IsPaused, ["mode"] = game.CurrentMode.ToString(), ["combat"] = game.Player.IsInCombat,
+                ["turnBased"] = CombatController.IsInTurnBasedCombat(), ["turn"] = turn == null ? null : new JArray(PlanName(turn.Unit), turn.Status.ToString()),
+                ["lane"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd)), ["units"] = PlanStates(live),
+                ["commands"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue).Where(command => command != null).Select(command => (object)new JArray(PlanName(unit), command.GetType().Name,
+                    PlanName(command.TargetUnit), command.IsStarted, command.IsActed, command.IsFinished, command.Result.ToString()))).ToArray()),
+                ["pair"] = rider == null ? null : relationship.World.ForActor(rider).Combat.LastStockAttackObservation };
+        }
+
         // On every path out of the steps: the dice patch and the observers go, the turn-based preference returns.
         private void PlanRelease()
         {
+            // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
+            var last = (plan["steps"] as JArray)?.LastOrDefault();
+            if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
             try { if (planMode != null) plan["abortedMode"] = PlanEndMode(); }
             finally
             {
