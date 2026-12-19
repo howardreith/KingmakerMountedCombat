@@ -76,6 +76,9 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature Charge;
         // Sprint 04A Mighty Charge (CavalierMightyBlueprints): the level 11 feature and its two preference toggles.
         internal BlueprintFeature MightyCharge;
+        // Sprint 04B (CavalierCapstoneBlueprints): Supreme Charge and the two native conditions it applies.
+        internal BlueprintFeature SupremeCharge;
+        internal BlueprintBuff Stunned, Staggered;
         internal Kingmaker.UnitLogic.ActivatableAbilities.BlueprintActivatableAbility MightyTrip, MightyBullRush;
         internal BlueprintAbility ChallengeAbility;
         internal BlueprintAbilityResource ChallengeResource;
@@ -317,6 +320,7 @@ namespace KingmakerMountedCombat.Integration
             CavalierTacticianBlueprints.Build(graph, byId, host);
             CavalierBannerBlueprints.Build(graph, byId, host);
             CavalierMightyBlueprints.Build(graph, byId, host);
+            CavalierCapstoneBlueprints.Build(graph, byId, host);
 
             graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
             InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
@@ -449,6 +453,7 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.Banner: return graph.Banner;
                 case CavalierGrant.GreaterBanner: return graph.GreaterBanner;
                 case CavalierGrant.MightyCharge: return graph.MightyCharge;
+                case CavalierGrant.SupremeCharge: return graph.SupremeCharge;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
@@ -540,6 +545,7 @@ namespace KingmakerMountedCombat.Integration
                 Need(CavalierTacticianBlueprints.Shape(graph), "the Tactician tiers, selection, pool, both forms, variants and share buffs");
                 Need(CavalierBannerBlueprints.Shape(graph), "the Banner feature, aura, 60-foot area and member effect, and Greater Banner");
                 Need(CavalierMightyBlueprints.Shape(graph), "Mighty Charge and its two exclusive preference toggles");
+                Need(CavalierCapstoneBlueprints.Shape(graph), "Supreme Charge at 20 and its native conditions");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {
                     var entry = graph.Progression.LevelEntries[level - 1];
@@ -572,7 +578,7 @@ namespace KingmakerMountedCombat.Integration
                 Need(CavalierBlueprintIds.Reserved.All(identity => !byId.TryGetValue(identity.Guid, out var held) || !graph.Registered.Any(item => ReferenceEquals(item, held))), "reserved identities stay unregistered");
                 // Every native blueprint the graph references still resolves to itself under its own identity (a save names it).
                 var natives = new BlueprintScriptableObject[] { graph.Class?.BaseAttackBonus, graph.Class?.FortitudeSave, graph.Class?.ReflexSave, graph.Class?.WillSave,
-                    graph.AnimalClass, graph.CombatPick, graph.HalflingRace }
+                    graph.AnimalClass, graph.CombatPick, graph.HalflingRace, graph.Stunned, graph.Staggered }
                     .Concat(graph.ProficiencyDonors ?? new BlueprintFeature[0]).Concat((graph.TeamworkFeats ?? new BlueprintFeature[0]).Where(feat => !ReferenceEquals(feat, null))).ToArray();
 
                 Need(natives.All(native => !ReferenceEquals(native, null) && byId.TryGetValue(native.AssetGuid ?? "", out var held) && ReferenceEquals(held, native)),

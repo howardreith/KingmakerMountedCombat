@@ -105,6 +105,7 @@ namespace KingmakerMountedCombat.Tests
                 if (level == 12) expected.Add(CavalierGrant.DemandingChallenge);
                 if (level == 11) expected.Add(CavalierGrant.MightyCharge);
                 if (level == 14) expected.Add(CavalierGrant.GreaterBanner);
+                if (level == 20) expected.Add(CavalierGrant.SupremeCharge);
                 if (level == 17) expected.Add(CavalierGrant.MasterTactician);
                 if (level == 6 || level == 12 || level == 18) expected.Add(CavalierGrant.BaseCombatPick);
                 TestRunner.True(bound.SequenceEqual(expected), "bound grants at " + level + ": " + string.Join(",", bound));
@@ -321,7 +322,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(CavalierClassEligibility.MayTakeLevel(false), "a character may");
         }
 
-        private static readonly string[] MightyChargeKeys = { "MightyCharge.Feature", "MightyCharge.TripToggle", "MightyCharge.TripBuff", "MightyCharge.BullRushToggle", "MightyCharge.BullRushBuff" };
+        private static readonly string[] MightyChargeKeys = { "MightyCharge.Feature", "MightyCharge.TripToggle", "MightyCharge.TripBuff", "MightyCharge.BullRushToggle", "MightyCharge.BullRushBuff", "SupremeCharge.Feature" };
         private static int Position(string key) => Array.FindIndex(CavalierBlueprintIds.All, identity => identity.Key == key);
 
         private static void IdentitiesAreDerivedAndUnique()

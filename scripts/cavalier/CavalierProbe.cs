@@ -233,6 +233,8 @@ public static class CavalierChassisProbe
             typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconAbility, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierMightyBlueprints"), donor), iconAbility);
         }
+        foreach (string condition in new[] { "StunnedGuid", "StaggeredGuid" })
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierCapstoneBlueprints"), condition), New<BlueprintBuff>(condition));
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
@@ -2311,6 +2313,29 @@ public static class CavalierChassisProbe
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
+    // Cavalier Sprint 04B registration: Supreme Charge at 20 on the base path, with the native Stunned and Staggered conditions.
+    public static int RunSupremeRegistration(Assembly product)
+    {
+        kmc = product; passed = 0; failures.Clear();
+        Type unity = typeof(BlueprintFeature);
+        while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
+        cachedPtr = unity.GetField("m_CachedPtr", F);
+        Natives n = NativeLibrary();
+        object graph = Register(n.ById, n.All);
+        var feature = (BlueprintFeature)Get(graph, "SupremeCharge");
+        Check(feature.AssetGuid == (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "SupremeCharge.Feature") && ReferenceEquals(n.ById[feature.AssetGuid], feature), "C04B-1 Supreme Charge is registered under its reserved identity");
+        LevelEntry[] entries = ((BlueprintProgression)Get(graph, "Progression")).LevelEntries;
+        Check(entries.Sum(e => e.Features.Count(f => ReferenceEquals(f, feature))) == 1 && entries[19].Features.Contains(feature) && !entries[18].Features.Contains(feature), "C04B-1 Supreme Charge at 20, not 19, once");
+        Type holder = K("KingmakerMountedCombat.Integration.CavalierCapstoneBlueprints");
+        Check(ReferenceEquals(Get(graph, "Stunned"), n.ById[(string)Get(holder, "StunnedGuid")]) && ReferenceEquals(Get(graph, "Staggered"), n.ById[(string)Get(holder, "StaggeredGuid")]), "C04B-2 the native Stunned and Staggered conditions, unchanged");
+        Check(!ReferenceEquals(feature.Icon, null) && feature.ComponentsArray.Length == 1 && feature.ComponentsArray[0].GetType().Name == "CavalierCapstoneCharge", "C04B-1 one damage component and an icon");
+        Natives bare = NativeLibrary(); bare.ById.Remove((string)Get(holder, "StunnedGuid")); string refused = null;
+        try { Register(bare.ById, bare.All); } catch (Exception e) { refused = (e.InnerException ?? e).Message; }
+        Check(refused != null && refused.Contains("stunned condition") && !bare.ById.ContainsKey(feature.AssetGuid), "a missing native condition refuses registration by name and changes nothing");
+        Console.WriteLine("  Supreme Charge registration probe: PASS=" + passed + " FAIL=" + failures.Count);
+        return failures.Count == 0 && passed > 0 ? 0 : 1;
+    }
+
     public static int RunChallenge(Assembly product)
     {
         kmc = product;
@@ -2424,8 +2449,8 @@ public static class CavalierChassisProbe
         Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:FighterFeatSelection" &&
             layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+FighterFeatSelection" &&
             layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:FighterFeatSelection" &&
-            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" && layout[10] == "11:CavalierMightyChargeFeature" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+            layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" && layout[10] == "11:CavalierMightyChargeFeature" && layout[19] == "20:CavalierSupremeChargeFeature" &&
+            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17 && i != 19).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&

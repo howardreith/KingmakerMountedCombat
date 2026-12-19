@@ -59,7 +59,7 @@ namespace KingmakerMountedCombat.Domain
         internal static readonly CavalierGrant[] ImplementedGrants =
             { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge, CavalierGrant.CavaliersCharge, CavalierGrant.DemandingChallenge,
               CavalierGrant.TacticianSelection, CavalierGrant.GreaterTactician, CavalierGrant.MasterTactician,
-              CavalierGrant.Banner, CavalierGrant.GreaterBanner, CavalierGrant.MightyCharge };
+              CavalierGrant.Banner, CavalierGrant.GreaterBanner, CavalierGrant.MightyCharge, CavalierGrant.SupremeCharge };
 
         // A grant the class progression does not hold itself: the mount bond is each order's own level 1 choice, so the order is
         // resolved before the companion.
