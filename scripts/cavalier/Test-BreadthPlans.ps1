@@ -72,9 +72,16 @@ Alter 'lion-share' 'from him afterwards' 'a late ally who never came near' { par
 Alter 'lion-share' 'was not given for 30 s' 'a share of fewer rounds' { param($p) $e = @($p.events | Where-Object { $_.step -ceq 'share' -and $_.k -ceq 'buff+' })[0]; $e.seconds -= 6; $e.end -= 6 }
 Alter 'lion-share' 'the share command' 'a Gendarme who can share' { param($p) (Row $p 'share-gendarme').result.held = $true }
 Wide 'paw-reaction' 'guard-free' 'rolled 2 dice' 'the check of the dog''s defense costs nothing'
-Wide 'paw-reaction' 'reaction-forgotten' 'hit-owed' 'the ward''s reroll leaves no debt'
+Wide 'paw-reaction' 'reaction-forgotten' 'hit-owed result' 'the ward''s reroll leaves no debt'
 Wide 'paw-reaction' 'debt-kept' 'was not paid at the start of his turn' 'the debt is never paid'
 Alter 'paw-reaction' 'result is' 'a checked hit that stood' { param($p) (At $p 'hit-checked' 'roll').result = 'Hit' }
+Alter 'paw-reaction' 'litany-owed wards spent' 'another ward in the place of the one he kept' { param($p) @((Seen $p 'litany-owed' 'rider').buffs | Where-Object { [string]$_.buff -clike 'CavalierPawWardWillBuff:*' })[0].instance = 999999 }
+Alter 'paw-reaction' 'hit-checked actions of rider' 'a reaction paid at once and owed as well' { param($p) (Seen $p 'hit-checked' 'rider').actions[2] = 6 }
+Alter 'paw-reaction' 'rider-two actions' 'a debt that takes his move action too' { param($p) (Seen $p 'rider-two' 'rider').actions[1] = 3 }
+Alter 'paw-reaction' 'rider-two actions of the dog' 'a debt that the dog pays with him' { param($p) (Seen $p 'rider-two' 'riderMount').actions[2] = 6 }
+Alter 'paw-reaction' 'the reason of hit-owed' 'a dog that was not defended because the preference was off' { param($p) (At $p 'hit-owed' 'defense').refusal = 'PreferenceOff' }
+Alter 'paw-reaction' 'hit-checked total' 'a check whose sum is another one' { param($p) (At $p 'hit-checked' 'skill').total += 1 }
+Alter 'paw-reaction' 'effects of the spell' 'a failed save without its effect' { param($p) foreach ($e in @($p.events | Where-Object { $_.step -ceq 'litany-owed' -and $_.k -ceq 'buff+' })) { $e.unit = 'riderMount' } }
 # The engine's own verdict on a mounted charge: the compiled method that PlanCharge asks, on the traces recorded above and on the same ones altered.
 $decides = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost').GetMethod('PlanOneCharge', [Reflection.BindingFlags]'Static,NonPublic')
 function Charged([string]$Step, [bool]$Pounce, [bool]$Accepted, [string]$Name, [scriptblock]$Edit, [string]$Foe = $Step.Replace('charge-', 't-')) {

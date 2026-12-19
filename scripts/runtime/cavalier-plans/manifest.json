@@ -24,6 +24,6 @@
     { "name": "orders-gendarme", "sha256": "0191a4f3315142df96e0f88c04c10389192b14f5fd632faafc9d90092aa6ebdc", "runs": ["cav08-plan-orders-gendarme-01", "cav08-plan-orders-gendarme-02"] },
     { "name": "flame-pair", "sha256": "8324c40207fef39d816a99464220325a80cf7e6fcc07862c073ccbc209bda6d3", "runs": ["cav08-plan-flame-pair-01", "cav08-plan-flame-pair-02"] },
     { "name": "lion-share", "sha256": "af5eeb9a8cd66dc346d7c03f52555c9a24649c0bbbfa494ae6dbe5dd0fe21627", "runs": ["cav08-plan-lion-share-01", "cav08-plan-lion-share-02"] },
-    { "name": "paw-reaction", "sha256": "aa6fa916332ac21e0ba9ba655f6e623a8633eabfa26b6b2aa4291b0c56fcefcc", "runs": ["cav08-plan-paw-reaction-01", "cav08-plan-paw-reaction-02"] }
+    { "name": "paw-reaction", "sha256": "1dc837cfc063b36c4a8510e6d5ab328d1caca4658ad673867d192b794db17e5b", "runs": ["cav08-plan-paw-reaction-01", "cav08-plan-paw-reaction-02"] }
   ]
 }

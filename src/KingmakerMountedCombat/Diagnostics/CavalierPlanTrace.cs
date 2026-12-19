@@ -86,6 +86,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 harmony.Patch(die, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(BeforeDie), flags)), new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(AfterDie), flags)));
                 harmony.Patch(Count, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(Counting), flags)));
                 subscription = EventBus.Subscribe(this);
+                defenses = MountedCombatDefenseService.Current;
+                if (defenses != null) defenses.Observed += Defended;
             }
             catch { Dispose(); throw; }
         }
@@ -94,12 +96,29 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (!ReferenceEquals(active, this)) return;
             active = null;
+            if (defenses != null) defenses.Observed -= Defended;
             try { subscription?.Dispose(); }
             finally
             {
                 harmony.UnpatchAll(HarmonyId);
                 DiceReleased = !Patched(die) && !Patched(Count);
             }
+        }
+
+        // The product's own decision whether a ridden mount is defended against a hit, with the reason it was not.
+        private MountedCombatDefenseService defenses;
+
+        private void Defended(MountedCombatDefenseRecord record)
+        {
+            UnitEntityData Named(string id) => units.FirstOrDefault(unit => unit.UniqueId == id);
+            var row = Begin("defense", Named(record.Rider));
+            if (row == null) return;
+            row["mount"] = name(Named(record.Mount));
+            row["by"] = name(Named(record.Attacker));
+            row["roll"] = Id(record.Rule);
+            row["refusal"] = record.Refusal.ToString();
+            row["attempted"] = record.Attempted;
+            row["negated"] = record.Negated;
         }
 
         // The installed Harmony 1 adapter throws for a method that was never patched.
