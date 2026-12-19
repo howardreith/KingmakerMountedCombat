@@ -29,6 +29,8 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             }
             if ($choice.Name -ceq 'Tactician.Selection') { $key = if ($value -ceq '6337b37f2a7c11b4ab0831d6780bce2a') { 'ShakeItOff' } else { 'TandemTrip' } }
             $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value) -or $choice.Name -ceq 'Tactician.Selection') { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
+        # The Tactician choices as the builder recorded them in the first native runs: Tandem Trip on level 1, and Outflank on level 9.
+        if (Test-KmcOwnWriter $RunId) { foreach ($row in @(1, 'TandemTrip', 'd26eb8ab2aabd0e45a4d7eec0340bbce'), @(9, 'Outflank', '422dab7309e1ad343935f33a4d6e9f11')) { if ($rows.Count -ge $row[0]) { $rows[$row[0] - 1].choices = @($rows[$row[0] - 1].choices) + "CavalierTacticianSelection=$($row[1])"; $sheet.features = @($sheet.features | Where-Object { $_ -cnotlike "$($row[1]):*" }) + "$($row[1]):$($row[2]):1" } } }
         if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Paw') { $sheet.features += @('Challenge','Ward','Ferocity','Slayer' | ForEach-Object { "CavalierPaw${_}Feature:x:1" }) }
         if ($want.order -ceq 'Sword' -and $want.level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }

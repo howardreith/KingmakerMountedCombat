@@ -109,7 +109,7 @@ public static partial class CavalierChassisProbe
         {
             __result = Hands.ContainsKey(unit) && unit.Descriptor.State.IsConscious && Ground.Apart(unit, enemy) < Ground.Reach(unit, enemy); return false;
         }
-        public static bool Near(UnitEntityData unit, UnityEngine.Vector3 point, float radius, ref bool __result) { __result = orderFault == "share-far" || Ground.Apart(unit.Position, point) <= radius + Bodies[unit.View]; return false; }
+        public static bool Near(UnitEntityData unit, UnityEngine.Vector3 point, float radius, ref bool __result) { __result = orderFault == "share-far" || Ground.Sees(point, unit.Position) && Ground.Apart(unit.Position, point) <= radius + Bodies[unit.View]; return false; }
         // The native modifier carries its component's engine name, which the product's shield recognizes as its own.
         public static ModifiableValue.Modifier Named(ModifiableValue stat, int value, GameLogicComponent source, ModifierDescriptor desc) { string name = null; if (!ReferenceEquals(source, null)) { FieldInfo own = source.GetType().GetField("ComponentName", F); if (own != null) name = (string)own.GetValue(null); else names.TryGetValue(source, out name); } return stat.AddModifier(value, ReferenceEquals(source, null) ? null : source.Fact, name, desc); }
         // The native grip: a one-handed melee weapon is held in both hands while the other hand holds nothing. Only who came with a class kit has a second hand here.
@@ -263,7 +263,9 @@ public static partial class CavalierChassisProbe
         {
             this.plan = plan; this.natives = natives; this.game = game;
             foreach (string name in new[] { "rider", "second" }.Where(n => plan["actors"][n] != null)) { int at = (int)plan["actors"][name]["level"]; Add(name, 0.5f, name == "rider" ? 0f : -5f, at); Add(name + "Mount", 0.9f, name == "rider" ? 0f : -6f, 0); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, plan["actors"][name]); Grow(name, 0, 1); Rest(name); foreach (var trait in new[] { anatomist, birthmark }) units[name].Descriptor.Progression.Features.AddFeature(trait); Grow(name, 1, at); }
-            Add("owner", 0.5f, -7f, 1); Add("ownerMount", 0.9f, -8f, 0); Add("main", 0.5f, -9f, 0); level = (int)plan["actors"]["rider"]["level"]; meddler.Rider = units["rider"]; silent = orderFault == "first-no-reroll" ? units["rider"] : null;
+            Add("owner", 0.5f, -7f, 1); Add("ownerMount", 0.9f, -8f, 0); Add("main", 0.5f, -9f, 0);
+            // The units as the first native records name them: the hires and the foundation's owner, his horse, and the pregenerated fighter.
+            foreach (string name in new[] { "rider", "second", "owner" }.Where(units.ContainsKey)) units[name].Descriptor.Blueprint.AssetGuid = "baaff53a675a84f4983f1e2113b24552"; units["ownerMount"].Descriptor.Blueprint.AssetGuid = "4016c7db400ab721ff125aef9e65e202"; units["main"].Descriptor.Blueprint.AssetGuid = "b5625271e8820de42ae05f1e5d05ec9b"; level = (int)plan["actors"]["rider"]["level"]; meddler.Rider = units["rider"]; silent = orderFault == "first-no-reroll" ? units["rider"] : null;
             if (plan["actors"]["second"] != null) units["second"].Descriptor.Alignment.Initialize(Alignment.LawfulGood);
         }
         BlueprintScriptableObject Print(JToken key)
@@ -494,7 +496,7 @@ public static partial class CavalierChassisProbe
             if (refuse && !data.IsAvailable) { result["acted"] = false; return; }
             if (!refuse) Ready((string)step["actor"], blueprint.ActionType == UnitCommand.CommandType.Swift, false);
             if (!refuse) Near((string)step["actor"], (string)step["target"], blueprint);
-            var command = new UnitUseAbility(data, new TargetWrapper(target)); CavalierChassisProbe.Put(command, "Executor", caster); result["action"] = data.Blueprint.ActionType.ToString(); result["available"] = data.IsAvailable; result["canTarget"] = data.CanTarget(new TargetWrapper(target)); result["field"] = new JArray(units.Where(u => !gone.Contains(u.Key)).Select(u => (object)new JArray(u.Key, Ground.Apart(u.Value, caster), OrderStubs.Bodies[u.Value.View], true, OrderStubs.Party.Contains(u.Value) == OrderStubs.Party.Contains(caster), true)).ToArray()); result["command"] = Id(command);
+            var command = new UnitUseAbility(data, new TargetWrapper(target)); CavalierChassisProbe.Put(command, "Executor", caster); result["action"] = data.Blueprint.ActionType.ToString(); result["available"] = data.IsAvailable; result["canTarget"] = data.CanTarget(new TargetWrapper(target)); result["field"] = new JArray(units.Where(u => !gone.Contains(u.Key)).Select(u => (object)new JArray(u.Key, Ground.Apart(u.Value, caster), OrderStubs.Bodies[u.Value.View], Ground.Sees(caster.Position, u.Value.Position), OrderStubs.Party.Contains(u.Value) == OrderStubs.Party.Contains(caster), true)).ToArray()); result["command"] = Id(command);
             TimeSpan started = game.Player.GameTime; Phase(command, true, UnitCommand.ResultType.None); if (!refuse) Pass(blueprint.Animation == Kingmaker.Visual.Animation.Kingmaker.Actions.UnitAnimationActionCastSpell.CastAnimationStyle.Immediate ? 0.1 : Casts);
             UnitCommand.ResultType done; var arguments = new object[] { command, null }; typeof(OrderStubs).GetMethod("Cast", F).Invoke(null, arguments); done = (UnitCommand.ResultType)arguments[1];
             var c = caster.CombatState.Cooldown;
@@ -624,7 +626,7 @@ public static partial class CavalierChassisProbe
             }
             finally { EventBus.Unsubscribe(flame); EventBus.Unsubscribe(breadth); ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(banner); CavalierChassisProbe.Ride(null, null, null); }
             return new JObject { { "control", new JArray(control, Control()) }, { "steps", rows }, { "events", Events }, { "forced", (JArray)Get(trace, "Forced") }, { "errors", (JArray)Get(trace, "Errors") }, { "mode", Returned() }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Get(trace, "DiceReleased") },
-                { "units", new JObject(units.Select(u => new JProperty(u.Key, new JObject { { "id", u.Value.UniqueId }, { "blueprint", "offline" }, { "body", OrderStubs.Bodies[u.Value.View] } })).ToArray()) }, { "own", own }, { "reports", new JArray(reported.Concat(CockatriceStubs.Faults).ToArray()) } };
+                { "units", new JObject(units.Select(u => new JProperty(u.Key, new JObject { { "id", u.Value.UniqueId }, { "blueprint", "Unit:" + u.Value.Blueprint.AssetGuid }, { "body", OrderStubs.Bodies[u.Value.View] } })).ToArray()) }, { "own", own }, { "reports", new JArray(reported.Concat(CockatriceStubs.Faults).ToArray()) } };
         }
         static JObject Returned() { return new JObject { { "turnBased", OrderStubs.TurnBased }, { "modeRestored", true }, { "autoEndRestored", true } }; }
         void Wait(JObject step, string on)

@@ -3,6 +3,7 @@ param($Run)
 # around it are judged by Assert-KmcOwnSaveStep for every plan that holds one; here is what they have to contain, and the ends after it.
 $king = 'CavalierLionKingResource'; $uses = 'CavalierChallengeResource'; $share = 'CavalierTacticianShareTandemTrip'; $call = 'CavalierLionCallBuff'; $ward = 'CavalierPawWardWillBuff'; $toggle = 'CavalierPawWardReactionToggle'
 $everyone = 'rider','riderMount','second','secondMount','main','owner','ownerMount'
+$called = @(Get-KmcPlanEvents $Run 'call' 'buff+' | Where-Object { [string]$_.buff -clike "${call}:*" } | ForEach-Object { [string]$_.unit })
 $warded = @(Get-KmcPlanEvents $Run 'ward' 'buff+' | Where-Object { [string]$_.buff -clike "${ward}:*" } | ForEach-Object { [string]$_.unit })
 function Pool([string]$Step, [string]$Unit, [string]$Name, [switch]$Before) { return Get-KmcPlanPool (Get-KmcPlanState $Run $Step $Unit -Before:$Before) $Name }
 function Given([string]$Step, [string]$Buff) { return @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${Buff}:*" }) }
@@ -31,7 +32,7 @@ Case 'Q11 the save keeps the uses, the choices, the effects and the pair as they
     foreach ($name in $everyone) {
         $a = Get-KmcPlanState $Run 'seen-save' $name; $b = Get-KmcPlanState $Run 'seen-saved' $name; $row = Saved $name
         foreach ($pair in @($call,'rider'), @($ward,'second')) {
-            if ($pair[0] -ceq $ward -and $warded -cnotcontains $name) { continue }
+            if (($pair[0] -ceq $ward -and $warded -cnotcontains $name) -or ($pair[0] -ceq $call -and $called -cnotcontains $name)) { continue }
             $one = @($row.buffs | Where-Object { [string]$_[0] -clike "$($pair[0]):*" }); if ($one.Count -ne 1 -or $one[0][1] -cne [string]$Run.units.($pair[1]).id) { throw "The save shows $($one.Count) effects $($pair[0]) on $name." }
             if ([Math]::Abs([double]$one[0][4] - [double]@(Get-KmcPlanBuffs $a $pair[0])[0].end) -gt 0.001) { throw "The save shows another end of $($pair[0]) on $name." } }
         $choice = @($row.toggles | Where-Object { [string]$_[0] -clike "${toggle}:*" }); if ($choice.Count -ne [int]($warded -ccontains $name)) { throw "The save shows $($choice.Count) reactions of $name." }; if ($choice.Count) { Assert-KmcPlanEqual $choice[0][1] ($name -ceq 'main') "the saved reaction of $name" }

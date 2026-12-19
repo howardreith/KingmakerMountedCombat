@@ -6,7 +6,7 @@ $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
 $script:KmcPlanShapes = [ordered]@{
-    arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most'); rest = @('actor'),@()
+    arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
@@ -137,7 +137,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
         if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
         if ($kept -and $do -cin @('attack','charge')) { Fail "$where breaks the peace of $kept." }
-        foreach ($key in 'actor','unit','of','caster','also','beside') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
+        foreach ($key in 'actor','unit','of','caster','also','beside','seen') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
@@ -149,6 +149,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             if ($lane -eq ($near -ne 0) -or $near -notin @(0,3)) { Fail "$where needs a lane distance or a band (of, min, max)." }
             if ($lane -and -not $arena) { Fail "$where uses a lane before any arena." }
             $second = @('beside','least','most' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count
+            if ($null -ne (Get-KmcPlanField $step 'seen') -and ($lane -or [string]$step.seen -cin @([string]$step.unit, [string]$step.of))) { Fail "$where asks for another unit's sight of a point beside the first." }
             if ($second -notin @(0,3) -or ($second -and $lane)) { Fail "$where needs a whole second band (beside, least, most) with its first." }
             # The bounds the game holds a place to: the arena is checked over 11 m, a band is tried on a grid of nodes from its middle, and a
             # hostile is refused nearer than 3 m or farther than 20 m from the rider who meets it, who waits at the lane's start or 2.2 m behind it.

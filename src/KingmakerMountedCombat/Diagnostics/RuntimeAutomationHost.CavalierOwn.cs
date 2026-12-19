@@ -42,7 +42,11 @@ namespace KingmakerMountedCombat.Diagnostics
             ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused,
             ["peaceful"] = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value, ["turnBased"] = CombatController.IsInTurnBasedCombat(),
             ["turnStart"] = CombatController.IsInTurnBasedCombat() ? (double?)game.TurnBasedCombatController.TurnStartTime.TotalSeconds : null,
+            // Who has turns at all, by native's own list: a mounted pair's mount is not in it.
+            ["roster"] = CombatController.IsInTurnBasedCombat() ? OwnRows(game.TurnBasedCombatController.SortedUnits, unit => unit.UniqueId) : null,
             ["units"] = OwnRows(all, unit => OwnUnit(unit, whole)),
+            // What is this mod's own, by identity: every blueprint it registers.
+            ["registered"] = whole ? new JArray(MountedRemovalPreparation.RegisteredBlueprintGuids) : null,
             ["pairs"] = OwnPairs() };
 
         private JArray OwnPairs() => OwnRows(relationship.World.Registry.Owners, pair => new JObject { ["id"] = pair.Id.ToString("N"), ["generation"] = pair.Generation, ["rider"] = pair.Rider.UniqueId, ["mount"] = pair.Mount.UniqueId, ["state"] = pair.Boundary.State.ToString(),

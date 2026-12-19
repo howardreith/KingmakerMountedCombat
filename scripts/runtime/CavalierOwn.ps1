@@ -9,7 +9,9 @@
 #     a feature or a lasting effect over a load. The first is left out, the second is printed; nothing of either may be lost, and none of it is ours.
 #   - Each effect is there in every record before its end and gone at the first moment native may end it, and none appears that was not saved.
 #   - The mounted pair is the same one, by rider, mount, pair identity and generation, in every record from its first frame to the last.
-# Needs CavalierStrikeAttempts.ps1, CavalierPlan.ps1, CavalierTactician.ps1 and CavalierParty.ps1.
+# What is ours is told by blueprint identity: each full record carries the list of every blueprint the mod registers, and that list is the one pinned for
+# the candidate in CavalierPublic.ps1.
+# Needs CavalierPublic.ps1, CavalierStrikeAttempts.ps1, CavalierPlan.ps1, CavalierTactician.ps1 and CavalierParty.ps1.
 
 $script:KmcOwnHorizon = 120.0
 $script:KmcOwnGained = @{}
@@ -20,6 +22,8 @@ $script:KmcOwnWindow = 'c2a65f18d7e3490bb8f4167e0a3dc952'
 $script:KmcOwnOwed = '0bd7e3926c5f41a8b164d8f3e27a9c50'
 $script:KmcOwnLent = 'd26eb8ab2aabd0e45a4d7eec0340bbce'
 $script:KmcOwnTandem = 'CavalierTacticianSelection:0067e86b72d5971a30deeedbd6229b4e/'
+$script:KmcOwnMounts = @{ Horse = '4016c7db400ab721ff125aef9e65e202'; RidingDog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431' }
+$script:KmcOwnDogSize = '92fb07c3d6e14a58bd23c8e1f47a0d69'
 # The three casts of the plan: the effect, the ability it comes from, its caster and its time.
 $script:KmcOwnCasts = [ordered]@{
     'Tactician share' = [pscustomobject]@{ step = 'share'; buff = 'dcfb8dcde6d6a4e72e6216b4be920ebd'; source = '815aa2a7834186dbacc8a68c88482f61'; caster = 'rider'; seconds = 60.0 }
@@ -37,8 +41,13 @@ function Get-KmcOwnUnit($State, [string]$Id, [string]$What) { $rows = @($State.u
 function Get-KmcOwnBlueprint($Named) { if ($null -eq $Named -or [string]$Named -ceq '') { return '' }; return Get-KmcPlanGuid ([string]$Named) }
 # An effect that another mod made under an identity of its own.
 function Test-KmcOwnMarker($Named) { return [string]$Named -cmatch ':[0-9a-f]{32}#' }
-# Nothing of this mod, and not a feat a share lends.
-function Test-KmcOwnForeign([string]$Line) { return $Line -cmatch '^(feature|effect) ' -and $Line -cnotmatch '^(feature|effect) (Cavalier|KMC|Mounted)' -and $Line -cnotlike "*:$($script:KmcOwnLent):*" }
+# Nothing that this mod registers, and no feat that one of the hires chose for his allies. A line without a blueprint identity is never foreign.
+$script:KmcOwnProtected = @{}
+function Set-KmcOwnProtected($State, [string]$What) {
+    Assert-KmcPublicRegistered $State.registered; $script:KmcOwnProtected = @{}; foreach ($id in $State.registered) { $script:KmcOwnProtected[[string]$id] = $true }
+    $script:KmcOwnProtected[$script:KmcOwnLent] = $true; foreach ($unit in $State.units) { foreach ($row in $unit.picks) { if ([string]$row -clike "$script:KmcOwnTandem*") { $script:KmcOwnProtected[(Get-KmcOwnBlueprint $row)] = $true } } }
+}
+function Test-KmcOwnForeign([string]$Line) { return $Line -cmatch '^(?:feature|effect) [^|]*?:([0-9a-f]{32})(?:[:|]|$)' -and -not $script:KmcOwnProtected.ContainsKey($Matches[1]) }
 function Get-KmcOwnReaction($Unit) { return @(foreach ($row in $Unit.toggles) { if ((Get-KmcOwnBlueprint $row[0]) -ceq $script:KmcOwnToggle) { [bool]$row[1] } }) }
 
 # A record that can be judged at all.
@@ -48,6 +57,7 @@ function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Cal
     foreach ($flag in 'inCombat','paused','peaceful','turnBased') { if ($State.$flag -isnot [bool]) { throw "$What does not record $flag." } }
     if ($Calm -and ($State.inCombat -or $State.paused -or $State.turnBased -or -not $State.peaceful)) { throw "$What is not a quiet real-time record." }
     if ($Turns) { if (-not $State.turnBased -or -not $State.inCombat -or $State.peaceful) { throw "$What is not a record of turn-based combat." }; if ((Get-KmcOwnNumber $State.turnStart "$What turn start") -gt [double]$State.gameSeconds + 0.001) { throw "$What has a turn that starts later than its clock." } }
+    if ($Whole) { Assert-KmcPublicRegistered $State.registered }
     $units = @($State.units)
     if ($units.Count -ne 8 -or @($units | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne 8) { throw "$What does not hold the seven of the party and the hostile, each once." }
     foreach ($unit in $units) {
@@ -195,9 +205,13 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
     $ids = @($First.units | ForEach-Object { [string]$_.id }); $next = @{}; $seen = @{}; $before = $null
+    # Who has turns is native's own list, recorded beside every turn, and has to be everybody who was saved but the mount under his rider, whose turn
+    # is the rider's. What native passes over (a surprised unit, an ally out of the player's sight) is no unit of this party once it fights.
+    $due = @($ids | Where-Object { $_ -cne [string]$Pair.mount } | Sort-Object)
     foreach ($row in $rows) {
         $what = "round $($row.turn.round), turn of $($row.turn.unit)"; Assert-KmcOwnRecord $row.state $what -Turns
         if ($row.turn.turnBased -ne $true -or -not (Test-KmcPlanInteger $row.turn.round) -or $ids -cnotcontains [string]$row.turn.unit -or -not (Test-KmcPlanInteger $row.turn.token) -or $row.turn.token -eq 0) { throw "$what is no turn of an observed unit." }
+        if ((@($row.state.roster | ForEach-Object { [string]$_ } | Sort-Object) -join ',') -cne ($due -join ',')) { throw "$what shows another list of those who have turns ($(@($row.state.roster).Count) units, not the $($due.Count) that were saved without the ridden mount)." }
         $one = "$($row.turn.round)/$($row.turn.unit)"; if ($seen.ContainsKey($one)) { throw "A unit has two recorded turns in one round ($one)." }; $seen[$one] = $true
         if ($null -ne $before) {
             if ($row.turn.round -lt $before.turn.round -or [double]$row.state.gameSeconds -lt [double]$before.state.gameSeconds -or [double]$row.state.turnStart -lt [double]$before.state.turnStart -or $row.turn.token -eq $before.turn.token) { throw "$what is not the next turn of turn-based combat." }
@@ -207,6 +221,8 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
         }
         $before = $row
     }
+    # Every whole round holds a turn of each of them.
+    for ($round = $rows[0].turn.round + 1; $round -lt $rows[-1].turn.round; $round++) { $had = @($rows | Where-Object { $_.turn.round -eq $round } | ForEach-Object { [string]$_.turn.unit } | Sort-Object); if (($had -join ',') -cne ($due -join ',')) { throw "Round $round has no turn of $(@($due | Where-Object { $had -cnotcontains $_ }) -join ', ')." } }
     if ($rows[-1].turn.round -lt $rows[0].turn.round + 2) { throw 'The turn-based run never passed two rounds.' }
     Assert-KmcOwnRecord $Final 'the final record' -Whole -Turns; Assert-KmcOwnSpaced $First $Until 'the first record'
     if ([double]$Final.gameSeconds -lt [double]$before.state.gameSeconds -or [Math]::Abs([double]$Final.turnStart - [double]$before.state.turnStart) -gt 0.001) { throw 'The final record is not of the last turn.' }
@@ -236,12 +252,22 @@ function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What) {
         $row = Get-KmcOwnUnit $State ([string]$Run.units.$who.id) $What; $mate = Get-KmcOwnUnit $State ([string]$Run.units.($who + 'Mount').id) $What; $level = if ($who -ceq 'owner') { 1 } else { [int]$Run.actors.$who.sheet.level }
         if ($row.level -ne $level -or ($who -cne 'owner' -and $level -ne [int]$Run.plan.actors.$who.level)) { throw "$What shows $who at level $($row.level), not $level." }
         if ($row.pet -cne $mate.id -or $mate.master -cne $row.id -or $mate.level -lt 1) { throw "$What gives $who another companion." }
-        # The foundation's owner was made before the class had the Tactician: he never chose a feat. The hires chose theirs on level 1.
-        $made = @($row.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" }).Count; $first = @($row.picks | Where-Object { [string]$_ -clike "${script:KmcOwnTandem}1/*" }).Count
-        if ($who -ceq 'owner') { if ($made -ne 0) { throw "$What shows a Tactician choice of the foundation's owner, who never made one." } } elseif ($first -ne 1) { throw "$What shows $who without his one Tactician choice of level 1." }
+        # The foundation's owner was made before the class had the Tactician: he never chose a feat.
+        if ($who -ceq 'owner') { if (@($row.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" }).Count) { throw "$What shows a Tactician choice of the foundation's owner, who never made one." } } else {
+            # The hires chose one on level 1 and, as Greater Tactician, another on level 9, and no more: the same as the builder recorded, each feat theirs once.
+            $built = @($Run.actors.$who.levels | ForEach-Object { $at = [string](Get-KmcPlanField $_ 'nextLevel'); @(Get-KmcPlanField $_ 'choices') | Where-Object { [string]$_ -clike 'CavalierTacticianSelection=*' } | ForEach-Object { "$at/" + ([string]$_).Substring(27) } })
+            $made = @($row.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" } | ForEach-Object { $cut = ([string]$_).Substring($script:KmcOwnTandem.Length); $cut.Substring(0, $cut.LastIndexOf(':')) })
+            if ((@($built | ForEach-Object { $_.Split('/')[0] }) -join ',') -cne $(if ($level -ge 9) { '1,9' } else { '1' }) -or (@($made | Sort-Object) -join ',') -cne (@($built | Sort-Object) -join ',')) { throw "$What shows the Tactician choices $($made -join ', ') of $who, who was built with $($built -join ', ')." }
+            foreach ($feat in @($row.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" } | ForEach-Object { ([string]$_).Split('/')[2] })) { if (@($row.features | Where-Object { [string]$_ -ceq "${feat}:1" }).Count -ne 1 -or @($Run.actors.$who.sheet.features | Where-Object { [string]$_ -ceq "${feat}:1" }).Count -ne 1) { throw "$What does not show $who with the feat $feat that he chose, once." } }
+        }
+        # The companion is the kind the hire was built with, by its own blueprint, in the record as in the plan.
+        $kind = if ($who -ceq 'owner') { 'Horse' } else { [string]$Run.plan.actors.$who.mount }
+        if ((Get-KmcOwnBlueprint $mate.blueprint) -cne $script:KmcOwnMounts[$kind] -or (Get-KmcOwnBlueprint $Run.units.($who + 'Mount').blueprint) -cne $script:KmcOwnMounts[$kind]) { throw "$What gives $who a companion of another kind than his $kind ($($mate.blueprint))." }
     }
     $chosen = [string]$Run.plan.actors.rider.choices.'1'.'Tactician.Selection'; if (@((Get-KmcOwnUnit $State ([string]$Run.units.rider.id) $What).picks | Where-Object { [string]$_ -clike "${script:KmcOwnTandem}1/*" -and (Get-KmcOwnBlueprint $_) -ceq $chosen }).Count -ne 1 -or $chosen -cne $script:KmcOwnLent) { throw "$What shows another Tactician choice of the rider than the plan's." }
     foreach ($unit in $State.units) {
+        if ([string]$unit.id -cnotin @([string]$Run.units.rider.id, [string]$Run.units.second.id) -and @($unit.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" }).Count) { throw "$What shows a Tactician choice of $(& $name $unit.id), who has none." }
+        if (@($unit.features | Where-Object { [string]$_ -clike "*:$($script:KmcOwnDogSize):*" }).Count -and (Get-KmcOwnBlueprint $unit.blueprint) -cne $script:KmcOwnMounts.RidingDog) { throw "$What shows the Riding Dog's size on $(& $name $unit.id)." }
         # A share brings the feat only where nobody had it: an ally who chose it himself keeps his own.
         foreach ($row in $unit.loans) { if ((Get-KmcOwnBlueprint $row[0]) -cne $chosen) { throw "$What lends another feat than the rider's." }; $owned = @($unit.picks | Where-Object { (Get-KmcOwnBlueprint $_) -ceq $chosen }).Count -gt 0; if ($row[1] -eq $owned) { throw "$What mistakes whose feat $($unit.id) has (its own $owned, brought by the share $($row[1]))." } }
     }
@@ -254,7 +280,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     if ($steps.Count -eq 0) { if ($null -ne (Get-KmcPlanField $Fixture 'checkpoint') -or $null -ne (Get-KmcPlanField $Fixture 'foe') -or $null -ne (Get-KmcPlanField $Plan 'peace')) { throw 'A plan without a save step carries a save.' }; return }
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
-    $until = [double]$at.gameSeconds + $script:KmcOwnHorizon
+    $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; $script:KmcOwnGained = @{}; Set-KmcOwnProtected $at 'the record at the save'
     Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save'; Assert-KmcOwnBaseline $done $Run $until 'the record after the write'; Assert-KmcOwnSame $at $done $until 'the write' -Whole
     $pair = if (@($at.pairs).Count -eq 1) { @($at.pairs)[0] } else { $null }; if ($null -eq $pair -or [string]$pair.id -cnotmatch '^[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $pair.generation) -or $pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $Run.units.riderMount.id) { throw 'The record at the save does not hold its one mounted pair.' }
     [void](Assert-KmcOwnPair $at 'the record at the save' $pair -Seated); [void](Assert-KmcOwnPair $done 'the record after the write' $pair -Seated)
@@ -319,6 +345,7 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
         { if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $p.hostile -cne $Request.cavalierCold.chargeTargetId -or
             $null -ne (Get-KmcPlanField $Cold 'combatFixture') -or ($null -ne (Get-KmcPlanField $p 'rounds')) -ne $turns -or ($null -ne (Get-KmcPlanField $p 'expiries')) -eq $turns -or ($null -ne (Get-KmcPlanField $p 'answer')) -eq $turns) { throw 'The own cold source, run or mode differs.' } }
         { foreach ($name in 'first','settled','later') { Assert-KmcOwnRecord $p.$name $name -Whole -Calm }
+          Set-KmcOwnProtected $p.first 'the first record'
           if ((Get-KmcOwnNumber $p.first.gameSeconds 'load time') -lt (Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock') - 0.001) { throw 'The first loaded record precedes the serialized game clock.' }
           Assert-KmcOwnMix $p.first (Get-KmcOwnUntil $p) 'the first record' }
         { $until = Get-KmcOwnUntil $p; Assert-KmcOwnSame $p.first $p.settled $until 'settling' -Whole; Assert-KmcOwnSame $p.settled $p.later $until 'three seconds' -Whole
@@ -342,7 +369,7 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer) {
     Invoke-KmcPartySteps @(
         { if ($null -eq $q -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $Producer.runId -cne $Request.cavalierCold.producerRunId -or $Producer.foe.id -cne $p.hostile -or
             $Request.cavalierCold.manual.sha256 -cne $Producer.checkpoint.manual.sha256) { throw 'The cold run does not read its own producer.' } }
-        { $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon; Assert-KmcOwnSame $q.atSave $p.first $until 'the save and load' -Whole }
+        { Set-KmcOwnProtected $q.atSave 'the record at the save'; $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon; Assert-KmcOwnSame $q.atSave $p.first $until 'the save and load' -Whole }
         { $saved = Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock'
           if ($saved -lt [double]$q.atSave.gameSeconds - 0.001 -or $saved -gt [double]$q.committed.gameSeconds + 0.001) { throw 'The serialized game clock is not the producer''s write.' }
           if ([double]$p.first.gameSeconds - $saved -gt 2) { throw 'The first record is later than the load explains.' } }

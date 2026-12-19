@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
@@ -188,7 +188,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit and, with
-        // beside, also between least and most metres of a second one.
+        // beside, also between least and most metres of a second one. With seen, that unit and the one it is measured from each see the point, and are
+        // seen from it: who casts from where he stands asks native's sight from his own place, not from the other's.
         private Vector3 PlanPoint(JObject step, UnitEntityData moving)
         {
             if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
@@ -197,6 +198,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var beside = step["beside"] == null ? null : PlanUnit(step["beside"]);
             Func<Vector3, bool> within = null;
             if (beside != null) within = point => BannerDistance(point, beside.Position) >= (float)step["least"] && BannerDistance(point, beside.Position) <= (float)step["most"];
+            if (step["seen"] != null)
+            {
+                var eyes = new[] { of, PlanUnit(step["seen"]) };
+                var near = within;
+                within = point => (near == null || near(point)) && eyes.All(unit => GameHelper.CheckLOS(unit.Position, point) && GameHelper.CheckLOS(point, unit.Position));
+            }
             return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within) ?? throw new InvalidOperationException("No free point near " + step["of"]);
         }
 

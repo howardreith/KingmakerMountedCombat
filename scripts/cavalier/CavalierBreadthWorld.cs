@@ -34,7 +34,7 @@ public static partial class CavalierChassisProbe
     // What a fall and a return show on the model.
     static void BreadthCalls(Action<MethodBase, Type, string> stub, Action<string, Type, string> call, Action<MethodBase> calls)
     {
-        stub(typeof(Kingmaker.Designers.GameHelper).GetMethod("CheckLOS", new[] { typeof(UnityEngine.Vector3), typeof(UnityEngine.Vector3) }), typeof(CockatriceStubs), "True");
+        stub(typeof(Kingmaker.Designers.GameHelper).GetMethod("CheckLOS", new[] { typeof(UnityEngine.Vector3), typeof(UnityEngine.Vector3) }), typeof(Ground), "Line");
         call("UnitEntityData.set_IsDeathRevealed", typeof(CavalierChassisProbe), "Revealed"); call("RuleSkillCheck..ctor", typeof(CavalierChassisProbe), "Checked"); Type defense = Integration("MountedCombatDefenseService");
         // The check's own body reads the engine's frame clock, so it runs here as a copy with that one read replaced.
         HarmonyLib.Harmony.ReversePatch(defense.GetMethod("Resolve", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("DefenseResolve", F)), typeof(CavalierChassisProbe).GetMethod("DefenseReads", F));

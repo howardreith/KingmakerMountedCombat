@@ -46,7 +46,12 @@ public static partial class CavalierChassisProbe
             if (!__result && engaged.Contains(target)) { var since = now - (TimeSpan)engaged[target]; __result = since.TotalSeconds < 6 && (!Moved.TryGetValue(unit, out moved) || now - moved > since); }
             return false;
         }
-        public static void Clear() { Moving.Clear(); Moved.Clear(); }
+        public static void Clear() { Moving.Clear(); Moved.Clear(); Walls.Clear(); }
+        // Everything is in sight but across a wall: the two ends of each stand here, and only a deliberate one is ever built.
+        public static readonly List<Vector3[]> Walls = new List<Vector3[]>();
+        static float Side(Vector3 a, Vector3 b, Vector3 p) { return (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x); }
+        public static bool Sees(Vector3 a, Vector3 b) { return !Walls.Any(w => Side(a, b, w[0]) * Side(a, b, w[1]) < 0f && Side(w[0], w[1], a) * Side(w[0], w[1], b) < 0f); }
+        public static bool Line(Vector3 __0, Vector3 __1, ref bool __result) { __result = Sees(__0, __1); return false; }
     }
 
     public static float GroundReach(float body, float other, bool large) { return Ground.Reach(body, other, large); }
@@ -86,16 +91,24 @@ public static partial class CavalierChassisProbe
         Vector3 Band(JObject step, string moving)
         {
             var of = units[(string)step["of"]]; float min = (float)step["min"], max = (float)step["max"]; var beside = step["beside"] == null ? null : units[(string)step["beside"]];
+            var eyes = step["seen"] == null ? new[] { of } : new[] { of, units[(string)step["seen"]] };
             var taken = units.Where(u => !gone.Contains(u.Key) && u.Key != moving && u.Value != of).Select(u => u.Value.Position).ToArray();
             foreach (float part in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f }) for (int k = 0; k < 48; k++)
             {
                 float radius = min + (max - min) * part; var way = Toward(k * 7.5 * Math.PI / 180); var point = new Vector3(of.Position.x + way.x * radius, 0f, of.Position.z + way.z * radius);
-                if (taken.All(t => Math.Sqrt(Math.Pow(Ground.Apart(t, point), 2) + t.y * t.y) >= Ground.Clearance) && (beside == null || Ground.Apart(point, beside.Position) >= (float)step["least"] && Ground.Apart(point, beside.Position) <= (float)step["most"])) return point;
+                if (eyes.All(e => Ground.Sees(e.Position, point)) && taken.All(t => Math.Sqrt(Math.Pow(Ground.Apart(t, point), 2) + t.y * t.y) >= Ground.Clearance) && (beside == null || Ground.Apart(point, beside.Position) >= (float)step["least"] && Ground.Apart(point, beside.Position) <= (float)step["most"])) return point;
             }
             throw new InvalidOperationException("Step " + step["id"] + ": No free point near " + step["of"]);
         }
         Vector3 Point(JObject step, string moving) { return step["lane"] != null ? Lane((float)step["lane"]) : Band(step, moving); }
-        void Move(JObject step, string name) { var who = units[name]; Ground.Moving.Add(who); Put(name, Point(step, name)); if (OrderStubs.Fighting) Frame(); Ground.Moving.Remove(who); }
+        // A wall between the place an ally would have been given and the second hire, who casts from where he stands; the first one sees that place.
+        void Wall(JObject step, string name)
+        {
+            if (orderFault != "wall-paw" || name != "main") return; var plain = (JObject)step.DeepClone(); plain.Remove("seen"); Vector3 to = Band(plain, name), from = units["second"].Position, middle = new Vector3((to.x * 3 + from.x) / 4, 0f, (to.z * 3 + from.z) / 4);
+            float far = Ground.Apart(from, to), x = (to.x - from.x) / far * 0.3f, z = (to.z - from.z) / far * 0.3f; Ground.Walls.Add(new[] { new Vector3(middle.x - z, 0f, middle.z + x), new Vector3(middle.x + z, 0f, middle.z - x) });
+            if (!Ground.Sees(units["rider"].Position, to)) throw new InvalidOperationException("The wall hides the place from both");
+        }
+        void Move(JObject step, string name) { Wall(step, name); var who = units[name]; Ground.Moving.Add(who); Put(name, Point(step, name)); if (OrderStubs.Fighting) Frame(); Ground.Moving.Remove(who); }
 
         // Round a body that stands on the straight way, close by it: a rider on foot behind his own horse walked 5.7 m where the line was 5.4 (cockatrice-l15-01).
         Vector3 Round(UnitEntityData walker, Vector3 at, Vector3 to)

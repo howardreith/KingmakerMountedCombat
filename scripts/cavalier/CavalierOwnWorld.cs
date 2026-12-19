@@ -48,8 +48,8 @@ public static partial class CavalierChassisProbe
             if (from <= 9 && to >= 9) progression.Features.AddFeature((BlueprintFeature)Print("GreaterTactician.Feature"));
         }
 
-        // The hires' and the foundation's bonds, and what the first native records show on them beside the plan's own effects: the second hire's
-        // Tactician choice (the builder's first one is Tandem Trip for everybody), none for the foundation's owner, who was made before the
+        // The hires' and the foundation's bonds, and what the first native records show on them beside the plan's own effects: the Lion's second
+        // Tactician choice of level 9 and the second hire's of level 1 (the builder's first one is Tandem Trip for everybody), none for the foundation's owner, who was made before the
         // class had it (cav03-tactician-share-04, cav03-party-cold-04), both banners on whoever is near, the second's running Mounted Combat and the
         // mark that another mod keeps on the main character, under an identity of its own (cav05-plan-*, cav06-plan-*).
         void Bond()
@@ -59,6 +59,7 @@ public static partial class CavalierChassisProbe
             {
                 Field(units[name].Descriptor, "m_Pet", Ref(units[name + "Mount"], units[name + "Mount"].UniqueId)); Field(units[name + "Mount"].Descriptor, "Master", Ref(units[name], units[name].UniqueId));
                 var progression = units[name].Descriptor.Progression; var selection = (BlueprintFeatureSelection)Print("Tactician.Selection"); if (Get(progression, "m_Selections") == null) Field(progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
+                if (name == "rider" && plan["actors"]["rider"]["level"].Value<int>() >= 9) { var outflank = (BlueprintFeature)Print("422dab7309e1ad343935f33a4d6e9f11"); progression.AddSelection(selection, 9, outflank); progression.Features.AddFeature(outflank); }
                 if (name != "second") continue; progression.Features.AddFeature((BlueprintFeature)Print("Tactician.Feature")); var feat = units["rider"].Descriptor.Progression.GetSelections(selection, 1).Single(); progression.AddSelection(selection, 1, feat); progression.Features.AddFeature(feat);
             }
             foreach (string cavalier in new[] { "rider", "second" }) { Lasting(cavalier, cavalier, "CavalierBannerAuraBuff", "40c9c4727d931698bf3d8cc8ee17d4fa"); foreach (string near in new[] { "rider", "riderMount", "second", "secondMount", "main", "owner", "ownerMount" }) Lasting(near, cavalier, "CavalierBannerEffectBuff", "07304bf9dd716aab1da05007b40d4803"); }
@@ -78,7 +79,7 @@ public static partial class CavalierChassisProbe
         JObject Own(bool whole)
         {
             foreach (var unit in Everyone().Where(u => Get(u.Descriptor.Progression, "m_Selections") == null)) Field(unit.Descriptor.Progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
-            return new JObject { { "frame", frame }, { "gameSeconds", Clock }, { "inCombat", OrderStubs.Fighting }, { "paused", false }, { "peaceful", !OrderStubs.Fighting }, { "turnBased", OrderStubs.TurnBased }, { "turnStart", OrderStubs.TurnBased ? (double?)OrderStubs.TurnStart.TotalSeconds : null },
+            return new JObject { { "frame", frame }, { "gameSeconds", Clock }, { "inCombat", OrderStubs.Fighting }, { "paused", false }, { "peaceful", !OrderStubs.Fighting }, { "turnBased", OrderStubs.TurnBased }, { "roster", OrderStubs.TurnBased ? new JArray(order.Where(u => !(Riding && ReferenceEquals(u, units["riderMount"]))).Select(u => (object)u.UniqueId).ToArray()) : null }, { "registered", whole ? new JArray((string[])K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetProperty("RegisteredBlueprintGuids", F).GetValue(null, null)) : null }, { "turnStart", OrderStubs.TurnBased ? (double?)OrderStubs.TurnStart.TotalSeconds : null },
                 { "units", new JArray(Everyone().Select(u => (object)host.GetMethod("OwnUnit", F).Invoke(null, new object[] { u, whole })).ToArray()) },
                 { "pairs", Pairs() } };
         }
