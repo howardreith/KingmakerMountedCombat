@@ -231,7 +231,7 @@ public static partial class CavalierChassisProbe
             CavalierChassisProbe.Put(unit, typeof(UnitCombatState), new UnitCombatState(unit)); CavalierChassisProbe.Put(unit, typeof(UnitCommands), new UnitCommands(unit)); unit.CombatState.AttackOfOpportunityCount = 1;
             var view = (UnitEntityView)NewNative(typeof(UnitEntityView), null); OrderStubs.Bodies[view] = body; typeof(EntityDataBase).GetProperty("View", F).GetSetMethod(true).Invoke(unit, new object[] { view });
             units.Add(name, unit); field.Add(unit); game.State.Units.All.Add(unit); Place(unit, x); OrderStubs.Hands[unit] = Make("StandardLongsword", 19);
-            if (!name.StartsWith("t-")) OrderStubs.Party.Add(unit);
+            if (!name.StartsWith("t-")) Enlist(unit);
             if (name == "owner" || name == "rider" || name == "second") unit.Stats.AC.AddModifier(2, (Fact)null, "shield", ModifierDescriptor.Shield);   // the class's starting kit
         }
         static void Place(UnitEntityData unit, float x) { Field(unit, "m_Position", new UnityEngine.Vector3(x, 0f, 0f)); }
@@ -243,7 +243,7 @@ public static partial class CavalierChassisProbe
         void Learn(string name, int from, int to)
         {
             var d = units[name].Descriptor; var features = d.Progression.Features; string order = (string)plan["actors"][name]["order"];
-            foreach (var pair in new[] { new { at = 1, key = "Challenge.Feature" }, new { at = 3, key = "Charge.Feature" }, new { at = 11, key = "MightyCharge.Feature" }, new { at = 12, key = "DemandingChallenge.Feature" }, new { at = 20, key = "SupremeCharge.Feature" } })
+            foreach (var pair in new[] { new { at = 1, key = "Challenge.Feature" }, new { at = 3, key = "Charge.Feature" }, new { at = 11, key = "MightyCharge.Feature" }, new { at = 12, key = "DemandingChallenge.Feature" }, new { at = 20, key = Capstone(name) } })
                 if (pair.at >= from && pair.at <= to) features.AddFeature((BlueprintFeature)Print(pair.key));
             foreach (var entry in CockatriceEntries(cockatriceGraph, order).Where(e => e.Level >= from && e.Level <= to)) foreach (var feature in entry.Features.OfType<BlueprintFeature>().Where(f => !(f is BlueprintFeatureSelection))) features.AddFeature(feature);
             foreach (var chosen in (plan["actors"][name]["choices"] as JObject ?? new JObject()).Properties().Where(p => int.Parse(p.Name) >= from && int.Parse(p.Name) <= to).SelectMany(p => ((JObject)p.Value).Properties()).Where(p => ((string)p.Value).StartsWith("Order.Sword.Honor"))) features.AddFeature((BlueprintFeature)Print(chosen.Value));
@@ -273,7 +273,7 @@ public static partial class CavalierChassisProbe
                 {
                     var unit = units[name]; var state = unit.CombatState; var c = state.Cooldown;
                     if (!OrderStubs.TurnBased) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.Initiative = Math.Max(0f, c.Initiative - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; }
-                    unit.Descriptor.Buffs.Tick(); FlameWorld.Fall(unit); Lie(unit);
+                    unit.Descriptor.Buffs.Tick(); FlameWorld.Fall(unit); Rise(unit); Lie(unit);
                 }
                 FlameWorld.Follow();
                 if (OrderStubs.Fighting) { Frame(); Bite(); Hold(); }
@@ -305,12 +305,12 @@ public static partial class CavalierChassisProbe
         {
             ridingIt = on ? units["rider"] : null; ridden = on ? units["riderMount"] : null; CavalierChassisProbe.Ride(units["rider"], on ? units["riderMount"] : null, "Mounted");
         }
-        void To(string name, float x) { Place(units[name], x); if (Riding && (name == "rider" || name == "riderMount")) { Place(units["rider"], x); Place(units["riderMount"], x); } }
+        void To(string name, float x) { Place(units[name], x); if (Riding && (name == "rider" || name == "riderMount")) { Place(units["rider"], x); Place(units["riderMount"], x); } Carry(name, x); }
 
         // A walk along a path, seen by the product frame by frame, at the mover's speed as it stands; a walk of an order's approach takes no time here.
         void Walk(string name, float x, JArray walks, double mps = 0)
         {
-            var mover = Riding && name == "rider" ? units["riderMount"] : units[name]; float from = mover.Position.x, metres = Math.Abs(x - from); if (metres < 0.01f) return;
+            var mover = Mover(name); float from = mover.Position.x, metres = Math.Abs(x - from); if (metres < 0.01f) return;
             FlameWorld.Follow(); FlameWorld.Walking.Add(mover); int speed = mover.Stats.Speed.ModifiedValue; double seconds = metres / (mps > 0 ? mps : speed * 0.3048 / 3); int steps = Math.Max(2, (int)Math.Ceiling(seconds / 0.1));
             for (int i = 1; i <= steps; i++) { To(name, from + (x - from) * i / steps); if (walks != null) Pass(seconds / steps); else FlameWorld.Follow(); }
             FlameWorld.Walking.Remove(mover); FlameWorld.Follow(); if (walks != null) walks.Add(new JArray(Math.Round(metres, 3), Math.Round(seconds, 3), speed));
@@ -438,7 +438,7 @@ public static partial class CavalierChassisProbe
                 foreach (JObject step in (JArray)plan["steps"])
                 {
                     string kind = (string)step["do"], id = (string)step["id"]; SetMember(trace, "Step", id); starts[id] = Events.Count; var result = new JObject(); string on = (string)step["unit"], actor = (string)step["actor"], target = (string)step["target"];
-                    string[] seen = new[] { "actor", "target", "unit" }.Select(k => (string)step[k]).Where(n => n != null && units.ContainsKey(n)).SelectMany(n => Riding && n == "rider" ? new[] { n, "riderMount" } : new[] { n }).Distinct().ToArray();
+                    string[] seen = new[] { "actor", "target", "unit" }.Select(k => (string)step[k]).Where(n => n != null && units.ContainsKey(n)).SelectMany(n => Mover(n) != units[n] ? new[] { n, n + "Mount" } : new[] { n }).Distinct().ToArray();
                     Func<double> now = () => Math.Round(game.Player.GameTime.TotalSeconds, 3);
                     var row = new JObject { { "id", id }, { "do", kind }, { "f", frame }, { "t", now() }, { "events", Events.Count } }; rows.Add(row); row["before"] = new JArray(seen.Select(State).ToArray()); row["result"] = result; Pass(0.1);
                     foreach (var dice in step["dice"] as JArray ?? new JArray()) traceType.GetMethod("Declare", F).Invoke(trace, new object[] { (string)dice["unit"] == "*" ? null : units[(string)dice["unit"]], (string)dice["roll"], (string)dice["die"], dice["values"].Select(v => (int)v).ToArray() });
@@ -446,8 +446,8 @@ public static partial class CavalierChassisProbe
                     switch (kind)
                     {
                         case "arena": To("rider", 0f); Place(units["riderMount"], 0f); break;
-                        case "mount": Ride(true); To("rider", units["riderMount"].Position.x); result["pair"] = new JObject(); break;
-                        case "dismount": Ride(false); Pass(1); result["dismounted"] = true; break;
+                        case "mount": if (actor == "second") { Couple(true); result["pair"] = new JObject(); break; } Ride(true); To("rider", units["riderMount"].Position.x); result["pair"] = new JObject(); break;
+                        case "dismount": if (actor == "second") Couple(false); else Ride(false); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
                             string item = (string)step["item"]; var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649");
@@ -574,7 +574,7 @@ public static partial class CavalierChassisProbe
             orderCalls.Clear(); Action<string, Type, string> call = (from, type, to) => orderCalls[from] = type.GetMethod(to, F);
             call("Fact.InitializeLogicInternal", typeof(CockatriceStubs), "Components"); call("Fact.Dispose", typeof(CockatriceStubs), "Disposed"); call("ModifiableValueArmorClass.SelectMissReason", typeof(CockatriceStubs), "Missed"); call("UnitCommand.TickApproaching", typeof(CockatriceStubs), "NoApproach"); call("Buff.SpawnParticleEffect", typeof(CockatriceStubs), "NoParticles");
             call("ModifiableValue.AddModifier", typeof(OrderStubs), "Named"); call("Dice.D", typeof(OrderStubs), "Formula"); call("ActionList.Run", typeof(CavalierChassisProbe), "RunActions"); call("ConditionsChecker.Check", typeof(CavalierChassisProbe), "HoldsAll"); call("RuleSkillCheck..ctor", typeof(CavalierChassisProbe), "Checked"); call("HitPlayer.PlayDamageHit", typeof(CavalierChassisProbe), "NoHit");
-            FlameWorld.Install(stub, calls, call, game);
+            BreadthCalls(call); FlameWorld.Install(stub, calls, call, game);
             foreach (MethodBase caller in new MethodBase[] { facts.GetConstructor(F & ~BindingFlags.Static, null, new[] { typeof(BlueprintFact), facts }, null), typeof(FactCollection).GetMethod("RemoveFact", F, null, new[] { facts }, null), typeof(FactCollection).GetMethod("RemoveFact", F, null, new[] { typeof(BlueprintFact) }, null), Native(typeof(RuleAttackRoll), "OnTrigger"),
                 Native(typeof(Kingmaker.Controllers.Units.UnitActionController), "TickCommand"), Native(typeof(Buff), "Activate"), Native(typeof(ModifiableValueArmorClass), "UpdateInternalModifiers"), Native(typeof(ModifiableValueInitiative), "UpdateInternalModifiers"), Native(typeof(ModifiableValueHitPoints), "UpdateInternalModifiers"), Native(typeof(AddStatBonus), "OnTurnOn"), Native(typeof(AddContextStatBonus), "OnTurnOn"),
                 Native(typeof(RuleRollDice), "Roll"), Native(typeof(RuleRollD20), "Roll"), typeof(RuleCalculateDamage).GetMethod("Roll", F), Native(typeof(RuleDealDamage), "OnTrigger"), typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F), typeof(ContextActionConditionalSaved).GetMethod("RunAction", F), typeof(Conditional).GetMethod("RunAction", F), typeof(SavingThrowBonusAgainstDescriptor).GetMethod("OnEventAboutToTrigger", F) }) calls(caller);
