@@ -411,13 +411,39 @@ public static class CavalierPlanProbe
         foreach (var unit in new[] { rider, pet }) Set(unit, "m_IsInGame", true); Set(rider.Descriptor, "m_Pet", (UnitReference)pet); pet.Descriptor.Master = rider;
         var progression = Blank<UnitProgressionData>(); var level = Blank<ClassData>(); level.Level = 1; Set(progression, "Classes", new List<ClassData> { level }); var features = Blank<FeatureCollection>(); Set(features, "m_Facts", new List<Kingmaker.Blueprints.Facts.Fact> { Blank<Feature>() }); Set(progression, "Features", features); Set(rider.Descriptor, "Progression", progression);
         savedAt = root; Set(game, "SaveManager", Blank<Kingmaker.EntitySystem.Persistence.SaveManager>()); game.Player.GameId = "game"; Set(game.Player, "m_MainCharacter", (UnitReference)main); Set(game.Player, "PartyCharacters", new List<UnitReference> { rider });
-        var area = Blank<Kingmaker.Blueprints.Area.BlueprintArea>(); area.AssetGuid = "area"; object loader = Blank(typeof(Game).GetField("m_SceneLoader", F).FieldType); Set(loader, "CurrentlyLoadedArea", area); Set(game, "m_SceneLoader", loader); Set(admission, "Rider", rider); Set(admission, "Horse", pet);
+        var area = Blank<Kingmaker.Blueprints.Area.BlueprintArea>(); area.AssetGuid = "area"; typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(area, new IntPtr(1)); object loader = Blank(typeof(Game).GetField("m_SceneLoader", F).FieldType); Set(loader, "CurrentlyLoadedArea", area); Set(game, "m_SceneLoader", loader); Set(admission, "Rider", rider); Set(admission, "Horse", pet);
     }
 
     // The plan's one save, as the game runs it frame by frame: queued in the loading process, then its routine with the worker that writes, and
     // afterwards the routine alone or the worker alone. persistence is the product's own service with its own record of the operation.
     static bool loadingNow, leasedNow, writtenNow, declines; static int writesAsked, targetsGone; static readonly List<string> acts = new List<string>(); static Kingmaker.EntitySystem.Persistence.LoadingProcess loader; static object saving;
-    public static bool SaveLoads(ref bool __result) { __result = loadingNow; return false; }
+    // The native answer, and what the product makes of it while its own wait holds the save back.
+    public static bool SaveLoads(ref bool __result) { var args = new object[] { loader, loadingNow }; K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("DeferredSaveLoadingPostfix", F).Invoke(null, args); __result = (bool)args[1]; return false; }
+    public static bool SaveHeld(ref bool __result) { __result = (bool)K("Integration.NativeDeferredSave").GetMethod("Waiting", F).Invoke(null, new object[] { loader }); return false; }
+    public static bool RootCleans() { rootCleans++; return false; }
+    sealed class Silent : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        public Silent(Type type) : base(type) { }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message) { var call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message; return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call); }
+    }
+    // The save that the product itself holds back: its own wrapper, admitted and waiting, with nothing written and the game saying that it does not
+    // load. Once it may go on, its routine starts a worker, waits for it and ends.
+    static System.Collections.Generic.IEnumerator<object> heldSave; static object heldBy; static int rootCleans;
+    static System.Collections.Generic.IEnumerator<object> Writing(object scope, System.Threading.Tasks.Task worker)
+    {
+        Set(scope, "Began", true); Set(scope, "Worker", worker); Set(saving, "activeSave", scope); leasedNow = true; yield return null; while (!worker.IsCompleted) yield return null;
+        Set(saving, "activeSave", null); Set(saving, "admittedSave", null); leasedNow = false; writtenNow = true;
+    }
+    static void HoldBack(System.Threading.Tasks.TaskCompletionSource<bool> worker)
+    {
+        Type service = saving.GetType(), queued = typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess).GetNestedType("QueuedProcess", F); object scope = Activator.CreateInstance(service.GetNestedType("SaveScope", F), true);
+        heldBy = Activator.CreateInstance(service.GetNestedType("SaveWaitFault", F), F, null, new object[] { saving, null }, null);
+        heldSave = (System.Collections.Generic.IEnumerator<object>)service.GetMethod("DeferNativeSave", F).Invoke(saving, new object[] { Writing(scope, worker.Task), heldBy, scope });
+        object record = Blank(queued); Set(record, "Process", heldSave); Set(loader, "m_CurrentProcess", record); loadingNow = true; heldSave.GetType().GetMethod("Activate", F).Invoke(heldSave, new object[] { (Action)(() => { }) });
+    }
+    static void LetGo() { Set(heldBy, "Active", false); }
+    // The native loading process after the mod's update.
+    static void LoaderTicks() { if (heldSave != null && !heldSave.MoveNext()) { heldSave = null; Set(loader, "m_CurrentProcess", null); loadingNow = false; } }
     public static bool SaveLeased(ref bool __result) { __result = leasedNow; return false; }
     public static bool SaveUnwritten(ref bool __result) { __result = writesAsked == 0; return false; }
     public static bool SaveOrdinary(ref Kingmaker.GameModes.GameModeType __result) { __result = Kingmaker.GameModes.GameModeType.Default; return false; }
@@ -454,10 +480,11 @@ public static class CavalierPlanProbe
     {
         try { yield return type.GetMethod("PlanSave", F).Invoke(host, new object[] { game, null, new JObject() }); } finally { type.GetMethod("PlanRelease", F).Invoke(host, null); }
     }
-    // queued: no routine yet. writing: the routine and its worker. left: the loading process was emptied and the worker goes on. routine: only the
+    // held back: the mod's own wait for running actions. queued: no routine yet. writing: the routine and its worker. left: the loading process was emptied and the worker goes on. routine: only the
     // routine has not ended. lease: only the write's lease is open.
     static void SaveIs(string phase, System.Threading.Tasks.TaskCompletionSource<bool> worker)
     {
+        if (phase == "held back") { HoldBack(worker); return; }
         loadingNow = phase == "queued" || phase == "writing"; leasedNow = phase != "queued" && phase != "over"; writtenNow = phase == "over"; if (phase == "routine" || phase == "lease" || phase == "over") worker.TrySetResult(true);
         Type scopes = saving.GetType().GetNestedType("SaveScope", F); object scope = null; if (phase == "writing" || phase == "left" || phase == "routine") { scope = Blank(scopes); Set(scope, "Worker", worker.Task); }
         Set(saving, "activeSave", scope); Set(saving, "drainingSave", phase == "left" ? scope : null);
@@ -475,7 +502,7 @@ public static class CavalierPlanProbe
         foreach (string real in new[] { "PlanHeld", "PlanLive", "CavalierDialogShown" }) harmony.Unpatch(type.GetMethod(real, F), Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan");
         harmony.Unpatch(K("Diagnostics.CavalierCombatFixtureAdmission").GetMethod("AssertLive", F), Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan");
         Action<MethodBase, string> stub = (method, with) => { if (method == null) throw new MissingMethodException(with); harmony.Unpatch(method, Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan"); harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null); };
-        var paused = typeof(Game).GetProperty("IsPaused", F); stub(paused.GetGetMethod(), "Paused"); stub(paused.GetSetMethod(), "SetPaused"); foreach (string idle in new[] { "PlanPeace", "PlanIdle" }) stub(type.GetMethod(idle, F), "Yes"); foreach (string working in new[] { "IsLoadingProcessActive", "SaveCommitting" }) stub(type.GetMethod(working, F), "No");
+        var paused = typeof(Game).GetProperty("IsPaused", F); stub(paused.GetGetMethod(), "Paused"); stub(paused.GetSetMethod(), "SetPaused"); foreach (string idle in new[] { "PlanPeace", "PlanIdle" }) stub(type.GetMethod(idle, F), "Yes"); foreach (string working in new[] { "IsLoadingProcessActive", "SaveWaits", "SaveCommitting" }) stub(type.GetMethod(working, F), "No");
         foreach (string finishes in new[] { "WaitForChallengeTargetCleanup", "FinishCavalierIsolatedCold" }) harmony.Patch(type.GetMethod(finishes, F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("WithoutPair", F))); stub(type.GetMethod("Complete", F), "Ended"); stub(type.GetMethod("CaptureControlOwners", F), "Owners"); stub(type.GetMethod("PlanMountedRider", F), "Ridden"); stub(type.GetMethod("ReleaseCavalierAreaItem", F), "Skip");
         stub(K("Integration.NativeMountedControlService").GetMethods(F).Single(m => m.Name == "Evaluate" && m.GetParameters().Length == 2), "Available"); available = Activator.CreateInstance(K("Domain.NativeMountedControlAvailability"), new object[] { true, true, "" }); harmony.Patch(type.GetMethod("SettlePlan", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("ClickHere", F)));
         foreach (MethodInfo lambda in type.GetNestedTypes(F).Where(t => t.Name.Contains("DisplayClass")).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly)).Where(m => m.Name.StartsWith("<ChallengeTargetTypes>b__") && m.ReturnType == typeof(void) && m.GetParameters().Length == 0))
@@ -612,37 +639,45 @@ public static class CavalierPlanProbe
             stub(type.GetMethod("IsLoadingProcessActive", F), "SaveLoads"); stub(typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess).GetProperty("IsLoadingInProcess", F).GetGetMethod(), "SaveLoads"); stub(K("Integration.NativePersistenceIsolation").GetProperty("HasPendingWrites", F).GetGetMethod(true), "SaveLeased");
             stub(scopes.GetMethod("MatchesCavalierSpentInput", F), "SaveUnwritten"); stub(scopes.GetMethod("MatchesCompletedCharge", F), "Yes"); stub(typeof(Kingmaker.EntitySystem.Persistence.SaveManager).GetMethod("IsSaveAllowed", F), "Yes"); stub(typeof(Game).GetProperty("CutsceneLock", F).GetGetMethod(), "No"); stub(typeof(Game).GetProperty("CurrentMode", F).GetGetMethod(), "SaveOrdinary");
             stub(type.GetMethod("PlanControlsSettled", F), "Yes"); stub(type.GetMethod("PlanStopped", F), "SaveSeen"); stub(type.GetMethod("PartyUnits", F), "SaveNobody"); stub(type.GetMethod("ObserveChallenge", F), "SaveSeen"); stub(type.GetMethod("VerifyChallengeControl", F), "Skip"); stub(type.GetMethod("PartyPeace", F), "Skip"); stub(type.GetMethod("PublicStands", F), "Yes");
-            stub(targets.GetMethod("DestroyAndVerify", F), "SaveTargetGone"); stub(K("Integration.CavalierChallengeService").GetProperty("Current", F).PropertyType.GetProperty("Count", F).GetGetMethod(true), "SaveNoMarks");
+            stub(targets.GetMethod("DestroyAndVerify", F), "SaveTargetGone"); stub(type.GetMethod("SaveWaits", F), "SaveHeld");
+            Type persisting = K("Integration.MountedPersistenceService"); stub(persisting.GetMethod("EvaluateSaveEffects", F), "Skip"); stub(persisting.GetMethod("NotifySaveStatus", F), "Skip"); stub(typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess).GetProperty("IsManualLoadingScreenActive", F).GetGetMethod(), "No"); stub(K("Domain.ServiceLifecycleSequence").GetMethod("FailureCleanup", F), "RootCleans");
+            foreach (var method in persisting.GetNestedTypes(F).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly)).Where(m => m.Name.StartsWith("<DeferNativeSave>"))) harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("SaveHere", F))); stub(K("Integration.CavalierChallengeService").GetProperty("Current", F).PropertyType.GetProperty("Count", F).GetGetMethod(true), "SaveNoMarks");
             foreach (var method in type.GetNestedTypes(F).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => t.Name.StartsWith("<PlanSave>") && m.Name == "MoveNext" || m.Name.StartsWith("<PlanSave>")))) harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("SaveHere", F)));
             harmony.Patch(type.GetMethod("UpdateCavalierIsolatedCold", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("FixtureHere", F))); stub(targets.GetMethod("Dispose", F), "Skip");
             string phaseLock = System.IO.Path.Combine(state, "cavalier-publication-live.lock"); Action hold = () => locks.Add(new System.IO.FileStream(phaseLock, System.IO.FileMode.Create, System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite)); hold();
-            MethodInfo update = type.GetMethod("UpdateCavalierIsolatedCold", F); object host8 = null; double clock = 0; System.Threading.Tasks.TaskCompletionSource<bool> worker = null;
-            Func<int, bool> frames = count => { for (int i = 0; i < count && ended == null; i++) { Set(host8, "elapsedSeconds", ++clock); update.Invoke(host8, null); } return ended == null; };
+            MethodInfo update = type.GetMethod("UpdateCavalierIsolatedCold", F); object host8 = null, root8 = null; double clock = 0; System.Threading.Tasks.TaskCompletionSource<bool> worker = null;
+            Func<int, bool> frames = count => { for (int i = 0; i < count && ended == null; i++) { Set(host8, "elapsedSeconds", ++clock); update.Invoke(host8, null); LoaderTicks(); } return ended == null; };
             Func<string, bool> begin = phase =>
             {
-                host8 = start(scenario); Admit(host8, game, rider, root); clock = 0; writesAsked = targetsGone = 0; acts.Clear(); loadingNow = leasedNow = writtenNow = false; worker = new System.Threading.Tasks.TaskCompletionSource<bool>(); saving = Blank(K("Integration.MountedPersistenceService"));
+                host8 = start(scenario); Admit(host8, game, rider, root); clock = 0; writesAsked = targetsGone = 0; acts.Clear(); rootCleans = 0; heldSave = null; Set(loader, "m_CurrentProcess", null); loadingNow = leasedNow = writtenNow = false; worker = new System.Threading.Tasks.TaskCompletionSource<bool>(); saving = Blank(K("Integration.MountedPersistenceService"));
                 object admission = Get(host8, "fixtureAdmission"), isolation = Get(admission, "isolation"), target = Blank(targets), service = Blank(K("Integration.CavalierClassService")); Set(Get(isolation, "authority"), "OwnCheckpoint", true); var foe8 = Unit("id-foe"); var print = Blank<BlueprintUnit>(); print.AssetGuid = "print"; Set(foe8.Descriptor, "Blueprint", print); Set(target, "target", foe8);
                 foreach (var pair in new Dictionary<string, object> { { "coldIsolation", isolation }, { "saveAuthorization", Get(admission, "saves") }, { "persistence", saving }, { "fixtureTargets", target }, { "planKept", foe8 }, { "partyPeaceHeld", true }, { "coldStage", 4 }, { "fixtureStep", 13 }, { "challengeRollErrors", new JArray() }, { "planUnits", new Dictionary<string, UnitEntityData>() }, { "planSelection", returned }, { "fixturePair", new[] { rider } } }) Set(host8, pair.Key, pair.Value);
                 Set(host8, "horseCompanion", Blank(K("Integration.HorseCompanionBlueprintService"))); Set(host8, "coldPasses", Get(host8, "ColdExpectedAssertions")); Set(host8, "plan", JObject.Parse("{\"steps\":[{\"id\":\"save\"}]}")); Set(host8, "planTrace", Tracing(u => null, () => 1)); var setting = mode();
                 object chosen = Activator.CreateInstance(probe, F, null, new object[] { false }, null); probe.GetMethod("DispatchTemporaryValueIfRequired", F).Invoke(chosen, null); modeCalls = 0; Set(host8, "planMode", chosen); Set(host8, "planAutoEnd", ends()); mounted = true; Set(host8, "CavalierClass", service); ((FieldInfo)type.GetField("PartyAi", F).GetValue(null)).SetValue(rider, true);
-                Set(host8, "challengeRulesSequence", type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { SavingPlan(type, host8, game), Delegate.CreateDelegate(typeof(Action), host8, type.GetMethod("PlanLive", F)) })); bool on = frames(2) && writesAsked == 1; SaveIs(phase, worker); pausedNow = true; return on && frames(2);
+                Set(host8, "challengeRulesSequence", type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { SavingPlan(type, host8, game), Delegate.CreateDelegate(typeof(Action), host8, type.GetMethod("PlanLive", F)) })); bool on = frames(2) && writesAsked == 1; SaveIs(phase, worker); pausedNow = phase != "held back"; root8 = Blank(K("CompositionRoot")); Set(root8, "runtimeAutomation", host8); Set(root8, "persistence", saving); Set(root8, "logger", new Silent(K("Logging.IModLogger")).GetTransparentProxy()); return on && frames(2);
             };
-            Func<bool> untouched8 = () => ended == null && (int)Get(host8, "planAiReasserted") == 0 && targetsGone + modeCalls + clicks + selections == 0 && !pauseWrites.Contains(false) && writesAsked == 1 && mounted && !(bool)Get(host8, "coldFinished"); Func<string> seen8 = () => ended + " / gone " + targetsGone + ", mode " + modeCalls + ", clicks " + clicks + ", chosen " + selections + ", pause " + string.Join("", pauseWrites.Select(v => v ? "1" : "0").ToArray()) + ", writes " + writesAsked + " / " + string.Join(",", acts.ToArray());
+            Func<bool> untouched8 = () => ended == null && (int)Get(host8, "planAiReasserted") == 0 && targetsGone + modeCalls + clicks + selections == 0 && !pauseWrites.Contains(false) && writesAsked == 1 && mounted && !(bool)Get(host8, "coldFinished"); Func<string> seen8 = () => ended + " / gone " + targetsGone + ", mode " + modeCalls + ", clicks " + clicks + ", chosen " + selections + ", pause " + string.Join("", pauseWrites.Select(v => v ? "1" : "0").ToArray()) + ", writes " + writesAsked + ", held " + ((JObject)Get(host8, "coldEvidence"))["held"] + " / " + string.Join(",", acts.ToArray());
 
             bool asked = begin("queued"); mounted = false; foreach (string phase in new[] { "queued", "writing", "left", "routine", "lease" }) { SaveIs(phase, worker); asked &= frames(3) && pausedNow; } bool polled = acts.Contains("poll"); SaveIs("over", worker); frames(3);
             Check(asked && !polled && writesAsked == 1 && acts.Count(a => a == "state") == 2 && string.Join(",", acts.ToArray()) == "state,write,poll,state" && (int)Get(host8, "planAiReasserted") == 0 && !pausedNow && ended != null && ended.StartsWith("PASS"), "the save step waits for the loading process, the worker, the routine and the lease before it reads what was written, and then ends as planned: " + seen8());
 
-            foreach (string phase in new[] { "queued", "writing", "left", "routine" }) foreach (string fault in new[] { "a message box", "the launcher's lost launch phase", "a lost runtime authority", "its own time limit", "the abort from outside" })
+            foreach (string phase in new[] { "held back", "queued", "writing", "left", "routine" }) foreach (string fault in new[] { "a message box", "the launcher's lost launch phase", "a lost runtime authority", "its own time limit", "the abort from outside" })
             {
                 bool on = begin(phase); object lease = Get(Get(host8, "coldIsolation"), "runtimeLease"); var failures = (List<string>)Get(host8, "coldFailures"); bool none = failures.Count == 0;
                 if (fault == "a message box") open(true); else if (fault.Contains("launch phase")) { locks[locks.Count - 1].Dispose(); } else if (fault == "a lost runtime authority") Set(Get(host8, "coldIsolation"), "runtimeLease", null); else if (fault == "its own time limit") on &= frames(70);
-                else type.GetMethod("TryCompleteFailure", F).Invoke(host8, new object[] { new InvalidOperationException("from outside") });
-                bool waits = frames(200); int reasons = failures.Count; string first = failures.FirstOrDefault(); bool whole = waits && untouched8() && ((JObject)Get(host8, "plan"))["abortedMode"] == null && reasons == 1 && acts.Count(a => a == "poll") == 0;
+                else K("CompositionRoot").GetMethod("HandleUpdateFailure", F).Invoke(root8, new object[] { new InvalidOperationException("from outside") });
+                bool apart = fault != "the abort from outside" || (bool)Get(root8, "failureCleanupPending"), held8 = phase == "held back";
+                bool waits = frames(200); int reasons = failures.Count; string first = failures.FirstOrDefault(); bool whole = waits && apart && (!held8 || pauseWrites.Count == 0 && (bool)Get(saving, "HasSaveAdmissionFence") && Get(saving, "activeSave") == null && !leasedNow) && untouched8() && ((JObject)Get(host8, "plan"))["abortedMode"] == null && reasons == 1 && acts.Count(a => a == "poll") == 0;
                 // The reason itself goes away: the run stays ended, and nothing is taken up again.
                 open(false); if (fault.Contains("launch phase")) hold(); Set(Get(host8, "coldIsolation"), "runtimeLease", lease); bool still = frames(20) && untouched8() && failures.Count == 1;
-                foreach (string later in new[] { "queued", "writing", "routine" }) if (phase == "queued" || later == "routine") { SaveIs(later, worker); still &= frames(5) && untouched8(); }
-                SaveIs("lease", worker); still &= frames(5) && untouched8(); string before = seen8(); SaveIs("over", worker); bool goes = !frames(12);
-                Check(on && none && whole && still && goes && targetsGone > 0 && pausedNow && writesAsked == 1 && acts.Count(a => a == "poll" || a == "state") == 1 && ended.StartsWith("FAIL") && ended.Contains(first) && (string)((JObject)Get(host8, "coldEvidence"))["drain"]["last"] == "a save is not closed",
+                if (held8) { LetGo(); still &= frames(5) && untouched8() && Get(saving, "activeSave") != null && leasedNow; string before8 = seen8(); worker.SetResult(true); }
+                else
+                {
+                    foreach (string later in new[] { "queued", "writing", "routine" }) if (phase == "queued" || later == "routine") { SaveIs(later, worker); still &= frames(5) && untouched8(); }
+                    SaveIs("lease", worker); still &= frames(5) && untouched8(); SaveIs("over", worker);
+                }
+                string before = seen8(); still &= rootCleans == 0; bool goes = !frames(12);
+                Check(on && none && whole && still && goes && targetsGone > 0 && (pausedNow || held8) && !(bool)Get(host8, "WaitsForSave") && writesAsked == 1 && acts.Count(a => a == "poll" || a == "state") == 1 && ended.StartsWith("FAIL") && ended.Contains(first) && (string)((JObject)Get(host8, "coldEvidence"))["drain"]["last"] == (held8 ? "the game is loading or saving" : "a save is not closed"),
                     fault + " while the save is " + phase + ": no order, no resumed time, no target removed and no result until it has ended, then one failed result and no second request: " + first + " | " + before + " | " + seen8());
             }
             // Refused before anything was asked of the game: nothing is outstanding, and the whole admission still stands.

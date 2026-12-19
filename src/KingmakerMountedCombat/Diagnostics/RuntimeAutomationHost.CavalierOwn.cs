@@ -110,11 +110,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanSave(Game game, CavalierClassGraph graph, JObject result)
         {
             if (!fixtureAdmission.OwnSave) throw new InvalidOperationException("This plan declares no save");
-            yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled(), 20, "a quiet world");
+            yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = new[] { PlanPeace(game), PlanIdle(), PlanControlsSettled(), planTrace.Unused == 0, planMode?.TemporaryValue == false, !game.IsPaused, !CavalierDialogShown(), !game.CutsceneLock,
                 game.CurrentMode == Kingmaker.GameModes.GameModeType.Default, partyPeaceHeld && planKept != null && ReferenceEquals(fixtureTargets?.Target, planKept) && challengeBystander?.Target == null,
-                CavalierChallengeService.Current.Count == 0, !LoadingProcess.Instance.IsLoadingInProcess, !NativePersistenceIsolation.HasPendingWrites, checkpointDescriptor == null, game.SaveManager.IsSaveAllowed() };
+                CavalierChallengeService.Current.Count == 0, !LoadingProcess.Instance.IsLoadingInProcess, !NativePersistenceIsolation.HasPendingWrites, checkpointDescriptor == null, game.SaveManager.IsSaveAllowed(),
+                persistence.SaveEffectsReady(), SavesOutstanding(out _) == null };
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             fixtureEvidence["foe"] = new JObject { ["id"] = planKept.UniqueId, ["blueprint"] = planKept.Blueprint.AssetGuid };
             result["atSave"] = OwnState(game, PartyUnits(game, planKept.UniqueId), true);

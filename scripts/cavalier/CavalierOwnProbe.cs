@@ -103,6 +103,8 @@ public static class CavalierOwnProbe
     static Kingmaker.EntitySystem.Persistence.LoadingProcess process; public static Kingmaker.EntitySystem.Persistence.LoadingProcess Process() { return process; }
     public static bool Loading(ref bool __result) { __result = !Holds("loading"); return false; }
     public static bool Pending(ref bool __result) { __result = !Holds("pending"); return false; }
+    public static bool Waiting(ref bool __result) { __result = !Holds("wait"); return false; }
+    public static bool Effects(ref bool __result) { __result = Holds("effects"); return false; }
     public static bool Allowed(ref bool __result) { __result = Holds("native"); return false; }
     public static bool Marks(ref int __result) { __result = Holds("mark") ? 0 : 1; return false; }
     public static bool Skip() { return false; }
@@ -134,18 +136,18 @@ public static class CavalierOwnProbe
         try
         {
             stub(typeof(Game).GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), "Skip"); held = instance.GetValue(null);
-            foreach (var pair in new Dictionary<string, string> { { "PlanPeace", "Peace" }, { "PlanIdle", "Idle" }, { "PlanControlsSettled", "Settled" }, { "CavalierDialogShown", "Dialog" }, { "PlanLive", "Live" }, { "PlanTick", "Skip" }, { "IsLoadingProcessActive", "Loading" }, { "SaveCommitting", "Pending" }, { "PartyUnits", "Units" }, { "ObserveChallenge", "Challenge" } }) stub(type.GetMethod(pair.Key, F), pair.Value);
+            foreach (var pair in new Dictionary<string, string> { { "PlanPeace", "Peace" }, { "PlanIdle", "Idle" }, { "PlanControlsSettled", "Settled" }, { "CavalierDialogShown", "Dialog" }, { "PlanLive", "Live" }, { "PlanTick", "Skip" }, { "IsLoadingProcessActive", "Loading" }, { "SaveCommitting", "Pending" }, { "SaveWaits", "Waiting" }, { "PartyUnits", "Units" }, { "ObserveChallenge", "Challenge" } }) stub(type.GetMethod(pair.Key, F), pair.Value);
             rewritten = 0; foreach (var method in type.GetNestedTypes(F).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly).Where(m => t.Name.StartsWith("<PlanSave>") && m.Name == "MoveNext" || m.Name.StartsWith("<PlanSave>")))) harmony.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierOwnProbe).GetMethod("Here", F)));
             Check(rewritten == 4, "the step records twice, writes in one place and waits for its one write (" + rewritten + " calls)");
             stub(typeof(Game).GetProperty("IsPaused", F).GetGetMethod(), "Paused"); stub(typeof(Game).GetProperty("CutsceneLock", F).GetGetMethod(), "Scene"); stub(typeof(Game).GetProperty("CurrentMode", F).GetGetMethod(), "Screen");
             stub(typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess).GetProperty("IsLoadingInProcess", F).GetGetMethod(), "Loading");
-            stub(K("Integration.NativePersistenceIsolation").GetProperty("HasPendingWrites", F).GetGetMethod(true), "Pending"); stub(typeof(Kingmaker.EntitySystem.Persistence.SaveManager).GetMethod("IsSaveAllowed", F), "Allowed"); stub(ledger.GetProperty("Count", F).GetGetMethod(true), "Marks");
+            stub(K("Integration.NativePersistenceIsolation").GetProperty("HasPendingWrites", F).GetGetMethod(true), "Pending"); stub(typeof(Kingmaker.EntitySystem.Persistence.SaveManager).GetMethod("IsSaveAllowed", F), "Allowed"); stub(K("Integration.MountedPersistenceService").GetMethod("SaveEffectsReady", F), "Effects"); stub(ledger.GetProperty("Count", F).GetGetMethod(true), "Marks");
             var game = (Game)Blank(typeof(Game)); Set(game, "SaveManager", Blank(typeof(Game).GetProperty("SaveManager", F) != null ? typeof(Game).GetProperty("SaveManager", F).PropertyType : typeof(Game).GetField("SaveManager", F).FieldType)); instance.SetValue(null, game);
             Func<string, string, string> run = (taken, scenario) =>
             {
                 gone.Clear(); taking = taken; log.Clear(); polls = 0; object host = Blank(type), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")), request = Blank(K("Diagnostics.RuntimeRequest")); Set(request, "Scenario", scenario); Set(request, "RunId", First); Set(admission, "request", request);
                 var kept = (UnitEntityData)Blank(typeof(UnitEntityData)); Set(kept, "UniqueId", "kept"); Set(kept, "Descriptor", Blank(typeof(Kingmaker.UnitLogic.UnitDescriptor))); Set(kept.Descriptor, "Unit", kept); var print = (Kingmaker.Blueprints.BlueprintUnit)Blank(typeof(Kingmaker.Blueprints.BlueprintUnit)); print.AssetGuid = "kept"; Set(kept.Descriptor, "Blueprint", print);
-                object first = Blank(service), second = Blank(service), mode = Blank(probe); Set(mode, "TemporaryValue", false); Set(admission, "Rider", kept); Set(first, "target", kept); Set(host, "fixtureAdmission", admission); Set(host, "fixtureEvidence", new JObject()); Set(host, "fixtureTargets", first); Set(host, "planKept", kept); Set(host, "partyPeaceHeld", true); Set(host, "planMode", mode);
+                Set(host, "persistence", Blank(K("Integration.MountedPersistenceService"))); object first = Blank(service), second = Blank(service), mode = Blank(probe); Set(mode, "TemporaryValue", false); Set(admission, "Rider", kept); Set(first, "target", kept); Set(host, "fixtureAdmission", admission); Set(host, "fixtureEvidence", new JObject()); Set(host, "fixtureTargets", first); Set(host, "planKept", kept); Set(host, "partyPeaceHeld", true); Set(host, "planMode", mode);
                 object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierOwnProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 1), (Func<bool>)(() => true), new UnitEntityData[0], (Func<Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null); Set(host, "planTrace", trace);
                 if (taken == "die") Call(trace, "Declare", null, "*", "1d20", new[] { 5 }); if (taken == "turns") Set(mode, "TemporaryValue", true); if (taken == "no-mode") Set(host, "planMode", null); if (taken == "no-hostile") Set(host, "planKept", null); if (taken == "replaced") Set(first, "target", Blank(typeof(UnitEntityData)));
                 if (taken == "second") { Set(second, "target", Blank(typeof(UnitEntityData))); Set(host, "challengeBystander", second); } if (taken == "guard") Set(host, "partyPeaceHeld", false); if (taken == "earlier") Set(host, "checkpointDescriptor", Blank(typeof(Kingmaker.EntitySystem.Persistence.SaveInfo)));
@@ -155,7 +157,7 @@ public static class CavalierOwnProbe
                 return (why ?? "saved " + (result["atSave"] != null && result["committed"] != null)) + " / " + string.Join(",", log.ToArray());
             };
             string good = run(null, "cavalier-plan"); Check(good == "saved True / live,state,write,poll,poll,poll,live,state", "a quiet world is written once, from the record of the same moment, and asked again after it: " + good);
-            foreach (string taken in new[] { "peace", "orders", "controls", "die", "turns", "no-mode", "pause", "dialog", "cutscene", "mode", "no-hostile", "replaced", "second", "guard", "mark", "loading", "pending", "earlier", "native", "custody" })
+            foreach (string taken in new[] { "peace", "orders", "controls", "die", "turns", "no-mode", "pause", "dialog", "cutscene", "mode", "no-hostile", "replaced", "second", "guard", "mark", "loading", "pending", "earlier", "native", "effects", "wait", "custody" })
             { string got = run(taken, "cavalier-plan"); Check(!got.Contains("write") && !got.StartsWith("saved"), "nothing is written when this goes before the write, " + taken + ": " + got); }
             string foreign = run(null, "cavalier-party-save"); Check(foreign.Contains("declares no save") && !foreign.Contains("write"), "a run that declares no save writes none");
         }
