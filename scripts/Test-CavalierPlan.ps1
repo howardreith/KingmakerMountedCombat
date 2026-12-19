@@ -95,6 +95,15 @@ Broken { param($p) (Of $p 'crit-running').actor = 'rider' } 'another order for t
 Broken { param($p) (Of $p 'crit-both').also = 'rider' } 'an order in company for a mounted rider'
 Broken { param($p) (Of $p 'answer-first').since = 'crit-both' } 'a count from a later step'
 Broken { param($p) (Of $p 'settle-first').PSObject.Properties.Remove('count') } 'a wait for no number of seconds'
+$good = (Get-KmcCavalierPlanSelection 'cav05-plan-lion-call-01').text
+Broken { param($p) $s = Of $p 'spawn-other'; $s.min = 1.8; $s.max = 3.0 } 'a hostile nearer to the rider than the fixture allows'
+Broken { param($p) (Of $p 'spawn-other').max = 21 } 'a hostile farther than the fixture allows'
+Broken { param($p) (Of $p 'spawn-other').of = 'main' } 'a hostile measured from somebody else than the rider who meets it'
+Broken { param($p) (Of $p 'spawn-turns').lane = 2 } 'a hostile at the rider''s feet'
+Broken { param($p) (Of $p 'spawn-turns').lane = 12 } 'a lane distance beyond the checked arena'
+Broken { param($p) $s = Of $p 'near-main'; $s.min = 1.8; $s.max = 2.0 } 'a band narrower than the grid'
+$near = $good.Replace('"of": "rider", "min": 3.2, "max": 4.8', '"of": "rider", "min": 1.8, "max": 3.0')
+Check ($near -cne $good -and (Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $near, '') }) -clike '*spawn-other: the hostile*outside the bounded rider-relative range*') 'OFFLINE the world refuses the same spawn by the fixture''s own rule'
 $good = $kept
 
 # Malformed manifests, in a private copy.
@@ -320,7 +329,7 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
 } else { Write-Output '    SKIPPED the launcher''s own readers: the genuine receipt cav03-banner-charge-02 is not on this machine' }
 
 # Sprint 05, the orders.
-function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav05-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
+function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { try { $json = New-KmcPlanSample $kmc "cav05-plan-$Plan-01" $Fault } catch { Check $false "OFFLINE a world where $Name does not play: $($_.Exception.Message)"; return }; Refused (Read-Sample $json $null) $Why "a world where $Name" }
 $sword = New-KmcPlanSample $kmc 'cav05-plan-sword-l20-01'; $call = New-KmcPlanSample $kmc 'cav05-plan-lion-call-01'; $shield = New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01'; $cock = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l8-01'; $moment = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l15-01'
 Accept $sword 'sword-l20'; Accept $call 'lion-call'; Accept $shield 'lion-shield'; Accept $cock 'cockatrice-l8'; Accept $moment 'cockatrice-l15'
 Order 'sword-l20' 'honor-all' 'second Will save' 'By My Honor helps a rider of another alignment'

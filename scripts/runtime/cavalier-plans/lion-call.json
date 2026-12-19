@@ -45,7 +45,7 @@
     {"id": "doom-main", "do": "cast", "actor": "t-caster", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [20]}]},
     {"id": "seen-after", "do": "observe", "units": ["main"]},
     {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-caster"},
-    {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "rider", "min": 1.8, "max": 3.0},
+    {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.8},
     {"id": "mark-strikes", "do": "attack", "actor": "t-caster", "target": "rider", "dice": [{"unit": "t-caster", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "other-strikes", "do": "attack", "actor": "t-other", "target": "rider", "dice": [{"unit": "t-other", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "clear-other", "do": "remove", "unit": "t-other"},

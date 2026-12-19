@@ -328,7 +328,7 @@ public static partial class CavalierChassisProbe
             object acted; try { acted = order.Action.Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             // The native action controller charges the action at the first act of a command only.
             order.Index++; Act(command, order.Charge ? UnitCommand.ResultType.Success : (UnitCommand.ResultType)acted); delivering = null;
-            if (index == 0 || orderFault == "paid-again") order.Actor.CombatState.Cooldown.StandardAction = orderFault == "unpaid" && index == 0 ? 0f : Pay(order.Started);
+            if (index == 0 || orderFault == "paid-again") order.Actor.CombatState.Cooldown.StandardAction = orderFault == "unpaid" && index == 0 ? 0f : index > 0 ? 6f : Pay(order.Started);
         }
         float Pay(TimeSpan started) { return 6f - (OrderStubs.TurnBased ? 0f : (float)(game.Player.GameTime - started).TotalSeconds); }
         // A held order: the swings of its full attack are spread over the round, and the next command follows when the action is free again.
@@ -374,13 +374,18 @@ public static partial class CavalierChassisProbe
             var c = caster.CombatState.Cooldown;
             if (done == UnitCommand.ResultType.Success) { if (blueprint.ActionType == UnitCommand.CommandType.Standard) c.StandardAction = orderFault == "display-free" && blueprint.AssetGuid == ((BlueprintAbility)Print("Order.Cockatrice.DisplayAbility")).AssetGuid ? c.StandardAction : Pay(started); else if (blueprint.ActionType == UnitCommand.CommandType.Swift) c.SwiftAction = Pay(started); else if (orderFault == "triumph-costs") c.MoveAction = 3f; Act(command, done); }
             if (orderFault == "uses-kept" || orderFault == "second-free" && fights > 1) foreach (var logic in blueprint.ComponentsArray.OfType<AbilityResourceLogic>()) caster.Descriptor.Resources.Restore(logic.RequiredResource);
-            if (orderFault == "called-twice") Deliver(data, new TargetWrapper(target));
+            if (orderFault == "called-twice" && OrderStubs.Party.Contains(caster)) Deliver(data, new TargetWrapper(target));
             if (orderFault.StartsWith("rounds-")) foreach (var unit in field.ToArray()) foreach (var buff in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => !b.IsPermanent && ReferenceEquals(b.Context.SourceAbility, blueprint)).ToArray()) Field(buff, "m_EndTime", buff.EndTime + TimeSpan.FromSeconds(orderFault == "rounds-doubled" ? 6 : -0.53));
             result["result"] = done.ToString(); result["acted"] = done == UnitCommand.ResultType.Success; Pass(0.2);
         }
+        // The engine tries a band from its middle (RuntimeAutomationHost.TacticianBand).
+        float Between(JObject step) { return units[(string)step["of"]].Position.x + ((float)step["min"] + (float)step["max"]) / 2f; }
         void Spawn(JObject step, JObject result)
         {
-            string name = (string)step["as"]; var spec = (JObject)plan["targets"][(string)step["target"]]; float x = step["lane"] != null ? (float)step["lane"] : units[(string)step["of"]].Position.x + (float)step["min"] + 0.2f; Add(name, 0.5f, x, 0); var unit = units[name];
+            string name = (string)step["as"]; var spec = (JObject)plan["targets"][(string)step["target"]]; float x = step["lane"] != null ? (float)step["lane"] : Between(step);
+            // The fixture's own bound, asked as it asks it, and its two hostiles at a time.
+            if (!(bool)Invoke(K("KingmakerMountedCombat.Domain.MountedCombatSpatialPolicy"), "IsWithinDiagnosticSpawnBounds", Math.Abs(x - units[(string)step["actor"]].Position.x))) throw new InvalidOperationException("Step " + step["id"] + ": the hostile's place is outside the bounded rider-relative range");
+            if (units.Keys.Count(n => n.StartsWith("t-") && !gone.Contains(n)) >= 2) throw new InvalidOperationException("Step " + step["id"] + ": two hostiles are already present"); Add(name, 0.5f, x, 0); var unit = units[name];
             unit.Stats.HitPoints.BaseValue = (int)spec["hp"]; unit.Stats.Strength.BaseValue = 14; unit.Stats.BaseAttackBonus.BaseValue = 2; result["injected"] = new JObject { { "fit", spec["fit"] }, { "facts", spec["facts"] } };
             var features = new JArray(); Furnish(unit, spec, features);
             if (spec["fit"] != null) { try { K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanFit", F).Invoke(null, new object[] { units[(string)spec["fit"]["by"] ?? (string)step["actor"]], unit, spec["fit"], result }); } catch (TargetInvocationException error) { throw error.InnerException; } }
@@ -429,9 +434,9 @@ public static partial class CavalierChassisProbe
                         case "inject":
                             if (step["stat"] != null) { var stat = units[on].Stats.GetStat((StatType)Enum.Parse(typeof(StatType), (string)step["stat"])); if (step["set"] != null) stat.BaseValue = (int)step["set"]; else stat.AddModifier((int)step["add"], (Fact)null, null, ModifierDescriptor.UntypedStackable); }
                             else if (step["damage"] != null) units[on].Damage = (int)step["damage"];
-                            else units[on].Descriptor.Buffs.AddBuff((BlueprintBuff)Print(step["fact"]), units[on], null);
+                            else units[on].Descriptor.Buffs.AddBuff((BlueprintBuff)Print(step["fact"]), units[(string)step["caster"] ?? on], null);
                             break;
-                        case "place": To(on, step["lane"] != null ? (float)step["lane"] : Beside(step, units[on])); break;
+                        case "place": if (Riding && (on == "rider" || on == "riderMount")) throw new InvalidOperationException("A mounted pair is never placed"); To(on, step["lane"] != null ? (float)step["lane"] : step["beside"] != null ? Beside(step) : Between(step)); break;
                         case "toggle": Switch(step, result); break;
                         case "retrain": Retrain(step, result); break;
                         case "spawn": Spawn(step, result); break;

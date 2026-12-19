@@ -36,7 +36,7 @@
     {"id": "attack-unmarked", "do": "attack", "actor": "rider", "target": "t-mark", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "challenge-8", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-mark"},
     {"id": "attack-mounted", "do": "attack", "actor": "rider", "target": "t-mark", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
-    {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "rider", "min": 2.2, "max": 4.5},
+    {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.8},
     {"id": "attack-other", "do": "attack", "actor": "rider", "target": "t-other", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "challenge-second", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-other", "refuse": true},
     {"id": "clear-other", "do": "remove", "unit": "t-other"},

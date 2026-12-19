@@ -145,6 +145,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             if ($lane -and -not $arena) { Fail "$where uses a lane before any arena." }
             $second = @('beside','least','most' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count
             if ($second -notin @(0,3) -or ($second -and $lane)) { Fail "$where needs a whole second band (beside, least, most) with its first." }
+            # The bounds the game holds a place to: the arena is checked over 11 m, a band is tried on a grid of nodes from its middle, and a
+            # hostile is refused nearer than 3 m or farther than 20 m from the rider who meets it, who waits at the lane's start or 2.2 m behind it.
+            if ($lane -and ($step.lane -lt $(if ($do -ceq 'spawn') { 3 } else { 0 }) -or $step.lane -gt 11)) { Fail "$where lies outside the arena." }
+            if (-not $lane -and ($step.min -lt 0 -or $step.max - $step.min -lt 0.5 -or $step.max -gt 20)) { Fail "$where has no usable band." }
+            if (-not $lane -and $do -ceq 'spawn' -and ([string]$step.of -cnotin @([string]$step.actor, ([string]$step.actor + 'Mount')) -or $step.min -lt 3)) { Fail "$where is not 3 m or more from the rider who meets the hostile." }
         }
         switch ($do) {
             'arena' { $arena = $true }

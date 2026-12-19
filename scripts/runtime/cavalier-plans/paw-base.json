@@ -37,7 +37,7 @@
     {"id": "agree-new", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
     {"id": "flare-new", "do": "cast", "actor": "t-caster", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "clear-caster", "do": "remove", "unit": "t-caster"},
-    {"id": "spawn-mark", "do": "spawn", "target": "foe", "as": "t-mark", "actor": "rider", "lane": 4},
+    {"id": "spawn-mark", "do": "spawn", "target": "foe", "as": "t-mark", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.8},
     {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-mark"},
     {"id": "bite", "do": "attack", "actor": "rider", "target": "t-mark", "hold": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "trip", "do": "wait", "for": "event", "event": "maneuver", "unit": "riderMount", "within": 25, "dice": [{"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [19]}, {"unit": "riderMount", "roll": "maneuver", "die": "1d20", "values": [12]}]},

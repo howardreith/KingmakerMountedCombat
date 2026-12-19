@@ -193,9 +193,9 @@ public static partial class CavalierChassisProbe
             result["acted"] = own != null && own.IsOn == on;
         }
         // The product's own free place on the line: within the first band, and within the second as far as a line allows.
-        float Beside(JObject step, UnitEntityData moving)
+        float Beside(JObject step)
         {
-            float of = units[(string)step["of"]].Position.x, min = (float)step["min"], max = (float)step["max"]; if (step["beside"] == null) return of + max - 0.1f;
+            float of = units[(string)step["of"]].Position.x, min = (float)step["min"], max = (float)step["max"];
             float by = units[(string)step["beside"]].Position.x, least = (float)step["least"], most = (float)step["most"];
             foreach (bool whole in new[] { true, false }) for (float at = of - max + 0.05f; at < of + max; at += 0.1f) { float first = Math.Abs(at - of), second = Math.Abs(at - by); if (second <= most && (!whole || first >= min && second >= least) && (whole || first > 0.4f && second > 0.4f)) return at; }
             throw new InvalidOperationException("No place for " + step["id"]);
