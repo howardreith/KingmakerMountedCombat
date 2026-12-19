@@ -180,7 +180,7 @@ public static class CavalierPlanProbe
     public static bool Dialogs(ref bool __result) { __result = false; return false; }
     public static bool Paused(ref bool __result) { __result = pausedNow; return false; }
     public static bool SetPaused(bool value) { pausedNow = value; pauseWrites.Add(value); return false; }
-    public static bool Ended(string status, IReadOnlyList<string> errors) { ended = status + ": " + string.Join(" | ", errors.ToArray()); return false; }
+    public static bool Ended(object __instance, string status, IReadOnlyList<string> errors) { Set(__instance, "completed", true); ended = status + ": " + string.Join(" | ", errors.ToArray()); return false; }
     // Two calls of the finish read the engine's frame counter and cannot be compiled outside it. None of these runs has the Challenge's own pair or
     // the armor observation: the one answers true, the other does nothing.
     public static bool NoPair(object host) { return true; }
@@ -191,6 +191,16 @@ public static class CavalierPlanProbe
     }
     static string savedAt; public static bool SavedAt(ref string __result) { __result = savedAt; return false; }
     public static bool Owners(ref JArray __result) { __result = new JArray(); return false; }
+    // Two faults in a row: the services behind the composition root, of which one fails as long as it is told to, and the host's own update.
+    static bool faulting, targetStays;
+    sealed class QuietLog : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        public QuietLog(Type type) : base(type) { }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message) { return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, null, (System.Runtime.Remoting.Messaging.IMethodCallMessage)message); }
+    }
+    public static bool Faults() { if (faulting) throw new InvalidOperationException("the second fault"); return false; }
+    public static bool TargetGoes(ref bool __result) { __result = !targetStays; return false; }
+    public static bool HostTurn(object __instance) { if (ended == null) K("Diagnostics.RuntimeAutomationHost").GetMethod("FinishCavalierIsolatedCold", F).Invoke(__instance, null); return false; }
     public static bool Ridden(ref UnitEntityData __result) { __result = mounted ? ridden : null; return false; }
     public static bool Available(ref object __result) { __result = available; return false; }
     public static bool Click(object controls, UnitEntityData caster, object ability, UnitEntityData target) { clicks++; mounted = false; return true; }
@@ -319,6 +329,27 @@ public static class CavalierPlanProbe
                     Check(done && pausedNow && setting.CurrentValue && mounted && pauseWrites.Count + modeCalls + clicks + selections == 0 && !(bool)row["pauseRestored"] && ended.StartsWith("FAIL") && ended.Contains("did not return its original relationship and selection"), "after eight seconds it is called not returned and fails, still untouched, after " + end);
                     open(false); owner(token);
                 }
+            }
+
+            // An update fails, the root cleans up, and the next one fails as well while the plan's fixture is still being settled: the real root, the
+            // host's real failure dispatcher and the plan's real finish. Only the finish may end the run, with the fixture back or named as not returned.
+            Type roots = K("CompositionRoot"), targets2 = K("Diagnostics.DiagnosticCombatTargetService"), saves2 = K("Integration.MountedPersistenceService"), pairs2 = K("Integration.MountedWorldService");
+            stub(K("Domain.ServiceLifecycleSequence").GetMethod("FailureCleanup", F), "Skip"); stub(saves2.GetMethod("Update", F), "Faults"); stub(K("Integration.MountedRemovalPreparation").GetMethod("Update", F), "Skip"); stub(pairs2.GetProperty("AnyContinuousDriveCleanupPending", F).GetGetMethod(true), "No"); stub(pairs2.GetMethod("Visit", F), "Skip");
+            stub(type.GetMethod("Update", F, null, new[] { typeof(float) }, null), "HostTurn"); foreach (string seen in new[] { "ObserveStartupPreHostStart", "ObserveStartupPreHostEnd" }) stub(type.GetMethod(seen, F), "Skip"); stub(targets2.GetMethod("DestroyAndVerify", F), "TargetGoes"); stub(targets2.GetMethod("Dispose", F), "Skip");
+            foreach (string way in new[] { "a message box that is closed", "a message box that stays", "a hostile that still leaves combat" })
+            {
+                bool box2 = way.StartsWith("a message box"), stays = way.EndsWith("stays"); object host = start(scenario); Admit(host, game, rider, root); Set(host, "plan", JObject.Parse("{\"steps\":[{\"id\":\"a\"}]}")); Set(host, "planUnits", new Dictionary<string, UnitEntityData>()); Set(host, "planSelection", new[] { rider, other });
+                var setting = mode(); Set(host, "planMode", turns()); Set(host, "planAutoEnd", ends()); object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 1), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null); Set(host, "planTrace", trace);
+                Set(host, "tactician", new JObject()); type.GetMethod("PartyPeace", F).Invoke(host, new object[] { true }); Set(host, "fixtureTargets", Blank(targets2)); Set(host, "persistence", Blank(saves2)); mounted = true; targetStays = !box2; faulting = false;
+                object made = Blank(roots); foreach (var field in new Dictionary<string, object> { { "runtimeAutomation", host }, { "persistence", Get(host, "persistence") }, { "world", Blank(pairs2) }, { "removal", Blank(K("Integration.MountedRemovalPreparation")) }, { "logger", new QuietLog(K("Logging.IModLogger")).GetTransparentProxy() } }) Set(made, field.Key, field.Value);
+                Action<double, bool> frame = (at, fault) => { faulting = fault; Set(host, "elapsedSeconds", at); roots.GetMethod("UpdateCore", F).Invoke(made, new object[] { 0.05f }); };
+                Set(host, "elapsedSeconds", 1.0); roots.GetMethod("HandleUpdateFailure", F).Invoke(made, new object[] { new InvalidOperationException("the first fault") }); bool cleaned = Get(Get(host, "GuardedCleanup"), "State").ToString() == "Succeeded" && ended == null;
+                if (box2) open(true); frame(1.05, true); bool waits = ended == null; for (double at = 1.1; at < 8.9; at += 0.5) { frame(at, at < 4); waits &= ended == null; }
+                bool untouched = modeCalls + clicks + selections == 0 && setting.CurrentValue && mounted; if (!box2) untouched = ended == null; if (!stays) { open(false); targetStays = false; }
+                string settled = null; foreach (double at in stays ? new[] { 9.1 } : new[] { 8.95, 8.97, 8.99 }) { frame(at, true); settled = settled ?? ended; } string result = ended; frame(9.5, true); frame(20, true); var row = (JObject)((JObject)Get(host, "fixtureEvidence"))["cleanup"]; bool back = !setting.CurrentValue && modeCalls == 1 && clicks == 1 && !mounted && selections == 1 && manager.SelectedUnits.SequenceEqual(returned);
+                Check(cleaned && waits && untouched && result != null && ReferenceEquals(result, ended) && result.StartsWith("FAIL") && result.Contains("the first fault") && result.Contains("the second fault") && row != null && !(bool)Get(host, "partyPeaceHeld") && (stays ? !back && setting.CurrentValue && result.Contains("did not settle within eight seconds") : back && !result.Contains("did not")),
+                    "two faults in a row, " + way + ": the second does not end the plan before its fixture is settled; one result, " + (stays ? "after eight seconds, with the fixture named" : "with mode, dismount, selection and the party's peace returned") + ": " + result);
+                open(false); ((IDisposable)trace).Dispose();
             }
 
             // The older scenarios, each with its own finally block, under a message box.

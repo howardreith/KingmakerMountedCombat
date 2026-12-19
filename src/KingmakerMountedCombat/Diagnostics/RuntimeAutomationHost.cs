@@ -175,6 +175,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 return;
             }
 
+            // The failure may come before this frame's host: every wait that starts here starts now, not at the host's last frame.
+            if (DrainsSaves) elapsedSeconds = Now;
             TryCompleteFailure(exception ?? new InvalidOperationException("Runtime automation was aborted after an unspecified update failure."));
         }
 
@@ -2439,7 +2441,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 AbortedOnce(coldFailures, "Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCold();
-                if (completed || OnlyFinish) return;
+                // A plan's own cleanup may need more frames after the wait for saves: the finish alone ends such a run, not the fallback below.
+                if (completed || OnlyFinish || DrainsSaves && !coldFinished) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {
