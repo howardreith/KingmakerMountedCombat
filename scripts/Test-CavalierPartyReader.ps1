@@ -671,7 +671,7 @@ $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-King
 # Every launcher list naming the Banner charge run names the party save beside it (the action text names its own two scenarios).
 Check (([regex]::Matches($launcher, "'cavalier-banner-charge','cavalier-party-save'")).Count -eq 13 -and ([regex]::Matches($launcher, "'cavalier-banner-charge'")).Count -eq 14 -and
     ([regex]::Matches($launcher, "'cavalier-strike-cold','cavalier-party-cold'")).Count -eq 11 -and
-    $launcher.Contains("'cavalier-banner-aura','cavalier-party-save') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
+    $launcher.Contains("'cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
     $launcher.Contains("if (`$Scenario -ceq 'cavalier-party-save') { `$coldOperations += 'party-manual-save' }") -and
     $launcher.Contains("-PartyCheckpoint:(`$Scenario -ceq 'cavalier-party-cold')") -and
     $launcher.Contains("elseif (`$Scenario -ceq 'cavalier-party-save') {'Manual_2_KMC_CAV_PARTY.zks'}")) 'the launcher registers both party scenarios, the hire authorization, the declared write, the cold source and both leaves'
@@ -694,7 +694,7 @@ Check ($partyText.Contains('coldPause = game.IsPaused;') -and $partyText.Contain
     $partyText.Contains('while (elapsedSeconds - started < 3) { PartyCustody(game); yield return null; }') -and $partyText.Contains('if (!inTurns || turn == null) continue;') -and
     $partyText.Contains('if (game.IsPaused && party["rounds"] == null) throw new InvalidOperationException("Party paused");') -and
     $partyText.Contains('var a = owner.Group.Memory.Add(foe);') -and $partyText.Contains('!a.MatchesLoadedIsolatedCampaignColdPlan(') -and
-    $coldText.Contains('if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
+    $coldText.Contains('if (coldPause == true) Game.Instance.IsPaused = true; else if (coldPause == false) ResumePlay();')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
 $hostText = [IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.cs'))
 $order = { param($Text, [string[]]$Parts) $at = -1; foreach ($part in $Parts) { $next = $Text.IndexOf($part, $at + 1, [StringComparison]::Ordinal); if ($next -lt 0) { return $false }; $at = $next }; $true }
 Check ((& $order $partyText @('PartyPeace(true);','SpawnForCavalier(')) -and (& $order $coldText @('PartyPeace(true);','LoadGame(coldIsolation.Source);','if (WaitForChallengeTargetCleanup()) return;','PartyPeace(false);','coldFinished = true;')) -and

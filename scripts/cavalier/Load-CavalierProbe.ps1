@@ -1,5 +1,6 @@
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [Parameter(Mandatory = $true)][string[]]$Sources)
 # Dot-sourced by the Cavalier gates: loads the installed Kingmaker assemblies and the built product as $kmc, and compiles the named probes.
+. (Join-Path $PSScriptRoot 'Start-CavalierGate.ps1')
 $probeRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $probeLayout = (Get-Content -Raw -LiteralPath (Join-Path ([IO.Path]::GetFullPath((Join-Path $probeRoot '..\..'))) 'environment-intake.json') | ConvertFrom-Json).requestedLayout
 $managed = Join-Path (Join-Path $probeLayout.kingmakerInstallDir 'Kingmaker_Data') 'Managed'

@@ -280,7 +280,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // publication is withdrawn and auto-level restored in finally, each recorded on the scenario's own evidence object.
         // picks and reach as TacticianHires describes (null: the shared pick rule and each hire's own ceiling).
         private IEnumerator CavalierHires(Game game, CavalierClassGraph graph, int[] ceilings, JObject into, string name, bool samePick,
-            Func<UnitEntityData, JObject> facts, string[] picks = null, int[] reach = null)
+            Func<UnitEntityData, JObject> facts, string[] picks = null, int[] reach = null, Func<IEnumerator> sequence = null)
         {
             var service = CavalierClass;
             var classes = BlueprintRoot.Instance.Progression;
@@ -297,6 +297,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     !classes.CharacterClasses.SequenceEqual(original.Concat(new[] { graph.Class })))
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
+                // A native plan (RuntimeAutomationHost.CavalierPlan) hires or retrains in its own sequence, under this same publication.
+                var planned = sequence?.Invoke();
+                try { while (planned != null && planned.MoveNext()) yield return null; }
+                finally { (planned as IDisposable)?.Dispose(); }
                 string pick = null;
                 for (var i = 0; i < ceilings.Length; i++)
                 {
@@ -476,7 +480,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     tactician["pause"] = new JObject { ["before"] = paused, ["after"] = TacticianWorld(graph, all), ["held"] = game.IsPaused,
                         ["gameSecondsBefore"] = pausedAt, ["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds };
                 }
-                finally { tacticianHoldPause = false; game.IsPaused = false; }
+                finally { EndHeldPause(); }
                 // A cast with no use left is refused natively; the existing share stays.
                 var refused = new JObject();
                 tactician["refused"] = refused;

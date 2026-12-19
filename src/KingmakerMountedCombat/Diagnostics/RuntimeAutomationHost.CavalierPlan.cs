@@ -1,0 +1,413 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using TurnBased.Controllers;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // The native plan engine (lab-only; scenario cavalier-plan, reached only from the guarded combat fixture; see
+    // docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). It executes the steps of one reviewed plan in order and records the native trace. It
+    // fails when a step is not completed as a real native action, and claims nothing else: the readers judge. Here: the run, the hires, the
+    // custody of every actor and the cleanup. The steps are in RuntimeAutomationHost.CavalierPlanSteps.cs.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private const int PlanVersion = 1;
+        private readonly JObject plan = new JObject();
+        private readonly Dictionary<string, UnitEntityData> planUnits = new Dictionary<string, UnitEntityData>(StringComparer.Ordinal);
+        private readonly Dictionary<UnitEntityData, string> planNames = new Dictionary<UnitEntityData, string>();
+        private readonly Dictionary<string, Sprint8Build> planBuilds = new Dictionary<string, Sprint8Build>(StringComparer.Ordinal);
+        private CavalierPlanTrace planTrace;
+        private JObject planDocument;
+        private NativeModeTransitionProbe planMode;
+        private Phase3dHorseScenarioTranche.NativeAutomaticEndProbe planAutoEnd;
+        private UnitEntityData[] planSelection;
+        private int planAiReasserted;
+        private bool planDismounting;
+
+        // A step may yield another sequence; the whole tree is disposed innermost first when the fixture ends early. The custody is checked
+        // before every resumption, so nothing a step does after a wait, its setup and orders included, runs without it.
+        private static IEnumerator PlanFlatten(IEnumerator root, Action live)
+        {
+            var stack = new Stack<IEnumerator>();
+            stack.Push(root);
+            try
+            {
+                while (stack.Count != 0)
+                {
+                    var top = stack.Peek();
+                    live();
+                    if (!top.MoveNext()) { (stack.Pop() as IDisposable)?.Dispose(); continue; }
+                    var nested = top.Current as IEnumerator;
+                    if (nested != null) stack.Push(nested); else yield return null;
+                }
+            }
+            finally
+            {
+                Exception first = null;
+                while (stack.Count != 0) { try { (stack.Pop() as IDisposable)?.Dispose(); } catch (Exception error) { first = first ?? error; } }
+                if (first != null) throw first;
+            }
+        }
+
+        // The launcher's launch phase (revoked first when it stops) and then the whole admission.
+        private void PlanLive()
+        {
+            if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
+            fixtureAdmission.AssertLive();
+            if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
+        }
+
+        private bool PlanHeld() => LaunchPhaseHeld(request.EvidenceRoot) && LockStillHeld(request.EvidenceRoot);
+
+        private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
+        {
+            var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
+            return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
+                .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
+        }
+
+        private string PlanName(UnitEntityData unit) => unit != null && planNames.TryGetValue(unit, out var name) ? name : null;
+
+        private void PlanBind(string name, UnitEntityData unit)
+        {
+            if (unit == null || planUnits.ContainsKey(name) || planNames.ContainsKey(unit)) throw new InvalidOperationException("Plan unit " + name + " is missing or already bound");
+            planUnits.Add(name, unit);
+            planNames.Add(unit, name);
+            ((JObject)plan["units"])[name] = new JObject { ["id"] = unit.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(unit.Blueprint), ["size"] = unit.Descriptor.State.Size.ToString() };
+        }
+
+        private UnitEntityData PlanUnit(JToken name)
+        {
+            UnitEntityData unit;
+            if (name == null || !planUnits.TryGetValue((string)name, out unit)) throw new InvalidOperationException("Unknown plan unit " + name);
+            return unit;
+        }
+
+        // A KMC identity key or a native GUID, resolved in the loaded library as the declared kind.
+        private static T PlanBlueprint<T>(JToken key) where T : BlueprintScriptableObject
+        {
+            var guid = RuntimeRequest.IsLowerHex((string)key, 32) ? (string)key : CavalierBlueprintIds.Guid((string)key);
+            var blueprint = ResourcesLibrary.TryGetBlueprint(guid) as T;
+            if (blueprint == null || blueprint.AssetGuid != guid) throw new InvalidOperationException("No " + typeof(T).Name + " " + key + " in the library");
+            return blueprint;
+        }
+
+        // Every waiting frame: the run's custody, the leased AI, the combat memory of each living hostile, the observers and the deadline.
+        private void PlanTick(double started, double limit, string what)
+        {
+            fixtureStepStarted = elapsedSeconds;
+            if (elapsedSeconds - started > limit) throw new InvalidOperationException("Plan step " + planTrace?.Step + " waited " + limit + " s for " + what);
+            foreach (var unit in fixturePair ?? new UnitEntityData[0])
+                // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
+                if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
+            foreach (var service in new[] { fixtureTargets, challengeBystander })
+                if (service?.Target != null && service.CombatMemoryQueued && !service.CombatMemoryRemoved && service.Target.Descriptor.State.IsConscious &&
+                    !service.RefreshBidirectionalCombatMemoryLease())
+                    throw new InvalidOperationException("The combat memory lease changed: " + service.LastCombatMemoryLeaseFailure);
+            if (planTrace == null) return;
+            planTrace.Flush();
+            if (planTrace.Errors.Count != 0) throw new InvalidOperationException("Plan trace fault: " + planTrace.Errors[0]);
+        }
+
+        private IEnumerator PlanWait(Func<bool> done, double limit, string what)
+        {
+            var started = elapsedSeconds;
+            while (!done()) { PlanTick(started, limit, what); yield return null; }
+        }
+
+        private IEnumerator PlanFrames(int frames)
+        {
+            var until = Time.frameCount + frames;
+            return PlanWait(() => Time.frameCount >= until, 20, "frames");
+        }
+
+        // The plan of this run, only if the delivered manifest of reviewed plans lists its exact name, hash and run.
+        internal static JObject PlanListed(CavalierPlanSelection selected, string run)
+        {
+            var document = selected != null && selected.Exact ? JObject.Parse(selected.Text) : null;
+            var rows = document == null ? null : JObject.Parse(selected.Manifest)["plans"].Where(row => (string)row["name"] == selected.Name).ToArray();
+            if (rows == null || rows.Length != 1 || (string)rows[0]["sha256"] != selected.Sha256 || (string)document["name"] != selected.Name || rows[0]["runs"].Count(id => (string)id == run) != 1)
+                throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
+            return document;
+        }
+
+        private IEnumerator PlanRun(Game game, CavalierClassGraph graph)
+        {
+            fixtureEvidence["plan"] = plan;
+            var selected = request.CavalierPlan;
+            planDocument = PlanListed(selected, request.RunId);
+            var steps = (JArray)planDocument["steps"];
+            plan["identity"] = new JObject { ["version"] = PlanVersion, ["name"] = selected.Name, ["sha256"] = selected.Sha256, ["manifestSha256"] = selected.ManifestSha256, ["steps"] = steps.Count };
+            plan["units"] = new JObject();
+            foreach (JObject step in steps) PlanCheckShape(step);
+            if (PartyAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
+            planSelection = SelectionManager.Instance.SelectedUnits.ToArray();
+
+            var actors = new JObject();
+            plan["actors"] = actors;
+            var publication = new JObject();
+            plan["publication"] = publication;
+            yield return PlanPublished(game, graph, publication, PlanFlatten(PlanHires(game, graph, actors), PlanLive));
+            PlanBind("owner", fixtureAdmission.Rider);
+            PlanBind("ownerMount", fixtureAdmission.Horse);
+            PlanBind("main", game.Player.MainCharacter.Value);
+            yield return PlanWait(() => planUnits.Values.All(unit => unit.Commands.Empty), 20, "an idle party");
+            PlanLease(planUnits.Values.ToArray());
+
+            planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount, PlanHeld, planUnits.Values, PlanOrderOf);
+            plan["events"] = planTrace.Events;
+            plan["forced"] = planTrace.Forced;
+            plan["errors"] = planTrace.Errors;
+            var rows = new JArray();
+            plan["steps"] = rows;
+            try
+            {
+                foreach (JObject step in steps)
+                {
+                    var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
+                    rows.Add(row);
+                    planTrace.Step = (string)step["id"];
+                    var observed = new[] { "actor", "target", "unit" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
+                        .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
+                    row["before"] = PlanStates(observed);
+                    var result = new JObject();
+                    row["result"] = result;
+                    // Any step may declare its own dice: the roller ("*" for any), the roll, its exact formula and the values in order.
+                    foreach (var dice in step["dice"] ?? new JArray())
+                        planTrace.Declare((string)dice["unit"] == "*" ? null : PlanUnit(dice["unit"]), (string)dice["roll"], (string)dice["die"], dice["values"].Select(value => (int)value).ToArray());
+                    yield return PlanStep(game, graph, step, result);
+                    PlanTick(elapsedSeconds, 1, "the end of the step");
+                    // A value the step did not use would steer a later case.
+                    if (planTrace.Unused != 0) throw new InvalidOperationException("Plan step " + step["id"] + " left " + planTrace.Unused + " declared dice unused");
+                    row["after"] = PlanStates(observed);
+                    row["done"] = new JObject { ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
+                }
+                planTrace.Step = "finish";
+                yield return PlanFinish(game);
+            }
+            finally { PlanRelease(); }
+        }
+
+        private JArray PlanStates(IEnumerable<UnitEntityData> units) => new JArray(units.Where(unit => unit.IsInState).Select(unit => (object)planTrace.State(unit)).ToArray());
+
+        // ---- hires
+
+        // The highest level this hire reaches in the plan: its own, or a later levelUp step's.
+        private int PlanCeiling(string key) => ((JArray)planDocument["steps"]).Where(step => (string)step["actor"] == key && (string)step["do"] == "levelUp").Select(step => (int)step["to"])
+            .Concat(new[] { (int)planDocument["actors"][key]["level"] }).Max();
+
+        private IEnumerator PlanHires(Game game, CavalierClassGraph graph, JObject into)
+        {
+            foreach (var actor in ((JObject)planDocument["actors"]).Properties())
+            {
+                var spec = (JObject)actor.Value;
+                var record = new JObject();
+                into[actor.Name] = record;
+                var build = PlanBuild(graph, spec, "KMC Plan " + actor.Name);
+                record["levels"] = build.Levels;
+                var prior = game.Player.PartyCharacters.Select(u => u.Value).ToArray();
+                PlanChoices(build, spec, 1);
+                yield return CommitFixtureHire(game, build);
+                var unit = build.Hired.Unit;
+                Sprint8Build.BringToField(unit, game.Player.MainCharacter.Value.Position);
+                yield return PlanWait(() => unit.Descriptor.Pet != null && unit.Descriptor.Pet.IsInState, 20, "the hire's companion");
+                fixtureAdmission.AdmitPlanHire(unit, prior, PlanCeiling(actor.Name), (string)spec["mount"] == "RidingDog");
+                planBuilds.Add(actor.Name, build);
+                PlanBind(actor.Name, unit);
+                PlanBind(actor.Name + "Mount", unit.Descriptor.Pet);
+                yield return PlanLevel(game, graph, unit, build, spec, (int)spec["level"], record);
+                record["sheet"] = PlanSheet(unit, graph);
+            }
+        }
+
+        // The hires' own guarded private publication (CavalierHires), around a plan's hiring or retraining.
+        private IEnumerator PlanPublished(Game game, CavalierClassGraph graph, JObject into, IEnumerator sequence) =>
+            CavalierHires(game, graph, new int[0], into, null, false, null, null, null, () => sequence);
+
+        private Sprint8Build PlanBuild(CavalierClassGraph graph, JObject spec, string name)
+        {
+            var order = (CavalierOrder)Enum.Parse(typeof(CavalierOrder), (string)spec["order"]);
+            var build = new Sprint8Build(logger) { ClassFor = _ => graph.Class, Name = name, AvoidOption = CreateFaultingForeignOption,
+                Race = (string)spec["race"] == "halfling" ? graph.HalflingRace : ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid),
+                Archetype = spec["archetype"] == null ? null : PlanBlueprint<BlueprintArchetype>(spec["archetype"]).AssetGuid };
+            build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
+            build.Choices[(order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection).AssetGuid] =
+                ((string)spec["mount"] == "RidingDog" ? graph.BondRidingDog : graph.BondHorse).AssetGuid;
+            return build;
+        }
+
+        // Only this level's declared choices are pinned; every other selection takes the native first legal option, recorded in the level.
+        private static void PlanChoices(Sprint8Build build, JObject spec, int level)
+        {
+            if (level > 1) build.Choices.Clear();
+            foreach (var choice in (spec["choices"]?[level.ToString()] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
+                build.Choices[PlanBlueprint<BlueprintScriptableObject>(choice.Name).AssetGuid] = PlanBlueprint<BlueprintScriptableObject>(choice.Value).AssetGuid;
+        }
+
+        private IEnumerator PlanLevel(Game game, CavalierClassGraph graph, UnitEntityData unit, Sprint8Build build, JObject spec, int to, JObject into)
+        {
+            var pet = unit.Descriptor.Pet;
+            var petLevels = new JArray();
+            into["petLevels"] = petLevels;
+            while (true)
+            {
+                yield return PlanWait(() => ChallengePetSettled(unit, pet, petLevels), 30, "the companion's native level");
+                if (unit.Descriptor.Progression.CharacterLevel >= to) yield break;
+                PlanChoices(build, spec, unit.Descriptor.Progression.CharacterLevel + 1);
+                CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+                yield return null;
+            }
+        }
+
+        private static JObject PlanSheet(UnitEntityData unit, CavalierClassGraph graph)
+        {
+            var d = unit.Descriptor;
+            return new JObject { ["level"] = d.Progression.CharacterLevel, ["cavalier"] = d.Progression.GetClassLevel(graph.Class), ["race"] = d.Progression.Race?.RaceId.ToString(),
+                ["archetypes"] = new JArray(d.Progression.Classes.SelectMany(c => c.Archetypes).Select(a => (object)CavalierPlanTrace.Of(a)).ToArray()),
+                ["orders"] = new JArray(graph.Orders.Where(o => d.Progression.Features.HasFact(o.Value)).Select(o => (object)o.Key.ToString()).ToArray()),
+                ["resources"] = new JArray(d.Resources.PersistantResources.Select(r => (object)(CavalierPlanTrace.Of(r.Blueprint) + ":" + r.Amount)).ToArray()),
+                ["stats"] = PlanStats(unit, StatType.BaseAttackBonus, StatType.Strength, StatType.Dexterity, StatType.Charisma, StatType.Initiative, StatType.AC, StatType.HitPoints),
+                ["features"] = new JArray(d.Progression.Features.Enumerable.Select(f => (object)(CavalierPlanTrace.Of(f.Blueprint) + ":" + f.GetRank())).ToArray()),
+                ["abilities"] = new JArray(d.Abilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint)).Concat(
+                    d.ActivatableAbilities.Enumerable.Select(a => (object)CavalierPlanTrace.Of(a.Blueprint))).ToArray()) };
+        }
+
+        private static JObject PlanStats(UnitEntityData unit, params StatType[] types)
+        {
+            var stats = new JObject();
+            foreach (var type in types) stats[type.ToString()] = unit.Stats.GetStat(type).ModifiedValue;
+            return stats;
+        }
+
+        // ---- custody
+
+        // One AI lease over every party member; a unit that leaves (killed, or replaced by a retraining) is dropped after an exact restore.
+        private void PlanLease(UnitEntityData[] units)
+        {
+            fixturePairAi?.Restore(fixturePair);
+            FixtureLease(units);
+        }
+
+        private UnitEntityData PlanMountOf(UnitEntityData unit)
+        {
+            var owner = relationship.World.Registry.FindActive(unit);
+            return owner == null ? null : ReferenceEquals(owner.Rider, unit) ? owner.Mount : owner.Rider;
+        }
+
+        private bool PlanMounted(UnitEntityData unit) => relationship.World.Registry.FindActive(unit)?.Boundary.State == RelationshipState.Mounted;
+
+        private UnitEntityData PlanMountedRider() => planUnits.Values.FirstOrDefault(unit => PlanMounted(unit) && ReferenceEquals(relationship.World.Registry.FindActive(unit).Rider, unit));
+
+        private bool PlanControlsSettled() => !nativeControls.HasUnsettledRelationshipTransition && nativeControls.PoisonedExecutionContextCount == 0 &&
+            !pairedActivationPresentProvider() && !pairedPartnerContextPresentProvider();
+
+        private bool PlanPeace(Game game) => !game.Player.IsInCombat && planUnits.Values.All(unit => !unit.IsInState || !unit.IsInCombat);
+
+        private bool PlanIdle() => planUnits.Values.All(unit => !unit.IsInState || unit.Commands.Empty);
+
+        // After the last step: every hostile removed and verified, combat over, every pair dismounted by its own native order, the turn-based
+        // preference and the selection as they were.
+        private IEnumerator PlanFinish(Game game)
+        {
+            var finish = new JObject { ["unusedDice"] = planTrace.Unused };
+            plan["finish"] = finish;
+            foreach (var service in new[] { challengeBystander, fixtureTargets }) if (service?.Target != null) yield return PlanRemove(service, new JObject());
+            yield return PlanWait(() => PlanPeace(game) && PlanIdle(), 40, "the end of combat");
+            for (var rider = PlanMountedRider(); rider != null; rider = PlanMountedRider()) yield return PlanDismount(rider, new JObject());
+            yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls");
+            if (planMode != null) finish["mode"] = PlanEndMode();
+            yield return PlanFrames(10);
+            finish["selection"] = PlanReselect();
+            finish["peace"] = PlanPeace(game);
+            finish["mounted"] = planUnits.Values.Count(PlanMounted);
+            finish["marks"] = CavalierChallengeService.Current.Count;
+            finish["aiReasserted"] = planAiReasserted;
+            finish["controls"] = ChallengeControlCounters();
+            finish["f"] = Time.frameCount;
+        }
+
+        // The selection the plan found; its own ground, cast and attack orders select the rider alone.
+        private bool PlanReselect()
+        {
+            var manager = SelectionManager.Instance;
+            if (!manager.SelectedUnits.SequenceEqual(planSelection)) manager.MultiSelect(planSelection.Select(unit => unit.View), false);
+            return manager.SelectedUnits.SequenceEqual(planSelection);
+        }
+
+        private JObject PlanEndMode()
+        {
+            var row = new JObject();
+            try { planAutoEnd?.Dispose(); }
+            finally
+            {
+                row["turnBased"] = planMode.TemporaryValue;
+                // Only a turn-based segment holds the native automatic end of a turn.
+                row["autoEndRestored"] = planAutoEnd == null ? !planMode.TemporaryValue : planAutoEnd.Restored && planAutoEnd.MatchesOriginal;
+                planAutoEnd = null;
+                var mode = planMode;
+                planMode = null;
+                row["modeRestored"] = TurnModeRestored(mode);
+            }
+            return row;
+        }
+
+        private JObject PlanStopped()
+        {
+            var game = Game.Instance;
+            var turn = game.TurnBasedCombatController.CurrentTurn;
+            var live = planUnits.Values.Where(unit => unit.IsInState).ToArray();
+            var rider = PlanMountedRider();
+            return new JObject { ["f"] = Time.frameCount, ["seconds"] = elapsedSeconds, ["paused"] = game.IsPaused, ["mode"] = game.CurrentMode.ToString(), ["combat"] = game.Player.IsInCombat,
+                ["turnBased"] = CombatController.IsInTurnBasedCombat(), ["turn"] = turn == null ? null : new JArray(PlanName(turn.Unit), turn.Status.ToString()),
+                ["lane"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd)), ["units"] = PlanStates(live),
+                ["commands"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue).Where(command => command != null).Select(command => (object)new JArray(PlanName(unit), command.GetType().Name,
+                    PlanName(command.TargetUnit), command.IsStarted, command.IsActed, command.IsFinished, command.Result.ToString()))).ToArray()),
+                ["pair"] = rider == null ? null : relationship.World.ForActor(rider).Combat.LastStockAttackObservation };
+        }
+
+        // On every path out of the steps: the dice patch and the observers go, the turn-based preference returns.
+        private void PlanRelease()
+        {
+            // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
+            var last = (plan["steps"] as JArray)?.LastOrDefault();
+            if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
+            // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
+            try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
+            finally
+            {
+                planTrace.Dispose();
+                plan["diceReleased"] = planTrace.DiceReleased;
+            }
+        }
+
+        // The fixture's cleanup after an early end: combat over, each pair dismounted, the selection returned. True when nothing of the plan
+        // remains.
+        private bool SettlePlan()
+        {
+            if (fixtureAdmission?.Plan != true || planSelection == null) return true;
+            plan["stopHeld"] = !PlayMayGoOn();
+            if ((bool)plan["stopHeld"]) return false;
+            if (planMode != null) plan["abortedMode"] = PlanEndMode();
+            if (!PlanPeace(Game.Instance) || !PlanIdle()) return false;
+            var rider = PlanMountedRider();
+            if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
+            if (planDismounting || !nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled) return false;
+            planDismounting = true;
+            Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider);
+            return false;
+        }
+    }
+}

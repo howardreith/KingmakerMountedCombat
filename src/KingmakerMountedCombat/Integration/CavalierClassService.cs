@@ -72,8 +72,8 @@ namespace KingmakerMountedCombat.Integration
                 else
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
-                    // A held private offer is withdrawn when the mixed-class companion filter stops admitting the companions.
-                    if (PrivatelyPublished && companions.CavalierListProblem() is string listProblem)
+                    // A held private offer is withdrawn when a patch the class needs is lost, or the mixed-class companion filter stops admitting the companions.
+                    if (PrivatelyPublished && (CavalierPatchPolicy.Problem ?? companions.CavalierListProblem()) is string listProblem)
                     {
                         logger.Warning("Cavalier private offer withdrawn: " + listProblem);
                         WithdrawPrivatePublication(out _);
@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
             // The library and graph are checked again now: an identity claimed by another mod, a changed graph or a reserved
             // identity held by another blueprint refuses publication, and an existing publication is withdrawn.
-            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll) ?? CavalierClassBlueprints.ReservedHolders(libraryById, libraryAll) ?? DonorDrift();
+            var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll) ?? CavalierClassBlueprints.ReservedHolders(libraryById, libraryAll) ?? CavalierPatchPolicy.Problem ?? DonorDrift();
             if (drift != null)
             {
                 error = "The Cavalier class is not offered: " + drift + ".";

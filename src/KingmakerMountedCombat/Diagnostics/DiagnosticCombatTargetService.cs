@@ -235,6 +235,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 admission.Checkpoint, otherPair, admission);
         }
 
+        // A plan's hostile (RuntimeAutomationHost.CavalierPlan): every party member is the plan's own actor under its one AI lease, so none is leased here.
+        internal UnitEntityData SpawnForPlan(CavalierCombatFixtureAdmission admission, UnitEntityData rider, UnitEntityData mount, UnitEntityData[] others,
+            Vector3 position, bool bystander)
+        {
+            if (admission?.Plan != true) throw new InvalidOperationException("No plan admission.");
+            admission.AssertLive();
+            return SpawnCore(rider, mount, position, admission.TargetGroupKey(bystander), false, false, false, others, admission);
+        }
+
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,
             bool exactWorkingAuthorized, bool requireDurabilityLease, bool persistenceFixture, UnitEntityData[] otherPairActors,
             CavalierCombatFixtureAdmission cavalier)

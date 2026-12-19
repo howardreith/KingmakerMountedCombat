@@ -1,4 +1,10 @@
-# Cavalier current status · 18 December 2026
+# Cavalier current status · 19 December 2026
+
+## Sprint 04 natively validated · 19 December 2026
+
+**Mighty Charge, Supreme Charge and the Gendarme are written, and their three milestone plans passed in the game on one build.** Source `eec0e7ef`, Candidate 32/32, exact restoration, 123.03 of 360 validation minutes. What the plans do not show is listed in the record. Codex accepted every child and the new native plan engine: a reviewed JSON plan plays real commands in the isolated fixture, records a structured trace, and readers judge it. The class stays hidden. [Sprint 04 record](docs/missions/cavalier/SPRINT-04-NATIVE.md), [plan engine](docs/missions/cavalier/NATIVE-PLAN-ENGINE.md)
+
+Next: Sprint 05 (Orders of the Sword, Lion and Cockatrice). Its candidate `e233e315` and that of Sprint 06 `0901af26` are accepted by Codex and passed their Candidate gates; their native runs follow. Sprint 07 is accepted and waits for the merge of Sprint 06.
 
 ## Sprint 03 integrated; weekend assignment for Sprints 04 to 08 started · 18 December 2026
 

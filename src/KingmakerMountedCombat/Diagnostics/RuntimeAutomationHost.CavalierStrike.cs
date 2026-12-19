@@ -221,6 +221,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void ReleaseStrikeMode()
         {
             if (strikeMode == null) return;
+            if (!PlayMayGoOn()) throw new InvalidOperationException("Strike mode kept: the run was stopped");
             try
             {
                 try { if (riderInit.HasValue) fixtureAdmission.Rider.Stats.Initiative.BaseValue = riderInit.Value; }
@@ -724,6 +725,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool RestoreRangerHands()
         {
             if (rangerHands < 0) return true;
+            if (!PlayMayGoOn()) return false;
             fixtureAdmission.AssertRanger();
             var rider = fixtureAdmission.SecondRider;
             if (Game.Instance.Player.IsInCombat || !rider.Commands.Empty || GameHandsPending(rider)) return false;

@@ -193,7 +193,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Extra Horse level available");
             fixtureAdmission.AssertLive();
             var petClass = pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass;
-            var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass, horseCompanion.HorseUpgrade, logger);
+            var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, petClass,
+                pet.Blueprint == horseCompanion.RidingDogUnit ? horseCompanion.RidingDogUpgrade : horseCompanion.HorseUpgrade, logger);
             levels.Add(record);
             if (record.Value<bool>("committed") != true || pet.Descriptor.Progression.CharacterLevel != before + 1)
                 throw new InvalidOperationException("Horse did not gain one level");
@@ -214,7 +215,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var target = fixtureTargets?.Target;
             if (challengeRollErrors.Count != 0) throw new InvalidOperationException("Challenge weapon observation failed: " + challengeRollErrors[0]);
             if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
-            if (!fixtureSettled && game.IsPaused && !tacticianHoldPause) game.IsPaused = false;
+            if (!fixtureSettled && !tacticianHoldPause) ResumePlay();
             switch (fixtureStep)
             {
                 case 1:
@@ -223,7 +224,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (fixtureAdmission.HireSelection)
                     {
                         if (game.Player.IsInCombat || rider.IsInCombat) throw new InvalidOperationException("Combat before Tactician provisioning");
-                        challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) : fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
+                        if (fixtureAdmission.Plan) challengeRulesSequence = PlanFlatten(PlanRun(game, graph), PlanLive);
+                        else challengeRulesSequence = fixtureAdmission.PartySave ? PartySave(game, graph) : fixtureAdmission.BannerSelection ? BannerAura(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? TacticianShare(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? TacticianLife(game, graph) :
                             request.Scenario == RuntimeRequest.CavalierTacticianCombatScenario ? TacticianCombat(game, graph) : TacticianSwift(game, graph);
@@ -263,16 +265,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     fixtureBefore = FixtureRewards(game, rider);
                     fixtureEvidence["beforeCombat"] = fixtureBefore;
                     fixtureAdmission.AssertLive();
-                    fixturePair = fixtureAdmission.SecondCavalier || fixtureAdmission.HasRanger
+                    FixtureLease(fixtureAdmission.SecondCavalier || fixtureAdmission.HasRanger
                         ? new[] { rider, fixtureAdmission.Horse, fixtureAdmission.SecondRider, fixtureAdmission.SecondHorse }
-                        : new[] { rider, fixtureAdmission.Horse };
-                    var rawAi = typeof(UnitEntityData).GetField("m_AiEnabled", BindingFlags.Instance | BindingFlags.NonPublic);
-                    if (rawAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
-                    fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId,
-                        unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == rider.Group && unit.Group.IsPlayerParty,
-                        unit => unit.Commands.Empty, unit => (bool)rawAi.GetValue(unit), unit => unit.IsAIEnabled,
-                        (unit, value) => unit.IsAIEnabled = value);
-                    fixturePairAi.Acquire(fixturePair);
+                        : new[] { rider, fixtureAdmission.Horse });
                     if (fixtureAdmission.TypedSelection) PrepareCavalierAreaItem();
                     fixtureTargets = new DiagnosticCombatTargetService(logger, fixtureAdmission.ThresholdSelection);
                     var proposed = fixtureAdmission.StrikeSelection ? StrikePoint() : ChallengeTargetPoint(rider);
@@ -566,6 +561,61 @@ namespace KingmakerMountedCombat.Diagnostics
             if (missingSplash) throw new InvalidOperationException("No secondary splash after payment");
         }
 
+        // One AI lease over the given party members, restored by SettleChallengeFixture.
+        private void FixtureLease(UnitEntityData[] units)
+        {
+            if (PartyAi?.FieldType != typeof(bool)) throw new InvalidOperationException("The native AI field changed.");
+            fixturePair = units;
+            var rider = fixtureAdmission.Rider;
+            fixturePairAi = new ScopedDiagnosticAiLease<UnitEntityData>(unit => unit.UniqueId,
+                unit => fixturePair.Contains(unit) && unit.IsInState && unit.Group == rider.Group && unit.Group.IsPlayerParty,
+                unit => unit.Commands.Empty, unit => (bool)PartyAi.GetValue(unit), unit => unit.IsAIEnabled,
+                (unit, value) => unit.IsAIEnabled = value);
+            fixturePairAi.Acquire(fixturePair);
+        }
+
+        // A run that was stopped by a native dialog, or a plan whose whole admission (PlanLive) does not stand, stays as it is: nothing on its way
+        // out, no finally block and no cleanup, lets the game go on, changes its combat mode, selects or gives an order. What could not be
+        // returned then is recorded and fails.
+        private bool PlayMayGoOn()
+        {
+            if (CavalierDialogShown()) return false;
+            if (fixtureAdmission?.Plan != true) return true;
+            try { PlanLive(); return true; }
+            catch (Exception error) { plan["custodyLost"] = error.Message; return false; }
+        }
+
+        // What a finally block has to return to the game: at once, or within the bounded cleanup (WaitForChallengeTargetCleanup) once the way is
+        // clear. FinishCavalierIsolatedCold fails what is left.
+        private readonly System.Collections.Generic.Queue<System.Collections.Generic.KeyValuePair<string, Action>> heldReturns =
+            new System.Collections.Generic.Queue<System.Collections.Generic.KeyValuePair<string, Action>>();
+
+        private void ReturnWhenClear(string name, Action action)
+        {
+            if (PlayMayGoOn()) action();
+            else heldReturns.Enqueue(new System.Collections.Generic.KeyValuePair<string, Action>(name, action));
+        }
+
+        private bool ReturnHeld()
+        {
+            while (heldReturns.Count != 0)
+            {
+                if (!PlayMayGoOn()) return false;
+                var held = heldReturns.Dequeue();
+                try { held.Value(); }
+                catch (Exception error) { coldFailures.Add(held.Key + ": " + error); }
+            }
+            return true;
+        }
+
+        private void ResumePlay() { if (Game.Instance.IsPaused && PlayMayGoOn()) Game.Instance.IsPaused = false; }
+
+        private void EndHeldPause()
+        {
+            tacticianHoldPause = false;
+            ResumePlay();
+        }
+
         private bool WaitForChallengeTargetCleanup()
         {
             if (!fixtureCleanupStarted.HasValue)
@@ -576,13 +626,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 challengeRulesSequence = null;
                 try { sequence?.Dispose(); }
                 catch (Exception error) { coldFailures.Add("Challenge command cleanup: " + error); }
-                try { ReleaseStrikeMode(); }
+                try { if (strikeMode != null) ReturnWhenClear("Charge mode cleanup", ReleaseStrikeMode); }
                 catch (Exception error) { coldFailures.Add("Charge mode cleanup: " + error); }
             }
+            var returned = ReturnHeld();
             // As in normal fixture ticks, let the isolated world advance while a failed
             // turn-based case is still returning its actors. Never advance a dialog.
-            if (fixtureAdmission?.StrikeTurns == true && !fixtureSettled && !CavalierDialogShown() && Game.Instance.IsPaused)
-                Game.Instance.IsPaused = false;
+            if ((fixtureAdmission?.StrikeTurns == true || fixtureAdmission?.Plan == true) && !fixtureSettled) ResumePlay();
             if (overlapRetrain != null && !ReleaseOverlapRetrain(abort: true))
             {
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
@@ -590,12 +640,12 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (fixtureTargets == null || fixtureSettled)
             {
-                if (SettleMountedChallenge()) return false;
+                if (SettleMountedChallenge() && SettlePlan() && returned) return false;
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
                 coldFailures.Add("The mounted fixture did not return its original relationship and selection.");
                 return false;
             }
-            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge()) return false;
+            if ((challengeBystander == null || challengeBystander.DestroyAndVerify()) && fixtureTargets.DestroyAndVerify() && SettleMountedChallenge() && SettlePlan() && returned) return false;
             if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
             coldFailures.Add("The disposable target did not settle within eight seconds of cleanup.");
             return false;
@@ -622,7 +672,7 @@ namespace KingmakerMountedCombat.Diagnostics
             });
             Release("target", () => fixtureTargets?.Dispose());
             Release("pair AI", () => fixturePairAi?.Restore(fixturePair));
-            Release("pause", () => Game.Instance.IsPaused = fixtureOriginalPause);
+            Release("pause", () => { if (fixtureOriginalPause) Game.Instance.IsPaused = true; else ResumePlay(); });
             fixtureEvidence["cleanup"] = new JObject { ["targetRemoved"] = fixtureTargets?.TargetEntityRemoved,
                 ["groupRemoved"] = fixtureTargets?.RuntimeGroupRemoved, ["factionRemoved"] = fixtureTargets?.RuntimeFactionRemoved,
                 ["peerMemoryRemoved"] = challengeBystander?.CombatMemoryRemoved,
