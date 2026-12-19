@@ -257,7 +257,16 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             open.Clear();
             counted.Clear();
+            // Native charges a command's action right after its act: what its unit has to wait for then, before any later act.
+            foreach (var entry in paying)
+            {
+                var cooldown = entry.Value.CombatState.Cooldown;
+                entry.Key["paid"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction));
+            }
+            paying.Clear();
         }
+
+        private readonly List<KeyValuePair<JObject, UnitEntityData>> paying = new List<KeyValuePair<JObject, UnitEntityData>>();
 
         // Every named unit's place and action state, before and after what a strike does.
         internal int Frame => frame();
@@ -555,6 +564,7 @@ namespace KingmakerMountedCombat.Diagnostics
             row["to"] = Who(command.Target?.Unit);
             row["ability"] = Of((command as UnitUseAbility)?.Spell?.Blueprint);
             row["result"] = command.Result.ToString();
+            if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
             if (!(command is UnitAttackOfOpportunity reaction)) return;
             CavalierOpportunity.Answered(reaction, out var source, out var cause);
             row["source"] = Of((source as GameLogicComponent)?.Fact?.Blueprint);
