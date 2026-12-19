@@ -215,7 +215,7 @@ public static class CavalierPawProbe
         Set(d, "Stats", stats);
         foreach (ModifiableValueAttributeStat stat in stats.Attributes) stat.BaseValue = 10;
         Set(unit.CombatState, "Unit", unit);
-        Set(unit.CombatState, "m_InCombat", true);
+        Set(unit.CombatState, "m_InCombat", true); unit.CombatState.Prepared = true;
         Set(unit.CombatState, "m_EngagedUnits", new Dictionary<UnitEntityData, TimeSpan>()); Set(unit.CombatState, "m_EngagedBy", new Dictionary<UnitEntityData, TimeSpan>());
         Set(unit.CombatState, "DisengageAttackTargets", new List<UnitEntityData>());
         var view = New<UnitEntityView>(id + "-view"); Set(unit, "View", view); bodies[view] = 0.5f;
@@ -377,9 +377,10 @@ public static class CavalierPawProbe
             Set(companions, "mountedCombatFeature", ((BlueprintFeature[])Get(natives, "MountedFeats"))[0]);
             // Its world: no pair takes part in a turn until a check arranges one.
             turns = Blank(K("Integration.UnifiedMountedTurnCoordinator")); Set(turns, "participants", Activator.CreateInstance(Field(turns.GetType(), "participants").FieldType));
-            object world = Blank(K("Integration.MountedWorldService")); Set(world, "UnifiedTurn", turns); Set(defense, "world", world);
+            object world = Blank(K("Integration.MountedWorldService")); Set(world, "UnifiedTurn", turns); Set(world, "pairs", Activator.CreateInstance(Field(world.GetType(), "pairs").FieldType)); Set(defense, "world", world);
             Set(defense, "blueprints", companions); Set(defense, "restorationPending", (Func<bool>)(() => false)); Set(defense, "Enabled", true);
             Field(reaction, "Current").SetValue(null, defense);
+            FieldInfo hooks = K("Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Defense", F); hooks.SetValue(null, defense);
             log.GetField("Write", F).SetValue(null, (Action<string>)(line => lines.Add(line)));
             var english = (IReadOnlyDictionary<string, string>)K("Integration.CavalierPawBlueprints").GetField("EnglishText", F).GetValue(null);
             FieldInfo key = typeof(Kingmaker.Localization.LocalizedString).GetField("m_Key", F);
@@ -398,7 +399,7 @@ public static class CavalierPawProbe
         {
             if (game != null) game.State.Units.All.Clear();
             service.GetMethod("Stop", F).Invoke(null, new object[] { null });
-            Field(reaction, "Current").SetValue(null, null); log.GetField("Write", F).SetValue(null, write); log.GetField("Read", F).SetValue(null, readText);
+            K("Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Defense", F).SetValue(null, null); Field(reaction, "Current").SetValue(null, null); log.GetField("Write", F).SetValue(null, write); log.GetField("Read", F).SetValue(null, readText);
             Ride(null, null);
             attackRolls.UnpatchAll("kmc.test.cavalier.paw.attack"); harmony.UnpatchAll("kmc.test.cavalier.paw"); current.SetValue(null, prior);
         }
@@ -802,7 +803,7 @@ public static class CavalierPawProbe
     static bool Answers(UnitEntityData unit, SavingThrowType type) { Throw(unit, type, 2, 20); return rolled == 2; }
     static UnitEntityData Doubly(UnitEntityData caster, string id) { UnitEntityData unit = Warded(caster, id, "Will"); Ward(unit, caster, "Reflex"); return unit; }
     static void NativeClear(UnitEntityData unit) { typeof(UnitCombatState.Cooldowns).GetMethod("Clear", F).Invoke(unit.CombatState.Cooldown, null); }
-    static void Fight(UnitEntityData unit, bool joins) { Set(unit.CombatState, "m_InCombat", joins); }
+    static void Fight(UnitEntityData unit, bool joins) { Set(unit.CombatState, "m_InCombat", joins); if (!joins) unit.CombatState.Prepared = false; }
     static void Tell(string handler, object argument) { defense.GetType().GetMethod(handler, F).Invoke(defense, new[] { argument }); }
 
     // C06B-3 outside combat, where the engine runs no cooldown, and across the edge of a fight. No state is cleared by hand.
@@ -835,11 +836,11 @@ public static class CavalierPawProbe
 
         // Into a fight inside the window, as the engine prepares it: cooldowns cleared, then the initiative event.
         ally = trapped("ambushed"); Answers(ally, SavingThrowType.Will); Pass(2, ally);
-        Fight(ally, true); NativeClear(ally); Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(ally, null));
+        Enter(ally);
         Check(Swift(ally) == 6f && !Answers(ally, SavingThrowType.Reflex), "C06B-3 a real-time fight that starts inside the window costs this fight's swift action");
         UnitEntityData late = trapped("rested"); Answers(late, SavingThrowType.Will); Pass(6.1, late);
-        Fight(late, true); Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(late, null));
-        ally = trapped("turned"); Answers(ally, SavingThrowType.Will); Fight(ally, true); turnBased = true; Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(ally, null));
+        Enter(late);
+        ally = trapped("turned"); Answers(ally, SavingThrowType.Will); turnBased = true; Enter(ally);
         float before = Swift(ally); Tell("HandleNewCombatRound", ally);
         Check(Swift(late) == 0f && before == 0f && Swift(ally) == 6f && Debt(ally) == "", "C06B-3 one that starts later costs nothing, and a turn-based one is paid once, at the first prepared turn");
         turnBased = false;
@@ -870,12 +871,30 @@ public static class CavalierPawProbe
             new { Name = "a trap outside combat", Got = cross("trap", ward, true), Want = "0,1,1 Window 6 True 'Window' 0" },
             new { Name = "a window saved before this change", Got = cross("saved", unit => unit.Descriptor.AddBuff(debts[2], unit, TimeSpan.FromSeconds(6)), true), Want = "0,0,0 Window 0 True 'Window' 0" },
         };
+        // Review r03: a turn-based fight begins inside the window and the mode changes before this unit's first turn.
+        Func<string, Action<UnitEntityData>, bool, string> switched = (id, use, peace) =>
+        {
+            // The switch concerns every unit: what earlier checks left is settled first.
+            turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false);
+            UnitEntityData unit = Doubly(caster, id); Fight(unit, !peace); int start = charges(); use(unit); if (!peace) { turnBased = false; Leave(unit); }
+            int before2 = charges() - start; Pass(2, unit); turnBased = true; Enter(unit); int began = charges() - start;
+            turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false); int after = charges() - start; float swift = Swift(unit);
+            double left = On(unit, debts[2]).Single().TimeLeft.TotalSeconds; Patched("ChargeModeBoundaryPostfix", false, false); Patched("InitiativePrefix", new RuleInitiativeRoll(unit, null)); int again = charges() - start;
+            return before2 + "," + began + "," + after + "," + again + " " + Debt(unit) + " " + swift + " " + left;
+        };
+        string trap2 = switched("trap-switched", ward, true), debt2 = switched("debt-switched", unit => { turnBased = true; check(unit, "BorrowNextSwift"); }, false), paid2 = switched("paid-switched", unit => check(unit, "RealTimeWindow"), false);
+        Check(trap2 == "0,0,1,1 Window 6 4" && debt2 == "0,0,1,1 Window 6 4" && paid2 == "1,1,1,1 Window 0 4", "C06B-3 a turn-based fight switched to real time before the first turn: an unpaid trap reaction and the check's debt are charged once at the switch, a paid one never, and the window keeps its end (" + trap2 + "; " + debt2 + "; " + paid2 + ")");
+        // In combat, but the fight not prepared yet: the engine would clear the charge.
+        UnitEntityData early = trapped("early"); Fight(early, true); int none = charges(); bool used = Answers(early, SavingThrowType.Will); bool kept = charges() == none && Debt(early) == "Owed+Window"; Enter(early);
+        Check(used && kept && charges() == none + 1 && Swift(early) == 6f && Debt(early) == "Window", "C06B-3 a reaction in the moment before the fight is prepared is charged when it is");
         foreach (var row in rows) Check(row.Got == row.Want, "C06B-3 fights that end and begin inside the window of " + row.Name + ": native charges after the use, the first and the second entry, and the swift action then (" + row.Got + ")");
     }
 
-    static void Leave(UnitEntityData unit) { Fight(unit, false); NativeClear(unit); Tell("HandleUnitLeaveCombat", unit); }
-    // A real-time fight as the engine prepares it: cooldowns cleared, then the initiative event.
-    static void Enter(UnitEntityData unit) { Fight(unit, true); NativeClear(unit); Tell("HandleUnitRollsInitiative", new RuleInitiativeRoll(unit, null)); }
+    static void Leave(UnitEntityData unit) { Fight(unit, false); unit.CombatState.Prepared = false; NativeClear(unit); Tell("HandleUnitLeaveCombat", unit); }
+    // A fight as the engine prepares it: cooldowns cleared, the unit marked, then the initiative event.
+    static void Enter(UnitEntityData unit) { Fight(unit, true); NativeClear(unit); unit.CombatState.Prepared = true; Patched("InitiativePrefix", new RuleInitiativeRoll(unit, null)); }
+    // The product's own hooks at the native initiative and mode changes, through the bridge the patches use.
+    static void Patched(string hook, params object[] args) { K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod(hook, F).Invoke(null, args); }
 
     // C06B-2, review r02: consent belongs to the grant it was given to.
     static void Consent()
@@ -905,8 +924,10 @@ public static class CavalierPawProbe
     {
         Clock(11000);
         UnitEntityData caster = Cavalier("unlucky"), ally = Warded(caster, "faulted", "Will");
-        int log0 = logged.Count, report0 = reports.Count;
-        Throw(ally, SavingThrowType.Will, -1); bool contained = logged.Count > log0 && reports.Count == report0 && Held(ally, "Will") == 1 && Swift(ally) == 0f; logged.Clear();
+        int report0 = reports.Count;
+        // Only the fault injected here may leave the log of the whole run.
+        Func<int> injected = () => logged.RemoveAll(entry => entry.StartsWith("System.InvalidOperationException: injected die fault"));
+        Throw(ally, SavingThrowType.Will, -1); bool contained = injected() >= 1 && reports.Count == report0 && Held(ally, "Will") == 1 && Swift(ally) == 0f;
         RuleSavingThrow save = Throw(ally, SavingThrowType.Will, 2, 20);
         Check(contained && save.IsPassed && Held(ally, "Will") == 0, "C06B-2 a fault at the save's own die leaves the ward unspent, and the next save is answered as usual");
         ally = Warded(caster, "half-paid", "Will"); lines.Clear();
@@ -914,7 +935,8 @@ public static class CavalierPawProbe
         bool told = reports.Count == report0 + 1 && reports[report0].Contains("Danger Ward failed on half-paid"); reports.RemoveRange(report0, reports.Count - report0);
         Check(told && !save.IsPassed && save.D20.Value == 3 && save.StatValue == 0 && Held(ally, "Will") == 0 && ToggleOf(ally) == null && Swift(ally) == 6f && lines.Count == 0 && !ally.Stats.SaveWill.Modifiers.Any(m => m.ModDescriptor == ModifierDescriptor.Competence),
             "C06B-2 a fault after the payment: action and ward are spent together, the save keeps its first result, nothing stays on the unit, and it is reported");
-        logged.Clear();
+        logged.Add("an earlier, unexpected error"); injected(); bool survives = logged.Remove("an earlier, unexpected error");
+        Check(survives, "the run's other native errors stay in its log, which the last check reads");
     }
 
     // Review r02: a native body that another mod changed.
@@ -976,7 +998,7 @@ public static class CavalierPawProbe
         Ward(npc, caster, "Will"); Ward(npc, caster, "Reflex");
         var all = new[] { friend, pet, npc };
         turnBased = true; bool borrowed = all.All(unit => Answers(unit, SavingThrowType.Will) && Debt(unit) == "Owed");
-        turnBased = false; defense.GetType().GetMethod("ObserveUnits", F).Invoke(defense, null);
+        turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false);
         bool charged = all.All(unit => Swift(unit) == 6f && Debt(unit) == "Window");
         Pass(6.1, all);
         Check(borrowed && charged && all.All(unit => Swift(unit) == 0f && Debt(unit) == "") && all.All(unit => Answers(unit, SavingThrowType.Reflex)), "C06B-3 real time charges each borrowed swift action when the mode changes, for a party member, a pet and an ally alike, so a later save is answered");

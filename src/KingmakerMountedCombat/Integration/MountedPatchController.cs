@@ -1984,6 +1984,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void ChargeModeBoundaryPostfix(bool enabled, bool __state)
             {
                 if (__state) PatchBridge.Combat?.CompleteChargeNativeMode(enabled);
+                if (!enabled) PatchBridge.Defense?.ObserveMode();
             }
             internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat) =>
                 PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
@@ -2261,6 +2262,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void InitiativePrefix(RuleInitiativeRoll rule)
             {
                 PatchBridge.UnifiedTurn?.MirrorInitiativeEvent(rule);
+                PatchBridge.Defense?.ObserveFight(rule?.Initiator);
             }
 
             internal static void SortedUnitsPostfix(ref IEnumerable<UnitEntityData> __result)
