@@ -236,6 +236,8 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.CavalierDemoralizePostfix));
                 PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
                     nameof(PatchMethods.CavalierForcedOpportunityPrefix));
+                // The native list it shows its pairs in.
+                CavalierPatchPolicy.Apply(CavalierPatchPolicy.StealGlory, "UnitCombatEngagementController.m_ForceAttackOfOpportunity", () => CavalierOpportunity.Require(typeof(UnitCombatEngagementController)), () => { });
                 PatchCavalier(null, typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
