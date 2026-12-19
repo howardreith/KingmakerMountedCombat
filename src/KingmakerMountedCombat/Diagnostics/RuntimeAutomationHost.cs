@@ -613,7 +613,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // the process exits (the result is already committed as a failure).
             if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
                 request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" || RuntimeRequest.IsCavalierTactician(request.Scenario) ||
-                request.Scenario == RuntimeRequest.CavalierBannerAuraScenario || request.Scenario == RuntimeRequest.PartySave)) RetryCavalierWithdrawalAfterCompletion();
+                request.Scenario == RuntimeRequest.CavalierBannerAuraScenario || request.Scenario == RuntimeRequest.PartySave || request.Scenario == RuntimeRequest.CavalierPlanScenario)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;
@@ -670,7 +670,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
-                if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = 360.0;
+                if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = request.Scenario == RuntimeRequest.CavalierPlanScenario ? 480.0 : 360.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is

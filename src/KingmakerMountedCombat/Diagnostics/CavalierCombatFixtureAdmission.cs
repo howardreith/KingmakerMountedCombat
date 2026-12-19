@@ -38,7 +38,16 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool TacticianSelection => RuntimeRequest.IsCavalierTactician(request.Scenario);
         internal bool BannerSelection => RuntimeRequest.IsCavalierBanner(request.Scenario);
         // The selections that hire fresh Cavaliers and leave the foundation owner at level 1.
-        internal bool HireSelection => TacticianSelection || BannerSelection || PartySave;
+        internal bool HireSelection => TacticianSelection || BannerSelection || PartySave || Plan;
+        // Sprints 04 to 08: the reviewed native plan (RuntimeAutomationHost.CavalierPlan). Its hires are the pairs; its hostile blueprints are declared one by one.
+        internal bool Plan => request.Scenario == RuntimeRequest.CavalierPlanScenario;
+        private readonly string[] planTargets = new string[2];
+        internal void DeclarePlanTarget(bool bystander, string blueprint)
+        {
+            AssertLive();
+            if (!Plan || !RuntimeRequest.IsLowerHex(blueprint, 32)) throw new InvalidOperationException("Plan target admission");
+            planTargets[bystander ? 1 : 0] = blueprint;
+        }
         internal int LevelGoal => HireSelection ? 1 : StrikeSelection ? (Multi ? 6 : request.Scenario == "cavalier-strike-low" ? 2 :
             request.Scenario == "cavalier-strike-high" || Dual ? 12 : 3) : request.Scenario == RuntimeRequest.CavalierDemandingElevenScenario ? 11 :
             request.Scenario == RuntimeRequest.CavalierDemandingTwelveScenario || OverlapSelection ? 12 : 5;
@@ -61,7 +70,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string ScarecrowUnit = "19a8d635157d1814fb55fe270e1b5ccc";
         // The stock unarmed skeleton has no dying interval. Keep the companion's native flag
         // on the separate secondary target for the unconsciousness and recovery control.
-        internal string TargetBlueprint(bool bystander) =>
+        internal string TargetBlueprint(bool bystander) => Plan ? planTargets[bystander ? 1 : 0] :
             TypedSelection ? (bystander ? ScarecrowUnit : SkeletonUnit) :
             LifeSelection && !bystander ? SkeletonUnit : KingmakerMountedPairRuntime.MammothBlueprintGuid;
         internal bool MountedSelection => StrikeSelection || request.Scenario == RuntimeRequest.CavalierChallengeMountedScenario;
@@ -69,7 +78,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal string TargetGroupKey(bool bystander)
         {
             if (!bystander) return RunId;
-            if (!RulesSelection && !LifeSelection && !OverlapSelection && !MountedSelection && !TypedSelection) throw new InvalidOperationException("This combat selection has no bystander.");
+            if (!RulesSelection && !LifeSelection && !OverlapSelection && !MountedSelection && !TypedSelection && !Plan) throw new InvalidOperationException("This combat selection has no bystander.");
             return RunId + "-bystander";
         }
 
@@ -153,6 +162,22 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Tactician hire admission");
             tacticianHires.Add(unit, ceiling);
         }
+        // A plan's hire: one native Cavalier 1 with the one companion its declared bond grants, levelled only to its declared ceiling. A
+        // retrained hire is admitted again with the companion its new bond grants.
+        internal void AdmitPlanHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling, bool dog)
+        {
+            AssertLive();
+            var pet = unit?.Descriptor.Pet;
+            var again = unit != null && tacticianHires.ContainsKey(unit);
+            if (!Plan || unit == null || pet == null || ceiling < 1 || ceiling > 20 || !again && (tacticianHires.Count >= 2 || priorParty.Contains(unit)) ||
+                ReferenceEquals(unit, Rider) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) ||
+                unit.Descriptor.Progression.GetClassLevel(graph.Class) != unit.Descriptor.Progression.CharacterLevel || !again && unit.Descriptor.Progression.CharacterLevel != 1 ||
+                !unit.Descriptor.Progression.Features.HasFact(dog ? graph.BondRidingDog : graph.BondHorse) ||
+                pet.Blueprint.AssetGuid != (dog ? HorseCompanionBlueprintService.RidingDogUnitGuid : HorseCompanionBlueprintService.UnitGuid) ||
+                !ReferenceEquals(pet.Descriptor.Master.Value, unit))
+                throw new InvalidOperationException("Plan hire admission");
+            tacticianHires[unit] = ceiling;
+        }
         internal void AssertTacticianHire(UnitEntityData unit, UnitEntityData pet)
         {
             AssertLive();
@@ -221,7 +246,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool BeginTarget(DiagnosticCombatTargetLifecycle lifecycle, string groupKey)
         {
             AssertLive();
-            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection || MountedSelection || TypedSelection) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
+            return (groupKey == RunId || (RulesSelection || LifeSelection || OverlapSelection || MountedSelection || TypedSelection || Plan) && groupKey == TargetGroupKey(true)) && lifecycle.BeginAdmittedCreate("pending:" + groupKey);
         }
     }
 }

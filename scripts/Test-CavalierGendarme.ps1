@@ -7,6 +7,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # Real level-up screens, retraining in both directions and real strikes are native scenarios with their own runs.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
