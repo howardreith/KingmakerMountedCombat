@@ -28,20 +28,24 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool ChargeCheckpoint { get; private set; }
         // Sprint 03: the party save run's checkpoint, the same one-load one-write plan under its own name and leaf.
         internal bool PartyCheckpoint { get; private set; }
-        internal string CheckpointName => ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : CavalierColdSource.SpentName;
-        internal string CheckpointLeaf => ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : CavalierColdSource.SpentLeaf;
+        // Sprint 08: the checkpoint of the plan own-save, the same plan again under its own name and leaf.
+        internal bool OwnCheckpoint { get; private set; }
+        internal string CheckpointName => ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : OwnCheckpoint ? CavalierColdSource.OwnName : CavalierColdSource.SpentName;
+        internal string CheckpointLeaf => ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : OwnCheckpoint ? CavalierColdSource.OwnLeaf : CavalierColdSource.SpentLeaf;
 
         internal static PersistenceSaveAuthorization ForChargeCheckpoint(string runRoot, string runId, RuntimeSaveDescriptor input)
         {
             var party = RuntimeRequest.PartyWriter(runId);
-            if (!RuntimeRequest.ChargeWriter(runId) && !party || input?.FileName != CavalierColdSource.ManualLeaf ||
+            var own = RuntimeRequest.OwnWriter(runId);
+            if (!RuntimeRequest.ChargeWriter(runId) && !party && !own || input?.FileName != CavalierColdSource.ManualLeaf ||
                 input.InternalName != CavalierColdSource.ManualName ||
                 input.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba")
                 throw new ArgumentException("Charge foundation");
             var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
                 input.GameId, input.GameName, true);
-            scope.ChargeCheckpoint = !party;
+            scope.ChargeCheckpoint = !party && !own;
             scope.PartyCheckpoint = party;
+            scope.OwnCheckpoint = own;
             return scope;
         }
 
@@ -49,7 +53,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             lock (sync)
             {
-                if (!ChargeCheckpoint && !PartyCheckpoint || !IsCavalierSpentProducer || !spentReserved || !spentWriteStarted ||
+                if (!ChargeCheckpoint && !PartyCheckpoint && !OwnCheckpoint || !IsCavalierSpentProducer || !spentReserved || !spentWriteStarted ||
                     admittedNativeLoadRequests != 1 || admittedNativeWriteRequests != 1 || entries.Count != 2 ||
                     campaign != gameId || string.IsNullOrEmpty(outputHash)) return false;
                 var source = entries[CavalierColdSource.ManualLeaf];

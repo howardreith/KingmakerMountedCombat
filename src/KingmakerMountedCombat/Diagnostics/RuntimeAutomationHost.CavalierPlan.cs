@@ -66,7 +66,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PlanLive()
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
-            fixtureAdmission.AssertLive();
+            if (!PlanWriting()) fixtureAdmission.AssertLive();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
@@ -142,6 +142,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var rows = document == null ? null : JObject.Parse(selected.Manifest)["plans"].Where(row => (string)row["name"] == selected.Name).ToArray();
             if (rows == null || rows.Length != 1 || (string)rows[0]["sha256"] != selected.Sha256 || (string)document["name"] != selected.Name || rows[0]["runs"].Count(id => (string)id == run) != 1)
                 throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
+            // The declared writer, its declared leaf and one save step belong together; each alone is refused.
+            var writes = RuntimeRequest.OwnWriter(run);
+            if ((string)rows[0]["save"] != (writes ? CavalierColdSource.OwnLeaf : null) || document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0))
+                throw new InvalidOperationException("The plan's save step, its declared leaf and the run do not belong together");
             return document;
         }
 

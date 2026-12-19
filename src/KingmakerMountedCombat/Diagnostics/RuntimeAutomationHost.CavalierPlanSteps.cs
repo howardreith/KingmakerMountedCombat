@@ -43,11 +43,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }, { "save", "" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -96,6 +96,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "observe":
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
                     return PlanFrames(0);
+                case "save": return PlanSave(game, graph, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }
@@ -292,11 +293,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var spec = (JObject)planDocument["targets"][(string)step["target"]];
             var first = fixtureTargets?.Target == null;
             if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
+            var kept = (bool?)step["peace"] == true;
+            if (kept && (!first || !PlanPeace(game))) throw new InvalidOperationException("The hostile of the save needs a quiet world");
+            if (kept) PartyPeace(true);
             fixtureAdmission.DeclarePlanTarget(!first, PlanBlueprint<BlueprintUnit>(spec["blueprint"]).AssetGuid);
             var service = new DiagnosticCombatTargetService(logger);
             if (first) fixtureTargets = service; else challengeBystander = service;
             var mount = observer.Descriptor.Pet;
-            var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first);
+            var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first, kept);
             PlanBind((string)step["as"], target);
             if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
             foreach (var fact in spec["facts"] ?? new JArray()) target.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(fact));
@@ -311,6 +315,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["stats"] = PlanStats(target, StatType.AC, StatType.HitPoints, StatType.SaveWill, StatType.SaveFortitude, StatType.SaveReflex, StatType.BaseAttackBonus),
                 ["features"] = new JArray(target.Descriptor.Progression.Features.Enumerable.Select(f => (object)CavalierPlanTrace.Of(f.Blueprint)).ToArray()) };
             yield return PlanWait(() => service.PrepareForPlayerClick(target), 20, "a targetable hostile");
+            if (kept) { planKept = target; yield break; }
             if (!service.QueueBidirectionalCombatMemory(observer, target)) throw new InvalidOperationException("The hostile's combat memory was refused");
             yield return PlanWait(() => game.Player.IsInCombat && observer.IsInCombat && target.IsInCombat, 30, "combat");
         }
