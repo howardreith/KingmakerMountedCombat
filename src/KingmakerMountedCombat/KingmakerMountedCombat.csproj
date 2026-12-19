@@ -511,6 +511,7 @@
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
     <Compile Include="Domain\CavalierTacticianRules.cs" />
     <Compile Include="Domain\CavalierBannerRules.cs" />
+    <Compile Include="Domain\CavalierShroudRules.cs" />
     <Compile Include="Domain\CavalierChargeRules.cs" />
     <Compile Include="Domain\CavalierSwordRules.cs" />
     <Compile Include="Domain\CavalierLionRules.cs" />
@@ -694,6 +695,7 @@
     <Compile Include="Integration\CavalierSword.cs" />
     <Compile Include="Integration\CavalierLion.cs" />
     <Compile Include="Integration\CavalierCockatrice.cs" />
+    <Compile Include="Integration\CavalierShroud.cs" />
     <Compile Include="Integration\CavalierOpportunity.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />

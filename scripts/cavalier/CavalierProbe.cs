@@ -359,6 +359,13 @@ public static partial class CavalierChassisProbe
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierLionBlueprints"), donor), lionIcon);
         }
         CockatriceNatives(n);
+        foreach (string donor in new[] { "ChallengeIconGuid", "ShieldIconGuid", "DestroyerIconGuid", "StandIconGuid" })
+        {
+            if (n.ById.ContainsKey((string)Get(K("KingmakerMountedCombat.Integration.CavalierShroudBlueprints"), donor))) continue;
+            BlueprintFeature iconFact = New<BlueprintFeature>(donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFact, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierShroudBlueprints"), donor), iconFact);
+        }
         return n;
     }
 
