@@ -20,7 +20,16 @@ function Charge([string]$Step, [string]$Neutral, [bool]$Mounted, [int]$Cavalier,
 function Run([string]$Step) {
     $row = (Get-KmcPlanRow $Run $Step).result; [void](Get-KmcPlanStrike $Run $Step); $parts = @($row.run); $metres = 0.0; $seconds = 0.0; foreach ($part in $parts) { $metres += [double]$part[0]; $seconds += [double]$part[1] }
     if ($parts.Count -ne 1 -or $metres -lt 4 -or $seconds -le 0) { throw "$Step shows no run at one speed." }; foreach ($unit in 'rider') { Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run $Step $unit -Before) 'CavalierFlameRushBuff').Count 0 "Foolhardy Rush in $Step" }
-    return [pscustomobject]@{ metres = $metres; pace = $metres / $seconds; range = [double]$row.range; speed = [int]$parts[0][2] }
+    return [pscustomobject]@{ metres = $metres; seconds = $seconds; frames = [int]$parts[0][3]; distance = [double]$row.distance; range = [double]$row.range; speed = [int]$parts[0][2]; set = @($row.set); braking = [double]$row.braking }
+}
+# How far native moves a charging unit in these frames: at the speed set on it, and no faster than it can still brake before the end of its path, which is
+# the target's middle (UnitMovementAgent.TickMovement; the horse brakes by 8 metres per second in a second). At 12.2 metres per second that is 9.3 m, so a
+# short charge of the faster mount is slower than its speed all the way. The native runs of flame-blaze-01 follow this within 2 cm when the distance is
+# that of the frame before.
+function Course($Charge) {
+    $top = [double]$Charge.set[1]; $gone = 0.0; $before = 0.0
+    foreach ($frame in 1..$Charge.frames) { $left = [Math]::Max(0, $Charge.distance - $before); $before = $gone; $gone += [Math]::Min($top, [Math]::Sqrt(2 * $Charge.braking * $left)) * $Charge.seconds / $Charge.frames }
+    return $gone
 }
 Case 'C07B-3 Blaze of Glory costs a standard action and the fight''s one use, gives the mount he rides 10 feet of speed and not himself, and is gone after 4 rounds' {
     Assert-KmcPlanEqual (Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run 'blaze' 'rider' -Before) 'Charisma') 4 'Charisma bonus'; Assert-KmcPlanEnded $Run (Lit 'blaze') 24 'Blaze of Glory'
@@ -37,8 +46,10 @@ Case 'C07B-3 in difficult terrain a mounted charge without it has half its range
     $slow = Run 'charge-slow'; $through = Run 'charge-terrain'; $clear = Run 'charge-clear'; $plain = Run 'charge-plain'; $base = Speed 'blaze' 'riderMount' -Before
     # A combat speed covers its feet in three seconds, and a charge runs twice as fast for six.
     foreach ($row in @($slow, $base, 0.5, 'charge-slow'), @($through, ($base + 10), 1, 'charge-terrain'), @($clear, ($base + 10), 1, 'charge-clear'), @($plain, $base, 1, 'charge-plain')) { Assert-KmcPlanEqual $row[0].speed $row[1] "the speed of $($row[3])"; if ([Math]::Abs($row[0].range - $row[1] * $row[2] * 0.3048 / 3 * 6) -gt 0.02) { throw "The range of $($row[3]) was $($row[0].range) m, not that of $($row[1] * $row[2]) feet." }; if ([Math]::Abs($row[0].metres - $plain.metres) -gt 1.2) { throw "The run of $($row[3]) was another distance." } }
-    # The real pace of each against the plain charge's. Getting under way costs the faster ones a little.
-    foreach ($row in @($slow, 0.5, 'charge-slow'), @($through, (($base + 10) / $base), 'charge-terrain'), @($clear, (($base + 10) / $base), 'charge-clear')) { $ratio = $row[0].pace / $plain.pace; if ([Math]::Abs($ratio - $row[1]) -gt 0.12 * $row[1]) { throw "$($row[2]) ran $([Math]::Round($ratio, 3)) times as fast as charge-plain, not $([Math]::Round($row[1], 3))." } }
-    # And the plain one against its own speed, so that all four cannot be slow together.
-    $full = $base * 0.3048 / 3 * 2; if ($plain.pace -lt 0.7 * $full -or $plain.pace -gt 1.1 * $full) { throw "charge-plain ran $([Math]::Round($plain.pace, 2)) m/s of $([Math]::Round($full, 2))." }
+    foreach ($row in @($slow, ($base * 0.5), 'charge-slow'), @($through, ($base + 10), 'charge-terrain'), @($clear, ($base + 10), 'charge-clear'), @($plain, $base, 'charge-plain')) {
+        # The speed that was set on the mount from the first frame of the charge to the last.
+        $full = $row[1] * 0.3048 / 3 * 2; if ($row[0].set.Count -ne 2 -or [Math]::Abs($row[0].set[0] - $full) -gt 0.01 -or [Math]::Abs($row[0].set[1] - $full) -gt 0.01) { throw "The speed set for $($row[2]) was $($row[0].set -join ' to ') m/s, not $([Math]::Round($full, 2))." }
+        # And its real way: what native covers at that speed in the same frames, within the way of one frame.
+        $course = Course $row[0]; if ($row[0].braking -le 0 -or [Math]::Abs($row[0].metres - $course) -gt $full * $row[0].seconds / $row[0].frames) { throw "$($row[2]) ran $([Math]::Round($row[0].metres, 2)) m in $([Math]::Round($row[0].seconds, 3)) s, where its speed gives $([Math]::Round($course, 2)) m." }
+    }
 }

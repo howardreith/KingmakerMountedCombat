@@ -263,6 +263,7 @@ public static class CavalierPlanProbe
             Func<float, float, float, UnityEngine.Vector3> at = (x, y, z) => new UnityEngine.Vector3(x, y, z); Func<UnityEngine.Vector3[], float> height = p => (float)type.GetMethod("PlanHeight", F).Invoke(null, new object[] { p[0], p[1], p[2], p[3] });
             float slope = height(new[] { at(-2f, 9f, 18f), at(-2f, 12f, 24f), at(4f, 9.6f, 18f), at(1f, -50f, 21f) }), turned = height(new[] { at(-2f, 9f, 18f), at(4f, 9.6f, 18f), at(-2f, 12f, 24f), at(1f, 70f, 21f) }), flat7 = height(new[] { at(0f, 7f, 0f), at(0f, 7f, 5f), at(5f, 7f, 0f), at(1f, 0f, 1f) });
             Check(Math.Abs(slope - 10.8f) < 0.001f && Math.Abs(turned - 10.8f) < 0.001f && Math.Abs(flat7 - 7f) < 0.001f, "the goal of a ground order takes the height of the walking triangle under it, whatever height it is asked with");
+            FieldInfo braking = typeof(Kingmaker.View.UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic); Check(braking != null && braking.FieldType == typeof(float), "the native mover has the braking rate that the engine reads");
             Check(move(new[] { 0f })[0] == "1/1/0", "a ground order that arrives is given once");
             Check(string.Join(" ", move(new[] { 4f, 0f })) == "2/2/0 ", "one that ends short is given again, and the number is recorded");
             // A walk of nine steps of one metre, a tenth of a second of game time each, after two idle frames; the speed changes on the way.

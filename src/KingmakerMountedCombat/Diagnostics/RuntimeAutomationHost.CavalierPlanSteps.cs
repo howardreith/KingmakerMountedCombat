@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
@@ -654,9 +655,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["command"] = CavalierPlanTrace.Id(shell);
                 var pace = new PlanPace(mount, false);
                 result["run"] = pace.Parts;
+                // The lowest and the highest speed set on the mover while it charges, and the rate at which native brakes it before the end of its path.
+                var agent = mount.View.AgentASP;
+                result["braking"] = (float)typeof(UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(agent);
                 yield return PlanWait(() =>
                 {
                     pace.Sample();
+                    var speed = agent.IsCharging ? agent.MaxSpeedOverride : null;
+                    if (speed != null) result["set"] = new JArray(Math.Min((float?)result["set"]?[0] ?? speed.Value, speed.Value), Math.Max((float?)result["set"]?[1] ?? speed.Value, speed.Value));
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");

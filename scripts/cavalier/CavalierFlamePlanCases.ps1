@@ -122,7 +122,15 @@ Flame 'flame-blaze' 'banner-lost' 'lacks 3 Morale of CavalierBannerEffectBuff' '
 Flame 'flame-blaze' 'blaze-stacks' 'the attack bonus of charge-terrain over neutral-mounted' 'Blaze of Glory adds to Cavalier''s Charge'
 Flame 'flame-blaze' 'blaze-inert' 'the attack bonus of charge-blazing over neutral-foot' 'Blaze of Glory is listed and adds nothing on foot'
 Flame 'flame-blaze' 'pace-terrain' 'charge-terrain ran' 'the terrain slows the charge under Blaze of Glory though its range is whole'
-Flame 'flame-blaze' 'pace-kept' 'times as fast as charge-plain' 'the slowness stays on normal ground'
+Flame 'flame-blaze' 'pace-kept' 'charge-clear ran' 'the slowness stays on normal ground'
+# The four charges as the game ran them in cav07-plan-flame-blaze-01: metres, seconds, feet, frames, and the distance at the order.
+$ran = @{ 'charge-slow' = @(6.8261, 1.346, 50, 41, 9.0); 'charge-terrain' = @(6.8388, 0.736, 60, 22, 8.89696); 'charge-clear' = @(6.8115, 0.734, 60, 22, 8.87305); 'charge-plain' = @(6.8246, 0.763, 50, 23, 8.89775) }
+function Ride($Plan) { foreach ($id in $ran.Keys) { $r = (Row $Plan $id).result; $v = $ran[$id]; $r.run = @(,@($v[0], $v[1], $v[2], $v[3], ($v[3] - 1))); $r.distance = $v[4] } }
+$why = Read-Sample $glory { param($p) Ride $p }; Check ($null -eq $why) "OFFLINE the runs of the four native charges of flame-blaze-01 are what their speeds give$(if ($why) { ' -- ' + $why })"
+Refuse $glory 'charge-terrain ran' 'the native charge in difficult terrain at half the speed that was set' { param($p) Ride $p; (Row $p 'charge-terrain').result.run = @(,@(6.8261, 1.346, 60, 41, 40)) }
+Refuse $glory 'charge-plain ran' 'a native run that took a sixth more time' { param($p) Ride $p; $w = (Row $p 'charge-plain').result.run[0]; $w[1] = 0.89; $w[3] = 27 }
+Refuse $glory 'The speed set for charge-terrain' 'a charge under Blaze of Glory without the 10 feet in its speed' { param($p) (Row $p 'charge-terrain').result.set = (Row $p 'charge-plain').result.set }
+Refuse $glory 'The speed set for charge-clear' 'a charge whose speed fell on the way' { param($p) (Row $p 'charge-clear').result.set[0] = 5.08 }
 Flame 'flame-blaze' 'uses-kept' 'blaze uses after' 'Blaze of Glory costs no use'
 Flame 'flame-blaze' 'rounds-clipped' 'did not last its rounds' 'Blaze of Glory ends early'
 Refuse $glory 'The range of charge-terrain' 'a charge whose range the terrain halved' { param($p) (Row $p 'charge-terrain').result.range = (Row $p 'charge-slow').result.range }

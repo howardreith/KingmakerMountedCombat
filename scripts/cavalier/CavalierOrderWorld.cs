@@ -408,12 +408,15 @@ public static partial class CavalierChassisProbe
             // A single attack has ended with its act; the rest of a mounted pair's full attack is stopped, or goes on while the order is held.
             if (order.Index < order.Count) { if (holding != null && by == "rider") held = order; else Phase(order.Command, false, UnitCommand.ResultType.Interrupt); } else if (!charge) Phase(order.Command, false, UnitCommand.ResultType.Success);
         }
-        // A charge runs twice as fast as the mover's combat speed, for a mounted pair as the product measures it.
+        // A charge runs twice as fast as the mover's combat speed, for a mounted pair as the product measures it. Before the end of its path, the target's
+        // middle, native holds the mover to the speed from which it can still brake, reckoned from its place one frame earlier.
         void Dash(string by, string at, JObject result)
         {
             var target = units[at]; float side = units[by].Position.x <= target.Position.x ? -1f : 1f; result["distance"] = Math.Abs(units[by].Position.x - target.Position.x); double speed;
             if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", units["riderMount"]); result["range"] = range; speed = FlameWorld.Pace(orderFault, units["riderMount"], range / 3.0); } else speed = units[by].CombatSpeedMps * 2.0;
-            var run = new JArray(); Walk(by, target.Position.x + side * 1.8f, run, () => speed); if (Riding) result["run"] = run[0];
+            const double brake = 8; float left = (float)result["distance"]; var mover = Riding ? units["riderMount"] : units[by];
+            Func<double> held = () => { double was = left; left = Math.Abs(mover.Position.x - target.Position.x); return Math.Min(speed, Math.Sqrt(2 * brake * was)); };
+            var run = new JArray(); Walk(by, target.Position.x + side * 1.8f, run, held); if (Riding) { result["run"] = run[0]; double given = (double)result["range"] / 3; result["set"] = new JArray(given, given); result["braking"] = brake; }
         }
         // One native act: every swing of a full attack raises one, on the same command, and only its last ends in a success.
         void Strike(Order order)
