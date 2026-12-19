@@ -170,6 +170,23 @@ namespace KingmakerMountedCombat.Diagnostics
             return point;
         }
 
+        // The point on the walking surface right above or below another one. The native nearest point keeps the height it is asked with, and a ground
+        // order to a point off the surface ends at the surface's nearest point in space, which on a slope lies aside.
+        private static Vector3 PlanOnSurface(Vector3 point)
+        {
+            var node = ObstacleAnalyzer.GetNearestNode(point).node as Pathfinding.TriangleMeshNode;
+            if (node == null) throw new InvalidOperationException("No walking surface at the goal of the ground order");
+            point.y = PlanHeight((Vector3)node.GetVertex(0), (Vector3)node.GetVertex(1), (Vector3)node.GetVertex(2), point);
+            return point;
+        }
+
+        // The height of the plane through three points at the place of a fourth.
+        private static float PlanHeight(Vector3 a, Vector3 b, Vector3 c, Vector3 at)
+        {
+            var normal = Vector3.Cross(b - a, c - a);
+            return a.y - (normal.x * (at.x - a.x) + normal.z * (at.z - a.z)) / normal.y;
+        }
+
         // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit and, with
         // beside, also between least and most metres of a second one.
         private Vector3 PlanPoint(JObject step, UnitEntityData moving)
@@ -274,7 +291,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // order's movement is one entry of walks.
         private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
         {
-            var goal = PlanLanePoint(lane);
+            var goal = PlanOnSurface(PlanLanePoint(lane));
+            result["goal"] = StrikeXYZ(goal);
             var mover = PlanMountOf(actor) ?? actor;
             var walks = new JArray();
             result["walks"] = walks;

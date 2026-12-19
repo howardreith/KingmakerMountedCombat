@@ -241,13 +241,14 @@ public static class CavalierPlanProbe
     // ---- the ground order back to the arena's start, on the product's own iterator; the order itself moves the unit as told here
     static Queue<float> reached; static int groundOrders; static UnitEntityData walker;
     public static bool Origin(ref UnityEngine.Vector3 __result) { __result = new UnityEngine.Vector3(0f, 0f, 0f); return false; }
+    public static bool Level(UnityEngine.Vector3 point, ref UnityEngine.Vector3 __result) { __result = point; return false; }
     public static bool Nobody(ref UnitEntityData __result) { __result = null; return false; }
     public static bool AtOnce(ref IEnumerator __result) { __result = new object[0].GetEnumerator(); return false; }
     public static bool Walk() { groundOrders++; Set(walker, "m_Position", new UnityEngine.Vector3(reached.Dequeue(), 0f, 0f)); return false; }
     static void Returning(Harmony12.HarmonyInstance harmony)
     {
         Type type = K("Diagnostics.RuntimeAutomationHost"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
-        stub(type.GetMethod("PlanLanePoint", F), "Origin"); stub(type.GetMethod("PlanMountOf", F), "Nobody"); stub(type.GetMethod("PlanReady", F), "AtOnce"); stub(typeof(Kingmaker.UI.Selection.SelectionManager).GetMethod("SelectUnit", F), "Skip");
+        stub(type.GetMethod("PlanLanePoint", F), "Origin"); stub(type.GetMethod("PlanOnSurface", F), "Level"); stub(type.GetMethod("PlanMountOf", F), "Nobody"); stub(type.GetMethod("PlanReady", F), "AtOnce"); stub(typeof(Kingmaker.UI.Selection.SelectionManager).GetMethod("SelectUnit", F), "Skip");
         stub(typeof(Kingmaker.Controllers.Clicks.Handlers.ClickGroundHandler).GetMethod("MoveSelectedUnitsToPoint", new[] { typeof(UnityEngine.Vector3), typeof(bool) }), "Walk");
         var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object held = shown.GetValue(null, null); shown.GetSetMethod(true).Invoke(null, new object[] { Blank<Kingmaker.UI.Selection.SelectionManager>() });
         try
@@ -259,6 +260,9 @@ public static class CavalierPlanProbe
                 try { while (flat.MoveNext()) Set(host, "elapsedSeconds", (double)Get(host, "elapsedSeconds") + 0.6); } catch (InvalidOperationException error) { why = error.Message; }
                 return new[] { groundOrders + "/" + result["orders"] + "/" + (result["gap"] == null ? "none" : result["gap"].ToString()), why };
             };
+            Func<float, float, float, UnityEngine.Vector3> at = (x, y, z) => new UnityEngine.Vector3(x, y, z); Func<UnityEngine.Vector3[], float> height = p => (float)type.GetMethod("PlanHeight", F).Invoke(null, new object[] { p[0], p[1], p[2], p[3] });
+            float slope = height(new[] { at(-2f, 9f, 18f), at(-2f, 12f, 24f), at(4f, 9.6f, 18f), at(1f, -50f, 21f) }), turned = height(new[] { at(-2f, 9f, 18f), at(4f, 9.6f, 18f), at(-2f, 12f, 24f), at(1f, 70f, 21f) }), flat7 = height(new[] { at(0f, 7f, 0f), at(0f, 7f, 5f), at(5f, 7f, 0f), at(1f, 0f, 1f) });
+            Check(Math.Abs(slope - 10.8f) < 0.001f && Math.Abs(turned - 10.8f) < 0.001f && Math.Abs(flat7 - 7f) < 0.001f, "the goal of a ground order takes the height of the walking triangle under it, whatever height it is asked with");
             Check(move(new[] { 0f })[0] == "1/1/0", "a ground order that arrives is given once");
             Check(string.Join(" ", move(new[] { 4f, 0f })) == "2/2/0 ", "one that ends short is given again, and the number is recorded");
             // A walk of nine steps of one metre, a tenth of a second of game time each, after two idle frames; the speed changes on the way.

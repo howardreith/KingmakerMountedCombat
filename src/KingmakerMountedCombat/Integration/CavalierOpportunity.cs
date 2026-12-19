@@ -9,6 +9,7 @@ using Kingmaker.Controllers.Combat;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -85,14 +86,29 @@ namespace KingmakerMountedCombat.Integration
             waiting.Clear();
             TakeOut();
             following.Clear();
+            working = refreshing = false;
         }
 
         // ---- native's own list of forced opportunities, which the next engagement tick works off in order ----
-        private static readonly FieldInfo ForcedList = typeof(UnitCombatEngagementController).GetField("m_ForceAttackOfOpportunity", BindingFlags.Instance | BindingFlags.NonPublic);
-        private static readonly Type ForcedPair = typeof(UnitCombatEngagementController).GetNestedType("AoOPair", BindingFlags.NonPublic);
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly FieldInfo ForcedList = ListOf(typeof(UnitCombatEngagementController));
+        private static readonly ConstructorInfo ForcedPair = PairOf(typeof(UnitCombatEngagementController));
         private static IList Forced => (IList)ForcedList.GetValue(Game.Instance.CombatEngagementController);
 
-        private static object Pair(UnitEntityData actor, UnitEntityData target) => Activator.CreateInstance(ForcedPair, actor, target);
+        private static FieldInfo ListOf(Type controller) => controller.GetField("m_ForceAttackOfOpportunity", Members);
+
+        private static ConstructorInfo PairOf(Type controller) =>
+            controller.GetNestedType("AoOPair", BindingFlags.Public | BindingFlags.NonPublic)?.GetConstructor(Members, null, new[] { typeof(UnitEntityData), typeof(UnitEntityData) }, null);
+
+        // Part of Steal Glory's optional registration: without these private members nothing can be shown in that list.
+        internal static void Require(Type controller)
+        {
+            var pair = PairOf(controller);
+            if (pair == null) throw new MissingMemberException(controller.Name, "AoOPair(attacker, target)");
+            if (ListOf(controller)?.FieldType != typeof(List<>).MakeGenericType(pair.DeclaringType)) throw new MissingFieldException(controller.Name, "m_ForceAttackOfOpportunity");
+        }
+
+        private static object Pair(UnitEntityData actor, UnitEntityData target) => ForcedPair.Invoke(new object[] { actor, target });
 
         private static readonly List<KeyValuePair<IList, object>> standing = new List<KeyValuePair<IList, object>>();
 
@@ -123,32 +139,62 @@ namespace KingmakerMountedCombat.Integration
         // Native gives a unit its own opportunity because of an attack given here, on the same target (an ally, through a Cavalier's Outflank).
         // It stays native's in every respect; only where it came from is kept, for the one question whether a critical hit of it would start
         // the same reaction again. Nth: how many native holds for the same two before it, which is also how many it will have asked for.
+        // Seen: how many it has asked for in this tick.
         private sealed class Following
         {
             internal object Origin;
             internal UnitEntityData Actor, Target;
-            internal int Nth;
+            internal int Nth, Seen;
         }
 
         private static readonly List<Following> following = new List<Following>();
-        private static readonly List<KeyValuePair<UnitEntityData, UnitEntityData>> requests = new List<KeyValuePair<UnitEntityData, UnitEntityData>>();
         private static bool working, refreshing;
         // Weak, unsaved: a native command, and an attack roll, that go back to a source.
         private static readonly ConditionalWeakTable<UnitAttackOfOpportunity, object> followed = new ConditionalWeakTable<UnitAttackOfOpportunity, object>();
         private static readonly ConditionalWeakTable<RuleAttackRoll, object> origins = new ConditionalWeakTable<RuleAttackRoll, object>();
 
-        // The source of the attack this roll belongs to, or of the one that native's own opportunity followed; otherwise null. Read while the
-        // roll is made and kept with it, because what it causes (its projectile, its damage) can come after the command is over.
+        // More links than any native chain of attacks on one foe has.
+        private const int MostLinks = 8;
+
+        // What an attack roll goes back to; otherwise null. One rule: the source of its own attack's delivery, or else that of the attack
+        // its reason names on the same foe (Bashing Finish's shield bash names the critical hit it follows), and so on up the chain. Read
+        // while the roll is made and kept with it, because what it causes (its projectile, its damage) can come after the command is over.
         internal static object OriginOf(RuleAttackRoll roll)
         {
             if (origins.TryGetValue(roll, out var origin)) return origin;
             var attack = roll.RuleAttackWithWeapon;
-            if (attack?.IsAttackOfOpportunity != true) return null;
-            origin = SourceOf(attack);
-            if (origin == null && attack.Initiator.Commands.Free is UnitAttackOfOpportunity command && command.IsRunning && !command.IsActed &&
+            for (var link = 0; attack != null && link <= MostLinks; link++, attack = CauseOf(attack))
+            {
+                if (attack.AttackRoll == null || !origins.TryGetValue(attack.AttackRoll, out origin)) origin = DeliveryOf(attack);
+                if (origin == null) continue;
+                origins.Add(roll, origin);
+                return origin;
+            }
+            return null;
+        }
+
+        // The source of the command that is delivering this attack: given here, or native's own opportunity that followed such an attack.
+        private static object DeliveryOf(RuleAttackWithWeapon attack)
+        {
+            var origin = SourceOf(attack);
+            if (origin == null && attack.IsAttackOfOpportunity && attack.Initiator.Commands.Free is UnitAttackOfOpportunity command && command.IsRunning && !command.IsActed &&
                 ReferenceEquals(command.Target, attack.Target) && ReferenceEquals(Rulebook.CurrentContext.EventStack.FirstOrDefault(), attack)) followed.TryGetValue(command, out origin);
-            if (origin != null) origins.Add(roll, origin);
             return origin;
+        }
+
+        // The attack on the same foe that this one's reason names. Native gives an attack without a reason itself as the reason.
+        private static RuleAttackWithWeapon CauseOf(RuleAttackWithWeapon attack)
+        {
+            var rule = attack.Reason?.Rule;
+            var cause = rule as RuleAttackWithWeapon ?? (IsStrike(rule, out var strike) ? strike?.RuleAttackWithWeapon : null);
+            return cause != null && !ReferenceEquals(cause, attack) && ReferenceEquals(cause.Target, attack.Target) ? cause : null;
+        }
+
+        // Whether an event is part of a strike, and its attack roll: none for damage without one or an attack that has not rolled yet.
+        internal static bool IsStrike(RulebookEvent evt, out RuleAttackRoll roll)
+        {
+            roll = evt as RuleAttackRoll ?? (evt as RuleDealDamage)?.AttackRoll ?? (evt as RuleAttackWithWeaponResolve)?.AttackRoll ?? (evt as RuleAttackWithWeapon)?.AttackRoll;
+            return evt is RuleAttackRoll || evt is RuleDealDamage || evt is RuleAttackWithWeaponResolve || evt is RuleAttackWithWeapon;
         }
 
         // Before native adds this pair to its list, which it does for an engaged unit only.
@@ -167,9 +213,9 @@ namespace KingmakerMountedCombat.Integration
         internal static void Requested(UnitEntityData actor, UnitEntityData target, bool given)
         {
             if (!working || refreshing || following.Count == 0) return;
-            var nth = requests.Count(request => ReferenceEquals(request.Key, actor) && ReferenceEquals(request.Value, target));
-            requests.Add(new KeyValuePair<UnitEntityData, UnitEntityData>(actor, target));
-            var from = following.FirstOrDefault(each => ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target) && each.Nth == nth);
+            Following from = null;
+            foreach (var each in following)
+                if (ReferenceEquals(each.Actor, actor) && ReferenceEquals(each.Target, target) && each.Seen++ == each.Nth) from = from ?? each;
             if (from != null && given && (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) is UnitAttackOfOpportunity command && ReferenceEquals(command.Target, target) &&
                 !followed.TryGetValue(command, out _)) followed.Add(command, from.Origin);
         }
@@ -188,7 +234,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void TickStarting()
         {
             TakeOut();
-            requests.Clear();
+            foreach (var each in following) each.Seen = 0;
             working = true;
             refreshing = false;
             if (waiting.Count == 0) return;

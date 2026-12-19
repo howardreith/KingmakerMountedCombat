@@ -93,6 +93,10 @@ Flame 'flame-l15' 'stops-short' 'walk-mounted took 2 orders' 'the first order st
 $ahead = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'product-first'; $pushed = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'shifts-after'
 Accept $ahead 'flame-l15 with the product ending the Rush before the last step is measured'; Accept $pushed 'flame-l15 with the mover pushed aside after its walk'
 $last = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'shifts-late'; Accept $last 'flame-l15 with the mover pushed in the update after its walk'
+# On rising ground an order to a point with the height of the lane's start ends where the surface is nearest to it in space, up to metres short of the
+# point: the engine asks for the point on the walking surface.
+$uphill = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01' 'slope'; Accept $uphill 'flame-l15 on a lane that rises by half a metre for each'
+foreach ($id in 'walk-mounted','walk-foot') { $walk = (Row (ConvertFrom-Json -InputObject $uphill).game.cavalierIsolatedCold.combatFixture.plan $id).result; Check ([double]$walk.goal[1] -eq 3.5 -and [double]$walk.gap -lt 0.1 -and $walk.orders -eq 1) "OFFLINE $id asks for its point on the rising ground and reaches it with one order" }
 function Walked([string]$Json) { return (Row (ConvertFrom-Json -InputObject $Json).game.cavalierIsolatedCold.combatFixture.plan 'walk-foot').result }
 Check (@((Walked $dash).walks[0]).Count -eq 1 -and @((Walked $ahead).walks[0]).Count -eq 2) 'OFFLINE the two orders of an update give one part and two'
 Check ([Math]::Abs((Walked $pushed).shifts[0] - 0.2) -lt 0.001 -and (Walked $dash).shifts[0] -eq 0 -and @((Walked $pushed).walks[0]).Count -eq 1) 'OFFLINE a push after the walk is recorded apart from it'

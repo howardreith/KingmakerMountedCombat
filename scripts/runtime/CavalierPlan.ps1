@@ -16,7 +16,7 @@ $script:KmcPlanShapes = [ordered]@{
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
-$script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','defense','turn','speed','command','die')
+$script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
 
 # ---- plans and their reviewed list
 
@@ -523,9 +523,19 @@ function Get-KmcPlanWard($Run, [string]$Step, [string]$Unit, [string]$Type, [str
 }
 # The maneuver bonus of one check is its own parts and its listed, named bonuses; Canine Ferocity is one of this value among them, or none.
 function Assert-KmcPlanFerocity($Run, $Maneuver, [int]$Bonus) {
-    $c = @($Run.events | Where-Object { $_.k -ceq 'cmb' -and $_.parent -eq $Maneuver.id }); if ($c.Count -ne 1) { throw 'A maneuver shows no bonus.' }; $own = @($c[0].sources | Where-Object { [string]$_.s -clike 'CavalierPawFerocityFeature:*' }); $sum = 0; foreach ($part in @($c[0].parts) + @($c[0].sources | ForEach-Object { $_.v })) { $sum += [int]$part }
+    $c = @($Run.events | Where-Object { $_.k -ceq 'cmb' -and $_.parent -eq $Maneuver.id }); if ($c.Count -ne 1) { throw 'A maneuver shows no bonus.' }; $own = @($c[0].sources | Where-Object { [string]$_.s -clike 'CavalierPawFerocityFeature:*' })
     if ($own.Count -ne [int]($Bonus -ne 0) -or ($own.Count -and $own[0].v -ne $Bonus)) { throw "The trip of $($Maneuver.by) has not $Bonus of Canine Ferocity." }; if (@($c[0].sources | Where-Object { -not $_.s }).Count) { throw "The trip of $($Maneuver.by) has a bonus without a source." }
-    Assert-KmcPlanEqual $c[0].result $sum 'the maneuver bonus'; Assert-KmcPlanEqual $Maneuver.cmb $c[0].result 'the maneuver bonus used'
+    $base = 0; foreach ($part in @($c[0].parts)) { $base += [int]$part }
+    # Native fills its parts (attack bonus, Strength, size and the rest). Proper Flanking 2 replaces that rule for a maneuver inside a weapon attack: no part is
+    # filled, it rolls the same attack once more without a die, as a certain miss, and takes its bonus. Then the base is the bonus of the attack that hit, shown by both rolls.
+    if (@(@($c[0].parts) | Where-Object { $_ -ne 0 }).Count -eq 0) {
+        $blow = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $Maneuver.parent }); $hit = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $blow.Count -eq 1 -and $_.id -eq $blow[0].roll })
+        $again = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $blow.Count -eq 1 -and $_.n -gt $blow[0].n -and $_.n -lt $c[0].n -and $_.by -ceq $Maneuver.by -and $_.to -ceq $Maneuver.to -and $_.attack -eq 0 -and $_.auto -ceq 'miss' -and (Get-KmcPlanDie $_.d20) -eq 0 })
+        if ($hit.Count -ne 1 -or $hit[0].hit -ne $true -or $hit[0].by -cne $Maneuver.by -or $again.Count -ne 1 -or $again[0].bonus -ne $hit[0].bonus) { throw "The trip of $($Maneuver.by) has neither its own maneuver bonus nor the attack bonus of the attack it follows." }
+        $base = [int]$hit[0].bonus
+    }
+    foreach ($source in @($c[0].sources)) { $base += [int]$source.v }
+    Assert-KmcPlanEqual $c[0].result $base 'the maneuver bonus'; Assert-KmcPlanEqual $Maneuver.cmb $c[0].result 'the maneuver bonus used'
 }
 # The ridden dog's own free trip: one check of the dog against that foe, following its one bite that hit it, with 4 of Canine Ferocity by name, which
 # the die needed.
