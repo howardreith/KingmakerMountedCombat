@@ -86,7 +86,7 @@ Alter 'flame-pair' 'wall-plain action 0 after' 'a refused charge that cost his a
 Stops 'lion-share' 'share-far' 'main-late' 'the share reaches beyond 30 feet'
 Stops 'lion-share' 'share-hollow' 'mount-shared' 'a horse has the share and not its feat'
 Stops 'lion-share' 'share-drops-all' 'pet-keeps' 'the end of one share takes the feat of the other'
-Stops 'lion-share' 'share-takes-own' 'owner-keeps' 'the end of a share takes the trained ally''s own feat'
+Stops 'lion-share' 'share-takes-own' 'owner-still' 'the end of a share takes the trained ally''s own feat'
 Wide 'lion-share' 'share-renews' 'the trained ally before, under and after the shares' 'the trained ally''s feat is replaced by another one'
 Wide 'lion-share' 'share-renews-own' 'the cavalier before and after the shares' 'the cavalier''s own feat is replaced by another one'
 Wide 'lion-share' 'control-keeps' 'The ordinary control changed' 'the ordinary control keeps a feature'
@@ -107,7 +107,7 @@ Alter 'paw-reaction' 'the reason of hit-owed' 'a dog that was not defended becau
 Alter 'paw-reaction' 'hit-checked total' 'a check whose sum is another one' { param($p) (At $p 'hit-checked' 'skill').total += 1 }
 Alter 'paw-reaction' 'effects of the spell' 'a failed save without its effect' { param($p) foreach ($e in @($p.events | Where-Object { $_.step -ceq 'litany-owed' -and $_.k -ceq 'buff+' })) { $e.unit = 'riderMount' } }
 # One source listed twice, the right value first, in three readers of earlier sprints.
-function Twice([string]$Run, [string]$Step, [string]$List, [string]$Source, [string]$Why) { Refuse (New-KmcPlanSample $kmc $Run) $Why "$Source counted twice in $Step" { param($p) $roll = At $p $Step 'roll'; $one = @($roll.$List | Where-Object { [string]$_.s -clike "${Source}:*" })[0]; $roll.$List = @($one) + @($roll.$List) } }
+function Twice([string]$Run, [string]$Step, [string]$List, [string]$Source, [string]$Why) { Refuse (New-KmcPlanSample $kmc $Run) $Why "$Source counted twice in $Step" { param($p) $roll = @($p.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'roll' -and @($_.$List | Where-Object { [string]$_.s -clike "${Source}:*" }).Count })[0]; $one = @($roll.$List | Where-Object { [string]$_.s -clike "${Source}:*" })[0]; $roll.$List = @($one) + @($roll.$List) } }
 Twice 'cav07-plan-flame-blaze-01' 'charge-terrain' 'sources' 'CavalierChargeFeature' 'holds 2 bonuses of CavalierChargeFeature'
 Twice 'cav07-plan-flame-l5-01' 'mark-strikes' 'acSources' 'CavalierFlameSpreeBuff' 'mark-strikes does not show the chain''s 6'
 Twice 'cav05-plan-lion-call-01' 'mark-strikes' 'acSources' 'CavalierLionChallengeFeature' 'mark-strikes does not show the dodge bonus as it counts'
