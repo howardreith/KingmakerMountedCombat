@@ -372,7 +372,7 @@ Refuse $sword 'accepted a feat it does not offer' 'a slot that took a refused fe
 Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its weapon' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace(':Longsword', '') }) }
 Refuse $call 'fear-second dice kept' 'one die where two are due' { param($p) (At $p 'fear-second' 'save').d20 = 20 }
 Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($p) (At $p 'attack-king' 'attack').PSObject.Properties.Remove('turn') }
-Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) (At $p 'strike-near' 'roll').acSources = @() }
+Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) @($p.events | Where-Object { $_.step -ceq 'strike-near' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0].acSources = @() }
 Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = At $p 'strike-far' 'roll'; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
 Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
 Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
@@ -395,7 +395,7 @@ Order 'lion-shield' 'pet-omitted' 'king-one reached' 'For the King leaves the co
 Order 'lion-call' 'first-no-reroll' 'The save of fear-first rolled 1 dice' 'the stronger Lion''s call asks for no second die'
 Order 'lion-call' 'second-inert' 'the other Lion''s bonus to the save' 'the weaker Lion''s call does nothing'
 Refuse $call 'fear-both dice kept' 'a third die under both calls' { param($p) (At $p 'fear-both' 'save').d20 = @(20, 3, 20, 20) }
-Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @((At $p 'mark-strikes' 'roll').acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
+Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @(@($p.events | Where-Object { $_.step -ceq 'mark-strikes' -and $_.k -ceq 'roll' -and $_.by -ceq 't-caster' })[0].acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
 Order 'lion-shield' 'second-free' 'uses after the second fight''s call' 'the second fight''s call costs no use'
 Order 'lion-shield' 'ability-lost' 'king-again is not the refusal of a held ability' 'the ability is gone when it should be refused'
 Order 'cockatrice-l15' 'ability-lost' 'triumph-again is not the refusal of a held ability' 'the ability is gone when it should be refused'

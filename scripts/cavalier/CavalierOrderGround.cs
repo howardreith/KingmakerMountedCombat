@@ -11,7 +11,7 @@ using UnityEngine;
 
 // The ground of the offline world: places in a plane, bodies, native reach, the way an attacker walks to it, what that takes of a turn, and the threats it
 // leaves. The numbers are those of the first native plan records (cav04-, cav05- and cav06-plan-*) and of the 2.1.7b rules named below. Everything is
-// walkable and in sight; nobody stands in anybody's way. Not native evidence.
+// walkable and in sight; a walker goes round whoever stands in his way. Not native evidence.
 public static partial class CavalierChassisProbe
 {
     static class Ground
@@ -87,6 +87,18 @@ public static partial class CavalierChassisProbe
         Vector3 Point(JObject step, string moving) { return step["lane"] != null ? Lane((float)step["lane"]) : Band(step, moving); }
         void Move(JObject step, string name) { var who = units[name]; Ground.Moving.Add(who); Put(name, Point(step, name)); if (OrderStubs.Fighting) Frame(); Ground.Moving.Remove(who); }
 
+        // Round a body that stands on the straight way, close by it: a rider on foot behind his own horse walked 5.7 m where the line was 5.4 (cockatrice-l15-01).
+        Vector3 Round(UnitEntityData walker, Vector3 at, Vector3 to)
+        {
+            float far = Ground.Apart(at, to), x = (to.x - at.x) / Math.Max(far, 0.001f), z = (to.z - at.z) / Math.Max(far, 0.001f), first = far; var way = to;
+            foreach (var unit in units.Where(u => !gone.Contains(u.Key) && u.Value != walker && !(Riding && (u.Key == "rider" || u.Key == "riderMount") && walker == units["riderMount"])).Select(u => u.Value))
+            {
+                var by = unit.Position; float along = (by.x - at.x) * x + (by.z - at.z) * z, aside = (by.x - at.x) * z - (by.z - at.z) * x, room = OrderStubs.Bodies[unit.View] + 0.1f;
+                if (along < 0.05f || along > far - 0.05f || along >= first || Math.Abs(aside) >= room - 0.02f) continue;
+                first = along; float side = aside > 0f ? -room : room; way = new Vector3(by.x + z * side, 0f, by.z - x * side);
+            }
+            return way;
+        }
         // One walk, tick by tick, so that whoever is passed or left can answer. False when the turn's one move action was used up on the way: native then
         // counts two, and the order has no standard action left.
         bool Walk(string name, Func<Vector3> goal, Func<bool> near)
@@ -99,7 +111,7 @@ public static partial class CavalierChassisProbe
                 for (int i = 0; !near(); i++)
                 {
                     if (i > 1200) throw new InvalidOperationException(name + " never arrives"); if (OrderStubs.TurnBased && OrderStubs.Fighting && (c.MoveAction += tick) > 3f) { whole = false; break; }
-                    var at = unit.Position; var to = goal(); float left = Ground.Apart(at, to), step = Math.Min(pace * tick, left); if (left < 0.001f) break; Face(mover, to); var face = faces[mover]; Put(mover, new Vector3(at.x + face.x * step, 0f, at.z + face.z * step)); Pass(tick);
+                    var at = unit.Position; var to = Round(unit, at, goal()); float left = Ground.Apart(at, to), step = Math.Min(pace * tick, left); if (left < 0.001f) break; Face(mover, to); var face = faces[mover]; Put(mover, new Vector3(at.x + face.x * step, 0f, at.z + face.z * step)); Pass(tick);
                 }
             }
             finally { Ground.Moving.Remove(unit); Ground.Moving.Remove(units["rider"]); }
