@@ -29,7 +29,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierIsolatedPaladinScenario = "cavalier-isolated-paladin";
         public static bool IsCavalierIsolatedCreateScenario(string scenario) =>
             string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal) || IsCavalierIsolatedPawScenario(scenario) ||
-            IsCavalierIsolatedPaladinScenario(scenario);
+            IsCavalierIsolatedPaladinScenario(scenario) || CavalierPublic.IsCreate(scenario);
         public static bool IsCavalierIsolatedPaladinScenario(string scenario) =>
             string.Equals(scenario, CavalierIsolatedPaladinScenario, StringComparison.Ordinal);
         public static bool IsCavalierIsolatedPawScenario(string scenario) =>
@@ -149,7 +149,8 @@ namespace KingmakerMountedCombat.Diagnostics
             return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
         }
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || scenario == OwnCold || IsCavalierCombatScenario(scenario);
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || scenario == OwnCold || IsCavalierCombatScenario(scenario) ||
+            CavalierPublic.IsCold(scenario);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -751,7 +752,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var ownReload = Scenario == OwnCold;
             if (ownReload && (OwnProducer(RunId) == null || CavalierCold?.ProducerRunId != OwnProducer(RunId)))
                 errors.Add("Own cold source");
-            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload, ownReload));
+            if (CavalierPublic.Is(Scenario) && !CavalierPublic.Declared(Scenario, RunId)) errors.Add("A public Cavalier run needs its declared run id.");
+            if (CavalierPublic.IsCold(Scenario)) errors.AddRange(CavalierPublic.SourceErrors(Scenario, CavalierCold));
+            else if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload, ownReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
@@ -1597,6 +1600,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public string MainId { get; set; }
         public string OwnerId { get; set; }
         public string PetId { get; set; }
+        // Only for the public cold runs: the second pair of the PUB campaign.
+        public string PawOwnerId { get; set; }
+        public string PawPetId { get; set; }
 
         internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false, bool partyReload = false, bool ownReload = false)
         {

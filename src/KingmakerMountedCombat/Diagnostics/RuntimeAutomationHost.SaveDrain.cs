@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using Kingmaker;
+using Kingmaker.GameModes;
+using KingmakerMountedCombat.Integration;
+using Newtonsoft.Json.Linq;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // The one way a run ends that may have a save or a load outstanding: the public runs of Sprint 08B and the native plans. It is the first
+    // thing a finish does, before any teardown. While it waits no stage runs, nothing lets the game go on or gives an order (PlayMayGoOn), and
+    // there is no result and no quit; the finish is called again on the next frame.
+    internal sealed partial class RuntimeAutomationHost
+    {
+        private const double SaveDrainSeconds = 150;
+        // runEnding from the first finish on; savesWaiting only while something is outstanding.
+        private bool runEnding, savesWaiting, savesDrained;
+        private double runEndingSince;
+
+        private bool DrainsSaves => publicOffer != null || request.Scenario == RuntimeRequest.CavalierPlanScenario;
+
+        // Only the finish is called any more. A plan has its own cleanup after the wait, which a later frame may still have to continue.
+        private bool OnlyFinish => savesWaiting || publicOffer != null && runEnding;
+
+        // What a save or a load still has to do, null when nothing is left; also a question for a step that has asked for a save itself. The
+        // first four (working) can still change a file and are waited for without a limit; the launcher's own limit stands behind them. The
+        // others are only records of work that has ended or never began.
+        private string SavesOutstanding(out bool working)
+        {
+            working = true;
+            if (IsLoadingProcessActive()) return "the game is loading or saving";
+            if (SaveCommitting()) return "a save is being written to disk";
+            if (persistence != null && (persistence.ActiveSaveWorkerRunning || persistence.SaveDraining)) return "a save worker is running";
+            if (persistence != null && persistence.HasActiveSaveScope) return "the routine of a save has not ended";
+            working = false;
+            if (NativePersistenceIsolation.HasPendingWrites) return "a save is not closed";
+            if (removal != null && removal.State == RemovalPreparationState.Saving) return "the removal preparation checks its save";
+            return createStage == 3 && !createCallbackReturned || publicLoadPending ? "the main menu has not called back" : null;
+        }
+
+        private static bool SaveCommitting() => Game.Instance?.SaveManager?.CommitInProgress == true;
+
+        // True while the run that ends has to wait. A public offer ends with the first call, whatever else is still going on.
+        private bool SavesDraining(CavalierClassService service, List<string> failures, JObject evidence)
+        {
+            if (!DrainsSaves || savesDrained) return false;
+            if (!runEnding)
+            {
+                runEnding = true;
+                runEndingSince = elapsedSeconds;
+                if (publicOffer != null)
+                {
+                    publicOffer.Close();
+                    evidence["public"] = publicEvidence;
+                    if (!WithdrawCreatePublication(service)) failures.Add("The class could not be taken back at the end.");
+                }
+            }
+            var waits = SavesOutstanding(out var working);
+            savesWaiting = waits != null;
+            if (failures.Count != 0 && (publicOffer != null || savesWaiting)) HoldWorld(evidence);
+            if (!savesWaiting) { savesDrained = true; return false; }
+            var seconds = Math.Round(elapsedSeconds - runEndingSince, 1);
+            evidence["drain"] = new JObject { ["last"] = waits, ["seconds"] = seconds };
+            if (working || seconds < SaveDrainSeconds) return true;
+            failures.Add("Not settled " + seconds + " seconds after the end: " + waits + ".");
+            savesDrained = true;
+            savesWaiting = false;
+            return false;
+        }
+
+        // A failed run leaves the world standing as it is: an open level-up window already holds it, an ordinary world is paused.
+        private void HoldWorld(JObject evidence)
+        {
+            try
+            {
+                var game = Game.Instance;
+                if (!IsLoadingProcessActive() && game.CurrentlyLoadedArea != null && game.CurrentMode == GameModeType.Default && !game.IsPaused) game.IsPaused = true;
+                evidence["held"] = game.CurrentMode.ToString();
+            }
+            catch (Exception exception) { evidence["held"] = exception.GetType().Name; }
+        }
+    }
+}

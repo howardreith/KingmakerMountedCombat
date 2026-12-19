@@ -29,6 +29,7 @@ namespace KingmakerMountedCombat.Integration
             archetype.ComponentsArray = new BlueprintComponent[0];
             archetype.LocalizedName = host.Text("KMC.Cavalier.Gendarme.Name");
             archetype.LocalizedDescription = host.Text("KMC.Cavalier.Gendarme.Description");
+            IconField.SetValue(archetype, graph.Charge.Icon);
             archetype.StartingItems = new BlueprintItem[0];
             archetype.ClassSkills = new StatType[0];
             archetype.RecommendedAttributes = new StatType[0];
@@ -43,6 +44,7 @@ namespace KingmakerMountedCombat.Integration
             graph.Registered.Add(archetype);
         }
 
+        private static FieldInfo IconField => typeof(BlueprintArchetype).GetField("m_Icon", BindingFlags.Instance | BindingFlags.NonPublic);
         private static FieldInfo ParentClass => CavalierClassBlueprints.ResolveField(typeof(BlueprintArchetype), "m_ParentClass", ParentClassFieldToken, typeof(BlueprintCharacterClass));
 
         // What one path binds at each level beyond the other, counting repeats.

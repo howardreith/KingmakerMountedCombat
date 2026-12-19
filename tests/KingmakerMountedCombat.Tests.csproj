@@ -278,6 +278,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.StockMammothFixture.cs"><Link>Shared\PersistenceSaveAuthorization.StockMammothFixture.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.IsolatedCampaign.cs"><Link>Shared\PersistenceSaveAuthorization.IsolatedCampaign.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs"><Link>Shared\RuntimeSaveAuthorization.IsolatedCampaign.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\CavalierPublic.cs"><Link>Shared\CavalierPublic.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7ProgressionSelection.cs"><Link>Shared\Chunk7ProgressionSelection.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7OrdinaryFieldSelection.cs">
       <Link>Diagnostics\Chunk7OrdinaryFieldSelection.cs</Link>

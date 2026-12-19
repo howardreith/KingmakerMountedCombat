@@ -66,6 +66,8 @@ namespace KingmakerMountedCombat.Integration
         // Sprints 05 to 07: what each implemented order grants (CavalierOrderBlueprints).
         internal readonly Dictionary<CavalierOrder, CavalierOrderContent> OrderContents = new Dictionary<CavalierOrder, CavalierOrderContent>();
         internal BlueprintFeatureSelection CombatPick;
+        // The class's own bonus combat feat choice, over the fighter's live list (CavalierCombatSelection).
+        internal CavalierCombatSelection CombatSelection;
         // The level 8 bonus feat shared by the orders that grant one (CavalierOrderBonusFeat).
         internal CavalierMountedFeatSelection BonusMountedFeat;
         internal BlueprintRace HalflingRace;
@@ -136,6 +138,9 @@ namespace KingmakerMountedCombat.Integration
         internal const string CombatPickGuid = "41c8486641f7d6d4283ca9dae4147a9f";
         internal const string HalflingRaceGuid = "b0c3ef2729c498f47970bb50fa1acd30";
 
+        // Burst of Glory: the order choice shows its icon.
+        internal const string OrderIconGuid = "1bc83efec9f8c4b42a46162d72cbf494";
+
         private const int DisplayNameFieldToken = 0x04006955;
         private const int DescriptionFieldToken = 0x04006956;
         private const int IconFieldToken = 0x04006957;
@@ -146,24 +151,26 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Name", "Cavalier" },
-            { "KMC.Cavalier.Description", "Cavaliers are mounted warriors sworn to an order. They lead from the saddle, challenge a chosen foe and ride down their enemies. This class is under construction and is not yet offered in ordinary play." },
+            { "KMC.Cavalier.Description", "Cavaliers are mounted warriors sworn to an order. They lead from the saddle, challenge a chosen foe and ride down their enemies. A cavalier gains a loyal mount and joins an order at 1st level. The order shapes his challenge and grants its own abilities at 2nd, 8th and 15th level." },
             { "KMC.Cavalier.Proficiencies.Name", "Cavalier Proficiencies" },
             { "KMC.Cavalier.Proficiencies.Description", "A cavalier is proficient with all simple and martial weapons, with all types of armor (heavy, light and medium) and with shields (except tower shields)." },
             { "KMC.Cavalier.Order.Name", "Order" },
-            { "KMC.Cavalier.Order.Description", "At 1st level, a cavalier pledges to one order. The order grants additional class skills now and its own abilities at higher levels. A cavalier belongs to exactly one order; the choice can only be changed by retraining." },
+            { "KMC.Cavalier.Order.Description", "At 1st level, a cavalier pledges to one order. Most orders grant additional class skills, and every order changes his challenge and grants its own abilities at higher levels. A cavalier belongs to exactly one order; the choice can only be changed by retraining." },
+            { "KMC.Cavalier.CombatSelection.Name", "Bonus Combat Feat" },
+            { "KMC.Cavalier.CombatSelection.Description", "The cavalier gains a bonus combat feat in addition to the feats gained from normal advancement. He must meet its prerequisites." },
             { "KMC.Cavalier.NotPet", "Not an animal companion" },
             { "KMC.Cavalier.Order.Sword.Name", "Order of the Sword" },
             { "KMC.Cavalier.Order.Sword.Description", "Knights of the sword fight for honor and the ideals of chivalry. Class skill: Lore (Religion). The order improves the cavalier's challenge while he rides, and grants By My Honor at 2nd level, Mounted Mastery at 8th level and Knight's Challenge at 15th level." },
             { "KMC.Cavalier.Order.Lion.Name", "Order of the Lion" },
             { "KMC.Cavalier.Order.Lion.Description", "Cavaliers of the lion serve a sovereign and protect their liege. Class skill: Knowledge (World). A lion dodges the target of his challenge, rallies his allies with Lion's Call at 2nd level and For the King at 8th level, and shields adjacent allies with Shield of the Liege at 15th level." },
             { "KMC.Cavalier.Order.Cockatrice.Name", "Order of the Cockatrice" },
-            { "KMC.Cavalier.Order.Cockatrice.Description", "Cavaliers of the cockatrice seek personal glory above all. This order grants no additional class skill." },
+            { "KMC.Cavalier.Order.Cockatrice.Description", "Cavaliers of the cockatrice seek personal glory above all. This order grants no additional class skill. The order improves the cavalier's challenge while no one else threatens its target, and grants Braggart at 2nd level, Steal Glory at 8th level and Moment of Triumph at 15th level." },
             { "KMC.Cavalier.Order.Shroud.Name", "Order of the Shroud" },
-            { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). Order abilities: Spiritual Shield at 2nd level, Destroyer of the Undead at 8th level and Stand Against Darkness at 15th level." },
+            { "KMC.Cavalier.Order.Shroud.Description", "Cavaliers of the shroud stand against the undead. Class skill: Lore (Religion). The order improves the cavalier's challenge against undead creatures, and grants Spiritual Shield at 2nd level, Destroyer of the Undead at 8th level and Stand Against Darkness at 15th level." },
             { "KMC.Cavalier.Order.Paw.Name", "Order of the Paw" },
             { "KMC.Cavalier.Order.Paw.Description", "Halfling cavaliers of the paw ride war dogs to defend their communities. Only a halfling can join this order. Class skill: Lore (Nature). The order gives his riding dog a dodge bonus to Armor Class while he rides it and it threatens the target of his challenge, and grants Danger Ward at 2nd level, Canine Ferocity at 8th level and Giant Slayer at 15th level." },
             { "KMC.Cavalier.Order.Flame.Name", "Order of the Flame" },
-            { "KMC.Cavalier.Order.Flame.Description", "Cavaliers of the flame chase glory from one victory to the next. Class skills: Knowledge (World) and Lore (Nature). The order's abilities are added in a later version." }
+            { "KMC.Cavalier.Order.Flame.Description", "Cavaliers of the flame chase glory from one victory to the next. Class skills: Knowledge (World) and Lore (Nature). The order lets the cavalier follow one challenge with the next, and grants Foolhardy Rush at 2nd level, Daunting Success at 8th level and Blaze of Glory at 15th level." }
         };
 
         internal static StatType ToStat(CavalierSkill skill)
@@ -245,9 +252,10 @@ namespace KingmakerMountedCombat.Integration
             // The copied kit goes into the registration log, so the first game run records it.
             graph.NativeInputs.Add("starting kit=" + string.Join(",", (fighter.StartingItems ?? new BlueprintItem[0]).Select(item => ReferenceEquals(item, null) ? "<null>" : item.AssetGuid + "/" + host.NameOf(item))));
 
-            Build(graph, fighter, bab, good, poor, proficiencies, byId, host);
+            Build(graph, fighter, bab, good, poor, proficiencies, bond?.HorseIcon, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
             CavalierOrderBlueprints.Build(graph, byId, host);
+            PresentPools(graph);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
             // a save that names the Cavalier must still load. The problems are logged and refuse publication.
@@ -318,20 +326,20 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private static void Build(CavalierClassGraph graph, BlueprintCharacterClass fighter, BlueprintStatProgression bab, BlueprintStatProgression good,
-            BlueprintStatProgression poor, BlueprintFeature[] proficiencyFacts, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+            BlueprintStatProgression poor, BlueprintFeature[] proficiencyFacts, UnityEngine.Sprite icon, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
             var characterClass = host.Create<BlueprintCharacterClass>("CavalierClass");
             var progression = host.Create<BlueprintProgression>("CavalierProgression");
             graph.Class = characterClass;
             graph.Progression = progression;
-            CavalierChallengeBlueprints.Build(graph, host);
+            CavalierChallengeBlueprints.Build(graph, byId, host);
             CavalierTacticianBlueprints.Build(graph, byId, host);
             CavalierBannerBlueprints.Build(graph, byId, host);
             CavalierMightyBlueprints.Build(graph, byId, host);
             CavalierCapstoneBlueprints.Build(graph, byId, host);
 
             graph.Proficiencies = host.Create<BlueprintFeature>("CavalierProficiencies");
-            InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", fighter.m_Icon, host);
+            InitializeFeature(graph.Proficiencies, "Proficiencies", "KMC.Cavalier.Proficiencies", BorrowedIcon(graph, byId, MartialWeaponsGuid, "the proficiencies"), host);
             var facts = host.Create<AddFacts>("$KMC_Cavalier_Proficiencies_AddFacts");
             facts.Facts = proficiencyFacts.Cast<BlueprintUnitFact>().ToArray();
             facts.DoNotRestoreMissingFacts = false;
@@ -341,7 +349,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var order in CavalierProgressionTable.Orders)
             {
                 var orderProgression = host.Create<BlueprintProgression>("CavalierOrder" + order + "Progression");
-                InitializeFeature(orderProgression, CavalierBlueprintIds.OrderKey(order), "KMC.Cavalier.Order." + order, fighter.m_Icon, host);
+                InitializeFeature(orderProgression, CavalierBlueprintIds.OrderKey(order), "KMC.Cavalier.Order." + order, null, host);
                 orderProgression.Classes = new[] { characterClass };
                 orderProgression.Archetypes = new BlueprintArchetype[0];
                 orderProgression.LevelEntries = new LevelEntry[0];
@@ -379,7 +387,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             graph.OrderSelection = host.Create<BlueprintFeatureSelection>("CavalierOrderSelection");
-            InitializeFeature(graph.OrderSelection, "OrderSelection", "KMC.Cavalier.Order", fighter.m_Icon, host);
+            InitializeFeature(graph.OrderSelection, "OrderSelection", "KMC.Cavalier.Order", BorrowedIcon(graph, byId, OrderIconGuid, "the order choice"), host);
             graph.OrderSelection.IgnorePrerequisites = false;
             graph.OrderSelection.Obligatory = true;
             graph.OrderSelection.Mode = SelectionMode.Default;
@@ -389,11 +397,15 @@ namespace KingmakerMountedCombat.Integration
             graph.OrderSelection.Features = graph.OrderSelection.AllFeatures.ToArray();
             graph.OrderSelection.ComponentsArray = new BlueprintComponent[0];
 
-            InitializeFeature(progression, "Progression", "KMC.Cavalier", fighter.m_Icon, host);
+            graph.CombatSelection = CavalierCombatSelection.Build(graph, byId, host);
+
+            InitializeFeature(progression, "Progression", "KMC.Cavalier", icon, host);
             progression.Classes = new[] { characterClass };
             progression.Archetypes = new BlueprintArchetype[0];
-            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[0];
-            progression.UIGroups = new[] { new UIGroup { Features = CavalierProgressionTable.BaseCombatPickLevels.Select(_ => (BlueprintFeatureBase)graph.CombatPick).ToList() } };
+            // As native classes: proficiencies and the order beside the class, each growing ability in one row.
+            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection };
+            progression.UIGroups = new[] { Row(graph.Challenge, graph.DemandingChallenge), Row(graph.Tactician, graph.GreaterTactician, graph.MasterTactician), Row(graph.Banner, graph.GreaterBanner),
+                Row(graph.Charge, graph.MightyCharge, graph.SupremeCharge, graph.TransfixingCharge) };
             progression.ExclusiveProgression = null;
             progression.ComponentsArray = new BlueprintComponent[0];
             progression.LevelEntries = Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).Select(level =>
@@ -402,7 +414,7 @@ namespace KingmakerMountedCombat.Integration
             characterClass.AssetGuid = CavalierBlueprintIds.Guid("Class");
             characterClass.LocalizedName = host.Text("KMC.Cavalier.Name");
             characterClass.LocalizedDescription = host.Text("KMC.Cavalier.Description");
-            characterClass.m_Icon = fighter.m_Icon;
+            characterClass.m_Icon = icon;
             characterClass.SkillPoints = CavalierProgressionTable.SkillRanksPerLevel;
             characterClass.HitDie = DiceType.D10;
             characterClass.HideIfRestricted = false;
@@ -445,13 +457,28 @@ namespace KingmakerMountedCombat.Integration
             foreach (var order in CavalierProgressionTable.Orders) graph.Registered.Add(graph.Orders[order]);
         }
 
+        private static UIGroup Row(params BlueprintFeatureBase[] features) => new UIGroup { Features = features.ToList() };
+
+        // A pool is named as the ability that spends it or, without one, as the feature that holds it.
+        private static void PresentPools(CavalierClassGraph graph)
+        {
+            var icon = typeof(BlueprintAbilityResource).GetField("m_Icon", BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (var fact in graph.Registered.OfType<BlueprintAbility>().Concat<BlueprintUnitFact>(graph.Registered.OfType<BlueprintFeature>()))
+                foreach (var pool in fact.ComponentsArray.Select(part => (part as AbilityResourceLogic)?.RequiredResource ?? (part as AddAbilityResources)?.Resource).Where(pool => !ReferenceEquals(pool, null) && pool.LocalizedName == null))
+                {
+                    pool.LocalizedName = (LocalizedString)DisplayNameField.GetValue(fact);
+                    pool.LocalizedDescription = (LocalizedString)DescriptionField.GetValue(fact);
+                    icon.SetValue(pool, fact.Icon);
+                }
+        }
+
         private static BlueprintFeatureBase Bind(CavalierClassGraph graph, CavalierGrant grant)
         {
             switch (grant)
             {
                 case CavalierGrant.Proficiencies: return graph.Proficiencies;
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
-                case CavalierGrant.BaseCombatPick: return graph.CombatPick;
+                case CavalierGrant.BaseCombatPick: return graph.CombatSelection;
                 case CavalierGrant.Challenge: return graph.Challenge;
                 case CavalierGrant.CavaliersCharge: return graph.Charge;
                 case CavalierGrant.DemandingChallenge: return graph.DemandingChallenge;
@@ -463,8 +490,8 @@ namespace KingmakerMountedCombat.Integration
                 case CavalierGrant.MightyCharge: return graph.MightyCharge;
                 case CavalierGrant.SupremeCharge: return graph.SupremeCharge;
                 case CavalierGrant.TransfixingCharge: return graph.TransfixingCharge;
-                // Both paths pick from the fighter's own combat feat selection, where the installed mounted feats are offered too.
-                case CavalierGrant.GendarmeCombatPick: return graph.CombatPick;
+                // One class entry follows one path, so both share the one selection.
+                case CavalierGrant.GendarmeCombatPick: return graph.CombatSelection;
                 default: throw new InvalidOperationException("The Cavalier grant " + grant + " is not implemented in this build.");
             }
         }
@@ -496,6 +523,8 @@ namespace KingmakerMountedCombat.Integration
             DescriptionField.SetValue(feature, host.Text(textKey + ".Description"));
             IconField.SetValue(feature, icon);
         }
+
+        internal static void SetIcon(BlueprintUnitFact fact, UnityEngine.Sprite icon) => IconField.SetValue(fact, icon);
 
         // Name, description and icon of a Cavalier fact that is not a feature (the Challenge ability and mark).
         internal static void Present(BlueprintUnitFact fact, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
@@ -560,6 +589,7 @@ namespace KingmakerMountedCombat.Integration
                 Need(CavalierTacticianBlueprints.Shape(graph), "the Tactician tiers, selection, pool, both forms, variants and share buffs");
                 Need(CavalierBannerBlueprints.Shape(graph), "the Banner feature, aura, 60-foot area and member effect, and Greater Banner");
                 Need(CavalierMightyBlueprints.Shape(graph), "Mighty Charge and its two exclusive preference toggles");
+                Need(CavalierCombatSelection.Shape(graph), "the class's own combat feat choice asks the fighter's");
                 Need(CavalierCapstoneBlueprints.Shape(graph), "Supreme Charge, its native conditions and Transfixing Charge");
                 for (var level = 1; level <= CavalierProgressionTable.MaximumLevel && problems.Count == 0; level++)
                 {

@@ -70,10 +70,18 @@ namespace KingmakerMountedCombat.Integration
                 var content = module.Build(graph, byId, host);
                 graph.OrderContents.Add(module.Order, content);
                 var progression = graph.Orders[module.Order];
+                CavalierClassBlueprints.SetIcon(progression, content.Challenge.Icon);
                 progression.LevelEntries[0].Features.AddRange(content.At(CavalierProgressionTable.OrderSelectionLevel));
                 progression.LevelEntries = progression.LevelEntries.Concat(CavalierProgressionTable.OrderAbilityLevels.Select(level =>
                     new LevelEntry { Level = level, Features = content.At(level).ToList() })).ToArray();
             }
+        }
+
+        // The orders without a module, or null: the class is never offered in ordinary play with one of them.
+        internal static string Unfinished()
+        {
+            var missing = CavalierProgressionTable.Orders.Except(Modules.Select(module => module.Order)).ToArray();
+            return missing.Length == 0 ? null : "no abilities yet for Order of the " + string.Join(", ", missing);
         }
 
         internal static void Validate(CavalierClassGraph graph, List<string> problems)

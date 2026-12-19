@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Integration
     {
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "KMC.Cavalier.Lion.Challenge.Name", "Lion's Challenge" },
+            { "KMC.Cavalier.Lion.Challenge.Name", "Challenge: Order of the Lion" },
             { "KMC.Cavalier.Lion.Challenge.Description", "The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 for every four cavalier levels." },
             { "KMC.Cavalier.Lion.Call.Name", "Lion's Call" },
             { "KMC.Cavalier.Lion.Call.Description", "At 2nd level, the cavalier can rally his allies as a standard action. He and all allies within 60 feet receive a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier (minimum 0) on saving throws against fear for a number of rounds equal to his cavalier level. While the call lasts, when they attempt a saving throw against an effect that would make them frightened or panicked, they roll twice and take the better result. Using the ability again renews the call." },

@@ -27,6 +27,12 @@
     <Compile Include="Diagnostics\CavalierCreationProbe.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs" />
+    <Compile Include="Diagnostics\CavalierPublic.cs" />
+    <Compile Include="Diagnostics\CavalierPublicSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublic.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCold.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCustody.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.SaveDrain.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />
@@ -690,10 +696,11 @@
     <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierMightyCharge.cs" />
     <Compile Include="Integration\CavalierOrderBlueprints.cs" />
+    <Compile Include="Integration\CavalierCombatSelection.cs" />
+    <Compile Include="Integration\CavalierPatchPolicy.cs" />
     <Compile Include="Integration\CavalierOrderBonusFeat.cs" />
     <Compile Include="Integration\CavalierPaw.cs" />
     <Compile Include="Integration\CavalierCapstones.cs" />
-    <Compile Include="Integration\CavalierPatchPolicy.cs" />
     <Compile Include="Integration\CavalierCombatLog.cs" />
     <Compile Include="Integration\CavalierGendarme.cs" />
     <Compile Include="Integration\CavalierSword.cs" />
@@ -707,6 +714,7 @@
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />
+    <Compile Include="Integration\CavalierLevelSessions.cs" />
     <Compile Include="Integration\CavalierBondBlueprints.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.CavalierBond.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />

@@ -50,20 +50,34 @@ namespace KingmakerMountedCombat.Integration
         internal static bool FiltersAdmitEachCompanion(PrerequisiteFeaturesFromList[] filters, BlueprintFeature[] companions, BlueprintFeature[] alsoOwned = null,
             BlueprintFeature[] credits = null)
         {
-            var common = (alsoOwned ?? new BlueprintFeature[0]).Where(item => !ReferenceEquals(item, null)).ToArray();
             for (var index = 0; index < companions.Length; index++)
             {
-                var companion = companions[index];
                 var credit = credits != null && index < credits.Length ? credits[index] : null;
-                var owned = new[] { companion, credit }.Where(item => !ReferenceEquals(item, null)).Concat(common).Distinct().ToArray();
-                bool Meets(PrerequisiteFeaturesFromList filter) => filter.Features != null &&
-                    owned.Count(item => Array.IndexOf(filter.Features, item) >= 0) >= Math.Max(1, filter.Amount);
-                var all = filters.Where(filter => filter.Group == Prerequisite.GroupType.All).ToArray();
-                var any = filters.Where(filter => filter.Group == Prerequisite.GroupType.Any).ToArray();
-                if (!all.All(Meets) || any.Length > 0 && !any.Any(Meets)) return false;
+                bool any = false, met = false;
+                foreach (var filter in filters)
+                {
+                    var meets = Holds(filter, companions[index], credit, alsoOwned);
+                    if (filter.Group == Prerequisite.GroupType.All && !meets) return false;
+                    if (filter.Group != Prerequisite.GroupType.Any) continue;
+                    any = true;
+                    met |= meets;
+                }
+                if (any && !met) return false;
             }
             return true;
         }
+
+        // Whether the filter lists enough different features of the companion, its credit and the rest. Allocation-free: asked every frame.
+        private static bool Holds(PrerequisiteFeaturesFromList filter, BlueprintFeature companion, BlueprintFeature credit, BlueprintFeature[] rest)
+        {
+            if (filter.Features == null) return false;
+            var held = Lists(filter, companion) ? 1 : 0;
+            if (!ReferenceEquals(credit, companion) && Lists(filter, credit)) held++;
+            for (var index = 0; rest != null && index < rest.Length; index++)
+                if (!ReferenceEquals(rest[index], companion) && !ReferenceEquals(rest[index], credit) && Array.IndexOf(rest, rest[index]) == index && Lists(filter, rest[index])) held++;
+            return held >= Math.Max(1, filter.Amount);
+        }
+        private static bool Lists(PrerequisiteFeaturesFromList filter, BlueprintFeature item) => !ReferenceEquals(item, null) && Array.IndexOf(filter.Features, item) >= 0;
 
         // The external lookup of the empty companion's live list filters (the blueprint library); only this lookup is replaceable,
         // for detached tests of the offer decision.
@@ -74,8 +88,17 @@ namespace KingmakerMountedCombat.Integration
         {
             var byId = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
             if (byId == null || !byId.TryGetValue(EmptyCompanionGuid, out var empty) || !(empty is BlueprintFeature feature)) return null;
-            return feature.ComponentsArray.OfType<PrerequisiteFeaturesFromList>().ToArray();
+            var same = 0;
+            foreach (var component in feature.ComponentsArray)
+                if (component is PrerequisiteFeaturesFromList list)
+                {
+                    if (same >= emptyCompanionLists.Length || !ReferenceEquals(emptyCompanionLists[same], list)) { same = -1; break; }
+                    same++;
+                }
+            return same == emptyCompanionLists.Length ? emptyCompanionLists : emptyCompanionLists = feature.ComponentsArray.OfType<PrerequisiteFeaturesFromList>().ToArray();
         }
+        private static PrerequisiteFeaturesFromList[] emptyCompanionLists = new PrerequisiteFeaturesFromList[0];
+        private readonly BlueprintFeature[] cavalierAlsoOwned = new BlueprintFeature[2];
 
         // Allocation-free: runs every update for every party member.
         private bool HasAnyCavalierBond(Kingmaker.UnitLogic.FeatureCollection features)
@@ -199,12 +222,14 @@ namespace KingmakerMountedCombat.Integration
             // Every live list filter on the empty companion must admit the Cavalier companions (the cached one only counts while it
             // is still among them).
             var live = LiveEmptyCompanionListsLookup == null ? null : LiveEmptyCompanionListsLookup();
-            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures, new BlueprintFeature[] { cavalierBondRank ?? levelRank, cavalierBondProgression }, cavalierCompanionCredits) ? null
+            cavalierAlsoOwned[0] = cavalierBondRank ?? levelRank;
+            cavalierAlsoOwned[1] = cavalierBondProgression;
+            if (live != null) return FiltersAdmitEachCompanion(live, cavalierCompanionFeatures, cavalierAlsoOwned, cavalierCompanionCredits) ? null
                     : "Call of the Wild's mixed-class companion filter does not admit the Cavalier companions";
             if (ReferenceEquals(emptyCompanionList, null)) return null;
-            var list = emptyCompanionList.Features ?? new BlueprintFeature[0];
-            return cavalierCompanionFeatures.All(feature => Array.IndexOf(list, feature) >= 0) ? null
-                : "Call of the Wild's mixed-class companion list does not hold the Cavalier companions";
+            foreach (var feature in cavalierCompanionFeatures)
+                if (emptyCompanionList.Features == null || !Lists(emptyCompanionList, feature)) return "Call of the Wild's mixed-class companion list does not hold the Cavalier companions";
+            return null;
         }
     }
 }

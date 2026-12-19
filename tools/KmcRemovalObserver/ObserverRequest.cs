@@ -91,6 +91,7 @@ namespace KmcRemovalObserver
         [JsonProperty("timeoutSeconds")] public int TimeoutSeconds { get; set; }
         [JsonProperty("chargeSource")] public ObserverChargeSource ChargeSource { get; set; }
         [JsonProperty("normalPlayer")] public ObserverNormalPlayer NormalPlayer { get; set; }
+        [JsonProperty("cavalier")] public ObserverCavalier Cavalier { get; set; }
 
         private static readonly Regex Sha = new Regex("^[0-9a-f]{64}$");
         private static readonly Regex BlueprintGuid = new Regex("^[0-9a-f]{32}$");
@@ -109,6 +110,9 @@ namespace KmcRemovalObserver
                 string.IsNullOrWhiteSpace(ChargeSource.MountId) || ChargeSource.MountId.Length > 120 ||
                 ChargeSource.RiderId == ChargeSource.MountId || ChargeSource.ChargeBuffGuid == null ||
                 !BlueprintGuid.IsMatch(ChargeSource.ChargeBuffGuid))) errors.Add("Charge source identity is incomplete.");
+            // The cleanup save of a Cavalier's removal run is loaded only with that run's own guards, and nothing else has them.
+            if ((Cavalier != null) != (Archive?.FileName == "Manual_2_KMC_CLEANUP.zks")) errors.Add("The Cavalier section does not belong to this archive.");
+            if (Cavalier != null) errors.AddRange(Cavalier.Problems());
             if (RunId == null || !RunIdShape.IsMatch(RunId)) errors.Add("Run id is invalid.");
             if (TransactionToken == null || !Sha.IsMatch(TransactionToken)) errors.Add("Transaction token is invalid.");
             foreach (var pair in new[] { new KeyValuePair<string, string>("evidenceRoot", EvidenceRoot),
@@ -122,7 +126,9 @@ namespace KmcRemovalObserver
             {
                 var ownerStockCleanup = Archive.FileName == "Manual_306_KMC_CLEANUP.zks";
                 if (Archive.InternalName != "KMC_CLEANUP" ||
-                    (!ownerStockCleanup && Archive.FileName != "Manual_301_KMC_CLEANUP.zks"))
+                    (!ownerStockCleanup && Archive.FileName != "Manual_301_KMC_CLEANUP.zks" &&
+                    // The cleanup save of a Cavalier's removal run, the second Manual of its own campaign (Sprint 08B).
+                    Archive.FileName != "Manual_2_KMC_CLEANUP.zks"))
                     errors.Add("The archive is not the prepared cleanup save.");
                 // batch65's exact cleanup Manual, or (7E run plan gate G7 (a)) the same candidate's settled final r31
                 // cleanup Manual, whose provenance the runner's source gate proves; the campaign stays exact.
@@ -157,7 +163,7 @@ namespace KmcRemovalObserver
         private List<string> ValidateNormalPlayer()
         {
             var errors = new List<string>();
-            if (SchemaVersion != 3 || NormalPlayer == null || ChargeSource != null) errors.Add("Normal-player requests are exactly schema 3 with their own section and no charge source.");
+            if (SchemaVersion != 3 || NormalPlayer == null || ChargeSource != null || Cavalier != null) errors.Add("Normal-player requests are exactly schema 3 with their own section and no charge source.");
             if (RunId == null || !RunIdShape.IsMatch(RunId)) errors.Add("Run id is invalid.");
             if (TransactionToken == null || !Sha.IsMatch(TransactionToken)) errors.Add("Transaction token is invalid.");
             foreach (var pair in new[] { new KeyValuePair<string, string>("evidenceRoot", EvidenceRoot),

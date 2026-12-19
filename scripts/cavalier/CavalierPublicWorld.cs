@@ -1,0 +1,190 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Area;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.GameModes;
+using Kingmaker.UnitLogic;
+using Newtonsoft.Json.Linq;
+
+// The game around a public run, frame by frame: the menu that calls back later, a load that takes a while, and a save whose file is written
+// by a worker long after the request. The product's own update runs every stage; what it asks of the game is written down with its frame.
+public static partial class CavalierChassisProbe
+{
+    // One load or save: the loading process ends first, the worker writes from CommitFrom to CommitTo, the record is closed last.
+    sealed class PublicJob { public int At, Loading, CommitFrom, CommitTo, Closed; public Action Loaded, Written, Callback; }
+    static PublicJob publicJob; static Action publicEnter; static int publicEnterIn, publicFrame;
+    static readonly List<string> publicDone = new List<string>();
+    static bool PublicWorldLoaded { get { return PublicHas("world"); } }
+    // What a run does to the game or to a save. After the run has lost its right to go on, none of these may follow.
+    static readonly HashSet<string> publicChanges = new HashSet<string> { "TryPrepare", "EnterGame", "LoadNewGame", "LoadGameFromMainMenu", "SaveGame", "Begin", "StartHire", "StartRespec", "CommitOwnLevel", "Commit", "SetClass", "Click", "BringToField", "PublicCast",
+        "PublicClick", "PublicSelect", "PublicRaise", "PublicCloseBuilder", "PublicQuietLevels", "SetEnabled", "Cancel", "window", "resume" };
+    static void PublicDid(string what) { if (publicChanges.Contains(what)) publicDone.Add(publicFrame + ":" + what); }
+
+    static readonly string PublicArea = "c49315fe499f0e5468af6f19242499a2";
+    static BlueprintArea publicAreaNow;
+    static object PublicWorldActs(Natives n, string name, object[] args)
+    {
+        switch (name)
+        {
+            case "EnableNativeSlotRotation": case "DisableNativeSlotRotation": return null;
+            case "CavalierDialogShown": return PublicHas("dialog");
+            case "CreateMenuIdle": return !PublicWorldLoaded && publicEnter == null && publicJob == null;
+            case "IsLoadingProcessActive": case "get_IsLoadingInProcess": return publicJob != null && publicJob.At < publicJob.Loading;
+            case "SaveCommitting": return publicJob != null && publicJob.At >= publicJob.CommitFrom && publicJob.At < publicJob.CommitTo;
+            case "get_HasPendingWrites": return publicJob != null && publicJob.Written != null && publicJob.At < publicJob.Closed;
+            case "get_CurrentlyLoadedArea": return PublicWorldLoaded ? publicAreaNow : null;
+            case "get_CurrentMode": return ((Kingmaker.UI.LevelUp.CharacterBuildController)publicNow["window"]).LevelUpController != null ? GameModeType.FullScreenUi : PublicHas("paused") ? GameModeType.Pause : GameModeType.Default;
+            case "get_CutsceneLock": case "IsModeActive": return false;
+            case "get_IsPaused": return PublicHas("paused");
+            case "set_IsPaused": bool pause = (bool)args[1]; if (!pause && PublicHas("paused")) PublicDid("resume"); publicNow["paused"] = pause; return null;
+            case "Resolve": object preset = Activator.CreateInstance(K("KingmakerMountedCombat.Diagnostics.NativeCampaignBootstrapPreset"), true); var authored = New<BlueprintAreaPreset>("Preset"); Put(authored, "m_AssetGuid", new string('e', 32)); SetMember(preset, "Preset", authored); SetMember(preset, "Area", PublicArea); SetMember(preset, "MakeAutosave", true); return preset;
+            case "TryPrepare":
+                if (PublicHas("enumerating")) { publicNow["enumerating"] = false; return false; }
+                Put(args[0], "authority", publicNow["scope"]); Put(args[0], "Ready", true); if (publicNow.ContainsKey("source")) Put(args[0], "Source", publicNow["source"]); return true;
+            case "EnterGame": publicEnter = (Action)args[1]; publicEnterIn = 3; return null;
+            case "LoadNewGame":
+                publicJob = new PublicJob { Loading = 12, CommitFrom = 12, CommitTo = 30, Closed = 32, Loaded = () => publicNow["world"] = true, Written = () => {
+                    File.WriteAllText(Path.Combine(((PublicLab)publicNow["lab"]).Saves, "Auto_1.zks"), "first autosave"); Put(publicNow["scope"], "bootstrapGameId", "9f8b9852-3134-4548-b4f4-0b1626d539d4"); Put(publicNow["scope"], "admittedNativeWriteRequests", 1); } }; return null;
+            case "LoadGameFromMainMenu": publicJob = new PublicJob { Loading = 12, Loaded = () => { publicNow["world"] = true; Put(publicNow["scope"], "admittedNativeLoadRequests", 1); } }; return null;
+            case "IsSaveAllowed": return PublicWorldLoaded && publicJob == null;
+            case "CreateNewSave": var made = PublicSaveInfo(null, (string)args[1]); return made;
+            case "SaveGame": PublicWrite((SaveInfo)args[1], "Manual_1_KMC_CAV.zks", (Action)args[2], null); return null;
+            default: throw new NotSupportedException(name);
+        }
+    }
+    static SaveInfo PublicSaveInfo(string path, string name)
+    {
+        var saved = (SaveInfo)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(SaveInfo)); SetMember(saved, "FolderName", path); saved.Name = name; saved.GameId = "9f8b9852-3134-4548-b4f4-0b1626d539d4"; saved.GameName = "Baron"; saved.Area = publicAreaNow; return saved;
+    }
+    // The request returns at once; the worker's file is there only when its commit ends.
+    static void PublicWrite(SaveInfo saved, string leaf, Action callback, Action settled)
+    {
+        publicJob = new PublicJob { Loading = 6, CommitFrom = 4, CommitTo = 60, Closed = 63, Callback = callback, Written = () => {
+            string path = Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf); File.WriteAllText(path, "saved " + leaf); SetMember(saved, "FolderName", path); ((List<SaveInfo>)publicNow["saveList"]).Add(saved);
+            Put(publicNow["scope"], "admittedNativeWriteRequests", (int)Get(publicNow["scope"], "admittedNativeWriteRequests") + 1); if (settled != null) settled(); } };
+    }
+    // What the game does between two updates of the mod.
+    static void PublicTick()
+    {
+        if (publicEnter != null && --publicEnterIn <= 0) { var enter = publicEnter; publicEnter = null; if (PublicHas("loseAtCallback")) ((PublicLab)publicNow["lab"]).Phase.Dispose(); enter(); }
+        var job = publicJob; if (job == null) return;
+        job.At++;
+        if (job.At == job.Loading) { if (job.Loaded != null) job.Loaded(); if (job.Callback != null) job.Callback(); }
+        if (job.At == job.CommitTo && job.Written != null) job.Written();
+        if (job.At >= Math.Max(job.Loading, job.Closed) && ReferenceEquals(job, publicJob)) publicJob = null;
+    }
+    static bool PublicBusy { get { return publicEnter != null || publicJob != null; } }
+
+    // The game's one loading process is an engine object: the updates of the run ask these instead.
+    public static LoadingProcess PublicLoading() { return (LoadingProcess)publicNow["loading"]; }
+    // Parts of other scenarios in the same methods, which only an engine can run.
+    public static void PublicNoProbe(object host) { }
+    public static bool PublicNoTarget(object host) { return false; }
+    public static bool PublicNoCharge(object host, Game game) { throw new NotSupportedException("a Charge load"); }
+    public static void PublicNoFixture(object host, Game game, object graph) { throw new NotSupportedException("a fixture"); }
+    public static bool PublicSameObject(UnityEngine.Object left, UnityEngine.Object right) { return ReferenceEquals(left, right); }
+    static IEnumerable<HarmonyLib.CodeInstruction> PublicEngine(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            var called = instruction.operand as MethodInfo; string to = called == null ? null : called.Name == "get_Instance" && called.DeclaringType == typeof(LoadingProcess) ? "PublicLoading" : called.Name == "op_Equality" && called.DeclaringType == typeof(UnityEngine.Object) ? "PublicSameObject" : called.DeclaringType != HostType ? null : called.Name == "CloseArmorProbe" ? "PublicNoProbe" : called.Name == "ObserveChargeLoad" ? "PublicNoCharge" : called.Name == "WaitForChallengeTargetCleanup" ? "PublicNoTarget" : called.Name == "UpdateChallengeFixture" ? "PublicNoFixture" : null;
+            if (to != null) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod(to, F); }
+            yield return instruction;
+        }
+    }
+
+    static void PublicWorldStands(HarmonyLib.Harmony world)
+    {
+        Type host = HostType;
+        foreach (string method in new[] { "CavalierDialogShown", "CreateMenuIdle", "IsLoadingProcessActive", "SaveCommitting" }) PublicStandIn(world, host.GetMethod(method, F));
+        PublicStandIn(world, host.GetMethods(F).Single(m => m.Name == "Complete")); PublicStandIn(world, typeof(LoadingProcess).GetMethod("get_IsLoadingInProcess", F));
+        foreach (string method in new[] { "get_CurrentlyLoadedArea", "get_CurrentMode", "get_CutsceneLock", "IsModeActive", "get_IsPaused", "set_IsPaused", "LoadGameFromMainMenu", "SaveGame" }) PublicStandIn(world, typeof(Game).GetMethod(method, F));
+        PublicStandIn(world, typeof(Game).GetMethods(F).Single(m => m.Name == "LoadNewGame" && m.GetParameters().Length == 2)); PublicStandIn(world, typeof(Kingmaker.MainMenu).GetMethod("EnterGame", F));
+        foreach (string method in new[] { "EnableNativeSlotRotation", "DisableNativeSlotRotation" }) PublicStandIn(world, K("KingmakerMountedCombat.Integration.NativePersistenceIsolation").GetMethod(method, F));
+        PublicStandIn(world, typeof(SaveManager).GetMethod("IsSaveAllowed", F)); PublicStandIn(world, typeof(SaveManager).GetMethod("CreateNewSave", F)); PublicStandIn(world, typeof(SaveManager).GetMethod("GetEnumerator", F));
+        PublicStandIn(world, K("KingmakerMountedCombat.Diagnostics.NativeCampaignBootstrap").GetMethod("Resolve", F));
+        foreach (string isolation in new[] { "IsolatedCampaignIsolation", "IsolatedCampaignColdIsolation" }) PublicStandIn(world, K("KingmakerMountedCombat.Diagnostics." + isolation).GetMethod("TryPrepare", F));
+        foreach (string method in new[] { "UpdateCavalierIsolatedCreate", "UpdateCavalierIsolatedCold", "FinishCavalierIsolatedCold" }) world.Patch(host.GetMethod(method, F), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PublicEngine", F)));
+        publicAreaNow = New<BlueprintArea>("Area"); Put(publicAreaNow, "m_AssetGuid", PublicArea); publicNow["loading"] = Blank<LoadingProcess>();
+    }
+
+    static bool PublicIsCreate(string scenario) { return scenario == "cavalier-public-create" || scenario == "cavalier-public-base"; }
+    static string PublicStageNow(object host, string scenario)
+    {
+        string step = PublicStepNow(host); int stage = (int)Get(host, PublicIsCreate(scenario) ? "createStage" : "coldStage");
+        return "stage " + stage + (step.Length > 0 ? " " + step : "") + (publicEnter != null ? " (menu)" : "") + (publicJob == null ? "" : publicJob.At < publicJob.Loading ? " (loading)" : publicJob.At < publicJob.CommitTo ? " (writing)" : " (closing)");
+    }
+    // The whole run: the product's update, then its offer, then the game.
+    static void PublicPlay(object host, object service, string scenario, Action<object> between)
+    {
+        string update = PublicIsCreate(scenario) ? "UpdateCavalierIsolatedCreate" : "UpdateCavalierIsolatedCold"; publicFrame = 0; publicDone.Clear();
+        while (!publicNow.ContainsKey("completed") && publicFrame < 9000)
+        {
+            publicFrame++; string at = PublicStageNow(host, scenario); if (publicSteps.Count == 0 || publicSteps[publicSteps.Count - 1] != at) publicSteps.Add(at);
+            if (between != null) between(host);
+            double now = (double)Get(host, "elapsedSeconds") + 0.05; Put(host, "elapsedSeconds", now); publicNow["seconds"] = now;
+            PublicCall(host, update);
+            if ((bool)Get(host, "AdmitsPublicOffer") && !PublicHas("switchedOff")) CatalogOffer(service);
+            PublicTick();
+        }
+    }
+
+    // Single faults, each at the place where it can do harm.
+    static void PublicSafety(Natives n, object service, object graph)
+    {
+        var c = (BlueprintCharacterClass)Get(graph, "Class"); string[] mods = { "CallOfTheWild", "KingmakerGunslinger", "KingmakerMountedCombat", "ProperFlanking2" };
+        Func<JObject, string> said = run => string.Join(" | ", run["failures"].Select(x => (string)x).ToArray()); Func<string, bool> did = what => publicDone.Any(d => d.EndsWith(":" + what)); Func<bool> failed = () => (string)publicNow["completed"] == "FAIL" && !PublicHas("early") && !catalogRoot.Progression.CharacterClasses.Contains(c);
+        Func<string, Action<object>, JObject> play = (scenario, between) => PublicIsCreate(scenario) ? PublicCreated(n, service, scenario, mods, between, null) : PublicLoaded(n, service, graph, scenario, between);
+        Func<string, string, Action, Action<object>> at = (scenario, place, act) => { bool done = false; return host => { if (!done && PublicStageNow(host, scenario).Contains(place)) { done = true; act(); } }; };
+
+        var late = play("cavalier-public-create", host => publicNow["loseAtCallback"] = true); bool born = did("LoadNewGame"); bool a = failed(); var lateLoad = play("cavalier-public-cold", host => publicNow["loseAtCallback"] = true);
+        Check(a && !born && said(late).Contains("Custody is lost before the new world") && failed() && !did("LoadGameFromMainMenu") && said(lateLoad).Contains("Custody is lost before the loaded world"), "08B the launcher gone in the very frame the menu calls back: no world is made and no save is loaded: " + said(late));
+        foreach (string place in new[] { "(menu)", "(loading)" })
+        {
+            var taken = play("cavalier-public-pre", at("cavalier-public-pre", place, () => Withdraw(service))); Check(failed() && said(taken).Contains("The class was taken back while the run offers it"), "08B PRE: the class taken back and offered again during the wait " + place + " is seen, although the list at the end is clean: " + said(taken));
+        }
+        foreach (string scenario in new[] { "cavalier-public-create", "cavalier-removal" })
+        {
+            string place = PublicIsCreate(scenario) ? "stage 8 (writing)" : "cleanup save (writing)", leaf = PublicIsCreate(scenario) ? "Manual_1_KMC_CAV.zks" : "Manual_2_KMC_CLEANUP.zks"; int asked = 0; bool before = false, there = false;
+            var run = play(scenario, host => { at(scenario, "", () => { })(host); if (asked == 0 && PublicStageNow(host, scenario).Contains(place)) { asked = publicFrame; before = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf)); PublicCall(host, "Abort", new InvalidOperationException("an update failed")); } if (asked != 0) there = File.Exists(Path.Combine(((PublicLab)publicNow["lab"]).Saves, leaf)); });
+            Check(asked != 0 && !before && there && failed() && publicFrame > asked + 20 && said(run).Contains("an update failed"), "08B " + scenario + " aborted while its save is being written: the file is finished first, then comes the failed result, " + (publicFrame - asked) + " frames later: " + said(run));
+        }
+        var human = play("cavalier-removal", host => publicNow["badRespec"] = true); Check(failed() && !Directory.Exists(((PublicLab)publicNow["lab"]).Saves) && publicDone.Count(d => d.EndsWith(":Begin")) == 1 && (string)human["step"] == "acceptance" && said(human).Contains("both are retrained") && human["removal"]["acceptance"] == null,
+            "08B REM with a retraining that ended at the wrong level asks for no cleanup save: " + said(human));
+        var stuck = play("cavalier-public-cold", host => publicNow["levelStuck"] = true); Check(failed() && said(stuck).Contains("Automatic level-up could not be restored"), "08B PUB-COLD fails when the automatic level-up setting cannot be given back: " + said(stuck));
+    }
+
+    public static bool PublicQuick;
+    static void PublicLeaves(object graph, string title, string scenario, Func<Action<object>, JObject> play)
+    {
+        if (PublicQuick) { Check(false, title + " was not given up anywhere: this is not the whole test"); return; }
+        PublicLosses(graph, title, scenario, "given up by the launcher", () => ((PublicLab)publicNow["lab"]).Phase.Dispose(), "the launcher's lock, launch phase", play);
+        PublicLosses(graph, title, scenario, "stopped by a message box", () => publicNow["dialog"] = true, "dialog is shown", play);
+    }
+
+    // ---- A run that loses its right to go on, at every place it can be in.
+    sealed class PublicLoss { public int Frame = -1; public bool Busy; }
+    static void PublicLosses(object graph, string title, string scenario, string how, Action lose, string word, Func<Action<object>, JObject> play)
+    {
+        var c = (BlueprintCharacterClass)Get(graph, "Class"); publicSteps.Clear(); play(null); var places = publicSteps.Distinct().ToArray(); var wrong = new List<string>(); int waited = 0;
+        foreach (string place in places)
+        {
+            var loss = new PublicLoss(); publicSteps.Clear();
+            var evidence = play(host => { if (loss.Frame < 0 && PublicStageNow(host, scenario) == place && Get(host, "publicOffer") != null) { loss.Frame = publicFrame; loss.Busy = PublicBusy; lose(); } });
+            if (loss.Frame < 0) continue;
+            string failures = evidence["failures"].ToString(Newtonsoft.Json.Formatting.None); var after = publicDone.Where(d => int.Parse(d.Split(':')[0]) >= loss.Frame).ToArray();
+            string bad = (string)publicNow["completed"] != "FAIL" ? "no failed result" : !failures.Contains(word) ? "another reason" : after.Length != 0 ? "went on with " + after[0] : catalogRoot.Progression.CharacterClasses.Contains(c) ? "the class is still offered" :
+                PublicHas("early") ? "a result before the save or load had ended" : !PublicHas("held") && PublicWorldLoaded && !PublicHas("paused") && ((Kingmaker.UI.LevelUp.CharacterBuildController)publicNow["window"]).LevelUpController == null ? "the world goes on" : null;
+            if (bad != null) wrong.Add(place + ": " + bad + " " + failures); if (loss.Busy) waited++;
+        }
+        Check(places.Length > 5 && waited > 0 && wrong.Count == 0, title + ", " + how + " at any of its " + places.Length + " places: nothing more is done, the class is gone, the world stands, and the result waits for the " + waited + " that were loading or saving" + (wrong.Count == 0 ? "" : ": " + wrong.Count + " wrong: " + string.Join(" / ", wrong.Take(4).ToArray())));
+    }
+}

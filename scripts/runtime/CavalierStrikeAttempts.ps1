@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'CavalierPublic.ps1')
 # Explicit, case-sensitive attempt sets. Old evidence shapes stay tied to their original IDs.
 function Get-KmcStrikeAttempts([string]$Kind) {
     $ranger=@('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04','cav02-strike-ranger-05','cav02-strike-ranger-06','cav02-strike-ranger-07','cav02-strike-ranger-08')

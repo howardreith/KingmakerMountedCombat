@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Integration
         private const string Text = "KMC.Cavalier.Cockatrice.";
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { Text + "Challenge.Name", "Cockatrice's Challenge" },
+            { Text + "Challenge.Name", "Challenge: Order of the Cockatrice" },
             { Text + "Challenge.Description", "While the cavalier threatens the target of his challenge and no other creature except his own mount threatens it, he receives a +1 morale bonus on melee damage rolls against that target. This bonus increases by +1 for every four levels the cavalier possesses." },
             { Text + "Braggart.Name", "Braggart" },
             { Text + "Braggart.Description", "At 2nd level, the cavalier receives Dazzling Display as a bonus feat, even if he does not meet the prerequisites. He can also perform his display as a standard action, without a weapon in hand. In addition, he receives a +2 morale bonus on melee attack rolls against demoralized creatures." },

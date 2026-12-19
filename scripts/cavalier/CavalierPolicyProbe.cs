@@ -230,6 +230,12 @@ public static partial class CavalierChassisProbe
             // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
             MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
             stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
+            // Publication: the class list while a level is applied and for the dungeon's boon, a new choice of the class, its rows with mouse and gamepad.
+            foreach (var method in new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics).GetMethod("Apply", F), typeof(Kingmaker.Dungeon.Blueprints.Boons.BoonLogicPartyBuff).GetMethod("GetCharacterClass", F),
+                typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass).GetMethod("Check", F), typeof(Kingmaker.UI.LevelUp.CharacterBuildController).GetMethod("SetClass", F),
+                typeof(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM).GetMethod("OnSelectorClassChanged", F) })
+                impossible("the class's patch", method, hooks(method.DeclaringType.Name + "." + method.Name + "|CavalierClass"));
+            Check(hooks("|CavalierClass").Length == 7, "F1 the publication has " + hooks("|CavalierClass").Length + " hooks on five methods");
             // Last: the Tactician group stays lost for the check after it.
             impossible("a Tactician patch", add, tactician);
             Check(policy != null && (bool)Get(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), "Inert"), "F1 without that group nobody is lent a feat");

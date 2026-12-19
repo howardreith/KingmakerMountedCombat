@@ -614,6 +614,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (completed && !disposed && (IsCavalierPublicationScenario(request.Scenario) || IsCavalierIsolatedCreateScenario(request.Scenario) ||
                 request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario || request.Scenario == "cavalier-strike-dual" || RuntimeRequest.IsCavalierTactician(request.Scenario) ||
                 request.Scenario == RuntimeRequest.CavalierBannerAuraScenario || request.Scenario == RuntimeRequest.PartySave || request.Scenario == RuntimeRequest.CavalierPlanScenario)) RetryCavalierWithdrawalAfterCompletion();
+            if (completed && !disposed && CavalierPublic.IsCold(request.Scenario)) RetryCavalierWithdrawalAfterCompletion();
             if (disposed || completed)
             {
                 return;
@@ -671,8 +672,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
                 if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = request.Scenario == RuntimeRequest.CavalierPlanScenario ? 480.0 : 360.0;
+                if (CavalierPublic.Is(request.Scenario)) hostDeadline = 600.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
+                    // A public run ends here even while it loads, and gives its result only when nothing is loading or saving any more.
+                    if (publicOffer != null || savesWaiting)
+                    {
+                        if (!runEnding) PublicFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
+                        if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold();
+                        return;
+                    }
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
                     // there to answer it), withdrawing and verifying first.
                     if (IsCavalierPublicationScenario(request.Scenario) && CavalierDialogShown())
@@ -2427,13 +2436,13 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCold();
-                if (completed) return;
+                if (completed || OnlyFinish) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {
                 createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCreate(CavalierClass);
-                if (completed) return;
+                if (completed || OnlyFinish) return;
             }
             try
             {
