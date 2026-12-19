@@ -1,0 +1,639 @@
+{
+  "schema": "kmc-cavalier-verdict-1",
+  "purpose": "qualification",
+  "recommendation": "HOLD",
+  "candidate": {
+    "state": "not frozen",
+    "reviewedCommit": null,
+    "commit": null,
+    "tree": null,
+    "branch": null,
+    "productVersion": null,
+    "dllSha256": null,
+    "dllMvid": null,
+    "dllLength": null,
+    "packageManifest": null,
+    "packageManifestSha256": null,
+    "packageSha256": null
+  },
+  "regression": {
+    "log": null,
+    "logSha256": null
+  },
+  "budgets": [
+    "cavalier-sprint04-20261218"
+  ],
+  "cases": [
+    {
+      "selection": "cavalier-isolated-paladin",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cavalier-paladin-closeout-live-2). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-base",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-cold",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It needs the Manual of a passed cavalier-public-create. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-create",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-pre",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-removal",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It needs the Manual of a passed cavalier-public-create. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-removal-absent",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It needs the cleanup save of a passed cavalier-removal. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-low",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-low-01). Its reader expects totals without the Sword's bonus: replay it offline first. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-pounce",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-pounce-01). Its reader expects totals without the Sword's bonus: replay it offline first. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-ranger",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-ranger-07). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-stop",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-stop-01). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-tactician-life",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav03-tactician-life-02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "manual/M1",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "permission",
+        "reason": "A person has to look at the screens, and the installed game holds the owner's playthrough."
+      },
+      "next": "The owner plays step M1 of SPRINT-08C-PLAY-SHEET.md on a disposable copy with the candidate."
+    },
+    {
+      "selection": "manual/M2",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "permission",
+        "reason": "No guarded scenario travels on the world map with a Cavalier."
+      },
+      "next": "The owner plays step M2 of SPRINT-08C-PLAY-SHEET.md on a disposable copy with the candidate."
+    },
+    {
+      "selection": "manual/M3",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "fixture",
+        "reason": "No save with a mounted pair and no Cavalier, written by an older build, is on this machine."
+      },
+      "next": "The owner provides a copy of such a campaign and plays step M3 of SPRINT-08C-PLAY-SHEET.md."
+    },
+    {
+      "selection": "plan/charge-tb",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "technical",
+        "reason": "The plan is not written."
+      },
+      "next": "Write and review plan charge-tb as SPRINT-08B-DESIGN.md describes it (Q04, Q05), then run it on the candidate."
+    },
+    {
+      "selection": "plan/cockatrice-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The reviewer accepts the plan (plans05 r02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/cockatrice-l8",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan has open review findings (plans05 r02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/flame-blaze",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is written for codex/kmc-cav-07-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/flame-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is written for codex/kmc-cav-07-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/flame-l5",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is written for codex/kmc-cav-07-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/flame-turns",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is written for codex/kmc-cav-07-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/gendarme-l20",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/lion-call",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan has open review findings (plans05 r02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/lion-shield",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The reviewer accepts the plan (plans05 r02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/marks-l12",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "technical",
+        "reason": "The plan is not written."
+      },
+      "next": "Write and review plan marks-l12 as SPRINT-08B-DESIGN.md describes it (Q03), then run it on the candidate."
+    },
+    {
+      "selection": "plan/mighty-l11",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/paw-base",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is on codex/kmc-cav-06-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/paw-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is on codex/kmc-cav-06-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/paw-turns",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is on codex/kmc-cav-06-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/shroud-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is on codex/kmc-cav-06-scenarios and its review is open. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/supreme-l20",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/sword-l20",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan has open review findings (plans05 r02). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    }
+  ],
+  "uncovered": [
+    {
+      "point": "Q02.after",
+      "cause": "technical",
+      "reason": "No scenario takes a companion class after Cavalier.",
+      "next": "Extend cavalier-isolated-paladin by one Paladin level after Cavalier, or let the owner do it in step M1."
+    },
+    {
+      "point": "Q02.twenty",
+      "cause": "technical",
+      "reason": "No scenario saves and loads a level 20 pair.",
+      "next": "Let the OWN case of SPRINT-08B-DESIGN.md save at level 20, or accept its level 15 as the owner's decision."
+    },
+    {
+      "point": "Q05.gendarme",
+      "cause": "technical",
+      "reason": "Plan gendarme-l20 plays a Lion.",
+      "next": "Add a Gendarme of the Sword to a level 20 plan."
+    },
+    {
+      "point": "Q06.gendarme",
+      "cause": "technical",
+      "reason": "Plan gendarme-l20 charges and uses none of the Lion's abilities.",
+      "next": "A Lion Gendarme beside the base rider, as plan shroud-l15 does it, then its name on this point in the contract."
+    },
+    {
+      "point": "Q06.edge",
+      "cause": "technical",
+      "reason": "Plan lion-call does not stand an ally on the 60 foot edge.",
+      "next": "Place one ally just inside and one just outside 60 feet in lion-call."
+    },
+    {
+      "point": "Q07.gendarme",
+      "cause": "technical",
+      "reason": "Both plans play the base path.",
+      "next": "A Cockatrice Gendarme beside the base rider, as plan shroud-l15 does it, then its name on this point in the contract."
+    },
+    {
+      "point": "Q07.native",
+      "cause": "technical",
+      "reason": "No plan gives the rider Outflank or Seize the Moment.",
+      "next": "Add the feat to the rider of cockatrice-l8 and count the answers to one critical hit."
+    },
+    {
+      "point": "Q08.turns",
+      "cause": "technical",
+      "reason": "Plan shroud-l15 plays in real time.",
+      "next": "Add one round in turn-based combat to shroud-l15."
+    },
+    {
+      "point": "Q10.gendarme",
+      "cause": "technical",
+      "reason": "The Flame plans play the base path.",
+      "next": "A Flame Gendarme beside the base rider, as plan shroud-l15 does it, then its name on this point in the contract."
+    },
+    {
+      "point": "Q10.wall",
+      "cause": "technical",
+      "reason": "The Flame plans in progress name no obstructed charge.",
+      "next": "Add one charge past an obstacle to flame-blaze and require its refusal."
+    },
+    {
+      "point": "Q11.own",
+      "cause": "technical",
+      "reason": "The plan engine writes no save.",
+      "next": "Write the OWN case of SPRINT-08B-DESIGN.md and add its names to the contract."
+    },
+    {
+      "point": "Q11.coldrt",
+      "cause": "technical",
+      "reason": "It needs the save of the OWN case.",
+      "next": "Run the OWN cold case in real time."
+    },
+    {
+      "point": "Q11.coldtb",
+      "cause": "technical",
+      "reason": "It needs the save of the OWN case.",
+      "next": "Run the OWN cold case in turn-based combat."
+    },
+    {
+      "point": "Q12.cotw",
+      "cause": "time",
+      "reason": "Batch 4 of SPRINT-08B-DESIGN.md is last in order.",
+      "next": "Run cavalier-public-create with Call of the Wild as the only other mod and add it to the contract."
+    },
+    {
+      "point": "Q12.flank",
+      "cause": "time",
+      "reason": "Batch 4 of SPRINT-08B-DESIGN.md is last in order.",
+      "next": "Run cavalier-public-create with Proper Flanking 2 as the only other mod and add it to the contract."
+    },
+    {
+      "point": "Q12.gun",
+      "cause": "time",
+      "reason": "Batch 4 of SPRINT-08B-DESIGN.md is last in order.",
+      "next": "Run cavalier-public-create with Gunslinger as the only other mod and add it to the contract."
+    },
+    {
+      "point": "Q12.order",
+      "cause": "time",
+      "reason": "SPRINT-08B-DESIGN.md plans no load orders beyond the manager's own.",
+      "next": "Name the applicable orders and run cavalier-public-create in each, or let the owner decide that one order is enough."
+    },
+    {
+      "point": "Q12.control",
+      "cause": "technical",
+      "reason": "No control without a Cavalier is planned on the candidate.",
+      "next": "Run one existing mounted and one unmounted control of Mounted Combat on the candidate."
+    },
+    {
+      "point": "C12.Gendarme.Sword",
+      "cause": "time",
+      "reason": "Only the planned ROSTER case would play this pair.",
+      "next": "Write ROSTER of SPRINT-08B-DESIGN.md, or let a Gendarme of this order join an order plan, and add its name to the contract."
+    },
+    {
+      "point": "C12.Gendarme.Cockatrice",
+      "cause": "time",
+      "reason": "Only the planned ROSTER case would play this pair.",
+      "next": "Write ROSTER of SPRINT-08B-DESIGN.md, or let a Gendarme of this order join an order plan, and add its name to the contract."
+    },
+    {
+      "point": "C12.Gendarme.Flame",
+      "cause": "time",
+      "reason": "Only the planned ROSTER case would play this pair.",
+      "next": "Write ROSTER of SPRINT-08B-DESIGN.md, or let a Gendarme of this order join an order plan, and add its name to the contract."
+    }
+  ],
+  "earlier": [
+    {
+      "runId": "cav04-plan-mighty-l11-01",
+      "selection": "plan/mighty-l11",
+      "result": "FAIL",
+      "commit": "eaef83a57229abced530891c2eee774786dfab15",
+      "dllSha256": "25ff77cc8ed99d28064b669cb10164e3268db7f62fe00b4aa048e45791d0d08b",
+      "gameResultSha256": "77a746e88dc160013830d88a417283d326bd5e90bb004bee752efb3b96940d55",
+      "note": "The lab's trace reused an object number; the product was not at fault (SPRINT-04-NATIVE.md)."
+    },
+    {
+      "runId": "cav04-plan-supreme-l20-01",
+      "selection": "plan/supreme-l20",
+      "result": "FAIL",
+      "commit": "eaef83a57229abced530891c2eee774786dfab15",
+      "dllSha256": "25ff77cc8ed99d28064b669cb10164e3268db7f62fe00b4aa048e45791d0d08b",
+      "gameResultSha256": "3220c91e25870043d3ae662506de45efcfd54d249fc357114c3256aa517cecdf",
+      "note": "Same cause as cav04-plan-mighty-l11-01."
+    },
+    {
+      "runId": "cav04-plan-gendarme-l20-01",
+      "selection": "plan/gendarme-l20",
+      "result": "PASS",
+      "commit": "b6febe99821c49188c86e33c4e39487bd2088577",
+      "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
+      "gameResultSha256": "cbb21b3933025f93d64d6d8d525e07c1d554f7ea63e21023e75e70f6bb62707a",
+      "note": "Sprint 04 milestone build, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-mighty-l11-02",
+      "selection": "plan/mighty-l11",
+      "result": "PASS",
+      "commit": "b6febe99821c49188c86e33c4e39487bd2088577",
+      "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
+      "gameResultSha256": "23eb8535840f1aeb13299bce55c4374eee748b3195650d197f0a0880f4d49adf",
+      "note": "Sprint 04 milestone build, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-supreme-l20-02",
+      "selection": "plan/supreme-l20",
+      "result": "PASS",
+      "commit": "b6febe99821c49188c86e33c4e39487bd2088577",
+      "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
+      "gameResultSha256": "cda2756998e04d1ed86a3e7e9e5ebd33828cae211759dee1e6c2a46b872f10bd",
+      "note": "Sprint 04 milestone build, older than the orders."
+    }
+  ],
+  "reviews": [
+    {
+      "child": "01A",
+      "verdict": "accepted",
+      "commit": "0db3c37804d20a846f3e3c337827d049782cbfdc",
+      "rounds": "18 by Codex",
+      "receipt": "SPRINT-01-CHASSIS.md; PR #91",
+      "next": null
+    },
+    {
+      "child": "01B",
+      "verdict": "accepted",
+      "commit": "77cd70054a00ab5d02c1ce16cd2cc44327ff82a5",
+      "rounds": "29 by Codex; later owner and Pro reviews of the live route are in the record",
+      "receipt": "SPRINT-01-BOND.md; PR #92",
+      "next": null
+    },
+    {
+      "child": "02A",
+      "verdict": "accepted",
+      "commit": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+      "rounds": "by Pro; the rounds were not numbered",
+      "receipt": "SPRINT-02A-ACCEPTANCE.md; PR #96",
+      "next": null
+    },
+    {
+      "child": "02B",
+      "verdict": "accepted",
+      "commit": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "rounds": "by Pro; the rounds were not numbered",
+      "receipt": "SPRINT-02B-STRIKE.md; PR #98",
+      "next": null
+    },
+    {
+      "child": "03A",
+      "verdict": "accepted",
+      "commit": "24d28deaa0380904838dc02a5b04577bf7350fe4",
+      "rounds": "3 by Pro",
+      "receipt": "SPRINT-03-REPORT.md; PR #99",
+      "next": null
+    },
+    {
+      "child": "03B",
+      "verdict": "accepted",
+      "commit": "d4e19e205b0da6b64221b7a5ea9dd4b18ad4cfc9",
+      "rounds": "3 by Pro",
+      "receipt": "SPRINT-03-REPORT.md; PR #100",
+      "next": null
+    },
+    {
+      "child": "04A",
+      "verdict": "accepted",
+      "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
+      "rounds": "6 by Codex, rounds 2 to 6 together with 04B and 04C",
+      "receipt": "charges-codex-r06; PR #101",
+      "next": null
+    },
+    {
+      "child": "04B",
+      "verdict": "accepted",
+      "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
+      "rounds": "6 by Codex, rounds 2 to 6 together with 04A and 04C",
+      "receipt": "charges-codex-r06; PR #102",
+      "next": null
+    },
+    {
+      "child": "04C",
+      "verdict": "accepted",
+      "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
+      "rounds": "6 by Codex, rounds 2 to 6 together with 04A and 04B",
+      "receipt": "charges-codex-r06; PR #103",
+      "next": null
+    },
+    {
+      "child": "05A",
+      "verdict": "accepted",
+      "commit": "fbaefa2666c3c2773086ea02f66eff04c8c6d414",
+      "rounds": "3 by Codex",
+      "receipt": "sword-codex-r03",
+      "next": null
+    },
+    {
+      "child": "05B",
+      "verdict": "accepted",
+      "commit": "2aa2c2c1a05d1c015a2f11cbb5c491a25874afb2",
+      "rounds": "5 by Codex",
+      "receipt": "lion-codex-r05",
+      "next": null
+    },
+    {
+      "child": "05C",
+      "verdict": "accepted",
+      "commit": "ec5042c56e97f0789ae426e389edd06a2922d7c7",
+      "rounds": "4 by Codex",
+      "receipt": "cockatrice-codex-r04",
+      "next": null
+    },
+    {
+      "child": "06A",
+      "verdict": "accepted",
+      "commit": "61487c6dade9485f84c6444fa2c44809123a0657",
+      "rounds": "2 by Codex",
+      "receipt": "shroud-codex-r02",
+      "next": null
+    },
+    {
+      "child": "06B",
+      "verdict": "accepted",
+      "commit": "2ceb24191a78a6386d45f4823f99d25ccade3ddf",
+      "rounds": "5 by Codex",
+      "receipt": "paw-codex-r05",
+      "next": null
+    },
+    {
+      "child": "07A",
+      "verdict": "accepted",
+      "commit": "66c45d6b930b82278780649948e2f2fe77144f4e",
+      "rounds": "5 by Codex, together with 07B",
+      "receipt": "flame-codex-r05",
+      "next": null
+    },
+    {
+      "child": "07B",
+      "verdict": "accepted",
+      "commit": "66c45d6b930b82278780649948e2f2fe77144f4e",
+      "rounds": "5 by Codex, together with 07A",
+      "receipt": "flame-codex-r05",
+      "next": null
+    },
+    {
+      "child": "08A",
+      "verdict": "accepted",
+      "commit": "3879996975b36ec31daf8f4590eecc62255dd01b",
+      "rounds": "4 by Codex; two P3 findings, corrected in b71a20a4",
+      "receipt": "publish-codex-r04",
+      "next": null
+    },
+    {
+      "child": "08B",
+      "verdict": "open",
+      "commit": null,
+      "rounds": null,
+      "receipt": null,
+      "next": "Finish codex/kmc-cav-08-scenarios and have it reviewed."
+    }
+  ],
+  "issues": [
+    {
+      "id": "K01",
+      "level": "blocking",
+      "status": "open",
+      "text": "Plans sword-l20, lion-call and cockatrice-l8 have open review findings (plans05 r02). Their passes cannot be accepted before the corrected plans are reviewed."
+    },
+    {
+      "id": "K02",
+      "level": "blocking",
+      "status": "open",
+      "text": "The finished product with all orders, the class offer and the scenarios must stay below 10,485,760 bytes. The size of the candidate is not known."
+    },
+    {
+      "id": "K03",
+      "level": "known",
+      "status": "open",
+      "text": "Test-MarkerOwnershipContracts.ps1 fails on main as well: its list of move commands lacks two sites in MountedPairAttackCommand.NewApproachMove."
+    },
+    {
+      "id": "K04",
+      "level": "known",
+      "status": "open",
+      "text": "Test-Harness.ps1 fails one source pin of Sprint 04 at line 6534 on this branch. It is corrected on codex/kmc-cav-04-scenarios, where the gate passes; the candidate must contain that."
+    },
+    {
+      "id": "K05",
+      "level": "known",
+      "status": "open",
+      "text": "Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call. That mod keeps its own lists of suppressed effects."
+    },
+    {
+      "id": "K06",
+      "level": "known",
+      "status": "open",
+      "text": "A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. It is older than the Cavalier and not corrected."
+    },
+    {
+      "id": "K07",
+      "level": "known",
+      "status": "open",
+      "text": "An unwanted Remote Desktop connection during a run can stop its settlement. The launcher then keeps its lock until a reviewed recovery."
+    }
+  ]
+}

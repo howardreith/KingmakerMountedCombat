@@ -157,6 +157,29 @@
       ]
     },
     {
+      "id": "cavalier-verdict",
+      "title": "Cavalier qualification ledger and its validator (Sprint 08C)",
+      "paths": [
+        "scripts/Test-CavalierVerdict.ps1",
+        "scripts/cavalier/CavalierVerdict.ps1",
+        "docs/missions/cavalier/SPRINT-08C-LEDGER.json"
+      ],
+      "focusedTests": [
+        "Test-CavalierVerdict.ps1"
+      ],
+      "nativeRoutes": [
+        "none: it reads the records of finished runs and starts nothing"
+      ],
+      "neighbors": [
+        "Test-PersistenceContracts.ps1 and the readers of the Cavalier scenarios (Candidate)"
+      ],
+      "safetyChecks": [
+        "a pass counts only with the candidate's commit, DLL, package, plan text, whole evidence folder and restoration receipt",
+        "synthetic records never qualify a build",
+        "an open point, an unlisted run or a pending restoration means HOLD"
+      ]
+    },
+    {
       "id": "cavalier-publish",
       "title": "Cavalier catalogue, public offer and removal protection (Sprint 08A)",
       "paths": [
