@@ -162,6 +162,8 @@
       "paths": [
         "scripts/Test-CavalierVerdict.ps1",
         "scripts/cavalier/CavalierVerdict.ps1",
+        "scripts/cavalier/Read-CavalierVerdictRuns.ps1",
+        "scripts/cavalier/cavalier-verdict-contract.json",
         "docs/missions/cavalier/SPRINT-08C-LEDGER.json"
       ],
       "focusedTests": [
