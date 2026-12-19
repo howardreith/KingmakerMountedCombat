@@ -6,10 +6,12 @@ using System.Linq;
 using System.Security.Cryptography;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
 using Kingmaker.UI;
+using Kingmaker.UnitLogic;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -156,79 +158,9 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception error) { Fail("C7-bootstrap-inventory-runtime", error.ToString()); BeginCleanup(); }
         }
-        private JObject CaptureFixtureReadiness()
-        {
-            RequireWorld();
-            var settings = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;
-            Require(settings != null && settings.OnlyOneSave != null && settings.AutosaveEnabled != null && settings.AutosaveSlots != null,
-                "Native save settings are unavailable for read-only inventory.");
-            var onlyOne = settings.OnlyOneSave; var enabled = settings.AutosaveEnabled; var slots = settings.AutosaveSlots;
-            var result = new JObject { ["schemaVersion"] = 1, ["contract"] = "installed-native-fixture-readiness-v1",
-                ["captureStatus"] = "IN PROGRESS", ["frame"] = UnityEngine.Time.frameCount,
-                ["gameplayAssemblyMvid"] = typeof(Game).Module.ModuleVersionId.ToString("D"), ["observationOnly"] = true };
-            evidence["fixtureReadiness"] = result;
-            var projection = NativePersistenceIsolation.NativeSlotRotationEnabled;
-            var saveSettings = new JObject { ["observationKind"] = "native-effective-getters", ["projectionEnabled"] = projection,
-                ["autosaveSlotsNativeType"] = "System.Single", ["autosaveCapacityInferred"] = false,
-                ["sliderFallbackCallbackPresent"] = slots.OverrideDefaultValue != null, ["settingsWritten"] = false };
-            result["saveSettings"] = saveSettings;
-            // This family never acquires slot projection. The native slider getter
-            // may invoke a default-value callback; refuse that path rather than
-            // executing an unknown action or reproducing its parsing semantics.
-            Require(!projection && slots.OverrideDefaultValue == null,
-                "Read-only inventory refuses an active slot projection or native slider fallback callback.");
-            saveSettings["onlyOneSave"] = onlyOne.CurrentValue;
-            saveSettings["autosaveEnabled"] = enabled.CurrentValue;
-            var slotValue = slots.CurrentValue;
-            Require(!float.IsNaN(slotValue) && !float.IsInfinity(slotValue), "Native autosave slot setting is non-finite.");
-            saveSettings["autosaveSlots"] = slotValue; // Preserve Single; do not round or infer slot capacity.
-            result["experienceRatePercent"] = game.Player.ExperienceRatePercent;
-
-            var main = game.Player.MainCharacter.Value; var progression = main.Descriptor.Progression;
-            var classes = progression.Classes.Take(21).ToArray();
-            Require(classes.Length > 0 && classes.Length <= 20 && classes.All(value => value != null && value.CharacterClass != null &&
-                value.Level > 0 && value.Level <= 20) && classes.Select(value => value.CharacterClass.AssetGuid).Distinct(StringComparer.Ordinal).Count() == classes.Length &&
-                classes.Sum(value => value.Level) == progression.CharacterLevel, "Native main class progression is missing, duplicate or unbounded.");
-            var classRows = new JArray();
-            foreach (var value in classes)
-            {
-                var archetypes = value.Archetypes == null ? new string[0] : value.Archetypes.Take(17).Select(item => item == null ? null : item.AssetGuid).ToArray();
-                Require(archetypes.Length <= 16 && archetypes.All(item => item != null) && archetypes.Distinct(StringComparer.Ordinal).Count() == archetypes.Length,
-                    "Native main archetype inventory is missing, duplicate or unbounded.");
-                classRows.Add(new JObject { ["classGuid"] = value.CharacterClass.AssetGuid, ["level"] = value.Level, ["archetypeGuids"] = new JArray(archetypes) });
-            }
-            result["mainProgression"] = new JObject { ["actorId"] = main.UniqueId, ["characterLevel"] = progression.CharacterLevel,
-                ["experience"] = progression.Experience, ["classes"] = classRows };
-            var characters = game.Player.PartyCharacters.Take(7).Select(value => value.Value).ToArray();
-            Require(characters.Length > 0 && characters.Length <= 6 && characters.All(value => value != null && actors.Any(actor => ReferenceEquals(actor, value))) &&
-                characters.Select(value => value.UniqueId).Distinct(StringComparer.Ordinal).Count() == characters.Length,
-                "Native party-character inventory is foreign, duplicate or unbounded.");
-            result["staticPartyFacts"] = new JObject { ["selectorOpened"] = false, ["liveSelectorRequiredAuthorityAvailable"] = false,
-                ["membershipOrRemovalQualified"] = false, ["characters"] = new JArray(characters.Select(value => new JObject {
-                    ["actorId"] = value.UniqueId, ["blueprintGuid"] = value.Blueprint.AssetGuid, ["isMain"] = ReferenceEquals(value, main),
-                    ["lockedCompanionComponent"] = value.Blueprint.GetComponent<Kingmaker.Blueprints.LockedCompanionComponent>() != null })) };
-
-            var saves = manager.Take(33).ToArray();
-            Require(saves.Length <= 32 && saves.All(value => value != null), "Isolated native descriptor inventory is null or exceeds its bound.");
-            var saveRows = new JArray(saves.OrderBy(value => value.FileName, StringComparer.Ordinal).Select(value => new JObject {
-                ["fileName"] = value.FileName, ["internalName"] = value.Name, ["gameId"] = value.GameId, ["gameName"] = value.GameName,
-                ["area"] = value.Area == null ? null : value.Area.AssetGuidThreadSafe, ["type"] = value.Type.ToString(),
-                ["isAutoLevelupSave"] = value.IsAutoLevelupSave, ["isActuallySaved"] = value.IsActuallySaved,
-                ["hasFileOnDisk"] = value.HasFileOnDisk, ["operationState"] = value.OperationState.ToString(),
-                ["systemSaveTimeTicks"] = value.SystemSaveTime.Ticks, ["systemSaveTimeKind"] = value.SystemSaveTime.Kind.ToString() }));
-            result["isolatedSaveDescriptors"] = new JObject { ["root"] = manager.SavePath, ["metadataOnly"] = true,
-                ["maximumObservedDescriptors"] = 32, ["descriptors"] = saveRows };
-            Require(saves.Length == 1 && saves[0].FileName == request.PersistenceLoad.FileName && saves[0].Name == request.PersistenceLoad.InternalName &&
-                saves[0].GameId == request.PersistenceLoad.GameId && saves[0].GameName == request.PersistenceLoad.GameName &&
-                saves[0].Area?.AssetGuidThreadSafe == request.PersistenceLoad.Area && saves[0].Type == SaveInfo.SaveType.Auto &&
-                !saves[0].IsAutoLevelupSave && saves[0].HasFileOnDisk && saves[0].OperationState == SaveInfo.StateType.None,
-                "Read-only isolated descriptor inventory differs from its sole qualified Auto_1 source.");
-            Require(ReferenceEquals(settings, Kingmaker.UI.SettingsUI.SettingsRoot.Instance) && ReferenceEquals(onlyOne, settings.OnlyOneSave) &&
-                ReferenceEquals(enabled, settings.AutosaveEnabled) && ReferenceEquals(slots, settings.AutosaveSlots) &&
-                !NativePersistenceIsolation.NativeSlotRotationEnabled && slots.OverrideDefaultValue == null,
-                "Native settings identity or read-only getter admission changed during observation.");
-            RequireWorld(); result["captureStatus"] = "PASS"; return result;
-        }
+        private JObject CaptureFixtureReadiness() => Chunk7FixtureReadiness.Capture(evidence, game, manager, () => actors,
+            Chunk7FixtureReadiness.Scope.None, RequireWorld, Require, saves => Chunk7FixtureReadiness.RequireSoleSource(saves, request,
+                SaveInfo.SaveType.Auto, false, "Read-only isolated descriptor inventory differs from its sole qualified Auto_1 source.", Require));
         private void ReadSource()
         {
             sourcePath = Path.Combine(Path.GetDirectoryName(root), Chunk7BootstrapInventorySelection.SourceLeaf);
@@ -310,25 +242,10 @@ namespace KingmakerMountedCombat.Diagnostics
         private void RequireNoEffects() => Require(persistence.SnapshotCount == 0 && persistence.CompletedSaveCount == 0 &&
             persistence.SemanticRestoreCount == 0 && persistence.PresentationRestoreCount == 0 && controls.NativeCastRequestCount == 0 &&
             controls.CapturePersistentSlots().Length == 0, "Read-only cold inventory observed native writing, cast or actor/pair restoration.");
-        private JObject AuthoritySnapshot() => new JObject { ["root"] = root, ["generation"] = generation,
-            ["maximumNativeLoads"] = authority.MaximumNativeLoadRequests, ["maximumNativeWrites"] = authority.MaximumNativeWriteRequests,
-            ["admittedNativeLoads"] = authority.AdmittedNativeLoadRequests, ["admittedNativeWrites"] = authority.AdmittedNativeWriteRequests,
-            ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
-            ["unauthorizedLoads"] = authorization.UnauthorizedLoadCount, ["unauthorizedWrites"] = authorization.UnauthorizedWriteCount,
-            ["fatalViolations"] = authorization.FatalViolationCount, ["suppressedWrites"] = authorization.SuppressedWorkingWriteCount };
-        private JObject Snapshot() => new JObject { ["frame"] = UnityEngine.Time.frameCount, ["game"] = probe.Identity(game),
-            ["saveManager"] = probe.Identity(manager), ["player"] = probe.Identity(game.Player), ["state"] = probe.Identity(game.State),
-            ["areaState"] = probe.Identity(game.State.LoadedAreaState), ["mainState"] = probe.Identity(game.State.LoadedAreaState.MainState),
-            ["gameId"] = game.Player.GameId, ["gameName"] = game.Player.MainCharacter.Value.CharacterName,
-            ["mainActorId"] = game.Player.MainCharacter.Value.UniqueId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
-            ["mode"] = game.CurrentMode.ToString(), ["cutscene"] = game.CutsceneLock, ["inCombat"] = game.Player.IsInCombat,
-            ["nativeLoading"] = Busy(), ["authority"] = AuthoritySnapshot(),
-            ["party"] = new JArray(actors.Select(actor => new JObject { ["id"] = actor.UniqueId, ["blueprint"] = actor.Blueprint.AssetGuid,
-                ["object"] = probe.Identity(actor), ["descriptor"] = probe.Identity(actor.Descriptor), ["view"] = probe.Identity(actor.View),
-                ["isInGame"] = actor.IsInGame, ["isInState"] = actor.IsInState, ["commandsEmpty"] = actor.Commands.Empty })),
-            ["owners"] = world.Registry.Owners.Length, ["slots"] = controls.CapturePersistentSlots().Length,
-            ["casts"] = controls.NativeCastRequestCount, ["snapshots"] = persistence.SnapshotCount, ["completedSaves"] = persistence.CompletedSaveCount,
-            ["semanticRestores"] = persistence.SemanticRestoreCount, ["presentationRestores"] = persistence.PresentationRestoreCount };
+        private JObject AuthoritySnapshot() => Chunk7ScenarioEvidence.Authority(new JObject { ["root"] = root, ["generation"] = generation },
+            authority, authorization);
+        private JObject Snapshot() => Chunk7ScenarioEvidence.World(game, manager, probe, actors,
+            Busy, AuthoritySnapshot, world, controls, persistence);
         private void BeginCleanup() { if (cleanup) return; cleanup = true; cleanupStart = clock.Elapsed.TotalSeconds; }
         private void PollCleanup()
         {
@@ -388,5 +305,169 @@ namespace KingmakerMountedCombat.Diagnostics
         }
         private static string Hash(string path) { using (var sha = SHA256.Create()) using (var stream = File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant(); }
         private static void Require(bool value, string reason) { if (!value) throw new InvalidOperationException(reason); }
+    }
+
+    // The read-only fixture-readiness record of the six cold-inventory and derivation scenarios.
+    internal static class Chunk7FixtureReadiness
+    {
+        // Where a scenario's evidence carries observationScope inside staticPartyFacts.
+        internal enum Scope { None, First, BeforeCharacters, Last }
+
+        // requireWorld and require are the scenario's own checks. actors is read after the settings check. source checks the
+        // isolated descriptors.
+        internal static JObject Capture(JObject evidence, Game game, SaveManager manager, Func<UnitEntityData[]> actors, Scope scope,
+            Action requireWorld, Action<bool, string> require, Action<SaveInfo[]> source)
+        {
+            requireWorld();
+            var settings = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;
+            require(settings != null && settings.OnlyOneSave != null && settings.AutosaveEnabled != null && settings.AutosaveSlots != null,
+                "Native save settings are unavailable for read-only inventory.");
+            var onlyOne = settings.OnlyOneSave; var enabled = settings.AutosaveEnabled; var slots = settings.AutosaveSlots;
+            var members = actors();
+            var result = new JObject { ["schemaVersion"] = 1, ["contract"] = "installed-native-fixture-readiness-v1",
+                ["captureStatus"] = "IN PROGRESS", ["frame"] = UnityEngine.Time.frameCount,
+                ["gameplayAssemblyMvid"] = typeof(Game).Module.ModuleVersionId.ToString("D"), ["observationOnly"] = true };
+            evidence["fixtureReadiness"] = result;
+            var projection = NativePersistenceIsolation.NativeSlotRotationEnabled;
+            var saveSettings = new JObject { ["observationKind"] = "native-effective-getters", ["projectionEnabled"] = projection,
+                ["autosaveSlotsNativeType"] = "System.Single", ["autosaveCapacityInferred"] = false,
+                ["sliderFallbackCallbackPresent"] = slots.OverrideDefaultValue != null, ["settingsWritten"] = false };
+            result["saveSettings"] = saveSettings;
+            // This observation holds no slot projection. The native slider getter
+            // may invoke a default-value callback; refuse that path rather than
+            // executing an unknown action or reproducing its parsing semantics.
+            require(!projection && slots.OverrideDefaultValue == null,
+                "Read-only inventory refuses an active slot projection or native slider fallback callback.");
+            saveSettings["onlyOneSave"] = onlyOne.CurrentValue;
+            saveSettings["autosaveEnabled"] = enabled.CurrentValue;
+            var slotValue = slots.CurrentValue;
+            require(!float.IsNaN(slotValue) && !float.IsInfinity(slotValue), "Native autosave slot setting is non-finite.");
+            saveSettings["autosaveSlots"] = slotValue; // Preserve Single; do not round or infer slot capacity.
+            result["experienceRatePercent"] = game.Player.ExperienceRatePercent;
+
+            var main = game.Player.MainCharacter.Value; var progression = main.Descriptor.Progression;
+            var classes = progression.Classes.Take(21).ToArray();
+            require(classes.Length > 0 && classes.Length <= 20 && classes.All(value => value != null && value.CharacterClass != null &&
+                value.Level > 0 && value.Level <= 20) && classes.Select(value => value.CharacterClass.AssetGuid).Distinct(StringComparer.Ordinal).Count() == classes.Length &&
+                classes.Sum(value => value.Level) == progression.CharacterLevel, "Native main class progression is missing, duplicate or unbounded.");
+            var classRows = new JArray();
+            foreach (var value in classes)
+            {
+                var archetypes = value.Archetypes == null ? new string[0] : value.Archetypes.Take(17).Select(item => item == null ? null : item.AssetGuid).ToArray();
+                require(archetypes.Length <= 16 && archetypes.All(item => item != null) && archetypes.Distinct(StringComparer.Ordinal).Count() == archetypes.Length,
+                    "Native main archetype inventory is missing, duplicate or unbounded.");
+                classRows.Add(new JObject { ["classGuid"] = value.CharacterClass.AssetGuid, ["level"] = value.Level, ["archetypeGuids"] = new JArray(archetypes) });
+            }
+            result["mainProgression"] = new JObject { ["actorId"] = main.UniqueId, ["characterLevel"] = progression.CharacterLevel,
+                ["experience"] = progression.Experience, ["classes"] = classRows };
+            var characters = game.Player.PartyCharacters.Take(7).Select(value => value.Value).ToArray();
+            require(characters.Length > 0 && characters.Length <= 6 && characters.All(value => value != null && members.Any(actor => ReferenceEquals(actor, value))) &&
+                characters.Select(value => value.UniqueId).Distinct(StringComparer.Ordinal).Count() == characters.Length,
+                "Native party-character inventory is foreign, duplicate or unbounded.");
+            var facts = new JObject();
+            if (scope == Scope.First) facts["observationScope"] = "static-getters-only";
+            facts["selectorOpened"] = false; facts["liveSelectorRequiredAuthorityAvailable"] = false; facts["membershipOrRemovalQualified"] = false;
+            if (scope == Scope.BeforeCharacters) facts["observationScope"] = "static-getters-only";
+            facts["characters"] = new JArray(characters.Select(value => new JObject {
+                ["actorId"] = value.UniqueId, ["blueprintGuid"] = value.Blueprint.AssetGuid, ["isMain"] = ReferenceEquals(value, main),
+                ["lockedCompanionComponent"] = value.Blueprint.GetComponent<Kingmaker.Blueprints.LockedCompanionComponent>() != null }));
+            result["staticPartyFacts"] = facts;
+            if (scope == Scope.Last) facts["observationScope"] = "static-getters-only";
+
+            var saves = manager.Take(33).ToArray();
+            require(saves.Length <= 32 && saves.All(value => value != null), "Isolated native descriptor inventory is null or exceeds its bound.");
+            var saveRows = new JArray(saves.OrderBy(value => value.FileName, StringComparer.Ordinal).Select(value => new JObject {
+                ["fileName"] = value.FileName, ["internalName"] = value.Name, ["gameId"] = value.GameId, ["gameName"] = value.GameName,
+                ["area"] = value.Area == null ? null : value.Area.AssetGuidThreadSafe, ["type"] = value.Type.ToString(),
+                ["isAutoLevelupSave"] = value.IsAutoLevelupSave, ["isActuallySaved"] = value.IsActuallySaved,
+                ["hasFileOnDisk"] = value.HasFileOnDisk, ["operationState"] = value.OperationState.ToString(),
+                ["systemSaveTimeTicks"] = value.SystemSaveTime.Ticks, ["systemSaveTimeKind"] = value.SystemSaveTime.Kind.ToString() }));
+            result["isolatedSaveDescriptors"] = new JObject { ["root"] = manager.SavePath, ["metadataOnly"] = true,
+                ["maximumObservedDescriptors"] = 32, ["descriptors"] = saveRows };
+            source(saves);
+            require(ReferenceEquals(settings, Kingmaker.UI.SettingsUI.SettingsRoot.Instance) && ReferenceEquals(onlyOne, settings.OnlyOneSave) &&
+                ReferenceEquals(enabled, settings.AutosaveEnabled) && ReferenceEquals(slots, settings.AutosaveSlots) &&
+                !NativePersistenceIsolation.NativeSlotRotationEnabled && slots.OverrideDefaultValue == null,
+                "Native settings identity or read-only getter admission changed during observation.");
+            requireWorld(); result["captureStatus"] = "PASS"; return result;
+        }
+
+        // The isolated root holds exactly the requested save of the stated type.
+        internal static void RequireSoleSource(SaveInfo[] saves, RuntimeRequest request, SaveInfo.SaveType type, bool autoLevelup, string error,
+            Action<bool, string> require) =>
+            require(saves.Length == 1 && saves[0].FileName == request.PersistenceLoad.FileName && saves[0].Name == request.PersistenceLoad.InternalName &&
+                saves[0].GameId == request.PersistenceLoad.GameId && saves[0].GameName == request.PersistenceLoad.GameName &&
+                saves[0].Area?.AssetGuidThreadSafe == request.PersistenceLoad.Area && saves[0].Type == type &&
+                saves[0].IsAutoLevelupSave == autoLevelup && saves[0].HasFileOnDisk && saves[0].OperationState == SaveInfo.StateType.None, error);
+    }
+
+    // Evidence objects that several fixture scenarios write in the same member order.
+    internal static class Chunk7ScenarioEvidence
+    {
+        // The cold world as the single-load scenarios record it before and after their work.
+        internal static JObject World(Game game, SaveManager manager, Chunk7BootstrapInventoryProbe probe, IEnumerable<UnitEntityData> party,
+            Func<bool> busy, Func<JObject> authority, MountedWorldService world, NativeMountedControlService controls, MountedPersistenceService persistence) =>
+            new JObject { ["frame"] = UnityEngine.Time.frameCount, ["game"] = probe.Identity(game),
+            ["saveManager"] = probe.Identity(manager), ["player"] = probe.Identity(game.Player), ["state"] = probe.Identity(game.State),
+            ["areaState"] = probe.Identity(game.State.LoadedAreaState), ["mainState"] = probe.Identity(game.State.LoadedAreaState.MainState),
+            ["gameId"] = game.Player.GameId, ["gameName"] = game.Player.MainCharacter.Value.CharacterName,
+            ["mainActorId"] = game.Player.MainCharacter.Value.UniqueId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
+            ["mode"] = game.CurrentMode.ToString(), ["cutscene"] = game.CutsceneLock, ["inCombat"] = game.Player.IsInCombat,
+            ["nativeLoading"] = busy(), ["authority"] = authority(),
+            ["party"] = new JArray(party.Select(actor => new JObject { ["id"] = actor.UniqueId, ["blueprint"] = actor.Blueprint.AssetGuid,
+                ["object"] = probe.Identity(actor), ["descriptor"] = probe.Identity(actor.Descriptor), ["view"] = probe.Identity(actor.View),
+                ["isInGame"] = actor.IsInGame, ["isInState"] = actor.IsInState, ["commandsEmpty"] = actor.Commands.Empty })),
+            ["owners"] = world.Registry.Owners.Length, ["slots"] = controls.CapturePersistentSlots().Length,
+            ["casts"] = controls.NativeCastRequestCount, ["snapshots"] = persistence.SnapshotCount, ["completedSaves"] = persistence.CompletedSaveCount,
+            ["semanticRestores"] = persistence.SemanticRestoreCount, ["presentationRestores"] = persistence.PresentationRestoreCount };
+
+        // What a new-game fixture reads before it dispatches anything.
+        internal static JObject Preflight(HorseCompanionBlueprintService horses, Game game, Player player, RuntimeSaveAuthorization authorization, bool dispatched)
+        {
+            var library = ResourcesLibrary.LibraryObject; BlueprintScriptableObject value = null;
+            library?.BlueprintsByAssetId.TryGetValue(HorseCompanionBlueprintService.RangerSelectionGuid, out value);
+            var ranger = value as BlueprintFeatureSelection; var features = ranger?.AllFeatures;
+            return new JObject { ["horseState"] = horses.State.ToString(), ["horseFailure"] = horses.Failure,
+                ["libraryReady"] = library != null && library.BlueprintsByAssetId.Count > 0,
+                ["rangerSelectionGuid"] = HorseCompanionBlueprintService.RangerSelectionGuid,
+                ["rangerSelectionPresent"] = ranger != null, ["rangerAllFeaturesCount"] = features == null ? -1 : features.Length,
+                ["rangerFirst32Guids"] = features == null ? new JArray() : new JArray(features.Take(32).Select(feature => feature?.AssetGuid)),
+                ["horseFeatureGuid"] = horses.HorseFeature?.AssetGuid, ["horseUnitGuid"] = horses.HorseUnit?.AssetGuid,
+                ["loadedAreaPresent"] = game.CurrentlyLoadedArea != null, ["mainActorPresent"] = player?.MainCharacter.Value != null,
+                ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
+                ["nativeNewGameDispatched"] = dispatched };
+        }
+
+        // A Small rider, his companion and the party lists.
+        internal static JObject SmallPair(UnitEntityData actor, UnitEntityData pet, HorseCompanionBlueprintService horses) => new JObject { ["actorId"] = actor.UniqueId, ["actorObject"] = Id(actor), ["descriptorObject"] = Id(actor.Descriptor),
+            ["petId"] = pet.UniqueId, ["petObject"] = Id(pet), ["petDescriptorObject"] = Id(pet.Descriptor), ["money"] = Game.Instance.Player.Money,
+            ["xp"] = actor.Descriptor.Progression.Experience, ["level"] = actor.Descriptor.Progression.CharacterLevel,
+            ["petLevel"] = pet.Descriptor.Progression.CharacterLevel, ["rank"] = actor.Descriptor.GetFact(horses.LevelRank).GetRank(),
+            ["featureSourceGuid"] = ((Feature)actor.Descriptor.GetFact(horses.HorseFeature)).Source.AssetGuid,
+            ["riderInGame"] = actor.IsInGame, ["petInGame"] = pet.IsInGame,
+            ["riderInState"] = actor.IsInState, ["petInState"] = pet.IsInState,
+            ["riderAgentReady"] = actor.View?.AgentASP != null, ["petAgentReady"] = pet.View?.AgentASP != null,
+            ["reciprocal"] = ReferenceEquals(actor.Descriptor.Pet, pet) && ReferenceEquals(pet.Descriptor.Master.Value, actor),
+            ["partyCharacters"] = new JArray(Game.Instance.Player.PartyCharacters.Select(value => value.Value.UniqueId)),
+            ["remoteCompanions"] = new JArray(Game.Instance.Player.RemoteCompanions.Select(value => value.Value.UniqueId)) };
+
+        private static int Id(object value) => value == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
+
+        // Appends the native request and authorization counters to the scenario's own head members, then the tail.
+        internal static JObject Authority(JObject result, PersistenceSaveAuthorization authority, RuntimeSaveAuthorization authorization, JObject tail = null)
+        {
+            result["maximumNativeLoads"] = authority.MaximumNativeLoadRequests;
+            result["maximumNativeWrites"] = authority.MaximumNativeWriteRequests;
+            result["admittedNativeLoads"] = authority.AdmittedNativeLoadRequests;
+            result["admittedNativeWrites"] = authority.AdmittedNativeWriteRequests;
+            result["authorizedLoads"] = authorization.AuthorizedLoadCount;
+            result["authorizedWrites"] = authorization.AuthorizedWriteCount;
+            result["unauthorizedLoads"] = authorization.UnauthorizedLoadCount;
+            result["unauthorizedWrites"] = authorization.UnauthorizedWriteCount;
+            result["fatalViolations"] = authorization.FatalViolationCount;
+            result["suppressedWrites"] = authorization.SuppressedWorkingWriteCount;
+            if (tail != null) foreach (var member in tail.Properties()) result[member.Name] = member.Value;
+            return result;
+        }
     }
 }

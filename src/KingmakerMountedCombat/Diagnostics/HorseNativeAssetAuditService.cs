@@ -1016,9 +1016,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 Value = value;
             }
 
-            public string AssetGuid { get; }
-            public string Name { get; }
-            public object Value { get; }
+            public readonly string AssetGuid;
+            public readonly string Name;
+            public readonly object Value;
         }
 
         private sealed class RuntimeBlueprintExpectation
@@ -1030,9 +1030,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 Value = value;
             }
 
-            public string Role { get; }
-            public string AssetGuid { get; }
-            public object Value { get; }
+            public readonly string Role;
+            public readonly string AssetGuid;
+            public readonly object Value;
         }
 
         private sealed class BlueprintReferenceScanner

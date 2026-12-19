@@ -9,7 +9,9 @@ if(-not$PSBoundParameters.ContainsKey('OutputDirectory')){$OutputDirectory=Join-
 $source=[IO.File]::ReadAllText($ScenarioSource);$start=$source.IndexOf('        private JObject CaptureFixtureReadiness()', [StringComparison]::Ordinal);$end=$source.IndexOf('        private void ReadSource()', [StringComparison]::Ordinal)
 if($start-lt0-or$end-le$start){throw 'Actual readiness method boundaries are missing.'}
 $method=$source.Substring($start,$end-$start);$template=[IO.File]::ReadAllText($TemplatePath);if(([regex]::Matches($template,'/\* ACTUAL_METHOD \*/')).Count-ne1){throw 'Actual adapter marker differs.'}
-$actual=$template.Replace('/* ACTUAL_METHOD */',$method);$actualPath=Join-Path $OutputDirectory 'actual.cs';[IO.File]::WriteAllText($actualPath,$actual)
+$sharedStart=$source.IndexOf('    internal static class Chunk7FixtureReadiness',[StringComparison]::Ordinal);$sharedEnd=$source.IndexOf('    // Evidence objects that several fixture scenarios',[StringComparison]::Ordinal)
+if($sharedStart-lt0-or$sharedEnd-le$sharedStart){throw 'Actual shared readiness boundaries are missing.'}
+$actual=$template.Replace('/* ACTUAL_METHOD */',$method)+[Environment]::NewLine+'namespace KingmakerMountedCombat.Diagnostics {'+[Environment]::NewLine+' using KingmakerMountedCombat.Integration;'+[Environment]::NewLine+$source.Substring($sharedStart,$sharedEnd-$sharedStart)+'}';$actualPath=Join-Path $OutputDirectory 'actual.cs';[IO.File]::WriteAllText($actualPath,$actual)
 $csc='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe';$managed='C:/Program Files (x86)/Steam/steamapps/common/Pathfinder Kingmaker/Kingmaker_Data/Managed';$json=Join-Path $managed 'Newtonsoft.Json.dll'
 $exe=Join-Path $OutputDirectory 'actual.exe';$clock=[Diagnostics.Stopwatch]::StartNew()
 & $csc /nologo /langversion:7.3 /warnaserror+ /nowarn:0649 /target:exe ('/out:'+$exe) ('/reference:'+$json) $actualPath

@@ -974,89 +974,89 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class ControlEvidenceRecord
         {
-            public int SchemaVersion { get; set; }
-            public string ArtifactKind { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Row { get; set; }
-            public int RowIndex { get; set; }
-            public int Sequence { get; set; }
-            public int Frame { get; set; }
-            public string UtcTimestamp { get; set; }
-            public string Branch { get; set; }
-            public string Commit { get; set; }
-            public string ProductVersion { get; set; }
-            public string DllSha256 { get; set; }
-            public string DllMvid { get; set; }
-            public string Status { get; set; }
-            public string RiderId { get; set; }
-            public string MountId { get; set; }
-            public string TargetId { get; set; }
-            public bool MountedAtExercise { get; set; }
-            public string ProductionPath { get; set; }
-            public ControlObservations Observations { get; set; }
-            public ControlResourceEvidence Resources { get; set; }
-            public ControlCleanupEvidence Cleanup { get; set; }
-            public int AssertionPassCount { get; set; }
-            public int AssertionFailCount { get; set; }
-            public IReadOnlyList<string> Errors { get; set; }
+            public int SchemaVersion;
+            public string ArtifactKind;
+            public string RunId;
+            public string Scenario;
+            public string Row;
+            public int RowIndex;
+            public int Sequence;
+            public int Frame;
+            public string UtcTimestamp;
+            public string Branch;
+            public string Commit;
+            public string ProductVersion;
+            public string DllSha256;
+            public string DllMvid;
+            public string Status;
+            public string RiderId;
+            public string MountId;
+            public string TargetId;
+            public bool MountedAtExercise;
+            public string ProductionPath;
+            public ControlObservations Observations;
+            public ControlResourceEvidence Resources;
+            public ControlCleanupEvidence Cleanup;
+            public int AssertionPassCount;
+            public int AssertionFailCount;
+            public IReadOnlyList<string> Errors;
         }
 
         private sealed class ControlObservations
         {
-            public string ControlKind { get; set; }
-            public bool RiderArmed { get; set; }
-            public bool MountArmed { get; set; }
-            public bool RiderInvalidRejected { get; set; }
-            public bool MountInvalidRejected { get; set; }
-            public bool ArmedCleared { get; set; }
-            public bool ActiveCommandAbsent { get; set; }
-            public bool CombatActionsHidden { get; set; }
-            public bool ArmRejectedUnmounted { get; set; }
-            public bool ControllerNotHandledUnmounted { get; set; }
-            public bool RiderAgentUnchangedNonMounted { get; set; }
-            public bool MountAgentUnchangedNonMounted { get; set; }
-            public bool CommandAccepted { get; set; }
-            public int TargetDamageBefore { get; set; }
-            public int TargetDamageRequested { get; set; }
-            public int TargetDamageAfter { get; set; }
-            public bool TargetLifeTransitionObserved { get; set; }
-            public bool TargetDeadOrFinallyDead { get; set; }
-            public bool CommandInterrupted { get; set; }
-            public string CleanupTrigger { get; set; }
-            public bool FirstCleanupSucceeded { get; set; }
-            public bool RepeatedCleanupSucceeded { get; set; }
-            public int ChildAttackStartCount { get; set; }
-            public int AttackRuleCount { get; set; }
-            public int AttackRollCount { get; set; }
-            public int DamageRuleCount { get; set; }
-            public int UnexpectedPairAttackCount { get; set; }
-            public int ForcedD20Count { get; set; }
-            public bool RelationshipPreservedAfterTargetDeath { get; set; }
-            public bool ResourcesUnchanged { get; set; }
+            public string ControlKind;
+            public bool RiderArmed;
+            public bool MountArmed;
+            public bool RiderInvalidRejected;
+            public bool MountInvalidRejected;
+            public bool ArmedCleared;
+            public bool ActiveCommandAbsent;
+            public bool CombatActionsHidden;
+            public bool ArmRejectedUnmounted;
+            public bool ControllerNotHandledUnmounted;
+            public bool RiderAgentUnchangedNonMounted;
+            public bool MountAgentUnchangedNonMounted;
+            public bool CommandAccepted;
+            public int TargetDamageBefore;
+            public int TargetDamageRequested;
+            public int TargetDamageAfter;
+            public bool TargetLifeTransitionObserved;
+            public bool TargetDeadOrFinallyDead;
+            public bool CommandInterrupted;
+            public string CleanupTrigger;
+            public bool FirstCleanupSucceeded;
+            public bool RepeatedCleanupSucceeded;
+            public int ChildAttackStartCount;
+            public int AttackRuleCount;
+            public int AttackRollCount;
+            public int DamageRuleCount;
+            public int UnexpectedPairAttackCount;
+            public int ForcedD20Count;
+            public bool RelationshipPreservedAfterTargetDeath;
+            public bool ResourcesUnchanged;
         }
 
         private sealed class ControlResourceEvidence
         {
-            public float RiderStandardBefore { get; set; }
-            public float RiderStandardAfter { get; set; }
-            public float RiderMoveBefore { get; set; }
-            public float RiderMoveAfter { get; set; }
-            public float MountStandardBefore { get; set; }
-            public float MountStandardAfter { get; set; }
-            public float MountMoveBefore { get; set; }
-            public float MountMoveAfter { get; set; }
+            public float RiderStandardBefore;
+            public float RiderStandardAfter;
+            public float RiderMoveBefore;
+            public float RiderMoveAfter;
+            public float MountStandardBefore;
+            public float MountStandardAfter;
+            public float MountMoveBefore;
+            public float MountMoveAfter;
         }
 
         private sealed class ControlCleanupEvidence
         {
-            public bool TargetRemoved { get; set; }
-            public bool RelationshipClean { get; set; }
-            public bool CombatCleared { get; set; }
-            public bool AgentsRestored { get; set; }
-            public bool PauseRestored { get; set; }
-            public bool RuntimeLockOrDeploymentCreated { get; set; }
-            public bool ResidualState { get; set; }
+            public bool TargetRemoved;
+            public bool RelationshipClean;
+            public bool CombatCleared;
+            public bool AgentsRestored;
+            public bool PauseRestored;
+            public bool RuntimeLockOrDeploymentCreated;
+            public bool ResidualState;
         }
     }
 }

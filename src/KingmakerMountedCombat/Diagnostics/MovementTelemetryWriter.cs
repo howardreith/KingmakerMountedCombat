@@ -473,11 +473,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class VectorEvidence
         {
-            public float X { get; set; }
+            public float X;
 
-            public float Y { get; set; }
+            public float Y;
 
-            public float Z { get; set; }
+            public float Z;
 
             public static VectorEvidence From(UnityEngine.Vector3 value)
             {
