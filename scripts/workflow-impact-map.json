@@ -201,6 +201,7 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublic.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublicCold.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublicCustody.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.SaveDrain.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",

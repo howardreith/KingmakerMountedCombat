@@ -126,6 +126,10 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JArray PublicWards(Game game) => new JArray(PublicUnits(game).SelectMany(unit => unit.Descriptor.Buffs.Enumerable.Where(buff => buff.Blueprint.GetComponent<CavalierDangerWard>() != null)
             .Select(buff => unit.UniqueId + ":" + buff.Blueprint.name)).ToArray());
 
+        // The ward is for the caster and his allies; who else stands on this map is the map's business, but no one hostile or indifferent has it.
+        private static JArray PublicWardedNoAlly(Game game, UnitDescriptor caster) => new JArray(PublicUnits(game).Where(unit => !ReferenceEquals(unit, caster.Unit) && !caster.Unit.IsAlly(unit) &&
+            unit.Descriptor.Buffs.Enumerable.Any(buff => buff.Blueprint.GetComponent<CavalierDangerWard>() != null)).Select(unit => unit.UniqueId).ToArray());
+
         // What the manager's own checkbox does: it writes its setting first and asks the mod after that. It saves the setting at exit, so the run
         // puts it back in the same step.
         private static JObject PublicSwitchOff()
@@ -170,7 +174,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 into["cast"]["ability"] = cast.Spell?.Blueprint.name;
                 return cast.IsFinished && PublicLent(main);
             }, 30);
-            Then("select main", () => { into["wards"] = PublicWards(game); into["cast"]["poolsAfter"] = CavalierPublicSteps.Identity(paw, graph)["pools"]; PublicSelect(main.Unit); });
+            Then("select main", () => { into["wards"] = PublicWards(game); into["wardedNoAlly"] = PublicWardedNoAlly(game, paw); into["cast"]["poolsAfter"] = CavalierPublicSteps.Identity(paw, graph)["pools"]; PublicSelect(main.Unit); });
             // A player may have the automatic filling off, or no free slot: then nothing is shown about a kept slot, and the record says why.
             Then("toggle on the bar", () => {
                 if ((into["barWithWard"] = CavalierPublicSteps.Bar(main)).Any()) return true;
@@ -207,7 +211,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 PublicCloseBuilder();
                 level["pendingAfterCancel"] = CavalierLevelSessions.Pending();
                 level["levelAfterCancel"] = sword.Progression.CharacterLevel;
-                PublicAssert(level.Value<bool>("pending") && level["switchOff"].Value<bool>("active") && level.Value<bool>("offered"), "the open level holds the switch-off up");
+                PublicAssert(level.Value<bool>("pending") && level["switchOff"].Value<bool>("active") && level["switchOff"].Value<bool>("setting") && level.Value<bool>("offered"), "the open level holds the switch-off up");
             });
 
             // Both are retrained with the game's own rebuild (Player.RespecCompanion, without the trainer's price and day); no choice of the mod is taken again.

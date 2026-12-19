@@ -142,7 +142,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var service = CavalierClass;
             var game = Game.Instance;
             var source = request.CavalierCold;
-            if (publicEnding) { FinishCavalierIsolatedCold(); return; }
+            if (OnlyFinish) { FinishCavalierIsolatedCold(); return; }
             try
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
@@ -304,7 +304,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void FinishCavalierIsolatedCold()
         {
-            if (coldFinished || PublicDraining(CavalierClass, coldFailures, coldEvidence)) return;
+            if (coldFinished || SavesDraining(CavalierClass, coldFailures, coldEvidence)) return;
             // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
             try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
             catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }

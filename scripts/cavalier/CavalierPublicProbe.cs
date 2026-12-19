@@ -238,7 +238,7 @@ public static partial class CavalierChassisProbe
         try
         {
             publicAct = (name, args) => PublicActs(n, name, args);
-            foreach (string method in new[] { "PublicCloseBuilder", "PublicQuietLevels", "CreateControlFacts", "PublicSettled", "PublicUnits", "PublicSelect", "PublicClick", "PublicCast", "PublicLent", "PublicWards", "PublicMounted", "PublicBelongings", "PublicBarFilling", "ChallengeControlCounters", "CaptureControlOwners" }) PublicStandIn(world, host.GetMethod(method, F));
+            foreach (string method in new[] { "PublicCloseBuilder", "PublicQuietLevels", "CreateControlFacts", "PublicSettled", "PublicUnits", "PublicSelect", "PublicClick", "PublicCast", "PublicLent", "PublicWards", "PublicWardedNoAlly", "PublicMounted", "PublicBelongings", "PublicBarFilling", "ChallengeControlCounters", "CaptureControlOwners" }) PublicStandIn(world, host.GetMethod(method, F));
             foreach (string method in new[] { "StartHire", "StartRespec", "CommitOwnLevel", "BringToField" }) PublicStandIn(world, build.GetMethod(method, F));
             PublicStandIn(world, facts.GetMethod("Owner", F)); PublicStandIn(world, steps.GetMethod("Rows", F)); PublicStandIn(world, steps.GetMethod("Click", F)); PublicStandIn(world, steps.GetMethod("Clickable", F)); PublicStandIn(world, isolation.GetMethod("IsExactAuthority", F)); PublicStandIn(world, isolation.GetMethod("get_HasPendingWrites", F));
             PublicStandIn(world, typeof(CharacterBuildController).GetMethod("Commit", F)); PublicStandIn(world, typeof(CharacterBuildController).GetMethod("SetClass", F));
@@ -295,7 +295,7 @@ public static partial class CavalierChassisProbe
             case "Click": var clicked = ((CharBuildSelectorItem)args[1]).CharacterClass; if (PublicHas("lateClick") || (bool)Invoke(K("KingmakerMountedCombat.Integration.CavalierLevelSessions"), "Admits", new Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass(clicked))) window.LevelUpController.SelectClass(clicked); return null;
             case "SetClass": window.LevelUpController.SelectClass((BlueprintCharacterClass)args[1]); return null;
             case "PublicUnits": return publicUnits.Select(u => u.Unit).Concat(publicPets.Values.Where(p => p != null)).Concat(publicNow.ContainsKey("main") ? new[] { (UnitEntityData)publicNow["main"] } : new UnitEntityData[0]).ToArray();
-            case "CavalierDialogShown": case "CreateMenuIdle": case "IsLoadingProcessActive": case "get_IsLoadingInProcess": case "PublicCommitting": case "get_HasPendingWrites": case "get_Instance": case "get_CurrentlyLoadedArea": case "get_CurrentMode": case "get_CutsceneLock": case "IsModeActive": case "get_IsPaused": case "set_IsPaused":
+            case "CavalierDialogShown": case "CreateMenuIdle": case "IsLoadingProcessActive": case "get_IsLoadingInProcess": case "SaveCommitting": case "get_HasPendingWrites": case "get_Instance": case "get_CurrentlyLoadedArea": case "get_CurrentMode": case "get_CutsceneLock": case "IsModeActive": case "get_IsPaused": case "set_IsPaused":
             case "Resolve": case "TryPrepare": case "EnterGame": case "LoadNewGame": case "LoadGameFromMainMenu": case "IsSaveAllowed": case "CreateNewSave": case "SaveGame": case "EnableNativeSlotRotation": case "DisableNativeSlotRotation": return PublicWorldActs(n, name, args);
             default: return PublicRemovalActs(n, name, args);
         }
@@ -398,6 +398,7 @@ public static partial class CavalierChassisProbe
                 caster.Resources.Spend(n.ById[(string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Order.Paw.Ward.Will.Resource")], 1); return cast;
             case "PublicBelongings": return new JObject { { "sword", new JObject { { "level", 2 } } }, { "pets", new JArray() } };
             case "ChallengeControlCounters": return new JObject { { "shells", 2 }, { "bindings", 2 }, { "requests", 2 }, { "accepted", 2 }, { "rejected", 0 }, { "refused", 0 } };
+            case "PublicWardedNoAlly": return new JArray();
             case "PublicBarFilling": return false;
             case "PublicLent": return lent();
             case "PublicWards": return lent() ? new JArray("main:CavalierPawWardWillBuff", "hire-0:CavalierPawWardWillBuff", "hire-1:CavalierPawWardWillBuff") : new JArray();

@@ -38,7 +38,7 @@ public static partial class CavalierChassisProbe
             case "CavalierDialogShown": return PublicHas("dialog");
             case "CreateMenuIdle": return !PublicWorldLoaded && publicEnter == null && publicJob == null;
             case "IsLoadingProcessActive": case "get_IsLoadingInProcess": return publicJob != null && publicJob.At < publicJob.Loading;
-            case "PublicCommitting": return publicJob != null && publicJob.At >= publicJob.CommitFrom && publicJob.At < publicJob.CommitTo;
+            case "SaveCommitting": return publicJob != null && publicJob.At >= publicJob.CommitFrom && publicJob.At < publicJob.CommitTo;
             case "get_HasPendingWrites": return publicJob != null && publicJob.Written != null && publicJob.At < publicJob.Closed;
             case "get_CurrentlyLoadedArea": return PublicWorldLoaded ? publicAreaNow : null;
             case "get_CurrentMode": return ((Kingmaker.UI.LevelUp.CharacterBuildController)publicNow["window"]).LevelUpController != null ? GameModeType.FullScreenUi : PublicHas("paused") ? GameModeType.Pause : GameModeType.Default;
@@ -104,7 +104,7 @@ public static partial class CavalierChassisProbe
     static void PublicWorldStands(HarmonyLib.Harmony world)
     {
         Type host = HostType;
-        foreach (string method in new[] { "CavalierDialogShown", "CreateMenuIdle", "IsLoadingProcessActive", "PublicCommitting" }) PublicStandIn(world, host.GetMethod(method, F));
+        foreach (string method in new[] { "CavalierDialogShown", "CreateMenuIdle", "IsLoadingProcessActive", "SaveCommitting" }) PublicStandIn(world, host.GetMethod(method, F));
         PublicStandIn(world, host.GetMethods(F).Single(m => m.Name == "Complete")); PublicStandIn(world, typeof(LoadingProcess).GetMethod("get_IsLoadingInProcess", F));
         foreach (string method in new[] { "get_CurrentlyLoadedArea", "get_CurrentMode", "get_CutsceneLock", "IsModeActive", "get_IsPaused", "set_IsPaused", "LoadGameFromMainMenu", "SaveGame" }) PublicStandIn(world, typeof(Game).GetMethod(method, F));
         PublicStandIn(world, typeof(Game).GetMethods(F).Single(m => m.Name == "LoadNewGame" && m.GetParameters().Length == 2)); PublicStandIn(world, typeof(Kingmaker.MainMenu).GetMethod("EnterGame", F));

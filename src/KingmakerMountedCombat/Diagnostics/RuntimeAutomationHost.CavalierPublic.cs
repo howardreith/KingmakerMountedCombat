@@ -97,7 +97,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private const string PublicInconclusive = "INCONCLUSIVE, not a fault of the class: ";
 
-        // The class is back already (PublicDraining). An open level is left as it is: closing its window would let the world under it go on, and
+        // The class is back already (SavesDraining). An open level is left as it is: closing its window would let the world under it go on, and
         // the game ends next.
         private void PublicFinish(CavalierClassService service, List<string> failures, JObject evidence)
         {

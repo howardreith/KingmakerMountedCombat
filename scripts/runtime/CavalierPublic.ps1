@@ -439,8 +439,9 @@ function Assert-KmcPublicRemoval($Request, $Public) {
     Assert-KmcPublic ((Read-KmcPublic $cast 'caster') -ceq $halfling -and (Read-KmcPublic $cast 'executor') -ceq $halfling) 'somebody else cast the ward'
     $had = @(Read-KmcPublicRows $cast 'poolsBefore'); $spent = @($had | ForEach-Object { if ($_ -ceq 'CavalierPawWardWillResource:1/1') { 'CavalierPawWardWillResource:0/1' } else { $_ } })
     Assert-KmcPublic ($had -ccontains 'CavalierPawWardWillResource:1/1' -and (Test-KmcPublicList (Read-KmcPublic $Public 'paw.loaded.pools') $had) -and (Test-KmcPublicList (Read-KmcPublic $cast 'poolsAfter') $spent)) 'the ward did not take exactly its own one use'
-    $wards = @(Read-KmcPublicRows $removal 'wards'); $people = @($main,[string]$source.ownerId,$halfling,[string]$source.petId,[string]$source.pawPetId)
-    Assert-KmcPublic (@($wards | Where-Object { $_ -cnotmatch ':CavalierPawWardWillBuff$' -or $_.Split(':')[0] -cnotin $people }).Count -eq 0 -and @($wards | Sort-Object -Unique).Count -eq $wards.Count -and
+    $wards = @(Read-KmcPublicRows $removal 'wards')
+    Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $removal 'wardedNoAlly') @()) 'the ward stands on somebody who is no ally of its caster'
+    Assert-KmcPublic (@($wards | Where-Object { $_ -cnotmatch ':CavalierPawWardWillBuff$' }).Count -eq 0 -and @($wards | Sort-Object -Unique).Count -eq $wards.Count -and
         @($main,$halfling | Where-Object { $wards -cnotcontains ($_ + ':CavalierPawWardWillBuff') }).Count -eq 0) ('the ward did not stand once on the main character and its caster: ' + ($wards -join ', '))
     # A player's bar may take no ability by itself (a setting, or no free slot): then nothing is shown about the kept slot.
     $bar = @(Read-KmcPublicRows $removal 'barWithWard')

@@ -28,14 +28,15 @@ budget is 840 seconds, the game's own 600; the observer of REM-ABSENT stops itse
 | Game, from the offer until the run closes it | The class is still published, by the same publication, and in the native list |
 | Observer of REM-ABSENT, every frame and inside the callback that loads | The launcher's lock and launch phase, no message box, no save asked for |
 
+The host never publishes the class itself. The record names the route, and the readers refuse any other.
+
 ## How a run ends
 
 A run that has to stop closes the offer and takes the class back in the same frame. It pauses an ordinary world; an open level-up window stays open, because closing it would let
 the world under it go on. It gives no further order. Its result comes only when the game is neither loading nor saving: no loading process, no commit to disk, no save worker, no
-unclosed write, no pending menu callback, no removal check. The first three are waited for without a limit, the others 150 seconds. The launcher's own limit stands behind both.
+routine of a save that has not ended, no unclosed write, no pending menu callback, no removal check. The first four are waited for without a limit, the others 150 seconds. The
+launcher's own limit stands behind both. The native plans end through the same wait (`RuntimeAutomationHost.SaveDrain.cs`).
 A setting that cannot be given back fails the run it was changed in.
-
-The host never publishes the class itself. The record names the route, and the readers refuse any other.
 
 ## Stages, and what each shows
 
@@ -122,7 +123,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL has 10,423,808 bytes with the final order stack (`c258a8ca`) merged, about 52 KB of it for these runs. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
+The DLL has 10,424,832 bytes with the final order stack (`c258a8ca`) merged, about 53 KB of it for these runs. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
 
 ## OWN, for the plan engine
 

@@ -171,7 +171,7 @@ Refuse 'REM' 'one use' 'two uses taken' { param($p) $p.removal.cast.poolsAfter =
 Refuse 'REM' 'one use' 'no use taken' { param($p) $p.removal.cast.poolsAfter = @($p.removal.cast.poolsBefore) }
 Refuse 'REM' 'and its caster' 'a caster without his own ward' { param($p) $p.removal.wards = @($p.removal.wards | Where-Object { $_ -cnotmatch '^hire-1:' }) }
 Refuse 'REM' 'stand once' 'the ward twice on one' { param($p) $p.removal.wards = @($p.removal.wards) + $p.removal.wards[0] }
-Refuse 'REM' 'stand once' 'a ward on a stranger' { param($p) $p.removal.wards = @($p.removal.wards) + 'enemy:CavalierPawWardWillBuff' }
+Refuse 'REM' 'no ally' 'a ward on an enemy' { param($p) $p.removal.wards = @($p.removal.wards) + 'enemy:CavalierPawWardWillBuff'; $p.removal.wardedNoAlly = @('enemy') }
 Refuse 'REM' 'as the Horse' 'the two companions named the wrong way round' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | ForEach-Object { if ($_ -cmatch 'is the KMC Horse$') { $_ -creplace 'Horse$','Riding Dog' } elseif ($_ -cmatch 'is the KMC Riding Dog$') { $_ -creplace 'Riding Dog$','Horse' } else { $_ } }) }
 Refuse 'REM' 'the refusal names' 'a feature the refusal leaves out' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-1\].*Order\.Paw\.Ability2' }) }
 Refuse 'REM' 'the refusal names' 'a pool the refusal leaves out' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'pool Tactician' }) }
@@ -209,6 +209,7 @@ function Accept([string]$Sample, [string]$Note, [string]$Name, [scriptblock]$Alt
     Check ($why -ceq '' -and (($Note -ceq '' ) -or $notes -cmatch $Note)) ("$Sample accepted: $Name" + $(if ($why) { ', but: ' + $why } elseif ($Note) { ' (' + $notes + ')' } else { '' }))
 }
 Accept 'REM' 'automatic filling off' 'a bar that takes nothing by itself' { param($p) $p.removal.barWithWard = @(); $p.removal.barAfterWard = @(); $p.removal | Add-Member barFilling $false -Force; $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch '\[main\]' }) }
+Accept 'REM' '' 'an allied stranger of the map within the ward' { param($p) $p.removal.wards = @($p.removal.wards) + 'townsman:CavalierPawWardWillBuff' }
 Accept 'REM' '' 'bars read in another order, with an ability placed during the save' { param($p) $later = @($p.removal.memoryAfter); [Array]::Reverse($later); $later[0][1][0] = @($later[0][1][0]) + ('9' * 32); $p.removal.memoryAfter = $later }
 Accept 'COLD' 'nothing is shown about its slots' 'a feature of another mod that joins on load' { param($p) $p.sword.loaded.features = @($p.sword.loaded.features) + 'KMG_ExpandedSummoning_AlignmentMode_Feature:1' }
 Check ([CavalierChassisProbe]::PublicNoFilling -cmatch 'plays through') ('REM with the automatic filling off: ' + [CavalierChassisProbe]::PublicNoFilling)
@@ -447,7 +448,7 @@ else {
 }
 
 # The host's own time limit is not played offline: it is read here that it ends a public run through the same ending, before it would wait for a load.
-$hostText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.cs')); $limit = $hostText.IndexOf('if (!IsManualReview && elapsedSeconds > hostDeadline)'); $own = $hostText.IndexOf('if (!publicEnding) PublicFailures.Add(', $limit)
+$hostText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.cs')); $limit = $hostText.IndexOf('if (!IsManualReview && elapsedSeconds > hostDeadline)'); $own = $hostText.IndexOf('if (!runEnding) PublicFailures.Add(', $limit)
 Check ($limit -gt 0 -and $own -gt $limit -and $own -lt $hostText.IndexOf('if (IsLoadingProcessActive())', $limit)) 'past its time a public run ends, also while it loads, and still waits for a save'
 
 # ---- The launcher asks in this order: the shape of the request, the candidate and the producer, then the ledger, the lock and the game.

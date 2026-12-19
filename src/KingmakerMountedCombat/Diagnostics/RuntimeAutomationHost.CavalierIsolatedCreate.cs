@@ -75,7 +75,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (createFinished) return;
             var service = CavalierClass;
             var game = Game.Instance;
-            if (publicEnding) { FinishCavalierIsolatedCreate(service); return; }
+            if (OnlyFinish) { FinishCavalierIsolatedCreate(service); return; }
             try
             {
                 // An unexpected native message box stops the unattended run at once: nobody is there to answer it.
@@ -512,7 +512,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // keeps the launcher's authorization held, and the host keeps withdrawing after completion until it is released.
         private void FinishCavalierIsolatedCreate(CavalierClassService service)
         {
-            if (createFinished || PublicDraining(service, createFailures, createEvidence)) return;
+            if (createFinished || SavesDraining(service, createFailures, createEvidence)) return;
             createFinished = true;
             PublicFinish(service, createFailures, createEvidence);
             try

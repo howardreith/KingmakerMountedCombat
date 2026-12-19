@@ -676,9 +676,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A public run ends here even while it loads, and gives its result only when nothing is loading or saving any more.
-                    if (publicOffer != null)
+                    if (publicOffer != null || savesWaiting)
                     {
-                        if (!publicEnding) PublicFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
+                        if (!runEnding) PublicFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline.");
                         if (CavalierPublic.IsCreate(request.Scenario)) FinishCavalierIsolatedCreate(CavalierClass); else FinishCavalierIsolatedCold();
                         return;
                     }
@@ -2436,13 +2436,13 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCold();
-                if (completed || publicEnding) return;
+                if (completed || OnlyFinish) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {
                 createFailures.Add("Cavalier isolated create aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCreate(CavalierClass);
-                if (completed || publicEnding) return;
+                if (completed || OnlyFinish) return;
             }
             try
             {
