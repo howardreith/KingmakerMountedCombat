@@ -173,7 +173,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r01) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/cockatrice-l15",
@@ -222,7 +222,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r01) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/flame-turns",
@@ -250,7 +250,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r01) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/lion-shield",
@@ -264,7 +264,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r01) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/mighty-l11",
@@ -278,7 +278,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r01) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/paw-base",
@@ -299,7 +299,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r01) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+      "next": "The plan is on codex/kmc-cav-08-breadth; its corrections after review (breadth r02) are not accepted yet. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
     },
     {
       "selection": "plan/paw-turns",
@@ -556,6 +556,26 @@
       "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
       "gameResultSha256": "d591d60570604049c621884b4740da1d408f134567f51afaffb499246ae90b1f",
       "note": "Sprint 04 as reviewed for its merge, older than the orders."
+    },
+    {
+      "runId": "cav05-plan-sword-l20-01",
+      "entry": "cavalier-sprint05-20261219:20261219T062314162Z:42888:9476382a",
+      "selection": "plan/sword-l20",
+      "result": "PASS",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "5b8048a7cf08c40270048bb00b7e467b94f9cea45e8ba06a1fadeae6c5f36699",
+      "note": "Sprint 05 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-lion-call-01",
+      "entry": "cavalier-sprint05-20261219:20261219T062929186Z:63180:d72a3916",
+      "selection": "plan/lion-call",
+      "result": "PASS",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "780756fbb7ce30f1eb2c504fdf6835cc2f609446de470a1614e0e552fbb70a36",
+      "note": "Sprint 05 as its plans were accepted, older than the public offer."
     }
   ],
   "reviews": [
@@ -752,7 +772,7 @@
       "id": "K08",
       "level": "blocking",
       "status": "open",
-      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their first review (breadth r01). Their passes cannot be accepted before the plans are."
+      "text": "The plans of Sprints 06 and 07 are accepted (plans06 r03, plans07 r04). Those of codex/kmc-cav-08-breadth are corrected and not accepted after their second review (breadth r02). Their passes cannot be accepted before the plans are."
     }
   ]
 }
