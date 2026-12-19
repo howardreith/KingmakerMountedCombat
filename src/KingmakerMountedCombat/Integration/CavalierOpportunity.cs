@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Integration
 
         private static readonly List<Request> waiting = new List<Request>();
         // Weak, unsaved: the exact native command each accepted request received. A command that never acts takes its source with it.
-        private static readonly ConditionalWeakTable<UnitAttackOfOpportunity, object> given = new ConditionalWeakTable<UnitAttackOfOpportunity, object>();
+        private static readonly ConditionalWeakTable<UnitAttackOfOpportunity, Request> given = new ConditionalWeakTable<UnitAttackOfOpportunity, Request>();
         // The request native is being asked for, only during that call.
         private static Request asking;
 
@@ -63,7 +63,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var command = attack?.IsAttackOfOpportunity == true ? attack.Initiator.Commands.Free as UnitAttackOfOpportunity : null;
             return command != null && command.IsRunning && !command.IsActed && ReferenceEquals(command.Target, attack.Target) &&
-                ReferenceEquals(Rulebook.CurrentContext.EventStack.FirstOrDefault(), attack) && given.TryGetValue(command, out var source) ? source : null;
+                ReferenceEquals(Rulebook.CurrentContext.EventStack.FirstOrDefault(), attack) && given.TryGetValue(command, out var request) ? request.Source : null;
         }
 
         // Whether native is running a command this service asked for: during that request itself, or when native promotes it from the
@@ -220,6 +220,16 @@ namespace KingmakerMountedCombat.Integration
                 !followed.TryGetValue(command, out _)) followed.Add(command, from.Origin);
         }
 
+        // For the diagnostics: what one native command answers (nulls for native's own opportunities), and whether a unit still has a request here.
+        internal static void Answered(UnitAttackOfOpportunity command, out object source, out RuleAttackRoll cause)
+        {
+            given.TryGetValue(command, out var request);
+            source = request?.Source;
+            cause = request?.Cause;
+        }
+
+        internal static bool Waiting(UnitEntityData actor) => waiting.Any(request => ReferenceEquals(request.Actor, actor));
+
         // The start of the native engagement tick. Native clears its one-tick refusals (a teleport) at the end of that tick.
         internal static void TickStarting()
         {
@@ -273,7 +283,7 @@ namespace KingmakerMountedCombat.Integration
             try { if (!actor.CombatState.AttackOfOpportunity(request.Target)) return; }
             finally { asking = null; }
             var command = (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) as UnitAttackOfOpportunity;
-            if (command != null && !ReferenceEquals(command, before) && ReferenceEquals(command.Target, request.Target)) given.Add(command, request.Source);
+            if (command != null && !ReferenceEquals(command, before) && ReferenceEquals(command.Target, request.Target)) given.Add(command, request);
         }
     }
 }

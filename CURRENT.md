@@ -1,10 +1,14 @@
 # Cavalier current status · 19 December 2026
 
+## Sprint 05 natively validated · 19 December 2026
+
+**The Orders of the Sword, the Lion and the Cockatrice are written, and their five plans passed in the game.** Sword and Lion passed on the first product build; the two Cockatrice plans were repeated and passed on the second, after a correction of Steal Glory, and by the ruling of `cockatrice-codex-r05` the other passes stand. Source `edacec72`, Candidate 30 of 30 in 15.83 minutes, exact restoration of all 9 attempts, 101.62 of 360 validation minutes. Two first attempts failed because of the lab (a reader and a distance), not the product; the record says why. What the plans do not show is listed there too. The class stays hidden. [Sprint 05 record](docs/missions/cavalier/SPRINT-05-NATIVE.md)
+
+Next: Sprint 06 (Shroud and Paw, candidate in native runs), then Sprint 07 (Flame).
+
 ## Sprint 04 natively validated · 19 December 2026
 
 **Mighty Charge, Supreme Charge and the Gendarme are written, and their three milestone plans passed in the game on one build.** Source `eec0e7ef`, Candidate 32/32, exact restoration, 123.03 of 360 validation minutes. What the plans do not show is listed in the record. Codex accepted every child and the new native plan engine: a reviewed JSON plan plays real commands in the isolated fixture, records a structured trace, and readers judge it. The class stays hidden. [Sprint 04 record](docs/missions/cavalier/SPRINT-04-NATIVE.md), [plan engine](docs/missions/cavalier/NATIVE-PLAN-ENGINE.md)
-
-Next: Sprint 05 (Orders of the Sword, Lion and Cockatrice). Its candidate `e233e315` and that of Sprint 06 `0901af26` are accepted by Codex and passed their Candidate gates; their native runs follow. Sprint 07 is accepted and waits for the merge of Sprint 06.
 
 ## Sprint 03 integrated; weekend assignment for Sprints 04 to 08 started · 18 December 2026
 

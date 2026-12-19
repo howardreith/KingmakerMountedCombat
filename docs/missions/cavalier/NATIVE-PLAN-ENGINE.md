@@ -11,7 +11,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | Plans, reviewed list | `scripts/runtime/cavalier-plans/<name>.json`, `manifest.json` |
 | Admission, reader library | `scripts/runtime/CavalierPlan.ps1` |
 | Per-plan assertions | `scripts/runtime/cavalier-plans/<name>.assert.ps1` |
-| Tests | `scripts/Test-CavalierPlan.ps1`; `scripts/cavalier/CavalierPlanWorld.cs` (whole plans played offline), `CavalierPlanProbe.cs` |
+| Tests | `scripts/Test-CavalierPlan.ps1`; `scripts/cavalier/CavalierPlanWorld.cs` (Sprint 04 plans played offline), `CavalierOrderWorld.cs` (the orders' plans), `CavalierPlanProbe.cs` |
 
 ## Admission
 
@@ -33,13 +33,20 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `equip`, `inject`, `place`, `rest` | a weapon from the native library; a stat, fact, condition, damage or kill; a position; a native rest | injected |
 | `spawn`, `remove` | one disposable hostile (at most two at a time); its verified removal | fixture |
 | `mount`, `dismount`, `toggle`, `cast`, `attack`, `charge`, `move` | one real native order, waited to its end | native |
+| `stop` | the player's Stop for a mounted pair whose order an `attack` with `"hold": true` left running | native |
 | `mode`, `end`, `wait` | the combat mode, native End of a turn, a condition with a deadline | native |
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
 | `observe` | a state snapshot | read |
 
 The first step of every plan is a `mode`: real time or turn-based is never left to the installation's preference. Each `mode` returns the one before it exactly, and the finish returns the last.
 
+A cast or stock charge is done when its command acted once and itself ended in success; an ability that engages acts before it has a result. Every end of a plan, also an early one, waits until no unit has a command, a queued command, a maintained order or a waiting reaction, and records the four counts (`drained`).
+
+The game shows a marker buff of its own on whoever becomes shaken, frightened, sickened, stunned, entangled, cowering or petrified by another buff; its caster is the unit itself.
+
 A step that fails leaves `stopped` on its row: frame, pause, game mode, turn, lane, every unit's place, cooldowns, reactions and conditions, every native command with its state, and the pair's last order. A ground order that ends short is given again, three times at most (`orders`).
+
+`attack` takes `also` (a second unit on foot gets the same order in the same frame) and `hold` (a mounted pair's order goes on through the next steps until a `stop`). A `wait` for an event takes `since`: the event is counted from the start of that earlier step, because it may already have happened. An ability of the caster's own runs at once, as the action bar runs it; a declared refusal of an ability that is unavailable gives no order at all.
 
 An order that the game refuses fails the run, unless the step says `"refuse": true`; then the refusal is the recorded result, and an order that acts fails.
 
@@ -64,7 +71,9 @@ The native order of events decides what each row can show:
 - A chunk's `critical` is the multiplier it carried when the native rule counted it (a prefix on `CountDamageValue`); `kept` is what is left on it afterwards. The capstones take theirs back on an ordinary hit. The reader checks `critical` against the number of dice rolled and the total.
 - The target reduces the calculated damage in its own handlers, after this observer. `reduction`, `immune` and `after` are therefore written when the damage has been dealt.
 - `prepared` on `roll` is the finished damage of the weapon statistics, from which the native attack builds its damage; `modifiers` on `weapon` are read inside that rule, where temporary damage terms stand.
-- `attack` carries the command that delivered it (`order`), the product's own mark (`qualifies`) and every named unit's place and actions (`standing`), and the attacker's toggles with both native states, switched on and running; `maneuver` carries the same before and after itself.
+- `attack` carries the command that delivered it (`order`), the product's own mark (`qualifies`) and every named unit's place and actions (`standing`), the attacker's toggles with both native states, switched on and running, and who threatens the target at that moment by the native test (`threats`); `maneuver` carries the same before and after itself.
+
+A state also holds the modified Strength, Charisma, armor class, saves, Persuasion and the two attack and damage statistics. `autoConfirm` on `roll` is the native automatic confirmation; it shows a 20 that nobody rolled.
 
 A rule whose result changes after it was recorded (a reroll) gets a `final` value on the same row, which the reader then judges, its dice included. The trace is bounded (6,000 events); reaching the bound or any observer fault fails the run.
 
@@ -74,9 +83,31 @@ A gate that uses the probes restarts itself once before its first check, with it
 
 `Get-KmcPlanStrike` accepts one chain only: the step's order, its first attack, that attack's weapon statistics, roll, calculation and single delivery to the intended target, and the hit points the target lost. Every real delivery of the step, by anyone to anyone, must be one attack's own, one for each hit: damage without an attack roll is refused. `Assert-KmcPlanFactor` then requires exactly the prepared damage, the stated number of sneak attack and extra weapon rolls, and nothing else; no bonus against the target, pre-rolled or maximized value, or unexplained chunk passes.
 
+`Assert-KmcPlanModifier` asks for one modifier of a named feature or buff and refuses it when a higher one of the same type hides it. An opportunity attack is read with `-Opportunity`. `Assert-KmcPlanReached` compares who was given an effect with everyone the recorded places put in its reach and sight. `Assert-KmcPlanSpent` accepts a refusal only of a held ability whose own conditions hold and whose pool is empty. `Get-KmcPlanAnswers` finds the opportunity attacks one feature gave for one attack roll: the product's own record of the cause, native's command, its strike and the opportunity spent. `Assert-KmcPlanGiven`, `Assert-KmcPlanEnded` and `Assert-KmcPlanRunning` hold a buff to its native clock: removed once with nothing left of its time, or still running with exactly the rest of it. In turn-based combat the rounds count from the start of the turn (`turn` carries round, unit and start), game time stands still until the next turn, and a buff goes when the turn of its caster or of its owner starts after its time. Inside a turn a plan therefore waits for `idle`, never for seconds. A held order belongs to its pair from its own step to the `stop`; in every other step only the ordered units may attack, except by opportunity.
+
 ## Offline run of a plan
 
-`CavalierPlanWorld.cs` plays a plan on the compiled product: the native attack, damage, maneuver and save rules, the product's transpiled call sites, Mighty Charge and the capstones, and the engine's trace, dice, states and target fitting are the real ones. The random number, movement, views, the buff collection, the scheduling of commands and the level-ups are stubbed by name. Its record goes through the same reader as a native run. The gate also plays worlds with one deliberate defect each, which the reader must refuse. A new step kind or native fact has to be added there before its plan can be reviewed.
+`CavalierPlanWorld.cs` plays a plan on the compiled product: the native attack, damage, maneuver and save rules, the product's transpiled call sites, Mighty Charge and the capstones, and the engine's trace, dice, states and target fitting are the real ones. The random number, movement, views, the buff collection, the scheduling of commands and the level-ups are stubbed by name. Its record goes through the same reader as a native run. The riders of `mighty-l11` and `supreme-l20` belong to the Order of the Sword: since Sprint 05 they have Mounted Mastery from level 8, so that world gives them the product's own component, and `Get-KmcPlanMastery` expects the mount's Strength once on every qualifying charge. The Sprint 04 records were made before that feature existed; their verdicts belong to the readers of their own commits (`b6febe99`, `eec0e7ef`). The gate also plays worlds with one deliberate defect each, which the reader must refuse. `CavalierOrderWorld.cs` does the same for the orders' plans with the registered orders themselves: every feature, ability, pool and buff is the product's own on genuine facts, with the native save, armor class and opportunity attack rules and the native buff clocks in both modes. A hire has the two traits the fixture builder gives every hire (+1 to confirm criticals, +2 against charm and compulsion) and the Banner's bonuses by its own rules, its pools grow as its levels leave them, an order acts some time after it starts and pays six seconds less that time, a full attack swings on one command with one act for each swing, and the clock stands still inside a turn, all as the first native runs showed or the native code says. Places are points on a line; reach, sight, the cast itself, the skill check's own roll, the scheduling of commands and the turns are stand-ins, and the level-ups are written by the sample. A new step kind or native fact has to be added there before its plan can be reviewed.
+
+## Sprint 05 plans
+
+| Plan | What it shows in the game | What it does not show |
+| --- | --- | --- |
+| `sword-l20` | the whole offer of the bonus slot in two real builds, By My Honor on real Will saves, the mounted bonus against the mark and not another foe, its end on foot, no second mark, Mounted Mastery and Knight's Challenge on charges with Charisma 5 and 2 | a longspear, the Gendarme, an alignment that changes, a mount of other Strength, a negative Charisma, Pounce, a miss |
+| `lion-call` | everyone in reach of each Lion's Call, each call alone and both together in real fear saves, the dodge bonus with its type, the call and For the King in turn-based combat | the edge of 60 ft, a save that fails, the end of the long call, For the King with no Charisma bonus |
+| `lion-shield` | Shield of the Liege near, away, beside a real shield, on the mount and not on the Lion, on foot or riding; For the King once in a fight and spent again in the next | a fallen Lion, a second Lion, the ally's own opportunities, turn-based combat |
+| `cockatrice-l8` | the sole-threat damage riding, beside the unridden mount and alone on foot, the feat and the free display, a foe shaken otherwise, Steal Glory traced to each critical: once, without an opportunity, to two criticals close together and between two swings of a held full attack | another rider's mount, a critical of the mount, Outflank and Seize the Moment, an unarmed display |
+| `cockatrice-l15` | Moment of Triumph in both modes: attack and damage rolls, the sheet's saves, armor class and Persuasion; Steal Glory in an ally's turn | a foe immune to critical hits, real saves and checks in the moment, a negative Charisma |
+
+Setup that the plans inject is named in their steps: Charisma, a fear immunity, opportunities per round, places, weapons and shields, and the abilities of the hostile that casts. Every class starts with a shield, so the ally of `lion-shield` first takes a two-handed weapon.
+
+## Places
+
+A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. In turn-based combat an order to attack keeps its standard action only while the walk takes one move action (three seconds); past it native ends the order as a success without a start or a blow (`cav05-plan-cockatrice-l15-01`: 5.7 m in 3.07 s in heavy armor, toward a foe at 5). A foe for a rider on foot therefore stands at 3.5. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
+
+## Measuring against the fixture
+
+Every hire carries fixed extras that no plan declares: the two traits above, the Banner from level 5, armor and shield of the starting kit, and the feats the native builder takes first. A reader therefore compares with another roll of the same rider, never with a bare number, and measures what an order cost from a unit that a `wait` for `ready` left without a cooldown: an ordinary attack still holds about five seconds when its step ends. `paid` on a command's act is what native charged for it, read after the act.
 
 ## Adding a plan
 
