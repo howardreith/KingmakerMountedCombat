@@ -322,9 +322,9 @@ public static partial class CavalierChassisProbe
         sealed class Order { public UnitAttack Command; public UnitEntityData Actor, Target; public ItemEntityWeapon Weapon; public MethodInfo Action; public int Index, Count; public bool Charge; public TimeSpan Started; }
         Order held;
         // From the start of an order to its first act, as the native strikes of the first records took; a cast with its full animation is slower.
-        const double Strikes = 0.75, Charges = 1.4, Casts = 2.0;
+        const double Strikes = 0.75, ChargeStrike = 0.65, Casts = 2.0;
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
-        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); double from = game.Player.GameTime.TotalSeconds; if (charge) Dash(by, at, result); Pass(charge ? Math.Max(0.1, Charges - (game.Player.GameTime.TotalSeconds - from)) : Strikes); Finish(order, by, result); }
+        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); }
         void Finish(Order order, string by, JObject result)
         {
             bool charge = order.Charge; Strike(order); result["acted"] = true;

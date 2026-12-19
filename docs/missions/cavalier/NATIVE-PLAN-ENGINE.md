@@ -21,6 +21,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 4. Everything else is the existing combat fixture: read-only foundation `cav02-foundation-horse-01`, isolated save root, no save, transaction lock, launch phase, private publication, display plan, session stamp, settlement and restoration. No plan code is reachable without it.
 5. Custody is checked before every resumption of every plan sequence (`PlanFlatten`): first the launcher's launch phase and lock, then `CavalierCombatFixtureAdmission.AssertLive`. Whatever follows a wait therefore runs in the frame of its own check. A forced die asks for the launch phase and the lock again; without them every declaration is disarmed and the run is faulted. Retraining takes each native builder in the same call that opened it (the first by the respec, every later one by the commit before it) and commits or cancels only that one.
 6. An early end (a fault, a lost custody, the deadline) goes through the fixture's cleanup: combat over, each pair dismounted, then the selection the plan found, verified. Without all of these the fixture is not settled.
+7. A run stopped by a native dialog, or by lost custody, stays as it is. No `finally` block and no cleanup lets the game go on, changes its combat mode, dismounts or selects: `PlayMayGoOn` is asked before each of these, and what could not be returned is recorded (`stopHeld`, `modeHeld`, `pauseRestored`) and fails the run. The dice, the observers and the AI lease are always released.
 
 ## Plan
 
@@ -98,14 +99,6 @@ A gate that uses the probes restarts itself once before its first check, with it
 
 Setup that the plans inject is named in their steps: Charisma, a fear immunity, opportunities per round, places, weapons and shields, and the abilities of the hostile that casts. Every class starts with a shield, so the ally of `lion-shield` first takes a two-handed weapon.
 
-## Places
-
-A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
-
-## Measuring against the fixture
-
-Every hire carries fixed extras that no plan declares: the two traits above, the Banner from level 5, armor and shield of the starting kit, and the feats the native builder takes first. A reader therefore compares with another roll of the same rider, never with a bare number, and measures what an order cost from a unit that a `wait` for `ready` left without a cooldown: an ordinary attack still holds about five seconds when its step ends. `paid` on a command's act is what native charged for it, read after the act.
-
 ## Sprint 07 plans
 
 | Plan | What it shows in the game | What it does not show |
@@ -116,6 +109,14 @@ Every hire carries fixed extras that no plan declares: the two traits above, the
 | `flame-blaze` | Blaze of Glory's cost, 4 rounds, one use in a fight and its return; the speed of the mount or of himself; the charge attack mounted and on foot; range and pace of the mounted charge in difficult terrain | a Charisma bonus of 1 or less, a blocked path, dismounting under it, a natural terrain area |
 
 Injected beside places, weapons and Charisma: hit points that a declared blow takes, 11 or 2,999 points of damage before three kills, the bonus of 10 to initiative that reverses the totals, and the condition of difficult terrain on the mount. The mount that kills alone fights beside its dismounted rider: no native order makes only the ridden mount strike. An armor class or speed is read against the same unit's own state in the run, never against a constant. The swift action that pays for Daunting Success in real time returns only when the offer ends, so that the continuation after such a blow is shown in turn-based combat.
+
+## Places
+
+A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
+
+## Measuring against the fixture
+
+Every hire carries fixed extras that no plan declares: the two traits above, the Banner from level 5, armor and shield of the starting kit, and the feats the native builder takes first. A reader therefore compares with another roll of the same rider, never with a bare number, and measures what an order cost from a unit that a `wait` for `ready` left without a cooldown: an ordinary attack still holds about five seconds when its step ends. `paid` on a command's act is what native charged for it, read after the act.
 
 ## Adding a plan
 

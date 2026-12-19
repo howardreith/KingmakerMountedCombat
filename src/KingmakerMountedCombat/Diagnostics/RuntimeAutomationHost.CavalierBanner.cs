@@ -623,7 +623,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var wait = TacticianFrames(5); while (wait.MoveNext()) yield return null;
                 during = game.IsPaused;
             }
-            finally { tacticianHoldPause = false; game.IsPaused = false; }
+            finally { EndHeldPause(); }
             for (var i = 0; i < 120 && game.IsPaused; i++) { fixtureStepStarted = elapsedSeconds; yield return null; }
             banner["pauseCycle"] = new JObject { ["before"] = before, ["during"] = during, ["after"] = game.IsPaused };
         }

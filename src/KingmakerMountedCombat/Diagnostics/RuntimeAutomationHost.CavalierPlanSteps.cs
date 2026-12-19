@@ -550,11 +550,11 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result);
                 // The engine queues the charge's attack as a command of its own when the cast has ended.
-                if (!refuse) yield return PlanWait(() => PlanAttacks(actor, target, since, true) != 0 && PlanQuiet(actor), 20, "the charge's attack");
+                if (!refuse) yield return PlanWait(() => PlanAttacks(actor, target, since, null) != 0 && PlanQuiet(actor), 20, "the charge's attack");
                 // The native charge may end in an ordinary attack after a failed approach: only its own charged strike counts.
                 result["attacks"] = PlanAttacks(actor, target, since, true);
-                result["order"] = planTrace.Events.Skip(since).Where(row => (string)row["k"] == "attack" && (string)row["by"] == PlanName(actor) && (bool)row["charge"]).Select(row => row["order"]).FirstOrDefault();
                 PlanVerdict((int)result["attacks"] != 0, refuse, result, "The charge");
+                result["order"] = planTrace.Events.Skip(since).Where(row => (string)row["k"] == "attack" && (string)row["by"] == PlanName(actor) && (bool)row["charge"]).Select(row => row["order"]).FirstOrDefault();
                 yield break;
             }
             var mount = PlanMountOf(actor);
@@ -693,10 +693,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.IsPaused = true;
                 yield return PlanWait(() => game.IsPaused, 5, "the pause");
                 var from = CavalierPlanTrace.Now;
-                yield return PlanFrames(frames);
+                var until = planTrace.Frame + frames;
+                yield return PlanWait(() => planTrace.Frame >= until, 20, "the paused frames");
                 result["paused"] = new JArray(from, CavalierPlanTrace.Now, game.IsPaused);
             }
-            finally { tacticianHoldPause = false; game.IsPaused = false; }
+            finally { EndHeldPause(); }
             yield return PlanWait(() => !game.IsPaused, 5, "the end of the pause");
         }
 

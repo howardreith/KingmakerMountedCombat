@@ -215,7 +215,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var target = fixtureTargets?.Target;
             if (challengeRollErrors.Count != 0) throw new InvalidOperationException("Challenge weapon observation failed: " + challengeRollErrors[0]);
             if (elapsedSeconds - fixtureStepStarted > 40) throw new InvalidOperationException("Timed out at Challenge fixture stage " + fixtureStep + ".");
-            if (!fixtureSettled && game.IsPaused && !tacticianHoldPause) game.IsPaused = false;
+            if (!fixtureSettled && !tacticianHoldPause) ResumePlay();
             switch (fixtureStep)
             {
                 case 1:
@@ -574,6 +574,18 @@ namespace KingmakerMountedCombat.Diagnostics
             fixturePairAi.Acquire(fixturePair);
         }
 
+        // A run that was stopped by a native dialog, or a plan that lost its custody, stays as it is: nothing on its way out, no finally block
+        // and no cleanup, lets the game go on, changes its combat mode or gives an order. What could not be returned then is recorded and fails.
+        private bool PlayMayGoOn() => !CavalierDialogShown() && (fixtureAdmission?.Plan != true || PlanHeld());
+
+        private void ResumePlay() { if (Game.Instance.IsPaused && PlayMayGoOn()) Game.Instance.IsPaused = false; }
+
+        private void EndHeldPause()
+        {
+            tacticianHoldPause = false;
+            ResumePlay();
+        }
+
         private bool WaitForChallengeTargetCleanup()
         {
             if (!fixtureCleanupStarted.HasValue)
@@ -589,8 +601,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // As in normal fixture ticks, let the isolated world advance while a failed
             // turn-based case is still returning its actors. Never advance a dialog.
-            if ((fixtureAdmission?.StrikeTurns == true || fixtureAdmission?.Plan == true) && !fixtureSettled && !CavalierDialogShown() && Game.Instance.IsPaused)
-                Game.Instance.IsPaused = false;
+            if ((fixtureAdmission?.StrikeTurns == true || fixtureAdmission?.Plan == true) && !fixtureSettled) ResumePlay();
             if (overlapRetrain != null && !ReleaseOverlapRetrain(abort: true))
             {
                 if (elapsedSeconds - fixtureCleanupStarted.Value < 8) return true;
@@ -630,7 +641,7 @@ namespace KingmakerMountedCombat.Diagnostics
             });
             Release("target", () => fixtureTargets?.Dispose());
             Release("pair AI", () => fixturePairAi?.Restore(fixturePair));
-            Release("pause", () => Game.Instance.IsPaused = fixtureOriginalPause);
+            Release("pause", () => { if (fixtureOriginalPause) Game.Instance.IsPaused = true; else ResumePlay(); });
             fixtureEvidence["cleanup"] = new JObject { ["targetRemoved"] = fixtureTargets?.TargetEntityRemoved,
                 ["groupRemoved"] = fixtureTargets?.RuntimeGroupRemoved, ["factionRemoved"] = fixtureTargets?.RuntimeFactionRemoved,
                 ["peerMemoryRemoved"] = challengeBystander?.CombatMemoryRemoved,

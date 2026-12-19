@@ -117,7 +117,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchCavalier(CavalierPatchPolicy.ChargeDamage, typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
                 // Cavalier Sprint 06B: Danger Ward answers a failed save before anything is told of its result.
-                PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow), "OnTrigger", 0x0600731C, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
+                PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow), "OnTrigger", 0x0600731C, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierSaveTranspiler));
                 // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
                 PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
@@ -2141,9 +2141,9 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
 
-            // Two exact places of the native rule: its one die, and the statistic it sets after it. A body another mod changed so that they do
-            // not stand there once and in this order stays as it is; Danger Ward then never answers.
-            internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions)
+            // Two exact places of the native rule: its one die, and the statistic it sets after it. Both or neither.
+            internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) => CavalierPatchPolicy.Change(instructions, original, Save);
+            private static IEnumerable<CodeInstruction> Save(IEnumerable<CodeInstruction> instructions)
             {
                 var body = instructions.ToList();
                 int At(MethodInfo native)
@@ -2154,10 +2154,7 @@ namespace KingmakerMountedCombat.Integration
                 var settled = At(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true));
                 var die = At(typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod());
                 if (die < 0 || settled < die)
-                {
-                    PatchBridge.Logger?.Warning("The native saving throw is not in its known form; Danger Ward rerolls no save.");
-                    return body;
-                }
+                    throw new InvalidOperationException("The native saving throw is not in its known form; Danger Ward rerolls no save.");
                 body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
                 body.Insert(die, new CodeInstruction(OpCodes.Ldarg_0) { labels = body[die].labels });
                 body[die + 1].labels = new List<Label>();

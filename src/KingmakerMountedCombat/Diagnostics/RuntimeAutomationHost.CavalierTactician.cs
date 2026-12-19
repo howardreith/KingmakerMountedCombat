@@ -481,7 +481,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     tactician["pause"] = new JObject { ["before"] = paused, ["after"] = TacticianWorld(graph, all), ["held"] = game.IsPaused,
                         ["gameSecondsBefore"] = pausedAt, ["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds };
                 }
-                finally { tacticianHoldPause = false; game.IsPaused = false; }
+                finally { EndHeldPause(); }
                 // A cast with no use left is refused natively; the existing share stays.
                 var refused = new JObject();
                 tactician["refused"] = refused;
