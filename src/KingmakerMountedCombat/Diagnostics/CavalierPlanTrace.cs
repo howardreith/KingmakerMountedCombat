@@ -193,7 +193,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- rows
 
-        internal static int Id(object value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
+        // A running number for each object, held only as long as the object. The runtime's own identity hash is an address here: the first
+        // native run gave two commands, 27 seconds apart, the same one.
+        private sealed class Number { internal readonly int Value = ++numbered; }
+        private static int numbered;
+        private static readonly ConditionalWeakTable<object, Number> numbers = new ConditionalWeakTable<object, Number>();
+        internal static int Id(object value) => value == null ? 0 : numbers.GetValue(value, key => new Number()).Value;
         internal static string Of(BlueprintScriptableObject blueprint) => blueprint == null ? null : NameOf(blueprint) + ":" + blueprint.AssetGuid;
         // The engine's own name of an asset, which the offline gate has to supply.
         private static Func<BlueprintScriptableObject, string> NameOf = blueprint => blueprint.name;

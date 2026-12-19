@@ -40,14 +40,14 @@ function Resolved([string]$Step, [bool]$Passed, [string]$Guid, [string]$Conditio
     if ($ended.Count) {
         if ($ended.Count -ne 1 -or $off.Count -ne 1 -or $off[0].unit -cne $to -or $off[0].condition -cne $Condition -or $off[0].f -ne $ended[0].f -or $off[0].t -ne $ended[0].t) { throw "The condition of $Step did not end once, with its buff." }
         # The engine ends a buff only once its time has run out: never early, at most a tick late, with nothing left.
-        if ($null -eq $ended[0].seconds -or [double]$ended[0].seconds -gt 0.005 -or [double]$ended[0].t -lt $expiry - 0.005 -or [double]$ended[0].t -gt $expiry + 0.5) { throw "The condition of $Step did not last its rounds." }
+        if ($null -eq $ended[0].seconds -or [double]$ended[0].seconds -ne 0 -or [double]$ended[0].t -lt $expiry - 0.002 -or [double]$ended[0].t -gt $expiry + 0.5) { throw "The condition of $Step did not last its rounds." }
         Assert-KmcPlanEqual (Conditions $after) '' 'condition after its rounds'; Assert-KmcPlanEqual $held.Count 0 'buff after its rounds'
         return
     }
     if ($off.Count) { throw "The condition of $Step ended before its buff." }
     Assert-KmcPlanEqual (Conditions $after) $Condition 'condition after'
     # No remaining time (null) is a permanent buff; zero is the last instant of a finite one.
-    if ($held.Count -ne 1 -or $null -eq $held[0].seconds -or [double]$held[0].seconds -lt 0 -or [Math]::Abs([double]$after.t + [double]$held[0].seconds - $expiry) -gt 0.005) { throw "The condition of $Step will not last its rounds." }
+    if ($held.Count -ne 1 -or $null -eq $held[0].seconds -or [double]$held[0].seconds -lt 0 -or [Math]::Abs([double]$after.t + [double]$held[0].seconds - $expiry) -gt 0.002) { throw "The condition of $Step will not last its rounds." }
 }
 Case 'C04B-1 the base path holds Supreme Charge alone, from level 20' {
     foreach ($sheet in $Run.actors.rider.sheet,(Get-KmcPlanRow $Run 'level-20').result.sheet) {

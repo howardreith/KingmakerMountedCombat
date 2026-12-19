@@ -195,7 +195,7 @@ public static partial class CavalierChargeProbe
         string Who(UnitEntityData unit) { return units.Where(u => ReferenceEquals(u.Value, unit)).Select(u => u.Key).FirstOrDefault(); }
         JToken State(string name) { return (JToken)traceType.GetMethod("State", F).Invoke(trace, new object[] { units[name] }); }
         JArray Events { get { return (JArray)Read(trace, "Events"); } }
-        static int Id(object value) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value); }
+        static int Id(object value) { return (int)K("Diagnostics.CavalierPlanTrace").GetMethod("Id", F).Invoke(null, new[] { value }); }
         void Pass(double seconds)
         {
             frame += (int)(seconds * 60); player.GameTime += TimeSpan.FromSeconds(seconds);

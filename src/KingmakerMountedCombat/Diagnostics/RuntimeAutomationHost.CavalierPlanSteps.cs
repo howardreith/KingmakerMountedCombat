@@ -450,7 +450,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (command != null)
             {
-                result["command"] = StrikeId(command);
+                result["command"] = CavalierPlanTrace.Id(command);
                 yield return PlanWait(() => command.IsFinished && actor.Commands.Empty, 30, "the cast");
                 result["result"] = command.Result.ToString();
                 PlanSettleOrder(actor, result);
@@ -463,7 +463,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Genuine acts that did not fail. An ability that engages (the stock charge) acts without a result yet and ends later in its success; a
         // command that native only forces to its end never acts here.
-        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] != "Fail" && (string)row["result"] != "Interrupt" && (int)row["command"] == StrikeId(command));
+        private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] != "Fail" && (string)row["result"] != "Interrupt" && (int)row["command"] == CavalierPlanTrace.Id(command));
 
         private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge) => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
             (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) && (charge == null || (bool)row["charge"] == charge));
@@ -495,7 +495,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var actors = also == null ? new[] { actor } : new[] { actor, also };
                 foreach (var one in actors) yield return PlanReady(one, full);
                 var commands = actors.Select(_ => new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full }).ToArray();
-                result["command"] = StrikeId(commands[0]);
+                result["command"] = CavalierPlanTrace.Id(commands[0]);
                 for (var i = 0; i < actors.Length; i++) actors[i].Commands.Run(commands[i]);
                 yield return PlanWait(() => commands.All(one => one.IsFinished) && actors.All(one => one.Commands.Empty), 30, "the attack");
                 result["result"] = commands[0].Result.ToString();
@@ -550,13 +550,13 @@ namespace KingmakerMountedCombat.Diagnostics
             MountedPairAttackCommand order = null;
             if (shell != null)
             {
-                result["command"] = StrikeId(shell);
+                result["command"] = CavalierPlanTrace.Id(shell);
                 yield return PlanWait(() =>
                 {
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
-                result["order"] = StrikeId(order);
+                result["order"] = CavalierPlanTrace.Id(order);
                 result["result"] = order?.Result.ToString();
                 result["sequence"] = order?.ChargeSequence;
                 PlanSettleOrder(actor, result);
