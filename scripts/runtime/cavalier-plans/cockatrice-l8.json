@@ -33,7 +33,7 @@
     {"id": "display-ready", "do": "wait", "for": "ready", "unit": "rider"},
     {"id": "display", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.DisplayAbility", "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
     {"id": "attack-shaken", "do": "attack", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
-    {"id": "spawn-other", "do": "spawn", "target": "foe", "as": "t-other", "actor": "rider", "of": "rider", "min": 2.2, "max": 4.5},
+    {"id": "spawn-other", "do": "spawn", "target": "foe", "as": "t-other", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.8},
     {"id": "frighten", "do": "inject", "unit": "t-other", "fact": "25ec6cb6ab1845c48a95f9c20b034220", "caster": "main"},
     {"id": "attack-frightened", "do": "attack", "actor": "rider", "target": "t-other", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "clear-other", "do": "remove", "unit": "t-other"},
