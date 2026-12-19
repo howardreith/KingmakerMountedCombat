@@ -3,10 +3,11 @@ param($Run)
 # statistic at its first step and afterwards; a charge shows its range in the product's measure of the mount.
 $rush = 'CavalierFlameRushBuff'; $blaze = 'CavalierFlameBlazeBuff'; $use = 'CavalierFlameBlazeUse'
 function Speed([string]$Step, [string]$Unit, [switch]$Before) { return [int](Get-KmcPlanState $Run $Step $Unit -Before:$Before).speed }
-# One order's whole walk at one speed: a speed that changes on the way would begin another part.
-function Walked([string]$Step) {
+# One order's whole walk at one speed: a speed that changes on the way begins another part. The Rush may go in the frame in which the path is over, so
+# the one last step of a first move may be such a part; a mover still on its path may not.
+function Walked([string]$Step, [bool]$Rushed = $false) {
     $r = (Get-KmcPlanRow $Run $Step).result; $walks = @($r.walks); if ($r.orders -ne 1 -or $walks.Count -ne 1) { throw "$Step took $($r.orders) orders: no single move." }; $parts = @($walks[0])
-    if ($parts.Count -ne 1 -or [double]$parts[0][0] -lt 2.5) { throw "$Step is not one walk of 2.5 m or more at one speed." }; return [int]$parts[0][2]
+    if ([double]$parts[0][0] -lt 2.5 -or $parts.Count -gt 2 -or $parts.Count -eq 2 -and (-not $Rushed -or $parts[1][3] -ne 1 -or $parts[1][4] -ne 0)) { throw "$Step is not one walk of 2.5 m or more at one speed." }; return [int]$parts[0][2]
 }
 function Given([string]$Buff) { return @($Run.events | Where-Object { $_.k -ceq 'buff+' -and [string]$_.buff -clike "${Buff}:*" }) }
 # From the start of one step to the end of another: nothing inside one turn, a whole round to the next turn of the same unit.
@@ -26,7 +27,7 @@ Case 'C12 the hire is a Gendarme of the Flame without Tactician' {
 Case 'Q10 a natural 11 gives the mount 10 feet for its first move of his first turn; its second move in that turn has not' {
     $roll = @(Get-KmcPlanEvents $Run 'roll' 'init' @{ by = 'rider' }); Assert-KmcPlanEqual $roll.Count 1 'initiative rolls'; Assert-KmcPlanEqual (Get-KmcPlanDie $roll[0].d20) 11 'the natural die'; $given = @(Given $rush); if ($given.Count -lt 1 -or $given[0].step -cne 'roll' -or $given[0].unit -cne 'rider') { throw 'The roll gave him no Rush.' }
     $base = Speed 'roll' 'riderMount' -Before; Assert-KmcPlanEqual (Speed 'turn-one' 'rider') (Speed 'roll' 'rider' -Before) 'his own speed'; Assert-KmcPlanEqual (Speed 'roll' 'riderMount') ($base + 10) 'the mount''s speed after the roll'; Assert-KmcPlanTrue ((Between 'walk-one' 'walk-two') -lt 1) 'The two moves were not in one turn.'
-    Assert-KmcPlanEqual (Walked 'walk-one') ($base + 10) 'the speed of the first move'; Assert-KmcPlanEqual (Speed 'walk-one' 'riderMount') $base 'the speed after it'; Assert-KmcPlanEqual (Walked 'walk-two') $base 'the speed of the second move'
+    Assert-KmcPlanEqual (Walked 'walk-one' $true) ($base + 10) 'the speed of the first move'; Assert-KmcPlanEqual (Speed 'walk-one' 'riderMount') $base 'the speed after it'; Assert-KmcPlanEqual (Walked 'walk-two') $base 'the speed of the second move'
 }
 Case 'Q10 the Rush comes once: in the next turn no move has it and no roll gives it again' {
     $base = Speed 'roll' 'riderMount' -Before; Assert-KmcPlanTrue ((Between 'walk-one' 'walk-three') -gt 5) 'It was not his next turn.'; foreach ($step in 'walk-three','home') { Assert-KmcPlanEqual (Walked $step) $base "the speed of $step" }

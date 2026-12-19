@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }, { "save", "" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -95,6 +95,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "retrain": return PlanRetrain(game, graph, step, actor, result);
                 case "observe":
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
+                    // Whom the actor's ability could take now, by the native question alone: nothing is ordered.
+                    if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
             }
@@ -215,9 +217,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var speed = mover.Stats.Speed.ModifiedValue;
                     var part = Parts.Count == 0 ? null : (JArray)Parts[Parts.Count - 1];
-                    if (part == null || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed));
+                    if (part == null || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed, 0, 0));
                     part[0] = (double)part[0] + step;
                     part[1] = (double)part[1] + now - at;
+                    // The frames it moved in, and in how many of them it was still on its path afterwards.
+                    part[3] = (int)part[3] + 1;
+                    if (CavalierMoverSpeed.Walks(mover)) part[4] = (int)part[4] + 1;
                     last = mover.Position;
                 }
                 at = now;
@@ -457,6 +462,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var parent = own == null && blueprint.Parent != null ? actor.Descriptor.Abilities.GetAbility(blueprint.Parent)?.Data : null;
             return parent == null ? own : new AbilityData(parent, blueprint);
         }
+
+        private static JArray PlanTargets(AbilityData data, IEnumerable<UnitEntityData> units, Func<UnitEntityData, string> name) =>
+            new JArray(units.Select(unit => (object)new JArray(name(unit), data?.IsAvailable == true, data?.CanTarget(new TargetWrapper(unit)) == true)).ToArray());
 
         private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result)
         {

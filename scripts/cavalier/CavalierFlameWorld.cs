@@ -88,7 +88,22 @@ public static partial class CavalierChassisProbe
         public sealed class Meddler : IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCheckTargetFlatFooted>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleDealDamage>, IUnitInitiativeHandler, IUnitBuffHandler
         {
             public string Fault; public UnitEntityData Rider; public Func<string, BlueprintBuff> Print;
-            bool chained;
+            bool chained, hidden;
+            Buff Offer { get { return Rider == null ? null : Rider.Descriptor.Buffs.GetBuff(Print("Order.Flame.OfferBuff")); } }
+            object Window { get { return Offer == null ? null : Offer.Components.First(c => c.GetType().GetField("Targets", F) != null); } }
+            // The offer stands in its owner's next turn or later.
+            public bool Entered { get { return Window != null && (bool)Get(Window, "Entered"); } }
+            public bool Late { get; private set; }
+            public void Drop() { Late = false; if (Offer != null) Offer.Remove(); }
+            public void Retarget(string ids) { if (Window != null) SetMember(Window, "Targets", ids); }
+            // An offer that names nobody, or the one who fell.
+            public void Spoil() { if (Window == null) return; if (Fault == "offer-nobody") Retarget(""); if (Fault == "offer-fallen") Retarget(field.First(u => u != Rider && u.HPLeft <= 0).UniqueId); }
+            // The start of a foreign turn passes the offer by; it goes when that turn is over.
+            public void Overlook(UnitEntityData unit, bool before)
+            {
+                if (before && Fault == "offer-late" && unit != Rider && Entered) { hidden = true; SetMember(Window, "TurnBased", false); }
+                else if (!before && hidden) { hidden = false; Late = true; SetMember(Window, "TurnBased", true); }
+            }
             bool Has(UnitEntityData unit, string key) { return unit.Descriptor.Buffs.GetBuff(Print(key)) != null; }
             static void Extra(RulebookEvent evt, ModifiableValue stat, int value) { evt.AddTemporaryModifier(stat.AddModifier(value, (Kingmaker.Blueprints.Facts.Fact)null, "defect", Kingmaker.Enums.ModifierDescriptor.UntypedStackable)); }
             public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)

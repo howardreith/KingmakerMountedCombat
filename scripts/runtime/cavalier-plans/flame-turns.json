@@ -67,7 +67,7 @@
     {"id": "end-six", "do": "end", "actor": "rider"},
     {"id": "turn-seven", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "crit-seven", "do": "attack", "actor": "rider", "target": "t-last", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [8, 8]}]},
-    {"id": "seen-seven", "do": "observe", "units": ["rider"]},
+    {"id": "seen-seven", "do": "observe", "units": ["rider", "t-stand"], "actor": "rider", "ability": "Order.Flame.ContinueAbility"},
     {"id": "end-seven", "do": "end", "actor": "rider"},
     {"id": "turn-between", "do": "wait", "for": "turn", "unit": "main", "within": 120},
     {"id": "seen-between", "do": "observe", "units": ["rider"]},

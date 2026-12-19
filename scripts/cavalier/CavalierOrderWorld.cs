@@ -74,6 +74,9 @@ public static partial class CavalierChassisProbe
         public static bool Turn(ref UnitEntityData __result) { __result = Current; return false; }
         public static bool Start(ref TimeSpan __result) { __result = TurnStart; return false; }
         public static bool Hostile(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = Party.Contains(__instance) != Party.Contains(unit); return false; }
+        // Who sees nobody now; everybody else sees everybody.
+        public static readonly HashSet<UnitEntityData> Unseeing = new HashSet<UnitEntityData>();
+        public static bool Looks(UnitEntityData __instance, ref bool __result) { __result = !Unseeing.Contains(__instance); return false; }
         public static bool Friendly(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = Party.Contains(__instance) == Party.Contains(unit); return false; }
         public static bool Ours(UnitDescriptor __instance, ref bool __result) { __result = false; return false; }
         public static bool Body(UnitEntityView __instance, ref float __result) { __result = Bodies[__instance]; return false; }
@@ -141,7 +144,7 @@ public static partial class CavalierChassisProbe
     }
 
     // ---- deliberate defects of the world, each for one reader refusal
-    static string orderFault = "";
+    static string orderFault = "", unseenAt = "";
     sealed class OrderMeddler : IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RulePrepareDamage>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleSavingThrow>, IGlobalRulebookHandler<RuleRollD20>, IGlobalRulebookHandler<RuleApplyBuff>
     {
         public UnitEntityData Rider;
@@ -274,6 +277,7 @@ public static partial class CavalierChassisProbe
             for (int i = 0; i < steps; i++)
             {
                 frame += 6; if (!OrderStubs.TurnBased) game.Player.GameTime += TimeSpan.FromSeconds(each);
+                if (flame != null) flame.Spoil();
                 foreach (var name in units.Keys.Where(n => !gone.Contains(n)).ToArray())
                 {
                     var unit = units[name]; var state = unit.CombatState; var c = state.Cooldown;
@@ -324,12 +328,15 @@ public static partial class CavalierChassisProbe
             FlameWorld.Follow(); FlameWorld.Walking.Add(mover);
             while (gone < metres)
             {
-                gone = walks == null ? Math.Min(metres, gone + metres / 4f) : Math.Min(metres, gone + (float)(mps() * 0.05)); To(name, from + way * gone); if (walks != null) Pass(0.05); else FlameWorld.Follow(); InvokeOn(pace, "Sample");
-                if (orderFault == "rush-short" && gone > metres * 0.6f) units["rider"].Descriptor.Buffs.RemoveFact((BlueprintBuff)Print("Order.Flame.RushBuff"));
+                gone = walks == null ? Math.Min(metres, gone + metres / 4f) : Math.Min(metres, gone + (float)(mps() * 0.05)); To(name, from + way * gone);
+                // The path is over with its last step; whether the product or the sampler sees that first is the frame's affair.
+                if (walks != null && gone >= metres && orderFault != "sampled-first") FlameWorld.Walking.Remove(mover);
+                if (walks != null) Pass(0.05); else FlameWorld.Follow(); InvokeOn(pace, "Sample");
+                if (orderFault == "rush-short" && gone > metres * 0.6f || orderFault == "rush-brakes" && gone > metres - 0.45f) units["rider"].Descriptor.Buffs.RemoveFact((BlueprintBuff)Print("Order.Flame.RushBuff"));
             }
             FlameWorld.Walking.Remove(mover); FlameWorld.Follow(); if (walks != null) walks.Add(Get(pace, "Parts"));
         }
-        int moves;
+        int moves; FlameWorld.Meddler flame;
 
         void Phase(UnitCommand command, bool start, UnitCommand.ResultType result) { CavalierChassisProbe.Put(command, "Type", command is UnitUseAbility ? ((UnitUseAbility)command).Spell.Blueprint.ActionType : UnitCommand.CommandType.Standard); CavalierChassisProbe.Put(command, "Result", result); if (start) ((IUnitCommandStartHandler)trace).HandleUnitCommandDidStart(command); else ((IUnitCommandEndHandler)trace).HandleUnitCommandDidEnd(command); }
         void Act(UnitCommand command, UnitCommand.ResultType result) { CavalierChassisProbe.Put(command, "Type", command is UnitUseAbility ? ((UnitUseAbility)command).Spell.Blueprint.ActionType : UnitCommand.CommandType.Standard); CavalierChassisProbe.Put(command, "Result", result); ((IUnitCommandActHandler)trace).HandleUnitCommandDidAct(command); }
@@ -445,12 +452,14 @@ public static partial class CavalierChassisProbe
         }
         void Next()
         {
+            // A turn takes its frames, played or not, though the clock stands still in it.
+            if (OrderStubs.Current != null) Pass(0.1);
             UnitEntityData unit;
             do { slot++; if (slot % order.Count == 0) { slot = 0; opened += TimeSpan.FromSeconds(6); SetMember(game.TurnBasedCombatController, "RoundNumber", game.TurnBasedCombatController.RoundNumber + 1); } unit = order[slot]; }
             while (gone.Contains(Who(unit)) || !unit.Descriptor.State.IsConscious || Riding && ReferenceEquals(unit, units["riderMount"]));
-            Over(); traceType.GetMethod("Flush", F).Invoke(trace, null); var start = opened + TimeSpan.FromSeconds(6.0 * slot / order.Count); if (start < game.Player.GameTime) start = game.Player.GameTime; game.Player.GameTime = start; OrderStubs.TurnStart = start; OrderStubs.Current = unit;
+            if (flame.Late) flame.Drop(); Over(); traceType.GetMethod("Flush", F).Invoke(trace, null); var start = opened + TimeSpan.FromSeconds(6.0 * slot / order.Count); if (start < game.Player.GameTime) start = game.Player.GameTime; game.Player.GameTime = start; OrderStubs.TurnStart = start; OrderStubs.Current = unit;
             var turn = (TurnController)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(TurnController)); Field(turn, "Unit", unit); SetMember(turn, "Status", TurnController.TurnStatus.Acting); Field(game.TurnBasedCombatController, "m_CurrentTurn", turn);
-            var state = unit.CombatState; state.Cooldown.Initiative = state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; Prepare(unit); Pass(0.1); FlameWorld.Begins(unit, Riding && ReferenceEquals(unit, units["rider"]) ? units["riderMount"] : null);
+            var state = unit.CombatState; state.Cooldown.Initiative = state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; Prepare(unit); Pass(0.1); flame.Overlook(unit, true); FlameWorld.Begins(unit, Riding && ReferenceEquals(unit, units["rider"]) ? units["riderMount"] : null); flame.Overlook(unit, false);
         }
 
         public JObject Play()
@@ -460,7 +469,7 @@ public static partial class CavalierChassisProbe
             trace = Activator.CreateInstance(traceType, F, null, new object[] { typeof(OrderStubs).GetMethod("Die", F), (Func<UnitEntityData, string>)Who, (Func<int>)(() => frame), (Func<bool>)(() => true), units.Values, (Func<RuleAttackWithWeapon, UnitCommand>)OrderOf }, null);
             banner.Level = () => new[] { "rider", "second" }.Where(units.ContainsKey).Max(n => units[n].Descriptor.Progression.CharacterLevel); RulebookEventBus.GlobalRulebookSubscribers.Subscribe(banner);
             if (orderFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(meddler);
-            var flame = new FlameWorld.Meddler { Fault = orderFault, Rider = units["rider"], Print = key => (BlueprintBuff)Print(key) }; var breadth = new BreadthMeddler { Units = units }; if (orderFault != "") { EventBus.Subscribe(flame); EventBus.Subscribe(breadth); }
+            flame = new FlameWorld.Meddler { Fault = orderFault, Rider = units["rider"], Print = key => (BlueprintBuff)Print(key) }; var breadth = new BreadthMeddler { Units = units }; if (orderFault != "") { EventBus.Subscribe(flame); EventBus.Subscribe(breadth); }
             try
             {
                 foreach (JObject step in (JArray)plan["steps"])
@@ -471,6 +480,8 @@ public static partial class CavalierChassisProbe
                     var row = new JObject { { "id", id }, { "do", kind }, { "f", frame }, { "t", now() }, { "events", Events.Count } }; rows.Add(row); row["before"] = new JArray(seen.Select(State).ToArray()); row["result"] = result; Pass(0.1);
                     foreach (var dice in step["dice"] as JArray ?? new JArray()) traceType.GetMethod("Declare", F).Invoke(trace, new object[] { (string)dice["unit"] == "*" ? null : units[(string)dice["unit"]], (string)dice["roll"], (string)dice["die"], dice["values"].Select(v => (int)v).ToArray() });
                     if (injected.Contains(kind)) result["injected"] = true;
+                    // A step named after the "@" of a fault: the foes beside its target do not see the rider then.
+                    OrderStubs.Unseeing.Clear(); if (id == unseenAt) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
                     switch (kind)
                     {
                         case "arena": To("rider", 0f); Place(units["riderMount"], 0f); break;
@@ -511,11 +522,13 @@ public static partial class CavalierChassisProbe
                             if (orderFault == "unlinked-delivery" && actor == "main") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
                             if ((bool?)step["hold"] != true) Pass(0.4); result["attacks"] = 1; break;
                         case "stop": if (held != null && held.Index < held.Count) Phase(held.Command, false, UnitCommand.ResultType.Interrupt); holding = null; held = null; result["stopped"] = true; break;
-                        case "observe": result["units"] = new JArray(step["units"].Select(n => State((string)n)).ToArray()); break;
+                        case "observe": result["units"] = new JArray(step["units"].Select(n => State((string)n)).ToArray());
+                            if (step["ability"] != null) { var asked = units[actor].Descriptor.Abilities.GetAbility((BlueprintAbility)Print(step["ability"])); result["targets"] = (JArray)K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanTargets", F).Invoke(null, new object[] { asked == null ? null : asked.Data, step["units"].Select(n => units[(string)n]).ToArray(), (Func<UnitEntityData, string>)Who }); }
+                            break;
                         case "mode": if (rows.Count > 1) result["restored"] = Returned(); OrderStubs.TurnBased = (bool)step["turnBased"]; OrderStubs.Current = null; Field(game.TurnBasedCombatController, "m_CurrentTurn", null); break;
                         case "save": Save(result); break;
-                        case "end": Over(); break;
-                        case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); } else Wait(step, on); break;
+                        case "end": if (orderFault == "offer-early" && flame.Entered) { flame.Drop(); Pass(0.1); } Over(); break;
+                        case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); if (orderFault == "offer-forgets") flame.Retarget(""); } else Wait(step, on); break;
                         default: throw new InvalidOperationException("The offline world plays no step " + kind);
                     }
                     traceType.GetMethod("Flush", F).Invoke(trace, null);
@@ -573,7 +586,7 @@ public static partial class CavalierChassisProbe
     public static string PlayOrderPlan(Assembly product, string text, string fault) { return PlayOrderPlan(product, text, fault, ""); }
     public static string PlayOrderPlan(Assembly product, string text, string fault, string loaded)
     {
-        CockatriceStart(product); orderFault = fault ?? ""; OrderStubs.Chance = null; if (orderFault.StartsWith("seed-")) { OrderStubs.Chance = new Random(int.Parse(orderFault.Substring(5))); orderFault = ""; } reported.Clear(); CockatriceStubs.Faults.Clear(); swordLog.Clear(); field.Clear(); const string owner = "kmc.test.cavalier.orderworld"; var plan = JObject.Parse(text);
+        CockatriceStart(product); orderFault = fault ?? ""; unseenAt = ""; OrderStubs.Unseeing.Clear(); OrderStubs.Chance = null; if (orderFault.Contains("@")) { unseenAt = orderFault.Split('@')[1]; orderFault = orderFault.Split('@')[0]; } if (orderFault.StartsWith("seed-")) { OrderStubs.Chance = new Random(int.Parse(orderFault.Substring(5))); orderFault = ""; } reported.Clear(); CockatriceStubs.Faults.Clear(); swordLog.Clear(); field.Clear(); const string owner = "kmc.test.cavalier.orderworld"; var plan = JObject.Parse(text);
         OrderStubs.TurnBased = OrderStubs.Fighting = false; OrderStubs.Current = null; OrderStubs.Hands.Clear(); OrderStubs.Party.Clear(); OrderStubs.Bodies.Clear(); ridden = ridingIt = null;
         Type service = K("KingmakerMountedCombat.Integration.CavalierChallengeService"), patches = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods"), liege = K("KingmakerMountedCombat.Integration.CavalierLionLiege"), cockatrice = K("KingmakerMountedCombat.Integration.CavalierCockatrice");
         var harmony = HarmonyInstance.Create(owner); FieldInfo instance = typeof(Game).GetField("s_Instance", F); BlueprintBuff mark = null;
@@ -597,7 +610,7 @@ public static partial class CavalierChassisProbe
             old(Native(difficulty, "get_CritsOnParty"), "Crits"); old(Native(difficulty, "get_StatsAdjustmentsType"), "Adjust"); old(Native(difficulty, "get_TrueDeath"), "True"); old(Native(typeof(UnitEntityView), "get_IsGetUp"), "False"); old(Native(typeof(UnitEntityView), "HandleDamage"), "Skip");
             old(Native(entity, "get_IsPlayerFaction"), "False"); old(Native(typeof(UnitDescriptor), "get_IsPlayerFaction"), "False"); old(Native(entity, "get_IsPlayersEnemy"), "False"); old(typeof(UnitDescriptor).GetMethod("ToString"), "Words"); old(typeof(UnitCommand).GetMethod("ToString"), "Words"); old(typeof(TargetWrapper).GetMethod("ToString"), "Words");
             own(Native(entity, "IsEnemy"), "Hostile"); own(Native(entity, "IsAlly"), "Friendly"); old(Native(entity, "get_HasMotionThisTick"), "False"); old(Native(typeof(EntityDataBase), "get_IsInGame"), "True"); old(typeof(EntityDataBase).GetProperty("IsVisibleForPlayer", F).DeclaringType.GetProperty("IsVisibleForPlayer").GetGetMethod(true), "True"); own(Native(entity, "GetFirstWeapon"), "Weapon"); own(Native(typeof(UnitEntityView), "get_Corpulence"), "Body"); own(Native(typeof(UnitEngagementExtension), "IsEngage"), "Engages"); own(Native(typeof(Kingmaker.Designers.GameHelper), "IsUnitInRange"), "Near");
-            old(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "True"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); old(Native(typeof(UnitState), "UpdateStatusEffect"), "Skip"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
+            own(entity.GetMethod("HasLOS", F, null, new[] { entity }, null), "Looks"); old(Native(typeof(UnitState), "get_CanAct"), "Acts"); old(Native(typeof(UnitState), "UpdateStatusEffect"), "Skip"); old(Native(typeof(UnitState), "get_IsHelpless"), "False"); old(typeof(UnitGroupMemory).GetMethod("Contains", new[] { entity }), "True"); old(Native(entity, "get_Memory"), "MemoryOf");
             old(Native(typeof(UnitCombatEngagementController), "TickUnit"), "Skip"); old(Native(entity, "get_AreHandsBusyWithAnimation"), "False"); old(Native(typeof(Game), "get_IsPaused"), "False"); old(Native(typeof(UnitCommand), "get_IsUnitEnoughClose"), "True"); old(Native(typeof(UnitCommand), "TurnToTarget"), "Skip"); old(Native(typeof(UnitAttackOfOpportunity), "OnRun"), "Skip");
             old(Native(typeof(Kingmaker.Controllers.Units.UnitStealthExtension), "InStealthFor"), "False"); old(Native(entity, "CanAttack"), "True"); old(Native(entity, "UpdateGroup"), "Skip"); old(Native(typeof(UnitEntityView), "HideOffWeapon"), "Skip"); old(Native(hands, "IsUpdateScheduledFor"), "False"); own(Native(typeof(ItemEntityWeapon), "get_HoldInTwoHands"), "Two");
             own(Native(typeof(CombatController), "IsInTurnBasedCombat"), "Mode"); own(Native(typeof(CombatController), "get_CurrentUnit"), "Turn"); own(Native(typeof(CombatController), "get_TurnStartTime"), "Start"); stub(typeof(Fact).GetMethod("get_Name", F), typeof(CavalierChassisProbe), "SixthFactName");

@@ -10,15 +10,15 @@ function Rolled([string]$Step, [int]$Die, [bool]$Rushed) {
     if ($Rushed) { if ($given[0].unit -cne 'rider') { throw "$Step gave the Rush to $($given[0].unit)." }; Assert-KmcPlanGiven $given[0] 6 "The Rush of $Step" }; return $all[0]
 }
 # The one order that walked a step's whole way: metres, seconds, speed. A walk is cut into parts where the mover's speed changes; the engine may take a
-# bonus away in the frame of the last step, so half a metre at the end may be another part.
-function Walk([string]$Step) {
+# Rush away in the frame in which the path is over, so the one last step of a first move may be another part; a mover still on its path may not.
+function Walk([string]$Step, [bool]$Rushed = $false) {
     $row = Get-KmcPlanRow $Run $Step; $walks = @($row.result.walks); if ($row.result.orders -ne 1 -or $walks.Count -ne 1) { throw "$Step took $($row.result.orders) orders: no single move." }; $parts = @($walks[0]); $all = 0.0; foreach ($part in $parts) { $all += [double]$part[0] }
-    if ($all -lt 5 -or $parts.Count -gt 2 -or $parts.Count -eq 2 -and [double]$parts[1][0] -gt 0.5) { throw "The speed changed on the way in ${Step}: $(@($parts | ForEach-Object { @($_) -join '/' }) -join ' ')" }
+    if ($all -lt 5 -or $parts.Count -gt 2 -or $parts.Count -eq 2 -and (-not $Rushed -or $parts[1][3] -ne 1 -or $parts[1][4] -ne 0)) { throw "The speed changed on the way in ${Step}: $(@($parts | ForEach-Object { @($_) -join '/' }) -join ' ')" }
     return [pscustomobject]@{ rate = [double]$parts[0][0] / [double]$parts[0][1]; speed = [int]$parts[0][2] }
 }
 function FirstMove([string]$Roll, [string]$Out, [string]$Back, [string]$Mover) {
     $given = @(Given $Roll $rush)[0]; [void](Rolled $Roll 11 $true); $base = [int](Get-KmcPlanState $Run $Roll $Mover -Before).speed; $with = [int](Get-KmcPlanState $Run $Roll $Mover).speed; Assert-KmcPlanEqual ($with - $base) 10 "the speed of $Mover after the roll"
-    $one = Walk $Out; $two = Walk $Back; Assert-KmcPlanEqual $one.speed $with 'the speed of the first move'; Assert-KmcPlanEqual $two.speed $base 'the speed of the second move'; Assert-KmcPlanEqual ([int](Get-KmcPlanState $Run $Out $Mover).speed) $base 'the speed after the first move'
+    $one = Walk $Out $true; $two = Walk $Back; Assert-KmcPlanEqual $one.speed $with 'the speed of the first move'; Assert-KmcPlanEqual $two.speed $base 'the speed of the second move'; Assert-KmcPlanEqual ([int](Get-KmcPlanState $Run $Out $Mover).speed) $base 'the speed after the first move'
     # What the two moves really covered a second, against their speeds: starting and stopping cost the faster one more.
     $ratio = $one.rate / $two.rate; $wanted = $with / $base; if ($ratio -lt 1 + 0.5 * ($wanted - 1) -or $ratio -gt 1.1 * $wanted) { throw "The first move was $([Math]::Round($ratio, 3)) times as fast as the second, not $([Math]::Round($wanted, 3))." }
     Assert-KmcPlanTrue ([double](Get-KmcPlanRow $Run $Out).done.t -lt [double]$given.end) 'The first move ended after the Rush''s six seconds.'
@@ -43,9 +43,9 @@ Case 'C07B-1 struck while he waits to act he is not flat-footed with the Rush, a
         [void](Rolled $row[0] $row[3] (-not $row[4])); $s = Get-KmcPlanStrike $Run $row[1] -By $row[2] -To 'rider' -Charge $false; $roll = @(Get-KmcPlanEvents $Run $row[0] 'init' @{ by = 'rider' })[0]; Assert-KmcPlanEqual (@($s.attack.waiting) -ccontains 'rider') $true "$($row[1]): he still waited at the blow"; Assert-KmcPlanTrue ([double]$s.attack.t - [double]$roll.t -lt 5) "$($row[1]) fell when his turn to act was near."; Assert-KmcPlanEqual $s.roll.flatFooted $row[4] "$($row[1]) flat-footed"
     }
 }
-Case 'C07B-2 with the preference off a critical demoralizes nobody and costs nothing' { $s = Critical 'crit-off'; Fit 'crit-off' $s 't-two'; Assert-KmcPlanEqual (Swift 'crit-off' -Before) 0 'the swift action before'; Quiet 'crit-off'; Assert-KmcPlanEqual (Uses 'crit-off' $use) 1 'uses left'; Assert-KmcPlanEqual (Toggled $s) 0 'the preference' }
+Case 'C07B-2 with the preference off a critical demoralizes nobody and costs nothing' { $s = Critical 'crit-off'; Fit 'crit-off' $s 't-two'; Assert-KmcPlanSeen $s 't-two' 'crit-off'; Assert-KmcPlanEqual (Swift 'crit-off' -Before) 0 'the swift action before'; Quiet 'crit-off'; Assert-KmcPlanEqual (Uses 'crit-off' $use) 1 'uses left'; Assert-KmcPlanEqual (Toggled $s) 0 'the preference' }
 Case 'C07B-2 with it on a critical demoralizes both foes once for one swift action and the fight''s one use' { [void](Daunted 'crit-on' @('t-one','t-two')) }
-Case 'C07B-2 a second critical in the fight does nothing although his swift action is free, the preference on and both foes there' { $s = Critical 'crit-again'; Fit 'crit-again' $s 't-two'; Assert-KmcPlanEqual (Toggled $s) 1 'the preference'; Assert-KmcPlanEqual (Swift 'crit-again' -Before) 0 'the swift action before'; Quiet 'crit-again'; Assert-KmcPlanEqual (Uses 'crit-again' $use) 0 'uses left' }
+Case 'C07B-2 a second critical in the fight does nothing although his swift action is free, the preference on and both foes there' { $s = Critical 'crit-again'; Fit 'crit-again' $s 't-two'; Assert-KmcPlanSeen $s 't-two' 'crit-again'; Assert-KmcPlanEqual (Toggled $s) 1 'the preference'; Assert-KmcPlanEqual (Swift 'crit-again' -Before) 0 'the swift action before'; Quiet 'crit-again'; Assert-KmcPlanEqual (Uses 'crit-again' $use) 0 'uses left' }
 Case 'C07B-2 in the next fight the use is back, and a critical that fells his mark demoralizes the other foe and leaves the offer, whose six seconds the spent swift action covers' {
     $s = Daunted 'crit-mark' @('t-side'); Assert-KmcPlanTrue ([int]$s.deal.hp -le 0) 'The mark stood.'; $given = @(Given 'crit-mark' $offer); Assert-KmcPlanEqual $given.Count 1 'offers'; Assert-KmcPlanEnded $Run $given[0] 6 'The offer'
     $state = Get-KmcPlanState $Run 'seen-offer' 'rider'; Assert-KmcPlanRunning $state $given[0] 'The offer'; $left = @(Get-KmcPlanBuffs $state $offer)[0]; Assert-KmcPlanTrue ([double]$state.actions[2] -ge [double]$left.seconds - 0.05) "His swift action is free $($state.actions[2]) s later, before the offer ends in $($left.seconds) s."
