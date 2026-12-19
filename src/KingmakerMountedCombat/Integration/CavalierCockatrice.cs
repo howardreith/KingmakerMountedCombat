@@ -352,8 +352,8 @@ namespace KingmakerMountedCombat.Integration
     {
         // The source of an opportunity that a teamwork feat alone earned. CavalierOpportunity delivers it, but it does not go back to Steal Glory.
         private static readonly object Teamwork = new object();
-        // Weak, unsaved: who has answered a strike.
-        private static readonly ConditionalWeakTable<RuleAttackRoll, HashSet<UnitEntityData>> answered = new ConditionalWeakTable<RuleAttackRoll, HashSet<UnitEntityData>>();
+        // Weak, unsaved: for whom a strike was judged, and whether it is settled for him.
+        private static readonly ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, bool>> judged = new ConditionalWeakTable<RuleAttackRoll, Dictionary<UnitEntityData, bool>>();
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
 
@@ -364,6 +364,8 @@ namespace KingmakerMountedCombat.Integration
         // left it stays without one, whatever native restores before its next tick; otherwise Steal Glory, or the first native trigger
         // where Steal Glory has no say (a foe out of reach, a critical hit that goes back to Steal Glory itself), makes the one request.
         // Who delivers it and what it goes back to are two things: to Steal Glory only if Steal Glory earned it or the hit itself does.
+        // Whether it earned it is judged once, while the roll is made: a foe who is an enemy or in reach only by the time of the damage
+        // was neither at the hit.
         private bool Answers(RuleAttackRoll evt, bool asked)
         {
             // Without the prefix below, the native answer and this one would both come.
@@ -371,14 +373,15 @@ namespace KingmakerMountedCombat.Integration
             var self = Owner.Unit;
             var target = evt.Target;
             var origin = CavalierOpportunity.OriginOf(evt);
-            if (answered.TryGetValue(evt, out var units) && units.Contains(self)) return true;
+            bool settled = false, known = judged.TryGetValue(evt, out var units) && units.TryGetValue(self, out settled);
+            if (settled) return true;
             if (!evt.IsCriticalConfirmed || !evt.IsHit || ReferenceEquals(evt.Initiator, self) || ReferenceEquals(target?.View, null)) return false;
             var available = self.CombatState.CanAttackOfOpportunity;
-            var earned = CavalierCockatriceRules.StealsGlory(true, true, false, origin is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), available, CavalierCockatrice.Threatens(self, target));
-            if (available && !asked && !earned) return false;
-            answered.GetOrCreateValue(evt).Add(self);
-            if (available) CavalierOpportunity.Offer(earned ? this : origin as CavalierStealGlory ?? Teamwork, self, target, evt, () => (asked || Fact != null && Fact.Active) && CavalierCockatrice.Threatens(self, target));
-            return true;
+            var earned = !known && !evt.IsTriggererd && CavalierCockatriceRules.StealsGlory(true, true, false, origin is CavalierStealGlory, !target.Descriptor.State.IsDead && self.IsEnemy(target), available, CavalierCockatrice.Threatens(self, target));
+            settled = !available || asked || earned;
+            judged.GetOrCreateValue(evt)[self] = settled;
+            if (settled && available) CavalierOpportunity.Offer(earned ? this : origin as CavalierStealGlory ?? Teamwork, self, target, evt, () => (asked || Fact != null && Fact.Active) && CavalierCockatrice.Threatens(self, target));
+            return settled;
         }
 
         // Harmony prefix of the native ForceAttackOfOpportunity: native triggers for the same strike (Outflank, Seize the Moment,

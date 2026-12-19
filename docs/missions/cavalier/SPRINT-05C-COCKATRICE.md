@@ -43,7 +43,7 @@ The bonus needs the Cavalier to threaten the mark and nobody else to. "Nobody el
 
 ## What goes back to Steal Glory
 
-An attack goes back to Steal Glory if its own delivery does, or if the attack that its native reason names, on the same foe, does, and so on up that chain (at most eight links; an attack that names itself ends it). Nothing else does. Its own delivery does when Steal Glory earned the opportunity, or when native gave it because of an attack that goes back. Who delivers an opportunity is another question: one that only a teamwork feat earned (a foe out of reach at the hit) is also delivered by `CavalierOpportunity`, with its second look and its single payment, but goes back to nothing, so its critical hit is answered like any other.
+An attack goes back to Steal Glory if its own delivery does, or if the attack that its native reason names, on the same foe, does, and so on up that chain (at most eight links; an attack that names itself ends it). Nothing else does. Its own delivery does when Steal Glory earned the opportunity, or when native gave it because of an attack that goes back. Who delivers an opportunity is another question: one that only a teamwork feat earned (a foe out of reach at the hit) is also delivered by `CavalierOpportunity`, with its second look and its single payment, but goes back to nothing, so its critical hit is answered like any other. Whether Steal Glory earned it is judged once for each Cavalier and hit, while the roll is made, and remembered: a foe who becomes an enemy again between the roll and its damage (Dispelling Attack ends a domination) gives an opportunity to Opportunist, not to Steal Glory.
 
 | What makes an attack, or asks for one, out of an attack | Goes back |
 | --- | --- |
@@ -65,7 +65,7 @@ The last two rows are decided by the reason alone. Such an attack can follow on 
 | --- | --- |
 | Before it, for X or another foe | Native's, in its place. If it is for X the list already shows the pair, and nothing is added |
 | During it, for X, any number, before or after Steal Glory | One request in all; none is paid from the list |
-| Because of its damage, at once or when a projectile lands | The same hit: answered by the same request, or unanswered for good |
+| Because of its damage, at once or when a projectile lands | The same hit: answered by the same request, or unanswered for good if no opportunity was left at the hit. If Steal Glory was judged and had not earned it, one request of the native trigger |
 | During it, for another foe or inside a maneuver | Native's |
 | After it, independent | Native's, behind the shown pair; that pair is taken out, native's stay in order |
 | No opportunity at the hit, given back before the tick (cooldown, or the own turn in turn-based combat) | The hit stays unanswered; the next one is answered |

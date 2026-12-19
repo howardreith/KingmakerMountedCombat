@@ -530,6 +530,14 @@ public static partial class CavalierChassisProbe
         public void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { }
         public void OnEventDidTrigger(RuleAttackWithWeapon evt) { if (Times-- <= 0) return; var next = new RuleAttackWithWeapon(Attacker, Other, Arm(AttackType.Melee), 0) { Maximized = true }; if (Linked) next.Reason = evt; Rulebook.Trigger(next); }
     }
+    // What an attacker's own trigger does when his attack has rolled (Dispelling Attack, Outflank): after the handlers that watch every attack.
+    sealed class AfterHisRoll : Kingmaker.PubSubSystem.IInitiatorRulebookHandler<RuleAttackRoll>
+    {
+        public UnitEntityData Attacker; public Action Does;
+        public UnitEntityData GetSubscribingUnit() { return Attacker; }
+        public void OnEventAboutToTrigger(RuleAttackRoll evt) { }
+        public void OnEventDidTrigger(RuleAttackRoll evt) { Does(); }
+    }
     // How the lab's observers follow the term: at the completion of the weapon statistics.
     sealed class TermsObserver : Kingmaker.PubSubSystem.IGlobalRulebookHandler<RuleCalculateWeaponStats>
     {
@@ -1067,6 +1075,18 @@ public static partial class CavalierChassisProbe
             Reaches(rider, foe, false); Forget(second, foe); crit(ally, foe, 20, 19); Reaches(rider, foe, true); Reaches(second, foe, true); critical(); int his = Frames(rider, 1); bool hit = CockatriceStubs.Struck.Count == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed; once = Frames(second, 4);
             Check(his == 1 && hit && left(rider) == 2 && once == 1 && left(second) == 2, "C05C-2 an opportunity only Seize the Moment earned, " + (has ? "the Cavalier also has Steal Glory, " + (nativeFirst ? "after" : "before") + " it" : "control without Steal Glory") + ": its critical hit is answered by a second Cavalier, once (" + his + ", " + once + ")");
         }
+        // Steal Glory is judged at the hit. What makes the foe an enemy again, or gives the feature, between the roll and its damage earns it
+        // nothing: Opportunist then asks for that damage, and the attack it gets goes back to nothing.
+        foreach (string then in new[] { "the foe was friendly at the hit", "control, the same without Steal Glory", "Steal Glory came after the hit", "control, the foe was hostile at the hit" })
+        {
+            fresh(true); bool friendly = then.Contains("friendly") || then.Contains("without"), genuine = then.Contains("hostile"); if (!friendly && !genuine || then.Contains("without")) rider.Descriptor.Progression.Features.RemoveFact(glory);
+            Give(rider, "Opportunist", New<Opportunist>("$Opportunist"), null); var opportunist = (Opportunist)rider.Descriptor.Progression.Features.RawFacts.Last().Components.Single(); if (!friendly) Forget(second, foe); int side = CockatriceStubs.Side[foe]; if (friendly) CockatriceStubs.Side[foe] = CockatriceStubs.Side[rider];
+            var struck = crit(ally, foe, 20, 19); CockatriceStubs.Side[foe] = side; Reaches(second, foe, true); if (!friendly && !genuine) rider.Descriptor.Progression.Features.AddFeature(glory); int before = ((IList)K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetField("waiting", F).GetValue(null)).Count;
+            var wound = hurt(ally, foe, struck); within(wound, () => opportunist.OnEventDidTrigger(wound)); critical(); int his = Frames(rider, 1); bool hit = CockatriceStubs.Struck.Count == 1 && CockatriceStubs.Struck[0].AttackRoll.IsCriticalConfirmed; once = Frames(second, 4);
+            Check(before == (genuine ? 1 : 0) && his == 1 && hit && left(rider) == 2 && once == (genuine ? 0 : 1) && left(second) == 3 - once, "C05C-2 Opportunist on the damage, " + then + ": one attack, and its critical hit is " + (genuine ? "not answered, because Steal Glory had earned it" : "answered by a second Cavalier, once") + " (" + before + ", " + his + ", " + once + ")");
+        }
+        fresh(true); CockatriceStubs.Side[foe] = CockatriceStubs.Side[rider]; bool turned = false; using (Kingmaker.PubSubSystem.EventBus.Subscribe(new AfterHisRoll { Attacker = ally, Does = () => { turned = true; CockatriceStubs.Side[foe] = 2; Request(rider, foe); } })) crit(ally, foe, 20, 19);
+        critical(); made = Targets(rider, foe, 1); once = Frames(second, 4); Check(turned && made == "X" && left(rider) == 2 && once == 1 && left(second) == 2, "C05C-2 a foe who turns hostile by the attacker's own trigger, before another one asks in the same roll: the same (" + made + ", " + once + ")");
 
         // An ordinary ally whose only right to attack is the Cavalier's Outflank with Solo Tactics.
         Func<bool, RuleAttackRoll> answer = scores => { crit(ally, foe, 20, 19); if (scores) critical(); Frames(rider, 1); return CockatriceStubs.Struck.Single(a => ReferenceEquals(a.Initiator, rider)).AttackRoll; };
