@@ -6531,7 +6531,9 @@ try {
             $ruleProbeSource.Contains('subscription = EventBus.Subscribe(this);') -and
             -not $ruleProbeSource.Contains('IRulebookHandler<')) 'combat Rulebook probe is not registered through the exact global Rulebook subscriber surface'
         Assert-Test ($commandSource.Contains('class MountedPairAttackCommand : MountedPairSingleAttack') -and
-            $commandSource.Contains('return base.OnAction();') -and
+            [regex]::Matches($commandSource, 'base\.OnAction\(\)').Count -eq 1 -and
+            $commandSource.Contains('try { result = base.OnAction(); }') -and
+            $commandSource.Contains('return result;') -and
             $commandSource.Contains('base.OnTick();') -and
             -not $singleAttackSource.Contains('IgnoreCooldown(') -and
             -not $commandSource.Contains('childAttack.Tick();') -and
