@@ -126,10 +126,6 @@ $said = [ordered]@{ whole = (Ask { } $false); loaded = (Ask { param($r) $r.obser
             foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-result.json','cavalier-display-start.json','profile-recovery.json','launcher-failure.json')) { $path = Join-Path $LabRoot ('runtime-evidence\' + $run + '\' + $leaf); if (Test-Path -LiteralPath $path) { Write-Text (Join-Path $owing ('runtime-evidence\' + $run + '\' + $leaf)) ([IO.File]::ReadAllText($path)) } }
         }
         Check (@($incidents | Where-Object { (Get-KmcVerdictDebt $owing $_).Count -ne 0 }).Count -eq 0) 'real incidents: a recovered profile settles the three failed runs'
-        # One old launch stopped after staging and before any game. Its launcher wrote that down, so its two receipts settle it, and nothing less.
-        $stopped = 'gunslinger-click-compat-smoke-140'; $failure = Join-Path $owing ('runtime-evidence\' + $stopped + '\launcher-failure.json'); $receipt = Join-Path $owing ('runtime-state\transactions\' + $stopped + '.json'); $was = @([IO.File]::ReadAllText($failure), [IO.File]::ReadAllText($receipt)); $settled = (Get-KmcVerdictDebt $owing $stopped).Count -eq 0
-        [IO.File]::Delete($failure); $silent = (Get-KmcVerdictDebt $owing $stopped).Count -ne 0; Write-Text $failure $was[0]; [IO.File]::Delete($receipt); $unstaged = (Get-KmcVerdictDebt $owing $stopped).Count -ne 0; Write-Text $receipt $was[1]
-        Check ($settled -and $silent -and $unstaged) 'real incidents: a launch that started no game is settled by its failure record and both receipts, and not without any of them'
         $first = Join-Path $owing ('runtime-evidence\' + $incidents[0]); $whole = @{}; foreach ($leaf in @('profile-recovery.json','cavalier-display-start.json','orchestration.json')) { $whole[$leaf] = [IO.File]::ReadAllText((Join-Path $first $leaf)) }
         $value = $whole['profile-recovery.json'] | ConvertFrom-Json; $value.snapshotSha256 = (Read-Own (Join-Path $owing ('runtime-evidence\' + $incidents[1] + '\profile-recovery.json'))).snapshotSha256; Write-Json (Join-Path $first 'profile-recovery.json') $value
         Check (Find-Text (Get-KmcVerdictDebt $owing $incidents[0]) 'did not start from this run''s own snapshot') 'real incidents: the first recovery with the snapshot of the second settles nothing'
@@ -156,7 +152,7 @@ $said = [ordered]@{ whole = (Ask { } $false); loaded = (Ask { param($r) $r.obser
         Check (@($incidents | Where-Object { -not (Find-Text (Get-KmcVerdictDebt $owing $_) 'no recovery of this run is') }).Count -eq 0) 'real incidents: without that recovery each of them stays open, although its transaction says restored'
         $path = Join-Path $owing ('runtime-evidence\' + $incidents[0] + '\profile-recovery.json'); Write-Text $path ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-evidence\' + $incidents[1] + '\profile-recovery.json'))))
         Check ((Get-KmcVerdictDebt $owing $incidents[0]).Count -ne 0) 'real incidents: the recovery of another run settles nothing'
-        Check (@($named | Where-Object { (Get-KmcVerdictDebt $owing $_ $contract.resolved).Count -ne 0 -or ($_ -cne $stopped -and (Get-KmcVerdictDebt $owing $_).Count -eq 0) }).Count -eq 0) ('old receipts without a settlement stand only by the contract''s own list: ' + ($named -join ', '))
+        Check (@($named | Where-Object { (Get-KmcVerdictDebt $owing $_ $contract.resolved).Count -ne 0 -or (Get-KmcVerdictDebt $owing $_).Count -eq 0 }).Count -eq 0) ('old receipts without a settlement stand only by the contract''s own list: ' + ($named -join ', '))
         $path = Join-Path $owing ('runtime-state\run-transactions\' + $named[0] + '.json'); Write-Text $path ([IO.File]::ReadAllText($path) + "`n")
         Check ((Get-KmcVerdictDebt $owing $named[0] $contract.resolved).Count -ne 0) 'and only with their own bytes'
     } else { Write-Output '    UNASSESSED the incident receipts are not on this machine; five checks did not run' }

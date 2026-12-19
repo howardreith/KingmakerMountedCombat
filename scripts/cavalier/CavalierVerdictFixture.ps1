@@ -75,10 +75,16 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     Write-Json (Get-ReceiptPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(2).ToString('o'); restoredAtUtc = $started.AddSeconds(18).ToString('o'); modsDigestBefore = $b64; saveInventoryDigestBefore = $c64; restoredModsDigest = $b64; restoredSaveInventoryDigest = $c64
         modsRestored = $true; saveProtectionPassed = $true; baselineImmutable = $true; workingRestored = $true; saveWriteAllowlistPassed = $true; restorationErrors = @() })
     Write-Json (Get-ReceiptPath $Run 'transactions') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(3).ToString('o'); packageSha256 = $(if ($observer) { $script:observerHash } else { $script:packageHash }); beforeDigest = $b64; restoredDigest = $b64 })
+    Set-Written $Run $started.AddSeconds(19)
+}
+# Files are written when the run says so, not when this test makes them.
+function Set-Written([string]$Run, [DateTimeOffset]$At) {
+    foreach ($path in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -Recurse -File | ForEach-Object { $_.FullName }) + @((Get-ReceiptPath $Run), (Get-ReceiptPath $Run 'transactions') | Where-Object { Test-Path -LiteralPath $_ })) { [IO.File]::SetLastWriteTimeUtc($path, $At.UtcDateTime) }
+    $folder = Split-Path -Parent (Get-SnapshotPath $Run); if (Test-Path -LiteralPath $folder) { [IO.Directory]::SetCreationTimeUtc($folder, $At.UtcDateTime) }
 }
 
 $undo = New-Object Collections.Generic.List[object]; $kept = $null
-function Save-Before([string]$Path) { $undo.Add(@($Path, $(if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllBytes($Path) } else { $null }))) }
+function Save-Before([string]$Path) { $undo.Add(@($Path, $(if (Test-Path -LiteralPath $Path) { [IO.File]::ReadAllBytes($Path) } else { $null }), $(if (Test-Path -LiteralPath $Path) { [IO.File]::GetLastWriteTimeUtc($Path) }))) }
 function Read-Own([string]$Path) { return ([IO.File]::ReadAllText($Path) | ConvertFrom-Json) }
 function Edit-Json([string]$Path, [scriptblock]$Change) { Save-Before $Path; $value = Read-Own $Path; & $Change $value | Out-Null; Write-Json $Path $value }
 # The ledger's own hashes follow the changed files, so that only the content is left to give it away.
@@ -131,7 +137,7 @@ function Add-Earlier($Book, [string]$Selection, [string]$Run) {
     Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:reused'; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:10:00Z'; endedUtc = '2026-12-19T10:10:09Z' }) }
     return [pscustomobject]@{ runId = $Run; entry = 'synthetic-budget:reused'; result = 'FAIL'; refused = $true; cause = 'its run ID was taken by a run of an older build' }
 }
-function Undo-All { for ($i = $undo.Count - 1; $i -ge 0; $i--) { if ($null -eq $undo[$i][1]) { if (Test-Path -LiteralPath $undo[$i][0]) { [IO.File]::Delete($undo[$i][0]) } } else { [IO.File]::WriteAllBytes($undo[$i][0], $undo[$i][1]) } }; $undo.Clear() }
+function Undo-All { for ($i = $undo.Count - 1; $i -ge 0; $i--) { if ($null -eq $undo[$i][1]) { if (Test-Path -LiteralPath $undo[$i][0]) { [IO.File]::Delete($undo[$i][0]) } } else { [IO.File]::WriteAllBytes($undo[$i][0], $undo[$i][1]); [IO.File]::SetLastWriteTimeUtc($undo[$i][0], $undo[$i][2]) } }; $undo.Clear(); foreach ($name in @('runtime-backups','runtime-evidence','runtime-staging')) { $place = Join-Path $lab $name; if (Test-Path -LiteralPath $place) { foreach ($folder in @(Get-ChildItem -LiteralPath $place -Directory | Where-Object { @(Get-ChildItem -LiteralPath $_.FullName -Recurse -File).Count -eq 0 })) { Remove-Item -LiteralPath $folder.FullName -Recurse } } } }
 function Get-Book { return ($script:text | ConvertFrom-Json) }
 # The author still claims a release; the verdict must be HOLD, for the expected reason.
 function Refuse([string]$Name, [string]$Pattern, [scriptblock]$Change) {

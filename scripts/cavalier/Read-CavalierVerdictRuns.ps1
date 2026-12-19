@@ -39,6 +39,7 @@ function Read-KmcVerdictValue($Record, [string]$Path) {
 }
 function ConvertTo-KmcVerdictText($Value) { return (ConvertTo-Json -InputObject $Value -Depth 6 -Compress) }
 function Test-KmcVerdictObservation($Observation, $Game, [string]$Folder) {
+    if (@($Observation.checks).Count -eq 0 -or @($Observation.checks | Where-Object { $null -eq $_ -or @($_.PSObject.Properties | Where-Object { $_.Name -cnotin @('at','file','call') }).Count -eq 0 }).Count -ne 0) { throw 'the contract names no check for it' }
     foreach ($check in @($Observation.checks)) {
         $record = $(if ($null -ne $check.PSObject.Properties['file']) { Read-KmcJson (Join-Path $Folder ([string]$check.file)) } else { $Game })
         $value = Read-KmcVerdictValue $record ([string]$check.at); $what = [string]$check.at

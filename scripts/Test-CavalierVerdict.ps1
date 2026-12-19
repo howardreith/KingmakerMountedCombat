@@ -1,6 +1,6 @@
 # Focused gate of Sprint 08C (C08C-1): the Cavalier qualification ledger and its rules (scripts/cavalier/CavalierVerdict.ps1).
 #   no parameter        the gate, first of three parts that can run at the same time: the contract against the charter and the plans, the tracked
-#                       ledger and its page, a complete synthetic set, the corruptions of its claims, candidate, gate log, reviews and issues, and
+#                       ledger and its page, a complete synthetic set, the corruptions of its claims, refusals, candidate, gate log, reviews and issues, and
 #                       mixed results. Test-CavalierVerdictRefusals.ps1 corrupts the evidence, launches and restoration of the same set, and
 #                       Test-CavalierVerdictEvidence.ps1 replays real evidence, real incidents and a real gate log.
 #   -Ledger <path>      reads one ledger against the lab and prints its verdict. Exit 0: valid, HOLD or not. Exit 2: it claims too much.
@@ -151,6 +151,27 @@ try {
     $small = [pscustomobject]@{ commit = $script:commit; dllLength = 10485759 }; $large = [pscustomobject]@{ commit = $script:commit; dllLength = 10485760 }
     Check ((Test-KmcVerdictClosure $null $contract.issues.K02 $small $lab $source) -ceq '' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $large $lab $source) -cmatch '10485760 bytes' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $null $lab $source) -cmatch 'no candidate') 'the size issue closes by the packaged DLL alone'
     Refuse 'an open blocking issue' 'Open blocking issue K01' { param($b) $b.issues[0].status = 'open' }
+
+    # A refusal leaves nothing, whatever the file that is left is called. A launch of its own, refused by the ledger, with one trace under its ID.
+    $hollow = 'synthetic-cavalier-removal-absent-02'
+    function Add-Hollow($Book, [string]$Path) {
+        Save-Before $budgetPath; $budget = Read-Own $budgetPath; $budget.entries = @($budget.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:hollow'; kind = 'native'; selection = 'cavalier-removal-absent/-/launch/' + $hollow; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:20:00Z'; endedUtc = '2026-12-19T10:20:20Z' }); Write-Json $budgetPath $budget
+        if ($Path) { $file = Join-Path $lab $Path; Save-Before $file; Write-Json $file ([ordered]@{ synthetic = $note; runId = $hollow }) }
+        $case = Get-Case $Book 'cavalier-removal-absent'; $case.attempts = @([pscustomobject]@{ runId = $hollow; entry = 'synthetic-budget:hollow'; result = 'FAIL'; refused = $true; cause = 'called a refusal' }) + @($case.attempts)
+    }
+    $book = Get-Book; Add-Hollow $book ''; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($verdict.label -ceq $complete.label) 'a refusal that left nothing at all stands beside a later pass'
+    foreach ($leaf in @('observer-request.json','base-game-isolation-admission.json','base-game-isolation-result.json','profile-cache-changes.json','a-file-nobody-knows.txt')) { Refuse ('a refusal with ' + $leaf + ' left behind') 'it left evidence, so it was not refused before its transaction' { param($b) Add-Hollow $b ('runtime-evidence\' + $hollow + '\' + $leaf) } }
+    foreach ($place in @('run-transactions','transactions','save-transactions')) { Refuse ('a refusal with a receipt in ' + $place) 'it opened a transaction, so it was not refused before one' { param($b) Add-Hollow $b ('runtime-state\' + $place + '\' + $hollow + '.json') } }
+    foreach ($place in @('runtime-staging\','runtime-staging\persistence-','runtime-backups\','runtime-backups\profile-')) { Refuse ('a refusal with a folder ' + $place + '<run>') 'it left evidence, so it was not refused before its transaction' { param($b) Add-Hollow $b ($place + $hollow + '\x.json') } }
+    # An occupied run ID: the older run owns every file, or the refusal does not hold.
+    function Add-Occupied($Book, [scriptblock]$Change) { $again = Add-Earlier $Book $one 'synthetic-plan-mighty-l11-00'; $case = Get-Case $Book $one; $case.attempts = @($again) + @($case.attempts); & $Change | Out-Null }
+    $book = Get-Book; Add-Occupied $book { }; $verdict = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($verdict.label -ceq $complete.label) 'a refusal under the ID of an older run stands where every file is that run''s'
+    $extra = 'runtime-evidence\synthetic-plan-mighty-l11-00\base-game-isolation-admission.json'; $past = [DateTime]::SpecifyKind([DateTime]'2026-12-18T12:00:10', 'Utc')
+    foreach ($row in @(@('written in the refused launch', @{ runId = 'synthetic-plan-mighty-l11-00' }, $past.AddHours(22).AddMinutes(10)), @('of another transaction', @{ runId = 'synthetic-plan-mighty-l11-00'; transactionToken = $c64 }, $past), @('of another run', @{ runId = 'synthetic-stranger-01' }, $past))) {
+        Refuse ('an occupied run ID with a file ' + $row[0]) 'it left evidence, so it was not refused before its transaction: base-game-isolation-admission' { param($b) Add-Occupied $b { $file = Join-Path $lab $extra; Save-Before $file; Write-Json $file $row[1]; [IO.File]::SetLastWriteTimeUtc($file, $row[2]) } }
+    }
 
     # ---- 5. Mixed results: each state by its own evidence, HOLD, and the gap with its next step.
     $book = Get-Book; $book.recommendation = 'HOLD'
