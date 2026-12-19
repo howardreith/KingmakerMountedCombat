@@ -6,7 +6,7 @@
 # It prints the walk as a table: WALK | where | what is lost | answer | why. Most losses must give HOLD, each for the reason that this loss has, and not
 # for any other. A few may stay COMPLETE, and each of those has its reason here.
 #
-# Then every file of the table in CavalierVerdict.ps1 ($KmcVerdictFiles), for each kind of run that is credited: lost, and exchanged for the same file
+# Then every record of the table in CavalierVerdict.ps1 ($KmcVerdictFiles), for each kind of run that is credited: lost, and exchanged for the same file
 # of another run of that kind. KIND | selection | file | lost | exchanged. It writes below its own temporary folder and starts no game, launcher or budget.
 [CmdletBinding()]
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$LabRoot)
@@ -107,7 +107,8 @@ try {
     Lose 'the ledger' 'one case' { param($b) $b.cases = @($b.cases | Select-Object -Skip 1) }
     Check ($script:astray.Count -eq 0) ('the walk: ' + $script:losses + ' losses, each answered as its row says' + $(if ($script:astray.Count) { ': not ' + ($script:astray -join '; ') }))
 
-    # Every credited kind of run with every file it leaves, judged alone: whole, then each file lost, then each from another run of the same kind.
+    # Every credited kind of run with every record it leaves, also those outside its folder, judged alone: whole, then each lost, then each from another run
+    # of the same kind. The profile's digest is the same in all of them, as in the lab.
     $candidate = Read-KmcVerdictCandidate (Get-Book) $lab $source (New-Object Collections.Generic.List[string]) (New-Object Collections.Generic.List[string]); $off = New-Object Collections.Generic.List[string]; $tried = 0
     Write-Output '    KIND | selection | file | lost | exchanged'
     foreach ($kind in @('plan/mighty-l11','cavalier-public-create','cavalier-public-base','cavalier-public-cold','cavalier-public-pre','cavalier-removal','cavalier-removal-absent','cavalier-isolated-paladin','cavalier-strike-low')) {
@@ -115,19 +116,21 @@ try {
         $judge = { $claim = Get-KmcVerdictAttempt $lab $one $launches; $claim.result = 'PASS'; $claim.entry = 'synthetic-budget:' + $one; $found = Test-KmcVerdictRun $claim $kind $candidate $lab $true $launches; @($found.wrong) + @($found.pending) }
         $said = @(& $judge); $needs = @(Get-KmcVerdictNeeds $kind $true); $there = @(Get-ChildItem -LiteralPath (Get-RunPath $one '') -File | ForEach-Object { $_.Name })
         if (@($said).Count -ne 0 -or (@($needs | Sort-Object) -join '|') -cne (@($there | Sort-Object) -join '|')) { $off.Add($kind + ' whole: ' + ($said -join '; ')) }
-        foreach ($leaf in $needs) {
-            $path = Get-RunPath $one $leaf; $was = [IO.File]::ReadAllBytes($path); $tried++
-            [IO.File]::Delete($path); $lost = @(& $judge | Where-Object { $_ -ceq ('a pass needs its ' + $leaf) })
-            [IO.File]::WriteAllBytes($path, [IO.File]::ReadAllBytes((Get-RunPath $two $leaf))); $said = @(& $judge); [IO.File]::WriteAllBytes($path, $was)
+        $beside = @{ 'combined receipt' = { param($r) Get-ReceiptPath $r }; 'staging receipt' = { param($r) Get-ReceiptPath $r 'transactions' }; 'profile snapshot' = { param($r) Get-SnapshotPath $r }; 'staging owner record' = { param($r) Get-OwnerPath $r } }
+        foreach ($leaf in @($needs) + @($KmcVerdictFiles | Where-Object { $_[1] -ceq 'beside' } | ForEach-Object { $_[0] })) {
+            $path = $(if ($beside.ContainsKey($leaf)) { & $beside[$leaf] $one } else { Get-RunPath $one $leaf }); $was = [IO.File]::ReadAllBytes($path); $tried++
+            [IO.File]::Delete($path); $lost = @(& $judge | Where-Object { $_ -cmatch $(if ($beside.ContainsKey($leaf)) { @{ 'combined receipt' = 'its restoration receipts are missing'; 'staging receipt' = 'its staging receipt does not show'; 'profile snapshot' = 'is not of this run and its snapshot'; 'staging owner record' = 'the owner record of its staging is missing' }[$leaf] } else { '^a pass needs its ' + [regex]::Escape($leaf) + '$' }) })
+            [IO.File]::WriteAllBytes($path, [IO.File]::ReadAllBytes($(if ($beside.ContainsKey($leaf)) { & $beside[$leaf] $two } else { Get-RunPath $two $leaf }))); $said = @(& $judge); [IO.File]::WriteAllBytes($path, $was)
             # The exchanged file itself is named, or the file that holds its hash or its identity.
-            $about = @{ 'runtime-game-result.json' = 'the launcher judged another game record|runtime-game-result\.json belongs to another run'; 'cavalier-display-start.json' = 'its display receipt is missing, or is not the one'; 'cavalier-profile-settled.json' = 'are not recorded as put back'; 'observer-request.json' = 'observer request is of another run'; 'observer-result.json' = 'was not composed from the observer' }[$leaf]
+            $about = @{ 'runtime-game-result.json' = 'the launcher judged another game record|runtime-game-result\.json belongs to another run'; 'cavalier-display-start.json' = 'its display receipt is missing, or is not the one'; 'cavalier-profile-settled.json' = 'are not recorded as put back'; 'observer-request.json' = 'observer request is of another run'; 'observer-result.json' = 'observer-result\.json is not a pass of this run'
+                'combined receipt' = 'its restoration receipt belongs to another run'; 'staging receipt' = 'its restoration receipt belongs to another run'; 'profile snapshot' = 'its profile snapshot is of another run or transaction'; 'staging owner record' = 'the owner record of its staging is of another run' }[$leaf]
             $other = @($said | Where-Object { $_ -cmatch $(if ($about) { $about } else { [regex]::Escape($leaf) }) })
             Write-Output ('    KIND | ' + $kind + ' | ' + $leaf + ' | ' + [string]($lost | Select-Object -First 1) + ' | ' + [string]($other | Select-Object -First 1))
             if ($lost.Count -eq 0 -or $other.Count -eq 0) { $off.Add($kind + ', ' + $leaf) }
         }
         Undo-All
     }
-    Check ($off.Count -eq 0) ('nine kinds of run leave exactly the files of the table, and each of the ' + $tried + ' is refused when it is lost or of another run' + $(if ($off.Count) { ': not ' + ($off -join '; ') }))
+    Check ($off.Count -eq 0) ('nine kinds of run leave exactly the files of the table, and each of their ' + $tried + ' records is refused when it is lost or of another run' + $(if ($off.Count) { ': not ' + ($off -join '; ') }))
     $again = Get-KmcVerdict (Get-Book) $lab $source -ValidatorTest -ContractPath $full
     Check ($again.label -ceq $whole.label) 'every loss was made good: the honest candidate is complete again'
 } finally { Clear-KmcVerdictSources; if (Test-Path -LiteralPath $temp) { Get-ChildItem -LiteralPath $temp -Recurse -Force -File | ForEach-Object { $_.IsReadOnly = $false }; Remove-Item -LiteralPath $temp -Recurse -Force } }

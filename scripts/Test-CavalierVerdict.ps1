@@ -83,6 +83,10 @@ $page = [IO.File]::ReadAllText((Join-Path $repo 'docs\missions\cavalier\SPRINT-0
 $differs = @(foreach ($row in $now.rows) { if ($page -cnotmatch ('(?m)^\| ' + $row.row + '\b[^|]*\| ' + [regex]::Escape($row.status) + ' \| ' + $row.passed + ' of ' + $row.of + ' \|')) { $row.row + ' ' + $row.status + ' ' + $row.passed + ' of ' + $row.of } })
 Check ($differs.Count -eq 0) ('the page shows the computed status of every row' + $(if ($differs.Count) { ': not ' + ($differs -join ', ') }))
 
+$matrixPath = Join-Path $repo 'docs\missions\cavalier\SPRINT-08C-MATRIX.md'; $matrixText = [IO.File]::ReadAllText($matrixPath)
+$absent = @(foreach ($point in $points) { if (-not $matrixText.Contains('**' + $point.id + '**') -or -not $matrixText.Contains([string]$point.what)) { $point.id }; foreach ($way in @($point.shown)) { foreach ($name in @(@($way) | Select-Object -Skip 1)) { if (-not $matrixText.Contains([string]$name)) { $point.id } } } })
+Check ($absent.Count -eq 0 -and @($KmcVerdictFiles | Where-Object { -not $matrixText.Contains([string]$_[0]) -or -not $matrixText.Contains([string]$_[2]) -or -not $matrixText.Contains([string]$_[3]) }).Count -eq 0) ('the matrix as a document has every point, every assertion and every record of the contract' + $(if ($absent.Count) { ': not ' + (@($absent | Sort-Object -Unique) -join ', ') }))
+
 # ---- 3. The complete set.
 try {
     . $NewSet
@@ -256,12 +260,19 @@ try {
         Refuse ('a failure beside a later pass with the cause "' + $row[0] + '"') $row[1] { param($b) $late = Add-Run $b $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T10:30:00Z' @(); $printed = & (Join-Path $PSScriptRoot 'Test-CavalierVerdict.ps1') -DescribeRun $late.runId -LabRoot $lab | Out-String | ConvertFrom-Json; if ($null -ne $row[0]) { $printed.cause = $row[0] }; $case = Get-Case $b $one; $case.attempts = @($printed) + @($case.attempts) }
     }
     Refuse 'a next step still to be written' 'still holds a text that is to be written' { param($b) $b.issues[0].text = 'TODO: describe it' }
-    # A run ID as short as the launcher takes it.
-    $book = Get-Book; $short = Add-Run $book 'cavalier-isolated-paladin' 'p1' 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']; $case = Get-Case $book 'cavalier-isolated-paladin'; $case.attempts = @($case.attempts) + @($short)
-    $brief = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
-    Check ($brief.label -ceq $complete.label) 'a Paladin run called p1 counts like any other'
-    Refuse 'another run''s evidence under such a short ID' 'runtime-request.json belongs to another run' { param($b) $short = Add-Run $b 'cavalier-isolated-paladin' 'p1' 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']; Edit-Json (Get-RunPath 'p1' 'runtime-request.json') { param($j) $j.runId = 'p2' }; $short.files = (Get-KmcVerdictAttempt $lab 'p1').files; $case = Get-Case $b 'cavalier-isolated-paladin'; $case.attempts = @($case.attempts) + @($short) }
-    foreach ($name in @('..','p.','a/b')) { Check ($name -cnotmatch $KmcVerdictRunId) ('"' + $name + '" is no run ID that can name a folder') }
+    # A finished explanation may use such a word. The game has placeholder groups and the plans had TODO lists.
+    $book = Get-Book; $late = Add-Run $book $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T10:30:00Z' @(); $late.cause = 'the actor retained its native placeholder group after returning to play, and nobody had to fill in a save slot'; $case = Get-Case $book $one; $case.attempts = @($late) + @($case.attempts)
+    $told = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($told.label -ceq $complete.label) 'a finished explanation with the word placeholder in it is a cause like any other'
+    foreach ($unwritten in @('TO BE FILLED IN','to fill in','- TBD','TODO: ask','placeholder','???','the cause is TBD')) { Check (Test-KmcVerdictUnwritten $unwritten) ('"' + $unwritten + '" is still to be written') }
+    # A run ID as the launcher takes it, also a short or an odd one.
+    foreach ($id in @('p1','_p1','-p.1')) {
+        $book = Get-Book; $short = Add-Run $book 'cavalier-isolated-paladin' $id 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']; $case = Get-Case $book 'cavalier-isolated-paladin'; $case.attempts = @($case.attempts) + @($short)
+        $brief = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+        Check ($brief.label -ceq $complete.label) ('a Paladin run called ' + $id + ' counts like any other')
+    }
+    Refuse 'another run''s evidence under such an ID' 'runtime-request.json belongs to another run' { param($b) $short = Add-Run $b 'cavalier-isolated-paladin' '_p1' 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']; Edit-Json (Get-RunPath '_p1' 'runtime-request.json') { param($j) $j.runId = 'p2' }; $short.files = (Get-KmcVerdictAttempt $lab '_p1').files; $case = Get-Case $b 'cavalier-isolated-paladin'; $case.attempts = @($case.attempts) + @($short) }
+    foreach ($name in @('.','..','p.','a/b','')) { Check ($name -cnotmatch $KmcVerdictRunId) ('"' + $name + '" is no run ID that can name a folder') }
     # An equivalent setup is as good: the older campaign by the owner's own save instead of the lab's.
     $book = Get-Book; $book.recommendation = 'HOLD'; Set-Unrun $book 'cavalier-public-pre'; $other = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check (@($other.points | Where-Object { $_.id -ceq 'Q11.older' })[0].status -ceq 'PASS') 'a point is shown by any one of its ways'
