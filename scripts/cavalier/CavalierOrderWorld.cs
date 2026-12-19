@@ -401,22 +401,42 @@ public static partial class CavalierChassisProbe
         // From the start of an order to its first act, as the native strikes of the first records took; a cast with its full animation is slower.
         const double Strikes = 0.75, ChargeStrike = 0.65, Casts = 2.0;
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
-        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); }
+        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); if (charge) Land(); }
         void Finish(Order order, string by, JObject result)
         {
             bool charge = order.Charge; Strike(order); result["acted"] = true;
             // A single attack has ended with its act; the rest of a mounted pair's full attack is stopped, or goes on while the order is held.
             if (order.Index < order.Count) { if (holding != null && by == "rider") held = order; else Phase(order.Command, false, UnitCommand.ResultType.Interrupt); } else if (!charge) Phase(order.Command, false, UnitCommand.ResultType.Success);
         }
-        // A charge runs twice as fast as the mover's combat speed, for a mounted pair as the product measures it. Before the end of its path, the target's
-        // middle, native holds the mover to the speed from which it can still brake, reckoned from its place one frame earlier.
+        // A charge runs twice as fast as the mover's combat speed. For a mounted pair the engine's own observer looks at a native movement agent, which
+        // carries the charge, its speed and its path until the order is over; native holds the mover to the speed from which it can still brake before
+        // the end of that path, the target's middle.
+        object watch; UnitMovementAgent agent;
+        void Carry(bool on, float? speed) { typeof(UnitMovementAgent).GetField("m_ChargingCounter", F).SetValue(agent, on ? 1 : 0); agent.MaxSpeedOverride = speed; }
+        // The other controllers of this world have no native agents: it is on the mount only while the observer looks.
+        void Look(Action look) { MethodInfo put = typeof(UnitEntityView).GetProperty("AgentASP", F).GetSetMethod(true); object view = units["riderMount"].View; put.Invoke(view, new object[] { agent }); try { look(); } finally { put.Invoke(view, new object[] { null }); } }
+        void Land() { if (watch == null) return; Carry(false, null); Look(() => InvokeOn(watch, "Sample")); watch = null; agent = null; }
+        void Run(UnitEntityData mover, UnitEntityData target, float stop, double speed, double given, JObject result)
+        {
+            const double brake = 8; agent = (UnitMovementAgent)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitMovementAgent)); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(agent, new IntPtr(1));
+            Action<string, object> put = (name, value) => { FieldInfo field = typeof(UnitMovementAgent).GetField(name, F) ?? typeof(UnitMovementAgentBase).GetField(name, F); field.SetValue(agent, value); };
+            put("m_Acceleration", (float)brake); Carry(true, (float)given);
+            put("m_Path", new Pathfinding.ForcedPath(new List<UnityEngine.Vector3> { mover.Position, target.Position })); put("m_NextPointIndex", 1); put("m_NextWaypoint", new UnityEngine.Vector2(target.Position.x, target.Position.z));
+            Look(() => watch = Activator.CreateInstance(K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+PlanChargeWatch"), F, null, new object[] { mover, result, (Func<int>)(() => frame) }, null));
+            FlameWorld.Follow(); FlameWorld.Walking.Add(mover); float way = stop < mover.Position.x ? -1f : 1f;
+            for (int n = 1; agent.Path != null; n++)
+            {
+                bool lost = orderFault == "charge-lost" && n >= 10, bare = orderFault == "speed-dropped" && n == 10; Carry(!lost, lost || bare ? (float?)null : (float)given);
+                double pace = Math.Min(bare ? mover.CombatSpeedMps : speed, Math.Sqrt(2 * brake * Math.Abs(mover.Position.x - target.Position.x))); float left = Math.Abs(stop - mover.Position.x), step = Math.Min(left, (float)(pace * 0.05));
+                To("rider", mover.Position.x + way * step); if (step >= left) { put("m_Path", null); put("m_NextPointIndex", 0); FlameWorld.Walking.Remove(mover); } Pass(0.05, () => { Look(() => InvokeOn(watch, "Sample")); return true; });
+            }
+            FlameWorld.Follow();
+        }
         void Dash(string by, string at, JObject result)
         {
             var target = units[at]; float side = units[by].Position.x <= target.Position.x ? -1f : 1f; result["distance"] = Math.Abs(units[by].Position.x - target.Position.x); double speed;
             if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", units["riderMount"]); result["range"] = range; speed = FlameWorld.Pace(orderFault, units["riderMount"], range / 3.0); } else speed = units[by].CombatSpeedMps * 2.0;
-            const double brake = 8; float left = (float)result["distance"]; var mover = Riding ? units["riderMount"] : units[by];
-            Func<double> held = () => { double was = left; left = Math.Abs(mover.Position.x - target.Position.x); return Math.Min(speed, Math.Sqrt(2 * brake * was)); };
-            var run = new JArray(); Walk(by, target.Position.x + side * 1.8f, run, held); if (Riding) { result["run"] = run[0]; double given = (double)result["range"] / 3; result["set"] = new JArray(given, given); result["braking"] = brake; }
+            float stop = target.Position.x + side * 1.8f; if (Riding && by == "rider") Run(units["riderMount"], target, stop, speed, (double)result["range"] / 3, result); else Walk(by, stop, new JArray(), () => speed);
         }
         // One native act: every swing of a full attack raises one, on the same command, and only its last ends in a success.
         void Strike(Order order)

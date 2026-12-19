@@ -16,19 +16,25 @@ function Charge([string]$Step, [string]$Neutral, [bool]$Mounted, [int]$Cavalier,
     foreach ($row in @('CavalierChargeFeature', $Cavalier), @($blaze, $Blazing)) { $own = @($s.roll.sources | Where-Object { [string]$_.s -clike "$($row[0]):*" }); if ($own.Count -ne [int]($row[1] -ne 0) -or $own.Count -and $own[0].v -ne $row[1]) { throw "$Step holds $($own.Count) bonuses of $($row[0]), not $($row[1])." } }
     foreach ($buff in 'ChargeBuff','CavalierBannerEffectBuff') { Assert-KmcPlanModifier $plain.roll.modifiers $buff 0 '' "The ordinary attack $Neutral" }; Assert-KmcPlanEqual ((Get-KmcPlanBonus $s.roll) - (Get-KmcPlanBonus $plain.roll)) (5 + $Cavalier + $Blazing) "the attack bonus of $Step over $Neutral"; return $s
 }
-# The run of a mounted charge, measured while the mount moved: its one pace, and the product's range at the order.
+# The run of a mounted charge, measured while the mount moved, and its range at the order. The engine watched the mount's native agent in every frame:
+# one charge from the order until its strike was delivered, with a speed set on the mount all that time, and no step outside it.
 function Run([string]$Step) {
-    $row = (Get-KmcPlanRow $Run $Step).result; [void](Get-KmcPlanStrike $Run $Step); $parts = @($row.run); $metres = 0.0; $seconds = 0.0; foreach ($part in $parts) { $metres += [double]$part[0]; $seconds += [double]$part[1] }
+    $row = (Get-KmcPlanRow $Run $Step).result; $strike = Get-KmcPlanStrike $Run $Step; $parts = @($row.run); $frames = Get-KmcPlanField $row 'frames'; $charging = Get-KmcPlanField $row 'charging'
+    if ($null -eq $frames -or $null -eq $charging) { throw "$Step was recorded by an older engine, which did not watch every frame of a charge." }
+    $metres = 0.0; $seconds = 0.0; foreach ($part in $parts) { $metres += [double]$part[0]; $seconds += [double]$part[1] }
     if ($parts.Count -ne 1 -or $metres -lt 4 -or $seconds -le 0) { throw "$Step shows no run at one speed." }; foreach ($unit in 'rider') { Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run $Step $unit -Before) 'CavalierFlameRushBuff').Count 0 "Foolhardy Rush in $Step" }
-    return [pscustomobject]@{ metres = $metres; seconds = $seconds; frames = [int]$parts[0][3]; distance = [double]$row.distance; range = [double]$row.range; speed = [int]$parts[0][2]; set = @($row.set); braking = [double]$row.braking }
+    if ($charging.loose -ne 0) { throw "The mount moved in $($charging.loose) frames of $Step without its charge." }; if ($charging.bare -ne 0) { throw "$($charging.bare) frames of $Step had no speed set on the mount." }
+    Assert-KmcPlanEqual $charging.begun 1 "$Step charges begun"; Assert-KmcPlanEqual $frames.Count ([int]$parts[0][3]) "$Step frames of the run"; if ($charging.held -lt $frames.Count) { throw "$Step charged in $($charging.held) of $($frames.Count) frames." }
+    if ($null -eq $charging.ended -or [int]$charging.ended -lt [int]$strike.attack.f) { throw "The charge of $Step was over before its strike." }
+    $way = 0.0; foreach ($frame in $frames) { $way += [double]$frame[1] }; if ([Math]::Abs($way - $metres) -gt 0.01) { throw "The frames of $Step are not those of its run." }
+    return [pscustomobject]@{ metres = $metres; frames = $frames; range = [double]$row.range; speed = [int]$parts[0][2]; braking = [double]$row.braking }
 }
-# How far native moves a charging unit in these frames: at the speed set on it, and no faster than it can still brake before the end of its path, which is
-# the target's middle (UnitMovementAgent.TickMovement; the horse brakes by 8 metres per second in a second). At 12.2 metres per second that is 9.3 m, so a
-# short charge of the faster mount is slower than its speed all the way. The native runs of flame-blaze-01 follow this within 2 cm when the distance is
-# that of the frame before.
+# How far native moves a charging unit in these frames: at the speed set on it, and before the end of its path no faster than it can still brake, from
+# where it stands (UnitMovementAgent.TickMovement; the horse brakes by 8 metres per second in a second). At 12.2 metres per second that takes 9.3 m, so a
+# short charge of the faster mount is slower than its speed all the way.
 function Course($Charge) {
-    $top = [double]$Charge.set[1]; $gone = 0.0; $before = 0.0
-    foreach ($frame in 1..$Charge.frames) { $left = [Math]::Max(0, $Charge.distance - $before); $before = $gone; $gone += [Math]::Min($top, [Math]::Sqrt(2 * $Charge.braking * $left)) * $Charge.seconds / $Charge.frames }
+    $gone = 0.0
+    foreach ($frame in $Charge.frames) { if ($null -eq $frame[2]) { throw 'A frame of the charge shows no point it ran to.' }; $pace = [double]$frame[4]; if ($frame[3]) { $pace = [Math]::Max(0.2 * $pace, [Math]::Min($pace, [Math]::Sqrt(2 * $Charge.braking * [double]$frame[2]))) }; $gone += $pace * [double]$frame[0] }
     return $gone
 }
 Case 'C07B-3 Blaze of Glory costs a standard action and the fight''s one use, gives the mount he rides 10 feet of speed and not himself, and is gone after 4 rounds' {
@@ -47,9 +53,9 @@ Case 'C07B-3 in difficult terrain a mounted charge without it has half its range
     # A combat speed covers its feet in three seconds, and a charge runs twice as fast for six.
     foreach ($row in @($slow, $base, 0.5, 'charge-slow'), @($through, ($base + 10), 1, 'charge-terrain'), @($clear, ($base + 10), 1, 'charge-clear'), @($plain, $base, 1, 'charge-plain')) { Assert-KmcPlanEqual $row[0].speed $row[1] "the speed of $($row[3])"; if ([Math]::Abs($row[0].range - $row[1] * $row[2] * 0.3048 / 3 * 6) -gt 0.02) { throw "The range of $($row[3]) was $($row[0].range) m, not that of $($row[1] * $row[2]) feet." }; if ([Math]::Abs($row[0].metres - $plain.metres) -gt 1.2) { throw "The run of $($row[3]) was another distance." } }
     foreach ($row in @($slow, ($base * 0.5), 'charge-slow'), @($through, ($base + 10), 'charge-terrain'), @($clear, ($base + 10), 'charge-clear'), @($plain, $base, 'charge-plain')) {
-        # The speed that was set on the mount from the first frame of the charge to the last.
-        $full = $row[1] * 0.3048 / 3 * 2; if ($row[0].set.Count -ne 2 -or [Math]::Abs($row[0].set[0] - $full) -gt 0.01 -or [Math]::Abs($row[0].set[1] - $full) -gt 0.01) { throw "The speed set for $($row[2]) was $($row[0].set -join ' to ') m/s, not $([Math]::Round($full, 2))." }
+        # The speed that was set on the mount in every frame of its run.
+        $full = $row[1] * 0.3048 / 3 * 2; $other = @($row[0].frames | Where-Object { [Math]::Abs([double]$_[4] - $full) -gt 0.01 } | ForEach-Object { [Math]::Round([double]$_[4], 2) }); if ($other.Count) { throw "The speed set for $($row[2]) was $($other[0]) m/s in $($other.Count) frames, not $([Math]::Round($full, 2))." }
         # And its real way: what native covers at that speed in the same frames, within the way of one frame.
-        $course = Course $row[0]; if ($row[0].braking -le 0 -or [Math]::Abs($row[0].metres - $course) -gt $full * $row[0].seconds / $row[0].frames) { throw "$($row[2]) ran $([Math]::Round($row[0].metres, 2)) m in $([Math]::Round($row[0].seconds, 3)) s, where its speed gives $([Math]::Round($course, 2)) m." }
+        $course = Course $row[0]; $frame = ($row[0].frames | ForEach-Object { [double]$_[0] } | Measure-Object -Average).Average; if ($row[0].braking -le 0 -or [Math]::Abs($row[0].metres - $course) -gt $full * $frame) { throw "$($row[2]) ran $([Math]::Round($row[0].metres, 2)) m, where its speed gives $([Math]::Round($course, 2)) m in the same frames." }
     }
 }

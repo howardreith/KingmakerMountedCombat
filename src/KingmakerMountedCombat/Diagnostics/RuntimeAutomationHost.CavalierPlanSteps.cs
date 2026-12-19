@@ -266,6 +266,78 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // A mounted charge as the mover's own native agent has it, in every frame from the order to its end.
+        private sealed class PlanChargeWatch
+        {
+            private static readonly FieldInfo Braking = typeof(UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic);
+            private readonly UnitEntityData mover;
+            private readonly Func<int> frame;
+            private readonly PlanPace pace;
+            private readonly JObject into;
+            private readonly JArray frames = new JArray();
+            private readonly JArray ways = new JArray();
+            private readonly JObject charging = new JObject { ["begun"] = 0, ["held"] = 0, ["bare"] = 0, ["loose"] = 0, ["ended"] = null };
+            private Vector2? way;
+            private bool final;
+            private bool on;
+            private Vector3 last;
+            private double at;
+
+            internal PlanChargeWatch(UnitEntityData unit, JObject result, Func<int> frame)
+            {
+                mover = unit;
+                this.frame = frame;
+                pace = new PlanPace(unit, false);
+                last = unit.Position;
+                at = CavalierPlanTrace.Now;
+                into = result;
+                result["run"] = pace.Parts;
+                result["braking"] = (float)Braking.GetValue(unit.View.AgentASP);
+                result["frames"] = frames;
+                result["ways"] = ways;
+                result["charging"] = charging;
+            }
+
+            private void Count(string what) { charging[what] = (int)charging[what] + 1; }
+
+            internal void Sample()
+            {
+                pace.Sample();
+                var agent = mover.View.AgentASP;
+                var speed = agent.MaxSpeedOverride;
+                var now = CavalierPlanTrace.Now;
+                var step = BannerDistance(mover.Position, last);
+                // How often the charge began, the frames it lasted, those of them without a set speed, the moves outside it, and the frame it was over.
+                if (agent.IsCharging)
+                {
+                    if (!on) Count("begun");
+                    Count("held");
+                    if (speed == null) Count("bare");
+                }
+                else
+                {
+                    if (on) charging["ended"] = frame();
+                    if (step > 0f) Count("loose");
+                }
+                on = agent.IsCharging;
+                // The point the mover steers to; with its last step native has dropped the path, and the point of the frame before was that step's.
+                List<Vector3> path;
+                int next;
+                Vector2 point;
+                if (MountedAgentSteering.TryRead(agent, out path, out next, out point))
+                {
+                    if (way != point) ways.Add(new JArray(point.x, point.y, path.Count - next));
+                    way = point;
+                    final = next >= path.Count - 1;
+                }
+                // Each frame of the run: its seconds and metres, how far that point was before it, whether it ends the path, and the speed set on the mover.
+                if (step > 0f)
+                    frames.Add(new JArray(Math.Round(now - at, 4), step, way == null ? (object)null : Vector2.Distance(new Vector2(last.x, last.z), way.Value), final, (object)speed));
+                last = mover.Position;
+                at = now;
+            }
+        }
+
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
         // order's movement is one entry of walks.
         private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
@@ -653,16 +725,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
-                var pace = new PlanPace(mount, false);
-                result["run"] = pace.Parts;
-                // The lowest and the highest speed set on the mover while it charges, and the rate at which native brakes it before the end of its path.
-                var agent = mount.View.AgentASP;
-                result["braking"] = (float)typeof(UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(agent);
+                var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
                 yield return PlanWait(() =>
                 {
-                    pace.Sample();
-                    var speed = agent.IsCharging ? agent.MaxSpeedOverride : null;
-                    if (speed != null) result["set"] = new JArray(Math.Min((float?)result["set"]?[0] ?? speed.Value, speed.Value), Math.Max((float?)result["set"]?[1] ?? speed.Value, speed.Value));
+                    watch.Sample();
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");

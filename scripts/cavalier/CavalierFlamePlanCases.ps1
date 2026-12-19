@@ -123,14 +123,26 @@ Flame 'flame-blaze' 'blaze-stacks' 'the attack bonus of charge-terrain over neut
 Flame 'flame-blaze' 'blaze-inert' 'the attack bonus of charge-blazing over neutral-foot' 'Blaze of Glory is listed and adds nothing on foot'
 Flame 'flame-blaze' 'pace-terrain' 'charge-terrain ran' 'the terrain slows the charge under Blaze of Glory though its range is whole'
 Flame 'flame-blaze' 'pace-kept' 'charge-clear ran' 'the slowness stays on normal ground'
-# The four charges as the game ran them in cav07-plan-flame-blaze-01: metres, seconds, feet, frames, and the distance at the order.
-$ran = @{ 'charge-slow' = @(6.8261, 1.346, 50, 41, 9.0); 'charge-terrain' = @(6.8388, 0.736, 60, 22, 8.89696); 'charge-clear' = @(6.8115, 0.734, 60, 22, 8.87305); 'charge-plain' = @(6.8246, 0.763, 50, 23, 8.89775) }
-function Ride($Plan) { foreach ($id in $ran.Keys) { $r = (Row $Plan $id).result; $v = $ran[$id]; $r.run = @(,@($v[0], $v[1], $v[2], $v[3], ($v[3] - 1))); $r.distance = $v[4] } }
-$why = Read-Sample $glory { param($p) Ride $p }; Check ($null -eq $why) "OFFLINE the runs of the four native charges of flame-blaze-01 are what their speeds give$(if ($why) { ' -- ' + $why })"
-Refuse $glory 'charge-terrain ran' 'the native charge in difficult terrain at half the speed that was set' { param($p) Ride $p; (Row $p 'charge-terrain').result.run = @(,@(6.8261, 1.346, 60, 41, 40)) }
-Refuse $glory 'charge-plain ran' 'a native run that took a sixth more time' { param($p) Ride $p; $w = (Row $p 'charge-plain').result.run[0]; $w[1] = 0.89; $w[3] = 27 }
-Refuse $glory 'The speed set for charge-terrain' 'a charge under Blaze of Glory without the 10 feet in its speed' { param($p) (Row $p 'charge-terrain').result.set = (Row $p 'charge-plain').result.set }
-Refuse $glory 'The speed set for charge-clear' 'a charge whose speed fell on the way' { param($p) (Row $p 'charge-clear').result.set[0] = 5.08 }
+# The engine's observer on a native movement agent: a frame without a set speed, and a charge that is lost while the mount runs on at the same pace.
+Flame 'flame-blaze' 'speed-dropped' '1 frames of charge-slow had no speed set' 'the speed set on the mount is missing in one frame of each charge'
+Flame 'flame-blaze' 'charge-lost' 'frames of charge-slow without its charge' 'the mount loses its charge on the way and runs on'
+# The four charges as the game ran them in cav07-plan-flame-blaze-01, by the older engine: seconds, metres and frames, and how far the mount was from where
+# its track meets the line of the target. The frames are laid out by native's rule and scaled to the metres measured.
+$ran = @{ 'charge-slow' = @(1.346, 6.8261, 41, 9.311, 5.08, 50); 'charge-terrain' = @(0.736, 6.8388, 22, 9.212, 12.192, 60); 'charge-clear' = @(0.734, 6.8115, 22, 9.189, 12.192, 60); 'charge-plain' = @(0.763, 6.8246, 23, 9.211, 10.16, 50) }
+function Ride($Plan) {
+    foreach ($id in $ran.Keys) {
+        $v = $ran[$id]; $each = $v[0] / $v[2]; $left = $v[3]; $steps = @(foreach ($i in 1..$v[2]) { $step = [Math]::Min($v[4], [Math]::Sqrt(16 * $left)) * $each; $left -= $step; $step }); $scale = $v[1] / ($steps | Measure-Object -Sum).Sum
+        $left = $v[3]; $r = (Row $Plan $id).result; $r.run = @(,@($v[1], $v[0], $v[5], $v[2], ($v[2] - 1))); $r.charging.held = $v[2] + 20; $r.frames = @(foreach ($step in $steps) { ,@($each, ($step * $scale), $left, $true, $v[4]); $left -= $step * $scale })
+    }
+}
+$why = Read-Sample $glory { param($p) Ride $p }; Check ($null -eq $why) "OFFLINE the ways of the four native charges of flame-blaze-01 are what their speeds give$(if ($why) { ' -- ' + $why })"
+Refuse $glory 'charge-terrain ran' 'the native charge in difficult terrain at half the speed that was set' { param($p) Ride $p; $r = (Row $p 'charge-terrain').result; foreach ($frame in $r.frames) { $frame[0] *= 2 }; $r.run[0][1] *= 2 }
+Refuse $glory 'charge-plain ran' 'a native run that took a tenth more time' { param($p) Ride $p; $r = (Row $p 'charge-plain').result; foreach ($frame in $r.frames) { $frame[0] *= 1.1 }; $r.run[0][1] *= 1.1 }
+Refuse $glory 'The speed set for charge-terrain' 'a charge under Blaze of Glory without the 10 feet in its speed' { param($p) foreach ($frame in (Row $p 'charge-terrain').result.frames) { $frame[4] = 10.16 } }
+Refuse $glory 'The speed set for charge-clear' 'a charge whose speed fell in one frame' { param($p) (Row $p 'charge-clear').result.frames[5][4] = 5.08 }
+Refuse $glory 'charges begun' 'a charge that was lost and begun again' { param($p) (Row $p 'charge-clear').result.charging.begun = 2 }
+Refuse $glory 'over before its strike' 'a charge that ended while the mount stood and before the strike' { param($p) $c = (Row $p 'charge-clear').result.charging; $c.ended = (At $p 'charge-clear' 'attack').f - 1 }
+Refuse $glory 'recorded by an older engine' 'a record without the frames of its charges' { param($p) foreach ($id in $ran.Keys) { $r = (Row $p $id).result; foreach ($name in 'frames','ways','charging') { $r.PSObject.Properties.Remove($name) } } }
 Flame 'flame-blaze' 'uses-kept' 'blaze uses after' 'Blaze of Glory costs no use'
 Flame 'flame-blaze' 'rounds-clipped' 'did not last its rounds' 'Blaze of Glory ends early'
 Refuse $glory 'The range of charge-terrain' 'a charge whose range the terrain halved' { param($p) (Row $p 'charge-terrain').result.range = (Row $p 'charge-slow').result.range }
