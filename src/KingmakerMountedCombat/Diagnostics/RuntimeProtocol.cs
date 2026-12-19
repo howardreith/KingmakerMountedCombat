@@ -92,6 +92,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprint 03 combined party and persistence: the save run (two hires, Banner and Tactician sources, a hostile) writes one guarded
         // Manual over the read-only foundation; each cold run loads the Manual of its one declared save run.
         internal const string PartySave = "cavalier-party-save";
+        // Sprints 04 to 08: one compiled engine executes a reviewed plan delivered in the request (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md).
+        // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
+        public const string CavalierPlanScenario = "cavalier-plan";
+        internal static bool IsPlanRun(string run) => run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]$", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
         internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
         // Turn-based cold runs (a second pairing, the real-time pair unchanged): cold-03 reads save-01 and cold-04 reads save-02.
@@ -102,7 +106,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
-            scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave;
+            scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
         internal static bool IsDeclaredCavalierCombat(string scenario, string run)
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
@@ -121,6 +125,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
             if (scenario == StrikeSave) return ChargeWriter(run);
             if (scenario == PartySave) return PartyWriter(run);
+            if (scenario == CavalierPlanScenario) return IsPlanRun(run);
             if (scenario == "cavalier-strike-miss") return run == "cav02-strike-miss-01";
             if (scenario == "cavalier-strike-dual") return run == "cav02-strike-dual-01";
             if (scenario == "cavalier-strike-company") return run == "cav02-strike-company-01";
@@ -303,6 +308,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Only for cavalier-isolated-cold: the verified Manual of a passed cavalier-isolated-create run and the identities it recorded.
         public CavalierColdSource CavalierCold { get; set; }
+        public CavalierPlanSelection CavalierPlan { get; set; }
+        public bool ShouldSerializeCavalierPlan() => CavalierPlan != null;
         // Closed owner-seed stock Mammoth source for positive P07 removal. Its
         // producer is qualified independently; this flag cannot relabel Working.
         public bool? OwnerStockRemoval { get; set; }
@@ -721,6 +728,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 CavalierCold?.ProducerRunId != "cav02-foundation-horse-01" ||
                 CavalierCold?.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"))
                 errors.Add("The combat fixture requires the declared run and verified foundation Manual.");
+            if ((Scenario == CavalierPlanScenario) != (CavalierPlan != null) || CavalierPlan != null && !CavalierPlan.Exact)
+                errors.Add("The plan scenario, and only it, carries one reviewed plan and its manifest, each exactly its declared hash.");
             var spentReload = Scenario == CavalierChallengeReloadScenario;
             if (spentReload && ((RunId != "cav02-challenge-reload-01" && RunId != "cav02-challenge-reload-02") ||
                 !IsDeclaredCavalierCombat(CavalierChallengeSpentScenario, CavalierCold?.ProducerRunId)))
@@ -1537,6 +1546,26 @@ namespace KingmakerMountedCombat.Diagnostics
 
             return errors;
         }
+    }
+
+    // The reviewed plan of one cavalier-plan run, delivered whole: the plan and the manifest of reviewed plans as LF text, each with its hash.
+    public sealed class CavalierPlanSelection
+    {
+        public string Name { get; set; }
+        public string Sha256 { get; set; }
+        public string ManifestSha256 { get; set; }
+        public string Text { get; set; }
+        public string Manifest { get; set; }
+
+        internal static string Hash(string text)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(new System.Text.UTF8Encoding(false).GetBytes(text))).Replace("-", "").ToLowerInvariant();
+        }
+
+        // Both texts are exactly their declared hashes. The listing itself is read by the engine (RuntimeAutomationHost.PlanListed).
+        internal bool Exact => !string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Text) && !string.IsNullOrEmpty(Manifest) && Text.IndexOf('\r') < 0 && Manifest.IndexOf('\r') < 0 &&
+            Hash(Text) == Sha256 && Hash(Manifest) == ManifestSha256;
     }
 
     public sealed class CavalierColdSource
