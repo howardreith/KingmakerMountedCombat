@@ -89,6 +89,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchBridge.CollectMountedRiders, MountedRangedProvocationSeam.QueueHolds, () => UnityEngine.Time.frameCount, logger,
                 () => BuildIdentity.RangedProvocationTrace);
             harmony = HarmonyInstance.Create(HarmonyId);
+            CavalierPatchPolicy.Start(logger.Warning, DescribePatches);
             try
             {
                 var observedMvid = typeof(UnitEntityData).Assembly.ManifestModule.ModuleVersionId;
@@ -111,23 +112,25 @@ namespace KingmakerMountedCombat.Integration
                 // reserve owners' own animal companions (a UI projection only; see CityCompanionRosterProjection).
                 PatchExact(typeof(Kingmaker.UI.Common.UIUtility), "GetGroup", CityCompanionRosterAdapter.NativeGetGroupToken,
                     new[] { typeof(bool), typeof(bool) }, null, nameof(PatchMethods.CityCompanionRosterPostfix));
-                PatchExact(typeof(Kingmaker.UnitLogic.FactLogic.AddStatBonus), "OnTurnOn", 0x0600254E, Type.EmptyTypes, nameof(PatchMethods.ApplyChargeArmor));
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.FactLogic.AddStatBonus), "OnTurnOn", 0x0600254E, Type.EmptyTypes, nameof(PatchMethods.ApplyChargeArmor));
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
-                PatchExact(typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
+                PatchCavalier(CavalierPatchPolicy.ChargeDamage, typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
                 // Cavalier Sprint 06B: Danger Ward answers a failed save before anything is told of its result.
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow), "OnTrigger", 0x0600731C, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierSaveTranspiler));
                 // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
-                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
+                PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
-                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
+                PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
                 // Order of the Lion: the two native places that roll a save for a list of actions name that list (CavalierFright.From).
-                PatchExact(typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
-                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
                     null, null, nameof(PatchMethods.SaveActionsTranspiler));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
+                // Its own registration after the defense, so that a transpiler of another mod which the Cavalier's change upsets costs only that change.
+                PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.CavalierRollTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
                     nameof(PatchMethods.DivineBondLevelEntryFeatures));
@@ -207,33 +210,33 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.NativeCombatEndPrefix), nameof(PatchMethods.NativeCombatEndPostfix));
                 // Cavalier Sprint 03A: a temporary Tactician fact is never seen by a permanent level-up choice. It is removed from each
                 // preview copy and suspended on the real unit while the controller applies (and re-checks) its actions.
-                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), ".ctor", 0x06002832, null,
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), ".ctor", 0x06002832, null,
                     nameof(PatchMethods.TacticianLevelUpStartPrefix), nameof(PatchMethods.TacticianLevelUpStartPostfix));
-                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "RequestPreview", 0x0600283C, Type.EmptyTypes,
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "RequestPreview", 0x0600283C, Type.EmptyTypes,
                     null, nameof(PatchMethods.TacticianPreviewPostfix));
                 // The plan unit a recommended build is planned on is the same kind of copy (LevelUpPlanUnitHolder.RequestPlan).
-                PatchExact(typeof(Kingmaker.UnitLogic.Parts.LevelUpPlanUnitHolder), "RequestPlan", 0x06001FFD, Type.EmptyTypes,
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.UnitLogic.Parts.LevelUpPlanUnitHolder), "RequestPlan", 0x06001FFD, Type.EmptyTypes,
                     null, nameof(PatchMethods.TacticianPlanPostfix));
-                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "ApplyLevelup", 0x0600283A, new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) },
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "ApplyLevelup", 0x0600283A, new[] { typeof(Kingmaker.UnitLogic.UnitDescriptor) },
                     nameof(PatchMethods.TacticianApplyPrefix), nameof(PatchMethods.TacticianApplyPostfix));
-                PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", 0x0600285D, Type.EmptyTypes,
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpController), "Commit", 0x0600285D, Type.EmptyTypes,
                     null, nameof(PatchMethods.TacticianCommitPostfix));
                 // A companion respec copies every loose feature of the old unit into the new one; a temporary share is not one.
-                PatchExact(typeof(Kingmaker.Player), "RespecCompanion", 0x06000DE7, new[] { typeof(UnitEntityData), typeof(Action) },
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.Player), "RespecCompanion", 0x06000DE7, new[] { typeof(UnitEntityData), typeof(Action) },
                     nameof(PatchMethods.TacticianRespecPrefix), nameof(PatchMethods.TacticianRespecPostfix));
                 // Another grant that receives a share's existing fact from the native collection owns it from then on.
-                PatchExact(typeof(Kingmaker.UnitLogic.FeatureCollection), "AddFact", 0x06001E3B,
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.UnitLogic.FeatureCollection), "AddFact", 0x06001E3B,
                     new[] { typeof(Kingmaker.Blueprints.Facts.BlueprintFact), typeof(Kingmaker.UnitLogic.Mechanics.MechanicsContext) },
                     null, nameof(PatchMethods.TacticianAddFactPostfix));
                 // The native companion sharing (Sacred Huntsmaster Tactics) never passes on a feat its owner has only from a share.
-                PatchExact(typeof(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion), "OnTurnOn", 0x060088DF, Type.EmptyTypes,
+                PatchCavalier(CavalierPatchPolicy.Tactician, typeof(Kingmaker.Designers.Mechanics.Facts.ShareFeaturesWithCompanion), "OnTurnOn", 0x060088DF, Type.EmptyTypes,
                     nameof(PatchMethods.TacticianCompanionSharePrefix), nameof(PatchMethods.TacticianCompanionSharePostfix));
                 // Cavalier Sprint 05C: which Shaken is a demoralization, and one answer per strike for a unit with Steal Glory.
-                PatchExact(typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", 0x060023DF, Type.EmptyTypes,
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize), "RunAction", 0x060023DF, Type.EmptyTypes,
                     null, nameof(PatchMethods.CavalierDemoralizePostfix));
-                PatchExact(typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
+                PatchCavalier(CavalierPatchPolicy.StealGlory, typeof(UnitCombatEngagementController), "ForceAttackOfOpportunity", 0x06009354, new[] { typeof(UnitEntityData), typeof(UnitEntityData) },
                     nameof(PatchMethods.CavalierForcedOpportunityPrefix));
-                PatchExact(typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
+                PatchCavalier(null, typeof(UnitUseAbility), "get_ShouldBeInterrupted", 0x0600271C, Type.EmptyTypes, null,
                     nameof(PatchMethods.CavalierChallengeShouldInterruptPostfix));
                 PatchExact(typeof(UnitUseAbility), "Init", 0x06002728, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.NativeAbilityInitPostfix));
                 PatchExact(typeof(UnitUseAbility), "OnAction", 0x06002737, Type.EmptyTypes, null,
@@ -534,6 +537,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UI.Group.GroupCharacterPortraitController), "UpdateCrippled", 0x06003F02, Type.EmptyTypes, null, nameof(PatchMethods.MountedBadgePostfix));
                 PatchExact(typeof(Kingmaker.UI.Group.GroupCharacterPortraitController), "Initialize", 0x06003EF6, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.MountedBadgePostfix));
                 PatchExact(typeof(UnitActionController), "TickCommandTurnBased", 0x0600911D, new[] { typeof(UnitCommand) }, null, nameof(PatchMethods.TickCommandTurnBasedPostfix), nameof(PatchMethods.PairedEligibilityTranspiler));
+                CavalierPatchPolicy.Settle();
                 logger.Info("Installed exact-token Harmony12 active-pair guards, unified-turn adapters, and bounded probes.");
                 StartOptionalIntegrations(logger);
             }
@@ -711,7 +715,15 @@ namespace KingmakerMountedCombat.Integration
             return registration;
         }
 
-        private void PatchExact(Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null)
+        // A patch only the Cavalier needs (CavalierPatchPolicy).
+        private void PatchCavalier(string group, Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null) =>
+            CavalierPatchPolicy.Apply(group, type.Name + "." + name, () => PatchExact(type, name, expectedToken, parameters, prefixName, postfixName, transpilerName), () =>
+            {
+                foreach (var hook in new[] { prefixName, postfixName, transpilerName }.Where(given => given != null))
+                    harmony.Unpatch(FindExact(type, name, expectedToken, parameters), typeof(PatchMethods).GetMethod(hook, BindingFlags.Static | BindingFlags.NonPublic));
+            });
+
+        private static MethodBase FindExact(Type type, string name, int expectedToken, Type[] parameters)
         {
             MethodBase original;
             if (name == ".ctor")
@@ -733,7 +745,12 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new MissingMethodException(type.FullName, name + " exact token " + expectedToken.ToString("X8"));
             }
+            return original;
+        }
 
+        private void PatchExact(Type type, string name, int expectedToken, Type[] parameters, string prefixName, string postfixName = null, string transpilerName = null)
+        {
+            var original = FindExact(type, name, expectedToken, parameters);
             var prefix = prefixName == null ? null : typeof(PatchMethods).GetMethod(prefixName, BindingFlags.Static | BindingFlags.NonPublic);
             var postfix = postfixName == null ? null : typeof(PatchMethods).GetMethod(postfixName, BindingFlags.Static | BindingFlags.NonPublic);
             var transpiler = transpilerName == null ? null : typeof(PatchMethods).GetMethod(transpilerName, BindingFlags.Static | BindingFlags.NonPublic);
@@ -927,18 +944,16 @@ namespace KingmakerMountedCombat.Integration
 
             // CleanupBadSlots's own SetSlot(slot, index) calls become NativeCleanupSetSlot(this, slot, index): the same write
             // (a native exception propagates unchanged), then KMC records it. Exactly the pinned call sites, or patching fails.
-            // After the one save the method makes: CavalierFright.From(save, this), which returns the save. A body another mod changed so that
-            // this is not plain stays as it is; its saves then name no list and earn no second die.
-            internal static IEnumerable<CodeInstruction> SaveActionsTranspiler(IEnumerable<CodeInstruction> instructions)
+            // After the one save the method makes: CavalierFright.From(save, this), which returns the save. Left out, its saves name no list and
+            // earn no second die.
+            internal static IEnumerable<CodeInstruction> SaveActionsTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) => CavalierPatchPolicy.Change(instructions, original, SaveActions);
+            private static IEnumerable<CodeInstruction> SaveActions(IEnumerable<CodeInstruction> instructions)
             {
                 var made = typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetConstructors().Single();
                 var list = instructions.ToList();
                 var at = list.FindIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made));
                 if (at < 0 || list.FindLastIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made)) != at)
-                {
-                    PatchBridge.Logger?.Warning("A native saving throw action is not in its known form; Lion's Call gives its saves no second die.");
-                    return list;
-                }
+                    throw new InvalidOperationException("It no longer makes exactly one saving throw.");
                 list.InsertRange(at + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierFright).GetMethod(nameof(CavalierFright.From), BindingFlags.Static | BindingFlags.NonPublic)) });
                 return list;
             }
@@ -2074,8 +2089,9 @@ namespace KingmakerMountedCombat.Integration
             private static MethodInfo Hook(string name) => typeof(PatchMethods).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
             internal static void MountedCombatDefense(Kingmaker.RuleSystem.Rules.RuleAttackRoll roll) => PatchBridge.Defense?.ResolveAttack(roll);
             internal static IEnumerable<CodeInstruction> MountedCombatDefenseTranspiler(IEnumerable<CodeInstruction> instructions) =>
-                PairedActivationTranspilers.AttackRollResolved(
-                    PairedActivationTranspilers.CavalierRoll(instructions, Hook(nameof(CavalierRoll))), Hook(nameof(MountedCombatDefense)));
+                PairedActivationTranspilers.AttackRollResolved(instructions, Hook(nameof(MountedCombatDefense)));
+            internal static IEnumerable<CodeInstruction> CavalierRollTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+                CavalierPatchPolicy.Change(instructions, original, code => PairedActivationTranspilers.CavalierRoll(code, Hook(nameof(CavalierRoll))));
 
             internal static void CavalierBonusFeatUnfinished(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState __instance, ref bool __result)
             {
@@ -2090,7 +2106,8 @@ namespace KingmakerMountedCombat.Integration
 
             // Only the one native call that computes the damage values is wrapped, so no other patch of the method, whatever its kind,
             // priority or order, runs while the charge's temporary multiplier stands.
-            internal static IEnumerable<CodeInstruction> CavalierCalculationTranspiler(IEnumerable<CodeInstruction> instructions)
+            internal static IEnumerable<CodeInstruction> CavalierCalculationTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) => CavalierPatchPolicy.Change(instructions, original, Calculation);
+            private static IEnumerable<CodeInstruction> Calculation(IEnumerable<CodeInstruction> instructions)
             {
                 var native = typeof(List<Kingmaker.RuleSystem.Rules.Damage.DamageValue>).GetMethod("InsertRange");
                 var body = instructions.ToList();

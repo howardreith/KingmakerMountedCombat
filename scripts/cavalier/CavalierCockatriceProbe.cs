@@ -716,6 +716,8 @@ public static partial class CavalierChassisProbe
         }
         setup(); crit(rider, foe, 20, 19); Check(Frames(rider, 2) == 0, "C05C-2 never on his own critical hit");
         setup(); crit(ally, foe, 20, 1); Check(Frames(rider, 2) == 0, "C05C-2 never on an unconfirmed threat");
+        Type patchPolicy = K("KingmakerMountedCombat.Integration.CavalierPatchPolicy"); Invoke(patchPolicy, "Apply", "Steal Glory", "UnitCombatEngagementController.ForceAttackOfOpportunity", (Action)(() => { throw new InvalidOperationException("changed"); }), null);
+        setup(); crit(ally, foe, 20, 19); int lostPatch = Frames(rider, 2); Invoke(patchPolicy, "Start", null, null); Check(lostPatch == 0 && left() == 3, "C08A-2 with the patch that stands for the native answer lost, Steal Glory gives none of its own");
         setup(); Check(Roll(ally, foe, AttackType.Melee, null, 15).IsHit && Frames(rider, 2) == 0, "C05C-2 never on an ordinary hit");
         setup(); Reaches(rider, foe, false); crit(ally, foe, 20, 19); Reaches(rider, foe, true); Check(Frames(rider, 2) == 0, "C05C-2 never when the foe was out of the Cavalier's reach at the strike");
         setup(); rider.CombatState.AttackOfOpportunityCount = 0; crit(ally, foe, 20, 19); Check(Frames(rider, 2) == 0 && left() == 0, "C05C-2 never with the allowance exhausted");

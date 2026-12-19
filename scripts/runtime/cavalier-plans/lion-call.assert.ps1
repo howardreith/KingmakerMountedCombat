@@ -4,6 +4,7 @@ $call = 'CavalierLionCallBuff'; $king = 'CavalierLionKingBuff'
 function Own([string]$Step, [string]$Buff, [string]$Unit) { return @(Get-KmcPlanEvents $Run $Step 'buff+' @{ unit = $Unit } | Where-Object { [string]$_.buff -clike "${Buff}:*" })[0] }
 function Spent([string]$Step, [string]$Unit, [int]$Action) {
     $before = (Get-KmcPlanState $Run $Step $Unit -Before).actions; $after = (Get-KmcPlanState $Run $Step $Unit).actions
+    if ([double]$before[$Action] -ne 0) { throw "$Unit was not ready for $Step." }
     for ($i = 0; $i -lt 3; $i++) { if (($i -eq $Action) -ne ([double]$after[$i] -gt [double]$before[$i])) { throw "$Step did not cost exactly its own action." } }
 }
 function Charisma([string]$Step, [string]$Unit) { return [Math]::Max(0, (Get-KmcPlanAbilityBonus (Get-KmcPlanState $Run $Step $Unit -Before) 'Charisma')) }
@@ -25,10 +26,11 @@ Case 'C05B-1 each Lion''s Call reaches every ally in its range and sight once, a
 }
 Case 'C05B-1 each Lion''s call alone gives his own Charisma and the better of two dice to a save that could frighten' {
     # The same fighter without a call, under the weaker call alone and under the stronger alone.
-    $none = Courage 'doom-none' 'main' 1 @(); $second = Courage 'fear-second' 'main' 2 @(2); $first = Courage 'doom-main' 'main' 1 @(4)
+    $none = Courage 'doom-none' 'main' 1 @(); $second = Courage 'fear-second' 'main' 2 @(2); $first = Courage 'fear-first' 'main' 2 @(4)
     Assert-KmcPlanEqual (Charisma 'call-second' 'second') 2 'the other Lion''s Charisma bonus'; Assert-KmcPlanEqual (Charisma 'call-first' 'rider') 4 'the Lion''s Charisma bonus'
-    Assert-KmcPlanEqual ([int]$second.stat - [int]$none.stat) 2 'the other Lion''s bonus to the save'; Assert-KmcPlanEqual ([int]$first.stat - [int]$none.stat) 4 'the Lion''s bonus to the save'; Better $second 'the save under the other Lion''s call'
-    Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run 'fear-second' 'main' -Before) $call).Count 1 'calls at the first fear'; foreach ($step in 'seen-second','seen-after') { Assert-KmcPlanEqual (Attack $step) ((Attack 'seen-none') + 1) "the attack bonus at $step" }
+    Assert-KmcPlanEqual ([int]$second.stat - [int]$none.stat) 2 'the other Lion''s bonus to the save'; Assert-KmcPlanEqual ([int]$first.stat - [int]$none.stat) 4 'the Lion''s bonus to the save'; Better $second 'the save under the other Lion''s call'; Better $first 'the save under the Lion''s call'
+    foreach ($row in @('fear-second','second'), @('fear-first','rider')) { $held = @(Get-KmcPlanBuffs (Get-KmcPlanState $Run $row[0] 'main' -Before) $call); if ($held.Count -ne 1 -or $held[0].caster -cne $row[1]) { throw "$($row[0]) was not under the call of $($row[1]) alone." } }
+    foreach ($step in 'seen-second','seen-after') { Assert-KmcPlanEqual (Attack $step) ((Attack 'seen-none') + 1) "the attack bonus at $step" }
 }
 Case 'C05B-1 a fear save that cannot frighten gets the bonus and one die' { Assert-KmcPlanEqual (Courage 'doom-main' 'main' 1 @(4)).passed $true 'save' }
 Case 'C05B-1 an ally who cannot be frightened rolls one die' { [void](Courage 'fear-immune' 'owner' 1 @(4)); Assert-KmcPlanEqual @((Get-KmcPlanState $Run 'fear-immune' 'owner' -Before).buffs | Where-Object { (Get-KmcPlanGuid $_.buff) -ceq '4e6df8781762e844b8532f61c099028a' }).Count 1 'his immunity' }

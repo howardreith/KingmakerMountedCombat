@@ -48,7 +48,7 @@ foreach ($row in $manifest.plans) {
         Check ($null -ne (Reason { Assert-KmcCavalierPlanRequest $bad })) "$($row.name): a request with an altered $field is refused"
     }
 }
-Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-mighty-l11-04' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-mighty-l11-04') -ceq '') 'an unlisted run has no plan and no scenario'
+Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
 # The engine and this validator share one vocabulary.
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
@@ -95,6 +95,15 @@ Broken { param($p) (Of $p 'crit-running').actor = 'rider' } 'another order for t
 Broken { param($p) (Of $p 'crit-both').also = 'rider' } 'an order in company for a mounted rider'
 Broken { param($p) (Of $p 'answer-first').since = 'crit-both' } 'a count from a later step'
 Broken { param($p) (Of $p 'settle-first').PSObject.Properties.Remove('count') } 'a wait for no number of seconds'
+$good = (Get-KmcCavalierPlanSelection 'cav05-plan-lion-call-01').text
+Broken { param($p) $s = Of $p 'spawn-other'; $s.min = 1.8; $s.max = 3.0 } 'a hostile nearer to the rider than the fixture allows'
+Broken { param($p) (Of $p 'spawn-other').max = 21 } 'a hostile farther than the fixture allows'
+Broken { param($p) (Of $p 'spawn-other').of = 'main' } 'a hostile measured from somebody else than the rider who meets it'
+Broken { param($p) (Of $p 'spawn-turns').lane = 2 } 'a hostile at the rider''s feet'
+Broken { param($p) (Of $p 'spawn-turns').lane = 12 } 'a lane distance beyond the checked arena'
+Broken { param($p) $s = Of $p 'near-main'; $s.min = 1.8; $s.max = 2.0 } 'a band narrower than the grid'
+$near = $good.Replace('"of": "rider", "min": 3.2, "max": 4.8', '"of": "rider", "min": 1.8, "max": 3.0')
+Check ($near -cne $good -and (Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $near, '') }) -clike '*spawn-other: the hostile*outside the bounded rider-relative range*') 'OFFLINE the world refuses the same spawn by the fixture''s own rule'
 $good = $kept
 
 # Malformed manifests, in a private copy.
@@ -320,7 +329,7 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
 } else { Write-Output '    SKIPPED the launcher''s own readers: the genuine receipt cav03-banner-charge-02 is not on this machine' }
 
 # Sprint 05, the orders.
-function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav05-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
+function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { try { $json = New-KmcPlanSample $kmc "cav05-plan-$Plan-01" $Fault } catch { Check $false "OFFLINE a world where $Name does not play: $($_.Exception.Message)"; return }; Refused (Read-Sample $json $null) $Why "a world where $Name" }
 $sword = New-KmcPlanSample $kmc 'cav05-plan-sword-l20-01'; $call = New-KmcPlanSample $kmc 'cav05-plan-lion-call-01'; $shield = New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01'; $cock = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l8-01'; $moment = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l15-01'
 Accept $sword 'sword-l20'; Accept $call 'lion-call'; Accept $shield 'lion-shield'; Accept $cock 'cockatrice-l8'; Accept $moment 'cockatrice-l15'
 Order 'sword-l20' 'honor-all' 'second Will save' 'By My Honor helps a rider of another alignment'
@@ -355,7 +364,9 @@ Order 'cockatrice-l15' 'rounds-doubled' 'case C05C-3 in turn-based combat' 'the 
 Order 'cockatrice-l15' 'glory-doubled' 'opportunity attacks of the party' 'the ally''s critical is answered twice in his turn'
 Refuse $sword 'The attack of attack-foot holds 3 Morale' 'the mounted bonus still there on foot' { param($p) $r = At $p 'attack-foot' 'roll'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'CavalierSwordChallengeFeature:x' } }
 Refuse $sword 'hides CavalierByMyHonorFeature' 'a higher morale bonus in the save' { param($p) $r = At $p 'hold-rider' 'save'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'Other:x' } }
-Refuse $sword 'charge-knight confirmation bonus' 'the Charisma bonus in place of the 4 to confirm' { param($p) (At $p 'charge-knight' 'roll').confirmBonus = 5 }
+Check ((At (ConvertFrom-Json -InputObject $sword).game.cavalierIsolatedCold.combatFixture.plan 'attack-unmarked' 'roll').confirmBonus -eq 1) 'OFFLINE the hire carries the builder''s own +1 to confirm'
+foreach ($bonus in @(1,'no bonus to confirm'), @(4,'a 4 that replaces what he had'), @(6,'the Charisma bonus in place of the 4')) { Refuse $sword 'charge-knight confirmation bonus over' $bonus[1] { param($p) (At $p 'charge-knight' 'roll').confirmBonus = $bonus[0] } }
+Refuse $sword 'rider Will save' 'another bonus in the save that no trait explains' { param($p) (At $p 'hold-rider' 'save').stat += 1 }
 Refuse $sword 'or refuses none' 'a slot that refused nothing' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts = @() }
 Refuse $sword 'accepted a feat it does not offer' 'a slot that took a refused feat' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts[0].accepted = $true }
 Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its weapon' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace(':Longsword', '') }) }
@@ -381,6 +392,7 @@ Order 'lion-call' 'grant-short' 'CavalierLionKingBuff of king-turns on' 'For the
 Order 'cockatrice-l15' 'grant-short' 'The moment of triumph-turns was not given for 6 s' 'the moment is granted short'
 Order 'lion-call' 'pet-omitted' 'call-first reached' 'the companions in reach are left out'
 Order 'lion-shield' 'pet-omitted' 'king-one reached' 'For the King leaves the companions out'
+Order 'lion-call' 'first-no-reroll' 'The save of fear-first rolled 1 dice' 'the stronger Lion''s call asks for no second die'
 Order 'lion-call' 'second-inert' 'the other Lion''s bonus to the save' 'the weaker Lion''s call does nothing'
 Refuse $call 'fear-both dice kept' 'a third die under both calls' { param($p) (At $p 'fear-both' 'save').d20 = @(20, 3, 20, 20) }
 Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @((At $p 'mark-strikes' 'roll').acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
@@ -397,7 +409,11 @@ function Reacts($Plan, [string]$Kind) { return @($Plan.events | Where-Object { $
 Refuse $cock 'between two swings of one full attack' 'two separate single attacks around the answer' { param($p) (Swings $p)[1].order = 999999 }
 Refuse $cock 'orders:' 'two swings with the same number' { param($p) (Swings $p)[1].number = 0 }
 Refuse $cock 'orders:' 'a first swing that already ended its command' { param($p) $s = (Swings $p)[0]; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })[0].result = 'Success' }
-Refuse $cock 'was charged again' 'a full attack paid twice' { param($p) (Swings $p)[1].standing.rider[2] = 6 }
+Order 'cockatrice-l8' 'paid-again' 'paid again at swing' 'every swing of a full attack pays'
+Order 'cockatrice-l8' 'unpaid' 'did not pay at its first swing' 'a full attack pays nothing'
+Order 'cockatrice-l8' 'display-free' 'did not cost a standard action' 'the display costs nothing'
+Refuse $cock 'does not show what it paid' 'a full attack without its payment' { param($p) $s = (Swings $p)[0]; foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })) { $e.PSObject.Properties.Remove('paid') } }
+Refuse $mighty 'no charged attack' 'a charge that ended in an ordinary attack' { param($p) (At $p 'charge-trip' 'attack').charge = $false }
 Refuse $cock 'answers' 'both answers to the first of two criticals' { param($p) $a = Reacts $p 'command'; $a[2].cause = $a[1].cause }
 Refuse $cock 'is not the one answer of' 'an opportunity attack that another rule gave' { param($p) (Reacts $p 'command')[0].source = $null }
 Refuse $cock 'answers something else' 'one more answer for no critical' { param($p) (Reacts $p 'command')[3].cause = 0 }
