@@ -9,9 +9,10 @@
     { "name": "lion-shield", "sha256": "0718a128e468910635676ee2a6cd43a74546daca725672df6786c0f0174e4a86", "runs": ["cav05-plan-lion-shield-01", "cav05-plan-lion-shield-02"] },
     { "name": "cockatrice-l8", "sha256": "c71cf0575434671a649be98ddaffc806a1fc5eca870d0ee18cd1a67c5ff93e13", "runs": ["cav05-plan-cockatrice-l8-01", "cav05-plan-cockatrice-l8-02"] },
     { "name": "cockatrice-l15", "sha256": "1d7ea83ce253b76ae79189fb7044b458fa0a3351a875e892acadc5066e74b42e", "runs": ["cav05-plan-cockatrice-l15-01", "cav05-plan-cockatrice-l15-02"] },
-    { "name": "flame-l5", "sha256": "95babd137576a92a1d31e7387372721a042f7ad500d66c81bfdf41471157f46f", "runs": ["cav07-plan-flame-l5-01", "cav07-plan-flame-l5-02"] },
-    { "name": "flame-turns", "sha256": "823fcb57127667b3a9d62f3067cdf68090fca9ff573c707937e44fb099bf7c86", "runs": ["cav07-plan-flame-turns-01", "cav07-plan-flame-turns-02"] },
-    { "name": "flame-l15", "sha256": "96a68a139b83dc5d0535718f1ac8f85f44bbe9c128b89ab260af9f7eaba2b543", "runs": ["cav07-plan-flame-l15-01", "cav07-plan-flame-l15-02"] },
-    { "name": "flame-blaze", "sha256": "f8c347a4f0943bfd4b26891c95d707d7ce037e1b22f6436abea417fa6b4dad06", "runs": ["cav07-plan-flame-blaze-01", "cav07-plan-flame-blaze-02"] }
+    { "name": "flame-l5", "sha256": "e68e6f3d3abd6647ba760554176e788638a5c222ec0d4ad7695aa0cc9b2c349c", "runs": ["cav07-plan-flame-l5-01", "cav07-plan-flame-l5-02"] },
+    { "name": "flame-kills", "sha256": "5244aca66d2c4837d044ff0cc701948eb8383aea23e5804ef2334484814789f2", "runs": ["cav07-plan-flame-kills-01", "cav07-plan-flame-kills-02"] },
+    { "name": "flame-turns", "sha256": "4f4eca4aa3335cc584432ad15f11ca6507f762735ed34d6f43d6dab9c4bb0874", "runs": ["cav07-plan-flame-turns-01", "cav07-plan-flame-turns-02"] },
+    { "name": "flame-l15", "sha256": "2eab09e5f29e49bd4de74ac06cfc60cd3333ef93fbf267666efd7d054fcbdc42", "runs": ["cav07-plan-flame-l15-01", "cav07-plan-flame-l15-02"] },
+    { "name": "flame-blaze", "sha256": "4dc2068c6ef8e5923c79e2c94b6c347caf8acbfdd02525819de1b5139539f3bf", "runs": ["cav07-plan-flame-blaze-01", "cav07-plan-flame-blaze-02"] }
   ]
 }
