@@ -117,19 +117,32 @@ public static partial class CavalierChassisProbe
         static bool Undead(UnitEntityData unit) { return unit.Descriptor.IsUndead; }
         bool Marks(UnitEntityData unit) { return unit.Descriptor.Buffs.RawFacts.Any(b => ReferenceEquals(b.Blueprint, Mark)); }
         static void Extra(RulebookEvent evt, ModifiableValue stat, int value, ModifierDescriptor descriptor) { evt.AddTemporaryModifier(stat.AddModifier(value, (Fact)null, "defect", descriptor)); }
-        public void OnEventAboutToTrigger(RuleApplyBuff evt) { if (ReferenceEquals(evt.Blueprint, Mark)) marked = Game.Instance.Player.GameTime; }
-        public void OnEventDidTrigger(RuleApplyBuff evt) { }
+        static void Weaken() { foreach (var ally in field.Where(u => Ours(u) && !Cavalier(u))) ally.Stats.Strength.BaseValue = 10; }
+        public void OnEventAboutToTrigger(RuleApplyBuff evt)
+        {
+            if (!ReferenceEquals(evt.Blueprint, Mark)) return;
+            marked = Game.Instance.Player.GameTime; if (Is("ally-weak") || Is("alignment-ally")) Weaken();
+        }
+        bool again;
+        public void OnEventDidTrigger(RuleApplyBuff evt)
+        {
+            if (!Is("effect-twice") || again || names[evt.Blueprint] != "DazzledBuff") return;
+            again = true; try { evt.Initiator.Descriptor.Buffs.AddBuff(evt.Blueprint, evt.Context, TimeSpan.FromSeconds(60)); } finally { again = false; }
+        }
         public void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { }
         public void OnEventDidTrigger(RuleAttackWithWeapon evt)
         {
             if (Is("stand-unpaid") && evt.IsAttackOfOpportunity) evt.Initiator.CombatState.AttackOfOpportunityCount++;
             var rider = field.FirstOrDefault(Cavalier);
             if (Is("stand-far") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Math.Abs(evt.Target.Position.x - rider.Position.x) > 3f) rider.CombatState.AttackOfOpportunity(evt.Initiator, false);
+            // Asked for and paid for, and interrupted before it is delivered.
+            if (Is("stand-interrupted") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Math.Abs(evt.Target.Position.x - rider.Position.x) > 3f && rider.CombatState.AttackOfOpportunity(evt.Initiator, false)) rider.Commands.Free.Interrupt();
         }
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
             if (!Cavalier(evt.Initiator)) return; bool late = Marks(evt.Target) && (Game.Instance.Player.GameTime - marked).TotalSeconds > 60, reaction = evt.RuleAttackWithWeapon != null && evt.RuleAttackWithWeapon.IsAttackOfOpportunity;
             if (Is("wrath-forever") && late && !reaction || Is("wrath-all") && !Marks(evt.Target) && field.Any(Marks)) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 4, ModifierDescriptor.Morale);
+            if (Is("ordinary-plus") && reaction && ReferenceEquals(Invoke(Integration("CavalierOpportunity"), "SourceOf", evt.RuleAttackWithWeapon), null)) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 2, ModifierDescriptor.UntypedStackable);
             if (Is("stand-plain") && reaction) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -2, ModifierDescriptor.Penalty);
         }
         public void OnEventDidTrigger(RuleAttackRoll evt) { }
@@ -144,19 +157,36 @@ public static partial class CavalierChassisProbe
         }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
         // The target's reduction is applied after the global handlers of the same calculation.
-        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { }
+        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { if (Is("alignment-ally") && Ours(evt.Initiator) && !Cavalier(evt.Initiator)) foreach (var damage in evt.DamageBundle) damage.AddAlignment(DamageAlignment.Good); }
         public void OnEventDidTrigger(RuleCalculateDamage evt)
         {
             if (!Ours(evt.Initiator)) return; bool own = Cavalier(evt.Initiator), ignore = Is("reduction-others") && own && !Marks(evt.Target) && Undead(evt.Target) || Is("reduction-living") && own && Marks(evt.Target) && !Undead(evt.Target) || Is("reduction-ally") && !own && Marks(evt.Target);
             foreach (var damage in evt.DamageBundle) { if (ignore) damage.IgnoreReduction = true; if (Is("reduction-kept") && own && Marks(evt.Target)) damage.IgnoreReduction = false; }
         }
-        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Cavalier(evt.Initiator) && evt.AttackWithWeapon != null && (Is("slayer-any") && !Marks(evt.AttackWithWeapon.Target) || Is("slayer-medium") && evt.AttackWithWeapon.Target.Descriptor.State.Size == Size.Medium)) evt.AddBonusDamage(7); }
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt)
+        {
+            if (Cavalier(evt.Initiator) && evt.AttackWithWeapon != null)
+            {
+                bool giant = Marks(evt.AttackWithWeapon.Target) && evt.AttackWithWeapon.Target.Descriptor.State.Size == Size.Large;
+                if (Is("slayer-double") && giant || Is("slayer-always")) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 7, ModifierDescriptor.UntypedStackable);
+                if (Is("slayer-cancelled") && giant) Extra(evt, evt.Initiator.Stats.AdditionalDamage, -7, ModifierDescriptor.Penalty);
+                if (Is("critical-triple") && evt.Initiator.Descriptor.State.Size == Size.Small) evt.AdditionalCriticalMultiplier = 1;
+            }
+            if (Cavalier(evt.Initiator) && evt.AttackWithWeapon != null && (Is("slayer-any") && !Marks(evt.AttackWithWeapon.Target) || Is("slayer-medium") && evt.AttackWithWeapon.Target.Descriptor.State.Size == Size.Medium)) evt.AddBonusDamage(7);
+        }
         public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
         public void OnEventAboutToTrigger(RuleCalculateCMB evt) { if (Is("ferocity-rider") && Cavalier(evt.Initiator)) evt.AddBonus(4, null); }
         public void OnEventDidTrigger(RuleCalculateCMB evt) { }
         public void OnEventAboutToTrigger(RuleSavingThrow evt) { }
         public void OnEventDidTrigger(RuleSavingThrow evt)
         {
+            var rerolled = evt.D20.RollHistory != null && evt.D20.RollHistory.Count == 2; var swift = evt.Initiator.CombatState.Cooldown;
+            if (rerolled && !OrderStubs.TurnBased && (Is("swift-short") || Is("swift-double"))) swift.SwiftAction = Is("swift-short") ? 1f : 12f;
+            if (!rerolled && (Is("ward-regranted") || Is("ward-refreshed"))) foreach (var ward in evt.Initiator.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => names[b.Blueprint] == "CavalierPawWard" + evt.Type + "Buff").ToArray())
+            {
+                if (Is("ward-refreshed")) { Field(ward, "m_EndTime", (TimeSpan?)(ward.EndTime + TimeSpan.FromSeconds(20))); continue; }
+                var context = ward.Context; ward.Remove(); evt.Initiator.Descriptor.Buffs.AddBuff(ward.Blueprint, context, TimeSpan.FromSeconds(60));
+            }
             if (Is("reaction-free")) evt.Initiator.CombatState.Cooldown.SwiftAction = 0f;
             if (Is("reaction-forgotten")) foreach (var buff in evt.Initiator.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => names[b.Blueprint].StartsWith("MountedCombat")).ToArray()) { buff.Remove(); evt.Initiator.CombatState.Cooldown.SwiftAction = 0f; }
         }
@@ -189,7 +219,7 @@ public static partial class CavalierChassisProbe
         {
             var blueprint = (BlueprintActivatableAbility)Print(step["ability"]); var own = units[(string)step["actor"]].Descriptor.ActivatableAbilities.Enumerable.SingleOrDefault(a => ReferenceEquals(a.Blueprint, blueprint)); bool on = (bool)step["on"];
             result["ability"] = blueprint.AssetGuid; result["held"] = own != null;
-            if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var shown = blueprint.Buff; if (shown != null && on != units[(string)step["actor"]].Descriptor.Buffs.RawFacts.Any(b => ReferenceEquals(b.Blueprint, shown))) { if (on) units[(string)step["actor"]].Descriptor.Buffs.AddBuff(shown, units[(string)step["actor"]], null); else units[(string)step["actor"]].Descriptor.Buffs.RemoveFact(shown); } }
+            if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var kept = units[(string)step["actor"]].Descriptor.Buffs; bool there = kept.RawFacts.Any(b => ReferenceEquals(b.Blueprint, blueprint.Buff)); if (on && !there) kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); else if (!on && there && orderFault != "preference-ignored") kept.RemoveFact(blueprint.Buff); }
             result["acted"] = own != null && own.IsOn == on;
         }
         // The product's own free place on the line: within the first band, and within the second as far as a line allows.
@@ -229,6 +259,8 @@ public static partial class CavalierChassisProbe
             game.CombatEngagementController.HandleUnitWillGetUp(unit); prone.Active = false; lying.Remove(unit);
         }
         static bool Lies(UnitEntityData unit, string condition) { if (condition != "Prone") throw new InvalidOperationException("The offline world waits for no " + condition); return unit.Descriptor.State.Prone.Active; }
+        // The initiative of everybody is rolled (FlameWorld.Initiative); here an ally who still waits for his long after the others.
+        void Late() { if (orderFault == "main-late" && !OrderStubs.TurnBased) units["main"].CombatState.Cooldown.Initiative = 5.2f; }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
         // A retraining: every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.

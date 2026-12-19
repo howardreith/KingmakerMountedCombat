@@ -64,3 +64,7 @@ Confirmed: a touch spell's critical hit did nothing. Corrected as described abov
 ## Evidence that the gate bites
 
 Each of these fails named checks: the noticed-attacker condition, the walking test, the end of the first move, its state in a save, its one use across a dismount, the end of the Rush with the fight, the removal of a stale Rush, the renewal on joining, the real-time window in the immediate action (setting it, refusing on it), the 5-foot floor, the ordinary chase allowance, the Cavalier's Charge exclusion, ferocious foes and the mount's body; and for forced movement its speed, its distance, each of the two marks, the rider, the mount, the defense and Blaze's exemption, and ignoring it in turn-based play alone or in real time alone; and for touch spells the reaction itself, its timing after the damage, whose roll it is, the carrying weapon attack and the projectile.
+
+## A patch that does not fit
+
+This order has no Harmony patch of its own, so nothing here can stop Mounted Combat or be left out. The rule for the patches of the class and the other orders is in `SPRINT-04B-SUPREME.md`.

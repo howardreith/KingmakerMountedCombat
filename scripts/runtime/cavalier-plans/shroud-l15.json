@@ -19,9 +19,9 @@
     "second": {"level": 15, "order": "Shroud", "mount": "Horse", "archetype": "Archetype.Gendarme"}
   },
   "targets": {
-    "living": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["e19200a99d215074c935cb04175c5665"], "fit": {"AC": -8}},
-    "evil": {"blueprint": "63276a7a516ffbf4abc8b94d0874200a", "hp": 3000, "facts": ["f0937c058e82a2146adadff86887f014"], "fit": {"AC": -8}},
-    "good": {"blueprint": "63276a7a516ffbf4abc8b94d0874200a", "hp": 3000, "facts": ["e19200a99d215074c935cb04175c5665"], "fit": {"AC": -8}}
+    "living": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["e19200a99d215074c935cb04175c5665"], "fit": {"AC": -10}},
+    "evil": {"blueprint": "63276a7a516ffbf4abc8b94d0874200a", "hp": 3000, "facts": ["f0937c058e82a2146adadff86887f014"], "fit": {"AC": -10}},
+    "good": {"blueprint": "63276a7a516ffbf4abc8b94d0874200a", "hp": 3000, "facts": ["e19200a99d215074c935cb04175c5665"], "fit": {"AC": -10}}
   },
   "steps": [
     {"id": "real-time", "do": "mode", "turnBased": false},
@@ -49,10 +49,10 @@
     {"id": "strike-other", "do": "attack", "actor": "t-other", "target": "rider", "dice": [{"unit": "t-other", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "attack-other", "do": "attack", "actor": "rider", "target": "t-other", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "main-by-other", "do": "place", "unit": "main", "of": "t-other", "min": 1.4, "max": 2.2},
-    {"id": "main-other", "do": "attack", "actor": "main", "target": "t-other", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [18]}]},
+    {"id": "main-other", "do": "attack", "actor": "main", "target": "t-other", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [17]}]},
     {"id": "clear-other", "do": "remove", "unit": "t-other"},
     {"id": "main-by-marked", "do": "place", "unit": "main", "of": "t-marked", "min": 1.4, "max": 2.2},
-    {"id": "main-marked", "do": "attack", "actor": "main", "target": "t-marked", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [18]}]},
+    {"id": "main-marked", "do": "attack", "actor": "main", "target": "t-marked", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [17]}]},
     {"id": "minute", "do": "wait", "for": "seconds", "count": 55, "within": 120},
     {"id": "attack-late", "do": "attack", "actor": "rider", "target": "t-marked", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "strike-late", "do": "attack", "actor": "t-marked", "target": "rider", "dice": [{"unit": "t-marked", "roll": "attack", "die": "1d20", "values": [1]}]},
@@ -71,7 +71,7 @@
     {"id": "hit-far", "do": "attack", "actor": "t-marked", "target": "main", "dice": [{"unit": "t-marked", "roll": "attack", "die": "1d20", "values": [19]}]},
     {"id": "settle-far", "do": "wait", "for": "seconds", "unit": "rider", "count": 3.3},
     {"id": "round-spent", "do": "wait", "for": "ready", "unit": "t-marked"},
-    {"id": "spend", "do": "attack", "actor": "rider", "target": "t-marked", "opportunity": true},
+    {"id": "spend", "do": "attack", "actor": "rider", "target": "t-marked", "opportunity": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "hit-spent", "do": "attack", "actor": "t-marked", "target": "rider", "dice": [{"unit": "t-marked", "roll": "attack", "die": "1d20", "values": [19]}]},
     {"id": "settle-spent", "do": "wait", "for": "seconds", "unit": "rider", "count": 3.3},
     {"id": "clear-marked", "do": "remove", "unit": "t-marked"},

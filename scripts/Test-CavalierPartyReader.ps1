@@ -656,12 +656,12 @@ Check ($protocol.Contains('internal static bool PartyWriter(string run) => run =
     $protocol.Contains('run == "cav03-party-cold-02" || run == "cav03-party-cold-04" ? "cav03-party-save-02" : null;') -and
     $protocol.Contains('internal static bool PartyTurns(string run) => run == "cav03-party-cold-03" || run == "cav03-party-cold-04";') -and
     $protocol.Contains('internal const string PartyLeaf = "Manual_2_KMC_CAV_PARTY.zks";') -and $protocol.Contains('if (scenario == PartySave) return PartyWriter(run);') -and
-    $protocol.Contains('if (chargeReload || partyReload ? !Guid.TryParse(source.ChargeTargetId, out var target)')) 'the protocol declares the two save runs, their cold consumers, the party leaf and the durable hostile'
+    $protocol.Contains('if (chargeReload || partyReload || ownReload ? !Guid.TryParse(source.ChargeTargetId, out var target)')) 'the protocol declares the two save runs, their cold consumers, the party leaf and the durable hostile'
 $authority = [IO.File]::ReadAllText((Join-Path $diag 'PersistenceSaveAuthorization.IsolatedCampaign.cs'))
 $isolation = [IO.File]::ReadAllText((Join-Path $diag 'IsolatedCampaignColdIsolation.cs'))
 $admission = [IO.File]::ReadAllText((Join-Path $diag 'CavalierCombatFixtureAdmission.cs'))
-Check ($authority.Contains('if (!RuntimeRequest.ChargeWriter(runId) && !party || input?.FileName != CavalierColdSource.ManualLeaf ||') -and $authority.Contains('scope.PartyCheckpoint = party;') -and
-    $isolation.Contains('var charge = request.Scenario == RuntimeRequest.StrikeSave || request.Scenario == RuntimeRequest.PartySave;') -and
+Check ($authority.Contains('if (!RuntimeRequest.ChargeWriter(runId) && !party && !own || input?.FileName != CavalierColdSource.ManualLeaf ||') -and $authority.Contains('scope.PartyCheckpoint = party;') -and
+    $isolation.Contains('var charge = request.Scenario == RuntimeRequest.StrikeSave || request.Scenario == RuntimeRequest.PartySave || request.OwnSave;') -and
     $admission.Contains('PartySave && (string)operations[1] != "party-manual-save"') -and $admission.Contains('ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint ||') -and
     $admission.Contains('(BannerSelection || PartySave ? (ceiling != 5 && ceiling != 20) || tacticianHires.ContainsValue(ceiling) :')) 'the save run writes through the one-load one-write checkpoint authority, with its own operation and the Banner ceilings'
 Check ($coldText.Contains('PartyColdFirst(game, service.Graph);') -and $coldText.Contains('if (PartyReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)') -and
@@ -680,13 +680,13 @@ $finalReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-Run
 $requestReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1'))
 Check ($gameReader.Contains("if (`$request.scenario -ceq 'cavalier-party-save') { Assert-KmcCavalierPartySaveEvidence `$request `$co }") -and
     $gameReader.Contains("if (`$request.scenario -ceq 'cavalier-party-cold') { Assert-KmcCavalierPartyColdEvidence `$request `$co }") -and
-    $gameReader.Contains("@('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save'))") -and
+    $gameReader.Contains("@('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save') -or (") -and
     $finalReader.Contains("if (`$partyReload) { Assert-KmcCavalierPartyCold `$request `$coldGame.cavalierIsolatedCold `$producerGame.cavalierIsolatedCold.combatFixture } else {") -and
     $requestReader.Contains("(`$request.scenario -ceq 'cavalier-party-save' -and `$request.runId -cnotin @('cav03-party-save-01','cav03-party-save-02')) -or") -and
     $requestReader.Contains("if (`$partyCold -and !(Test-KmcPartyPair `$request.runId `$cold.producerRunId)) { throw 'Wrong party producer.' }")) 'the request, game-result and final readers dispatch each party run to its own reader and pin its producer'
 $coldSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/CavalierColdSource.ps1'))
 Check ($coldSource.Contains("if (`$PartyCheckpoint -and (`$SpentCheckpoint -or `$ChargeCheckpoint -or !(Test-KmcPartyPair `$ConsumerRunId `$ProducerRunId))) {throw 'The party checkpoint does not belong to this cold attempt.'}") -and
-    $coldSource.Contains("if (`$PartyCheckpoint) { Assert-KmcCavalierPartySaveEvidence `$Request `$Game.cavalierIsolatedCold } else { Assert-KmcCavalierCombatFixtureEvidence `$Request `$Game.cavalierIsolatedCold }")) 'the cold source admits a party producer only through its own lineage and save reader'
+    $coldSource.Contains("if (`$PartyCheckpoint) { Assert-KmcCavalierPartySaveEvidence `$Request `$Game.cavalierIsolatedCold } elseif (`$OwnCheckpoint) { Assert-KmcCavalierPlanEvidence `$Request `$Game.cavalierIsolatedCold } else { Assert-KmcCavalierCombatFixtureEvidence `$Request `$Game.cavalierIsolatedCold }")) 'the cold source admits a party producer only through its own lineage and save reader'
 Check ($partyText.Contains('coldPause = game.IsPaused;') -and $partyText.Contains('while (wait.MoveNext()) { PartyCustody(game); yield return null; }') -and
     $partyText.Contains('game.PauseBind();') -and $partyText.Contains('finally { (wait as IDisposable)?.Dispose(); }') -and
     $coldText.Contains('try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }') -and $partyText.Contains('if (!inTurns && seen != null) throw new InvalidOperationException("Turn-based combat ended early");') -and
@@ -694,7 +694,7 @@ Check ($partyText.Contains('coldPause = game.IsPaused;') -and $partyText.Contain
     $partyText.Contains('while (elapsedSeconds - started < 3) { PartyCustody(game); yield return null; }') -and $partyText.Contains('if (!inTurns || turn == null) continue;') -and
     $partyText.Contains('if (game.IsPaused && party["rounds"] == null) throw new InvalidOperationException("Party paused");') -and
     $partyText.Contains('var a = owner.Group.Memory.Add(foe);') -and $partyText.Contains('!a.MatchesLoadedIsolatedCampaignColdPlan(') -and
-    $coldText.Contains('if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
+    $coldText.Contains('if (coldPause == true) Game.Instance.IsPaused = true; else if (coldPause == false) ResumePlay();')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
 $hostText = [IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.cs'))
 $order = { param($Text, [string[]]$Parts) $at = -1; foreach ($part in $Parts) { $next = $Text.IndexOf($part, $at + 1, [StringComparison]::Ordinal); if ($next -lt 0) { return $false }; $at = $next }; $true }
 Check ((& $order $partyText @('PartyPeace(true);','SpawnForCavalier(')) -and (& $order $coldText @('PartyPeace(true);','LoadGame(coldIsolation.Source);','if (WaitForChallengeTargetCleanup()) return;','PartyPeace(false);','coldFinished = true;')) -and

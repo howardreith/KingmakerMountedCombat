@@ -1,0 +1,209 @@
+[CmdletBinding()]
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+# The focused gate of what a player owns over a save (Sprint 08, plan own-save and scenario cavalier-own-cold). Offline only; nothing here is
+# native evidence, and nothing offline says what a real save keeps.
+#  1. The compiled guard of the one save step: request, plan, authority on real files, and the step's own conditions (CavalierOwnProbe.cs).
+#  2. The plan's vocabulary, its declared leaf and its runs.
+#  3. The readers on SYNTHETIC runs whose records of units and whose ends of effects are the product's own (CavalierOwnWorld.cs): correct runs
+#     pass; a world with a deliberate defect, and a record altered in one way, are each refused for the named reason.
+#  4. The launcher's own two admission blocks, from its source, on a sandbox lab with a settled save run.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
+$script:pass = 0; $script:fail = 0
+function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('    PASS ' + $Name) } else { $script:fail++; Write-Output ('    FAIL ' + $Name) } }
+function Reason([scriptblock]$Body) { try { $null = & $Body 6>$null; return '' } catch { return $_.Exception.Message } }
+foreach ($file in 'RuntimeHarness.Common.ps1','RuntimeArtifactManifestEvidence.ps1','CavalierCombatFixture.ps1','CavalierDisplay.ps1','CavalierColdSource.ps1') { . (Join-Path $PSScriptRoot "runtime/$file") }
+. (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierOwnWorld.cs, CavalierOwnProbe.cs
+$writer = 'cav08-plan-own-save-01'
+
+# ---- 1. the compiled guard
+$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('kmc-own-' + [guid]::NewGuid().ToString('N'))
+$foundation = Join-Path (Get-KmcLabRoot) 'runtime-staging/persistence-cav02-foundation-horse-01/Saved Games/Manual_1_KMC_CAV.zks'
+$present = Test-Path -LiteralPath $foundation -PathType Leaf
+if (-not $present) { Write-Output '    NOT RUN the authority on real files: the foundation Manual is not present' }
+try { Check ([CavalierOwnProbe]::Run($kmc, $(if ($present) { $foundation } else { $null }), $sandbox) -eq 0) 'the compiled guard holds' } finally { Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue }
+
+# ---- 2. vocabulary, leaf and runs
+$plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'; $good = (Get-KmcCavalierPlanSelection $writer).text
+function Of($Plan, [string]$Id) { return @($Plan.steps | Where-Object { $_.id -ceq $Id })[0] }
+function Broken([string]$Name, [string]$Why, [scriptblock]$Edit) { $plan = ConvertFrom-Json -InputObject $good; $null = & $Edit $plan; $got = Reason { Assert-KmcCavalierPlanDocument $plan }; Check ($got.Contains($Why)) "refused: $Name ($got)" }
+function Before-Share($Plan, $Step) { $at = [array]::IndexOf(@($Plan.steps | ForEach-Object { $_.id }), 'share'); $Plan.steps = @($Plan.steps[0..($at - 1)]) + @([pscustomobject]$Step) + @($Plan.steps[$at..($Plan.steps.Count - 1)]) }
+Broken 'a second save step' 'no save before it' { param($p) $at = [array]::IndexOf(@($p.steps | ForEach-Object { $_.id }), 'save'); $p.steps = @($p.steps[0..$at]) + @([pscustomobject]@{ id = 'again'; do = 'save' }) + @($p.steps[($at + 1)..($p.steps.Count - 1)]) }
+Broken 'a save without the kept hostile' 'the kept hostile' { param($p) (Of $p 'spawn-kept').PSObject.Properties.Remove('peace') }
+Broken 'a save after the kept hostile has gone' 'the kept hostile' { param($p) $p.steps = @($p.steps | Where-Object { $_.do -cne 'save' }) + @([pscustomobject]@{ id = 'late'; do = 'save' }) }
+Broken 'an attack beside the kept hostile' 'breaks the peace' { param($p) Before-Share $p @{ id = 'blow'; do = 'attack'; actor = 'main'; target = 't-kept' } }
+Broken 'an ordinary hostile beside the kept one' 'breaks the peace' { param($p) Before-Share $p @{ id = 'third'; do = 'spawn'; target = 'mark'; as = 't-third'; actor = 'rider'; lane = 6 } }
+Broken 'the kept hostile beside an ordinary one' 'no other hostile' { param($p) $p.steps = @($p.steps | Where-Object { $_.id -cne 'clear-mark' }) }
+Broken 'a save in turn-based mode' 'needs real time' { param($p) (Of $p 'real-time').turnBased = $true }
+Broken 'a save step that names a file' 'unknown property' { param($p) (Of $p 'save') | Add-Member -NotePropertyName leaf -NotePropertyValue 'Manual_9.zks' }
+$copy = Join-Path ([IO.Path]::GetTempPath()) ('kmc-own-plans-' + [guid]::NewGuid().ToString('N')); Copy-Item -LiteralPath $plans -Destination $copy -Recurse
+try {
+    $mf = Join-Path $copy 'manifest.json'; $text = Read-KmcPlanText $mf; $pf = Join-Path $copy 'own-save.json'; $body = Read-KmcPlanText $pf; $leaf = ', "save": "' + $script:KmcOwnLeaf + '"'
+    function Listed([string]$Name, [string]$Manifest, [string]$Run = $writer) { [IO.File]::WriteAllText($mf, $Manifest); Check ($Manifest -cne $text -and (Reason { Get-KmcCavalierPlanSelection $Run $copy }) -cne '') "refused: $Name" }
+    Check ($text.Contains($leaf) -and (Reason { Get-KmcCavalierPlanSelection $writer $copy }) -ceq '') 'the declared writer with its declared leaf is admitted'
+    Listed 'the writer without its declared leaf' $text.Replace($leaf, '')
+    Listed 'the writer with another leaf' $text.Replace($script:KmcOwnLeaf, 'Manual_2_KMC_CAV_PARTY.zks')
+    Listed 'a third run of the writer' $text.Replace('"cav08-plan-own-save-02"', '"cav08-plan-own-save-03"')
+    Listed 'the leaf on another plan''s row' $text.Replace('"cav05-plan-lion-call-02"] }', '"cav05-plan-lion-call-02"]' + $leaf + ' }') 'cav05-plan-lion-call-01'
+    $without = $body.Replace('    {"id": "save", "do": "save"},' + "`n", ''); [IO.File]::WriteAllText($pf, $without); Listed 'the declared leaf without the save step' $text.Replace((Get-KmcPlanHash $body), (Get-KmcPlanHash $without))
+    $other = Join-Path $copy 'lion-call.json'; $lion = Read-KmcPlanText $other; $added = $body.Replace('"name": "own-save"', '"name": "lion-call"'); [IO.File]::WriteAllText($other, $added); Listed 'the save step in another plan' $text.Replace((Get-KmcPlanHash $lion), (Get-KmcPlanHash $added)) 'cav05-plan-lion-call-01'
+} finally { Remove-Item -LiteralPath $copy -Recurse -Force }
+for ($i = 0; $i -lt 4; $i++) { $run = @(Get-KmcOwnColdAttempts)[$i]; Check ((Get-KmcCavalierPlannedScenario $run) -ceq 'cavalier-own-cold' -and (Test-KmcBoundProducerRun $run) -and (Test-KmcOwnPair $run ('cav08-plan-own-save-0' + ($i % 2 + 1))) -and -not (Test-KmcOwnPair $run ('cav08-plan-own-save-0' + (($i + 1) % 2 + 1)))) "$run is planned, bound and belongs to its one save run" }
+Check ((Get-KmcCavalierPlannedScenario 'cav08-own-cold-05') -ceq '' -and -not (Test-KmcOwnWriter 'cav08-plan-own-save-03') -and -not (Test-KmcOwnWriter 'CAV08-PLAN-OWN-SAVE-01') -and -not (Test-KmcBoundProducerRun $writer)) 'nothing else is'
+
+# ---- 3. the readers
+function Copy-Evidence($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 40 -Compress) }
+$saved = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer); $real = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-01'); $turns = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03')
+$readSave = { param($e) Assert-KmcCavalierPlanEvidence $e.request $e.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $e.game }
+$readCold = { param($e) Assert-KmcCavalierOwnColdEvidence $e.request $e.cold }; $readCross = { param($e) Assert-KmcCavalierOwnCold $e.request $e.cold $e.producer }
+foreach ($case in @(@('the save run',$readSave,$saved), @('the cold run in real time',$readCold,$real), @('that run against its save run',$readCross,$real), @('the cold run turn by turn',$readCold,$turns), @('that run against its save run too',$readCross,$turns))) { $got = Reason { & $case[1] (Copy-Evidence $case[2]) }; Check ($got -ceq '' -and @($case[2].reports).Count -eq 0) "OFFLINE $($case[0]) is accepted$(if ($got) { ' -- ' + $got })" }
+$shown = @(& $readCold (Copy-Evidence $real) 6>&1 | ForEach-Object { [string]$_ } | Where-Object { $_ -clike 'OWN first frame after the load: pair Mounted, seated True, rider at *, mount at * m apart' }); Check ($shown.Count -eq 1) 'the cold reader prints the pair on the first frame after the load'
+function Refuse($Reader, $Case, [string]$Why, [string]$Name, [scriptblock]$Edit) { $e = Copy-Evidence $Case; $null = & $Edit $e; $got = Reason { & $Reader $e }; Check ($got.Contains($Why)) "refused: $Name$(if (-not $got.Contains($Why)) { ' -- ' + $(if ($got) { $got.Substring(0, [Math]::Min(300, $got.Length)) } else { 'accepted' }) })" }
+$ids = $saved.game.cavalierIsolatedCold.combatFixture.plan.units; $everyone = 'rider','riderMount','main','second','secondMount','owner','ownerMount'
+function Row($State, [string]$Name) { return @($State.units | Where-Object { $_.id -ceq $ids.$Name.id })[0] }
+function Effect($State, [string]$Name, [string]$Like) { foreach ($row in (Row $State $Name).buffs) { if ([string]$row[0] -clike "*$Like*") { return ,$row } } }
+function Pool($State, [string]$Name, [string]$Like) { foreach ($row in (Row $State $Name).pools) { if ([string]$row[0] -clike "*$Like*") { return ,$row } } }
+function Choice($State, [string]$Name) { foreach ($row in (Row $State $Name).toggles) { if ([string]$row[0] -clike '*Reaction*') { return ,$row } } }
+function Without($State, [string]$Name, [string]$Like) { $u = Row $State $Name; $u.buffs = @($u.buffs | Where-Object { [string]$_[0] -cnotlike "*$Like*" }) }
+function Save-Of($E) { return @($E.game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.do -ceq 'save' })[0].result }
+
+# The save run.
+foreach ($row in @(@('save-loses','the write loses the effect','Lion''s Call is lost while the save is written'), @('save-spends','the write changes','a use is spent while the save is written'))) { $bad = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer $row[0]); Refuse $readSave $bad $row[1] "a world where $($row[2])" { } }
+Refuse $readSave $saved 'belong together' 'the save run without its save step' { param($e) $e.request.cavalierPlan.text = $e.request.cavalierPlan.text.Replace('"do": "save"', '"do": "observe", "units": []') }
+Refuse $readSave $saved 'the record at the save is missing' 'a save without its record' { param($e) (Save-Of $e).atSave = $null }
+Refuse $readSave $saved 'not a quiet real-time record' 'a save in a fight' { param($e) (Save-Of $e).atSave.inCombat = $true }
+Refuse $readSave $saved 'the seven of the party' 'a record of nobody' { param($e) (Save-Of $e).atSave.units = @() }
+Refuse $readSave $saved 'shows no Danger Ward' 'a save without the ward' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { foreach ($n in $everyone) { Without $s $n 'PawWard' } } }
+Refuse $readSave $saved 'not on for one' 'nobody who has agreed' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { (Choice $s 'main')[1] = $false } }
+Refuse $readSave $saved 'one mounted pair' 'a save on foot' { param($e) (Save-Of $e).atSave.pairs = @() }
+Refuse $readSave $saved 'off his saddle' 'a rider beside his mount' { param($e) (Save-Of $e).atSave.pairs[0].seated = $false }
+Refuse $readSave $saved 'one mounted pair' 'another rider' { param($e) (Save-Of $e).atSave.pairs[0].rider = $ids.second.id }
+foreach ($row in @(@('another leaf','fileName','Manual_2_KMC_CAV_PARTY.zks'), @('no hash','sha256',''), @('another campaign','gameId','22222222-1111-4111-8111-111111111111'))) { Refuse $readSave $saved 'not the one declared checkpoint' "a Manual with $($row[0])" { param($e) $e.game.cavalierIsolatedCold.combatFixture.checkpoint.manual.($row[1]) = $row[2] } }
+foreach ($row in @(@('two writes','writes',2), @('two loads','loads',2), @('two callbacks','callbacks',2), @('another slot','nativeNumber',3), @('another input','inputSha256',('e' * 64)), @('a fight at the write','inCombat',$true), @('a write on a later frame than its record','requestedFrame',99999))) { Refuse $readSave $saved 'not the one declared checkpoint' $row[0] { param($e) $e.game.cavalierIsolatedCold.combatFixture.checkpoint.($row[1]) = $row[2] } }
+Refuse $readSave $saved 'changed the foundation owner' 'a foundation owner changed by the save' { param($e) $e.game.cavalierIsolatedCold.combatFixture.checkpoint.after.marks = 1 }
+Refuse $readSave $saved 'its one kept hostile' 'a save with another hostile' { param($e) $e.game.cavalierIsolatedCold.combatFixture.foe.id = $ids.main.id }
+Refuse $readSave $saved 'guard was not held' 'a guard that was never released' { param($e) $e.game.cavalierIsolatedCold.combatFixture.plan.peace = @(0, 1) }
+Refuse $readSave $saved 'For the King after the fight' 'For the King still spent after the fight' { param($e) $s = @($e.game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.id -ceq 'seen-peace' })[0]; foreach ($r in @($s.result.units | Where-Object { $_.unit -ceq 'rider' })[0].resources) { if ([string]$r[0] -clike 'CavalierLionKing*') { $r[1] = 0 } } }
+Refuse $readSave $saved 'in the save is' 'a save with a Challenge given back' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { (Pool $s 'rider' 'CavalierChallenge')[1] = 5 } }
+$plain = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01')
+Refuse $readSave $plain 'without a save step carries a save' 'a checkpoint in a plan without a save step' { param($e) $e.game.cavalierIsolatedCold.combatFixture | Add-Member -NotePropertyName checkpoint -NotePropertyValue ([pscustomobject]@{ writes = 1 }) }
+
+# The loaded state: by itself, and against the save.
+$states = { param($e) $e.cold.party.first; $e.cold.party.settled; $e.cold.party.later }
+Refuse $readCold $real 'shows no Danger Ward' 'a load without any ward' { param($e) foreach ($s in & $states $e) { foreach ($n in $everyone) { Without $s $n 'PawWard' } } }
+Refuse $readCold $real 'one effect twice' 'an effect that is there twice' { param($e) foreach ($s in & $states $e) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,(Effect $s 'main' 'LionCall') } }
+Refuse $readCold $real 'loses the effect' 'an effect lost while the world settles' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'main' 'LionCall' } }
+Refuse $readCold $real 'one mounted pair' 'a pair unmounted after the first frame' { param($e) $e.cold.party.settled.pairs[0].state = 'Unmounted' }
+Refuse $readCold $real 'The first record holds 0' 'no pair on the first frame' { param($e) $e.cold.party.first.pairs = @() }
+Refuse $readCold $real 'off his saddle' 'a rider who never sits' { param($e) $e.cold.party.later.pairs[0].seated = $false }
+Refuse $readCold $real 'precedes the serialized' 'a clock before the save' { param($e) $e.cold.party.savedGameSeconds = [double]$e.cold.party.first.gameSeconds + 5 }
+Refuse $readCold $real 'The clock stood still' 'a clock that stands' { param($e) $e.cold.party.later.gameSeconds = $e.cold.party.settled.gameSeconds }
+Refuse $readCold $real 'guard was not held' 'a guard that was never held' { param($e) $e.cold.party.peace = @() }
+Refuse $readCold $real 'source, run or mode' 'a real-time run under a turn-based name' { param($e) $e.request.runId = 'cav08-own-cold-03' }
+Refuse $readCold $real 'source, run or mode' 'a load of the other save run' { param($e) $e.request.cavalierCold.producerRunId = 'cav08-plan-own-save-02' }
+Refuse $readCold $real 'No end of an effect' 'no recorded end' { param($e) $e.cold.party.expiries = @() }
+Refuse $readCold $real 'stops before the last' 'a run that stops early' { param($e) $e.cold.party.expiries = @($e.cold.party.expiries | Select-Object -First 1); $e.cold.party.expiryCalm = @($true) }
+Refuse $readCold $real 'lacks' 'a share that ends early' { param($e) $r = $e.cold.party.expiries[0]; $r.gameSeconds = [double]$r.gameSeconds - 3; $r.previousGameSeconds = [double]$r.previousGameSeconds - 3; $r.world[0].gameSeconds = [double]$r.world[0].gameSeconds - 3 }
+Refuse $readCold $real 'still holds' 'a ward that outlives its end' { param($e) foreach ($i in 1,2) { $u = Row $e.cold.party.expiries[$i].world[0] 'main'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawWard'); $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'main') } }
+Refuse $readCold $real 'which the first record did not' 'an effect with another end' { param($e) $r = Effect $e.cold.party.expiries[0].world[0] 'main' 'LionCall'; $r[4] = [double]$r[4] + 6 }
+Refuse $readCold $real 'changes the ward''s reaction' 'a reaction that outlives its ward' { param($e) $u = Row $e.cold.party.expiries[1].world[0] 'main'; $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'main') }
+Refuse $readCold $real 'changes the ward''s reaction' 'a reaction switched off at the first end' { param($e) (Choice $e.cold.party.expiries[0].world[0] 'main')[1] = $false }
+Refuse $readCold $real 'changes' 'a use given back at an end' { param($e) (Pool $e.cold.party.expiries[0].world[0] 'second' 'WardWill')[1] = 1 }
+Refuse $readCold $real 'nobody had shared' 'a feat lost by its owner' { param($e) $u = Row $e.cold.party.final 'rider'; $u.features = @($u.features | Select-Object -Skip 1) }
+foreach ($row in @(@('an effect lost over the load','loses the effect',{ param($s) Without $s 'owner' 'LionCall' }), @('an effect that ends later than saved','ends ',{ param($s) $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 1 }),
+    @('another caster after the load','loses the effect',{ param($s) (Effect $s 'main' 'PawWard')[1] = $ids.rider.id }), @('another source after the load','loses the effect',{ param($s) (Effect $s 'main' 'PawWard')[2] = 'other:' + ('a' * 32) }),
+    @('a Challenge given back by the load','changes',{ param($s) (Pool $s 'rider' 'CavalierChallenge')[1] = 5 }), @('For the King spent by the load','changes',{ param($s) (Pool $s 'rider' 'CavalierLionKing')[1] = 0 }),
+    @('a choice moved to another ally by the load','changes',{ param($s) (Choice $s 'main')[1] = $false; (Choice $s 'second')[1] = $true }),
+    @('a companion of somebody else','changes',{ param($s) (Row $s 'rider').pet = $ids.secondMount.id }), @('another level','changes',{ param($s) (Row $s 'second').level = 7 }), @('a feature doubled by the load','changes',{ param($s) $u = Row $s 'rider'; $u.features = @($u.features) + @($u.features[0]) }),
+    @('a feature lost over the load','changes',{ param($s) $u = Row $s 'second'; $u.features = @($u.features | Select-Object -Skip 1) }), @('another hit point total','changes',{ param($s) (Row $s 'owner').hp = 1 }))) {
+    Refuse $readCross $real $row[1] $row[0] { param($e) foreach ($s in & $states $e) { & $row[2] $s } }
+}
+Refuse $readCross $real 'does not read its own producer' 'another Manual' { param($e) $e.producer.checkpoint.manual.sha256 = 'e' * 64 }
+Refuse $readCross $real 'does not read its own producer' 'a producer without a save step' { param($e) $e.producer.plan.steps = @() }
+Refuse $readCross $real 'serialized game clock' 'a clock the save run never wrote' { param($e) $e.cold.party.savedGameSeconds = [double]$e.cold.party.savedGameSeconds - 2 }
+Refuse $readCross $real 'one mounted pair' 'the other cavalier in the saddle' { param($e) $e.cold.party.first.pairs[0].rider = $ids.second.id; $e.cold.party.first.pairs[0].mount = $ids.secondMount.id }
+
+# Turn by turn.
+Refuse $readCold $turns 'not set and restored' 'a preference that was not returned' { param($e) $e.cold.party.mode[2] = $false }
+Refuse $readCold $turns 'not the next turn' 'a turn outside turn-based combat' { param($e) $e.cold.party.rounds[3].state.turnBased = $false }
+Refuse $readCold $turns 'two recorded turns' 'a unit with two turns in a round' { param($e) $e.cold.party.rounds[1].turn.unit = $e.cold.party.rounds[0].turn.unit }
+Refuse $readCold $turns 'stops before the last' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 10); $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.gameSeconds = $p.rounds[9].state.gameSeconds }
+Refuse $readCold $turns 'ends in round' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); for ($i = 1; $i -lt $rows.Count; $i++) { if (@(Get-KmcOwnGone $rows[$i - 1].state $rows[$i].state 1e9 | Where-Object { $_.unit -ceq $ids.owner.id }).Count) { $rows[$i].turn.unit = $ids.riderMount.id; break } } }
+Refuse $readCold $turns 'lacks' 'a call that ends a round early' { param($e) $rows = @($e.cold.party.rounds); for ($i = 1; $i -lt $rows.Count; $i++) { if (@(Get-KmcOwnTimed $rows[$i].state 1e9 | Where-Object { $_.unit -ceq $ids.main.id -and $_.buff -ceq 'c4dbaf87690aadafe54ad2d5209fd4a8' }).Count -eq 0) { Without $rows[$i - 5].state 'main' 'LionCall'; break } } }
+Refuse $readCold $turns 'still holds' 'a share that lasts longer' { param($e) $rows = @($e.cold.party.rounds); $u = Row $rows[-1].state 'main'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'TandemTrip') }
+
+# ---- 4. the launcher's two admission blocks on a sandbox lab
+$lab = Join-Path ([IO.Path]::GetTempPath()) ('kmc-own-lab-' + [guid]::NewGuid().ToString('N')); $realSha = ${function:Get-KmcSha256}; $pinned = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
+# The foundation Manual's bytes do not belong here: one marker file answers with its pinned hash, every other hash is real.
+function Get-KmcSha256([string]$Path) { if ([IO.File]::Exists($Path) -and (Get-Item -LiteralPath $Path).Length -eq 10 -and [IO.File]::ReadAllText($Path) -ceq 'FOUNDATION') { $pinned } else { & $realSha -Path $Path } }
+function Get-KmcWorkflowBudgetId([string]$Value) { 'sandbox' }
+function Read-KmcWorkflowBudget($Root, $Id) { [pscustomobject]@{ Record = (Read-KmcJson (Join-Path $lab 'budget.json')) } }
+$launcherFile = Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'; $ast = [Management.Automation.Language.Parser]::ParseFile($launcherFile, [ref]$null, [ref]$null)
+function Block([string]$Assignment) {
+    $found = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.IfStatementAst] -and @($node.Clauses[0].Item2.Statements | Where-Object { $_.Extent.Text.StartsWith($Assignment, [StringComparison]::Ordinal) }).Count -eq 1 }, $true)); if ($found.Count -ne 1) { throw "The launcher's '$Assignment' block is not found once." }
+    $lines = foreach ($statement in $found[0].Clauses[0].Item2.Statements) { if ($statement.Extent.Text.Contains("'runtime staging root'")) { break }; $statement.Extent.Text }
+    [scriptblock]::Create('param($labRoot,$Scenario,$RunId,$PersistenceSourceRunId,$ExpectedPersistenceSourceSha256,$PackagePath,$f1Budget,$manifest,$cavalierColdSource,$repoRoot) ' + (@($lines) -join "`n") + "`n" + $Assignment.TrimEnd('='))
+}
+$admit = Block '$cavalierColdSource='; $recheck = Block '$currentColdSource='
+function Write-Lab([string]$Path, $Value) { $full = Join-Path $lab $Path; [void][IO.Directory]::CreateDirectory((Split-Path -Parent $full)); [IO.File]::WriteAllText($full, $(if ($Value -is [string]) { $Value } else { ConvertTo-Json -InputObject $Value -Depth 40 })) }
+function New-Lab([string]$Run, [scriptblock]$Mutate = $null) {
+    if (Test-Path -LiteralPath $lab) { Remove-Item -LiteralPath $lab -Recurse -Force }
+    $case = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $saved -Depth 40 -Compress); $token = 'c' * 64; $mvid = '292c1e9e-3a36-4204-8808-2de48794d299'; $root = Join-Path $lab "runtime-staging\persistence-$Run"
+    Write-Lab "runtime-staging/persistence-$Run/Saved Games/Manual_1_KMC_CAV.zks" 'FOUNDATION'; Write-Lab "runtime-staging/persistence-$Run/Saved Games/$script:KmcOwnLeaf" "own manual $Run"; Write-Lab "runtime-staging/$Run/package.zip" 'package bytes'; Write-Lab 'package.zip' 'package bytes'
+    $cold = $case.game.cavalierIsolatedCold; $cp = $cold.combatFixture.checkpoint.manual; $file = Join-Path $root "Saved Games\$script:KmcOwnLeaf"; $cp.sha256 = Get-KmcSha256 $file; $cp.length = (Get-Item -LiteralPath $file).Length; $cold.combatFixture.runId = $Run
+    $source = $case.request.cavalierCold; $source.manual | Add-Member -NotePropertyMembers @{ fileName = 'Manual_1_KMC_CAV.zks'; length = 10 }; $package = Get-KmcSha256 (Join-Path $lab 'package.zip')
+    $ident = @{ runId = $Run; scenario = 'cavalier-plan'; transactionToken = $token; commit = ('a' * 40); dllSha256 = ('b' * 64); dllMvid = $mvid }
+    $m = @{ manifest = @{ packageSha256 = $package; commit = ('a' * 40); dllSha256 = ('b' * 64); dllMvid = $mvid }; request = $ident + @{ evidenceRoot = (Join-Path $lab "runtime-evidence\$Run"); cavalierCold = $source; cavalierPlan = (Get-KmcCavalierPlanSelection $Run) }
+        game = $ident + @{ status = 'PASS'; saveRequestCount = 1; loadRequestCount = 1; cavalierIsolatedCold = $cold }; final = $ident + @{ status = 'PASS'; errors = @(); modsRestored = $true; saveProtectionPassed = $true }
+        mods = @{ runId = $Run; token = $token; phase = 'restored'; frozenPackage = (Join-Path $lab "runtime-staging/$Run/package.zip"); packageSha256 = $package }
+        combined = @{ runId = $Run; token = $token; phase = 'restored'; modsRestored = $true; saveProtectionPassed = $true; restoredModsDigest = ('4' * 64); modsDigestBefore = ('4' * 64); restoredSaveInventoryDigest = ('3' * 64); saveInventoryDigestBefore = ('3' * 64); restorationErrors = @() }
+        settled = @{ runId = $Run; profileRestoredAndVerified = $true }; budget = @{ entries = @(@{ kind = 'native'; selection = "cavalier-plan/-/launch/$Run"; status = 'completed' }) }
+        inventory = @{ runId = $Run; root = $root; unexpectedLeaves = @(); savedGames = @(@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 10; sha256 = $pinned }, @{ name = $script:KmcOwnLeaf; directory = $false; length = $cp.length; sha256 = $cp.sha256 }) }; pin = $cp.sha256 }
+    if ($Mutate) { & $Mutate $m }
+    Write-Lab 'package.zip.manifest.json' $m.manifest; Write-Lab 'budget.json' $m.budget; Write-Lab "runtime-evidence/$Run/runtime-request.json" $m.request; Write-Lab "runtime-evidence/$Run/runtime-game-result.json" $m.game
+    $m.final.gameResultSha256 = Get-KmcSha256 (Join-Path $lab "runtime-evidence/$Run/runtime-game-result.json"); Write-Lab "runtime-evidence/$Run/runtime-result.json" $m.final; Write-Lab "runtime-evidence/$Run/cavalier-profile-settled.json" $m.settled; Write-Lab "runtime-evidence/$Run/isolated-campaign-root.json" $m.inventory
+    Write-Lab "runtime-state/transactions/$Run.json" $m.mods; Write-Lab "runtime-state/run-transactions/$Run.json" $m.combined; $m.pin
+}
+function Admit($Block, [string]$Consumer, [string]$Producer, [string]$Pin, $First = $null) { $package = Join-Path $lab 'package.zip'; & $Block $lab 'cavalier-own-cold' $Consumer $Producer $Pin $package ([pscustomobject]@{ Record = (Read-KmcJson (Join-Path $lab 'budget.json')) }) (Read-KmcJson ($package + '.manifest.json')) $First 'unused' }
+try {
+    foreach ($pair in @(@('cav08-own-cold-01','cav08-plan-own-save-01'),@('cav08-own-cold-04','cav08-plan-own-save-02'))) {
+        $pin = New-Lab $pair[1]; $script:admitted = $null; $got = Reason { $script:admitted = Admit $admit $pair[0] $pair[1] $pin; $null = Admit $recheck $pair[0] $pair[1] $pin $script:admitted }
+        Check ($got -ceq '' -and $script:admitted.request.manual.sha256 -ceq $pin -and $script:admitted.request.manual.fileName -ceq $script:KmcOwnLeaf -and $script:admitted.request.chargeTargetId -ceq $ids.'t-kept'.id) "$($pair[0]) admits its settled producer $($pair[1]), before staging and under the lock$(if ($got) { ' -- ' + $got })"
+    }
+    foreach ($case in @(@('another package', { param($m) $m.manifest.packageSha256 = 'd' * 64 }), @('another commit', { param($m) $m.manifest.commit = 'e' * 40 }), @('another DLL', { param($m) $m.manifest.dllSha256 = 'e' * 64 }), @('another transaction', { param($m) $m.game.transactionToken = 'd' * 64 }),
+        @('an unsettled Mods transaction', { param($m) $m.mods.phase = 'active' }), @('an unsettled run transaction', { param($m) $m.combined.phase = 'prepared' }), @('an unverified settlement', { param($m) $m.settled.profileRestoredAndVerified = $false }), @('a failed producer', { param($m) $m.final.status = 'FAIL' }),
+        @('a launch that did not complete', { param($m) $m.budget.entries[0].status = 'failed' }), @('two launches', { param($m) $m.budget.entries = @($m.budget.entries) + @($m.budget.entries) }), @('a producer of another scenario', { param($m) foreach ($r in $m.request,$m.game,$m.final) { $r.scenario = 'cavalier-party-save' } }),
+        @('another recorded Manual', { param($m) $m.inventory.savedGames[1].sha256 = 'd' * 64 }), @('two native writes', { param($m) $m.game.saveRequestCount = 2 }), @('evidence its reader refuses', { param($m) $m.game.cavalierIsolatedCold.combatFixture.checkpoint.writes = 2 }))) {
+        $pin = New-Lab $writer $case[1]; $got = Reason { Admit $admit 'cav08-own-cold-01' $writer $pin }; $pin = New-Lab $writer; $first = Admit $admit 'cav08-own-cold-01' $writer $pin; $null = New-Lab $writer $case[1]; $late = Reason { Admit $recheck 'cav08-own-cold-01' $writer $pin $first }
+        Check ($got -cne '' -and $late -cne '') "the launcher refuses $($case[0]), before staging and under the lock ($($got.Substring(0, [Math]::Min(120, $got.Length))))"
+    }
+    $pin = New-Lab $writer; Write-Lab "runtime-staging/persistence-$writer/Saved Games/$script:KmcOwnLeaf" 'other bytes'; Check ((Reason { Admit $admit 'cav08-own-cold-01' $writer $pin }) -cne '') 'changed bytes of the Manual are refused'
+    $pin = New-Lab $writer; Check ((Reason { Admit $admit 'cav08-own-cold-02' $writer $pin }).Contains('does not belong') -and (Reason { Admit $admit 'cav08-own-cold-01' $writer ('d' * 64) }) -cne '' -and (Reason { Assert-KmcStrikeProducerPackage $lab 'cav08-own-cold-02' $writer (Join-Path $lab 'package.zip') (Read-KmcJson (Join-Path $lab 'package.zip.manifest.json')) }).Contains('does not belong')) 'a producer outside the pairing and another pinned Manual are refused'
+} finally { ${function:Get-KmcSha256} = $realSha; if (Test-Path -LiteralPath $lab) { Remove-Item -LiteralPath $lab -Recurse -Force } }
+
+# ---- registration: every list that names the party's cold run names this one beside it, and the save step's leaf and operation stand once each
+foreach ($rel in 'Invoke-KingmakerRuntimeScenario.ps1','RuntimeHarness.Common.ps1','CavalierDisplay.ps1','PersistenceProfileProtection.ps1','Recover-KmcPersistenceProfile.ps1','Test-RuntimeGameResult.ps1','Test-RuntimeRequest.ps1','Test-RuntimeResult.ps1') {
+    $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/$rel")); $lists = [regex]::Matches($source, "'cavalier-strike-cold','cavalier-party-cold'(,'cavalier-own-cold')?"); Check ($lists.Count -gt 0 -and @($lists | Where-Object { -not $_.Groups[1].Success }).Count -eq 0) "$rel names the own cold run in each of its $($lists.Count) cold list(s)"
+}
+$launcher = [IO.File]::ReadAllText($launcherFile); $result = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeResult.ps1')); $game = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1')); $request = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1'))
+Check ([regex]::Matches($launcher, 'own-manual-save').Count -eq 1 -and $launcher.Contains("if (`$Scenario -ceq 'cavalier-plan' -and (Test-KmcOwnWriter `$actualRunId)) { `$coldOperations += 'own-manual-save' }") -and [regex]::Matches($launcher, [regex]::Escape('-OwnCheckpoint:($Scenario -ceq ''cavalier-own-cold'')')).Count -eq 2 -and [regex]::Matches($launcher, [regex]::Escape('elseif ($Scenario -ceq ''cavalier-own-cold'') { $script:KmcOwnLeaf }')).Count -eq 2) 'the launcher declares the one operation for the writer alone and the cold run''s leaf in both places'
+Check ($result.Contains('Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture') -and $result.Contains("if (`$request.scenario -ceq 'cavalier-own-cold') { Assert-KmcCavalierOwnColdEvidence") -and $game.Contains("if (`$request.scenario -ceq 'cavalier-own-cold') { Assert-KmcCavalierOwnColdEvidence") -and $request.Contains("throw 'Wrong own producer.'")) 'the request, game-result and final readers hold the own readers'
+# The readers' own dispatch, executed from their source: the two plain ones, and the final reader's comparison with its binding to the package.
+$resultAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime/Test-RuntimeResult.ps1'), [ref]$null, [ref]$null); $gameAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1'), [ref]$null, [ref]$null)
+$bodies = @(foreach ($tree in $gameAst, $resultAst) { @($tree.FindAll({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$request.scenario -ceq 'cavalier-own-cold'" -and $n.Clauses[0].Item2.Extent.Text.Contains('Assert-KmcCavalierOwnCold') }, $true)) })
+$final = @($resultAst.FindAll({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and @($n.Clauses | Where-Object { $_.Item1.Extent.Text -ceq '$ownReload' -and $_.Item2.Extent.Text.Contains('Assert-KmcCavalierOwnCold') }).Count -eq 1 }, $true)); Check ($bodies.Count -eq 2 -and $final.Count -eq 1) 'each reader holds one dispatch of the own cold run'
+$final = [scriptblock]::Create('param($request,$coldGame,$producerGame,$PackagePath) ' + @($final[0].Clauses | Where-Object { $_.Item1.Extent.Text -ceq '$ownReload' })[0].Item2.Extent.Text.Trim('{','}'))
+$plainly = @(foreach ($body in $bodies) { [scriptblock]::Create('param($request,$co,$coldGame) ' + $body.Extent.Text) })
+foreach ($case in @($real, $turns)) {
+    $good = Copy-Evidence $case; $bad = Copy-Evidence $case; $bad.cold.party.later.pairs[0].seated = $false
+    $took = @(foreach ($one in $plainly) { (Reason { & $one $good.request $good.cold ([pscustomobject]@{ cavalierIsolatedCold = $good.cold }) }) -ceq '' }); $refused = @(foreach ($one in $plainly) { (Reason { & $one $bad.request $bad.cold ([pscustomobject]@{ cavalierIsolatedCold = $bad.cold }) }).Contains('off his saddle') })
+    Check ($took -cnotcontains $false -and $refused -cnotcontains $false -and $took.Count -eq 2) "both readers accept and refuse $($case.request.runId) by its own reader"
+}
+$bound = @{ calls = 0 }; function Assert-KmcStrikeProducerPackage { $bound.calls++ }
+$package = [pscustomobject]@{ dllMvid = 'm'; dllSha256 = 'd'; commit = 'c' }; function Read-KmcJson([string]$Path) { return $package }
+function Finally-Read([scriptblock]$Edit) { $e = Copy-Evidence $real; $e.request | Add-Member -NotePropertyMembers @{ dllMvid = 'm'; dllSha256 = 'd'; commit = 'c' }; & $Edit $e; return Reason { & $final $e.request ([pscustomobject]@{ cavalierIsolatedCold = $e.cold }) ([pscustomobject]@{ cavalierIsolatedCold = [pscustomobject]@{ combatFixture = $e.producer } }) 'package.zip' } }
+Check ((Finally-Read { }) -ceq '' -and $bound.calls -eq 1 -and (Finally-Read { param($e) $e.request.commit = 'x' }).Contains('Cold candidate changed') -and (Finally-Read { param($e) $e.cold.party.first.units[0].level = 3 }).Contains('changes')) 'the final reader binds the own cold run to its package and producer and compares the two'
+Write-Host "Cavalier own state over a save: PASS=$script:pass FAIL=$script:fail (offline and synthetic; not native evidence)"
+if ($script:fail) { exit 1 }

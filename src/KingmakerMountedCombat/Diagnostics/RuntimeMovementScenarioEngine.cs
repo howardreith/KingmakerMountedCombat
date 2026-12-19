@@ -4913,37 +4913,37 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class CleanupStateEvidence
         {
-            public string Trigger { get; set; }
-            public string RelationshipState { get; set; }
-            public bool HasMountedResidual { get; set; }
-            public bool? RiderStockAgentEnabled { get; set; }
-            public bool? MountStockAgentEnabled { get; set; }
-            public bool? RiderAvoidanceDisabled { get; set; }
-            public bool? MountAvoidanceDisabled { get; set; }
-            public bool RiderOverridePresent { get; set; }
-            public bool MountOverridePresent { get; set; }
-            public bool RiderSelected { get; set; }
-            public bool MountSelected { get; set; }
-            public string[] SelectedUnitIds { get; set; }
-            public bool? Paused { get; set; }
-            public bool? RiderForbidRotation { get; set; }
-            public bool AttachmentLeaseActive { get; set; }
-            public bool AttachmentRestoreVerified { get; set; }
-            public bool AttachmentResidue { get; set; }
-            public bool RiderParentMatchesAttachment { get; set; }
-            public string RiderParent { get; set; }
-            public string AttachmentParent { get; set; }
-            public string SourceAnchor { get; set; }
-            public string AttachmentRiskState { get; set; }
-            public bool PoseConfigured { get; set; }
-            public bool PoseHealthy { get; set; }
-            public bool PoseFrameApplied { get; set; }
-            public bool PoseBaselineRestoreVerified { get; set; }
-            public int? PoseComponentCount { get; set; }
-            public int PoseBoneCount { get; set; }
-            public string PoseProfileId { get; set; }
-            public string PoseBoneInventory { get; set; }
-            public string PoseFailure { get; set; }
+            public string Trigger;
+            public string RelationshipState;
+            public bool HasMountedResidual;
+            public bool? RiderStockAgentEnabled;
+            public bool? MountStockAgentEnabled;
+            public bool? RiderAvoidanceDisabled;
+            public bool? MountAvoidanceDisabled;
+            public bool RiderOverridePresent;
+            public bool MountOverridePresent;
+            public bool RiderSelected;
+            public bool MountSelected;
+            public string[] SelectedUnitIds;
+            public bool? Paused;
+            public bool? RiderForbidRotation;
+            public bool AttachmentLeaseActive;
+            public bool AttachmentRestoreVerified;
+            public bool AttachmentResidue;
+            public bool RiderParentMatchesAttachment;
+            public string RiderParent;
+            public string AttachmentParent;
+            public string SourceAnchor;
+            public string AttachmentRiskState;
+            public bool PoseConfigured;
+            public bool PoseHealthy;
+            public bool PoseFrameApplied;
+            public bool PoseBaselineRestoreVerified;
+            public int? PoseComponentCount;
+            public int PoseBoneCount;
+            public string PoseProfileId;
+            public string PoseBoneInventory;
+            public string PoseFailure;
 
             public static CleanupStateEvidence Capture(
                 CleanupTrigger trigger,
@@ -4993,11 +4993,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class NonPairSnapshot
         {
-            private UnitEntityData Unit { get; set; }
-            private UnitMovementAgent Agent { get; set; }
-            private bool AgentEnabled { get; set; }
-            private bool AvoidanceDisabled { get; set; }
-            private object Override { get; set; }
+            private UnitEntityData Unit;
+            private UnitMovementAgent Agent;
+            private bool AgentEnabled;
+            private bool AvoidanceDisabled;
+            private object Override;
 
             public static NonPairSnapshot Capture(UnitEntityData unit)
             {
@@ -5034,24 +5034,24 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class PairSnapshot
         {
-            public UnitEntityData Rider { get; private set; }
-            public UnitEntityData Mount { get; private set; }
-            public UnitEntityView RiderView { get; private set; }
-            public UnitEntityView MountView { get; private set; }
-            public UnitMovementAgent RiderStockAgent { get; private set; }
-            public UnitMovementAgent MountStockAgent { get; private set; }
-            public bool RiderAgentWasEnabled { get; private set; }
-            public bool MountAgentWasEnabled { get; private set; }
-            public bool RiderAvoidanceWasDisabled { get; private set; }
-            public bool MountAvoidanceWasDisabled { get; private set; }
-            public object RiderOverride { get; private set; }
-            public object MountOverride { get; private set; }
-            public int RiderOverrideComponentCount { get; private set; }
-            public int RiderPoseComponentCount { get; private set; }
-            public Transform RiderParent { get; private set; }
-            public int RiderSiblingIndex { get; private set; }
-            public Vector3 RiderLocalScale { get; private set; }
-            public bool RiderForbidRotationWasEnabled { get; private set; }
+            public UnitEntityData Rider;
+            public UnitEntityData Mount;
+            public UnitEntityView RiderView;
+            public UnitEntityView MountView;
+            public UnitMovementAgent RiderStockAgent;
+            public UnitMovementAgent MountStockAgent;
+            public bool RiderAgentWasEnabled;
+            public bool MountAgentWasEnabled;
+            public bool RiderAvoidanceWasDisabled;
+            public bool MountAvoidanceWasDisabled;
+            public object RiderOverride;
+            public object MountOverride;
+            public int RiderOverrideComponentCount;
+            public int RiderPoseComponentCount;
+            public Transform RiderParent;
+            public int RiderSiblingIndex;
+            public Vector3 RiderLocalScale;
+            public bool RiderForbidRotationWasEnabled;
 
             public static PairSnapshot Capture(UnitEntityData rider, UnitEntityData mount)
             {
@@ -5201,40 +5201,40 @@ namespace KingmakerMountedCombat.Diagnostics
                 Far = far;
             }
 
-            public StandardDoor Door { get; }
-            public Vector3 Near { get; }
-            public Vector3 Far { get; }
+            public readonly StandardDoor Door;
+            public readonly Vector3 Near;
+            public readonly Vector3 Far;
         }
 
         private sealed class EquipmentSetEvidence
         {
-            public int Index { get; set; }
-            public bool IsOriginal { get; set; }
-            public bool IsEmpty { get; set; }
-            public string PrimaryType { get; set; }
-            public string PrimaryBlueprintGuid { get; set; }
-            public string SecondaryType { get; set; }
-            public string SecondaryBlueprintGuid { get; set; }
-            public bool OneHandedWeapon { get; set; }
-            public bool TwoHandedWeapon { get; set; }
-            public bool Shield { get; set; }
-            public bool PoseHealthy { get; set; }
-            public long PoseFrameCount { get; set; }
+            public int Index;
+            public bool IsOriginal;
+            public bool IsEmpty;
+            public string PrimaryType;
+            public string PrimaryBlueprintGuid;
+            public string SecondaryType;
+            public string SecondaryBlueprintGuid;
+            public bool OneHandedWeapon;
+            public bool TwoHandedWeapon;
+            public bool Shield;
+            public bool PoseHealthy;
+            public long PoseFrameCount;
         }
 
         private sealed class UiOwnershipEvidence
         {
-            public string Phase { get; set; }
-            public string ExpectedUnitId { get; set; }
-            public bool IsExactlySelected { get; set; }
-            public string ActionBarSelectedUnitId { get; set; }
-            public bool ActionBarActive { get; set; }
-            public bool ActionBarOwned { get; set; }
-            public int PortraitControllerCount { get; set; }
-            public bool PortraitSelected { get; set; }
-            public int SelectionCircleCount { get; set; }
-            public bool SelectionCircleSelected { get; set; }
-            public string Error { get; set; }
+            public string Phase;
+            public string ExpectedUnitId;
+            public bool IsExactlySelected;
+            public string ActionBarSelectedUnitId;
+            public bool ActionBarActive;
+            public bool ActionBarOwned;
+            public int PortraitControllerCount;
+            public bool PortraitSelected;
+            public int SelectionCircleCount;
+            public bool SelectionCircleSelected;
+            public string Error;
         }
 
         private sealed class CameraFollowerSnapshot
@@ -5333,10 +5333,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class ScreenshotEvidence
         {
-            public string Milestone { get; set; }
-            public string RelativePath { get; set; }
-            public long Length { get; set; }
-            public string Sha256 { get; set; }
+            public string Milestone;
+            public string RelativePath;
+            public long Length;
+            public string Sha256;
         }
 
         private sealed class PositionEvidence

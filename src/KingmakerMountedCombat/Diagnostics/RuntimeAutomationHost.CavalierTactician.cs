@@ -136,8 +136,8 @@ namespace KingmakerMountedCombat.Diagnostics
             Game.Instance.State.Units.Where(u => u?.Descriptor != null && (!inGame || u.IsInGame) && !observed.Contains(u) && u.IsAlly(unit) &&
                 u.Descriptor.State.IsConscious && !u.Descriptor.State.IsDead).Select(u => u.Position).ToArray();
 
-        // The life run also asks for at least awayMin horizontal metres from away.
-        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken, Vector3 away = default(Vector3), float awayMin = 0f)
+        // The life run also asks for at least awayMin horizontal metres from away, and a plan for a point that meets a second condition.
+        private static Vector3? TacticianBand(Vector3 origin, float min, float max, bool los, int start, List<Vector3> taken, Vector3 away = default(Vector3), float awayMin = 0f, Func<Vector3, bool> within = null)
         {
             foreach (var f in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f })
                 for (var k = 0; k < 48; k++)
@@ -147,7 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var distance = BannerDistance(nearest.clampedPosition, origin);
                     if (nearest.node != null && nearest.node.Walkable && distance >= min && distance <= max && BannerDistance(nearest.clampedPosition, away) >= awayMin &&
                         taken.All(t => Vector3.Distance(t, nearest.clampedPosition) >= TacticianClearance) &&
-                        (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition))) return nearest.clampedPosition;
+                        (!los || GameHelper.CheckLOS(origin, nearest.clampedPosition)) && (within == null || within(nearest.clampedPosition))) return nearest.clampedPosition;
                 }
             return null;
         }
@@ -382,8 +382,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var units = Game.Instance.State.Units.Where(u => u?.Descriptor != null).ToArray();
             var end = units.SelectMany(u => u.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => b.SelectComponents<CavalierTacticianShare>().Any()))
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
+            if (OwnReload) end = ownUntil;
             var started = elapsedSeconds;
-            var seen = TacticianSignature(all, graph);
+            var seen = OwnReload ? OwnPicture(all) : TacticianSignature(all, graph);
             // Record version 2: the game time and frame of the last sample before each change that still showed the earlier picture
             // (the reader requires it to be the frame just before the observation).
             var previous = game.TimeController.GameTime.TotalSeconds;
@@ -392,14 +393,14 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 fixtureStepStarted = elapsedSeconds;
                 yield return null;
-                var now = TacticianSignature(all, graph);
+                var now = OwnReload ? OwnPicture(all) : TacticianSignature(all, graph);
                 if (now == seen) { previous = game.TimeController.GameTime.TotalSeconds; previousFrame = Time.frameCount; continue; }
                 seen = now;
                 into.Add(new JObject { ["frame"] = Time.frameCount, ["previousFrame"] = previousFrame, ["previousGameSeconds"] = previous,
                     ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = world(all) });
                 previous = game.TimeController.GameTime.TotalSeconds;
                 previousFrame = Time.frameCount;
-                if (TacticianEveryShare().Count == 0) break;
+                if (!PartyEffects(all)) break;
             }
         }
 
@@ -480,7 +481,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     tactician["pause"] = new JObject { ["before"] = paused, ["after"] = TacticianWorld(graph, all), ["held"] = game.IsPaused,
                         ["gameSecondsBefore"] = pausedAt, ["gameSecondsAfter"] = game.TimeController.GameTime.TotalSeconds };
                 }
-                finally { tacticianHoldPause = false; game.IsPaused = false; }
+                finally { EndHeldPause(); }
                 // A cast with no use left is refused natively; the existing share stays.
                 var refused = new JObject();
                 tactician["refused"] = refused;

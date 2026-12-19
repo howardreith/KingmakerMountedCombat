@@ -66,7 +66,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PlanLive()
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
-            fixtureAdmission.AssertLive();
+            if (!PlanWriting()) fixtureAdmission.AssertLive();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (unit == null || planUnits.ContainsKey(name) || planNames.ContainsKey(unit)) throw new InvalidOperationException("Plan unit " + name + " is missing or already bound");
             planUnits.Add(name, unit);
             planNames.Add(unit, name);
-            ((JObject)plan["units"])[name] = new JObject { ["id"] = unit.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(unit.Blueprint), ["size"] = unit.Descriptor.State.Size.ToString() };
+            ((JObject)plan["units"])[name] = new JObject { ["id"] = unit.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(unit.Blueprint), ["size"] = unit.Descriptor.State.Size.ToString(), ["body"] = unit.View.Corpulence };
         }
 
         private UnitEntityData PlanUnit(JToken name)
@@ -142,6 +142,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var rows = document == null ? null : JObject.Parse(selected.Manifest)["plans"].Where(row => (string)row["name"] == selected.Name).ToArray();
             if (rows == null || rows.Length != 1 || (string)rows[0]["sha256"] != selected.Sha256 || (string)document["name"] != selected.Name || rows[0]["runs"].Count(id => (string)id == run) != 1)
                 throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
+            // The declared writer, its declared leaf and one save step belong together; each alone is refused.
+            var writes = RuntimeRequest.OwnWriter(run);
+            if ((string)rows[0]["save"] != (writes ? CavalierColdSource.OwnLeaf : null) || document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0))
+                throw new InvalidOperationException("The plan's save step, its declared leaf and the run do not belong together");
             return document;
         }
 
@@ -398,7 +402,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
-            try { if (planMode != null) plan["abortedMode"] = PlanEndMode(); }
+            // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
+            try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
                 planTrace.Dispose();
@@ -411,7 +416,10 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool SettlePlan()
         {
             if (fixtureAdmission?.Plan != true || planSelection == null) return true;
-            if (CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
+            plan["stopHeld"] = !PlayMayGoOn();
+            if ((bool)plan["stopHeld"] || !ReleaseBuilder()) return false;
+            if (planMode != null) plan["abortedMode"] = PlanEndMode();
+            if (!PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();
             if (rider == null && PlanControlsSettled()) plan["drained"] = PlanDrained();
             if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());

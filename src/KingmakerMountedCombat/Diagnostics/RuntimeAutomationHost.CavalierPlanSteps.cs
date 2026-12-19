@@ -43,11 +43,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }, { "save", "" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -96,6 +96,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "observe":
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
                     return PlanFrames(0);
+                case "save": return PlanSave(game, graph, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }
@@ -175,13 +176,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var of = PlanUnit(step["of"]);
             var taken = planUnits.Values.Where(unit => unit.IsInState && unit != moving && unit != of).Select(unit => unit.Position).ToList();
             var beside = step["beside"] == null ? null : PlanUnit(step["beside"]);
-            for (var start = 0; start < 48; start++)
-            {
-                var point = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, start, taken);
-                var apart = point == null || beside == null ? 0f : BannerDistance(point.Value, beside.Position);
-                if (point != null && (beside == null || apart >= (float)step["least"] && apart <= (float)step["most"])) return point.Value;
-            }
-            throw new InvalidOperationException("No free point near " + step["of"]);
+            Func<Vector3, bool> within = null;
+            if (beside != null) within = point => BannerDistance(point, beside.Position) >= (float)step["least"] && BannerDistance(point, beside.Position) <= (float)step["most"];
+            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within) ?? throw new InvalidOperationException("No free point near " + step["of"]);
         }
 
         private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
@@ -194,8 +191,41 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanFrames(5);
         }
 
+        // What a unit's movement covered, frame by frame: metres, the game seconds of the frames in which it moved, and its speed. A speed that
+        // changes on the way begins another part, so a walk at one speed is one part.
+        private sealed class PlanPace
+        {
+            private readonly UnitEntityData mover;
+            private Vector3 last;
+            private double at;
+            internal readonly JArray Parts = new JArray();
+
+            internal PlanPace(UnitEntityData unit)
+            {
+                mover = unit;
+                last = unit.Position;
+                at = CavalierPlanTrace.Now;
+            }
+
+            internal void Sample()
+            {
+                var step = BannerDistance(mover.Position, last);
+                var now = CavalierPlanTrace.Now;
+                if (step > 0f)
+                {
+                    var speed = mover.Stats.Speed.ModifiedValue;
+                    var part = Parts.Count == 0 ? null : (JArray)Parts[Parts.Count - 1];
+                    if (part == null || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed));
+                    part[0] = (double)part[0] + step;
+                    part[1] = (double)part[1] + now - at;
+                    last = mover.Position;
+                }
+                at = now;
+            }
+        }
+
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
-        // order records its walk: metres, game seconds between the first and the last step, and the mover's speed at the first step.
+        // order's movement is one entry of walks.
         private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
         {
             var goal = PlanLanePoint(lane);
@@ -210,22 +240,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
                 result["orders"] = order;
                 var given = elapsedSeconds;
-                var last = mover.Position;
-                var at = CavalierPlanTrace.Now;
-                JArray walk = null;
-                yield return PlanWait(() =>
-                {
-                    var step = BannerDistance(mover.Position, last);
-                    if (step > 0f)
-                    {
-                        if (walk == null) walks.Add(walk = new JArray(0d, 0d, mover.Stats.Speed.ModifiedValue));
-                        walk[0] = (double)walk[0] + step;
-                        walk[1] = (double)walk[1] + CavalierPlanTrace.Now - at;
-                        last = mover.Position;
-                    }
-                    at = CavalierPlanTrace.Now;
-                    return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty;
-                }, 20, "the ground order");
+                var pace = new PlanPace(mover);
+                walks.Add(pace.Parts);
+                yield return PlanWait(() => { pace.Sample(); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
             }
             if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);
@@ -300,11 +317,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var spec = (JObject)planDocument["targets"][(string)step["target"]];
             var first = fixtureTargets?.Target == null;
             if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
+            var kept = (bool?)step["peace"] == true;
+            if (kept && (!first || !PlanPeace(game))) throw new InvalidOperationException("The hostile of the save needs a quiet world");
+            if (kept) PartyPeace(true);
             fixtureAdmission.DeclarePlanTarget(!first, PlanBlueprint<BlueprintUnit>(spec["blueprint"]).AssetGuid);
             var service = new DiagnosticCombatTargetService(logger);
             if (first) fixtureTargets = service; else challengeBystander = service;
             var mount = observer.Descriptor.Pet;
-            var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first);
+            var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first, kept);
             PlanBind((string)step["as"], target);
             if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
             foreach (var fact in spec["facts"] ?? new JArray()) target.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(fact));
@@ -319,6 +339,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["stats"] = PlanStats(target, StatType.AC, StatType.HitPoints, StatType.SaveWill, StatType.SaveFortitude, StatType.SaveReflex, StatType.BaseAttackBonus),
                 ["features"] = new JArray(target.Descriptor.Progression.Features.Enumerable.Select(f => (object)CavalierPlanTrace.Of(f.Blueprint)).ToArray()) };
             yield return PlanWait(() => service.PrepareForPlayerClick(target), 20, "a targetable hostile");
+            if (kept) { planKept = target; yield break; }
             if (!service.QueueBidirectionalCombatMemory(observer, target)) throw new InvalidOperationException("The hostile's combat memory was refused");
             yield return PlanWait(() => game.Player.IsInCombat && observer.IsInCombat && target.IsInCombat, 30, "combat");
         }
@@ -552,12 +573,12 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!(bool)result["mounted"])
             {
                 yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result);
-                // The engine queues the charge's attack as a command of its own when the cast has ended. After a failed approach it may end in an
-                // ordinary attack: only its own charged strike counts.
-                if (!refuse) yield return PlanWait(() => PlanAttacks(actor, target, since, true) != 0 && PlanQuiet(actor), 20, "the charge's attack");
+                // The engine queues the charge's attack as a command of its own when the cast has ended.
+                if (!refuse) yield return PlanWait(() => PlanAttacks(actor, target, since, null) != 0 && PlanQuiet(actor), 20, "the charge's attack");
+                // The native charge may end in an ordinary attack after a failed approach: only its own charged strike counts.
                 result["attacks"] = PlanAttacks(actor, target, since, true);
-                result["order"] = planTrace.Events.Skip(since).Where(row => (string)row["k"] == "attack" && (string)row["by"] == PlanName(actor) && (bool)row["charge"]).Select(row => row["order"]).FirstOrDefault();
                 PlanVerdict((int)result["attacks"] != 0, refuse, result, "The charge");
+                result["order"] = planTrace.Events.Skip(since).Where(row => (string)row["k"] == "attack" && (string)row["by"] == PlanName(actor) && (bool)row["charge"]).Select(row => row["order"]).FirstOrDefault();
                 yield break;
             }
             var mount = PlanMountOf(actor);
@@ -583,8 +604,11 @@ namespace KingmakerMountedCombat.Diagnostics
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
+                var pace = new PlanPace(mount);
+                result["run"] = pace.Parts;
                 yield return PlanWait(() =>
                 {
+                    pace.Sample();
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
@@ -707,10 +731,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.IsPaused = true;
                 yield return PlanWait(() => game.IsPaused, 5, "the pause");
                 var from = CavalierPlanTrace.Now;
-                yield return PlanFrames(frames);
+                var until = planTrace.Frame + frames;
+                yield return PlanWait(() => planTrace.Frame >= until, 20, "the paused frames");
                 result["paused"] = new JArray(from, CavalierPlanTrace.Now, game.IsPaused);
             }
-            finally { tacticianHoldPause = false; game.IsPaused = false; }
+            finally { EndHeldPause(); }
             yield return PlanWait(() => !game.IsPaused, 5, "the end of the pause");
         }
 
@@ -783,6 +808,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
                 own = next;
                 subject = unit;
+                HoldBuilder(ui, own, subject);
             }
             var ended = false;
             try
@@ -799,7 +825,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return null;
                 }
             }
-            finally { if (!ended && Owns()) own.Cancel(); }
+            // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
+            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
         }
     }
 }

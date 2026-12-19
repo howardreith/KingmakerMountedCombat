@@ -3,7 +3,11 @@ param($Run)
 # statistic at its first step and afterwards; a charge shows its range in the product's measure of the mount.
 $rush = 'CavalierFlameRushBuff'; $blaze = 'CavalierFlameBlazeBuff'; $use = 'CavalierFlameBlazeUse'
 function Speed([string]$Step, [string]$Unit, [switch]$Before) { return [int](Get-KmcPlanState $Run $Step $Unit -Before:$Before).speed }
-function Walked([string]$Step) { $walks = @((Get-KmcPlanRow $Run $Step).result.walks); if ($walks.Count -lt 1 -or [double]$walks[0][0] -lt 2.5) { throw "$Step holds no walk of 2.5 m or more." }; return [int]$walks[0][2] }
+# One order's whole walk at one speed: a speed that changes on the way would begin another part.
+function Walked([string]$Step) {
+    $r = (Get-KmcPlanRow $Run $Step).result; $walks = @($r.walks); if ($r.orders -ne 1 -or $walks.Count -ne 1) { throw "$Step took $($r.orders) orders: no single move." }; $parts = @($walks[0])
+    if ($parts.Count -ne 1 -or [double]$parts[0][0] -lt 2.5) { throw "$Step is not one walk of 2.5 m or more at one speed." }; return [int]$parts[0][2]
+}
 function Given([string]$Buff) { return @($Run.events | Where-Object { $_.k -ceq 'buff+' -and [string]$_.buff -clike "${Buff}:*" }) }
 # From the start of one step to the end of another: nothing inside one turn, a whole round to the next turn of the same unit.
 function Between([string]$From, [string]$To) { return [double](Get-KmcPlanRow $Run $To).done.t - [double](Get-KmcPlanRow $Run $From).t }

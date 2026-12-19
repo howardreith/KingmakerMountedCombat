@@ -30,8 +30,7 @@ public static partial class CavalierChassisProbe
     // What a fall and a return show on the model.
     static void BreadthCalls(Action<MethodBase, Type, string> stub, Action<string, Type, string> call, Action<MethodBase> calls)
     {
-        stub(typeof(Kingmaker.Designers.GameHelper).GetMethod("CheckLOS", new[] { typeof(UnityEngine.Vector3), typeof(UnityEngine.Vector3) }), typeof(CockatriceStubs), "True"); call("Object.get_name", typeof(CavalierChassisProbe), "AssetName");
-        foreach (string caller in new[] { "Share", "RevokeUnearned" }) calls(Integration("CavalierTacticianService").GetMethod(caller, F));
+        stub(typeof(Kingmaker.Designers.GameHelper).GetMethod("CheckLOS", new[] { typeof(UnityEngine.Vector3), typeof(UnityEngine.Vector3) }), typeof(CockatriceStubs), "True");
         call("UnitEntityData.set_IsDeathRevealed", typeof(CavalierChassisProbe), "Revealed"); call("RuleSkillCheck..ctor", typeof(CavalierChassisProbe), "Checked"); Type defense = Integration("MountedCombatDefenseService");
         // The check's own body reads the engine's frame clock, so it runs here as a copy with that one read replaced.
         HarmonyLib.Harmony.ReversePatch(defense.GetMethod("Resolve", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("DefenseResolve", F)), typeof(CavalierChassisProbe).GetMethod("DefenseReads", F));
@@ -115,7 +114,7 @@ public static partial class CavalierChassisProbe
         bool coupled;
         string Capstone(string name) { return plan["actors"][name]["archetype"] == null ? "SupremeCharge.Feature" : "TransfixingCharge.Feature"; }
         // A hire may lie dying (native AllowDyingCondition of every player character); his pet falls with him or dies.
-        void Enlist(UnitEntityData unit) { OrderStubs.Party.Add(unit); unit.Descriptor.State.AllowDyingCondition.Retain(); var picks = typeof(UnitProgressionData).GetField("m_Selections", F); picks.SetValue(unit.Descriptor.Progression, Activator.CreateInstance(picks.FieldType)); }
+        void Recruit(UnitEntityData unit) { OrderStubs.Party.Add(unit); unit.Descriptor.State.AllowDyingCondition.Retain(); var picks = typeof(UnitProgressionData).GetField("m_Selections", F); picks.SetValue(unit.Descriptor.Progression, Activator.CreateInstance(picks.FieldType)); }
         UnitEntityData Mover(string name) { return Riding && name == "rider" || coupled && name == "second" ? units[name + "Mount"] : units[name]; }
         void Couple(bool on) { coupled = on; if (on) Place(units["second"], units["secondMount"].Position.x); }
         void Carry(string name, float x) { if (coupled && (name == "second" || name == "secondMount")) { Place(units["second"], x); Place(units["secondMount"], x); } }
@@ -146,17 +145,11 @@ public static partial class CavalierChassisProbe
             result["mounted"] = true; result["policy"] = (string)Get(said, "Reason"); result["distance"] = apart; result["range"] = range; result["admissions"] = 0; result["attacks"] = 0; result["acted"] = false; return true;
         }
         bool Chose(string name, int from, int to, string feat) { var all = plan["actors"][name]["choices"] as JObject; return all != null && all.Properties().Any(p => int.Parse(p.Name) >= from && int.Parse(p.Name) <= to && ((JObject)p.Value).Properties().Any(c => ((string)c.Value).StartsWith(feat))); }
-        // Tactician and the teamwork feat earned with it, for the one plan that shares it: the others stand without the pool.
-        void Teach(string name, int from, int to)
-        {
-            var actor = plan["actors"][name]; if ((string)plan["name"] != "lion-share" || from > 1 || actor["archetype"] != null) return;
-            var d = units[name].Descriptor; var feat = (BlueprintFeature)Print(actor["choices"]["1"]["Tactician.Selection"]); d.Progression.AddSelection((BlueprintFeatureSelection)Print("Tactician.Selection"), 1, feat); d.Progression.Features.AddFeature(feat); d.Progression.Features.AddFeature((BlueprintFeature)Print("Tactician.Feature"));
-        }
         // The product's own defense of a mount, for the one ridden here: its service sees this pair at the native attack roll.
         void Guarded()
         {
             if ((string)plan["name"] != "paw-reaction") return;
-            object pair = Blank(Integration("MountedPairServices")), world = Get(reactions, "world"); CavalierChassisProbe.Field(pair, "Relationship", Bridge("Service").GetValue(null)); var pairs = (System.Collections.IList)Get(world, "pairs"); pairs.Clear(); pairs.Add(pair); Bridge("Defense").SetValue(null, reactions);
+            object pair = Blank(Integration("MountedPairServices")), world = Get(reactions, "world"); CavalierChassisProbe.Field(pair, "Relationship", Bridge("Service").GetValue(null)); var pairs = (System.Collections.IList)Get(world, "pairs"); pairs.Clear(); pairs.Add(pair); SetMember(reactions, "logger", Recorder()); Bridge("Defense").SetValue(null, reactions);
         }
         // Healed above nothing, he stands again and comes back into the fight with a place of his own in its order.
         void Rise(UnitEntityData unit)

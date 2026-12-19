@@ -19,11 +19,11 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierOwnWorld.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
-    $rows = @($old.plans | ForEach-Object { '    {{ "name": "{0}", "sha256": "{1}", "runs": [{2}] }}' -f $_.name, (Get-KmcPlanHash (Read-KmcPlanText (Join-Path $plans ($_.name + '.json')))), ((@($_.runs) | ForEach-Object { '"' + $_ + '"' }) -join ', ') })
+    $rows = @($old.plans | ForEach-Object { '    {{ "name": "{0}", "sha256": "{1}", "runs": [{2}]{3} }}' -f $_.name, (Get-KmcPlanHash (Read-KmcPlanText (Join-Path $plans ($_.name + '.json')))), ((@($_.runs) | ForEach-Object { '"' + $_ + '"' }) -join ', '), $(if (Get-KmcPlanField $_ 'save') { ', "save": "' + $_.save + '"' }) })
     [IO.File]::WriteAllText($path, "{`n  `"schema`": 1,`n  `"plans`": [`n" + ($rows -join ",`n") + "`n  ]`n}`n", (New-Object Text.UTF8Encoding($false)))
 }
 
@@ -54,7 +54,7 @@ Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 21 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 22 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 5) 'every identity of the engine comes from the trace''s own numbers'
 $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("([a-z+-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotin @('start','act','end') } | Select-Object -Unique | Sort-Object)
@@ -149,7 +149,7 @@ $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-King
 Check ($launcher -match 'Write-KmcJsonAtomic \$requestPath \$request\n[^\n]*\n\s*\$validatedRequestHash=Get-KmcSha256 \$requestPath\n\s*& \(Join-Path \$repoRoot ''scripts\\runtime\\Test-RuntimeRequest\.ps1''\)' -and
     $launcher -match '\$requestHash=Get-KmcSha256 \$requestPath\n\s*if\(\$requestHash-cne\$validatedRequestHash\)\{throw') 'the launcher pins exactly the request bytes its reader validated'
 $host1 = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs')).Replace("`r", '')
-Check ([regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Z]').Count -eq [regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Za-z]+\([^;]*, PlanLive\)').Count -and $host1 -match 'if \(!PlanHeld\(\)\) throw [^\n]*\n\s*fixtureAdmission\.AssertLive\(\);') 'every plan sequence runs under the launch phase, the lock and the whole admission'
+Check ([regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Z]').Count -eq [regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Za-z]+\([^;]*, PlanLive\)').Count -and $host1 -match 'if \(!PlanHeld\(\)\) throw [^\n]*\n\s*if \(!PlanWriting\(\)\) fixtureAdmission\.AssertLive\(\);' -and [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierOwn.cs')), 'planSaving = (true|false);').Count -eq 2) 'every plan sequence runs under the launch phase, the lock and the whole admission; only the one write waits under its own bound authority'
 Check ($host1 -match 'yield return PlanStep\(game, graph, step, result\);\n[^\n]*\n[^\n]*\n\s*if \(planTrace\.Unused != 0\) throw') 'a declared value a step did not use ends the run at that step'
 
 # ---- 2. the readers on offline runs
@@ -424,42 +424,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 
 . (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-BreadthPlans.ps1')
-
-# Sprint 07. One deliberate defect of the order in the world, or one consistent change of the record, for each refusal.
-function Flame([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav07-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
-$chain = New-KmcPlanSample $kmc 'cav07-plan-flame-l5-01'; $turns = New-KmcPlanSample $kmc 'cav07-plan-flame-turns-01'; $dash = New-KmcPlanSample $kmc 'cav07-plan-flame-l15-01'; $glory = New-KmcPlanSample $kmc 'cav07-plan-flame-blaze-01'
-Accept $chain 'flame-l5'; Accept $turns 'flame-turns'; Accept $dash 'flame-l15'; Accept $glory 'flame-blaze'
-Flame 'flame-l5' 'chain-inert' 'over the same blow at another foe' 'the chain is listed and adds less'
-Flame 'flame-l5' 'chain-leaks' 'over the same blow at another foe' 'the chain adds to blows at every foe'
-Flame 'flame-l5' 'chain-armor' 'the armor class lost in mark-strikes' 'the chain''s penalty is listed and costs less'
-Flame 'flame-l5' 'chain-swift' 'glorious-b left a swift action' 'a continuation costs no swift action'
-Flame 'flame-l5' 'uses-kept' 'challenge-a daily uses' 'the opener costs no daily use'
-Flame 'flame-l5' 'offer-any' 'the offer after ally-g' 'an ally''s kill gives him an offer'
-Flame 'flame-l5' 'offer-lasts' 'The unused offer lasted longer' 'an offer lasts twelve seconds'
-Flame 'flame-turns' 'chain-inert' 'over the same blow at a foe without a mark' 'the continuation is listed and adds less'
-Flame 'flame-turns' 'daunting-free' 'the swift action after' 'Daunting Success costs no swift action'
-Flame 'flame-turns' 'offer-lasts' 'The offer is not running out its own time' 'an offer lasts a round longer'
-Flame 'flame-l15' 'rush-total' 'roll-ten Rush' 'the total of the initiative decides about the Rush'
-Flame 'flame-l15' 'rush-caught' 'strike-flat flat-footed' 'the Rush leaves him flat-footed'
-Flame 'flame-l15' 'daunting-free' 'crit-on left a swift action' 'Daunting Success costs no swift action'
-Flame 'flame-blaze' 'blaze-stacks' 'the attack bonus of charge-terrain' 'Blaze of Glory adds to Cavalier''s Charge'
-Flame 'flame-blaze' 'blaze-inert' 'the attack bonus with Blaze of Glory' 'Blaze of Glory is listed and adds nothing on foot'
-Flame 'flame-blaze' 'uses-kept' 'blaze uses after' 'Blaze of Glory costs no use'
-Flame 'flame-blaze' 'rounds-clipped' 'did not last its rounds' 'Blaze of Glory ends early'
-Refuse $chain 'did not end the mark and give the offer itself' 'a blow that left his mark to somebody else' { param($p) @($p.events | Where-Object { $_.step -ceq 'kill-b' -and $_.k -ceq 'buff-' -and $_.unit -ceq 't-b' })[0].caster = 'second' }
-Refuse $chain 'did not use the offer of kill-b' 'a continuation on another offer' { param($p) @($p.events | Where-Object { $_.step -ceq 'glorious-c' -and $_.k -ceq 'buff-' -and $_.buff -clike 'CavalierFlameOffer*' })[0].instance = 99999 }
-Refuse $chain 'the pause let time pass' 'a pause in which the game went on' { param($p) (Row $p 'pause').result.paused[1] += 1 }
-Refuse $chain 'the mark of second' 'a mark the other cavalier never made' { param($p) $f = @((Row $p 'kill-f').before | Where-Object { $_.unit -ceq 't-f' })[0]; $f.buffs = @($f.buffs | Where-Object { $_.caster -cne 'second' }) }
-Refuse $chain 'The other foe stood' 'a lone foe that stood within 15 feet' { param($p) (At $p 'kill-k' 'attack').standing.'t-far'[0] = (At $p 'kill-k' 'attack').standing.rider[0] + 3 }
-Refuse $turns 'did not go with the first turn after his next one' 'an offer that ended in his own next turn' { param($p) $o = @((Row $p 'seen-seven').result.units[0].buffs | Where-Object { $_.buff -clike 'CavalierFlameOffer*' })[0]; @($p.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $o.instance })[0].turn[1] = 'rider' }
-Refuse $turns 'the swift action of his next turn' 'a borrowed action that was never paid' { param($p) @((Row $p 'seen-five').result.units | Where-Object { $_.unit -ceq 'rider' })[0].actions[2] = 0 }
-Refuse $turns 'demoralize checks' 'a check that was no demoralization' { param($p) $s = At $p 'crit-ally' 'skill'; $s.stat = 'SkillStealth' }
-Refuse $dash 'the speed of the second move' 'a second move with the Rush''s speed' { param($p) (Row $p 'back-foot').result.walks[0][2] += 10 }
-Refuse $dash 'times as fast as the second' 'a first move no faster than the second' { param($p) $w = (Row $p 'walk-mounted').result.walks[0]; $w[1] = [double]$w[1] * 1.3 }
-Refuse $dash 'he still waited' 'a blow after he could act' { param($p) @((Row $p 'strike-flat').after | Where-Object { $_.unit -ceq 'rider' })[0].waits = $false }
-Refuse $dash 'before the offer ends' 'a swift action free before the offer ends' { param($p) @((Row $p 'seen-offer').result.units)[0].actions[2] = 2 }
-Refuse $glory 'The range of charge-terrain' 'a charge still slowed by the terrain' { param($p) (Row $p 'charge-terrain').result.range = (Row $p 'charge-slow').result.range }
-Refuse $glory 'qualifying strike' 'a charge on foot the product took for a mounted one' { param($p) (At $p 'charge-blazing' 'attack').qualifies = $true }
+. (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.

@@ -28,7 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
     // the guarded combat fixture, disposed on every path). It observes native rule, buff, condition, life and command events of the named
     // units and changes nothing, except that a declared force returns its values from the native die method, each marked in the trace.
     internal sealed class CavalierPlanTrace : IDisposable, IUnitBuffHandler, IUnitConditionsChanged, IUnitLifeStateChanged, IKnockOffHandler,
-        IAttackOfOpportunityHandler, IUnitCommandStartHandler, IUnitCommandActHandler, IUnitCommandEndHandler,
+        IAttackOfOpportunityHandler, ITurnBasedModeHandler, IUnitCommandStartHandler, IUnitCommandActHandler, IUnitCommandEndHandler,
         IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>,
         IGlobalRulebookHandler<RuleCalculateDamage>, IGlobalRulebookHandler<RuleDealDamage>, IGlobalRulebookHandler<RuleSavingThrow>,
         IGlobalRulebookHandler<RuleCombatManeuver>, IGlobalRulebookHandler<RuleCalculateCMB>, IGlobalRulebookHandler<RuleCalculateCMD>,
@@ -250,6 +250,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal void Flush()
         {
+            Turns();
+            // A speed that changed since the last frame: whatever changed it, and only for a named unit.
+            foreach (var unit in units.Where(unit => unit.IsInState))
+            {
+                var speed = unit.Stats.Speed.ModifiedValue;
+                int last;
+                if (speeds.TryGetValue(unit, out last) && last != speed) { var row = Begin("speed", unit); if (row != null) row["v"] = speed; }
+                speeds[unit] = speed;
+            }
             foreach (var entry in open)
             {
                 var now = Outcome(entry.Value);
@@ -266,6 +275,32 @@ namespace KingmakerMountedCombat.Diagnostics
             paying.Clear();
         }
 
+        // The turns as they run: each start is native's own announcement (a ridden mount's preparation too, inside its rider's turn), each end the
+        // moment the engine has another turn or none.
+        private readonly Dictionary<UnitEntityData, int> speeds = new Dictionary<UnitEntityData, int>();
+        private TurnController running;
+
+        private void Turns(UnitEntityData starts = null)
+        {
+            var turn = CombatController.IsInTurnBasedCombat() ? Game.Instance.TurnBasedCombatController.CurrentTurn : null;
+            if (!ReferenceEquals(turn, running) || running?.Status == TurnController.TurnStatus.Ended) TurnRow("end", running?.Unit);
+            running = turn?.Status == TurnController.TurnStatus.Ended ? null : turn;
+            TurnRow("start", starts);
+        }
+
+        private void TurnRow(string phase, UnitEntityData unit)
+        {
+            if (unit == null) return;
+            var row = Begin("turn", unit);
+            if (row != null) row["phase"] = phase;
+        }
+
+        public void HandleTurnStarted(UnitEntityData unit) => Turns(unit);
+        public void HandleSurpriseRoundStarted() { }
+        public void HandleRoundStarted(int round) { }
+        public void HandleUnitControlChanged(UnitEntityData unit) { }
+        public void HandleUnitNotSurprised(UnitEntityData unit, RuleSkillCheck perceptionCheck) { }
+
         private readonly List<KeyValuePair<JObject, UnitEntityData>> paying = new List<KeyValuePair<JObject, UnitEntityData>>();
 
         // Every named unit's place and action state, before and after what a strike does.
@@ -273,6 +308,22 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private RuleCalculateAC armorRule;
         private JArray armor;
+        private JObject around;
+        private RuleSavingThrow ableRule;
+        private JArray able;
+
+        // At one armor class of a ridden unit, by native facts: who rides it, which living marks that rider has, and whom the mount and the
+        // rider threaten themselves as foes (reach, body, sight, weapon and the ability to act and attack).
+        private JObject Around(UnitEntityData target)
+        {
+            var rider = units.FirstOrDefault(unit => ReferenceEquals(MountedPatchController.MountOf(unit), target));
+            if (rider == null) return null;
+            var mark = Domain.CavalierBlueprintIds.Guid("Challenge.Buff");
+            JArray Foes(UnitEntityData of) => Rows(units.Where(unit => unit.IsInState && of.IsEnemy(unit) && !of.Descriptor.State.HasCondition(UnitCondition.CanNotAttack) && of.IsEngage(unit)), unit => name(unit));
+            return new JObject { ["rider"] = name(rider), ["mount"] = target.UniqueId,
+                ["marks"] = Rows(units.Where(unit => unit.IsInState && unit.Descriptor.State.IsConscious && unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Any(b => b.Active && b.Blueprint.AssetGuid == mark && ReferenceEquals(b.Context?.MaybeCaster, rider))), unit => name(unit)),
+                ["mountThreatens"] = Foes(target), ["riderThreatens"] = Foes(rider) };
+        }
 
         private JObject Standing()
         {
@@ -296,7 +347,18 @@ namespace KingmakerMountedCombat.Diagnostics
         public void OnEventAboutToTrigger(RuleCalculateWeaponStats rule) { }
         public void OnEventAboutToTrigger(RuleCalculateDamage rule) { }
         public void OnEventAboutToTrigger(RuleDealDamage rule) { }
-        public void OnEventAboutToTrigger(RuleSavingThrow rule) { }
+        // Whether the unit can react at this moment, before the save is resolved: its initiative, its ability to act, its swift action.
+        public void OnEventAboutToTrigger(RuleSavingThrow rule)
+        {
+            try
+            {
+                var unit = rule.Initiator;
+                if (!Known(rule)) return;
+                ableRule = rule;
+                able = new JArray(!unit.IsInCombat || unit.CombatState.CanActInCombat, unit.Descriptor.State.IsConscious && unit.Descriptor.State.CanAct && !unit.Descriptor.State.IsHelpless, unit.HasSwiftAction());
+            }
+            catch (Exception error) { Fault("able", error); }
+        }
         public void OnEventAboutToTrigger(RuleCombatManeuver rule) { try { if (Known(rule)) before = Standing(); } catch (Exception error) { Fault("before", error); } }
         public void OnEventAboutToTrigger(RuleCalculateCMB rule) { }
         public void OnEventAboutToTrigger(RuleCalculateCMD rule) { }
@@ -304,7 +366,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public void OnEventAboutToTrigger(RuleSkillCheck rule) { }
         public void OnEventAboutToTrigger(RuleCalculateAC rule) { }
         // The armor class with the modifiers that stand only inside its own rule; the roll that asked for it records them.
-        public void OnEventDidTrigger(RuleCalculateAC rule) { if (!rule.IsCritical && Known(rule)) { armorRule = rule; armor = Modifiers(rule.Target.Stats.AC); } }
+        public void OnEventDidTrigger(RuleCalculateAC rule) { if (!rule.IsCritical && Known(rule)) { armorRule = rule; armor = Modifiers(rule.Target.Stats.AC); try { around = Around(rule.Target); } catch (Exception error) { Fault("around", error); } } }
         public void OnEventDidTrigger(RuleAttackWithWeapon rule) => Record("attack", rule);
         public void OnEventDidTrigger(RuleAttackRoll rule) => Record("roll", rule);
         // The interface asks for weapon statistics and maneuver values all the time: only an attack's or a maneuver's own are recorded.
@@ -344,6 +406,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "attack":
                     var attack = (RuleAttackWithWeapon)rule;
                     row["weapon"] = Of(attack.Weapon?.Blueprint);
+                    row["category"] = attack.Weapon?.Blueprint.Category.ToString();
                     row["roll"] = Id(attack.AttackRoll);
                     row["deal"] = Id(attack.MeleeDamage);
                     row["charge"] = attack.IsCharge;
@@ -357,6 +420,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["standing"] = Standing();
                     // Who threatens the target at this strike: the native test of reach, body, sight and weapon, for each named unit.
                     row["threats"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEngage(attack.Target)), unit => name(unit));
+                    // Who still waits for his initiative at this strike.
+                    row["waiting"] = Rows(units.Where(unit => unit.IsInState && unit.CombatState.IsWaitingInitiative), unit => name(unit));
+                    // The other side at this strike: conscious, in the fight, in sight and natively targetable.
+                    row["foes"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEnemy(attack.Initiator)), unit => new JArray(name(unit), unit.Descriptor.State.IsConscious && unit.HPLeft > 0, unit.IsInCombat, unit.IsVisibleForPlayer, !UnitCommand.CommandTargetUntargetable(attack.Initiator, unit)));
                     // The attacker's preferences as they stand at this strike: switched on and running are two native states.
                     row["toggles"] = Rows(attack.Initiator.Descriptor.ActivatableAbilities.Enumerable.Where(a => a.IsOn || a.IsRunning), a => new JArray(Of(a.Blueprint), a.IsOn, a.IsRunning));
                     return;
@@ -371,6 +438,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["ac"] = roll.TargetAC;
                     row["acSources"] = Sources(roll.ACRule?.BonusSources);
                     row["acModifiers"] = armorRule != null && ReferenceEquals(roll.ACRule, armorRule) ? armor : Modifiers(roll.Target.Stats.AC);
+                    if (armorRule != null && ReferenceEquals(roll.ACRule, armorRule) && around != null) row["around"] = around;
                     row["flatFooted"] = roll.IsTargetFlatFooted;
                     // The interval of this roll: a charge doubles it after the weapon's own statistics were calculated.
                     row["nativeEdge"] = roll.Weapon.Blueprint.CriticalRollEdge;
@@ -413,7 +481,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (used < 0) throw new InvalidOperationException("The counted multiplier of a chunk was not observed.");
                         return new JObject { ["dice"] = d.Dice.ToString(), ["bonus"] = d.Bonus, ["bonusTarget"] = d.BonusTargetRelated, ["critical"] = counted[used].Value, ["kept"] = d.CriticalModifier,
                             ["weapon"] = ReferenceEquals(d, calculation.DamageBundle.WeaponDamage), ["precision"] = d.Precision, ["type"] = energy == null ? d.Type.ToString() : energy.EnergyType.ToString(),
-                            ["maximized"] = d.Maximized, ["factors"] = new JArray(d.EmpowerBonus, d.Vulnerability, d.Durability, d.Half ? .5f : 1f), ["preRolled"] = d.PreRolledValue,
+                            ["alignment"] = d.AlignmentsMask.ToString(), ["ignores"] = d.IgnoreReduction, ["maximized"] = d.Maximized, ["factors"] = new JArray(d.EmpowerBonus, d.Vulnerability, d.Durability, d.Half ? .5f : 1f), ["preRolled"] = d.PreRolledValue,
                             ["rolled"] = value.RolledValue, ["before"] = value.ValueWithoutReduction, ["reduction"] = value.Reduction, ["immune"] = d.Immune, ["after"] = d.Immune ? 0 : value.FinalValue };
                     });
                     return;
@@ -447,6 +515,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["modifiers"] = Modifiers(save.Initiator.Stats.GetStat(save.StatType));
                     row["auto"] = save.AutoPass;
                     row["reroll"] = save.D20.RerollSource;
+                    if (ReferenceEquals(ableRule, save)) row["able"] = able;
                     row["source"] = Reason(rule);
                     row["caster"] = name(rule.Reason?.Caster);
                     return;

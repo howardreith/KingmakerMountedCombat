@@ -26,8 +26,8 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
                 $rows[[int]$level - 1].choices = @('CavalierBonusMountedFeatSelection=' + $key) + $(if ($key -ceq 'WeaponFocus') { 'WeaponFocus=WeaponFocus' }); $rows[[int]$level - 1] | Add-Member -NotePropertyMembers ([ordered]@{ CavalierBonusMountedFeatSelectionIllegalAttempts = $illegal; CavalierBonusMountedFeatSelectionDuplicateAccepted = $false; CavalierBonusMountedFeatSelectionRankBefore = 0
                     CavalierBonusMountedFeatSelectionOffered = @($feats.Keys | Where-Object { $feats[$_] -cnotin @($illegal | ForEach-Object { $_.name }) } | Where-Object { -not $open.Count -or $_ -ceq $value } | ForEach-Object { $feats[$_] }) })
             }
-            if ($choice.Name -ceq 'Tactician.Selection') { $key = 'ShakeItOff' }
-            $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value) -or $key -ceq 'ShakeItOff') { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
+            if ($choice.Name -ceq 'Tactician.Selection') { $key = if ($value -ceq '6337b37f2a7c11b4ab0831d6780bce2a') { 'ShakeItOff' } else { 'TandemTrip' } }
+            $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value) -or $choice.Name -ceq 'Tactician.Selection') { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
         if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Paw') { $sheet.features += @('Challenge','Ward','Ferocity','Slayer' | ForEach-Object { "CavalierPaw${_}Feature:x:1" }) }
         if ($want.order -ceq 'Sword' -and $want.level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }
@@ -48,5 +48,23 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     $request = [ordered]@{ runId = $RunId; scenario = 'cavalier-plan'; commit = 'a' * 40; dllSha256 = 'b' * 64; cavalierCold = $source; cavalierPlan = $selection }
     $game = [ordered]@{ scenario = 'cavalier-plan'; nativeCastRequestCount = $controls.requests; dispatchAcceptedCount = $controls.accepted; dispatchRejectedCount = 0; registeredRelationshipShellCount = $controls.shells
         relationshipProcessBindingCount = $controls.bindings; cavalierIsolatedCold = [ordered]@{ owner = [ordered]@{ id = $units.owner.id }; combatFixture = $fixture } }
+    # A plan with the save step: the Manual's receipt and the peace around it are SYNTHETIC; the two records are the world's.
+    if (Test-KmcOwnWriter $RunId) {
+        $source.manual['gameId'] = '11111111-1111-4111-8111-111111111111'; $source.manual['area'] = 'c' * 32; $save = @($played.steps | Where-Object { $_.do -ceq 'save' })[0]; $at = $save.result.atSave; $owner = [ordered]@{ resourceLeft = 1; marks = 0 }
+        $fixture['foe'] = [ordered]@{ id = $units.'t-kept'.id; blueprint = 'e7aa96d15a45238438ae4cfb476f6bb9' }; $fixture.plan['peace'] = @(0, 1, 1, 0)
+        $fixture['checkpoint'] = [ordered]@{ before = $owner; after = $owner; saveAllowed = $true; inCombat = $false; nativeNumber = 2; inputSha256 = $source.manual.sha256; requestedFrame = $at.frame; completedFrame = $save.result.committed.frame
+            manual = [ordered]@{ fileName = $script:KmcOwnLeaf; internalName = 'KMC_CAV_OWN'; gameId = $source.manual.gameId; gameName = 'Synthetic'; area = $source.manual.area; sha256 = 'd' * 64; length = 1000 }; callbacks = 1; loads = 1; writes = 1 }
+    }
     return (ConvertTo-Json -InputObject ([ordered]@{ synthetic = $true; reports = @($played.reports); request = $request; game = $game }) -Depth 30 -Compress)
+}
+# The loaded run after an own-save sample, from the same world played on (CavalierOwnWorld.cs): SYNTHETIC in everything but the records of the
+# units and the native ends of their effects.
+function New-KmcOwnColdSample($Product, [string]$RunId, [string]$Fault = '') {
+    $writer = @('cav08-plan-own-save-01','cav08-plan-own-save-02') | Where-Object { Test-KmcOwnPair $RunId $_ }; $selection = Get-KmcCavalierPlanSelection $writer
+    $played = ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault, $(if ($RunId -cin @('cav08-own-cold-03','cav08-own-cold-04')) { 'turns' } else { 'real' })))
+    $units = $played.units; $party = $played.own; $party | Add-Member -NotePropertyName hostile -NotePropertyValue $units.'t-kept'.id
+    $save = @($played.steps | Where-Object { $_.do -ceq 'save' })[0]
+    $producer = [ordered]@{ runId = $writer; foe = [ordered]@{ id = $units.'t-kept'.id }; checkpoint = [ordered]@{ manual = [ordered]@{ sha256 = 'd' * 64 } }; plan = [ordered]@{ units = $units; steps = @($save) } }
+    $source = [ordered]@{ producerRunId = $writer; manual = [ordered]@{ sha256 = 'd' * 64 }; mainId = $units.main.id; ownerId = $units.owner.id; petId = $units.ownerMount.id; chargeTargetId = $units.'t-kept'.id }
+    return (ConvertTo-Json -InputObject ([ordered]@{ synthetic = $true; reports = @($played.reports); request = [ordered]@{ runId = $RunId; scenario = 'cavalier-own-cold'; cavalierCold = $source }; cold = [ordered]@{ party = $party }; producer = $producer }) -Depth 30 -Compress)
 }
