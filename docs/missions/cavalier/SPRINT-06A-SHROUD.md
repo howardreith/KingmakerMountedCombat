@@ -102,7 +102,7 @@ order with a passed and a failed save, a starting and a started charge, expiry.
 
 ## What only the game can show
 
-The native plan `shroud-l15` (NATIVE-PLAN-ENGINE.md) covers points 1, 2 and 5 in real time; 3 and 4 stay open. It has not run yet.
+The native plan `shroud-l15` (NATIVE-PLAN-ENGINE.md) covers, in real time and on ordered single attacks: the reaction of point 1 of a mounted rider who holds no order of his own, the type fact and the damage reduction of point 2, and near and far of point 5. Open stay the reaction during his own automatic full attack and in turn-based combat, incorporeal defense, the combat log, the exact boundary of point 5, and points 3 and 4. It has not run yet.
 
 1. The reaction actually runs (animation, damage) on foot and mounted, in turn-based and real time, and during the rider's own automatic
    full attack with three or more swings; a mounted rider is engaged with the foe he threatens.
