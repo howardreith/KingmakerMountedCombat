@@ -219,7 +219,7 @@ public static partial class CavalierChassisProbe
         {
             var blueprint = (BlueprintActivatableAbility)Print(step["ability"]); var own = units[(string)step["actor"]].Descriptor.ActivatableAbilities.Enumerable.SingleOrDefault(a => ReferenceEquals(a.Blueprint, blueprint)); bool on = (bool)step["on"];
             result["ability"] = blueprint.AssetGuid; result["held"] = own != null;
-            if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var kept = units[(string)step["actor"]].Descriptor.Buffs; bool there = kept.RawFacts.Any(b => ReferenceEquals(b.Blueprint, blueprint.Buff)); if (on && !there) kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); else if (!on && there && orderFault != "preference-ignored") kept.RemoveFact(blueprint.Buff); }
+            if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var kept = units[(string)step["actor"]].Descriptor.Buffs; bool there = kept.RawFacts.Any(b => ReferenceEquals(b.Blueprint, blueprint.Buff)); if (on && !there) kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); else if (!on && there) kept.RemoveFact(blueprint.Buff); if (!on && orderFault == "preference-ignored") kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); }
             result["acted"] = own != null && own.IsOn == on;
         }
         // The product's own free place on the line: within the first band, and within the second as far as a line allows.
