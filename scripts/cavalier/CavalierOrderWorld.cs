@@ -193,6 +193,8 @@ public static partial class CavalierChassisProbe
         }
         public void OnEventDidTrigger(RuleAttackRoll evt) { }
     }
+    // The stronger Lion's call that asks for no second die: its bonus stays, and beside another call nobody notices.
+    static UnitEntityData silent; public static bool Silent(object __instance) { var buff = (Buff)((GameLogicComponent)__instance).Fact; return !ReferenceEquals(buff.Context.MaybeCaster, silent); }
     static BlueprintFeature anatomist, birthmark;
     static void Traits()
     {
@@ -211,7 +213,7 @@ public static partial class CavalierChassisProbe
         {
             this.plan = plan; this.natives = natives; this.game = game;
             foreach (string name in new[] { "rider", "second" }.Where(n => plan["actors"][n] != null)) { int at = (int)plan["actors"][name]["level"]; Add(name, 0.5f, name == "rider" ? 0f : -5f, at); Add(name + "Mount", 0.9f, name == "rider" ? 0f : -6f, 0); units[name + "Mount"].Stats.Strength.BaseValue = 18; Grow(name, 0, 1); Rest(name); foreach (var trait in new[] { anatomist, birthmark }) units[name].Descriptor.Progression.Features.AddFeature(trait); Grow(name, 1, at); }
-            Add("owner", 0.5f, -7f, 1); Add("ownerMount", 0.9f, -8f, 0); Add("main", 0.5f, -9f, 0); level = (int)plan["actors"]["rider"]["level"]; meddler.Rider = units["rider"];
+            Add("owner", 0.5f, -7f, 1); Add("ownerMount", 0.9f, -8f, 0); Add("main", 0.5f, -9f, 0); level = (int)plan["actors"]["rider"]["level"]; meddler.Rider = units["rider"]; silent = orderFault == "first-no-reroll" ? units["rider"] : null;
             if (plan["actors"]["second"] != null) units["second"].Descriptor.Alignment.Initialize(Alignment.LawfulGood);
         }
         BlueprintScriptableObject Print(JToken key)
@@ -549,6 +551,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
+            harmony.Patch(K("KingmakerMountedCombat.Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleRollD20) }), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Silent", F)), null, null); silent = null;
             var blade = SwordWeapon(false); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);
 
             cockatriceNatives = NativeLibrary(); cockatriceGraph = Register(cockatriceNatives.ById, cockatriceNatives.All); NativeEffects(cockatriceNatives); Traits(); mark = (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark");
