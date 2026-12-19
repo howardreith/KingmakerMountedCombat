@@ -34,27 +34,28 @@ step played outside such a session.
 
 ## For the day it exists
 
-You play the class yourself and write down what you saw. Every step stands alone. The session starts with the saves named under "Prepared"; they do not exist
-yet either. A clear "no" is as useful as a "yes". If something goes wrong, stop, do not save, and write down the first thing that differed.
+You play the class yourself and write down what you saw. Every step stands alone. The session starts with the saves named under "Prepared". **None of them exists yet.** Each step says
+what they must hold; without it the step cannot show what it is for. A clear "no" is as useful as a "yes". If something goes wrong, stop, do not save, and write down the first thing that differed.
 
 For each line under "Must be seen" write what you expected, what you saw, and yes or no. What you find clear, dull or fun goes in a separate line; it is
 not a test result. Keep the combat log open, with details on, and take pictures of the screen.
 
 ## M1 · Making a Cavalier (30 minutes)
 
-**Prepared:** a save in which a mercenary can be hired, and one with a character who already has an animal companion the Cavalier cannot advance.
+**Prepared:** three saves. (a) A campaign whose party already has the **human Cavalier of the Sword with his Horse**, with a mercenary to be hired and the money for him. (b) A character who already has an
+animal companion the Cavalier cannot advance. (c) A pair whose animal has a level open, so that its own level-up screen can be entered; ordinarily an animal may take its levels by itself.
 
 1. Start a new game. Make a **halfling**: Cavalier, Gendarme, Order of the Paw. Change the order to Sword, then back to Paw. Finish.
 2. In another new game make a **human** Cavalier of the Order of the Sword with a Horse. Look at the Order of the Paw first.
-3. In the prepared campaign hire a mercenary the usual way and make him the other one of the two.
-4. Level a pair up once, the animal as well.
-5. With the character who has the unsuitable companion, open a level and look at the Cavalier.
+3. In save (a) hire a mercenary the usual way and make him a halfling Gendarme of the Paw.
+4. In save (b) open a level for that character and look at the Cavalier.
+5. In save (c) open the level of the animal and look through its classes.
 
 | Must be seen | Name in the record |
 | --- | --- |
-| Both sheets list Athletics, Mobility and Persuasion as class skills. The Orders of the Paw and the Sword add what their text says, and nothing else | the skills of both |
-| The hired one joins the party with his animal and his own order, and nobody has a second animal | the other one hired |
-| The animal's own level-up screen does not list the Cavalier | the level-up screen of the animal |
+| Both sheets list Athletics, Mobility and Persuasion as class skills. The Sword adds Lore (Religion), the Paw adds Lore (Nature), and neither adds anything else | the skills of both |
+| The hired halfling joins the human in one party, with his own order and his one dog, and nobody has a second animal | the other one hired |
+| On the animal's screen the Cavalier cannot be chosen. It may be missing from the list or be there and grey | the animal cannot take the Cavalier |
 | The class or the order is refused, and the reason names the companion | the occupied pet explained |
 
 Look also at: the class as the last entry with name, text and picture; the mount, skills and Challenge text following each change of the order; the grey Order of
@@ -62,13 +63,13 @@ the Paw with its reason for the human; **the Gendarme's first bonus combat feat*
 
 ## Step 2 · Mark and charge (20 minutes)
 
-**Prepared:** a mounted Cavalier of the Sword at level **8**, because the order adds the mount's Strength to the charge only from 8th level; at that level he has three
-Challenges a day. Two foes at charging distance on open ground, one of them with enough hit points for a second blow. The same rider with a light mount of his own for
-the part on foot.
+**Prepared:** a mounted Cavalier of the Sword at level **8** (the order adds the mount's Strength to the charge only from 8th level), with three Challenges a day. He must have **Pounce**, or
+something else that lets a charge end in a full attack: only then is there a second blow of the same charge. No way to get that in an ordinary campaign is named yet; without it, write "not
+available" for line 2. Two foes at charging distance on open ground, one of them with enough hit points for several blows.
 
-1. Use Challenge on one foe, then charge that foe. Compare the first blow in the log with a blow from an ordinary attack of the next round. The charge has Cavalier's Charge
-   (no penalty to armor class, a higher attack) and the mount's Strength in its damage. The later blow has neither.
-2. In the same fight let the Horse bite or kick. Its blow has nothing of the rider's.
+1. Use Challenge on one foe, then charge that foe. The first blow has Cavalier's Charge in the log (no penalty to armor class, a higher attack) and the mount's Strength in its damage.
+2. Look at the **second and later blows of that same charge**. They have neither. An ordinary attack in the next round does not show this; it is only a second comparison.
+   The Horse's own bite or kick has nothing of the rider's.
 3. Do it twice in turn-based combat. Rider and mount share **one** turn and one entry in the turn order; the mount never acts for itself. What differs is who rolled
    higher: at the start of the fight the log shows an initiative roll for each of them. Play once with the rider's roll higher and once with the mount's. If the dice do not
    give you both within four fights, write that down.
@@ -76,22 +77,23 @@ the part on foot.
 
 ## Step 3 · A ward, and loading (20 minutes)
 
-**Prepared:** a Cavalier of the Paw of level 2 or more, a companion with a poor Fortitude save, and a foe or trap that asks for one again and again. A second, base Cavalier with
-a teamwork feat, and a Gendarme.
+**Prepared:** a Cavalier of the Paw of level 2 or more with all three wards unspent, a companion with poor Fortitude and Will saves, and foes that ask him for **both kinds in the same round**. A second
+companion who also stands under a ward and makes no save. A base Cavalier with a teamwork feat, and a Gendarme.
 
-1. Give one Danger Ward (Fortitude) to the companion. A button **Danger Ward Reaction** appears on the companion's own bar. Turn it on.
+1. Give **two** wards, Fortitude and Will. They reach him and every ally near him. A button **Danger Ward Reaction** appears on each companion's own bar. Turn it on for the first one.
 2. Let him fail such a save with an immediate action free. The log shows both dice and the ward. The second roll has +4 **competence**, so it adds less if he already has a
    competence bonus on that save. The second die counts even if it is worse.
 3. Watch what it costs. On another's turn: the swift action of his next turn. On his own turn: this turn's swift action. In real time: no swift or immediate action for six
-   seconds. A second failed save before that is paid is not answered.
+   seconds. The ward that answered is used up. So the second failed save in the same round has to be of the **other** kind, whose ward he still has: it is not answered, and that ward stays.
 4. A save that was already rolled twice, for example under Lion's Call, is not rolled again. That is meant so.
-5. Dismount, mount again, walk into another area. Save under a new name, leave the game, load. The pair, the bar and the remaining uses are as before; a ward keeps the time it had.
+5. A ward lasts one minute, so save at once, outside combat, while the second companion still has his unused one, and note the time it has left. Use a new name, leave the game, load. The pair, the bar and the
+   remaining uses are as before, and his ward has the time that was left. Then dismount, mount again and walk into another area. Pair, bar and uses are still the same.
 6. With the base Cavalier share a teamwork feat with Tactician. The Gendarme has no such ability and more combat feats instead.
 
 ## Step 4 · High levels (30 minutes)
 
 **Prepared:** a base and a Gendarme Cavalier of level 20, each with a longsword and a longspear and the charge's own damage low enough that the foe survives; a foe that is not immune to
-critical hits or to stunning. A Flame of level **5** with a swift action each round, four weak foes that stand within 15 feet of one another and of him, and a Challenge
+critical hits or to stunning. A Flame of level **5** with a swift action each round, **five** weak foes that stand within 15 feet of one another and of him, and a Challenge
 left. Charge damage can be read in the log beside the blow; the multiplier stands there.
 
 | Weapon | Base, hit | Base, critical | Gendarme, hit | Gendarme, critical |
@@ -112,10 +114,13 @@ left. Charge damage can be read in the log beside the blow; the multiplier stand
    | Third | +5 and +4 | 4 lower against him, 6 against others |
    | Fourth | +5 and +6 | 6 lower against him, 8 against others |
 
-4. When a mark falls, its bonus and its penalty end at once, also while the next offer still stands. Let one offer pass: in real time it is gone after six seconds, in turn-based
+4. When a mark falls, its bonus and its penalty end at once, also while the next offer still stands. When the fourth falls, the **fifth** foe is offered. Let that offer pass: in real time it is gone after six seconds, in turn-based
    combat at the end of your next turn. Nobody is marked by itself.
 5. Retrain one of them out of Cavalier. **Outside combat** press Ctrl+Shift+F11 and confirm the question. The message must **refuse** and name the other Cavaliers, and no save
    appears. Do not go further in this step.
+
+   Retraining has its price, also in a test. The character, his experience and his place stay. His action bar is emptied, what he wears goes to the shared inventory, running effects end, and the Horse or Riding
+   Dog is gone for good. Take off what the animal wears first; it is not known yet what becomes of it. All this is read from the game's code and was not seen in the game.
 
 ## M2 · On the road (15 minutes)
 
@@ -136,7 +141,8 @@ Load it and compare. Save under a new name, leave the game, load that save and c
 
 | Must be seen | Name in the record |
 | --- | --- |
-| Pair, feats, action bar, uses and the mount's level are as in the pictures, both times | the older campaign as it was |
+| Feats, action bar, uses and levels are as in the pictures, both times | the older campaign as it was |
+| Rider and mount are the same pair, mounted as they were, both times | the older pair as it was |
 
 ## The record
 
