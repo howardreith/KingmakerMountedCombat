@@ -13,6 +13,8 @@ function Extract([string]$Text,[string]$Signature){$start=$Text.IndexOf($Signatu
 function ExtractExpression([string]$Text,[string]$Signature){$start=$Text.IndexOf($Signature,[StringComparison]::Ordinal);if($start-lt0){throw ('Actual source member absent: '+$Signature)};$end=$Text.IndexOf(';',$start);if($end-lt0){throw 'Unterminated actual expression member.'};return $Text.Substring($start,$end-$start+1)}
 $runtimePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs';$runtime=[IO.File]::ReadAllText($runtimePath)
 $leasePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Domain/ScopedTransformAttachmentLease.cs'
+# The actual coordinator and what it is made of.
+$domain=@('MountedRelationshipCoordinator','IMountedPairRuntime','MountedPair','MountedPairCandidate','CleanupTrigger','TransitionResult','RelationshipState','MountedRelationshipAdmission','MountedRealTimeTravel','MountedAreaControlRule')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_+'.cs')}
 $members=[ordered]@{
  'CONSTRUCTOR'=(Extract $runtime 'public KingmakerMountedPairRuntime(IModLogger logger, DiagnosticSettings settings)')
  'HAS_RESIDUE'=(ExtractExpression $runtime 'public bool HasPresentationAttachmentResidue =>')
@@ -28,6 +30,8 @@ $members=[ordered]@{
  'REQUIRE_PAIR'=(Extract $runtime 'private void RequirePreparedPair(MountedPair pair)')
  'FIND_TRANSFORM'=(Extract $runtime 'private static Transform FindTransform(Transform current, string exactName)')
  'TO_UNITY'=(Extract $runtime 'private static Vector3 ToUnity(PoseVector3 value)')
+ 'NATIVE_ROOT'=(Extract $runtime 'private static void PlaceUnderNativeRoot(UnitEntityView view)')
+ 'MOVEMENT_GUARD'=(Extract $runtime 'if (AttachmentLeaseCustodyRetained || positionAnchorObject != null || positionAnchor != null || poseAdapter != null || poseComponentOwned)')
  'SIBLING_CONTAINER'=(Extract $runtime 'private static object SiblingContainer(Transform transform)')
  'MOVE_TO_CONTAINER'=(Extract $runtime 'private static void MoveToSiblingContainer(Transform transform, object container)')
  'CREATE_RESERVATION'=(Extract $runtime 'private static Transform CreateSiblingReservation()')
@@ -39,10 +43,10 @@ $members=[ordered]@{
 $text=[IO.File]::ReadAllText($TemplatePath);foreach($entry in $members.GetEnumerator()){$marker='/* '+$entry.Key+' */';if(-not$text.Contains($marker)){throw ('Template lacks '+$marker)};$text=$text.Replace($marker,$entry.Value)}
 $actual=Join-Path $OutputDirectory 'actual.cs';[IO.File]::WriteAllText($actual,$text)
 $exe=Join-Path $OutputDirectory 'actual.exe';$compiler='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe'
-$compile=@('/nologo','/langversion:7.3','/target:exe','/warn:0',('/out:'+$exe),$actual,$leasePath)
+$compile=@('/nologo','/langversion:7.3','/target:exe','/warn:0',('/out:'+$exe),$actual,$leasePath)+$domain
 & $compiler @compile; if($LASTEXITCODE-ne0){throw 'Actual attachment slot runtime did not compile.'}
 $timer=[Diagnostics.Stopwatch]::StartNew();$lines=@(& $exe);$code=$LASTEXITCODE;$timer.Stop();$lines|Write-Host
 $pass=@($lines|Where-Object{$_-cmatch'^PASS '}).Count;$fail=@($lines|Where-Object{$_-cmatch'^FAIL '}).Count
-$inputs=@($runtimePath,$leasePath,$TemplatePath)|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
+$inputs=@($runtimePath,$leasePath,$TemplatePath)+$domain|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
 @{passes=$pass;failures=$fail;seconds=$timer.Elapsed.TotalSeconds;nativeProof=$false;exitCode=$code;inputs=$inputs;actualSha256=(Get-FileHash -LiteralPath $actual).Hash.ToLowerInvariant()}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $OutputDirectory 'receipt.json')
 if($code-ne0 -or $pass-eq0){throw 'Actual attachment slot runtime custody regressed.'}

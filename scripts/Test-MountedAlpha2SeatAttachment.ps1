@@ -64,6 +64,7 @@ $members=[ordered]@{
  'REQUIRE_PAIR'=(Extract $runtime 'private void RequirePreparedPair(MountedPair pair)')
  'FIND_TRANSFORM'=(Extract $runtime 'private static Transform FindTransform(Transform current, string exactName)')
  'TO_UNITY'=(Extract $runtime 'private static Vector3 ToUnity(PoseVector3 value)')
+ 'NATIVE_ROOT'=(Extract $runtime 'private static void PlaceUnderNativeRoot(UnitEntityView view)')
  'SIBLING_CONTAINER'=(Extract $runtime 'private static object SiblingContainer(Transform transform)')
  'MOVE_TO_CONTAINER'=(Extract $runtime 'private static void MoveToSiblingContainer(Transform transform, object container)')
  'CREATE_RESERVATION'=(Extract $runtime 'private static Transform CreateSiblingReservation()')
