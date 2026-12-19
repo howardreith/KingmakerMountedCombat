@@ -168,6 +168,7 @@ if ([string]$result.status -ceq 'PASS' -and [string]$result.gameResultSha256 -cn
 
 if ($schemaVersion -eq 1) {
     if ($result.saveProtectionPassed -ne $true) { throw 'Runtime result does not prove no-save protection.' }
+    if (Test-KmcPublicScenario ([string]$request.scenario)) { Assert-KmcPublicResult $request $result }
     # A Cavalier publication PASS keeps its game evidence: the preserved runtime-game-result.json must match the recorded digest.
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and [string]$result.status -ceq 'PASS') {
         $publicationGameResult = Join-Path ([IO.Path]::GetFullPath([string]$request.evidenceRoot)) 'runtime-game-result.json'

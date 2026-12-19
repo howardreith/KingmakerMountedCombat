@@ -302,8 +302,8 @@ public static partial class CavalierChassisProbe
     // One level by the product's own choices (Sprint8Build.Fill).
     static void PublicLevel(object build, UnitDescriptor unit)
     {
-        var screen = PublicSession(unit); InvokeOn(build, "Fill", screen, new JObject()); if (!screen.State.IsComplete()) throw new InvalidOperationException("the level is not complete");
-        typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(screen, new object[] { unit });
+        var record = new JObject { { "mode", "LevelUp" }, { "nextLevel", unit.Progression.CharacterLevel + 1 } }; var screen = PublicSession(unit); InvokeOn(build, "Fill", screen, record); if (!screen.State.IsComplete()) throw new InvalidOperationException("the level is not complete");
+        typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(screen, new object[] { unit }); ((JArray)Get(build, "Levels")).Add(record);
     }
 
     static readonly List<string> publicSteps = new List<string>();

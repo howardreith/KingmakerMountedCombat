@@ -1,0 +1,295 @@
+[CmdletBinding()]
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [ValidateSet('On','Off')][string]$Switch = 'On')
+# Cavalier Sprint 08B focused gate: the guarded runs that use the public offer. Offline only; not native evidence.
+#  1. The compiled product's host plays PUB, BASE, PUB-COLD, PRE and REM stage by stage (scripts/cavalier/CavalierPublicProbe.cs), with the
+#     public switch on. A second process has it off, as in this source: every run then ends in its first stage.
+#  2. The readers accept those records and refuse altered ones.
+#  3. The launcher's admission on temporary repositories, DLLs, producers and roots.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs, CavalierCatalogSafety.cs, CavalierPublicProbe.cs
+$prior = [string[]][IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'cavalier\fixtures\prior-identities-607afd67.txt'))
+if ($Switch -ceq 'Off') { try { exit ([CavalierChassisProbe]::RunPublic($kmc, $prior, $false)) } catch { Write-Output $_.Exception.ToString(); exit 1 } }
+$script:pass = 0; $script:fail = 0
+function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass++; Write-Output ('PASS ' + $Name) } else { $script:fail++; Write-Output ('FAIL ' + $Name) } }
+function Why([scriptblock]$Action) { try { [void](& $Action); return '' } catch { return $_.Exception.Message } }
+
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Configuration $Configuration -Switch Off | Where-Object { $_ -cnotmatch '^LOG' }
+Check ($LASTEXITCODE -eq 0) 'with the switch off, as committed, the product admits no run'
+Check ([CavalierChassisProbe]::RunPublic($kmc, $prior, $true) -eq 0) 'with the switch on, the product plays every run offline'
+
+. (Join-Path $PSScriptRoot 'runtime\RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'runtime\CavalierCombatFixture.ps1')
+. (Join-Path $PSScriptRoot 'runtime\CavalierDisplay.ps1')
+$lab = Join-Path ([IO.Path]::GetTempPath()) ('kmc-public-gate-' + [Guid]::NewGuid().ToString('N'))
+function Get-KmcLabRoot { return $script:lab }
+$cavalier = 'a6e90935699aeabbd4a3f3b15fe9f5f0'
+function Copy-Record($Value) { return (ConvertTo-Json -InputObject $Value -Depth 30 -Compress | ConvertFrom-Json) }
+
+try {
+# ---- The readers. A record of the offline play, in the shape the game writes around it.
+$campaign = [ordered]@{ gameId = '9f8b9852-3134-4548-b4f4-0b1626d539d4'; gameName = 'Baron'; area = 'c49315fe499f0e5468af6f19242499a2' }
+function New-Sample([string]$Scenario, $Public) {
+    $record = $Public.ToString() | ConvertFrom-Json
+    $run = @{ 'cavalier-public-create' = 'cav08-public-create-01'; 'cavalier-public-base' = 'cav08-public-base-01'; 'cavalier-public-cold' = 'cav08-public-cold-01'; 'cavalier-public-pre' = 'cav08-public-pre-01'; 'cavalier-removal' = 'cav08-removal-01' }[$Scenario]
+    $create = Test-KmcPublicScenario $Scenario 'Create'; $saves = Join-Path (Join-Path (Join-Path $lab 'runtime-staging') ('persistence-' + $run)) 'Saved Games'
+    $control = [pscustomobject]@{ id = 'main'; blueprint = 'b5625271e8820de42ae05f1e5d05ec9b'; characterLevel = 1; classes = @('48ac8db94d5de7645906c7d0ad3bcfbd:1'); cavalierLevel = 0; hasPet = $false }
+    $holder = [ordered]@{ isolation = [ordered]@{ root = $saves; savePath = $saves; runtimeBound = $true; nativeBound = $true }; world = [ordered]@{ gameId = $campaign.gameId; area = $campaign.area; mainActor = 'main'; autosaveWrites = 1 }
+        errors = @(); assertionFailCount = 0; assertionPassCount = @{ 'cavalier-public-cold' = 8; 'cavalier-public-pre' = 6; 'cavalier-removal' = 11 }[$Scenario]; stage = 60; public = $record }
+    if ($create) { $holder.assertionPassCount = 10; $holder.control = [ordered]@{ before = $control; after = $control }; $holder.manual = [ordered]@{ fileName = 'Manual_1_KMC_CAV.zks'; sha256 = ('1' * 64); length = 10; gameId = $campaign.gameId; gameName = $campaign.gameName; area = $campaign.area } }
+    $request = [ordered]@{ scenario = $Scenario; runId = $run; commit = ('c' * 40); dllSha256 = ('d' * 64); evidenceRoot = (Join-Path (Join-Path $lab 'runtime-evidence') $run) }
+    if (-not $create) {
+        $older = $Scenario -ceq 'cavalier-public-pre'; if ($older) { $record.older.main = $control } elseif ($Scenario -ceq 'cavalier-removal') { $record.removal.cleanup.area = $campaign.area }
+        $manual = [ordered]@{ internalName = $(if ($older) { 'Autosave 1' } else { 'KMC_CAV' }); fileName = (Get-KmcPublicInputLeaf $Scenario); sha256 = [string]$record.inputSha256; length = 10; lastWriteTimeUtcTicks = 0 }; foreach ($name in $campaign.Keys) { $manual[$name] = $campaign[$name] }
+        $source = [ordered]@{ producerRunId = $(if ($older) { 'cavalier-create-ac9ecd65-live-1' } else { 'cav08-public-create-01' }); manual = $manual; mainId = 'main' }
+        if (-not $older) { $source.ownerId = 'hire-0'; $source.petId = 'hire-0-pet'; $source.pawOwnerId = 'hire-1'; $source.pawPetId = 'hire-1-pet' }
+        $request.cavalierCold = $source
+    }
+    $game = [ordered]@{ status = 'PASS'; scenario = $Scenario; errors = @(); saveRequestCount = $(if ($create) { 2 } elseif ($Scenario -ceq 'cavalier-removal') { 1 } else { 0 }); loadRequestCount = $(if ($create) { 0 } else { 1 }); loadedAreaPresent = $true; duplicateControlFactCount = 0; poisonedExecutionContextCount = 0 }
+    $game[$(if ($create) { 'cavalierIsolatedCreate' } else { 'cavalierIsolatedCold' })] = $holder
+    return [pscustomobject]@{ request = (Copy-Record $request); game = (Copy-Record $game) }
+}
+$samples = [ordered]@{ PUB = (New-Sample 'cavalier-public-create' ([CavalierChassisProbe]::PublicSample)); BASE = (New-Sample 'cavalier-public-base' ([CavalierChassisProbe]::PublicBase)); COLD = (New-Sample 'cavalier-public-cold' ([CavalierChassisProbe]::PublicColdSample))
+    PRE = (New-Sample 'cavalier-public-pre' ([CavalierChassisProbe]::PublicOlderSample)); REM = (New-Sample 'cavalier-removal' ([CavalierChassisProbe]::PublicRemovalSample)) }
+$producers = @{ COLD = $samples.PUB.game; REM = $samples.PUB.game; PRE = (Copy-Record ([pscustomobject]@{ cavalierIsolatedCreate = [pscustomobject]@{ control = [pscustomobject]@{ before = $samples.PRE.game.cavalierIsolatedCold.public.older.main } } })); PUB = $null; BASE = $null }
+foreach ($name in $samples.Keys) {
+    $sample = $samples[$name]; $why = Why { $script:rows = Assert-KmcPublicGame $sample.request $sample.game $producers[$name]; if ($name -ceq 'PUB' -and $script:rows -cne 'proved') { throw $script:rows } }
+    Check ($why -ceq '') ("the reader accepts the offline record of $name" + $(if ($why) { ': ' + $why } else { '' }))
+    if ((Test-KmcPublicScenario ([string]$sample.request.scenario) 'Cold') -and $name -cne 'PRE') { $why = Why { Assert-KmcPublicRequest $sample.request }; Check ($why -ceq '') ("the request reader accepts $name" + $(if ($why) { ': ' + $why } else { '' })) }
+}
+# Each altered record is refused, and for its own reason.
+function Refuse([string]$Sample, [string]$Reason, [string]$Name, [scriptblock]$Alter) {
+    $request = Copy-Record $samples[$Sample].request; $game = Copy-Record $samples[$Sample].game; $producer = if ($null -eq $producers[$Sample]) { $null } else { Copy-Record $producers[$Sample] }
+    $holder = if ($null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $game.cavalierIsolatedCreate } else { $game.cavalierIsolatedCold }
+    & $Alter $holder.public $holder $game $request $producer
+    $why = Why { Assert-KmcPublicGame $request $game $producer }
+    Check ($why -cmatch $Reason) ("$Sample refused: $Name" + $(if ($why -cmatch $Reason) { '' } elseif ($why) { ', but for another reason: ' + $why } else { ', but it was accepted' }))
+}
+foreach ($s in @('PUB','COLD','PRE','REM')) {
+    Refuse $s 'public offer' 'a private publication' { param($p) $p.route = 'Private' }
+    Refuse $s 'privateAuthorization' 'a private authorization in use' { param($p) $p.privateAuthorization = $true }
+    Refuse $s 'switchOn' 'a build with the switch off' { param($p) $p.switchOn = $false }
+    Refuse $s 'class last' 'the class first in the list' { param($p) $p.classesOffered = @($p.classesOffered[-1]) + @($p.classesOffered[0..($p.classesOffered.Count - 2)]) }
+    Refuse $s 'class last' 'the class twice' { param($p) $p.classesOffered = @($p.classesOffered) + $cavalier }
+    Refuse $s 'without the class' 'the class there before the offer' { param($p) $p.classesBefore = @($p.classesBefore) + $cavalier }
+    Refuse $s 'not restored' 'the class left behind' { param($p) $p.classesAfter = @($p.classesOffered) }
+    Refuse $s 'not restored' 'a foreign class lost' { param($p) $p.classesAfter = @($p.classesAfter[0]) }
+    Refuse $s 'assertionPassCount' 'an early end' { param($p, $h) $h.assertionPassCount = 4 }
+    Refuse $s 'carries an error' 'a recorded error' { param($p, $h) $h.errors = @('x') }
+    Refuse $s 'own root' 'the saves of the player' { param($p, $h) $h.isolation.savePath = 'C:\Users\owner\Saved Games' }
+    Refuse $s 'nativeBound' 'saves not bound' { param($p, $h) $h.isolation.nativeBound = $false }
+    Refuse $s 'saveRequestCount' 'one save more' { param($p, $h, $g) $g.saveRequestCount = 3 }
+    Refuse $s 'loadRequestCount' 'one load more' { param($p, $h, $g) $g.loadRequestCount = 2 }
+    Refuse $s 'lacks public' 'no record at all' { param($p, $h) $h.PSObject.Properties.Remove('public') }
+}
+Refuse 'BASE' 'another mod was active' 'another mod beside it' { param($p) $p.mods = @('CallOfTheWild') + @($p.mods) }
+Refuse 'PUB' 'was not active' 'a partner mod missing' { param($p) $p.mods = @($p.mods | Where-Object { $_ -cne 'ProperFlanking2' }) }
+Refuse 'PUB' 'offered to a human' 'a human offered the Paw' { param($p) $row = $p.sword.ladder | Where-Object order -ceq 'Paw'; $row.can = $true; $row.reason = '' }
+Refuse 'PUB' 'without a reason' 'the Paw refused without a reason' { param($p) ($p.sword.ladder | Where-Object order -ceq 'Paw').reason = '' }
+Refuse 'PUB' 'not freely offered' 'the halfling refused the Lion' { param($p) ($p.paw.ladder | Where-Object order -ceq 'Lion').can = $false }
+Refuse 'PUB' 'not the six orders' 'five orders' { param($p) $p.paw.ladder = @($p.paw.ladder | Select-Object -First 5) }
+Refuse 'PUB' 'refused choice' 'the game took the Paw for the human' { param($p) $p.sword.builder[0].CavalierOrderSelectionIllegalAttempts[0].accepted = $true }
+Refuse 'PUB' 'not tried' 'the Paw never tried' { param($p) $p.sword.builder[0].CavalierOrderSelectionIllegalAttempts = @() }
+Refuse 'PUB' 'where it began' 'a trace of the Sword after the change back' { param($p) $p.paw.switch[2].ofMod = @($p.paw.switch[2].ofMod) + 'CavalierSwordChallengeFeature:1' }
+Refuse 'PUB' 'where it began|keeps something' 'no change at all' { param($p) $p.paw.switch[1] = Copy-Record $p.paw.switch[0] }
+Refuse 'PUB' 'keeps something' 'the dog beside the horse' { param($p) $p.paw.switch[1].ofMod = @($p.paw.switch[1].ofMod) + 'CavalierMountRidingDog:1' }
+Refuse 'PUB' 'complete' 'an incomplete level' { param($p) $p.paw.switch[1].complete = $false }
+Refuse 'PUB' 'where it began' 'only two states' { param($p) $p.paw.switch = @($p.paw.switch[0],$p.paw.switch[1]) }
+Refuse 'PUB' 'race' 'a human Paw' { param($p) $p.paw.created.race = 'Human' }
+Refuse 'PUB' 'archetype' 'a base Paw instead of a Gendarme' { param($p) $p.paw.advanced.classes = @('CavalierClass:2') }
+Refuse 'PUB' 'one order' 'two orders' { param($p) $p.sword.created.orders = @('Lion','Sword') }
+Refuse 'PUB' 'one mount bond' 'the wrong bond' { param($p) $p.sword.created.bonds = @('RidingDog') }
+Refuse 'PUB' 'ownedPets' 'two pets' { param($p) $p.sword.created.ownedPets = 2 }
+Refuse 'PUB' 'not its own' 'the pet of another master' { param($p) $p.sword.created.pet.master = 'main' }
+Refuse 'PUB' 'not its own' 'a pony' { param($p) $p.sword.created.pet.blueprint = '0' * 32 }
+Refuse 'PUB' 'pet.characterLevel' 'a pet that did not grow' { param($p) $p.paw.advanced.pet.characterLevel = 2 }
+Refuse 'PUB' 'rank' 'a companion rank left behind' { param($p) $p.paw.advanced.rank = 1 }
+Refuse 'PUB' 'limited uses' 'a ward without its use' { param($p) $p.paw.advanced.pools = @($p.paw.advanced.pools | Where-Object { $_ -cnotmatch 'Will' }) }
+Refuse 'PUB' 'limited uses' 'an empty Challenge' { param($p) $p.sword.created.pools[0] = 'CavalierChallengeResource:0/1' }
+Refuse 'PUB' 'Danger Ward' 'a level 2 without Danger Ward' { param($p) $p.paw.advanced.ofMod = @($p.paw.advanced.ofMod | Where-Object { $_ -cne 'CavalierPawWardFeature:1' }) }
+Refuse 'PUB' 'Tactician' 'a Gendarme with Tactician' { param($p) $p.paw.created.ofMod = @($p.paw.created.ofMod) + 'CavalierTacticianFeature:1' }
+Refuse 'PUB' 'one builder level' 'a missing level' { param($p) $p.paw.builder = @($p.paw.builder[0]) }
+Refuse 'PUB' 'not the one that was built' 'another character saved' { param($p) $p.saved.sword.id = 'hire-9' }
+Refuse 'PUB' 'another one' 'another pet saved' { param($p) $p.saved.paw.pet.id = 'other' }
+Refuse 'PUB' 'main character changed' 'a changed main character' { param($p, $h) $h.control.after.characterLevel = 2 }
+Refuse 'PUB' 'declared one' 'a Manual of another campaign' { param($p, $h) $h.manual.gameId = [Guid]::NewGuid().ToString() }
+Refuse 'PUB' 'stage' 'an end before the last stage' { param($p, $h) $h.stage = 41 }
+Refuse 'COLD' 'another classes' 'an archetype lost by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.sword.classes = @('CavalierClass:1/CavalierGendarmeArchetype') }
+Refuse 'COLD' 'another pools' 'a use given back by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.sword.pools[0] = 'CavalierChallengeResource:0/1' }
+Refuse 'COLD' 'another ofMod' 'a feature lost by the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.paw.ofMod = @($pr.cavalierIsolatedCreate.public.saved.paw.ofMod) + 'CavalierExtra:1' }
+Refuse 'COLD' 'another pet id' 'a new dog after the load' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.paw.pet.id = 'another' }
+Refuse 'COLD' 'action bar slot' 'a lost action bar slot' { param($p, $h, $g, $r, $pr) $pr.cavalierIsolatedCreate.public.saved.paw.bar = @('3:CavalierPawWardAbility') }
+Refuse 'COLD' 'names other characters' 'a stale request' { param($p, $h, $g, $r) $r.cavalierCold.ownerId = 'hire-7' }
+Refuse 'COLD' 'other saves' 'a save written' { param($p) $p.files | Add-Member 'Manual_2.zks' ('2' * 64) }
+Refuse 'COLD' 'other saves' 'the loaded save changed' { param($p) $p.files.'Manual_1_KMC_CAV.zks' = '2' * 64 }
+Refuse 'COLD' 'another campaign' 'another campaign' { param($p, $h) $h.world.gameId = [Guid]::NewGuid().ToString() }
+Refuse 'COLD' 'for another' 'a new horse at level 2' { param($p) $p.sword.advanced.pet.id = 'other' }
+Refuse 'COLD' 'lacks sword.advanced' 'no level taken' { param($p) $p.sword.PSObject.Properties.Remove('advanced') }
+Refuse 'PRE' 'names the mod' 'a trace of the mod' { param($p) $p.older.references = @('character main [main] has Cavalier class levels') }
+Refuse 'PRE' 'names the mod' 'nobody in the world' { param($p) $p.older.units = 0 }
+Refuse 'PRE' 'another characterLevel' 'another main character' { param($p) $p.older.main.characterLevel = 3 }
+Refuse 'REM' 'was not cast' 'a ward never cast' { param($p) $p.removal.cast = 'None/False' }
+Refuse 'REM' 'main character' 'a ward that missed the main character' { param($p) $p.removal.wards = @($p.removal.wards | Where-Object { $_ -cnotmatch '^main' }) }
+Refuse 'REM' 'one toggle' 'no toggle on the bar' { param($p) $p.removal.barWithWard = @() }
+Refuse 'REM' 'accepted' 'an accepted removal with Cavaliers' { param($p) $p.removal.refusal.accepted = $true }
+Refuse 'REM' 'name the Cavalier' 'one Cavalier not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-1\] has Cavalier' }) }
+Refuse 'REM' 'name the companion' 'one companion not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch 'hire-0-pet\] is' }) }
+Refuse 'REM' 'kept slot' 'a kept slot not named' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references | Where-Object { $_ -cnotmatch '\[main\]' }) }
+Refuse 'REM' 'kept slot' 'a slot named that is empty' { param($p) $p.removal.barAfterWard = @() }
+Refuse 'REM' 'mounted' 'a dismounted pair' { param($p) $p.removal.refusal.mounted = $false }
+Refuse 'REM' 'wrote or changed' 'a save written by the refusal' { param($p) $p.removal.refusal.filesAfter | Add-Member 'Manual_2_KMC_CLEANUP.zks' ('2' * 64) }
+Refuse 'REM' 'switchedOff' 'a switch-off during the open level' { param($p) $p.removal.openLevel.switchedOff = $true }
+Refuse 'REM' 'openLevel.setting' 'a manager setting left off' { param($p) $p.removal.openLevel.setting = $false }
+Refuse 'REM' 'levelAfterCancel' 'a canceled level that was kept' { param($p) $p.removal.openLevel.levelAfterCancel = 2 }
+Refuse 'REM' 'rebuilt' 'one character not retrained' { param($p) $p.removal.retrainedHalfling = @() }
+Refuse 'REM' 'keeps ofMod' 'a feature left on a Fighter' { param($p) $p.removal.sword.ofMod = @('CavalierMountHorse:1') }
+Refuse 'REM' 'keeps bar' 'a slot left on a Fighter' { param($p) $p.removal.paw.bar = @('1:CavalierPawWardAbility') }
+Refuse 'REM' 'found clean' 'a cleanup save that names the mod' { param($p) $p.removal.cleanup.hits = @('a6e90935') }
+Refuse 'REM' 'found clean' 'a cleanup save that was not checked' { param($p) $p.removal.cleanup.state = 'Unconfirmed' }
+Refuse 'REM' 'not the declared one' 'a cleanup save of another campaign' { param($p) $p.removal.cleanup.gameId = [Guid]::NewGuid().ToString() }
+Refuse 'REM' 'own memory' 'a bar memory rewritten by the save' { param($p) $p.removal.memoryAfter = @($p.removal.memoryAfter | Select-Object -Skip 1) }
+Refuse 'REM' 'switchedOff' 'the mod not switched off at the end' { param($p) $p.removal.switchedOff = $false }
+Refuse 'REM' 'other saves' 'a third save' { param($p) $p.files | Add-Member 'Auto_2.zks' ('3' * 64) }
+$failed = Copy-Record $samples.PUB.game; $failed.status = 'FAIL'; Check ((Why { Assert-KmcPublicGame $samples.PUB.request $failed $null }) -cmatch 'no failure') 'a failed run without a failure is refused'
+$failed.errors = @('x'); Check ((Why { Assert-KmcPublicGame $samples.PUB.request $failed $null }) -ceq '') 'a failed run with its failure is recorded as it is'
+# The class rows are never counted as shown when they were not.
+function Rows([scriptblock]$Alter) { $public = Copy-Record $samples.PUB.game.cavalierIsolatedCreate.public; & $Alter $public.classRows; return (Get-KmcPublicRows $public) }
+$shown = @((Rows { param($r) $r | Add-Member problem 'window rows: x' }), (Rows { param($r) $r.afterLateClick = $cavalier }), (Rows { param($r) $r.rowsAfter = @($r.rows) }), (Rows { param($r) $r.rows = @($r.rowsAfter) }), (Rows { param($r) $r.PSObject.Properties.Remove('rowsAfter') }))
+Check (@($shown | Where-Object { $_ -cnotmatch '^not shown: ' }).Count -eq 0 -and (Rows { }) -ceq 'proved') 'the class rows are reported as not shown for each way they can fail, apart from the verdict'
+
+# ---- Requests: the declared run ids and sources, here and in the product.
+function Admitted($Request) { $errors = [Collections.Generic.List[string]]::new(); $type = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest'); $flags = [Reflection.BindingFlags]'Instance,Static,NonPublic,Public'
+    $object = [Newtonsoft.Json.JsonConvert]::DeserializeObject((ConvertTo-Json $Request -Depth 8), $type); [void]$type.GetMethod('ValidateLegacyNoSaveRequest', $flags).Invoke($object, @(,$errors)); return @($errors) }
+[void][Reflection.Assembly]::LoadFrom((Join-Path $managed 'Newtonsoft.Json.dll'))
+foreach ($name in $samples.Keys) {
+    $request = Copy-Record $samples[$name].request; $said = @(Admitted $request)
+    # PRE alone is pinned to one real save, which the offline play cannot have.
+    if ($name -ceq 'PRE') { if ($said.Count -eq 0) { Check $false 'PRE with another save' }; $request.cavalierCold.manual.sha256 = $KmcPublicOlderSha256; $said = @(Admitted $request) + @(Why { Assert-KmcPublicRequest $request } | Where-Object { $_ }) }
+    Check ($said.Count -eq 0) ("the product admits the request of $name" + $(if ($said.Count) { ': ' + $said[0] } else { '' }))
+    foreach ($run in @('cav08-public-create-03','cavalier-public-1','cav08-removal-absent-01')) { $other = Copy-Record $request; $other.runId = $run; if (@(Admitted $other).Count -eq 0 -or (Why { Assert-KmcPublicRequest $other }) -ceq '') { Check $false "$name under run id $run" } }
+}
+foreach ($alter in @({ param($c) $c.producerRunId = 'cav08-public-base-01' }, { param($c) $c.manual.sha256 = 'x' }, { param($c) $c.manual.fileName = 'Auto_1.zks' }, { param($c) $c.pawPetId = $c.petId }, { param($c) $c.ownerId = '' }, { param($c) $c.manual.gameId = [Guid]::Empty.ToString() }, { param($c) $c.manual.length = 0 })) {
+    $request = Copy-Record $samples.REM.request; & $alter $request.cavalierCold; Check (@(Admitted $request).Count -ne 0 -and (Why { Assert-KmcPublicRequest $request }) -cne '') ('the product and the request reader refuse' + ([string]$alter).Replace('param($c)', '').TrimEnd())
+}
+Check ((Get-KmcPublicPlannedScenario 'CAV08-PUBLIC-CREATE-01') -ceq '' -and (Get-KmcPublicPlannedScenario '') -ceq '' -and @(Get-KmcPublicScenarios | Where-Object { (Get-KmcCavalierPlannedScenario ('cav08-' + $_.Substring(9) + '-01')) -cne $_ }).Count -eq 0) 'every public scenario has its declared, case-sensitive run ids'
+
+# ---- The private candidate, on a small repository with the same history: reviewed source, the switch commit, and main without either.
+$repo = Join-Path $lab 'repo'; $file = Join-Path $repo $KmcPublicSwitchFile; [void][IO.Directory]::CreateDirectory((Split-Path $file))
+function In-Repo { $ErrorActionPreference = 'Continue'; $out = & git.exe -C $repo -c core.autocrlf=false -c user.name=gate -c user.email=gate@invalid -c commit.gpgsign=false @args 2>$null; if ($LASTEXITCODE -ne 0) { throw ('git ' + ($args -join ' ')) }; return $out }
+function Put-Switch([string]$Value, [string]$Extra = '') { [IO.File]::WriteAllText($file, "class A {`r`n" + ($KmcPublicSwitchLine -f $Value) + "`r`n}`r`n" + $Extra) }
+function Commit([string]$Message) { [void](In-Repo add -A); [void](In-Repo commit -q -m $Message); return (In-Repo rev-parse HEAD) }
+$dlls = @{}
+foreach ($value in @('true','false','Other()')) {
+    $code = 'namespace KingmakerMountedCombat.Integration { internal class CavalierClassService { internal static readonly bool OfferedInOrdinaryPlay = ' + $value + '; internal static readonly int Number = 3; static bool Other() { return true; } static bool Read() { return OfferedInOrdinaryPlay; } } }'
+    $path = Join-Path $lab ($value.Substring(0, 4) + '\KingmakerMountedCombat.dll'); [void][IO.Directory]::CreateDirectory((Split-Path $path)); Add-Type -TypeDefinition $code -OutputAssembly $path -OutputType Library; $dlls[$value] = $path
+}
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+function New-Package([string]$Dll) { $zip = Join-Path $lab ([Guid]::NewGuid().ToString('N') + '.zip'); $archive = [IO.Compression.ZipFile]::Open($zip, 'Create'); try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $Dll, 'KingmakerMountedCombat/KingmakerMountedCombat.dll') } finally { $archive.Dispose() }; return $zip }
+$install = $probeLayout.kingmakerInstallDir
+Check ((Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dlls['true'])) $install) -and -not (Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dlls['false'])) $install) -and (Why { Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dlls['Other()'])) $install }) -cmatch 'unknown way') 'the switch is read from the DLL itself: on, off, and refused when it is set in any other way'
+$source = [regex]::Match([IO.File]::ReadAllText((Join-Path $repoRoot $KmcPublicSwitchFile)), '(?m)^ *internal static readonly bool OfferedInOrdinaryPlay = (true|false);\r?$')
+Check ($source.Success -and (Read-KmcPublicSwitch ([IO.File]::ReadAllBytes($dll)) $install) -eq ($source.Groups[1].Value -ceq 'true') -and $source.Value.TrimEnd("`r") -ceq ($KmcPublicSwitchLine -f $source.Groups[1].Value)) ('the built product has the switch of its source, ' + $source.Groups[1].Value + ', on the line the launcher expects')
+[void](& git.exe init -q $repo); Put-Switch 'false'; [void](Commit 'reviewed'); [void](In-Repo branch main); [void](In-Repo update-ref refs/remotes/origin/main HEAD)
+$state = @{ dll = 'true'; commit = $null; branch = $null }
+function Candidate([scriptblock]$Change, [string]$Alias) {
+    [void](In-Repo checkout -q --detach main); & $Change; $head = In-Repo rev-parse HEAD; $branch = if ($Alias) { $Alias } else { 'codex/mounted-combat-cavalier-sprint08-' + $head.Substring(0, 8) }
+    [void](In-Repo checkout -q -B $branch); $package = New-Package $dlls[$state.dll]
+    $manifest = [pscustomobject]@{ commit = $(if ($state.commit) { $state.commit } else { $head }); branch = $branch; dllSha256 = (Get-KmcSha256 $dlls[$state.dll]) }
+    return (Why { Assert-KmcPublicCandidate $repo $package $manifest $install })
+}
+$why = Candidate { Put-Switch 'true'; [void](Commit 'switch') } ''; Check ($why -ceq '') ('the launcher admits the private candidate' + $(if ($why) { ': ' + $why } else { '' }))
+Check ((Candidate { } '') -cmatch 'not exactly|cannot be read|exactly one parent') 'refused: the reviewed source without the switch commit'
+Check ((Candidate { Put-Switch 'true' "// more`r`n"; [void](Commit 'switch') } '') -cmatch 'not exactly the public switch') 'refused: a switch commit that changes a second line'
+Check ((Candidate { Put-Switch 'true'; [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'x'); [void](Commit 'switch') } '') -cmatch 'not exactly the public switch') 'refused: a switch commit that changes a second file'
+Check ((Candidate { Put-Switch 'true'; [void](Commit 'switch'); [IO.File]::WriteAllText((Join-Path $repo 'other.txt'), 'x'); [void](Commit 'later') } '') -cmatch 'not exactly the public switch') 'refused: a commit after the switch'
+Check ((Candidate { Put-Switch 'true'; [void](Commit 'switch') } 'codex/mounted-combat-cavalier-sprint08-00000000') -cmatch 'run alias') 'refused: the alias of another commit'
+Check ((Candidate { Put-Switch 'true'; [void](Commit 'switch') } 'codex/kmc-cav-08-scenarios') -cmatch 'run alias') 'refused: a development branch'
+$state.dll = 'false'; Check ((Candidate { Put-Switch 'true'; [void](Commit 'switch') } '') -cmatch 'switch off') 'refused: a package built before the switch'; $state.dll = 'true'
+$state.commit = 'e' * 40; Check ((Candidate { Put-Switch 'true'; [void](Commit 'switch') } '') -cmatch 'not built from this commit') 'refused: a package of another commit'; $state.commit = $null
+$why = Candidate { Put-Switch 'true'; [void](Commit 'switch'); [void](In-Repo update-ref refs/remotes/origin/main HEAD) } ''; [void](In-Repo update-ref refs/remotes/origin/main main); Check ($why -cmatch 'is on main') 'refused: a candidate that is on main'
+$why = Candidate { [void](In-Repo checkout -q --detach main); [IO.File]::WriteAllText((Join-Path (Split-Path $file) 'B.cs'), 'bool OfferedInOrdinaryPlay  =  true;'); [void](Commit 'elsewhere'); [void](In-Repo update-ref refs/remotes/origin/main HEAD); [void](In-Repo checkout -q --detach main); Put-Switch 'true'; [void](Commit 'switch') } ''; [void](In-Repo update-ref refs/remotes/origin/main main); Check ($why -cmatch 'on in main') 'refused: the switch on anywhere in main'
+$why = Candidate { Put-Switch 'true'; [void](Commit 'switch'); [void](In-Repo update-ref -d refs/remotes/origin/main) } ''; [void](In-Repo update-ref refs/remotes/origin/main main); Check ($why -cmatch 'cannot be read') 'refused: main unknown'
+
+# ---- The producer of a loading run, and the run's own root.
+function New-Producer([string]$Scenario, [string]$Run, $Sample) {
+    $evidence = Join-Path (Join-Path $lab 'runtime-evidence') $Run; $saves = Join-Path (Join-Path (Join-Path $lab 'runtime-staging') ('persistence-' + $Run)) 'Saved Games'; foreach ($folder in @($evidence,$saves)) { if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }; [void][IO.Directory]::CreateDirectory($folder) }
+    $game = Copy-Record $Sample.game; $request = Copy-Record $Sample.request; $removal = $Scenario -ceq 'cavalier-removal'
+    foreach ($leaf in $(if ($removal) { @('Manual_1_KMC_CAV.zks','Manual_2_KMC_CLEANUP.zks') } else { @('Auto_1.zks','Manual_1_KMC_CAV.zks') })) { [IO.File]::WriteAllText((Join-Path $saves $leaf), $leaf + $Run) }
+    $leafName = if ($removal) { 'Manual_2_KMC_CLEANUP.zks' } else { 'Manual_1_KMC_CAV.zks' }; $hash = Get-KmcSha256 (Join-Path $saves $leafName)
+    if ($removal) { $game.cavalierIsolatedCold.public.removal.cleanup.sha256 = $hash } else { $game.cavalierIsolatedCreate.manual.sha256 = $hash }
+    foreach ($row in @($game,$request)) { foreach ($pair in @(@('runId',$Run),@('scenario',$Scenario),@('commit',('c' * 40)),@('dllSha256',('d' * 64)))) { $row | Add-Member $pair[0] $pair[1] -Force } }
+    Write-KmcJsonAtomic (Join-Path $evidence 'runtime-game-result.json') $game; Write-KmcJsonAtomic (Join-Path $evidence 'runtime-request.json') $request
+    Write-KmcJsonAtomic (Join-Path $evidence 'runtime-result.json') ([ordered]@{ runId = $Run; scenario = $Scenario; status = 'PASS'; commit = ('c' * 40); dllSha256 = ('d' * 64); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = (Get-KmcSha256 (Join-Path $evidence 'runtime-game-result.json')) })
+    [void](Write-KmcPublicInventory (Join-Path $lab 'runtime-staging') $evidence $Run $Scenario '')
+    [void][IO.Directory]::CreateDirectory((Join-Path (Split-Path $saves) 'Areas'))
+    return [pscustomobject]@{ sha = $hash; evidence = $evidence; saves = $saves; ledger = [pscustomobject]@{ entries = @([pscustomobject]@{ kind = 'native'; selection = ($Scenario + '/-/launch/' + $Run); status = 'completed' }) } }
+}
+foreach ($folder in @('runtime-staging','runtime-evidence')) { [void][IO.Directory]::CreateDirectory((Join-Path $lab $folder)) }
+function Produced { foreach ($run in @('cav08-public-create-01','cav08-removal-01')) { $areas = Join-Path (Join-Path (Join-Path $lab 'runtime-staging') ('persistence-' + $run)) 'Areas'; [void][IO.Directory]::CreateDirectory($areas) }
+    $script:pub = New-Producer 'cavalier-public-create' 'cav08-public-create-01' $samples.PUB; $script:rem = New-Producer 'cavalier-removal' 'cav08-removal-01' $samples.REM }
+Produced
+$found = Get-KmcPublicSource $lab $pub.ledger 'cavalier-removal' 'cav08-public-create-01' $pub.sha
+Check ($found.request.ownerId -ceq 'hire-0' -and $found.request.pawPetId -ceq 'hire-1-pet' -and $found.request.mainId -ceq 'main' -and $found.request.manual.fileName -ceq 'Manual_1_KMC_CAV.zks' -and $found.request.manual.gameName -ceq 'Baron') 'the Manual of a completed PUB run is found with its five characters'
+$gone = Get-KmcPublicSource $lab $rem.ledger 'cavalier-removal-absent' 'cav08-removal-01' $rem.sha
+Check ($gone.request.manual.internalName -ceq 'KMC_CLEANUP' -and $gone.request.manual.fileName -ceq 'Manual_2_KMC_CLEANUP.zks' -and $gone.request.ownerId -ceq 'hire-0') 'the cleanup save of a completed REM run is found for the start without the mod'
+function NoSource([string]$Reason, [string]$Name, [scriptblock]$Alter) { Produced; $ledger = $pub.ledger; $sha = $pub.sha; $arguments = @{ scenario = 'cavalier-public-cold'; run = 'cav08-public-create-01'; sha = $sha; ledger = $ledger }; & $Alter $arguments $pub; $why = Why { Get-KmcPublicSource $lab $arguments.ledger $arguments.scenario $arguments.run $arguments.sha }; Check ($why -cmatch $Reason) ("no source from $Name" + $(if ($why -cmatch $Reason) { '' } else { ': ' + $why })) }
+function Edit-Json([string]$Path, [scriptblock]$Change) { $value = Read-KmcJson $Path; & $Change $value; Write-KmcJsonAtomic $Path $value }
+NoSource 'completed launch' 'a producer whose launcher did not complete' { param($a) $a.ledger.entries[0].status = 'failed' }
+NoSource 'completed launch' 'a WhatIf alone' { param($a) $a.ledger.entries[0].selection = 'cavalier-public-create/-/whatif/cav08-public-create-01' }
+NoSource 'completed launch' 'a producer launched twice' { param($a) $a.ledger.entries = @($a.ledger.entries[0],$a.ledger.entries[0]) }
+NoSource 'not a passed, restored run' 'a failed producer' { param($a, $p) Edit-Json (Join-Path $p.evidence 'runtime-result.json') { param($v) $v.status = 'FAIL' } }
+NoSource 'not a passed, restored run' 'an unrestored producer' { param($a, $p) Edit-Json (Join-Path $p.evidence 'runtime-result.json') { param($v) $v.modsRestored = $false } }
+NoSource 'not a passed, restored run' 'a changed game result' { param($a, $p) [IO.File]::AppendAllText((Join-Path $p.evidence 'runtime-game-result.json'), ' ') }
+NoSource 'changed since its run' 'a changed autosave beside it' { param($a, $p) [IO.File]::AppendAllText((Join-Path $p.saves 'Auto_1.zks'), ' ') }
+NoSource 'exactly its two saves' 'a third save beside it' { param($a, $p) [IO.File]::WriteAllText((Join-Path $p.saves 'x.zks'), 'x') }
+NoSource 'not the pinned one' 'another pin' { param($a) $a.sha = '4' * 64 }
+NoSource 'does not load from' 'the BASE run' { param($a) $a.run = 'cav08-public-base-01' }
+NoSource 'does not load from' 'the older build, for another run than PRE' { param($a) $a.run = 'cavalier-create-ac9ecd65-live-1' }
+Produced
+$token = '5' * 64; function Assert-KmcRuntimeLockOwner($Lock) { if ($Lock.Token -cne $token) { throw 'lock' } }
+$staging = Join-Path $lab 'runtime-staging'; $manifest = [pscustomobject]@{ commit = ('c' * 40); dllSha256 = ('d' * 64); packageSha256 = ('6' * 64) }
+$root = New-KmcPublicRoot ([pscustomobject]@{ RunId = 'cav08-removal-02'; Token = $token }) $staging 'cavalier-removal' $manifest $found
+$owner = Read-KmcJson (Join-Path $root 'owner.json')
+Check ((@(Get-ChildItem -LiteralPath (Join-Path $root 'Saved Games')).Name -join '|') -ceq 'Manual_1_KMC_CAV.zks' -and (Get-KmcSha256 (Join-Path $root 'Saved Games\Manual_1_KMC_CAV.zks')) -ceq $pub.sha -and $owner.producerRunId -ceq 'cav08-public-create-01' -and (@($owner.declaredOperations) -join '|') -ceq 'native-menu-load|cleanup-save') 'a loading run gets a root of its own with one ordinary copy'
+Check ((Why { New-KmcPublicRoot ([pscustomobject]@{ RunId = 'cav08-removal-02'; Token = $token }) $staging 'cavalier-removal' $manifest $found }) -cmatch 'already exists' -and (Why { New-KmcPublicRoot ([pscustomobject]@{ RunId = 'cav08-public-cold-02'; Token = $token }) $staging 'cavalier-public-cold' ([pscustomobject]@{ commit = ('f' * 40); dllSha256 = ('d' * 64); packageSha256 = 'x' }) $found }) -cmatch 'another candidate') 'an existing root, or a producer of another candidate, is refused'
+$evidence = Join-Path $lab 'runtime-evidence\x'; [void][IO.Directory]::CreateDirectory($evidence); $audit = { Write-KmcPublicInventory $staging $evidence 'cav08-removal-02' 'cavalier-removal' $pub.sha }
+$clean = & $audit; [IO.File]::WriteAllText((Join-Path $root 'Saved Games\Manual_2_KMC_CLEANUP.zks'), 'x'); $declared = & $audit; [IO.File]::WriteAllText((Join-Path $root 'Saved Games\Auto_7.zks'), 'x'); $extra = & $audit; Remove-Item -LiteralPath (Join-Path $root 'Saved Games\Auto_7.zks'); [IO.File]::AppendAllText((Join-Path $root 'Saved Games\Manual_1_KMC_CAV.zks'), 'x'); $changed = & $audit
+Check ($null -eq $clean -and $null -eq $declared -and $extra -cmatch 'Auto_7' -and $changed -cmatch 'Manual_1') 'after the run the root is hashed: the cleanup save is declared, an extra save or a changed input is reported'
+
+# ---- The final reader over whole runs: result, root, producer and the loader's own list of mods.
+function Finish([string]$Name, [scriptblock]$Alter) {
+    Produced; $sample = $samples[$Name]; $request = Copy-Record $sample.request; $game = Copy-Record $sample.game; $base = [string]$request.evidenceRoot
+    if ($Name -cin @('COLD','REM')) { $request.cavalierCold.manual.sha256 = $pub.sha; $public = $game.cavalierIsolatedCold.public; $public.files.'Manual_1_KMC_CAV.zks' = $pub.sha; if ($Name -ceq 'REM') { foreach ($side in @('filesBefore','filesAfter')) { $public.removal.refusal.$side.'Manual_1_KMC_CAV.zks' = $pub.sha } } }
+    [void][IO.Directory]::CreateDirectory($base); $leaves = switch ($Name) { 'PUB' { [ordered]@{ 'Auto_1.zks' = ('7' * 64); 'Manual_1_KMC_CAV.zks' = ('1' * 64) } } 'COLD' { [ordered]@{ 'Manual_1_KMC_CAV.zks' = $pub.sha } } 'REM' { [ordered]@{ 'Manual_1_KMC_CAV.zks' = $pub.sha; 'Manual_2_KMC_CLEANUP.zks' = [string]$game.cavalierIsolatedCold.public.removal.cleanup.sha256 } } }
+    $bundle = [pscustomobject]@{ request = $request; game = $game; leaves = $leaves; mods = @('CallOfTheWild','KingmakerGunslinger','KingmakerMountedCombat','ProperFlanking2'); result = [pscustomobject]@{ status = 'PASS'; gameResultSha256 = '' }; stale = $false }
+    & $Alter $bundle
+    $result = Join-Path $base 'runtime-game-result.json'; $keep = $null; if ($Name -ceq 'PUB') { $keep = [IO.File]::ReadAllBytes((Join-Path $pub.evidence 'runtime-game-result.json')) }
+    Write-KmcJsonAtomic $result $bundle.game; $bundle.result.gameResultSha256 = if ($bundle.stale) { '0' * 64 } else { Get-KmcSha256 $result }
+    Write-KmcJsonAtomic (Join-Path $base 'isolated-campaign-root.json') ([ordered]@{ runId = [string]$request.runId; unexpectedLeaves = @(); savedGames = @($bundle.leaves.Keys | ForEach-Object { [ordered]@{ name = $_; directory = $false; length = 1; sha256 = $bundle.leaves[$_] } }) })
+    Write-KmcJsonAtomic (Join-Path $base 'runtime-loader-inventory.json') ([ordered]@{ observations = [ordered]@{ modEntries = @($bundle.mods | ForEach-Object { [ordered]@{ id = $_; active = $true } }) } })
+    return (Why { Assert-KmcPublicResult $bundle.request $bundle.result })
+}
+foreach ($name in @('PUB','COLD','REM')) { $why = Finish $name { }; Check ($why -ceq '') ("the final reader accepts $name" + $(if ($why) { ': ' + $why } else { '' })) }
+Check ((Finish 'PUB' { param($b) $b.stale = $true }) -cmatch 'preserved game result') 'final reader refuses a stale result hash'
+Check ((Finish 'PUB' { param($b) $b.mods = @('KingmakerMountedCombat') }) -cmatch 'other mods') 'final reader refuses a mod list the loader does not confirm'
+Check ((Finish 'REM' { param($b) $b.leaves['Quick_1.zks'] = '8' * 64 }) -cmatch 'exactly the declared saves') 'final reader refuses an extra save'
+Check ((Finish 'REM' { param($b) $b.leaves['Manual_2_KMC_CLEANUP.zks'] = '8' * 64 }) -cmatch 'exactly the declared saves') 'final reader refuses a cleanup save with other bytes than recorded'
+Check ((Finish 'COLD' { param($b) $b.request.commit = 'f' * 40 }) -cmatch 'another candidate') 'final reader refuses a producer of another candidate'
+Check ((Finish 'COLD' { param($b) Edit-Json (Join-Path $pub.evidence 'runtime-result.json') { param($v) $v.status = 'FAIL' } }) -cmatch 'did not pass') 'final reader refuses a producer that did not pass'
+
+# The start without the mod: what its observer must have seen.
+$bare = [pscustomobject]@{ status = 'PASS'; kmcDllInstalled = $false; checkFailCount = 0; observations = [pscustomobject]@{ world = [pscustomobject]@{ mainCharacter = 'main'; partyIds = @('main','hire-0','hire-1'); kmcBlueprintUnits = 0 } }; archiveMembers = [pscustomobject]@{ changed = @('header.json'); missing = @(); added = @() } }
+$bareRequest = [pscustomobject]@{ scenario = 'cavalier-removal-absent'; cavalierCold = [pscustomobject]$gone.request }
+Check ((Why { Assert-KmcPublicAbsent $bareRequest $bare }) -ceq '') 'the reader accepts a clean start without the mod'
+foreach ($row in @(@('a retrained character missing','lacks hire-1',{ param($g) $g.observations.world.partyIds = @('main','hire-0') }),@('the mod installed','kmcDllInstalled',{ param($g) $g.kmcDllInstalled = $true }),@('a unit of the mod','kmcBlueprintUnits',{ param($g) $g.observations.world.kmcBlueprintUnits = 1 }),@('a member of the save changed','changed the cleanup save',{ param($g) $g.archiveMembers.changed = @('header.json','party.json') }),@('another main character','another main character',{ param($g) $g.observations.world.mainCharacter = 'x' }))) { $copy = Copy-Record $bare; & $row[2] $copy; Check ((Why { Assert-KmcPublicAbsent $bareRequest $copy }) -cmatch $row[1]) ('without the mod refused: ' + $row[0]) }
+
+# ---- The launcher asks in this order: the shape of the request, the candidate and the producer, then the ledger, the lock and the game.
+$tokens = $null; $parse = $null; $launcherPath = Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'; $launcher = [IO.File]::ReadAllText($launcherPath); [void][Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$tokens, [ref]$parse)
+$order = @('$isCavalierPublic=Test-KmcPublicScenario $Scenario','A public Cavalier run takes no save access','Assert-KmcPublicCandidate $repoRoot $PackagePath (Read-KmcJson','$cavalierPublicSource=Get-KmcPublicSource','$workflowAdmission=Request-KmcWorkflowAdmission','$lock=Open-KmcRuntimeLock','$heldPublicSource=Get-KmcPublicSource','$profileRoot=New-KmcPublicRoot $lock','Enter-KmcModsTransaction -Lock $lock','Write-KmcJsonAtomic $cavalierAuthorizationPath','Invoke-KmcFinalizeF1GameStart -RepoRoot','$publicRootProblem=Write-KmcPublicInventory') | ForEach-Object { $launcher.IndexOf($_) }
+Check (@($parse).Count -eq 0 -and @($order | Where-Object { $_ -lt 0 }).Count -eq 0 -and ($order -join ',') -ceq (@($order | Sort-Object) -join ',')) ('the launcher admits, locks, stages, authorizes and starts in that order: ' + ($order -join ','))
+Check ($launcher.Contains("if((Test-KmcPublicScenario `$Scenario 'Game')-or[string]`$Scenario -cin @('cavalier-private-publication',") -and $launcher.Contains("if(`$isCavalierPublic-or`$Scenario-cin@('cavalier-private-publication',") -and $launcher.Contains('$noSaveScenarios+=@(Get-KmcPublicScenarios)') -and $launcher.Contains('if($BaseGameOnly-or$isCavalierPublic-or$Scenario -cin @(')) 'the launcher holds the launch phase, the profile snapshot, the settled marker and the no-save mode for these runs'
+}
+finally { if (Test-Path -LiteralPath $lab) { Get-ChildItem -LiteralPath $lab -Recurse -Force -File | ForEach-Object { $_.IsReadOnly = $false }; Remove-Item -LiteralPath $lab -Recurse -Force } }
+Write-Output ("CAVALIER PUBLIC PASS=$($script:pass) FAIL=$($script:fail); offline play, readers and admission, not a native run")
+if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

@@ -122,7 +122,9 @@ namespace KmcRemovalObserver
             {
                 var ownerStockCleanup = Archive.FileName == "Manual_306_KMC_CLEANUP.zks";
                 if (Archive.InternalName != "KMC_CLEANUP" ||
-                    (!ownerStockCleanup && Archive.FileName != "Manual_301_KMC_CLEANUP.zks"))
+                    (!ownerStockCleanup && Archive.FileName != "Manual_301_KMC_CLEANUP.zks" &&
+                    // The cleanup save of a Cavalier's removal run, the second Manual of its own campaign (Sprint 08B).
+                    Archive.FileName != "Manual_2_KMC_CLEANUP.zks"))
                     errors.Add("The archive is not the prepared cleanup save.");
                 // batch65's exact cleanup Manual, or (7E run plan gate G7 (a)) the same candidate's settled final r31
                 // cleanup Manual, whose provenance the runner's source gate proves; the campaign stays exact.

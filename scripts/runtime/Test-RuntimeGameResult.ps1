@@ -166,6 +166,8 @@ if ($schemaVersion -eq 1) {
     # The Cavalier's lab-only private publication scenario adds its own observation (the smoke's fields stay exact).
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
+    if ((Test-KmcPublicScenario ([string]$request.scenario) 'Create') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
+    if ((Test-KmcPublicScenario ([string]$request.scenario) 'Cold') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
     if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     Assert-KmcExactProperties $game @($commonRequired + $v1Fields) 'runtime game result v1'
@@ -220,7 +222,8 @@ if ($schemaVersion -eq 1) {
     # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners, a dog continued by Paw and a Horse refused by Paw.
     $paladinCase = [string]$game.scenario -ceq 'cavalier-isolated-paladin'
     $coldScenario = [string]$game.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')
-    if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
+    $publicScenario = Test-KmcPublicScenario ([string]$game.scenario) 'Game'
+    if ([string]$game.scenario -cne 'mod-load-smoke' -and -not $publicScenario -and -not $cavalierScenario -and -not $createScenario -and -not $coldScenario) { throw 'Schema-v1 evidence names a scenario other than mod-load-smoke or the Cavalier publication, isolated-create and isolated-cold scenarios.' }
     # The bond's copied pet benefits as observed (CavalierBenefitObservation): well-formed rows, and a claim on the current pet
     # only while the pet holds the benefit. Their equality across the save is judged by the final reader.
     function Assert-KmcCavalierBenefitRows($Holder, [string]$What) {
@@ -477,6 +480,7 @@ if ($schemaVersion -eq 1) {
         }
         elseif ($null -ne $ci -and @($ci.errors).Count -eq 0 -and @($game.errors).Count -eq 0) { throw 'Cavalier isolated-create FAIL does not carry its own failure.' }
     }
+    if ($publicScenario) { [void](Assert-KmcPublicGame $request $game (Get-KmcPublicProducerGame $request)) }
     if ($cavalierScenario) {
         # The publication of the exact Cavalier class (its stable identity), the exact list while published, the withdrawal and
         # the exact restoration, as observed in-process. Lists are compared element by element.
@@ -547,6 +551,8 @@ if ($schemaVersion -eq 1) {
     # The isolated-create run loads its own world and makes its two declared saves (checked above); every other observation stays exact.
     # A Cavalier with a supported Horse leases the native mounted control fact (and may place its hotbar slot) even with the
     # feature off: for the one pair at most two of each, never a duplicate (the native run records the exact values).
+    # The public runs have their own counts (Assert-KmcPublicGame); their characters lease mounted controls, and the removal run mounts once.
+    if ($publicScenario) { $absentFlags = @($absentFlags | Where-Object { $_ -cne 'loadedAreaPresent' }); $zeroCounts = @() }
     if ($createScenario -or $coldScenario) {
         $absentFlags = @($absentFlags | Where-Object { $_ -cne 'loadedAreaPresent' })
         $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('saveRequestCount','loadRequestCount','managedControlFactCount','managedHotbarSlotCount') })
