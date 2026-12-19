@@ -163,10 +163,12 @@ namespace UnityEngine
             Engine.SetParent(this, parent);
             if (worldPositionStays) position = world;
         }
-        public int GetSiblingIndex() => Engine.Container(this).IndexOf(this);
+        // The game's own player keeps no order of scene roots: a parentless transform always reads 0, and placing it does nothing.
+        public int GetSiblingIndex() => parentNode == null ? 0 : Engine.Container(this).IndexOf(this);
         public void SetSiblingIndex(int index)
         {
             if (failSiblingWrites > 0) { failSiblingWrites--; throw new InvalidOperationException("injected sibling index failure"); }
+            if (parentNode == null) return;
             var list = Engine.Container(this);
             list.Remove(this);
             list.Insert(Math.Max(0, Math.Min(index, list.Count)), this);
