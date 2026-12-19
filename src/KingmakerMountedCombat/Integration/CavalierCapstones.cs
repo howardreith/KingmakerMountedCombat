@@ -177,7 +177,7 @@ namespace KingmakerMountedCombat.Integration
     {
         public void OnEventAboutToTrigger(RuleCalculateDamage evt)
         {
-            if (!ReferenceEquals(evt.Initiator, Owner.Unit)) return;
+            if (!ReferenceEquals(evt.Initiator, Owner.Unit) || CavalierPatchPolicy.Lost(CavalierPatchPolicy.ChargeDamage)) return;
             var deal = evt.ParentRule;
             var attack = deal.AttackRoll?.RuleAttackWithWeapon;
             var strike = CavalierChargeEffects.Qualifying(attack, Owner.Unit);

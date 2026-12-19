@@ -48,7 +48,7 @@ foreach ($row in $manifest.plans) {
         Check ($null -ne (Reason { Assert-KmcCavalierPlanRequest $bad })) "$($row.name): a request with an altered $field is refused"
     }
 }
-Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-mighty-l11-04' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-mighty-l11-04') -ceq '') 'an unlisted run has no plan and no scenario'
+Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
 # The engine and this validator share one vocabulary.
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
