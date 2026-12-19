@@ -157,12 +157,15 @@ try {
     $failed = Add-Run $book 'plan/supreme-l20' 'synthetic-plan-supreme-l20-02' 'FAIL' '2026-12-19T16:00:00Z' @(); $case = Get-Case $book 'plan/supreme-l20'; $case.attempts = @($case.attempts) + @($failed); $case.status = 'FAIL'; $case.next = 'Correct it, then run the next declared run ID.'
     Set-Unrun $book 'cavalier-strike-low'; $case = Get-Case $book 'cavalier-strike-low'; $case.status = 'BLOCKED'; $case.blocked = [pscustomobject]@{ cause = 'technical'; reason = 'Its run IDs are not declared.' }; $case.next = 'Declare them.'
     Set-Unrun $book 'plan/marks-l12'; (Get-Case $book 'plan/marks-l12').next = 'Run it on the candidate.'
-    # Three honest failures before a pass, none of which takes it away: refused before its transaction, failed by the last reader, recovered.
+    # Honest failures before a pass, none of which takes it away: refused before its transaction, failed by the last reader, recovered.
     Edit-Budget { param($j) $j.entries = @($j.entries) + @([pscustomobject]@{ entryId = 'synthetic-budget:refused'; kind = 'native'; selection = 'cavalier-plan/mighty-l11/launch/' + $run; launch = $true; status = 'failed'; startedUtc = '2026-12-19T10:20:00Z'; endedUtc = '2026-12-19T10:20:20Z' }) }
     $late = Add-Run $book $one 'synthetic-plan-mighty-l11-02' 'PASS' '2026-12-19T10:30:00Z' @(); Edit-Budget { param($j) (Get-Entry $j 'synthetic-plan-mighty-l11-02').status = 'failed' }; $late.result = 'FAIL'; $late.cause = 'its last reader refused it'
-    $blocked = Add-Run $book 'plan/sword-l20' 'synthetic-plan-sword-l20-02' 'FAIL' '2026-12-19T10:40:00Z' @(); Edit-Json (Get-RunPath $blocked.runId 'orchestration.json') { param($j) $j.stage = 'restoration-blocked' }; Edit-Json (Get-RunPath $blocked.runId 'runtime-result.json') { param($j) $j.saveProtectionPassed = $false }
-    $recovery = Get-RunPath $blocked.runId 'profile-recovery.json'; Save-Before $recovery; Write-Json $recovery ([ordered]@{ synthetic = $note; runId = $blocked.runId; status = 'PASS'; mode = 'after-transaction-recovery'; recoveredAtUtc = '2026-12-19T12:00:00Z'; snapshotSha256 = (Get-Text ('snapshot ' + $blocked.runId)); paramsSha256 = $b64; prefsSha256 = $b64; nativeScenarioStatus = 'FAIL'; protectedSavesUnchanged = $true; foreignModsUnchanged = $true; gameAbsent = $true; lockReleased = $true })
+    $blocked = Add-Run $book 'plan/sword-l20' 'synthetic-plan-sword-l20-02' 'FAIL' '2026-12-19T10:40:00Z' @(); Add-Recovery $blocked.runId '2026-12-19T10:44:00Z'
     $blocked.files = (Get-KmcVerdictAttempt $lab $blocked.runId).files
+    # Failed under the lock before any transaction and between the two, and a removal whose game ended before its observer wrote anything.
+    foreach ($row in @(@('plan/lion-call','2026-12-19T10:46:00Z'),@('plan/lion-shield','2026-12-19T10:48:00Z'),@('cavalier-removal-absent','2026-12-19T10:50:00Z'))) {
+        $name = (Get-RunName $row[0]) -replace '01$', '02'; $case = Get-Case $book $row[0]; $attempt = $(if ($row[0] -ceq 'cavalier-removal-absent') { Add-Run $book $row[0] $name 'FAIL' $row[1] @() } else { Add-Early $book $row[0] $name $row[1] -Opened:($row[0] -ceq 'plan/lion-shield') }); $case.attempts = @($attempt) + @($case.attempts)
+    }
     # And one more: a run ID of an older build, used again by a launch that was refused because its folder was there. The old run stays history, the
     # refusal is an attempt of its own, and the retry has a fresh ID.
     $reused = Add-Earlier $book $one 'synthetic-plan-mighty-l11-00'
@@ -172,6 +175,8 @@ try {
     foreach ($line in $mixed.refusals) { Write-Output ('    mixed set: ' + $line) }
     Check ($mixed.refusals.Count -eq 0 -and $mixed.label -ceq 'VALIDATOR TEST ONLY: HOLD') 'mixed results make a valid ledger and HOLD'
     Check ($mixed.cases[$one] -ceq 'PASS' -and $mixed.cases['plan/sword-l20'] -ceq 'PASS' -and -not (Find-Text $mixed.gaps '^Restoration')) 'a refused launch, a refusal under an older run''s ID, a late reader''s failure and a recovered failure each have their record, and a later pass stands'
+    Check (-not (Test-Path -LiteralPath (Get-ReceiptPath 'synthetic-plan-lion-call-02')) -and $mixed.cases['plan/lion-call'] -ceq 'PASS' -and $mixed.cases['plan/lion-shield'] -ceq 'PASS') 'so do a failure under the lock before any transaction and one before the package was staged'
+    Check (-not (Test-Path -LiteralPath (Get-RunPath 'synthetic-cavalier-removal-absent-02' 'observer-result.json')) -and $mixed.cases['cavalier-removal-absent'] -ceq 'PASS') 'so does a removal whose game ended before its observer wrote anything'
     Check ($mixed.cases['plan/supreme-l20'] -ceq 'FAIL' -and $mixed.cases['cavalier-strike-low'] -ceq 'BLOCKED' -and $mixed.cases['plan/marks-l12'] -ceq 'NOT RUN') 'PASS, FAIL, BLOCKED and NOT RUN stay apart per case; the last attempt decides'
     Check ($states['Q01'] -ceq 'PASS' -and $states['Q05'] -ceq 'FAIL' -and $states['Q04'] -ceq 'BLOCKED' -and $states['Q03'] -ceq 'NOT RUN') 'and per Q row'
     Check (Find-Text $mixed.gaps '^Q04\.two \(negative control, base, real time, at level 2 the charge has nothing of the Cavalier''s\): BLOCKED\. Its run IDs are not declared\. Next: Declare them\.$') 'a gap names the point, its mode, its state, the cause and the next step'

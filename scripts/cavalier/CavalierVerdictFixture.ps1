@@ -45,6 +45,10 @@ function Add-Launch([string]$Selection, [string]$Run, [string]$Status, [DateTime
     $script:entries.Add([ordered]@{ entryId = $id; kind = 'native'; selection = $key + '/launch/' + $Run; launch = $true; status = $Status; startedUtc = $Started.AddSeconds(-30).ToString('o'); endedUtc = $Started.AddSeconds(25).ToString('o') }); return $id
 }
 function New-Composed([string]$Run) { return [ordered]@{ observerResultSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'observer-result.json')); observerRequestSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'observer-request.json')); archiveMembers = [ordered]@{ sourcePath = 'X:\lab\cleanup.zks' } } }
+# What the launcher photographs of the profile under its lock: the two settings, with their digests.
+$prefs = '[{"name":"synthetic","kind":"DWord","value":1}]'
+function Get-SnapshotPath([string]$Run) { return (Join-Path $lab ('runtime-backups\profile-' + $Run + '\snapshot.json')) }
+function Write-Snapshot([string]$Run) { Write-Json (Get-SnapshotPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; token = (Get-Text $Run); paramsSha256 = $b64; playerPrefsJson = $prefs }) }
 # One run in the shape the launcher leaves behind. What its stand-in reader will assert is in "shown", by name.
 function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [string]$When, $Names) {
     $isPlan = $Selection -clike 'plan/*'; $token = Get-Text $Run; $errors = @(if ($Status -cne 'PASS') { 'a synthetic failure' }); $started = [DateTimeOffset]$When; $scenario = $(if ($isPlan) { 'cavalier-plan' } else { $Selection })
@@ -52,16 +56,19 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     $request = [ordered]@{}; foreach ($key in $head.Keys) { $request[$key] = $head[$key] }
     if ($isPlan) { $request.cavalierPlan = [ordered]@{ name = $Selection.Substring(5); sha256 = (Get-Text $Selection) } }
     Write-Json (Get-RunPath $Run 'runtime-request.json') $request
+    Write-Snapshot $Run
+    # A game that ended before the removal observer had written anything leaves the observer's request and no record at all.
+    $lost = $Selection -ceq 'cavalier-removal-absent' -and $Status -cne 'PASS'
+    if ($Status -cne 'PASS') { Write-Json (Get-RunPath $Run 'launcher-failure.json') ([ordered]@{ synthetic = $note; runId = $Run; scenario = $scenario; failedAtUtc = $started.AddSeconds(15).ToString('o'); launchIssued = $true; errors = $errors }) }
     $record = $head + [ordered]@{ status = $Status; errors = $errors; processId = 7; cavalierIsolatedCold = [ordered]@{ steps = @('one','two'); shown = @($Names | ForEach-Object { [ordered]@{ name = [string]$_; held = $true } }) } }
     if ($Selection -ceq 'cavalier-removal-absent') {
         # The stand-in observer's two files, and the record its reader composes from them.
         Write-Json (Get-RunPath $Run 'observer-request.json') ([ordered]@{ synthetic = $note; runId = $Run; transactionToken = $token; observer = [ordered]@{ packageSha256 = $script:observerHash } })
-        Write-Json (Get-RunPath $Run 'observer-result.json') ([ordered]@{ synthetic = $note; runId = $Run; processId = 7; status = $Status; kmcAssemblyLoaded = $false; checks = @('no mod folder','no assembly'); record = $record })
-        $record = $record + (New-Composed $Run)
+        if (-not $lost) { Write-Json (Get-RunPath $Run 'observer-result.json') ([ordered]@{ synthetic = $note; runId = $Run; processId = 7; status = $Status; kmcAssemblyLoaded = $false; checks = @('no mod folder','no assembly'); record = $record }); $record = $record + (New-Composed $Run) }
     }
-    Write-Json (Get-RunPath $Run 'runtime-game-result.json') $record
-    Write-Json (Get-RunPath $Run 'runtime-result.json') ($head + [ordered]@{ status = $Status; startedAtUtc = $started.ToString('o'); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-game-result.json')); errors = $errors })
-    Write-Json (Get-RunPath $Run 'cavalier-display-start.json') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; snapshotHash = (Get-Text ('snapshot ' + $Run)); prefsHash = $b64 })
+    if (-not $lost) { Write-Json (Get-RunPath $Run 'runtime-game-result.json') $record }
+    Write-Json (Get-RunPath $Run 'runtime-result.json') ($head + [ordered]@{ status = $Status; startedAtUtc = $started.ToString('o'); completedAtUtc = $started.AddSeconds(20).ToString('o'); modsRestored = $true; saveProtectionPassed = $true; gameResultSha256 = $(if (-not $lost) { Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-game-result.json') }); errors = $errors })
+    Write-Json (Get-RunPath $Run 'cavalier-display-start.json') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; snapshotHash = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); prefsHash = (Get-Text $prefs) })
     Write-Json (Get-RunPath $Run 'orchestration.json') ([ordered]@{ synthetic = $note; cavalierDisplayReceiptSha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'cavalier-display-start.json')); runId = $Run; scenario = $scenario; status = $Status; stage = 'restored'; startedAtUtc = $started.ToString('o'); combinedTransactionState = 'X:\lab\runtime-state\run-transactions\' + $Run + '.json'; kingmakerProcessId = 7; completedAtUtc = $started.AddSeconds(20).ToString('o') })
     Write-Json (Get-RunPath $Run 'cavalier-profile-settled.json') ([ordered]@{ synthetic = $note; runId = $Run; profileRestoredAndVerified = $true })
     $observer = $Selection -ceq 'cavalier-removal-absent'
@@ -94,8 +101,24 @@ function Set-Unrun($Book, [string]$Selection) { $case = Get-Case $Book $Selectio
 function Add-Run($Book, [string]$Selection, [string]$Run, [string]$Status, [string]$When, $Names) {
     Save-Before $budgetPath; $count = $script:entries.Count; $id = Add-Launch $Selection $Run $(if ($Status -ceq 'PASS') { 'completed' } else { 'failed' }) ([DateTimeOffset]$When); $budget = Read-Own $budgetPath; $budget.entries = @($budget.entries) + @($script:entries[$count]); $script:entries.RemoveAt($count); Write-Json $budgetPath $budget
     New-SyntheticRun $Selection $Run $Status $When $Names
-    foreach ($file in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File)) { $undo.Add(@($file.FullName, $null)) }; foreach ($kind in @('run-transactions','transactions')) { $undo.Add(@((Get-ReceiptPath $Run $kind), $null)) }
+    foreach ($file in @(Get-ChildItem -LiteralPath (Get-RunPath $Run '') -File)) { $undo.Add(@($file.FullName, $null)) }; $undo.Add(@((Get-SnapshotPath $Run), $null)); foreach ($kind in @('run-transactions','transactions')) { $undo.Add(@((Get-ReceiptPath $Run $kind), $null)) }
     $attempt = Get-KmcVerdictAttempt $lab $Run; if ($Status -cne 'PASS') { $attempt.cause = 'a synthetic failure' }; return $attempt
+}
+# A failure under the lock before any transaction, here on a changed display: the launcher's failure record and result, the profile settled, no
+# request and no receipt. With "Opened" it came after the combined transaction and before the package was staged.
+function Add-Early($Book, [string]$Selection, [string]$Run, [string]$When, [switch]$Opened) {
+    $late = Add-Run $Book $Selection $Run 'FAIL' $When @(); $errors = @('Unsupported Cavalier display at preflight or launch.')
+    foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-game-result.json','cavalier-display-start.json')) { [IO.File]::Delete((Get-RunPath $Run $leaf)) }
+    [IO.File]::Delete((Get-ReceiptPath $Run 'transactions')); if (-not $Opened) { [IO.File]::Delete((Get-ReceiptPath $Run)) }
+    Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = $errors }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }
+    $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = 'the display had changed under the lock'; return $late
+}
+# The recovery of a run that could not settle its own profile, in the order of the real one: blocked at the launcher's end, never settled, then put
+# back from the run's own snapshot before anything else was launched.
+function Add-Recovery([string]$Run, [string]$When) {
+    Edit-Json (Get-RunPath $Run 'orchestration.json') { param($j) $j.stage = 'restoration-blocked' }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.saveProtectionPassed = $false }
+    $path = Get-RunPath $Run 'cavalier-profile-settled.json'; Save-Before $path; [IO.File]::Delete($path); $path = Get-RunPath $Run 'profile-recovery.json'; Save-Before $path
+    Write-Json $path ([ordered]@{ synthetic = $note; runId = $Run; status = 'PASS'; mode = 'after-transaction-recovery'; recoveredAtUtc = $When; snapshotSha256 = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); paramsSha256 = $b64; prefsSha256 = (Get-Text $prefs); nativeScenarioStatus = 'FAIL'; protectedSavesUnchanged = $true; foreignModsUnchanged = $true; gameAbsent = $true; lockReleased = $true })
 }
 # A run of an older build under this ID, listed as history, and after it a launch on the candidate that was refused because the ID was taken.
 function Add-Earlier($Book, [string]$Selection, [string]$Run) {

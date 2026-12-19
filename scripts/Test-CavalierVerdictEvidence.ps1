@@ -111,11 +111,25 @@ $said = [ordered]@{ whole = (Ask { } $false); loaded = (Ask { param($r) $r.obser
     $incidents = @('cav02-strike-save-02','cav02-strike-save-03','cav03-party-save-01'); $named = @($contract.resolved | ForEach-Object { [string]$_.runId })
     if (@($incidents + $named | Where-Object { -not (Test-Path -LiteralPath (Join-Path $LabRoot ('runtime-state\run-transactions\' + $_ + '.json'))) }).Count -eq 0) {
         $owing = Join-Path $temp 'incidents'
+        function Copy-Snapshot([string]$Run) { Write-Text (Join-Path $owing ('runtime-backups\profile-' + $Run + '\snapshot.json')) ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-backups\profile-' + $Run + '\snapshot.json')))) }
+        foreach ($run in $incidents) { Copy-Snapshot $run }
+        # Each digest of a recovery taken out, and exchanged for another: none of them settles the run.
+        function Test-Digests([string]$Run) {
+            $path = Join-Path $owing ('runtime-evidence\' + $Run + '\profile-recovery.json'); $was = [IO.File]::ReadAllText($path); $open = 0
+            foreach ($name in @('snapshotSha256','paramsSha256','prefsSha256')) { foreach ($other in @($null, $c64)) {
+                $value = $was | ConvertFrom-Json; if ($null -eq $other) { $value.PSObject.Properties.Remove($name) } else { $value.$name = $other }; Write-Json $path $value
+                if (Find-Text (Get-KmcVerdictDebt $owing $Run) 'did not start from this run''s own snapshot and settings') { $open++ } } }
+            Write-Text $path $was; return $open -eq 6 -and (Get-KmcVerdictDebt $owing $Run).Count -eq 0
+        }
         foreach ($run in $incidents + $named) {
             foreach ($kind in @('run-transactions','transactions')) { Write-Text (Join-Path $owing ('runtime-state\' + $kind + '\' + $run + '.json')) ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-state\' + $kind + '\' + $run + '.json')))) }
-            foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-result.json','cavalier-display-start.json','profile-recovery.json')) { $path = Join-Path $LabRoot ('runtime-evidence\' + $run + '\' + $leaf); if (Test-Path -LiteralPath $path) { Write-Text (Join-Path $owing ('runtime-evidence\' + $run + '\' + $leaf)) ([IO.File]::ReadAllText($path)) } }
+            foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-result.json','cavalier-display-start.json','profile-recovery.json','launcher-failure.json')) { $path = Join-Path $LabRoot ('runtime-evidence\' + $run + '\' + $leaf); if (Test-Path -LiteralPath $path) { Write-Text (Join-Path $owing ('runtime-evidence\' + $run + '\' + $leaf)) ([IO.File]::ReadAllText($path)) } }
         }
         Check (@($incidents | Where-Object { (Get-KmcVerdictDebt $owing $_).Count -ne 0 }).Count -eq 0) 'real incidents: a recovered profile settles the three failed runs'
+        # One old launch stopped after staging and before any game. Its launcher wrote that down, so its two receipts settle it, and nothing less.
+        $stopped = 'gunslinger-click-compat-smoke-140'; $failure = Join-Path $owing ('runtime-evidence\' + $stopped + '\launcher-failure.json'); $receipt = Join-Path $owing ('runtime-state\transactions\' + $stopped + '.json'); $was = @([IO.File]::ReadAllText($failure), [IO.File]::ReadAllText($receipt)); $settled = (Get-KmcVerdictDebt $owing $stopped).Count -eq 0
+        [IO.File]::Delete($failure); $silent = (Get-KmcVerdictDebt $owing $stopped).Count -ne 0; Write-Text $failure $was[0]; [IO.File]::Delete($receipt); $unstaged = (Get-KmcVerdictDebt $owing $stopped).Count -ne 0; Write-Text $receipt $was[1]
+        Check ($settled -and $silent -and $unstaged) 'real incidents: a launch that started no game is settled by its failure record and both receipts, and not without any of them'
         $first = Join-Path $owing ('runtime-evidence\' + $incidents[0]); $whole = @{}; foreach ($leaf in @('profile-recovery.json','cavalier-display-start.json','orchestration.json')) { $whole[$leaf] = [IO.File]::ReadAllText((Join-Path $first $leaf)) }
         $value = $whole['profile-recovery.json'] | ConvertFrom-Json; $value.snapshotSha256 = (Read-Own (Join-Path $owing ('runtime-evidence\' + $incidents[1] + '\profile-recovery.json'))).snapshotSha256; Write-Json (Join-Path $first 'profile-recovery.json') $value
         Check (Find-Text (Get-KmcVerdictDebt $owing $incidents[0]) 'did not start from this run''s own snapshot') 'real incidents: the first recovery with the snapshot of the second settles nothing'
@@ -126,14 +140,23 @@ $said = [ordered]@{ whole = (Ask { } $false); loaded = (Ask { param($r) $r.obser
         Check (Find-Text (Get-KmcVerdictDebt $owing $incidents[0]) 'its restoration receipts are missing') 'real incidents: nor does it without the two restoration receipts'
         foreach ($path in $moved.Keys) { Write-Text $path $moved[$path] }
         Check ((Get-KmcVerdictDebt $owing $incidents[0]).Count -eq 0) 'real incidents: put back as they were, the records settle it again'
+        Check (Test-Digests $incidents[0]) 'real incidents: nor does it with any of its three digests missing or exchanged'
+        $path = Join-Path $owing ('runtime-backups\profile-' + $incidents[0] + '\snapshot.json'); $was = [IO.File]::ReadAllText($path); [IO.File]::Delete($path)
+        Check (Find-Text (Get-KmcVerdictDebt $owing $incidents[0]) 'own snapshot and settings') 'real incidents: nor does it without the snapshot itself'
+        Write-Text $path $was
         # Runs from before the display receipt: their recovery is bound to the snapshot the lab kept.
         $older = @('cavalier-create-a7dcbad7-live-1','cavalier-paladin-ac422b9b-live-1','cavalier-publication-07eb49ba-live-1','cav02-create-ad04f4f1-1' | Where-Object { Test-Path -LiteralPath (Join-Path $LabRoot ('runtime-backups\profile-' + $_ + '\snapshot.json')) })
         Check ($older.Count -ne 0 -and @($older | Where-Object { (Get-KmcVerdictDebt $LabRoot $_).Count -ne 0 }).Count -eq 0) ('real incidents: ' + $older.Count + ' older recoveries are of the snapshots the lab kept for them')
+        if ($older.Count -ne 0) {
+            foreach ($kind in @('run-transactions','transactions')) { Write-Text (Join-Path $owing ('runtime-state\' + $kind + '\' + $older[0] + '.json')) ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-state\' + $kind + '\' + $older[0] + '.json')))) }
+            foreach ($leaf in @('runtime-request.json','orchestration.json','runtime-result.json','profile-recovery.json')) { Write-Text (Join-Path $owing ('runtime-evidence\' + $older[0] + '\' + $leaf)) ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-evidence\' + $older[0] + '\' + $leaf)))) }
+            Copy-Snapshot $older[0]; Check (Test-Digests $older[0]) 'real incidents: and an older one settles nothing with any of its three digests missing or exchanged'
+        }
         foreach ($run in $incidents) { [IO.File]::Delete((Join-Path $owing ('runtime-evidence\' + $run + '\profile-recovery.json'))) }
         Check (@($incidents | Where-Object { -not (Find-Text (Get-KmcVerdictDebt $owing $_) 'no recovery of this run is') }).Count -eq 0) 'real incidents: without that recovery each of them stays open, although its transaction says restored'
         $path = Join-Path $owing ('runtime-evidence\' + $incidents[0] + '\profile-recovery.json'); Write-Text $path ([IO.File]::ReadAllText((Join-Path $LabRoot ('runtime-evidence\' + $incidents[1] + '\profile-recovery.json'))))
         Check ((Get-KmcVerdictDebt $owing $incidents[0]).Count -ne 0) 'real incidents: the recovery of another run settles nothing'
-        Check (@($named | Where-Object { (Get-KmcVerdictDebt $owing $_ $contract.resolved).Count -ne 0 -or (Get-KmcVerdictDebt $owing $_).Count -eq 0 }).Count -eq 0) ('old receipts without a settlement stand only by the contract''s own list: ' + ($named -join ', '))
+        Check (@($named | Where-Object { (Get-KmcVerdictDebt $owing $_ $contract.resolved).Count -ne 0 -or ($_ -cne $stopped -and (Get-KmcVerdictDebt $owing $_).Count -eq 0) }).Count -eq 0) ('old receipts without a settlement stand only by the contract''s own list: ' + ($named -join ', '))
         $path = Join-Path $owing ('runtime-state\run-transactions\' + $named[0] + '.json'); Write-Text $path ([IO.File]::ReadAllText($path) + "`n")
         Check ((Get-KmcVerdictDebt $owing $named[0] $contract.resolved).Count -ne 0) 'and only with their own bytes'
     } else { Write-Output '    UNASSESSED the incident receipts are not on this machine; five checks did not run' }
