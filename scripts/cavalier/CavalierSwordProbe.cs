@@ -170,7 +170,8 @@ public static partial class CavalierChassisProbe
         var actors = (IDictionary)Get(registry, "actors");
         object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 1L, pair,
             (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
-        actors.Add(rider.UniqueId, owner); actors.Add(mount.UniqueId, owner);
+        // The registry's own key: a GUID without its dashes, any other identity as it is.
+        foreach (string id in new[] { rider.UniqueId, mount.UniqueId }) { Guid parsed; actors.Add(Guid.TryParse(id, out parsed) ? parsed.ToString("N") : id, owner); }
         object runtime = FormatterServices.GetUninitializedObject(service.GetField("runtime", F).FieldType);
         Put(runtime, "rider", rider); Put(runtime, "mount", mount); Put(pair, "runtime", runtime);
         swordCoordinator = FormatterServices.GetUninitializedObject(service.GetField("coordinator", F).FieldType);

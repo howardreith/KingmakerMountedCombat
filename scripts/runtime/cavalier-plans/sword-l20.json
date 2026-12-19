@@ -3,7 +3,7 @@
   "name": "sword-l20",
   "purpose": "C05A-1 to C05A-3 and the Order of the Sword's part of Q05: the choices of levels 2 and 8 on two real builds, By My Honor on real saves, the mounted Challenge bonus and its end on foot, Mounted Mastery and Knight's Challenge on real charges at 15, and both with Supreme Charge at 20.",
   "cases": [
-    "C05A-1 By My Honor gives +2 on the chosen save only while the alignment is the chosen one",
+    "C05A-1 By My Honor gives +2 on the chosen save while the alignment is the chosen one and nothing for another",
     "C05A-1 the mounted bonus is against the mark only and ends on foot",
     "C05A-2 a mounted feat is the only bonus feat while one can be taken",
     "C05A-2 with every mounted feat known the bonus feat is a combat feat with its second step",
@@ -18,16 +18,17 @@
     "second": {"level": 8, "order": "Sword", "mount": "Horse", "choices": {"2": {"Order.Sword.HonorAlignmentSelection": "Order.Sword.Honor.LawfulEvil", "Order.Sword.HonorSaveSelection": "Order.Sword.Honor.Will"}, "3": {"247a4068296e8be42890143f451b4b45": "a7d2e94c6f1b4830b5c9e28d17f3a604"}, "5": {"247a4068296e8be42890143f451b4b45": "b81926bca1d24a3997cdc8471a84014b"}, "6": {"41c8486641f7d6d4283ca9dae4147a9f": "ac57069b6bf8c904086171683992a92a"}, "7": {"247a4068296e8be42890143f451b4b45": "671a301bd1774677a8bfa2873d33b191"}, "8": {"Order.BonusMountedFeatSelection": "1e1f627d26ad36f43bbd26cc2bf8ac7e"}}}
   },
   "targets": {
-    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["fbdd8c455ac4cde4a9a3e18c84af9485"]},
+    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["c7104f7526c4c524f91474614054547e"]},
     "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 14}},
     "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 19}}
   },
   "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "arena-8", "do": "arena", "actor": "rider"},
     {"id": "spawn-caster", "do": "spawn", "target": "caster", "as": "t-caster", "actor": "rider", "lane": 9},
-    {"id": "doom-rider", "do": "cast", "actor": "t-caster", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [20]}]},
-    {"id": "doom-second", "do": "cast", "actor": "t-caster", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "second", "dice": [{"unit": "second", "roll": "save", "die": "1d20", "values": [20]}]},
+    {"id": "hold-rider", "do": "cast", "actor": "t-caster", "ability": "c7104f7526c4c524f91474614054547e", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [20]}]},
+    {"id": "hold-second", "do": "cast", "actor": "t-caster", "ability": "c7104f7526c4c524f91474614054547e", "target": "second", "dice": [{"unit": "second", "roll": "save", "die": "1d20", "values": [20]}]},
     {"id": "clear-caster", "do": "remove", "unit": "t-caster"},
     {"id": "mount-8", "do": "mount", "actor": "rider"},
     {"id": "spawn-mark", "do": "spawn", "target": "plain", "as": "t-mark", "actor": "rider", "lane": 9},

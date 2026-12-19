@@ -3,7 +3,7 @@
   "name": "lion-call",
   "purpose": "C05B-1 and the timed half of C05B-2, with two Lions of Charisma 18 and 10: Lion's Call in real time with a save that could frighten, one that could not and one by an immune ally, the shorter second call beside the first, the dodge bonus against the mark and not a bystander, then both calls in turn-based combat.",
   "cases": [
-    "C05B-1 Lion's Call reaches every ally once, for a round per level",
+    "C05B-1 Lion's Call reaches his allies once each and no enemy, for a round per level",
     "C05B-1 a save that could frighten is rolled twice and keeps the better",
     "C05B-1 a fear save that cannot frighten gets the bonus and one die",
     "C05B-1 an ally who cannot be frightened rolls one die",
@@ -21,10 +21,14 @@
     "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
   },
   "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "arena-real", "do": "arena", "actor": "rider"},
     {"id": "charisma-18", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
     {"id": "charisma-10", "do": "inject", "unit": "second", "stat": "Charisma", "set": 10},
     {"id": "immune", "do": "inject", "unit": "owner", "fact": "4e6df8781762e844b8532f61c099028a"},
+    {"id": "main-here", "do": "place", "unit": "main", "of": "rider", "min": 2.2, "max": 4.5},
+    {"id": "owner-here", "do": "place", "unit": "owner", "of": "rider", "min": 2.2, "max": 4.5},
+    {"id": "seen-none", "do": "observe", "units": ["main"]},
     {"id": "spawn-caster", "do": "spawn", "target": "caster", "as": "t-caster", "actor": "rider", "lane": 9},
     {"id": "call-first", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
     {"id": "seen-first", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"]},
@@ -37,12 +41,12 @@
     {"id": "seen-after", "do": "observe", "units": ["main"]},
     {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-caster"},
     {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "rider", "min": 1.8, "max": 3.0},
-    {"id": "mark-strikes", "do": "attack", "actor": "t-caster", "target": "rider", "dice": [{"unit": "t-caster", "roll": "attack", "die": "1d20", "values": [2]}]},
-    {"id": "other-strikes", "do": "attack", "actor": "t-other", "target": "rider", "dice": [{"unit": "t-other", "roll": "attack", "die": "1d20", "values": [2]}]},
+    {"id": "mark-strikes", "do": "attack", "actor": "t-caster", "target": "rider", "dice": [{"unit": "t-caster", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "other-strikes", "do": "attack", "actor": "t-other", "target": "rider", "dice": [{"unit": "t-other", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "clear-other", "do": "remove", "unit": "t-other"},
     {"id": "clear-caster", "do": "remove", "unit": "t-caster"},
     {"id": "turns-on", "do": "mode", "turnBased": true},
-    {"id": "spawn-turns", "do": "spawn", "target": "plain", "as": "t-turns", "actor": "rider", "lane": 9},
+    {"id": "spawn-turns", "do": "spawn", "target": "plain", "as": "t-turns", "actor": "rider", "lane": 5},
     {"id": "near-main", "do": "place", "unit": "main", "of": "t-turns", "min": 1.4, "max": 2.4},
     {"id": "turn-first", "do": "wait", "for": "turn", "unit": "rider", "within": 90},
     {"id": "call-turns", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
@@ -53,7 +57,6 @@
     {"id": "attack-king", "do": "attack", "actor": "main", "target": "t-turns", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [1]}]},
     {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "seen-next", "do": "observe", "units": ["rider", "main"]},
-    {"id": "clear-turns", "do": "remove", "unit": "t-turns"},
-    {"id": "turns-off", "do": "mode", "turnBased": false}
+    {"id": "clear-turns", "do": "remove", "unit": "t-turns"}
   ]
 }

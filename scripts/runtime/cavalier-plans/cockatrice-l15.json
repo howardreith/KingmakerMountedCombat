@@ -17,11 +17,12 @@
     "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": -4}}
   },
   "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
     {"id": "arena-one", "do": "arena", "actor": "rider"},
     {"id": "mount-one", "do": "mount", "actor": "rider"},
-    {"id": "spawn-real", "do": "spawn", "target": "foe", "as": "t-real", "actor": "rider", "lane": 9},
+    {"id": "spawn-real", "do": "spawn", "target": "foe", "as": "t-real", "actor": "rider", "lane": 5},
     {"id": "triumph-real", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility"},
     {"id": "attack-real", "do": "attack", "actor": "rider", "target": "t-real", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}]},
     {"id": "triumph-again", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility", "refuse": true},
@@ -41,10 +42,9 @@
     {"id": "turn-main", "do": "wait", "for": "turn", "unit": "main", "within": 90},
     {"id": "crit-turns", "do": "attack", "actor": "main", "target": "t-turns", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}]},
     {"id": "answer-turns", "do": "wait", "for": "event", "event": "aoo", "unit": "rider", "since": "crit-turns", "within": 15},
-    {"id": "settle-turns", "do": "wait", "for": "seconds", "count": 1},
+    {"id": "settle-turns", "do": "wait", "for": "seconds", "unit": "rider", "count": 1},
     {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "seen-next", "do": "observe", "units": ["rider"]},
-    {"id": "clear-turns", "do": "remove", "unit": "t-turns"},
-    {"id": "turns-off", "do": "mode", "turnBased": false}
+    {"id": "clear-turns", "do": "remove", "unit": "t-turns"}
   ]
 }
