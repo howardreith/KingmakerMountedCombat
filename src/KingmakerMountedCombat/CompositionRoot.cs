@@ -362,7 +362,8 @@ namespace KingmakerMountedCombat
             // on the first frame after the save settles.
             // The same for an owned load (supplemental review PN4-F1): the pair cleanup would dismount pairs, and release
             // Mounted Shield contributions, in the outgoing world. The retry below waits for the load to settle.
-            if (persistence.SaveSuspended || persistence.LoadInFlight)
+            // And for the save of a guarded run that has failed while it was still on its way: that run waits for it first.
+            if (persistence.SaveSuspended || persistence.LoadInFlight || runtimeAutomation?.WaitsForSave == true)
             {
                 failureCleanupPending = true;
                 logger.Warning("Update failure latched: an owned save or load is still in flight; mounted cleanup runs once it settles.");
@@ -435,7 +436,8 @@ namespace KingmakerMountedCombat
             // A latched update-failure cleanup runs on the first frame after the
             // owned save that deferred it has settled, and after retained
             // stick-movement cleanup that held it back is established.
-            if (failureCleanupPending && !persistence.SaveSuspended && !world.AnyContinuousDriveCleanupPending && !persistence.LoadInFlight)
+            if (failureCleanupPending && !persistence.SaveSuspended && !world.AnyContinuousDriveCleanupPending && !persistence.LoadInFlight &&
+                runtimeAutomation?.WaitsForSave != true)
             {
                 failureCleanupPending = false;
                 PerformFailureCleanup();
