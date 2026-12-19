@@ -18,7 +18,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 1. The plan's SHA-256 (UTF-8, LF line endings, no BOM) and its exact run IDs stand in `manifest.json`. Run IDs are `cav0N-plan-<name>-0M`; an unlisted run is refused before any ledger entry.
 2. The launcher validates the plan against the closed vocabulary, then puts name, hash, plan text and manifest text in `runtime-request.json`. The launcher hashes the request it wrote, validates it, and refuses to launch if the file's hash has changed when it pins it on the game's command line. The last display preflight reads that file once more and refuses it unless it still carries exactly the tracked plan of its run.
 3. The game recomputes both hashes, finds the plan and the run in the delivered manifest and refuses anything else. The request readers repeat this against the tracked files.
-4. Everything else is the existing combat fixture: read-only foundation `cav02-foundation-horse-01`, isolated save root, no save, transaction lock, launch phase, private publication, display plan, session stamp, settlement and restoration. No plan code is reachable without it.
+4. Everything else is the existing combat fixture: read-only foundation `cav02-foundation-horse-01`, isolated save root, no save (one plan excepted, see `save` below), transaction lock, launch phase, private publication, display plan, session stamp, settlement and restoration. No plan code is reachable without it.
 5. Custody is checked before every resumption of every plan sequence (`PlanFlatten`): first the launcher's launch phase and lock, then `CavalierCombatFixtureAdmission.AssertLive`. Whatever follows a wait therefore runs in the frame of its own check. A forced die asks for the launch phase and the lock again; without them every declaration is disarmed and the run is faulted. Retraining takes each native builder in the same call that opened it (the first by the respec, every later one by the commit before it) and commits or cancels only that one.
 6. An early end (a fault, a lost custody, the deadline) goes through the fixture's cleanup: combat over, each pair dismounted, then the selection the plan found, verified. Without all of these the fixture is not settled.
 7. A run stopped by a native dialog, or by lost custody, stays as it is. No `finally` block and no cleanup lets the game go on, changes its combat mode, dismounts or selects: `PlayMayGoOn` is asked before each of these, and what could not be returned is recorded (`stopHeld`, `modeHeld`, `pauseRestored`) and fails the run. The dice, the observers and the AI lease are always released.
@@ -31,12 +31,13 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | --- | --- | --- |
 | `arena` | choose a straight clear lane, put the pair at its start and every other party member away from it | injected |
 | `equip`, `inject`, `place`, `rest` | a weapon from the native library; a stat, fact, condition, damage or kill; a position; a native rest | injected |
-| `spawn`, `remove` | one disposable hostile (at most two at a time); its verified removal | fixture |
+| `spawn`, `remove` | one disposable hostile (at most two at a time); its verified removal. With `peace` it keeps a faction the library has, so that it can be saved, and no fight begins; only beside a `save` | fixture |
 | `mount`, `dismount`, `toggle`, `cast`, `attack`, `charge`, `move` | one real native order, waited to its end | native |
 | `stop` | the player's Stop for a mounted pair whose order an `attack` with `"hold": true` left running | native |
 | `mode`, `end`, `wait` | the combat mode, native End of a turn, a condition with a deadline | native |
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
 | `observe` | a state snapshot | read |
+| `save` | one guarded Manual of the plan's own leaf, with the record it was written from and the record after it; only in a plan whose manifest row declares the leaf | fixture |
 
 The first step of every plan is a `mode`: real time or turn-based is never left to the installation's preference. Each `mode` returns the one before it exactly, and the finish returns the last.
 
@@ -131,10 +132,31 @@ A lane distance counts from the arena's start, over its checked 11 m; a mounted 
 
 Every hire carries fixed extras that no plan declares: the two traits above, the Banner from level 5, armor and shield of the starting kit, and the feats the native builder takes first. A reader therefore compares with another roll of the same rider, never with a bare number, and measures what an order cost from a unit that a `wait` for `ready` left without a cooldown: an ordinary attack still holds about five seconds when its step ends. `paid` on a command's act is what native charged for it, read after the act.
 
+## What a player owns over a save (Sprint 08, `own-save` and `cavalier-own-cold`)
+
+`own-save` is the one plan that writes. Its manifest row has a fourth field, `"save": "Manual_2_KMC_CAV_OWN.zks"`; the row, the runs `cav08-plan-own-save-01` and `-02` and exactly one `save` step belong together, and the launcher, both request readers and the game refuse each of them without the others. There is no second way to write: the step uses the checkpoint of `cavalier-party-save`, the authority of one load of the foundation and one write under its own name, with its own declared operation (`own-manual-save`).
+
+Immediately before the write, on the same frame, the step asks for the launch phase, the lock and the whole admission, and then for a world in which nothing is under way. A refusal names its condition by number:
+
+| | Condition |
+| --- | --- |
+| 0 to 4 | nobody in combat; no command, queue, maintained order or waiting reaction; the mounted controls settled; no declared die unused; real time |
+| 5 to 8 | not paused; no dialog; no cutscene; the ordinary game mode |
+| 9, 10 | the kept hostile is the only one and the peace guard is held; no challenge runs |
+| 11 to 14 | nothing loading; no write pending; no save before it in this run; the native rule allows a save |
+
+Between the request and its completion the two plans of the authority do not apply; its binding and the launch are checked on every frame. The step then checks the whole admission again.
+
+`cavalier-own-cold` is a fixed observer: `cav08-own-cold-01` and `-02` in real time, `-03` and `-04` turn by turn, each reading `own-save-01` and `-02` in turn. It loads that one Manual, which the launcher admits only from a settled, accepted run of the same package, and writes nothing. It records the first eligible frame, the settled frame, three seconds later and every change of a timed effect until the last has ended. A record holds, for all seven of the party and the kept hostile, the native unique ID, level, hit points, master and companion, pools, toggles and effects with caster, source, rank and absolute end; with `features` in the full records; and the mounted pair with its state, whether the rider sits, and both places. The final reader compares the first frame with the record of the write, and prints the pair as it was found.
+
+Shown: For the King full again after a fight, a Challenge, a Tactician use and a ward spent, a Tactician share, Lion's Call and a Danger Ward running, the ward's reaction chosen by one ally and not by the others, and a level 15 pair mounted and a level 8 pair on foot: all of it the same after the load, nothing twice, and every effect ended on its own time in both modes. Not shown: a save in combat, a running Challenge mark, what the ward remembers of a choice after it has ended, a save of an older build, a second save in one session.
+
+`CavalierOwnWorld.cs` plays both runs offline on the product's own records and the native ends of the effects. It has no file and no second process, so it tests the readers and nothing about a save. `Test-CavalierOwn.ps1` is the focused gate; it also runs the compiled guard of the step (`CavalierOwnProbe.cs`) and the launcher's own two admission blocks.
+
 ## Adding a plan
 
 Write the JSON and its assertion script, run `Test-CavalierPlan.ps1 -UpdateManifest` to set the hash, add the run IDs, then have plan, manifest and assertions reviewed and packaged. Expected totals come from the trace's own dice and bonuses, never from constants that repeat the plan.
 
 ## Not covered
 
-Saving and cold loads (the plan writes nothing), user-interface rendering, and any claim the trace does not contain.
+Saving in combat, a second save in a session, a save of an older build, user-interface rendering, and any claim the trace does not contain.
