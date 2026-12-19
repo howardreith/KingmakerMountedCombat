@@ -242,5 +242,16 @@ foreach ($name in $fieldRecords.Keys) {
     Check ($null -ne $image -and $image.Count -eq $fieldRecords[$name][0] -and $image.Sha -ceq $fieldRecords[$name][1]) ("$name writes the same " + $fieldRecords[$name][0] + ' members, types, order and JSON as its former property form')
     Check ($null -ne $type -and @($type.GetFields($flags) | Where-Object { $_.Name -like '<*' }).Count -eq 0) ("$name keeps no automatic property")
 }
+# The authority counters that nine fixture scenarios write through one helper: the scenario's head, the ten counters, its tail.
+$evidenceType = $product.GetType('KingmakerMountedCombat.Diagnostics.Chunk7ScenarioEvidence', $false)
+$authorityMethod = if ($null -ne $evidenceType) { $evidenceType.GetMethod('Authority', $flags) }
+$counted = @(foreach ($name in 'PersistenceSaveAuthorization', 'RuntimeSaveAuthorization') {
+    $type = $product.GetType('KingmakerMountedCombat.Diagnostics.' + $name, $true); $value = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($type)
+    foreach ($field in $type.GetFields($flags)) { if ($field.FieldType -eq [object] -and -not $field.IsStatic) { $field.SetValue($value, (New-Object object)) } }
+    $value })
+$head = [Newtonsoft.Json.Linq.JObject]::Parse('{"root":"r","generation":7}'); $tail = [Newtonsoft.Json.Linq.JObject]::Parse('{"manualNumber":3,"outputLeaf":null}')
+$written = if ($null -ne $authorityMethod) { $authorityMethod.Invoke($null, @($head, $counted[0], $counted[1], $tail)).ToString([Newtonsoft.Json.Formatting]::None) }
+Check ($written -ceq ('{"root":"r","generation":7,"maximumNativeLoads":null,"maximumNativeWrites":null,"admittedNativeLoads":0,"admittedNativeWrites":0,' +
+    '"authorizedLoads":0,"authorizedWrites":0,"unauthorizedLoads":0,"unauthorizedWrites":0,"fatalViolations":0,"suppressedWrites":0,"manualNumber":3,"outputLeaf":null}')) 'the shared authority evidence keeps head, counter and tail order'
 Write-Output ("  Diagnostic record shapes: PASS=$($script:pass) FAIL=$($script:fail); compiled shape and serializer equivalence, not scenario execution")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
