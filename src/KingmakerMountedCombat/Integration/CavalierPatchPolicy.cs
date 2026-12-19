@@ -14,6 +14,8 @@ namespace KingmakerMountedCombat.Integration
     {
         // Sharing a teamwork feat for a while: every one of its eight patches keeps that feat out of a permanent choice.
         internal const string Tactician = "Tactician";
+        // A bonus combat feat with a second choice (its weapon) is refused and kept open by two patches.
+        internal const string BonusFeat = "bonus mounted feat";
         // Transfixing Charge's extra roll is taken back, where the target is immune, by the patch that multiplies the damage.
         internal const string ChargeDamage = "charge damage";
 

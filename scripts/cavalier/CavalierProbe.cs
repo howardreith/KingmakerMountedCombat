@@ -141,6 +141,7 @@ public static partial class CavalierChassisProbe
         // The native TeamworkFeat selection lists exactly the eleven.
         public BlueprintAbility Vanguard; public BlueprintAbility[] VanguardVariants; public BlueprintFeature[] Teamwork; public BlueprintBuff IconDonor;
         public BlueprintAbility VolleyFireVariant; public BlueprintFeature VolleyFire; public BlueprintFeatureSelection TeamworkSelection;
+        public BlueprintFeature[] MountedFeats; public BlueprintFeature ShieldFocus;
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
@@ -235,6 +236,27 @@ public static partial class CavalierChassisProbe
         }
         foreach (string condition in new[] { "StunnedGuid", "StaggeredGuid" })
             n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierCapstoneBlueprints"), condition), New<BlueprintBuff>(condition));
+        // Sprint 05A: the Sword's icon donors, and the three Mounted Combat feats with their own prerequisites, as the companion service registers them.
+        Type swordOrder = K("KingmakerMountedCombat.Integration.CavalierSwordBlueprints");
+        foreach (string donor in new[] { "ChallengeIconGuid", "HonorIconGuid", "MasteryIconGuid", "KnightsIconGuid" }.Select(x => (string)Get(swordOrder, x)).Concat((string[])Get(swordOrder, "SaveIconGuids"))
+            .Concat(new[] { (string)Get(K("KingmakerMountedCombat.Integration.CavalierOrderBonusFeat"), "IconGuid") }))
+        {
+            BlueprintFeature iconFeature = New<BlueprintFeature>("IconDonor" + donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(iconFeature, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add(donor, iconFeature);
+        }
+        n.ShieldFocus = New<BlueprintFeature>("ShieldFocus"); n.ShieldFocus.Ranks = 1;
+        n.MountedFeats = new[] { "MountedCombat", "MountedArchery", "MountedShield" }.Select(name =>
+        {
+            BlueprintFeature feat = New<BlueprintFeature>(name + "Feature"); feat.Groups = new[] { FeatureGroup.Feat, FeatureGroup.CombatFeat }; feat.Ranks = 1;
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), name + "FeatureGuid"), feat);
+            return feat;
+        }).ToArray();
+        PrerequisiteStatValue trained = New<PrerequisiteStatValue>("$MobilityRank"); trained.Stat = StatType.SkillMobility; trained.Value = 1;
+        n.MountedFeats[0].ComponentsArray = new BlueprintComponent[] { trained };
+        Func<BlueprintFeature, BlueprintComponent> needs = feat => { PrerequisiteFeature need = New<PrerequisiteFeature>("$Needs"); need.Feature = feat; return need; };
+        n.MountedFeats[1].ComponentsArray = new[] { trained, needs(n.MountedFeats[0]) };
+        n.MountedFeats[2].ComponentsArray = new[] { needs(n.MountedFeats[0]), needs(n.ShieldFocus) };
         n.Longsword = New<BlueprintItemWeapon>("ColdIronLongsword");
         n.Fighter.StartingItems = new Kingmaker.Blueprints.Items.BlueprintItem[] { n.Longsword };
         n.Fighter.MaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0]; n.Fighter.FemaleEquipmentEntities = new Kingmaker.ResourceLinks.EquipmentEntityLink[0];
@@ -367,6 +389,8 @@ public static partial class CavalierChassisProbe
         object inputs = K("KingmakerMountedCombat.Integration.CavalierBondInputs").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[0]);
         SetMember(inputs, "HorseUnit", n.HorseUnit); SetMember(inputs, "HorseUpgrade", n.HorseUpgrade); SetMember(inputs, "RidingDogUnit", n.DogUnit);
         SetMember(inputs, "RidingDogUpgrade", n.DogUpgrade); SetMember(inputs, "LevelRank", n.LevelRank); SetMember(inputs, "StockSelection", n.StockSelection);
+        string[] mounted = { "MountedCombat", "MountedArchery", "MountedShield" };
+        for (int i = 0; i < mounted.Length; i++) SetMember(inputs, mounted[i], n.MountedFeats[i]);
         SetMember(inputs, "HorseReapplyOnLevelUp", true); SetMember(inputs, "RidingDogReapplyOnLevelUp", false);
         return inputs;
     }
@@ -3043,7 +3067,8 @@ public static partial class CavalierChassisProbe
         foreach (KeyValuePair<string, BlueprintProgression> pair in byName)
         {
             LevelEntry[] entries = pair.Value.LevelEntries;
-            Check(entries.Length == 1 && entries[0].Level == 1 && entries[0].Features.Single() == (pair.Key == "Paw" ? pawBond : bond) && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
+            // An implemented order adds its own features after the bond choice, which stays first and is the only one at any level.
+            Check(entries[0].Level == 1 && entries[0].Features[0] == (pair.Key == "Paw" ? pawBond : bond) && entries.SelectMany(e => e.Features).Count(f => f == bond || f == pawBond) == 1 && pair.Value.Classes.Single() == (BlueprintCharacterClass)Get(graph, "Class"),
                 "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
         }
         string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
@@ -3212,7 +3237,7 @@ public static partial class CavalierChassisProbe
         // A complete path: an order the character may take (Paw only for halflings), whose own level 1 bond choice offers at least
         // one companion the character may legally take.
         Func<UnitDescriptor, bool> completePath = u => byName.Any(pair => (pair.Key != "Paw" || u.Progression.Race == a.Halfling) && Admits(pair.Value, u) &&
-            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single()).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features.Single(), choice, u)));
+            ((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features[0]).AllFeatures.Any(choice => Offers((BlueprintFeatureSelection)pair.Value.LevelEntries.Single(e => e.Level == 1).Features[0], choice, u)));
         UnitDescriptor humanLinkedHorse = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureHorsePath", a.HorseUnit, true)); LinkPet(humanLinkedHorse, a.HorseUnit);
         UnitDescriptor halflingLinkedDog = Unit(a.Halfling, false, null, 0, PetFeature("AnimalCompanionFeatureRidingDogPath", a.DogUnit, true)); LinkPet(halflingLinkedDog, a.DogUnit);
         UnitDescriptor humanLinkedWolf = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolfPath", a.WolfUnit, false)); LinkPet(humanLinkedWolf, a.WolfUnit);
@@ -3857,7 +3882,7 @@ public static partial class CavalierChassisProbe
         second.Features.Add(a.LevelRank);
         bool caughtProgression = rankOf("CC") != 2 && rankOf("PPPPPCC") != 7;
         second.Features.RemoveAt(second.Features.Count - 1);
-        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features.Single();
+        BlueprintFeatureSelection bondChoice = (BlueprintFeatureSelection)lion.LevelEntries.Single(e => e.Level == 1).Features[0];
         BlueprintComponent[] original = bondChoice.ComponentsArray;
         AddFeatureOnApply extra = New<AddFeatureOnApply>("$DuplicatedRank"); extra.Feature = a.LevelRank;
         bondChoice.ComponentsArray = original.Concat(new BlueprintComponent[] { extra }).ToArray();

@@ -26,6 +26,10 @@ Check ([CavalierChargeProbe]::RunSupreme($kmc) -eq 0) 'the compiled product''s S
 $cold = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs'))
 $refusal = $cold.IndexOf('if (CavalierPatchPolicy.Problem is string unfit) { coldFailures.Add("The Cavalier is unavailable: " + unfit + "."); return; }')
 Check ($refusal -gt 0 -and $refusal -lt $cold.IndexOf('coldIsolation = new IsolatedCampaignColdIsolation(')) 'F1 a lab run on a saved Cavalier refuses before its isolation and load while a patch is left out'
+# A patch only the Cavalier needs goes through the policy that can leave it out, whichever order adds it.
+$patches = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
+$hard = @([regex]::Matches($patches, 'PatchExact\(typeof[^;]*?nameof\(PatchMethods\.(Cavalier|Tactician|SaveActions|ApplyChargeArmor)\w*') | ForEach-Object { $_.Value.Substring(0, 90) })
+Check ($hard.Count -eq 0 -and $patches.LastIndexOf('CavalierPatchPolicy.Settle();') -gt $patches.LastIndexOf('PatchCavalier(CavalierPatchPolicy.')) ('F1 no patch of the Cavalier can stop the start, and the groups are settled after the last one ' + ($hard -join '; '))
 Check ([CavalierChassisProbe]::RunPolicy($kmc) -eq 0) 'the compiled product starts beside a mod that changed a method only the Cavalier patches'
 Write-Output ("  Cavalier Supreme Charge: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration, native damage arithmetic and critical effects, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

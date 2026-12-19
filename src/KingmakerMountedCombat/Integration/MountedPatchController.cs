@@ -116,6 +116,11 @@ namespace KingmakerMountedCombat.Integration
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
                 PatchCavalier(CavalierPatchPolicy.ChargeDamage, typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
+                // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
+                PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
+                PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 // Its own registration after the defense, so that a transpiler of another mod which the Cavalier's change upsets costs only that change.
                 PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.CavalierRollTranspiler));
@@ -778,6 +783,13 @@ namespace KingmakerMountedCombat.Integration
         // still installed. This only ever turns false once Dispose has run.
         internal static bool BridgeInstalled =>
             PatchBridge.Persistence != null && PatchBridge.NativeControls != null && PatchBridge.Service != null;
+
+        // The mount this exact unit rides now, from the pair that owns it; null on foot, for a mount and while a pair is being made or ended.
+        internal static UnitEntityData MountOf(UnitEntityData rider)
+        {
+            var pair = PatchBridge.Owner(rider);
+            return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) ? pair.Mount : null;
+        }
 
         // A native loading process that failed and is not an owned save being
         // retired. Observation only: the exception is rethrown unchanged.
@@ -2024,6 +2036,17 @@ namespace KingmakerMountedCombat.Integration
                 PairedActivationTranspilers.AttackRollResolved(instructions, Hook(nameof(MountedCombatDefense)));
             internal static IEnumerable<CodeInstruction> CavalierRollTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
                 CavalierPatchPolicy.Change(instructions, original, code => PairedActivationTranspilers.CavalierRoll(code, Hook(nameof(CavalierRoll))));
+
+            internal static void CavalierBonusFeatUnfinished(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState __instance, ref bool __result)
+            {
+                if (!__result) __result = CavalierMountedFeatSelection.Unfinished(__instance);
+            }
+
+            internal static void CavalierBonusFeatCheck(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature __instance, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state,
+                Kingmaker.UnitLogic.UnitDescriptor unit, ref bool __result)
+            {
+                if (__result) __result = CavalierMountedFeatSelection.Permits(__instance, state, unit);
+            }
 
             // Only the one native call that computes the damage values is wrapped, so no other patch of the method, whatever its kind,
             // priority or order, runs while the charge's temporary multiplier stands.

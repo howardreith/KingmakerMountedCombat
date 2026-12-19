@@ -26,6 +26,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature LevelRank;
         // The stock Ranger companion selection: its group, mode and the benefits it gives an owner and pet.
         internal BlueprintFeatureSelection StockSelection;
+        // The companion service's own mounted combat feats (the level 8 bonus feat); one that did not register is null.
+        internal BlueprintFeature MountedCombat, MountedArchery, MountedShield;
         internal UnityEngine.Sprite HorseIcon;
         internal UnityEngine.Sprite RidingDogIcon;
         // The KMC companion features' native level-up refresh (Feature.Reapply then AddPet.TryUpdatePet), kept on the bond's
@@ -211,7 +213,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var order in CavalierProgressionTable.Orders)
             {
                 var entries = graph.Orders[order].LevelEntries;
-                Need(entries.Length == 1 && entries[0].Level == 1 && entries[0].Features.Count == 1 &&
+                Need(entries.Length >= 1 && entries[0].Level == 1 && entries[0].Features.Count >= 1 &&
                     ReferenceEquals(entries[0].Features[0], order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection), order + " resolves its own bond choice at level 1");
                 var companion = graph.Orders[order].ComponentsArray.OfType<CavalierExistingPetPrerequisite>().ToArray();
                 Need(order == CavalierOrder.Paw ? companion.Length == 1 && companion[0].AllowNone && companion[0].Pets.SequenceEqual(ReferenceEquals(bond.RidingDogUnit, null) ? new BlueprintUnit[0] : new[] { bond.RidingDogUnit })

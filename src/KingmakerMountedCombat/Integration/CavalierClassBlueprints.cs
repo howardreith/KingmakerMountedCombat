@@ -63,7 +63,11 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature[] ProficiencyDonors;
         internal BlueprintFeatureSelection OrderSelection;
         internal readonly Dictionary<CavalierOrder, BlueprintProgression> Orders = new Dictionary<CavalierOrder, BlueprintProgression>();
+        // Sprints 05 to 07: what each implemented order grants (CavalierOrderBlueprints).
+        internal readonly Dictionary<CavalierOrder, CavalierOrderContent> OrderContents = new Dictionary<CavalierOrder, CavalierOrderContent>();
         internal BlueprintFeatureSelection CombatPick;
+        // The level 8 bonus feat shared by the orders that grant one (CavalierOrderBonusFeat).
+        internal CavalierMountedFeatSelection BonusMountedFeat;
         internal BlueprintRace HalflingRace;
         internal BlueprintCharacterClass AnimalClass;
         // Sprint 01 bond (CavalierBondBlueprints).
@@ -149,7 +153,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Order.Description", "At 1st level, a cavalier pledges to one order. The order grants additional class skills now and its own abilities at higher levels. A cavalier belongs to exactly one order; the choice can only be changed by retraining." },
             { "KMC.Cavalier.NotPet", "Not an animal companion" },
             { "KMC.Cavalier.Order.Sword.Name", "Order of the Sword" },
-            { "KMC.Cavalier.Order.Sword.Description", "Knights of the sword fight for honor and the ideals of chivalry. Class skill: Lore (Religion). The order's abilities are added in a later version." },
+            { "KMC.Cavalier.Order.Sword.Description", "Knights of the sword fight for honor and the ideals of chivalry. Class skill: Lore (Religion). The order improves the cavalier's challenge while he rides, and grants By My Honor at 2nd level, Mounted Mastery at 8th level and Knight's Challenge at 15th level." },
             { "KMC.Cavalier.Order.Lion.Name", "Order of the Lion" },
             { "KMC.Cavalier.Order.Lion.Description", "Cavaliers of the lion serve a sovereign and protect their liege. Class skill: Knowledge (World). The order's abilities are added in a later version." },
             { "KMC.Cavalier.Order.Cockatrice.Name", "Order of the Cockatrice" },
@@ -243,6 +247,7 @@ namespace KingmakerMountedCombat.Integration
 
             Build(graph, fighter, bab, good, poor, proficiencies, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
+            CavalierOrderBlueprints.Build(graph, byId, host);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
             // a save that names the Cavalier must still load. The problems are logged and refuse publication.
@@ -578,6 +583,7 @@ namespace KingmakerMountedCombat.Integration
                     Need(feature.Classes.Length == 1 && ReferenceEquals(feature.Classes[0], c), order + " progression of this class");
                 }
                 if (problems.Count == 0) CavalierBondBlueprints.Validate(graph, problems);
+                if (problems.Count == 0) CavalierOrderBlueprints.Validate(graph, problems);
             }
             if (byId != null)
             {

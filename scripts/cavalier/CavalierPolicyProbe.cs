@@ -176,10 +176,19 @@ public static partial class CavalierChassisProbe
             var left = theirs.GetPatchedMethods().Where(method => !engineOnly.ContainsKey(method) && theirs.GetPatchInfo(method).Owners.Contains(owner)).Select(method => method.DeclaringType.Name + "." + method.Name).ToArray();
             Check(failure != null && failure.Contains("RuleAttackRoll.OnTrigger") && left.Length == 0, "control: without a place for the mounted defense, which Mounted Combat itself needs, the start is still refused as a whole: " + failure + " left " + string.Join(", ", left));
 
-            // One of the eight Tactician patches cannot be made: the other seven are taken back, nothing else.
-            stop(); onceRuns = 0; theirs.Patch(add, null, null, foreign("SomebodyElsesOnce")); string[] without = start();
-            Check(failure == null && tactician.Length >= 8 && whole.Except(without).OrderBy(x => x).SequenceEqual(tactician.OrderBy(x => x)) && without.Except(whole).Count() == 0 && theirs.GetPatchInfo(add).Owners.SequenceEqual(new[] { "somebody.else" }) &&
-                lines.Count == 1 && lines[0].Contains("FeatureCollection.AddFact") && lines[0].Contains("owners somebody.else") && problem().Contains("FeatureCollection.AddFact"), "F1 a Tactician patch another mod makes impossible: its group of " + tactician.Length + " hooks is taken back together, the other mod's patch stays, one log line" + (failure == null ? "" : ": " + failure));
+            // Another mod makes one patch impossible: its whole group is taken back, every other hook and the other mod's patch stay.
+            Action<string, MethodBase, string[]> impossible = (what, method, group) =>
+            {
+                stop(); onceRuns = 0; theirs.Patch(method, null, null, foreign("SomebodyElsesOnce")); string[] without = start(); string name = method.DeclaringType.Name + "." + method.Name;
+                Check(failure == null && group.Length > 0 && whole.Except(without).OrderBy(x => x).SequenceEqual(group.OrderBy(x => x)) && without.Except(whole).Count() == 0 && theirs.GetPatchInfo(method).Owners.SequenceEqual(new[] { "somebody.else" }) &&
+                    lines.Count == 1 && lines[0].Contains(name) && lines[0].Contains("owners somebody.else") && problem().Contains(name), "F1 " + what + " made impossible by another mod: exactly " + string.Join(", ", group) + " left out, the other mod's patch stays, one log line" + (failure == null ? "" : ": " + failure));
+            };
+            Func<string, string[]> hooks = part => whole.Where(hook => hook.Contains(part)).ToArray();
+            impossible("the bonus feat's second choice", typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature).GetMethod("Check", F), hooks("|CavalierBonusFeat"));
+            impossible("the bonus feat's open step", typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState).GetMethod("CanSelectAnything", F), hooks("|CavalierBonusFeat"));
+            Check(hooks("|CavalierBonusFeat").Length == 2 && tactician.Length >= 8, "F1 the bonus feat's two hooks are one group, the Tactician's " + tactician.Length + " another");
+            // Last: the Tactician group stays lost for the check after it.
+            impossible("a Tactician patch", add, tactician);
             Check(policy != null && (bool)Get(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), "Inert"), "F1 without that group nobody is lent a feat");
         }
         finally { stop(); lab.UnpatchAll("probe.policy"); if (policy != null) Invoke(policy, "Start", null, null); }
