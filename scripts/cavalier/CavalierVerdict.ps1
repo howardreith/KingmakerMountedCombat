@@ -23,8 +23,35 @@ $KmcVerdictSwitchLine = '        internal static readonly bool OfferedInOrdinary
 $KmcVerdictDllEntry = 'KingmakerMountedCombat/KingmakerMountedCombat.dll'
 # The one scenario whose evidence is the removal observer's: the start without the mod.
 $KmcVerdictObserved = 'cavalier-removal-absent'; $KmcVerdictObserverFiles = @('observer-request.json','observer-result.json')
+# What a passing run leaves in its evidence folder, which runs do, and what ties each file to that run. Every row is asked of every pass. "launch" is
+# each of them; "mod" is each with the mod in the game (all but the start without it); "display" is each but the old Paladin scenario; "base" is the
+# minimal installation; "absent" is the start without the mod; "rewrite" is each whose combined receipt says that the launcher put a file back.
+$KmcVerdictFiles = @(
+    @('runtime-request.json', 'launch', 'run, build, scenario or plan, transaction; its hash is in the display receipt'),
+    @('runtime-game-result.json', 'launch', 'run, build, transaction; its hash is in the launcher''s result'),
+    @('runtime-result.json', 'launch', 'run, build, transaction, start'),
+    @('orchestration.json', 'launch', 'run, start, combined receipt, process'),
+    @('cavalier-profile-settled.json', 'launch', 'run'),
+    @('profile-cache-changes.json', 'launch', 'run; the digest of its profile snapshot'),
+    @('isolated-campaign-root.json', 'launch', 'run; its own save root, with no other save in it'),
+    @('cavalier-display-start.json', 'display', 'run, transaction, request, snapshot; its hash is in the orchestration'),
+    @('startup-smoke-quarantined-write.json', 'rewrite', 'the same record as in the combined receipt'),
+    @('runtime-artifacts.json', 'mod', 'run, scenario; lists every file of the game with its hash'),
+    @('runtime-loader-inventory.json', 'mod', 'run, build, process; its hash is in the list of the game''s files'),
+    @('base-game-isolation-admission.json', 'base', 'run, transaction; the same dependencies as in the result'),
+    @('base-game-isolation-result.json', 'base', 'run; the hashes of the loader inventory and of the staging receipt'),
+    @('observer-request.json', 'absent', 'run, transaction, observer package; its hash is in the composed record'),
+    @('observer-result.json', 'absent', 'its hash is in the composed record'))
+function Get-KmcVerdictNeeds([string]$Selection, [bool]$Rewrite) {
+    $kinds = @('launch') + @(if ($Selection -cne 'cavalier-isolated-paladin') { 'display' }) + @(if ($Selection -ceq $KmcVerdictObserved) { 'absent' } else { 'mod' }) + @(if ($Selection -ceq 'cavalier-public-base') { 'base' }) + @(if ($Rewrite) { 'rewrite' })
+    foreach ($row in $KmcVerdictFiles) { if ($row[1] -cin $kinds) { $row[0] } }
+}
 # Every evidence file whose name a rule looks for. Windows takes another spelling for the same file, so one is refused instead of overlooked.
-$KmcVerdictLeaves = @('runtime-request.json','runtime-result.json','runtime-game-result.json','orchestration.json','launcher-failure.json','cavalier-display-start.json','cavalier-profile-settled.json','profile-recovery.json') + $KmcVerdictObserverFiles
+$KmcVerdictLeaves = @($KmcVerdictFiles | ForEach-Object { $_[0] }) + @('launcher-failure.json','profile-recovery.json')
+# A run ID as the launcher takes it, also a short one, as far as it can be the name of a folder.
+$KmcVerdictRunId = '^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,118}[A-Za-z0-9_-])?$'
+# A text that somebody still has to write is no text.
+$KmcVerdictUnwritten = '(?i)\bto be filled\b|\bto fill in\b|\bfill (?:this|it|me) in\b|\bTBD\b|\bTODO\b|\bplaceholder\b'
 $KmcVerdictComplete = 'COMPLETE: READY FOR INDEPENDENT REVIEW'
 $KmcVerdictChecked = @(
     'Every point of the contract is shown by named assertions of the candidate''s own readers about a passing run, or it is open.'
@@ -273,7 +300,7 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
 function New-KmcVerdictCheck { return [pscustomobject]@{ wrong = (New-Object Collections.Generic.List[string]); pending = (New-Object Collections.Generic.List[string]); started = $null; key = $null } }
 # The same claim about the same bytes, launch and candidate gets the same answer, so it is judged once.
 function Test-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string]$LabRoot, [bool]$ValidatorTest, $Launches) {
-    $run = [string](Read-KmcVerdict $Attempt 'runId'); $actual = $(if ($run -cmatch '^[A-Za-z0-9][A-Za-z0-9._-]{2,100}$') { Get-KmcVerdictAttempt $LabRoot $run $Launches })
+    $run = [string](Read-KmcVerdict $Attempt 'runId'); $actual = $(if ($run -cmatch $KmcVerdictRunId) { Get-KmcVerdictAttempt $LabRoot $run $Launches })
     $launch = @($Launches | Where-Object { $_.entryId -cne '' -and $_.entryId -ceq [string](Read-KmcVerdict $Attempt 'entry') })
     $refused = $(if ((Read-KmcVerdict $Attempt 'refused') -eq $true -and $null -ne $actual -and $launch.Count -eq 1) { Test-KmcVerdictRefused $LabRoot $run $launch[0] $Launches })
     $around = @(if ($null -ne $actual) { Get-KmcVerdictInventory $LabRoot $run | Where-Object { $_.kind -cne 'evidence' } | ForEach-Object { $_.path + '|' + $_.at.Ticks; foreach ($file in @($_.path, (Join-Path $_.path 'snapshot.json'), (Join-Path $_.path 'owner.json'))) { if (Test-Path -LiteralPath $file -PathType Leaf) { Get-KmcVerdictSha256 $file } } } })
@@ -284,7 +311,7 @@ function Test-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string]$L
 function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string]$LabRoot, [bool]$ValidatorTest, $Launch, $Actual, [string]$Refused) {
     $outcome = New-KmcVerdictCheck; $wrong = $outcome.wrong
     $run = [string](Read-KmcVerdict $Attempt 'runId'); $claimed = [string](Read-KmcVerdict $Attempt 'result')
-    if ($run -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{2,100}$') { $wrong.Add('it names no run'); return $outcome }
+    if ($run -cnotmatch $KmcVerdictRunId) { $wrong.Add('it names no run'); return $outcome }
     if ($claimed -cnotin @('PASS','FAIL')) { $wrong.Add('its result is neither PASS nor FAIL') }
     if ($claimed -ceq 'FAIL' -and (Test-KmcVerdictBlank (Read-KmcVerdict $Attempt 'cause'))) { $wrong.Add('a failed attempt needs its cause') }
     # The launch: exactly one entry of a budget, of this selection and run, and its last word.
@@ -312,11 +339,11 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
     foreach ($pair in @(@('transactionSha256','restoration'),@('stagingSha256','staging'))) { if ([string](Read-KmcVerdict $Attempt $pair[0]) -cne [string]$actual.($pair[0])) { $wrong.Add('its ' + $pair[1] + ' receipt is not the one the ledger hashed') } }
     $outcome.key = $run + '|' + $actual.transactionSha256 + '|' + (@($names | ForEach-Object { $_ + '=' + $actual.files.$_ }) -join '|')
     $observed = $Selection -ceq $KmcVerdictObserved; $doc = @{}
-    foreach ($name in @('runtime-request.json','runtime-result.json','runtime-game-result.json','orchestration.json') + $(if ($observed) { @('observer-request.json') } else { @() })) { if ($name -cin $names) { $doc[$name] = Read-KmcVerdictJson (Join-Path $folder $name) } elseif ($claimed -ceq 'PASS') { $wrong.Add('a pass needs its ' + $name) } }
-    if ($observed -and $claimed -ceq 'PASS' -and 'observer-result.json' -cnotin $names) { $wrong.Add('a pass needs its observer-result.json') }
+    $sum = $(if (Test-Path -LiteralPath $combined -PathType Leaf) { Read-KmcVerdictJson $combined }); $needs = @(Get-KmcVerdictNeeds $Selection ($null -ne (Read-KmcVerdict $sum 'startupSmokeRewrite')))
+    foreach ($name in $needs) { if ($name -cnotin $names) { if ($claimed -ceq 'PASS') { $wrong.Add('a pass needs its ' + $name) } } elseif ($name -cne 'observer-result.json') { $doc[$name] = Read-KmcVerdictJson (Join-Path $folder $name) } }
     if (-not $observed -and @($names | Where-Object { $_ -cin $KmcVerdictObserverFiles }).Count -ne 0) { $wrong.Add('it holds a file of the removal observer, which did not watch this run') }
     $request = $doc['runtime-request.json']; $result = $doc['runtime-result.json']; $game = $doc['runtime-game-result.json']; $orchestration = $doc['orchestration.json']
-    $staging = $(if (Test-Path -LiteralPath $staged -PathType Leaf) { Read-KmcVerdictJson $staged }); $receipts = @($staging, $(if (Test-Path -LiteralPath $combined -PathType Leaf) { Read-KmcVerdictJson $combined }) | Where-Object { $null -ne $_ })
+    $staging = $(if (Test-Path -LiteralPath $staged -PathType Leaf) { Read-KmcVerdictJson $staged }); $receipts = @($staging, $sum | Where-Object { $null -ne $_ })
     if (-not (Test-KmcVerdictWithin $launch (Get-KmcVerdictBegun $LabRoot $run)) -or @($receipts | Where-Object { -not (Test-KmcVerdictWithin $launch (Read-KmcVerdict $_ 'preparedAtUtc')) }).Count -ne 0) { $wrong.Add('its evidence is not of this launch') }
     foreach ($text in (Get-KmcVerdictDebt $LabRoot $run)) { $outcome.pending.Add($text) }
     $synthetic = $run -clike 'synthetic-*' -or @($doc.Values | Where-Object { $null -ne $_.PSObject.Properties['synthetic'] }).Count -ne 0
@@ -372,6 +399,26 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         elseif ([string](Read-KmcVerdict $row[0] 'sha256') -cnotmatch '^[0-9a-f]{64}$' -or [string](Read-KmcVerdict $row[0] 'sha256') -cne [string](Read-KmcVerdict $request 'cavalierPlan.sha256')) { $wrong.Add('its plan text is not the candidate''s') }
         elseif ($run -cnotin @(Read-KmcVerdictList $row[0] 'runs')) { $wrong.Add('the candidate''s plan list does not declare this run') }
     } elseif ((Read-KmcVerdict $request 'scenario') -cne $Selection) { $wrong.Add('it did not run ' + $Selection) }
+    # The files beside those, each tied to this very run as the table above says.
+    if ($claimed -ceq 'PASS') {
+        $process = [string](Read-KmcVerdict $orchestration 'kingmakerProcessId'); $cache = $doc['profile-cache-changes.json']; $root = $doc['isolated-campaign-root.json']; $rewrite = $doc['startup-smoke-quarantined-write.json']
+        $snapshot = Join-Path $LabRoot ('runtime-backups\profile-' + $run + '\snapshot.json'); $digest = [string](Read-KmcVerdict $(if (Test-Path -LiteralPath $snapshot -PathType Leaf) { Read-KmcVerdictJson $snapshot }) 'profileDigest')
+        if ($null -ne $cache -and ((Read-KmcVerdict $cache 'runId') -cne $run -or $digest -cnotmatch '^[0-9a-f]{64}$' -or (Read-KmcVerdict $cache 'snapshotProfileDigest') -cne $digest)) { $wrong.Add('profile-cache-changes.json is not of this run and its snapshot') }
+        if ($null -ne $root -and ((Read-KmcVerdict $root 'runId') -cne $run -or ([string](Read-KmcVerdict $root 'root') -split '[\\/]')[-1] -cne ('persistence-' + $run) -or -not (Test-KmcVerdictNone $root 'unexpectedLeaves'))) { $wrong.Add('isolated-campaign-root.json is not of this run, or lists a save it should not hold') }
+        if ($null -ne $rewrite -and (ConvertTo-Json -InputObject $rewrite -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject (Read-KmcVerdict $sum 'startupSmokeRewrite') -Depth 6 -Compress)) { $wrong.Add('startup-smoke-quarantined-write.json is not the record in its combined receipt') }
+        $made = $doc['runtime-artifacts.json']; $loader = $doc['runtime-loader-inventory.json']
+        if ($null -ne $made) {
+            $rows = @(Read-KmcVerdictList $made 'artifacts')
+            if ((Read-KmcVerdict $made 'runId') -cne $run -or (Read-KmcVerdict $made 'scenario') -cne (Read-KmcVerdict $request 'scenario') -or @($rows | Where-Object { (Read-KmcVerdict $_ 'relativePath') -ceq 'runtime-loader-inventory.json' }).Count -ne 1 -or
+                @($rows | Where-Object { (& $of ([string](Read-KmcVerdict $_ 'relativePath')).Replace('\','/')) -cne [string](Read-KmcVerdict $_ 'sha256') }).Count -ne 0) { $wrong.Add('runtime-artifacts.json is not the list of this run''s own files') }
+        }
+        if ($null -ne $loader -and ((Read-KmcVerdict $loader 'runId') -cne $run -or (Read-KmcVerdict $loader 'commit') -cne $Candidate.commit -or (Read-KmcVerdict $loader 'dllSha256') -cne $Candidate.dllSha256 -or $process -ceq '' -or [string](Read-KmcVerdict $loader 'observations.processId') -cne $process)) { $wrong.Add('runtime-loader-inventory.json is not of this run and its process') }
+        $admission = $doc['base-game-isolation-admission.json']; $isolation = $doc['base-game-isolation-result.json']; $depends = [string](Read-KmcVerdict $isolation 'dependencyDigest')
+        if ($null -ne $admission -and ((Read-KmcVerdict $admission 'runId') -cne $run -or (Read-KmcVerdict $admission 'transactionToken') -cne $token -or (Read-KmcVerdict $admission 'stagingMode') -cne 'base-game-only-kmc' -or $depends -ceq '' -or [string](Read-KmcVerdict $admission 'dependencies.dependencyDigest') -cne $depends)) { $wrong.Add('base-game-isolation-admission.json is not of this run and its result') }
+        if ($null -ne $isolation -and ((Read-KmcVerdict $isolation 'runId') -cne $run -or (Read-KmcVerdict $isolation 'stagingMode') -cne 'base-game-only-kmc' -or (Read-KmcVerdict $staging 'stagingMode') -cne 'base-game-only-kmc' -or
+            [string](Read-KmcVerdict $isolation 'runtimeLoaderInventorySha256') -cne (& $of 'runtime-loader-inventory.json') -or [string](Read-KmcVerdict $isolation 'transactionStateSha256') -cne [string]$actual.stagingSha256 -or
+            @('stageVerified','dependenciesUnchanged','processExited','modsRestored','saveProtectionPassed','gameReportedPass','nativeInventoryObserved','nativeCompatibilityQualified' | Where-Object { (Read-KmcVerdict $isolation $_) -ne $true }).Count -ne 0)) { $wrong.Add('base-game-isolation-result.json does not prove the minimal installation of this run') }
+    }
     # Once the game had a process, the launcher has its display proof. Only the old Paladin scenario has no declared run IDs, and so none.
     $attributed = -not (Test-KmcVerdictBlank (Read-KmcVerdict $orchestration 'kingmakerProcessId')); if ($claimed -ceq 'PASS' -and -not $attributed) { $wrong.Add('its orchestration names no process of the game') }
     if ($attributed -and (Test-KmcVerdictBlank (Read-KmcVerdict $orchestration 'cavalierDisplayReceiptSha256')) -and $Selection -cne 'cavalier-isolated-paladin') { $wrong.Add('its game started without a display proof') }
@@ -577,6 +624,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
     $contract = Get-KmcVerdictContract $ContractPath; $points = @($contract.points)
     if ((Read-KmcVerdict $Ledger 'schema') -cne 'kmc-cavalier-verdict-2') { $refusals.Add('This is not a Cavalier qualification ledger of schema 2.') }
     if ((Read-KmcVerdict $Ledger 'purpose') -cne $(if ($ValidatorTest) { 'validator-test' } else { 'qualification' })) { $refusals.Add('A validator test and a qualification ledger are never exchanged.') }
+    $words = ConvertTo-Json -InputObject $Ledger -Depth 20 -Compress; if ($words -cmatch $KmcVerdictUnwritten) { $refusals.Add('The ledger still holds a text that is to be written: "' + $Matches[0] + '".') }
     $candidate = Read-KmcVerdictCandidate $Ledger $LabRoot $RepoRoot $refusals $gaps; $launches = @(Read-KmcVerdictLaunches $LabRoot)
 
     # Cases: one for each selection of the contract, with every attempt on this candidate.

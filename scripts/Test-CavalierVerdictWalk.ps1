@@ -3,8 +3,11 @@
 # refused before it touched anything, a failed run with its repeat, a recovered one, WhatIfs, two runs of an older package with the same DLL, and the
 # real runs that the tracked ledger lists, copied from the lab. The ledger is written after the loss, from what is left, so no hash gives it away.
 #
-# It prints the walk as a table: WALK | where | what is lost | answer | why. Most losses must give HOLD. A few may stay COMPLETE, and each of those has
-# its reason here. It writes below its own temporary folder and starts no game, launcher or budget.
+# It prints the walk as a table: WALK | where | what is lost | answer | why. Most losses must give HOLD, each for the reason that this loss has, and not
+# for any other. A few may stay COMPLETE, and each of those has its reason here.
+#
+# Then every file of the table in CavalierVerdict.ps1 ($KmcVerdictFiles), for each kind of run that is credited: lost, and exchanged for the same file
+# of another run of that kind. KIND | selection | file | lost | exchanged. It writes below its own temporary folder and starts no game, launcher or budget.
 [CmdletBinding()]
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [string]$LabRoot)
 $ErrorActionPreference = 'Stop'
@@ -43,14 +46,27 @@ try {
     Check ($whole.label -ceq ('VALIDATOR TEST ONLY: ' + $KmcVerdictComplete)) ('the whole honest candidate is complete: ' + @($whole.cases.Keys).Count + ' cases, one refused, one failed and one recovered launch, two runs of an older package, ' + $real.Count + ' real runs with ' + $drafts + ' WhatIfs')
     Check ($whole.checked.Count -ne 0 -and $whole.beyond.Count -ne 0 -and -not (Find-Text @($whole.label) 'RELEASE|RECOMMEND|ACCEPT')) 'its best answer says what was asked and what it does not say, and recommends nothing'
 
+    # Every answer reads all of them again, so the losses are walked beside one real run and not seventeen.
+    foreach ($run in @($real | Where-Object { $_ -cnotin $walked })) { Remove-Run $run; foreach ($path in @(('runtime-backups\' + $run), ('runtime-staging\' + $run))) { $path = Join-Path $lab $path; if (Test-Path -LiteralPath $path) { [IO.Directory]::Delete($path) } } }; $undo.Clear()
     $script:losses = 0; $script:astray = New-Object Collections.Generic.List[string]
     Write-Output '    WALK | where | what is lost | answer | why'
-    # One loss. The answer must be HOLD unless the row gives the reason why nothing rests on it.
+    # What has to be said about a loss, by what it is. A passing run says it in its own words, the others by what they still owe.
+    $owes = 'are not recorded as put back|its restoration receipts are missing'
+    $expected = @{ 'runtime-request.json' = 'runtime-request\.json|its request is missing|its display receipt is missing, or is not the one of its orchestration, request'; 'runtime-game-result.json' = 'runtime-game-result\.json|the game record its launcher judged is gone'
+        'runtime-result.json' = 'runtime-result\.json|cannot be checked|' + $owes; 'orchestration.json' = 'orchestration\.json|' + $owes; 'cavalier-profile-settled.json' = $owes; 'cavalier-display-start.json' = 'its display receipt is missing'
+        'profile-recovery.json' = $owes; 'profile-cache-changes.json' = 'a pass needs its profile-cache-changes\.json'; 'isolated-campaign-root.json' = 'a pass needs its isolated-campaign-root\.json'; 'startup-smoke-quarantined-write.json' = 'a pass needs its startup-smoke-quarantined-write\.json'
+        'runtime-artifacts.json' = 'a pass needs its runtime-artifacts\.json'; 'runtime-loader-inventory.json' = 'a pass needs its runtime-loader-inventory\.json'; 'base-game-isolation-admission.json' = 'a pass needs its base-game-isolation-admission\.json'; 'base-game-isolation-result.json' = 'a pass needs its base-game-isolation-result\.json'
+        'combined receipt' = 'its restoration receipts are missing'; 'staging receipt' = 'its staging receipt does not show|belongs to its case, not to history|do not show that it was of another build'; 'profile snapshot' = 'is not the one of its orchestration, request and snapshot|own snapshot and settings'
+        'staging owner record' = 'the owner record of its staging is missing'; 'evidence folder, whole' = 'its evidence is not of this launch|belongs to its case, not to history|the owner record of its staging is of another run'; 'budget entry' = 'no workflow budget holds its launch|belongs to its case, not to history|do not show that it was of another build|has no completed entry in its workflow budget'
+        'its line in the ledger' = 'of budget synthetic-budget \(failed\) is not listed'; 'the file' = 'its play record is missing'; 'package' = 'The package itself is missing'; 'package manifest' = 'The package manifest is missing'; 'observer package' = 'The observer package itself is missing'; 'log' = 'The gate log is missing'
+        'review text' = 'its receipt is missing'; 'run record' = 'its receipt is missing'; 'the whole budget' = 'no workflow budget holds its launch'; 'one review' = 'does not have exactly one review entry for 01A'; 'one issue' = 'Issue K01 is missing'; 'one case' = 'does not have exactly one case'; 'its own loader inventory, for that of another run' = 'runtime-loader-inventory\.json is not of this run and its process' }
+    # One loss. The answer must be HOLD, for its own reason, unless the row gives the reason why nothing rests on it.
     function Lose([string]$Where, [string]$What, [scriptblock]$Change, [string]$Harmless = '') {
         $state = Get-Book; & $Change $state | Out-Null; $found = Get-KmcVerdict $state $lab $source -ValidatorTest -ContractPath $full; Undo-All; $script:losses++
-        $answer = $(if ($found.recommendation -ceq 'HOLD') { 'HOLD' } else { 'COMPLETE' }); $why = [string](@($found.refusals) + @($found.gaps) | Where-Object { $_ -cnotlike 'The ledger claims*' -and $_ -cnotlike '*, but the evidence gives *' -and $_ -cnotlike '*without a pass it needs its next step*' } | Select-Object -First 1)
+        $answer = $(if ($found.recommendation -ceq 'HOLD') { 'HOLD' } else { 'COMPLETE' }); $why = [string](@($found.refusals) + @($found.gaps) | Where-Object { $_ -cmatch [string]$expected[$What] } | Select-Object -First 1)
+        $sound = $(if ($Harmless) { $answer -ceq 'COMPLETE' } else { $answer -ceq 'HOLD' -and $expected.ContainsKey($What) -and $why }); if (-not $why -and -not $Harmless) { $why = 'NOT ITS OWN REASON: ' + [string](@($found.refusals) + @($found.gaps) | Select-Object -First 1) }
         Write-Output ('    WALK | ' + $Where + ' | ' + $What + ' | ' + $answer + ' | ' + $(if ($answer -ceq 'HOLD') { $(if ($why.Length -gt 170) { $why.Substring(0, 170) + '...' } else { $why }) } else { $Harmless }))
-        if ($answer -cne $(if ($Harmless) { 'COMPLETE' } else { 'HOLD' })) { $script:astray.Add($Where + ', ' + $What) }
+        if (-not $sound) { $script:astray.Add($Where + ', ' + $What) }
     }
     function Remove-One([string]$Path) { Save-Before $Path; [IO.File]::Delete($Path); $folder = Split-Path -Parent $Path; if (@(Get-ChildItem -LiteralPath $folder -Force).Count -eq 0 -and (Split-Path -Leaf $folder) -clike '*-*-*') { [IO.Directory]::Delete($folder) } }
     function Remove-Entry([string]$Like) { foreach ($file in @(Get-ChildItem -LiteralPath (Split-Path -Parent $budgetPath) -Filter '*.json')) { $value = Read-Own $file.FullName; $kept = @($value.entries | Where-Object { [string]$_.selection -cnotlike $Like }); if ($kept.Count -ne @($value.entries).Count) { Save-Before $file.FullName; $value.entries = $kept; Write-Json $file.FullName $value } } }
@@ -63,19 +79,23 @@ try {
     }
     $still = 'the failure stays listed by its launch, result and cause'; $earns = 'it earns nothing, and its result and receipts tell its build and its end'
     Lose-Each 'the passing run' $passed @{}
-    Lose-Each 'the failed run' $failed @{ 'launcher-failure.json' = $still }
-    Lose-Each 'the recovered run' $recovered @{ 'launcher-failure.json' = $still; 'runtime-result.json' = 'a launcher that crashed leaves none either, and the recovery itself shows that everything is back' }
-    $history = @{ 'runtime-game-result.json' = $earns; 'staging owner record' = $earns }
+    # The minimal installation has two files more; the rest of its folder is in the table of kinds below. Its loader inventory is exchanged as well.
+    $bare = Get-RunName 'cavalier-public-base'; foreach ($leaf in @('base-game-isolation-admission.json','base-game-isolation-result.json')) { Lose 'the minimal installation' $leaf { param($b) Remove-One (Get-RunPath $bare $leaf); Set-Sealed $b $bare } }
+    Lose 'the minimal installation' 'its own loader inventory, for that of another run' { param($b) $other = (Get-RunName 'cavalier-public-base') -replace '01$', '02'; $null = Add-Run $b 'cavalier-public-base' $other 'PASS' '2026-12-18T12:00:00Z' @(); $path = Get-RunPath $bare 'runtime-loader-inventory.json'; Save-Before $path; [IO.File]::Copy((Get-RunPath $other 'runtime-loader-inventory.json'), $path, $true); Set-Sealed $b $bare }
+    $side = @('isolated-campaign-root.json','profile-cache-changes.json','runtime-artifacts.json','runtime-loader-inventory.json','startup-smoke-quarantined-write.json'); $lost = @{ 'launcher-failure.json' = $still }; foreach ($leaf in $side) { $lost[$leaf] = 'a failure earns nothing that this file would have to show' }
+    Lose-Each 'the failed run' $failed $lost
+    $lost['runtime-result.json'] = 'a launcher that crashed leaves none either, and the recovery itself shows that everything is back'; Lose-Each 'the recovered run' $recovered $lost
+    $history = @{ 'runtime-game-result.json' = $earns; 'staging owner record' = $earns }; foreach ($leaf in $side) { $history[$leaf] = $earns }
     Lose-Each 'the older package, listed' $older $history
     foreach ($run in $walked) {
-        $history['budget entry'] = 'its own records name another build, and it is settled'; foreach ($leaf in @('isolated-campaign-root.json','profile-cache-changes.json','runtime-artifacts.json','runtime-loader-inventory.json','startup-smoke-quarantined-write.json')) { $history[$leaf] = $earns }
+        $history['budget entry'] = 'its own records name another build, and it is settled'
         Lose-Each ('the real run ' + $run) $run $history
     }
     if ($walked.Count -eq 0) { Write-Output '    UNASSESSED the real runs are not on this machine; their rows are left out' }
     Lose 'the older package, not listed' 'staging receipt' { param($b) Remove-One (Get-ReceiptPath $unlisted 'transactions') }
     Lose 'the older package, not listed' 'budget entry' { param($b) Remove-Entry ('*/launch/' + $unlisted) }
     Lose 'the refused launch' 'budget entry' { param($b) Remove-Entry ('*/launch/' + $refused) }
-    Lose 'a WhatIf' 'budget entry' { param($b) Remove-Entry '*/whatif/*' } 'a WhatIf starts nothing'
+    Lose 'one WhatIf' 'budget entry' { param($b) Remove-Entry ('*/whatif/' + $refused) } 'a WhatIf starts nothing'
     foreach ($row in @(@('the refused launch','plan/lion-call'),@('the failed run','plan/supreme-l20'),@('the recovered run','plan/sword-l20'))) { Lose $row[0] 'its line in the ledger' { param($b) $case = Get-Case $b $row[1]; $case.attempts = @($case.attempts | Select-Object -Skip 1) } }
     Lose 'the older package, listed' 'its line in the ledger' { param($b) $b.earlier = @() } 'its launch, staging receipt and settlement show by themselves that it is older'
     Lose 'the play record' 'the file' { param($b) Remove-One (Join-Path $lab (Get-Case $b 'manual/M1').attempts[0].record) }
@@ -86,6 +106,28 @@ try {
     Lose 'the ledger' 'one issue' { param($b) $b.issues = @($b.issues | Select-Object -Skip 1) }
     Lose 'the ledger' 'one case' { param($b) $b.cases = @($b.cases | Select-Object -Skip 1) }
     Check ($script:astray.Count -eq 0) ('the walk: ' + $script:losses + ' losses, each answered as its row says' + $(if ($script:astray.Count) { ': not ' + ($script:astray -join '; ') }))
+
+    # Every credited kind of run with every file it leaves, judged alone: whole, then each file lost, then each from another run of the same kind.
+    $candidate = Read-KmcVerdictCandidate (Get-Book) $lab $source (New-Object Collections.Generic.List[string]) (New-Object Collections.Generic.List[string]); $off = New-Object Collections.Generic.List[string]; $tried = 0
+    Write-Output '    KIND | selection | file | lost | exchanged'
+    foreach ($kind in @('plan/mighty-l11','cavalier-public-create','cavalier-public-base','cavalier-public-cold','cavalier-public-pre','cavalier-removal','cavalier-removal-absent','cavalier-isolated-paladin','cavalier-strike-low')) {
+        $one = Get-RunName $kind; $two = $one -replace '01$', '02'; $null = Add-Run (Get-Book) $kind $two 'PASS' '2026-12-19T15:30:00Z' $wanted[$kind]; $launches = @(Read-KmcVerdictLaunches $lab)
+        $judge = { $claim = Get-KmcVerdictAttempt $lab $one $launches; $claim.result = 'PASS'; $claim.entry = 'synthetic-budget:' + $one; $found = Test-KmcVerdictRun $claim $kind $candidate $lab $true $launches; @($found.wrong) + @($found.pending) }
+        $said = @(& $judge); $needs = @(Get-KmcVerdictNeeds $kind $true); $there = @(Get-ChildItem -LiteralPath (Get-RunPath $one '') -File | ForEach-Object { $_.Name })
+        if (@($said).Count -ne 0 -or (@($needs | Sort-Object) -join '|') -cne (@($there | Sort-Object) -join '|')) { $off.Add($kind + ' whole: ' + ($said -join '; ')) }
+        foreach ($leaf in $needs) {
+            $path = Get-RunPath $one $leaf; $was = [IO.File]::ReadAllBytes($path); $tried++
+            [IO.File]::Delete($path); $lost = @(& $judge | Where-Object { $_ -ceq ('a pass needs its ' + $leaf) })
+            [IO.File]::WriteAllBytes($path, [IO.File]::ReadAllBytes((Get-RunPath $two $leaf))); $said = @(& $judge); [IO.File]::WriteAllBytes($path, $was)
+            # The exchanged file itself is named, or the file that holds its hash or its identity.
+            $about = @{ 'runtime-game-result.json' = 'the launcher judged another game record|runtime-game-result\.json belongs to another run'; 'cavalier-display-start.json' = 'its display receipt is missing, or is not the one'; 'cavalier-profile-settled.json' = 'are not recorded as put back'; 'observer-request.json' = 'observer request is of another run'; 'observer-result.json' = 'was not composed from the observer' }[$leaf]
+            $other = @($said | Where-Object { $_ -cmatch $(if ($about) { $about } else { [regex]::Escape($leaf) }) })
+            Write-Output ('    KIND | ' + $kind + ' | ' + $leaf + ' | ' + [string]($lost | Select-Object -First 1) + ' | ' + [string]($other | Select-Object -First 1))
+            if ($lost.Count -eq 0 -or $other.Count -eq 0) { $off.Add($kind + ', ' + $leaf) }
+        }
+        Undo-All
+    }
+    Check ($off.Count -eq 0) ('nine kinds of run leave exactly the files of the table, and each of the ' + $tried + ' is refused when it is lost or of another run' + $(if ($off.Count) { ': not ' + ($off -join '; ') }))
     $again = Get-KmcVerdict (Get-Book) $lab $source -ValidatorTest -ContractPath $full
     Check ($again.label -ceq $whole.label) 'every loss was made good: the honest candidate is complete again'
 } finally { Clear-KmcVerdictSources; if (Test-Path -LiteralPath $temp) { Get-ChildItem -LiteralPath $temp -Recurse -Force -File | ForEach-Object { $_.IsReadOnly = $false }; Remove-Item -LiteralPath $temp -Recurse -Force } }

@@ -5,7 +5,8 @@
 #                       Test-CavalierVerdictEvidence.ps1 replays real evidence, real incidents and a real gate log. Test-CavalierVerdictWalk.ps1
 #                       walks through a whole honest candidate and takes one thing away at each place.
 #   -Ledger <path>      reads one ledger against the lab and prints its verdict. Exit 0: valid, HOLD or not. Exit 2: it claims too much.
-#   -DescribeRun <id>   prints what the ledger must say about one run, with its launch and hashes, to be put into its case.
+#   -DescribeRun <id>   prints what the ledger must say about one run, with its launch and hashes, to be put into its case. The cause of a failure is left
+#                       empty: the ledger is refused until somebody has written it.
 # It reads the lab and writes below its own temporary folder, beside one checkout of a candidate's source below the lab's analysis-cache while that
 # source's readers are asked. Nothing here starts the game, the launcher or a budget.
 [CmdletBinding()]
@@ -18,7 +19,6 @@ if (-not $LabRoot) { $LabRoot = [IO.Path]::GetFullPath((Join-Path $repo '..\..')
 
 if ($DescribeRun) {
     $attempt = Get-KmcVerdictAttempt $LabRoot $DescribeRun
-    if ($attempt.result -ceq 'FAIL') { $attempt.cause = 'TO BE FILLED IN' }
     Write-Output ($attempt | ConvertTo-Json -Depth 5); exit 0
 }
 if ($Ledger) {
@@ -251,6 +251,17 @@ try {
     $book = Get-Book; $book.recommendation = 'HOLD'; $late = Add-Unstarted $book $one 'synthetic-plan-mighty-l11-02' '2026-12-19T10:30:00Z' -Before; $case = Get-Case $book $one; $case.attempts = @($late) + @($case.attempts)
     $open = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($open.refusals.Count -eq 0 -and $open.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and $open.cases[$one] -ceq 'PASS' -and @($open.gaps).Count -eq 1 -and (Find-Text $open.gaps '^Restoration of synthetic-plan-mighty-l11-02: its restoration receipts are missing')) 'a launch that failed before its transactions is listed as a failure, and it alone keeps the verdict at HOLD'
+    # A failure as -DescribeRun prints it, without its cause or with a note that one is to come, and a text of that kind anywhere else.
+    foreach ($row in @(@($null,'a failed attempt needs its cause'),@('TO BE FILLED IN','still holds a text that is to be written'),@('TBD','still holds a text that is to be written'))) {
+        Refuse ('a failure beside a later pass with the cause "' + $row[0] + '"') $row[1] { param($b) $late = Add-Run $b $one 'synthetic-plan-mighty-l11-02' 'FAIL' '2026-12-19T10:30:00Z' @(); $printed = & (Join-Path $PSScriptRoot 'Test-CavalierVerdict.ps1') -DescribeRun $late.runId -LabRoot $lab | Out-String | ConvertFrom-Json; if ($null -ne $row[0]) { $printed.cause = $row[0] }; $case = Get-Case $b $one; $case.attempts = @($printed) + @($case.attempts) }
+    }
+    Refuse 'a next step still to be written' 'still holds a text that is to be written' { param($b) $b.issues[0].text = 'TODO: describe it' }
+    # A run ID as short as the launcher takes it.
+    $book = Get-Book; $short = Add-Run $book 'cavalier-isolated-paladin' 'p1' 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']; $case = Get-Case $book 'cavalier-isolated-paladin'; $case.attempts = @($case.attempts) + @($short)
+    $brief = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($brief.label -ceq $complete.label) 'a Paladin run called p1 counts like any other'
+    Refuse 'another run''s evidence under such a short ID' 'runtime-request.json belongs to another run' { param($b) $short = Add-Run $b 'cavalier-isolated-paladin' 'p1' 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']; Edit-Json (Get-RunPath 'p1' 'runtime-request.json') { param($j) $j.runId = 'p2' }; $short.files = (Get-KmcVerdictAttempt $lab 'p1').files; $case = Get-Case $b 'cavalier-isolated-paladin'; $case.attempts = @($case.attempts) + @($short) }
+    foreach ($name in @('..','p.','a/b')) { Check ($name -cnotmatch $KmcVerdictRunId) ('"' + $name + '" is no run ID that can name a folder') }
     # An equivalent setup is as good: the older campaign by the owner's own save instead of the lab's.
     $book = Get-Book; $book.recommendation = 'HOLD'; Set-Unrun $book 'cavalier-public-pre'; $other = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check (@($other.points | Where-Object { $_.id -ceq 'Q11.older' })[0].status -ceq 'PASS') 'a point is shown by any one of its ways'
