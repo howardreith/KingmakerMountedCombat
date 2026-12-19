@@ -37,6 +37,7 @@ using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Mechanics;
 using Kingmaker.UnitLogic.Mechanics.Actions;
+using Newtonsoft.Json.Linq;
 
 // Cavalier Sprint 05A (Order of the Sword) on the compiled product. The registered components run on live facts subscribed to the genuine
 // event bus; the genuine rulebook triggers genuine attack, weapon, damage-preparation, damage and saving throw rules on genuine character
@@ -170,7 +171,8 @@ public static partial class CavalierChassisProbe
         var actors = (IDictionary)Get(registry, "actors");
         object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 1L, pair,
             (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
-        actors.Add(rider.UniqueId, owner); actors.Add(mount.UniqueId, owner);
+        // The registry's own key: a GUID without its dashes, any other identity as it is.
+        foreach (string id in new[] { rider.UniqueId, mount.UniqueId }) { Guid parsed; actors.Add(Guid.TryParse(id, out parsed) ? parsed.ToString("N") : id, owner); }
         object runtime = FormatterServices.GetUninitializedObject(service.GetField("runtime", F).FieldType);
         Put(runtime, "rider", rider); Put(runtime, "mount", mount); Put(pair, "runtime", runtime);
         swordCoordinator = FormatterServices.GetUninitializedObject(service.GetField("coordinator", F).FieldType);
@@ -607,6 +609,23 @@ public static partial class CavalierChassisProbe
         public string Commit() { typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(Controller, new object[] { Unit }); return Known(Unit); }
     }
 
+    public static string EngineName(UnityEngine.Object value) { string name; return names.TryGetValue(value, out name) ? name : "unnamed"; }
+    static IEnumerable<Harmony12.CodeInstruction> EngineNames(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            var called = instruction.operand as MethodBase;
+            if (called != null && called.Name == "get_name" && called.DeclaringType == typeof(UnityEngine.Object)) { instruction.opcode = System.Reflection.Emit.OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod("EngineName", F); }
+            yield return instruction;
+        }
+    }
+    // The fixtures' own builder on this slot, as the plans fill it: a pinned feat, and where that feat has a list of its own the first legal entry.
+    static JObject Built(Type build, object graph, LevelUpController controller, FeatureSelectionState open, BlueprintFeature pin)
+    {
+        object made = Activator.CreateInstance(build, F, null, new object[] { null }, null); ((IDictionary<string, string>)Get(made, "Choices"))[((BlueprintFeatureSelection)open.Selection).AssetGuid] = pin.AssetGuid; Put(made, "Offers", true); var record = new JObject();
+        MethodInfo choose = build.GetMethod("Choose", F); choose.Invoke(made, new object[] { controller, open, record }); if (open.Next != null) choose.Invoke(made, new object[] { controller, open.Next, record }); return record;
+    }
+
     static void SwordBonusFeat(Natives n, object graph)
     {
         var slot = (BlueprintFeatureSelection)Get(graph, "BonusMountedFeat"); var order = (BlueprintProgression)((IDictionary)Get(graph, "Orders"))[SwordOrder()];
@@ -662,6 +681,23 @@ public static partial class CavalierChassisProbe
         n.CombatPick.AllFeatures = new BlueprintFeature[0];
         LevelUp nothing = start(1, new[] { combat }); Check(!nothing.Open(slot).CanSelectAnything(nothing.Controller.State, nothing.Controller.Preview), "C05A-2 a slot with nothing at all to take never blocks the level-up");
         n.CombatPick.AllFeatures = all;
+
+        Type builder = K("KingmakerMountedCombat.Diagnostics.Sprint8Build"); var patched = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.builder"); var rename = new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("EngineNames", F));
+        foreach (var feat in new BlueprintFeature[] { power, greater, focus, grace, finesse }) if (string.IsNullOrEmpty(feat.AssetGuid)) feat.AssetGuid = "probe-" + names[feat];
+        // The choice itself and the small functions the compiler took out of it.
+        MethodInfo engineName = typeof(UnityEngine.Object).GetProperty("name").GetGetMethod();
+        Func<MethodInfo, bool> names1 = method => { byte[] body = method.GetMethodBody() == null ? new byte[0] : method.GetMethodBody().GetILAsByteArray(); for (int i = 0; i + 4 < body.Length; i++) if (body[i] == 0x6F) { try { if (Equals(method.Module.ResolveMethod(BitConverter.ToInt32(body, i + 1)), engineName)) return true; } catch (Exception) { } } return false; };
+        foreach (MethodInfo method in builder.GetNestedTypes(F).SelectMany(t => t.GetMethods(F | BindingFlags.DeclaredOnly)).Where(m => m.Name.Contains("<Choose>") && !m.IsGenericMethodDefinition && names1(m)).Concat(new[] { builder.GetMethod("Choose", F) }).ToArray()) patched.Patch(method, null, null, rename);
+        try
+        {
+            string refusedList = names[slot] + "IllegalAttempts"; LevelUp pinned = start(1, new[] { combat, archery, shield, n.ShieldFocus }); JObject record = Built(builder, graph, pinned.Controller, pinned.Open(slot), focus);
+            Check(string.Join("+", record["choices"].Values<string>().ToArray()) == names[slot] + "=WeaponFocus+WeaponFocus=WeaponFocus" && record[refusedList].All(r => !(bool)r["accepted"]) && pinned.Feats.EndsWith("+WeaponFocus") && pinned.Open(slot).Next.Selected &&
+                string.Join("+", record[names[slot] + "Offered"].Values<string>().ToArray()) == "PowerAttackFeature+GreaterShieldFocus+WeaponFocus" && (int)record[names[slot] + "RankBefore"] == 0 && !(bool)record[names[slot] + "DuplicateAccepted"],
+                "C05A-2 the fixtures' builder takes a pinned Weapon Focus in the slot and its weapon: " + record["choices"].ToString(Newtonsoft.Json.Formatting.None));
+            pinned = start(1, new BlueprintFeature[0]); record = Built(builder, graph, pinned.Controller, pinned.Open(slot), combat);
+            Check(record[refusedList].Any(r => (string)r["name"] == "WeaponFocus") && record[refusedList].All(r => !(bool)r["accepted"]) && pinned.Feats == "MountedCombatFeature" && string.Join("+", record[names[slot] + "Offered"].Values<string>().ToArray()) == "MountedCombatFeature", "C05A-2 with Mounted Combat open the slot refuses the builder's Weapon Focus");
+        }
+        finally { patched.UnpatchAll("kmc.test.cavalier.builder"); }
 
         // Shield Focus, learned with the ordinary feat of the same level, opens Mounted Shield and Greater Shield Focus together.
         var known2 = new[] { combat, archery };
