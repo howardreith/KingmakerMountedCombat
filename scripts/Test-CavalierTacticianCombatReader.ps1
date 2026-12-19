@@ -381,10 +381,10 @@ Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTactician
 Check ($admission.Contains("ceiling < 1 || ceiling > 20 || (BannerSelection || PartySave ? (ceiling != 5 && ceiling != 20) || tacticianHires.ContainsValue(ceiling) :") -and
     $admission.Contains("    request.Scenario == RuntimeRequest.CavalierTacticianShareScenario ? ceiling != 1 :") -and
     $admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20 || tacticianHires.Count != 0))') -and
-    $admission.Contains('if (!HireSelection || tacticianHires.Count >= 2 ||') -and $admission.Contains('internal bool HireSelection => TacticianSelection || BannerSelection || PartySave;') -and $tacticianText.Contains('var hires = TacticianHires(game, graph, 1, 20);') -and
+    $admission.Contains('if (!HireSelection || tacticianHires.Count >= 2 ||') -and $admission.Contains('internal bool HireSelection => TacticianSelection || BannerSelection || PartySave || Plan;') -and $tacticianText.Contains('var hires = TacticianHires(game, graph, 1, 20);') -and
     $tacticianText.Contains('var hires = TacticianHires(game, graph, 2, 1);')) 'the admission binds share to 1 and 1, swift to a single hire at 20, life to 1 then 9 and combat to 9 then 1'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
-Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
+Check ($launcher.Contains("'cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or (`$Scenario -ceq 'cavalier-strike-dual'")) 'the launcher authorizes the lab-only hire publication for the combat run'
 Check (([regex]::Matches($launcher, "'cavalier-tactician-life','cavalier-tactician-combat'")).Count -eq ([regex]::Matches($launcher, "'cavalier-tactician-swift'")).Count) 'every launcher list naming the swift run names the combat run beside it'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json') | ConvertFrom-Json
 $family = @($map.families | Where-Object { $_.id -ceq 'cavalier-tactician' })

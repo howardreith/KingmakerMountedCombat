@@ -671,7 +671,7 @@ $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-King
 # Every launcher list naming the Banner charge run names the party save beside it (the action text names its own two scenarios).
 Check (([regex]::Matches($launcher, "'cavalier-banner-charge','cavalier-party-save'")).Count -eq 13 -and ([regex]::Matches($launcher, "'cavalier-banner-charge'")).Count -eq 14 -and
     ([regex]::Matches($launcher, "'cavalier-strike-cold','cavalier-party-cold'")).Count -eq 11 -and
-    $launcher.Contains("'cavalier-banner-aura','cavalier-party-save') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
+    $launcher.Contains("'cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
     $launcher.Contains("if (`$Scenario -ceq 'cavalier-party-save') { `$coldOperations += 'party-manual-save' }") -and
     $launcher.Contains("-PartyCheckpoint:(`$Scenario -ceq 'cavalier-party-cold')") -and
     $launcher.Contains("elseif (`$Scenario -ceq 'cavalier-party-save') {'Manual_2_KMC_CAV_PARTY.zks'}")) 'the launcher registers both party scenarios, the hire authorization, the declared write, the cold source and both leaves'
