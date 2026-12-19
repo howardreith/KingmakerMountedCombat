@@ -356,9 +356,9 @@ public static class CavalierPawProbe
             HarmonyLib.Harmony.ReversePatch(reaction.GetMethod("SetBuff", F), new HarmonyLib.HarmonyMethod(typeof(CavalierPawProbe).GetMethod("SetBuff", F)), typeof(CavalierPawProbe).GetMethod("Calls", F));
             int names = renamed; calls(reaction.GetMethod("Apply", F)); calls(reaction.GetMethod("HandleUnitLeaveCombat", F));
             Check(names == 1 && renamed == 5, "the product's reaction service runs with only that name read, and the engine's loading screen, rewritten (" + names + ", " + renamed + ")");
-            // The product's own transpiler, at the native call it patches in the game, then the seams above.
+            // The product's own two transpilers, at the native calls they patch in the game, then the seams above.
             MethodInfo attackRoll = typeof(RuleAttackRoll).GetMethod("OnTrigger", F);
-            attackRolls.Patch(attackRoll, null, null, new Harmony12.HarmonyMethod(K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("MountedCombatDefenseTranspiler", F)));
+            foreach (string hook in new[] { "MountedCombatDefenseTranspiler", "CavalierRollTranspiler" }) attackRolls.Patch(attackRoll, null, null, new Harmony12.HarmonyMethod(K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod(hook, F)));
             attackRolls.Patch(attackRoll, null, null, new Harmony12.HarmonyMethod(typeof(CavalierPawProbe).GetMethod("AttackCalls", F)));
 
             Registration();
@@ -968,21 +968,19 @@ public static class CavalierPawProbe
     static void AlteredBody()
     {
         MethodInfo die = typeof(RulebookEvent.Dice).GetProperty("D20").GetGetMethod(), settled = typeof(RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true), transpiler = K("Integration.MountedPatchController").GetNestedType("PatchMethods", F).GetMethod("CavalierSaveTranspiler", F);
-        FieldInfo logger = K("Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Logger", F);
-        object before = logger.GetValue(null); logger.SetValue(null, Chassis("Recorder", false));
-        var console = Console.Out; var heard = new System.IO.StringWriter(); Console.SetOut(heard);
+        MethodInfo native = typeof(RuleSavingThrow).GetMethod("OnTrigger", F), start = K("Integration.CavalierPatchPolicy").GetMethod("Start", F); var heard = new List<string>();
         var outcomes2 = new List<string>();
         try
         {
             foreach (var calls2 in new[] { new[] { die, settled }, new[] { settled }, new[] { die }, new[] { die, die, settled }, new[] { die, settled, settled }, new[] { settled, die } })
             {
-                var body = calls2.Select(call => new Harmony12.CodeInstruction(System.Reflection.Emit.OpCodes.Call, call)).ToList(); heard.GetStringBuilder().Length = 0;
-                var made = ((IEnumerable<Harmony12.CodeInstruction>)transpiler.Invoke(null, new object[] { body.ToList() })).ToList();
-                int warnings = heard.ToString().Split('\n').Count(line => line.StartsWith("LOG Warning: The native saving throw is not in its known form; Danger Ward rerolls no save."));
+                var body = calls2.Select(call => new Harmony12.CodeInstruction(System.Reflection.Emit.OpCodes.Call, call)).ToList(); heard.Clear(); start.Invoke(null, new object[] { (Action<string>)heard.Add, null });
+                var made = ((IEnumerable<Harmony12.CodeInstruction>)transpiler.Invoke(null, new object[] { body.ToList(), native })).ToList();
+                int warnings = heard.Count(line => line.Contains("RuleSavingThrow.OnTrigger") && line.Contains("The native saving throw is not in its known form; Danger Ward rerolls no save."));
                 outcomes2.Add(made.Count == calls2.Length + 3 ? "patched" + warnings : made.Select(i => i.operand).SequenceEqual(calls2.Cast<object>()) ? "left" + warnings : "broken");
             }
         }
-        finally { Console.SetOut(console); logger.SetValue(null, before); }
+        finally { start.Invoke(null, new object[] { null, null }); }
         Check(string.Join(" ", outcomes2.ToArray()) == "patched0 left1 left1 left1 left1 left1", "C06B-2 only the one die followed by the one statistic is patched; a missing, doubled or reversed place leaves the body alone with one warning, and nothing throws (" + string.Join(" ", outcomes2.ToArray()) + ")");
     }
 

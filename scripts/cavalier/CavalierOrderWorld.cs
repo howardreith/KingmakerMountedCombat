@@ -582,7 +582,7 @@ public static partial class CavalierChassisProbe
                 .Where(m => Adds(m))) calls(caller);
             // The product's own patches, registered as production installs them.
             Func<string, HarmonyMethod> hook = name => (HarmonyMethod)K("KingmakerMountedCombat.Integration.MountedPatchController").GetMethod("Registration", F).Invoke(null, new object[] { patches.GetMethod(name, F) });
-            harmony.Patch(Native(typeof(RuleAttackRoll), "OnTrigger"), null, null, hook("MountedCombatDefenseTranspiler")); harmony.Patch(Native(typeof(RuleCalculateDamage), "OnTrigger"), null, null, hook("CavalierCalculationTranspiler"));
+            harmony.Patch(Native(typeof(RuleAttackRoll), "OnTrigger"), null, null, hook("MountedCombatDefenseTranspiler")); harmony.Patch(Native(typeof(RuleAttackRoll), "OnTrigger"), null, null, hook("CavalierRollTranspiler")); harmony.Patch(Native(typeof(RuleCalculateDamage), "OnTrigger"), null, null, hook("CavalierCalculationTranspiler"));
             foreach (var method in new[] { typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F) }) harmony.Patch(method, null, null, hook("SaveActionsTranspiler"));
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("OrderCalls", F)));
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);

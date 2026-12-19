@@ -75,3 +75,13 @@ Codex accepted the order with one finding, in the tests only.
 | --- | --- |
 | P3 the Fencing Grace fixture lacked Weapon Finesse and proficiency, and used Shortsword, which is one-handed slashing here | the fixture has the native prerequisites and proficiencies, with Dagger as the piercing weapon without a focus; the feat is refused without Weapon Finesse and without the proficiency |
 | Test remark: no unrelated exhausted list | an ordinary feat's Fencing Grace, left without a weapon by the bonus feat, does not hold up the level-up; widening the postfix's rule to every list fails this check |
+
+## A patch that does not fit
+
+Both patches of this order go through `CavalierPatchPolicy` (Sprint 04 exit review, F1; the rule is in `SPRINT-04B-SUPREME.md`). Another mod that changed one of the methods no longer stops Mounted Combat.
+
+| Patch | Rule |
+| --- | --- |
+| `SelectFeature.Check` and `FeatureSelectionState.CanSelectAnything` | One group. The first refuses a second choice, the second keeps the level open until it is filled; the refusal alone could end a level without the feat. If one is lost, the other is taken back, and the slot's own list still follows its rule. |
+
+`Test-CavalierSupreme.ps1` makes each of the two impossible in turn: exactly this group is left out, every other hook stays, the other mod's patch stays, and there is one log line. The same gate refuses a Cavalier patch that is registered outside the policy.
