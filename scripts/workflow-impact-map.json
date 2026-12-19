@@ -466,6 +466,36 @@
       ]
     },
     {
+      "id": "cavalier-lion",
+      "title": "Cavalier Order of the Lion (Sprint 05B)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierLionRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierLion.cs",
+        "scripts/Test-CavalierLion.ps1",
+        "scripts/cavalier/CavalierLionProbe.cs"
+      ],
+      "focusedTests": [
+        "Test-CavalierLion.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-MountedShieldNativeContract.ps1",
+        "Test-MountedShieldFocused.ps1",
+        "Test-PairedActivationContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "none yet: the live observations are listed in docs/missions/cavalier/SPRINT-05B-LION.md"
+      ],
+      "neighbors": [
+        "CavalierChallengeService.LiveMarkOf (the dodge bonus), CombatMountDismountPolicy.IsAdjacent and the pair world (Shield of the Liege)",
+        "NativeCombatActorPersistence.RestoreActor (a loaded fight must raise no native unit join, or For the King renews)"
+      ],
+      "safetyChecks": [
+        "the engine owns both actions, the combat use and every duration: nothing is refunded; a load, a mode change or a rejoin renews no use",
+        "a save never runs twice: the extra die belongs to the save's own native d20, at most one"
+      ]
+    },
+    {
       "id": "cavalier-party",
       "title": "Cavalier combined party and persistence (Sprint 03)",
       "paths": [

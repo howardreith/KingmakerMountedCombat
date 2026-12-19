@@ -614,19 +614,22 @@ public static partial class CavalierChassisProbe
         var greater = New<BlueprintFeature>("GreaterShieldFocus"); greater.Ranks = 1; greater.Groups = power.Groups;
         var needs = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteFeature>("$Needs"); needs.Feature = n.ShieldFocus; greater.ComponentsArray = new BlueprintComponent[] { needs };
         // A feat with its own second list, as Weapon Focus has one weapon per entry.
-        var focus = New<BlueprintParametrizedFeature>("WeaponFocus"); focus.Ranks = 1; focus.Groups = power.Groups; focus.ParameterType = FeatureParameterType.WeaponCategory;
+        var focus = New<BlueprintParametrizedFeature>("WeaponFocus"); focus.Ranks = 1; focus.Groups = power.Groups; focus.ParameterType = FeatureParameterType.WeaponCategory; focus.RequireProficiency = true;
         Func<BlueprintFeature, WeaponCategory, FeatureUIData> weapon = (feat, category) => { var item = Blank<FeatureUIData>(); Put(item, "Feature", feat); Put(item, "Param", new FeatureParam(category)); return item; };
         FeatureUIData sword = weapon(focus, WeaponCategory.Longsword), axe = weapon(focus, WeaponCategory.Greataxe), rapier = weapon(focus, WeaponCategory.Rapier); Put(focus, "m_CachedItems", new[] { sword, axe, rapier });
-        // Fencing Grace with its native prerequisites: Dexterity 13, a Weapon Focus in such a weapon, and for each weapon its own Weapon Focus.
-        var grace = New<BlueprintParametrizedFeature>("FencingGrace"); grace.Ranks = 1; grace.Groups = power.Groups; grace.ParameterType = FeatureParameterType.WeaponCategory; grace.Prerequisite = focus;
+        // Fencing Grace with its native prerequisites: Dexterity 13, Weapon Finesse, a Weapon Focus in a one-handed piercing weapon, and for
+        // each weapon its own Weapon Focus and proficiency. Dagger is such a weapon too, without a focus here.
+        var grace = New<BlueprintParametrizedFeature>("FencingGrace"); grace.Ranks = 1; grace.Groups = power.Groups; grace.ParameterType = FeatureParameterType.WeaponCategory; grace.Prerequisite = focus; grace.RequireProficiency = true; grace.WeaponSubCategory = WeaponSubCategory.OneHandedPiercing;
+        var finesse = New<BlueprintFeature>("WeaponFinesse"); finesse.Ranks = 1; finesse.Groups = power.Groups;
+        var finessed = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteFeature>("$Finesse"); finessed.Feature = finesse;
         var dexterity = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteStatValue>("$Dexterity"); dexterity.Stat = StatType.Dexterity; dexterity.Value = 13;
         var pierce = New<Kingmaker.Blueprints.Classes.Prerequisites.PrerequisiteParametrizedWeaponSubcategory>("$Pierce"); pierce.Feature = focus; pierce.SubCategory = WeaponSubCategory.OneHandedPiercing;
-        grace.ComponentsArray = new BlueprintComponent[] { dexterity, pierce };
-        FeatureUIData rapierGrace = weapon(grace, WeaponCategory.Rapier), swordGrace = weapon(grace, WeaponCategory.Shortsword); Put(grace, "m_CachedItems", new[] { swordGrace, rapierGrace });
+        grace.ComponentsArray = new BlueprintComponent[] { dexterity, finessed, pierce };
+        FeatureUIData rapierGrace = weapon(grace, WeaponCategory.Rapier), daggerGrace = weapon(grace, WeaponCategory.Dagger); Put(grace, "m_CachedItems", new[] { daggerGrace, rapierGrace });
         var published = n.CombatPick.AllFeatures;
         n.CombatPick.AllFeatures = new[] { power, n.ShieldFocus, greater, focus, grace, combat, archery, shield };
         var ordinary = New<BlueprintFeatureSelection>("BasicFeatSelection"); ordinary.AllFeatures = n.CombatPick.AllFeatures; ordinary.Mode = SelectionMode.Default;
-        int units = 0;
+        int units = 0; var proficient = new List<WeaponCategory> { WeaponCategory.Longsword, WeaponCategory.Greataxe, WeaponCategory.Rapier, WeaponCategory.Dagger };
         Func<int, IFeatureSelectionItem[], LevelUp> start = (mobility, known) =>
         {
             var level = new LevelUp { Slot = slot, Mobility = mobility };
@@ -634,6 +637,7 @@ public static partial class CavalierChassisProbe
             {
                 UnitDescriptor unit = SwordUnit(n, graph, "level-" + units++, 7).Descriptor; unit.Stats.SkillMobility.BaseValue = level.Mobility; unit.Stats.Dexterity.BaseValue = 14;
                 Put(unit, "m_Spellbooks", new Dictionary<BlueprintSpellbook, Spellbook>());
+                Put(unit, "Proficiencies", new UnitProficiency()); foreach (var category in proficient) unit.Proficiencies.Add(category);
                 foreach (var feat in known) { var fact = Ranked(PetFact(feat.Feature)); Put(fact, "Param", feat.Param ?? new FeatureParam()); unit.Progression.Features.RawFacts.Add(fact); }
                 return unit;
             };
@@ -689,21 +693,28 @@ public static partial class CavalierChassisProbe
         Check(free.Controller.SelectFeature(free.Open(ordinary).Next, axe) && free.Complete, "C05A-2 the ordinary feat's own second step is never restricted by the slot");
 
         // Fencing Grace: a feat whose own list can be used up. No mounted feat can be taken here (no Mobility rank).
-        var used = new IFeatureSelectionItem[] { rapier, rapierGrace }; var able = new IFeatureSelectionItem[] { rapier };
+        var used = new IFeatureSelectionItem[] { finesse, rapier, rapierGrace }; var able = new IFeatureSelectionItem[] { finesse, rapier };
+        bool clumsy = !start(0, new IFeatureSelectionItem[] { rapier }).Offers.Contains("FencingGrace"); proficient.Remove(WeaponCategory.Rapier);
+        Check(clumsy && !start(0, able).Offers.Contains("FencingGrace"), "C05A-2 Fencing Grace is not offered without Weapon Finesse, or without proficiency in the one weapon of its Weapon Focus"); proficient.Add(WeaponCategory.Rapier);
         LevelUp spent = start(0, used); string had = spent.Feats;
         Check(spent.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus" && !spent.Take(slot, grace) && !spent.Complete && spent.Take(slot, power) && spent.Take(ordinary, n.ShieldFocus) && spent.Complete &&
             spent.Commit() == had + "+PowerAttackFeature+ShieldFocus", "C05A-2 Fencing Grace with no weapon left is not offered; another combat feat is, and exactly that feat is learned");
         LevelUp elegant = start(0, able); had = elegant.Feats;
-        Check(elegant.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus+FencingGrace" && elegant.Take(slot, grace) && !elegant.Complete && !elegant.Second(swordGrace) && elegant.Second(rapierGrace) && elegant.Take(ordinary, power) &&
+        Check(elegant.Offers == "PowerAttackFeature+ShieldFocus+WeaponFocus+FencingGrace" && elegant.Take(slot, grace) && !elegant.Complete && !elegant.Second(daggerGrace) && elegant.Second(rapierGrace) && elegant.Take(ordinary, power) &&
             elegant.Complete && elegant.Commit() == had + "+FencingGrace+PowerAttackFeature", "C05A-2 with a Weapon Focus it fits, Fencing Grace is offered and learned with that weapon only");
         LevelUp raced = start(0, able); had = raced.Feats; raced.Take(slot, grace); raced.Take(ordinary, grace);
         bool last = raced.Controller.SelectFeature(raced.Open(ordinary).Next, rapierGrace);
-        Check(last && !raced.Second(rapierGrace) && !raced.Second(swordGrace) && !raced.Complete, "C05A-2 the ordinary feat takes the last weapon while the slot's Fencing Grace is open: the level-up stays incomplete instead of ending without the bonus feat");
+        Check(last && !raced.Second(rapierGrace) && !raced.Second(daggerGrace) && !raced.Complete, "C05A-2 the ordinary feat takes the last weapon while the slot's Fencing Grace is open: the level-up stays incomplete instead of ending without the bonus feat");
         raced.Back(slot);
         // The native replay numbers the two open lists again, so the ordinary feat's weapon is asked once more.
         if (!raced.Open(ordinary).Next.Selected) raced.Controller.SelectFeature(raced.Open(ordinary).Next, rapierGrace);
         Check(!raced.Offers.Contains("FencingGrace") && !raced.Take(slot, grace) && raced.Take(slot, power) && raced.Complete && raced.Commit() == raced.Feats && raced.Feats.StartsWith(had + "+") &&
             raced.Feats.Split('+').Length == had.Split('+').Length + 2, "C05A-2 Back on the slot: Fencing Grace is closed, another feat is taken and both feats of the level are learned: " + raced.Feats);
+        // The same exhaustion on the ordinary feat's side is the engine's own business: the bonus feat's rule does not hold it up.
+        LevelUp unrelated = start(0, able); unrelated.Take(ordinary, grace); bool waits = !unrelated.Complete; unrelated.Take(slot, grace);
+        bool filled = unrelated.Second(rapierGrace); FeatureSelectionState child = unrelated.Open(ordinary).Next;
+        Check(waits && filled && child != null && !child.Selected && !child.CanSelectAnything(unrelated.Controller.State, unrelated.Controller.Preview) && unrelated.Complete,
+            "C05A-2 an ordinary feat's Fencing Grace left without a weapon stays as the engine judges it, nothing to select: the bonus feat's rule never holds the level-up up for another list");
         n.CombatPick.AllFeatures = new BlueprintFeature[] { grace };
         LevelUp empty = start(0, used); empty.Take(ordinary, power);
         Check(empty.Offers == "" && empty.Complete, "C05A-2 when the whole list holds only such a feat there is nothing to take, and the level-up completes");

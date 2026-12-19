@@ -324,6 +324,13 @@ public static partial class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
+        // Sprint 05B: the Order of the Lion's icon donors.
+        foreach (string donor in new[] { "ChallengeIconGuid", "CallIconGuid", "KingIconGuid", "LiegeIconGuid" })
+        {
+            BlueprintFeature lionIcon = New<BlueprintFeature>("Lion" + donor);
+            typeof(BlueprintUnitFact).GetField("m_Icon", F).SetValue(lionIcon, FormatterServices.GetUninitializedObject(typeof(UnityEngine.Sprite)));
+            n.Add((string)Get(K("KingmakerMountedCombat.Integration.CavalierLionBlueprints"), donor), lionIcon);
+        }
         return n;
     }
 
