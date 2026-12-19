@@ -19,6 +19,7 @@ Case 'C05B-3 an adjacent ally has 3 more armor class and a distant one has not' 
     Assert-KmcPlanTrue ((Apart 'strike-near' 't-one') -lt 2.5 -and (Apart 'strike-far' 't-one') -gt 5) 'The ally did not stand as arranged.'
 }
 Case 'C05B-3 a stronger real shield keeps its own value' {
+    if (@((Get-KmcPlanStrike $Run 'strike-far' -By 't-one' -To 'owner' -Charge $false).roll.acModifiers | Where-Object { $_.d -ceq 'Shield' }).Count) { throw 'The ally still carried his own shield.' }
     $bare = Armor 'strike-far' 't-one' 'owner'; $far = Liege 'strike-shield-far' 't-one' 'owner' 0; $near = Liege 'strike-shield-near' 't-one' 'owner' 0; Assert-KmcPlanTrue ($far.ac - $bare.ac -gt 3) 'The real shield is not the stronger one.'; Assert-KmcPlanEqual $near.ac $far.ac 'the shield beside the Lion'
     Assert-KmcPlanTrue ((Apart 'strike-shield-near' 't-one') -lt 2.5) 'The ally did not stand beside the Lion.'
 }

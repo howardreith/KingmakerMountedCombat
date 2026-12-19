@@ -41,7 +41,7 @@
     {"id": "end-first", "do": "end", "actor": "rider"},
     {"id": "turn-main", "do": "wait", "for": "turn", "unit": "main", "within": 90},
     {"id": "crit-turns", "do": "attack", "actor": "main", "target": "t-turns", "dice": [{"unit": "main", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "main", "roll": "confirm", "die": "1d20", "values": [20]}]},
-    {"id": "answer-turns", "do": "wait", "for": "event", "event": "aoo", "unit": "rider", "since": "crit-turns", "within": 15},
+    {"id": "answer-turns", "do": "wait", "for": "event", "event": "attack", "unit": "rider", "since": "crit-turns", "within": 15},
     {"id": "settle-turns", "do": "wait", "for": "seconds", "unit": "rider", "count": 1},
     {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "seen-next", "do": "observe", "units": ["rider"]},

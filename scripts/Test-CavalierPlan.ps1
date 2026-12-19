@@ -3,7 +3,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switc
 # The native plan engine's focused gate (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). Offline only; nothing here is native evidence.
 #  1. Every reviewed plan: its hash, vocabulary, blueprints, and refusals of malformed plans, manifests and requests.
 #  2. The readers on OFFLINE runs of every plan, played by the compiled product and engine on the installed game's genuine rules
-#     (scripts/cavalier/CavalierPlanWorld.cs): a correct run passes; a world with one deliberate defect, and a record altered in one
+#     (scripts/cavalier/CavalierPlanWorld.cs, and CavalierOrderWorld.cs for the orders): a correct run passes; a world with one deliberate defect, and a record altered in one
 #     consistent way, are each refused for the named reason.
 #  3. The compiled engine's own request checks, step shapes, custody, settlement, trace and dice patch.
 # -UpdateManifest rewrites only the hashes of plans already listed (their runs and review stay the author's).
@@ -19,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
@@ -54,7 +54,7 @@ Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-mighty-l11-0
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 20 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 21 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("([a-z+-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotin @('start','act','end') } | Select-Object -Unique | Sort-Object)
 Check (($kinds -join ',') -ceq (@($script:KmcPlanEventKinds | Sort-Object) -join ',')) 'the reader knows exactly the event kinds the trace writes'
@@ -84,6 +84,17 @@ Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'charge' })[0].dice[0]
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'levelUp' })[0].to = 10 } 'a level-up that does not raise the level'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'toggle' })[0].on = 'yes' } 'a toggle state that is not a boolean'
 Broken { param($p) @($p.steps | Where-Object { $_.do -ceq 'toggle' })[0].ability = 'trip toggle' } 'a blueprint that is neither a key nor a GUID'
+
+$kept = $good; $good = (Get-KmcCavalierPlanSelection 'cav05-plan-cockatrice-l8-01').text
+function Of($Plan, [string]$Id) { return @($Plan.steps | Where-Object { $_.id -ceq $Id })[0] }
+Broken { param($p) $p.steps = @($p.steps | Where-Object { $_.do -cne 'stop' }) } 'an order held to the end of the plan'
+Broken { param($p) $p.steps = @($p.steps | Where-Object { $_.id -cne 'running' }) } 'a stop without a held order'
+Broken { param($p) Put (Of $p 'crit-running') 'hold' $true } 'an order held by a unit on foot'
+Broken { param($p) (Of $p 'crit-running').actor = 'rider' } 'another order for the pair whose order is held'
+Broken { param($p) (Of $p 'crit-both').also = 'rider' } 'an order in company for a mounted rider'
+Broken { param($p) (Of $p 'answer-first').since = 'crit-both' } 'a count from a later step'
+Broken { param($p) (Of $p 'settle-first').PSObject.Properties.Remove('count') } 'a wait for no number of seconds'
+$good = $kept
 
 # Malformed manifests, in a private copy.
 $copy = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N'))
@@ -294,6 +305,50 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
         $request.runId = 'cav04-plan-mighty-l11-01'; Save $request $game; Check ($null -ne (Judge)) 'OFFLINE refused by the request reader: a plan delivered to another plan''s run'
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 } else { Write-Output '    SKIPPED the launcher''s own readers: the genuine receipt cav03-banner-charge-02 is not on this machine' }
+
+# Sprint 05, the orders.
+function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refused (Read-Sample (New-KmcPlanSample $kmc "cav05-plan-$Plan-01" $Fault) $null) $Why "a world where $Name" }
+$sword = New-KmcPlanSample $kmc 'cav05-plan-sword-l20-01'; $call = New-KmcPlanSample $kmc 'cav05-plan-lion-call-01'; $shield = New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01'; $cock = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l8-01'; $moment = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l15-01'
+Accept $sword 'sword-l20'; Accept $call 'lion-call'; Accept $shield 'lion-shield'; Accept $cock 'cockatrice-l8'; Accept $moment 'cockatrice-l15'
+Order 'sword-l20' 'honor-all' 'second Will save' 'By My Honor helps a rider of another alignment'
+Order 'sword-l20' 'mastery-twice' 'case C05A-2 Mounted Mastery' 'the mount''s Strength is added twice, and to every attack'
+Order 'sword-l20' 'knights-attack-none' 'case C05A-3 Knight''s Challenge adds' 'Knight''s Challenge is listed and takes no effect on the attack'
+Order 'sword-l20' 'uses-kept' 'case C05A-3 it has its own daily use' 'a challenge costs no use'
+Order 'sword-l20' 'unlinked-delivery' 'that no attack made' 'the charge deals a second damage without an attack roll'
+Order 'lion-call' 'second-die-always' 'case C05B-1 a fear save that cannot frighten' 'every save under the call is rolled twice'
+Order 'lion-call' 'dodge-all' 'case C05B-1 the dodge bonus' 'the dodge bonus counts against everybody'
+Order 'lion-call' 'called-twice' 'case C05B-1 Lion''s Call reaches' 'the call reaches each ally twice'
+Order 'lion-call' 'rounds-doubled' 'case C05B-2 For the King ends' 'For the King lasts a round longer'
+Order 'lion-call' 'uses-kept' 'uses after' 'For the King costs no use'
+Order 'lion-shield' 'shield-everywhere' 'case C05B-3 an adjacent ally' 'the shield bonus has no limit of distance'
+Order 'lion-shield' 'shield-everywhere' 'case C05B-3 a stronger real shield' 'it adds to a real shield'
+Order 'lion-shield' 'uses-kept' 'case C05B-2 a second use' 'For the King can be used again in the same fight'
+Order 'lion-shield' 'not-renewed' 'case C05B-2 the use returns' 'the use does not return with the next fight'
+Order 'lion-shield' 'rounds-doubled' 'did not last six seconds' 'For the King lasts twelve seconds'
+Order 'cockatrice-l8' 'always-alone' 'the damage over a shared foe' 'the damage bonus stays beside another threat'
+Order 'cockatrice-l8' 'braggart-none' 'case C05C-1 the free display' 'the bonus against a demoralized foe is listed and takes no effect'
+Order 'cockatrice-l8' 'glory-unlimited' 'case C05C-2 without an opportunity' 'Steal Glory needs no opportunity'
+Order 'cockatrice-l8' 'glory-doubled' 'case C05C-2 an ally''s confirmed critical' 'one critical is answered twice'
+Order 'cockatrice-l8' 'unlinked-delivery' 'deliveries:' 'damage without an attack falls in an ally''s attack'
+Order 'cockatrice-l15' 'triumph-costs' 'case C05C-3 in real time' 'the moment costs movement'
+Order 'cockatrice-l15' 'uses-kept' 'case C05C-3 a second use' 'the moment costs no use'
+Order 'cockatrice-l15' 'rounds-doubled' 'case C05C-3 in turn-based combat' 'the moment lasts into his next turn'
+Order 'cockatrice-l15' 'glory-doubled' 'case C05C-2 Steal Glory' 'the ally''s critical is answered twice in his turn'
+Refuse $sword 'case C05A-1 the mounted bonus' 'the mounted bonus still there on foot' { param($p) $r = At $p 'attack-foot' 'roll'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'CavalierSwordChallengeFeature:x' } }
+Refuse $sword 'hides CavalierByMyHonorFeature' 'a higher morale bonus in the save' { param($p) $r = At $p 'hold-rider' 'save'; $r.modifiers = @($r.modifiers) + [pscustomobject]@{ v = 3; d = 'Morale'; s = 'Other:x' } }
+Refuse $sword 'the confirmation bonus' 'no bonus to confirm' { param($p) (At $p 'charge-knight' 'roll').confirmBonus = 0 }
+Refuse $sword 'case C05A-2 a mounted feat' 'a slot that refused nothing' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts = @() }
+Refuse $sword 'accepted a feat it does not offer' 'a slot that took a refused feat' { param($p) @($p.actors.rider.levels | Where-Object { $_.nextLevel -eq 8 })[0].CavalierBonusMountedFeatSelectionIllegalAttempts[0].accepted = $true }
+Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its weapon' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace(':Longsword', '') }) }
+Refuse $call 'case C05B-1 a save that could frighten' 'one die where two are due' { param($p) (At $p 'fear-main' 'save').d20 = 20 }
+Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($p) (At $p 'attack-king' 'attack').PSObject.Properties.Remove('turn') }
+Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) (At $p 'strike-near' 'roll').acSources = @() }
+Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = At $p 'strike-far' 'roll'; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
+Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
+Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
+Refuse $cock 'case C05C-2 nobody else answers' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
+Refuse $moment 'confirms with a die that was never rolled' 'a confirmation that was neither rolled nor automatic' { param($p) (At $p 'attack-real' 'roll').autoConfirm = $false }
+Refuse $moment 'automatic confirmation' 'an automatic confirmation that shows a die' { param($p) (At $p 'attack-real' 'roll').confirmRoll = 12 }
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.

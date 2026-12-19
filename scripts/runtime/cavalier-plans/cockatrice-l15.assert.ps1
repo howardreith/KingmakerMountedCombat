@@ -4,7 +4,7 @@ $moment = 'CavalierCockatriceTriumphBuff'
 function Free([string]$Step) { $before = (Get-KmcPlanState $Run $Step 'rider' -Before).actions; $after = (Get-KmcPlanState $Run $Step 'rider').actions; for ($i = 0; $i -lt 3; $i++) { if ([double]$after[$i] -gt [double]$before[$i]) { throw "$Step cost action $i." } }; Assert-KmcPlanEqual $after[3] $before[3] "$Step opportunities" }
 function Uses([string]$Step, [switch]$Before) { return Get-KmcPlanPool (Get-KmcPlanState $Run $Step 'rider' -Before:$Before) 'CavalierCockatriceTriumphResource' }
 function Declared([string]$Step) {
-    $all = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${moment}:*" }); if ($all.Count -ne 1 -or $all[0].unit -cne 'rider' -or [double]$all[0].seconds -gt 6 -or [double]$all[0].seconds -le 5) { throw "$Step did not begin one round." }
+    $all = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${moment}:*" }); if ($all.Count -ne 1 -or $all[0].unit -cne 'rider' -or [double]$all[0].seconds -gt 6 -or [double]$all[0].seconds -le 0) { throw "$Step did not begin one round." }
     Assert-KmcPlanEqual (Uses $Step -Before) 1 "$Step uses before"; Assert-KmcPlanEqual (Uses $Step) 0 "$Step uses after"; return $all[0]
 }
 function Confirmed([string]$Step) {

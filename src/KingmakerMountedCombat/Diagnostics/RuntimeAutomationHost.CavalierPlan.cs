@@ -370,7 +370,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var turn = game.TurnBasedCombatController.CurrentTurn;
             var live = planUnits.Values.Where(unit => unit.IsInState).ToArray();
             var rider = PlanMountedRider();
-            return new JObject { ["f"] = Time.frameCount, ["seconds"] = elapsedSeconds, ["paused"] = game.IsPaused, ["mode"] = game.CurrentMode.ToString(), ["combat"] = game.Player.IsInCombat,
+            return new JObject { ["f"] = planTrace.Frame, ["seconds"] = elapsedSeconds, ["paused"] = game.IsPaused, ["mode"] = game.CurrentMode.ToString(), ["combat"] = game.Player.IsInCombat,
                 ["turnBased"] = CombatController.IsInTurnBasedCombat(), ["turn"] = turn == null ? null : new JArray(PlanName(turn.Unit), turn.Status.ToString()),
                 ["lane"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd)), ["units"] = PlanStates(live),
                 ["commands"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue).Where(command => command != null).Select(command => (object)new JArray(PlanName(unit), command.GetType().Name,

@@ -6,8 +6,8 @@
     { "name": "gendarme-l20", "sha256": "4f8d8e8a2ce0f5bdc5f4c23ced10623f2dd77a8a343b407cadd818cfa697be1e", "runs": ["cav04-plan-gendarme-l20-01", "cav04-plan-gendarme-l20-02"] },
     { "name": "sword-l20", "sha256": "0cffa3416da22895de6d86460e7cc96ad023f37c91057c7ec5e5eb9c5fd4aada", "runs": ["cav05-plan-sword-l20-01", "cav05-plan-sword-l20-02"] },
     { "name": "lion-call", "sha256": "91f0d3cf916129a6ea74336371fa83393c6c5470c71e6e6542461d029af1a2ad", "runs": ["cav05-plan-lion-call-01", "cav05-plan-lion-call-02"] },
-    { "name": "lion-shield", "sha256": "2139fe6216c384a6a985636169efd99b2e9a623539dd5f9b59570a289a16394d", "runs": ["cav05-plan-lion-shield-01", "cav05-plan-lion-shield-02"] },
-    { "name": "cockatrice-l8", "sha256": "80fcb12863d70dfea2ee141795574357827463dfebe5ab4e5e96948d596ea6d5", "runs": ["cav05-plan-cockatrice-l8-01", "cav05-plan-cockatrice-l8-02"] },
-    { "name": "cockatrice-l15", "sha256": "b054e77c9432d4c9c8d71560dcacc3502fd122bea7894e39e044300db1150bb4", "runs": ["cav05-plan-cockatrice-l15-01", "cav05-plan-cockatrice-l15-02"] }
+    { "name": "lion-shield", "sha256": "df72648e622c359fd2be5676a86b53792d3bc94d3effc799cc67226b991f88b4", "runs": ["cav05-plan-lion-shield-01", "cav05-plan-lion-shield-02"] },
+    { "name": "cockatrice-l8", "sha256": "dd41f1a7290d55df9ecb0cd6e29f7c629196422e64a78baf9eb2cbee65bf701e", "runs": ["cav05-plan-cockatrice-l8-01", "cav05-plan-cockatrice-l8-02"] },
+    { "name": "cockatrice-l15", "sha256": "b15a6807561c06983c9fdf2d681b701670b871b3fee3a462a8cc297266272e78", "runs": ["cav05-plan-cockatrice-l15-01", "cav05-plan-cockatrice-l15-02"] }
   ]
 }

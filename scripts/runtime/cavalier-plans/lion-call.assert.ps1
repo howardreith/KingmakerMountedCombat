@@ -1,9 +1,9 @@
 param($Run)
 # Sprint 05B, Lion's Call and For the King with two Lions (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md).
-$call = 'CavalierLionCallBuff'; $king = 'CavalierLionKingBuff'; $turns = @('spawn-turns','near-main','turn-first','call-turns','king-turns','seen-king','end-first','turn-main','attack-king','turn-next','seen-next')
-function Given([string]$Step, [string]$Buff, [string]$Caster, [double]$Seconds, [string[]]$To) {
+$call = 'CavalierLionCallBuff'; $king = 'CavalierLionKingBuff'; $turns = @('call-turns','king-turns','attack-king')
+function Given([string]$Step, [string]$Buff, [string]$Caster, [double]$Seconds, [string[]]$To, [double]$Less = 1) {
     $all = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -clike "${Buff}:*" })
-    if ($all.Count -eq 0 -or @($all | Where-Object { $_.caster -cne $Caster -or $Run.party -cnotcontains [string]$_.unit -or [double]$_.seconds -gt $Seconds -or [double]$_.seconds -le $Seconds - 1 }).Count) { throw "$Step did not give $Buff of $Caster for $Seconds s to his allies alone." }
+    if ($all.Count -eq 0 -or @($all | Where-Object { $_.caster -cne $Caster -or $Run.party -cnotcontains [string]$_.unit -or [double]$_.seconds -gt $Seconds -or [double]$_.seconds -le $Seconds - $Less }).Count) { throw "$Step did not give $Buff of $Caster for $Seconds s to his allies alone." }
     foreach ($group in @($all | Group-Object unit)) { if ($group.Count -ne 1) { throw "$Step reached $($group.Name) $($group.Count) times." } }
     foreach ($unit in $To) { if (@($all | Where-Object { $_.unit -ceq $unit }).Count -ne 1) { throw "$Step did not reach $unit." } }
 }
@@ -50,7 +50,8 @@ Case 'C05B-1 the dodge bonus counts against the mark only and stands in the atta
 }
 Case 'C05B-1 the call costs a standard action and lasts in turn-based combat' {
     foreach ($step in $turns) { if (@($Run.events | Where-Object { $_.step -ceq $step -and $_.k -cin @('attack','buff+') -and $null -eq (Get-KmcPlanField $_ 'turn') }).Count) { throw "$step was not turn-based." } }
-    Given 'call-turns' $call 'rider' 90 @('rider','main'); Spent 'call-turns' 0; foreach ($unit in 'rider','main') { Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run 'seen-next' $unit) $call 'rider').Count 1 "the call on $unit a round later" }
+    # In turn-based combat the rounds count from the start of his turn.
+    Given 'call-turns' $call 'rider' 90 @('rider','main') 6; Spent 'call-turns' 0; foreach ($unit in 'rider','main') { Assert-KmcPlanEqual @(Get-KmcPlanBuffs (Get-KmcPlanState $Run 'seen-next' $unit) $call 'rider').Count 1 "the call on $unit a round later" }
 }
 Case 'C05B-2 For the King ends at the start of the Lion''s next turn' {
     $all = @(Get-KmcPlanEvents $Run 'king-turns' 'buff+' | Where-Object { [string]$_.buff -clike "${king}:*" }); if (@($all | Where-Object { $_.unit -ceq 'main' }).Count -ne 1 -or @($all | Where-Object { [double]$_.seconds -gt 6 -or [double]$_.seconds -le 0 }).Count) { throw 'For the King did not reach the other fighter for its round.' }

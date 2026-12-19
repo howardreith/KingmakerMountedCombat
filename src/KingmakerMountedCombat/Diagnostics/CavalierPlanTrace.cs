@@ -255,6 +255,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Every named unit's place and action state, before and after what a strike does.
+        internal int Frame => frame();
+
         private JObject Standing()
         {
             var all = new JObject();

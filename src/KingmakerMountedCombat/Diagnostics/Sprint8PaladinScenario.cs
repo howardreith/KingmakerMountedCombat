@@ -218,7 +218,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 try
                 {
                     chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
-                        item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
+                        // A feat with its own list is never a fallback, but that list itself, opened by a pinned feat, offers nothing else.
+                        item => item.Feature.GetComponent<AddPet>() == null && (!(item.Feature is BlueprintParametrizedFeature) || ReferenceEquals(item.Feature, selection)),
                         avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
                         item => pending.Selection.CanSelect(controller.Preview, controller.State, pending, item),
                         item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);

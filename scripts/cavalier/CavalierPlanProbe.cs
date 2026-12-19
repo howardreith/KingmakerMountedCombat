@@ -12,6 +12,7 @@ using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UI.LevelUp;
+using Kingmaker.UI.SettingsUI;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Class.LevelUp;
 using Newtonsoft.Json.Linq;
@@ -123,12 +124,18 @@ public static class CavalierPlanProbe
         blueprintRoot = Blank<Kingmaker.Blueprints.Root.BlueprintRoot>(); Set(blueprintRoot, "SettingsRoot", root);
         harmony.Patch(typeof(Game).GetProperty("BlueprintRoot", F).GetGetMethod(), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("GiveRoot", F)), null, null);
         harmony.Patch(typeof(Kingmaker.UI.SettingsUI.SettingsEntityBase).GetMethod("GetSavedValueString", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Saved", F)), null, null);
+        harmony.Patch(type.GetMethod("PlanHeld", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Yes", F)), null, null);
+        harmony.Patch(K("Diagnostics.CavalierCombatFixtureAdmission").GetMethod("AssertLive", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Skip", F)), null, null);
         foreach (bool prefers in new[] { false, true }) foreach (bool turns in new[] { false, true })
         {
             var setting = Blank<Kingmaker.UI.SettingsUI.SettingsEntityBool>(); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(setting, new IntPtr(1)); setting.DefaultValue = prefers; setting.OnOptionUpdatedCallback = () => { }; settings.EnableTurnBasedMode = setting;
             object host = Blank(type), mode = Activator.CreateInstance(probe, F, null, new object[] { turns }, null); probe.GetMethod("DispatchTemporaryValueIfRequired", F).Invoke(mode, null); Set(host, "planMode", mode);
             bool during = setting.CurrentValue; var row = (JObject)type.GetMethod("PlanEndMode", F).Invoke(host, null);
             Check(during == turns && setting.CurrentValue == prefers && (bool)row["modeRestored"], "a plan in " + (turns ? "turn-based" : "real") + " time returns a preference for " + (prefers ? "turn-based" : "real") + " time");
+            // While the plan runs, every resumption checks that its mode still stands.
+            object running = Blank(type), kept = Activator.CreateInstance(probe, F, null, new object[] { turns }, null); probe.GetMethod("DispatchTemporaryValueIfRequired", F).Invoke(kept, null); Set(running, "planMode", kept); Set(running, "fixtureAdmission", Blank(K("Diagnostics.CavalierCombatFixtureAdmission")));
+            Func<string> live = () => Refused(() => type.GetMethod("PlanLive", F).Invoke(running, null)); string stands = live(); Set(setting, "m_Cached", (bool?)!turns); string changed = live(); probe.GetMethod("Dispose", F).Invoke(kept, null);
+            Check(stands == null && changed != null && changed.Contains("combat mode"), "a plan in " + (turns ? "turn-based" : "real") + " time goes on while its mode stands and stops when something else changes it: " + changed); setting.DropCache();
             if (prefers != turns) continue;
             mode = Activator.CreateInstance(probe, F, null, new object[] { turns }, null); Set(host, "planMode", mode); saved = "changed";
             Check(!(bool)((JObject)type.GetMethod("PlanEndMode", F).Invoke(host, null))["modeRestored"], "a saved preference that something else changed is not called returned"); saved = null;
@@ -168,6 +175,86 @@ public static class CavalierPlanProbe
         var replaced = start(0); replaced.MoveNext(); object other = Opened(retrained.Descriptor, 2); string why = finish(replaced);
         Check(why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other), "a builder that replaced it during the wait is neither filled, committed nor cancelled: " + why);
         why = finish(start(1)); Check(why != null && commits == 1 && cancelled.Count == 0, "a successor for another level ends the retraining at once: " + why);
+    }
+
+    // ---- the same retraining inside the product's own private publication: whatever ends it, the class leaves the native list again. The
+    // publication service's two operations on that list and its authorization file are stand-ins.
+    static Kingmaker.Blueprints.Root.ProgressionRoot classList; static Kingmaker.Blueprints.Classes.BlueprintCharacterClass published; static int withdrawals;
+    public static bool Publish(ref bool __result, ref string error) { classList.CharacterClasses = classList.CharacterClasses.Concat(new[] { published }).ToArray(); error = null; __result = true; return false; }
+    public static bool Withdraw(ref bool __result) { withdrawals++; classList.CharacterClasses = classList.CharacterClasses.Where(c => !ReferenceEquals(c, published)).ToArray(); __result = true; return false; }
+    static AutolevelupState prefers; public static bool Preferred(ref AutolevelupState __result) { __result = prefers; return false; } public static bool Prefer(AutolevelupState value) { prefers = value; return false; }
+    static System.IO.FileStream authority; public static bool Authorize(ref System.IO.FileStream __result) { __result = authority; return false; }
+    static void Publication(Harmony12.HarmonyInstance harmony, Game game)
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"), service = K("Integration.CavalierClassService"), build = K("Diagnostics.Sprint8Build"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
+        stub(service.GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 2), "Publish"); stub(type.GetMethod("WithdrawCreatePublication", F), "Withdraw"); stub(type.GetMethod("OpenGuardedAuthorization", F), "Authorize");
+        classList = Blank<Kingmaker.Blueprints.Root.ProgressionRoot>(); published = Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>(); var native = Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>(); classList.CharacterClasses = new[] { native }; Set(blueprintRoot, "Progression", classList);
+        FieldInfo level = typeof(Kingmaker.UI.SettingsUI.SettingsRoot.SettingsListScreen).GetField("AutoLevelup", F); object auto = Blank(level.FieldType); level.SetValue(Kingmaker.UI.SettingsUI.SettingsRoot.Instance, auto); PropertyInfo value = level.FieldType.GetProperty("CurrentValue", F); stub(value.GetGetMethod(), "Preferred"); stub(value.GetSetMethod(), "Prefer"); prefers = (AutolevelupState)2;
+        object graph = Blank(K("Integration.CavalierClassGraph")); Set(graph, "Class", published); string file = System.IO.Path.GetTempFileName();
+        foreach (string end in new[] { "", "replaced", "custody" })
+        {
+            object host = Blank(type), request = Blank(K("Diagnostics.RuntimeRequest")); Set(host, "CavalierClass", Blank(service)); Set(host, "request", request); authority = new System.IO.FileStream(file, System.IO.FileMode.Open); withdrawals = 0; var into = new JObject(); object before = value.GetValue(auto, null);
+            retrained = Unit("id-retrained"); retrainedLevels = 3; commits = 0; wrongLevel = 0; cancelled.Clear(); Set(builder, "LevelUpController", null);
+            object sequence = type.GetMethod("PlanRebuild", F).Invoke(host, new object[] { game, JObject.Parse("{}"), retrained, Activator.CreateInstance(build, F, null, new object[] { null }, null), 3 });
+            var whole = (IEnumerator)type.GetMethod("PlanPublished", F).Invoke(host, new[] { game, graph, into, sequence }); whole.MoveNext(); bool shown = classList.CharacterClasses.Contains(published) && prefers == AutolevelupState.Off; object successor = builder.LevelUpController, other = null; string why = null;
+            if (end == "custody") ((IDisposable)whole).Dispose(); else { if (end == "replaced") other = Opened(retrained.Descriptor, 2); try { while (whole.MoveNext()) { } } catch (InvalidOperationException error) { why = error.Message; } }
+            bool own = end == "" ? why == null && commits == 3 && cancelled.Count == 0 : end == "custody" ? commits == 1 && cancelled.Count == 1 && ReferenceEquals(cancelled[0], successor) : why != null && commits == 1 && cancelled.Count == 0 && ReferenceEquals(builder.LevelUpController, other);
+            Check(shown && own && withdrawals == 1 && classList.CharacterClasses.Length == 1 && ReferenceEquals(classList.CharacterClasses[0], native) && (bool)into["withdrawnExact"] && (bool)into["autoLevelRestored"] && Equals(value.GetValue(auto, null), before) && !authority.CanRead,
+                "a retraining that " + (end == "" ? "ends" : end == "replaced" ? "finds its builder replaced (" + why + ")" : "loses its custody") + " withdraws the private publication, its authorization and the auto-level setting");
+        }
+        System.IO.File.Delete(file);
+    }
+
+    // ---- the ground order back to the arena's start, on the product's own iterator; the order itself moves the unit as told here
+    static Queue<float> reached; static int groundOrders; static UnitEntityData walker;
+    public static bool Origin(ref UnityEngine.Vector3 __result) { __result = new UnityEngine.Vector3(0f, 0f, 0f); return false; }
+    public static bool Nobody(ref UnitEntityData __result) { __result = null; return false; }
+    public static bool AtOnce(ref IEnumerator __result) { __result = new object[0].GetEnumerator(); return false; }
+    public static bool Walk() { groundOrders++; Set(walker, "m_Position", new UnityEngine.Vector3(reached.Dequeue(), 0f, 0f)); return false; }
+    static void Returning(Harmony12.HarmonyInstance harmony)
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
+        stub(type.GetMethod("PlanLanePoint", F), "Origin"); stub(type.GetMethod("PlanMountOf", F), "Nobody"); stub(type.GetMethod("PlanReady", F), "AtOnce"); stub(typeof(Kingmaker.UI.Selection.SelectionManager).GetMethod("SelectUnit", F), "Skip");
+        stub(typeof(Kingmaker.Controllers.Clicks.Handlers.ClickGroundHandler).GetMethod("MoveSelectedUnitsToPoint", new[] { typeof(UnityEngine.Vector3), typeof(bool) }), "Walk");
+        var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object held = shown.GetValue(null, null); shown.GetSetMethod(true).Invoke(null, new object[] { Blank<Kingmaker.UI.Selection.SelectionManager>() });
+        try
+        {
+            Func<float[], string[]> move = places =>
+            {
+                walker = Unit("id-walker"); Set(walker, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(walker)); Set(walker, "m_Position", new UnityEngine.Vector3(9f, 0f, 0f)); reached = new Queue<float>(places); groundOrders = 0; object host = Blank(type); var result = new JObject(); string why = "";
+                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMoveHome", F).Invoke(host, new object[] { walker, result }), (Action)(() => { }) });
+                try { while (flat.MoveNext()) Set(host, "elapsedSeconds", (double)Get(host, "elapsedSeconds") + 0.6); } catch (InvalidOperationException error) { why = error.Message; }
+                return new[] { groundOrders + "/" + result["orders"] + "/" + (result["gap"] == null ? "none" : result["gap"].ToString()), why };
+            };
+            Check(move(new[] { 0f })[0] == "1/1/0", "a ground order that arrives is given once");
+            Check(string.Join(" ", move(new[] { 4f, 0f })) == "2/2/0 ", "one that ends short is given again, and the number is recorded");
+            string[] blocked = move(new[] { 4f, 3f, 2f, 0f }); Check(blocked[0] == "3/3/none" && blocked[1].Contains("2 m from the arena's start"), "after three short orders the step fails: " + blocked[1]);
+        }
+        finally { shown.GetSetMethod(true).Invoke(null, new object[] { held }); }
+    }
+
+    // ---- what the first failure leaves behind, written by the product's own release
+    public static bool Places(IEnumerable<UnitEntityData> units, ref JArray __result) { __result = new JArray(units.Select(u => u.UniqueId).ToArray()); return false; }
+    static void Stopping(Harmony12.HarmonyInstance harmony, Game game)
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"), traced = K("Diagnostics.CavalierPlanTrace"); UnitEntityData rider = Unit("id-rider"), target = Unit("id-target");
+        harmony.Patch(type.GetMethod("PlanStates", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Places", F)), null, null); harmony.Patch(type.GetMethod("PlanMountedRider", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Nobody", F)), null, null);
+        harmony.Patch(typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("IsInState", F).GetGetMethod(true), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Yes", F)), null, null);
+        FieldInfo modes = typeof(Game).GetField("m_GameModes", F); modes.SetValue(game, Activator.CreateInstance(modes.FieldType)); Set(game, "m_ModesCount", new int[32]); var turns = Blank<TurnBased.Controllers.CombatController>(); var turn = Blank<TurnBased.Controllers.TurnController>(); Set(turn, "Unit", rider); Set(turns, "m_CurrentTurn", turn); Set(game, "TurnBasedCombatController", turns);
+        foreach (var unit in new[] { rider, target }) Set(unit, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(unit)); var attack = Blank<Kingmaker.UnitLogic.Commands.UnitAttack>(); Set(attack, "Target", new Kingmaker.Utility.TargetWrapper(target)); ((Kingmaker.UnitLogic.Commands.Base.UnitCommand[])Get(rider.Commands, "Raw"))[0] = attack;
+        Func<string, bool, JObject> release = (steps, whole) =>
+        {
+            object host = Blank(type); var names = new Dictionary<UnitEntityData, string> { { rider, "rider" }, { target, "t1" } }; Set(host, "plan", JObject.Parse(steps)); Set(host, "planNames", names); if (whole) Set(host, "planUnits", new Dictionary<string, UnitEntityData> { { "rider", rider }, { "t1", target } });
+            Set(host, "planHome", (UnityEngine.Vector3?)new UnityEngine.Vector3(1f, 0f, 2f)); Set(host, "planLaneEnd", new UnityEngine.Vector3(1f, 0f, 13f)); Set(host, "elapsedSeconds", 12.5);
+            Set(host, "planTrace", Activator.CreateInstance(traced, F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 77), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null));
+            type.GetMethod("PlanRelease", F).Invoke(host, null); return (JObject)Get(host, "plan");
+        };
+        JObject left = release("{\"steps\":[{\"id\":\"a\",\"done\":{}},{\"id\":\"b\"}]}", true); var stopped = left["steps"][1]["stopped"] as JObject;
+        Check(left["steps"][0]["stopped"] == null && stopped != null && (int)stopped["f"] == 77 && (double)stopped["seconds"] == 12.5 && (string)stopped["turn"][0] == "rider" && stopped["turn"][1].Type == JTokenType.String && stopped["lane"].Count() == 2 && (string)stopped["units"][0] == "id-rider" && stopped["units"].Count() == 2 &&
+            stopped["commands"].Count() == 1 && (string)stopped["commands"][0][0] == "rider" && (string)stopped["commands"][0][1] == "UnitAttack" && (string)stopped["commands"][0][2] == "t1" && (bool)left["diceReleased"], "an unfinished step records its frame, turn, lane, units and native commands: " + left["steps"][1].ToString(Newtonsoft.Json.Formatting.None));
+        left = release("{\"steps\":[{\"id\":\"a\",\"done\":{}}]}", true); Check(left["steps"][0]["stopped"] != null, "a run that ends after a step, before its finish, records it there");
+        left = release("{\"steps\":[{\"id\":\"a\",\"done\":{}}],\"finish\":{}}", true); Check(left["steps"][0]["stopped"] == null && (bool)left["diceReleased"], "a finished run records none");
+        left = release("{\"steps\":[{\"id\":\"b\"}]}", false); Check(left["steps"][0]["stopped"].Type == JTokenType.String && (bool)left["diceReleased"], "evidence that cannot be read never keeps the dice patch: " + left["steps"][0]["stopped"]);
     }
 
     static void Selection()
@@ -311,7 +398,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
+            Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);

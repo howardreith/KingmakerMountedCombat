@@ -193,6 +193,7 @@ public static partial class CavalierChassisProbe
             var view = (UnitEntityView)NewNative(typeof(UnitEntityView), null); OrderStubs.Bodies[view] = body; typeof(EntityDataBase).GetProperty("View", F).GetSetMethod(true).Invoke(unit, new object[] { view });
             units.Add(name, unit); field.Add(unit); game.State.Units.All.Add(unit); Place(unit, x); OrderStubs.Hands[unit] = Make("StandardLongsword", 19);
             if (!name.StartsWith("t-")) OrderStubs.Party.Add(unit);
+            if (name == "owner" || name == "rider" || name == "second") unit.Stats.AC.AddModifier(2, (Fact)null, "shield", ModifierDescriptor.Shield);   // the class's starting kit
         }
         static void Place(UnitEntityData unit, float x) { Field(unit, "m_Position", new UnityEngine.Vector3(x, 0f, 0f)); }
         ItemEntityWeapon Make(string name, int edge)
@@ -336,7 +337,11 @@ public static partial class CavalierChassisProbe
                         case "arena": To("rider", 0f); Place(units["riderMount"], 0f); break;
                         case "mount": Ride(true); To("rider", units["riderMount"].Position.x); result["pair"] = new JObject(); break;
                         case "dismount": Ride(false); Pass(1); result["dismounted"] = true; break;
-                        case "equip": if (((string)step["item"]).StartsWith("d41ea649")) units[actor].Stats.AC.AddModifier(4, (Fact)null, "shield", ModifierDescriptor.Shield); break;
+                        case "equip":
+                            // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
+                            string item = (string)step["item"]; var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649");
+                            if (shield || item.StartsWith("2fff2921")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
+                            if (shield) armor.AddModifier(4, (Fact)null, "shield", ModifierDescriptor.Shield); break;
                         case "levelUp": Level((int)step["to"]); break;
                         case "rest": foreach (var resource in units[actor].Descriptor.Resources.PersistantResources) units[actor].Descriptor.Resources.Restore(resource.Blueprint); break;
                         case "inject":
