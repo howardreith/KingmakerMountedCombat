@@ -396,6 +396,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["waiting"] = Rows(units.Where(unit => unit.IsInState && unit.CombatState.IsWaitingInitiative), unit => name(unit));
                     // The other side at this strike: conscious, in the fight, in sight and natively targetable.
                     row["foes"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEnemy(attack.Initiator)), unit => new JArray(name(unit), unit.Descriptor.State.IsConscious && unit.HPLeft > 0, unit.IsInCombat, unit.IsVisibleForPlayer, !UnitCommand.CommandTargetUntargetable(attack.Initiator, unit)));
+                    // Which of them sees the attacker, one viewer at a time: blind, the attacker unseen by it, its own native line of sight.
+                    row["sight"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEnemy(attack.Initiator)), unit => new JArray(name(unit), unit.Descriptor.State.HasCondition(UnitCondition.Blindness),
+                        attack.Initiator.Descriptor.State.HasCondition(UnitCondition.Invisible) && !unit.Descriptor.IsSeeInvisibility, unit.HasLOS(attack.Initiator)));
                     // The attacker's preferences as they stand at this strike: switched on and running are two native states.
                     row["toggles"] = Rows(attack.Initiator.Descriptor.ActivatableAbilities.Enumerable.Where(a => a.IsOn || a.IsRunning), a => new JArray(Of(a.Blueprint), a.IsOn, a.IsRunning));
                     return;
