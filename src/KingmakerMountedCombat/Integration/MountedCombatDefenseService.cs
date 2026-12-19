@@ -278,10 +278,18 @@ namespace KingmakerMountedCombat.Integration
             return toggle == null || toggle.IsOn;
         }
 
+        // A timed one counts until its native end. The engine takes it off later: at its next buff tick, in turn-based combat only on the
+        // owner's turn, and in both cases after the hooks here. The clock is the one native buffs end by.
         internal MountedCombatDefenseState ReadState(UnitEntityData rider)
         {
-            var buffs = rider.Descriptor.Buffs;
-            return new MountedCombatDefenseState { Spent = buffs.HasFact(blueprints.MountedCombatSpentBuff), Owed = buffs.HasFact(blueprints.MountedCombatOwedBuff), Window = buffs.HasFact(blueprints.MountedCombatWindowBuff) };
+            var now = CombatController.IsInTurnBasedCombat() ? Game.Instance.TurnBasedCombatController.TurnStartTime : Game.Instance.TimeController.GameTime;
+            bool Holds(BlueprintBuff blueprint)
+            {
+                foreach (var fact in rider.Descriptor.Buffs.RawFacts)
+                    if (ReferenceEquals(fact.Blueprint, blueprint) && fact is Buff buff && (buff.IsPermanent || buff.EndTime > now)) return true;
+                return false;
+            }
+            return new MountedCombatDefenseState { Spent = Holds(blueprints.MountedCombatSpentBuff), Owed = Holds(blueprints.MountedCombatOwedBuff), Window = Holds(blueprints.MountedCombatWindowBuff) };
         }
 
         private bool Apply(UnitEntityData rider, MountedCombatDefenseState before, MountedCombatDefenseTransition transition)

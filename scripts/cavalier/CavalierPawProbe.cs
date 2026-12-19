@@ -882,6 +882,31 @@ public static class CavalierPawProbe
             double left = On(unit, debts[2]).Single().TimeLeft.TotalSeconds; Patched("ChargeModeBoundaryPostfix", false, false); Patched("InitiativePrefix", new RuleInitiativeRoll(unit, null)); int again = charges() - start;
             return before2 + "," + began + "," + after + "," + again + " " + Debt(unit) + " " + swift + " " + left;
         };
+        // Review r04: the window's native end has passed and the engine has not taken the buffs off yet when the hook runs.
+        Func<string, Action<UnitEntityData>, bool, string, double, string> elapsed = (id, use, peace, hook, at) =>
+        {
+            turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false);
+            UnitEntityData unit = Doubly(caster, id + hook + at); Fight(unit, !peace); use(unit); if (!peace) { turnBased = false; Leave(unit); }
+            int start = charges(); double end = On(unit, debts[2]).Single().EndTime.TotalSeconds;
+            if (hook == "mode") { turnBased = true; Pass(1, unit); Enter(unit); }
+            Clock(end + at); if (hook == "mode") { turnBased = false; Patched("ChargeModeBoundaryPostfix", false, false); Patched("ChargeModeBoundaryPostfix", false, false); } else if (hook == "turn") { turnBased = true; Enter(unit); NativeClear(unit); Tell("HandleNewCombatRound", unit); } else Enter(unit);
+            string now = charges() - start + " " + Swift(unit) + " " + On(unit, debts[2]).Count; turnBased = false; Tick(unit);
+            return now + " then " + (charges() - start) + " " + Swift(unit) + " '" + Debt(unit) + "'";
+        };
+        Action<UnitEntityData> borrow = unit => { turnBased = true; check(unit, "BorrowNextSwift"); }, pay = unit => check(unit, "RealTimeWindow");
+        foreach (var use in new[] { new { Name = "a ward", Use = ward, Peace = true }, new { Name = "the Mounted Combat check", Use = borrow, Peace = false }, new { Name = "a paid check", Use = pay, Peace = false } })
+            foreach (string hook in new[] { "fight", "mode", "turn" })
+            {
+                string at0 = elapsed(use.Name, use.Use, use.Peace, hook, 0), past = elapsed(use.Name, use.Use, use.Peace, hook, 1.5), live = elapsed(use.Name, use.Use, use.Peace, hook, -0.5);
+                string wanted = hook == "turn" ? "1 6 0 then 1 6 ''" : use.Name == "a paid check" ? "0 0 1 then 0 0 'Window'" : "1 6 1 then 1 6 'Window'";
+                Check(at0 == "0 0 1 then 0 0 ''" && past == at0 && live == wanted, "C06B-3 the window of " + use.Name + " at and after its native end, its buffs still attached, when " + (hook == "fight" ? "a fight is prepared" : hook == "mode" ? "the mode changes" : "its unit's turn is prepared") + ": no charge, and none after the cleanup; half a second before its end as ever (" + at0 + "; " + past + "; " + live + ")");
+            }
+        UnitEntityData again2 = trapped("over"); bool one = Answers(again2, SavingThrowType.Will); Clock(On(again2, debts[2]).Single().EndTime.TotalSeconds); bool two = Answers(again2, SavingThrowType.Reflex);
+        Check(one && two && On(again2, debts[1]).Count == 1 && On(again2, debts[2]).Count == 1 && On(again2, debts[2]).Single().TimeLeft.TotalSeconds == 6 && On(again2, debts[1]).Single().TimeLeft.TotalSeconds == 6, "C06B-3 and the next reaction at that moment opens one new window in its place");
+        UnitEntityData lasting = Person("lasting", 0, 0f, false); lasting.Descriptor.AddBuff(debts[0], lasting, null); lasting.Descriptor.AddBuff(debts[1], lasting, null); Clock(game.Player.GameTime.TotalSeconds + 600); turnBased = true;
+        bool held2 = Debt(lasting) == "Spent+Owed"; NativeClear(lasting); Tell("HandleNewCombatRound", lasting); turnBased = false;
+        Check(held2 && Swift(lasting) == 6f && Debt(lasting) == "", "C06B-3 a debt borrowed off-turn has no end: it waits for the turn however late");
+
         string trap2 = switched("trap-switched", ward, true), debt2 = switched("debt-switched", unit => { turnBased = true; check(unit, "BorrowNextSwift"); }, false), paid2 = switched("paid-switched", unit => check(unit, "RealTimeWindow"), false);
         Check(trap2 == "0,0,1,1 Window 6 4" && debt2 == "0,0,1,1 Window 6 4" && paid2 == "1,1,1,1 Window 0 4", "C06B-3 a turn-based fight switched to real time before the first turn: an unpaid trap reaction and the check's debt are charged once at the switch, a paid one never, and the window keeps its end (" + trap2 + "; " + debt2 + "; " + paid2 + ")");
         // In combat, but the fight not prepared yet: the engine would clear the charge.
