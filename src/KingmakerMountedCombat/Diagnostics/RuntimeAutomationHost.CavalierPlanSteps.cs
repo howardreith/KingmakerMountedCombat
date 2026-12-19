@@ -186,8 +186,41 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanFrames(5);
         }
 
+        // What a unit's movement covered, frame by frame: metres, the game seconds of the frames in which it moved, and its speed. A speed that
+        // changes on the way begins another part, so a walk at one speed is one part.
+        private sealed class PlanPace
+        {
+            private readonly UnitEntityData mover;
+            private Vector3 last;
+            private double at;
+            internal readonly JArray Parts = new JArray();
+
+            internal PlanPace(UnitEntityData unit)
+            {
+                mover = unit;
+                last = unit.Position;
+                at = CavalierPlanTrace.Now;
+            }
+
+            internal void Sample()
+            {
+                var step = BannerDistance(mover.Position, last);
+                var now = CavalierPlanTrace.Now;
+                if (step > 0f)
+                {
+                    var speed = mover.Stats.Speed.ModifiedValue;
+                    var part = Parts.Count == 0 ? null : (JArray)Parts[Parts.Count - 1];
+                    if (part == null || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed));
+                    part[0] = (double)part[0] + step;
+                    part[1] = (double)part[1] + now - at;
+                    last = mover.Position;
+                }
+                at = now;
+            }
+        }
+
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
-        // order records its walk: metres, game seconds between the first and the last step, and the mover's speed at the first step.
+        // order's movement is one entry of walks.
         private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
         {
             var goal = PlanLanePoint(lane);
@@ -202,22 +235,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
                 result["orders"] = order;
                 var given = elapsedSeconds;
-                var last = mover.Position;
-                var at = CavalierPlanTrace.Now;
-                JArray walk = null;
-                yield return PlanWait(() =>
-                {
-                    var step = BannerDistance(mover.Position, last);
-                    if (step > 0f)
-                    {
-                        if (walk == null) walks.Add(walk = new JArray(0d, 0d, mover.Stats.Speed.ModifiedValue));
-                        walk[0] = (double)walk[0] + step;
-                        walk[1] = (double)walk[1] + CavalierPlanTrace.Now - at;
-                        last = mover.Position;
-                    }
-                    at = CavalierPlanTrace.Now;
-                    return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty;
-                }, 20, "the ground order");
+                var pace = new PlanPace(mover);
+                walks.Add(pace.Parts);
+                yield return PlanWait(() => { pace.Sample(); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
             }
             if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);
@@ -575,8 +595,11 @@ namespace KingmakerMountedCombat.Diagnostics
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
+                var pace = new PlanPace(mount);
+                result["run"] = pace.Parts;
                 yield return PlanWait(() =>
                 {
+                    pace.Sample();
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
