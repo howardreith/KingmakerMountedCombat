@@ -17,6 +17,7 @@ using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs.Components;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.UnitLogic.Mechanics.ContextData;
 using Kingmaker.Utility;
 using KingmakerMountedCombat.Domain;
 using Newtonsoft.Json;
@@ -187,8 +188,9 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // Level 8, on the feature: after his own confirmed melee critical hit is complete, one native demoralize per foe in range that sees
-    // him, for one immediate action through the Mounted Combat accounting. Nothing is spent without an eligible foe.
-    internal sealed class CavalierDauntingSuccess : RuleInitiatorLogicComponent<RuleAttackWithWeapon>
+    // him, for one immediate action through the Mounted Combat accounting. Nothing is spent without an eligible foe. A touch spell makes
+    // its melee attack roll without a weapon attack; that one is complete when the engine has applied the ability's effect.
+    internal sealed class CavalierDauntingSuccess : RuleInitiatorLogicComponent<RuleAttackWithWeapon>, IApplyAbilityEffectHandler
     {
         public BlueprintBuff Preference;
         public BlueprintAbilityResource Use;
@@ -196,10 +198,24 @@ namespace KingmakerMountedCombat.Integration
 
         public override void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { }
 
-        public override void OnEventDidTrigger(RuleAttackWithWeapon evt)
+        public override void OnEventDidTrigger(RuleAttackWithWeapon evt) => React(evt.AttackRoll, evt.Weapon);
+
+        // Raised inside the delivery's own attack data. A touch carried by a weapon attack shares that attack's roll and belongs to it; a
+        // projectile is no melee attack.
+        public void OnAbilityEffectApplied(AbilityExecutionContext context)
+        {
+            var attack = ElementsContext.GetData<ContextAttackData>();
+            var roll = attack?.AttackRoll;
+            if (roll != null && roll.RuleAttackWithWeapon == null && attack.Projectile == null && ReferenceEquals(roll.Initiator, Owner.Unit)) React(roll, roll.Weapon);
+        }
+
+        public void OnTryToApplyAbilityEffect(AbilityExecutionContext context, TargetWrapper target) { }
+        public void OnAbilityEffectAppliedToTarget(AbilityExecutionContext context, TargetWrapper target) { }
+
+        private void React(RuleAttackRoll roll, Kingmaker.Items.ItemEntityWeapon weapon)
         {
             var rider = Owner.Unit;
-            if (evt.AttackRoll?.IsCriticalConfirmed != true || !evt.AttackRoll.IsHit || evt.Weapon?.Blueprint.IsMelee != true || !rider.IsInCombat ||
+            if (roll?.IsCriticalConfirmed != true || !roll.IsHit || weapon?.Blueprint.IsMelee != true || !rider.IsInCombat ||
                 !Owner.Buffs.HasFact(Preference) || !Owner.Resources.HasEnoughResource(Use, 1)) return;
             var foes = Game.Instance.State.Units.Where(unit => CavalierGlorious.Legal(rider, unit) && Sees(unit, rider)).ToArray();
             if (foes.Length == 0 || MountedCombatDefenseService.Current?.TrySpendImmediate(rider) != true) return;
