@@ -9,16 +9,19 @@ function Rolled([string]$Step, [int]$Die, [bool]$Rushed) {
     $all = @(Get-KmcPlanEvents $Run $Step 'init' @{ by = 'rider' }); Assert-KmcPlanEqual $all.Count 1 "$Step rolls"; Assert-KmcPlanEqual (Get-KmcPlanDie $all[0].d20) $Die "$Step natural die"; $given = @(Given $Step $rush); Assert-KmcPlanEqual $given.Count ([int]$Rushed) "$Step Rush"
     if ($Rushed) { if ($given[0].unit -cne 'rider') { throw "$Step gave the Rush to $($given[0].unit)." }; Assert-KmcPlanGiven $given[0] 6 "The Rush of $Step" }; return $all[0]
 }
-# The one order that walked a step's whole way: metres, seconds, speed. A walk is cut into parts where the mover's speed changes; the engine may take a
-# Rush away in the frame in which the path is over, so the one last step of a first move may be another part; a mover still on its path may not.
-function Walk([string]$Step, [bool]$Rushed = $false) {
+# The one order that walked a step's whole way: metres, seconds, speed. A walk is cut into parts where the mover's speed changes. The product may end the
+# Rush before the frame in which the path is over is measured, so of a first move (Settled, the speed after it) the one last step may be a second part,
+# at that speed and with the path over. No other walk has a second part, and none a third. (-or and -and bind alike in PowerShell: one test each.)
+function Walk([string]$Step, [int]$Settled = 0) {
     $row = Get-KmcPlanRow $Run $Step; $walks = @($row.result.walks); if ($row.result.orders -ne 1 -or $walks.Count -ne 1) { throw "$Step took $($row.result.orders) orders: no single move." }; $parts = @($walks[0]); $all = 0.0; foreach ($part in $parts) { $all += [double]$part[0] }
-    if ($all -lt 5 -or $parts.Count -gt 2 -or $parts.Count -eq 2 -and (-not $Rushed -or $parts[1][3] -ne 1 -or $parts[1][4] -ne 0)) { throw "The speed changed on the way in ${Step}: $(@($parts | ForEach-Object { @($_) -join '/' }) -join ' ')" }
+    if ($all -lt 5) { throw "$Step walked $([Math]::Round($all, 2)) m only." }
+    $whole = $parts.Count -eq 1; if ($parts.Count -eq 2) { $last = $parts[1]; $whole = ($Settled -ne 0) -and ([int]$last[2] -eq $Settled) -and ($last[3] -eq 1) -and ($last[4] -eq 0) }
+    if (-not $whole) { throw "The speed changed on the way in ${Step}: $(@($parts | ForEach-Object { @($_) -join '/' }) -join ' ')" }
     return [pscustomobject]@{ rate = [double]$parts[0][0] / [double]$parts[0][1]; speed = [int]$parts[0][2] }
 }
 function FirstMove([string]$Roll, [string]$Out, [string]$Back, [string]$Mover) {
     $given = @(Given $Roll $rush)[0]; [void](Rolled $Roll 11 $true); $base = [int](Get-KmcPlanState $Run $Roll $Mover -Before).speed; $with = [int](Get-KmcPlanState $Run $Roll $Mover).speed; Assert-KmcPlanEqual ($with - $base) 10 "the speed of $Mover after the roll"
-    $one = Walk $Out $true; $two = Walk $Back; Assert-KmcPlanEqual $one.speed $with 'the speed of the first move'; Assert-KmcPlanEqual $two.speed $base 'the speed of the second move'; Assert-KmcPlanEqual ([int](Get-KmcPlanState $Run $Out $Mover).speed) $base 'the speed after the first move'
+    $one = Walk $Out $base; $two = Walk $Back; Assert-KmcPlanEqual $one.speed $with 'the speed of the first move'; Assert-KmcPlanEqual $two.speed $base 'the speed of the second move'; Assert-KmcPlanEqual ([int](Get-KmcPlanState $Run $Out $Mover).speed) $base 'the speed after the first move'
     # What the two moves really covered a second, against their speeds: starting and stopping cost the faster one more.
     $ratio = $one.rate / $two.rate; $wanted = $with / $base; if ($ratio -lt 1 + 0.5 * ($wanted - 1) -or $ratio -gt 1.1 * $wanted) { throw "The first move was $([Math]::Round($ratio, 3)) times as fast as the second, not $([Math]::Round($wanted, 3))." }
     Assert-KmcPlanTrue ([double](Get-KmcPlanRow $Run $Out).done.t -lt [double]$given.end) 'The first move ended after the Rush''s six seconds.'

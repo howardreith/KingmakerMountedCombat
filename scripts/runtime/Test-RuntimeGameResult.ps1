@@ -568,7 +568,7 @@ if ($schemaVersion -eq 1) {
         }
         # A native plan's counters reconcile with its own finished mounts and charges.
         if ($request.scenario -ceq 'cavalier-plan' -and $game.status -ceq 'PASS') {
-            Assert-KmcPlanFinalControls $game
+            Assert-KmcPlanFinalControls $game $request
             $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount','registeredRelationshipShellCount','relationshipProcessBindingCount') })
         }
         # The mounted controls per owner (controlOwners, the control service's own population and lease policy at the finish, when

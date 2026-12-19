@@ -305,6 +305,16 @@ function Get-KmcPlanState($Run, [string]$Step, [string]$Unit, [switch]$Before) {
     return $state[$state.Count - 1]
 }
 
+# Whether the actor of a step rides by the plan's own mount and dismount steps before it: what the record says about it is judged by this.
+function Test-KmcPlanRidden($Plan, [string]$Step) {
+    $ridden = @{}
+    foreach ($s in $Plan.steps) {
+        if ($s.id -ceq $Step) { return [bool]$ridden[[string]$s.actor] }
+        if ($s.do -ceq 'mount') { $ridden[[string]$s.actor] = $true } elseif ($s.do -ceq 'dismount') { $ridden[[string]$s.actor] = $false }
+    }
+    throw "The plan has no step $Step."
+}
+
 # The strike of a step (by default the rider's charge; with Charge false the actor's first ordinary attack): its order, weapon statistics,
 # roll, calculation and delivery bound into one native chain in that step, the hit points it took, and what followed it. Of a charge with Pounce
 # (Several) the swing At.
@@ -316,8 +326,9 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     $attack = $attacks[$At]
     if ($attack.charge -ne $Charge) { throw "The attack of step $Step is $(if ($Charge) { 'no' } else { 'a' }) charge." }
     if (-not $Opportunity -and ($attack.first -ne ($At -eq 0) -or $attack.number -ne $At -or $attack.order -eq 0) -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not $(if ($At) { "number $At" } else { 'the first' }) of its own order." }
-    # The product marks the one strike its charge effects act on: a mounted charge's.
-    Assert-KmcPlanEqual $attack.qualifies ($Charge -and $At -eq 0 -and (Get-KmcPlanField $row.result 'mounted') -ne $false) "$Step qualifying strike"
+    # The product marks the one strike its charge effects act on: a mounted charge's first. Whether it is one, the plan says, and the record agrees.
+    $ridden = $Charge -and (Test-KmcPlanRidden $Run.plan $Step); if ($Charge) { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') $ridden "$Step mounted charge" }
+    Assert-KmcPlanEqual $attack.qualifies ($ridden -and ($At -eq 0)) "$Step qualifying strike"
     $one = { param($Kind, [scriptblock]$Match) $all = @($Run.events | Where-Object { $_.k -ceq $Kind } | Where-Object $Match)
         if ($all.Count -ne 1 -or $all[0].step -cne $Step -or $all[0].by -cne $By) { throw "Step $Step does not bind one $Kind to its attack." }; $all[0] }
     $roll = & $one 'roll' { $_.id -eq $attack.roll -and $_.attack -eq $attack.id }
@@ -448,7 +459,7 @@ function Assert-KmcPlanPaid($Run, $Act, [int]$Action, [string]$What) {
 function Assert-KmcPlanWardCast($Run, [string]$Step, [string]$Save, [string[]]$Among) {
     $before = Get-KmcPlanState $Run $Step 'rider' -Before; $after = Get-KmcPlanState $Run $Step 'rider'; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' })
     if ($act.Count -ne 1 -or $act[0].action -cne 'Standard') { throw "$Step is not one standard action." }
-    if ($before.combat) { Assert-KmcPlanEqual $before.actions[0] 0 "$Step standard action before"; Assert-KmcPlanPaid $Run $act[0] 0 $Step }; for ($i = 1; $i -lt 3; $i++) { if ([double]$after.actions[$i] -gt [double]$before.actions[$i]) { throw "$Step did not cost a standard action alone." } }
+    if ($before.combat) { Assert-KmcPlanEqual $before.actions[0] 0 "$Step standard action before"; Assert-KmcPlanPaid $Run $act[0] 0 $Step } else { foreach ($standard in (Get-KmcPlanField $act[0] 'paid')[0], $after.actions[0]) { if ([double]$standard -gt [double]$before.actions[0]) { throw "$Step paid a standard action outside combat." } } }; for ($i = 1; $i -lt 3; $i++) { if ([double]$after.actions[$i] -gt [double]$before.actions[$i]) { throw "$Step did not cost a standard action alone." } }
     Assert-KmcPlanEqual (Get-KmcPlanPool $before "CavalierPawWard${Save}Resource") 1 "$Step uses before"; Assert-KmcPlanEqual (Get-KmcPlanPool $after "CavalierPawWard${Save}Resource") 0 "$Step uses after"
     return Assert-KmcPlanReached $Run $Step "CavalierPawWard${Save}Buff" 30 60 $Among
 }
@@ -555,11 +566,13 @@ function Get-KmcPlanControlOwners($Request, $Holder) {
     $ids
 }
 
-# The process counters of the native mounted controls equal the plan's own finished orders: every accepted mount is dismounted once.
-function Assert-KmcPlanFinalControls($Game) {
+# The process counters of the native mounted controls equal the plan's own orders, whatever the record says of a charge: every accepted mount is
+# dismounted once, and every charge of a rider on his mount is one request.
+function Assert-KmcPlanFinalControls($Game, $Request) {
+    $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
     $run = $Game.cavalierIsolatedCold.combatFixture.plan; $last = $run.finish.controls
-    $mounts = @($run.steps | Where-Object { $_.do -ceq 'mount' }).Count
-    $charges = @($run.steps | Where-Object { $_.do -ceq 'charge' -and $_.result.mounted -eq $true -and $_.result.acted -eq $true }).Count
+    $mounts = @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count
+    $charges = @($plan.steps | Where-Object { $_.do -ceq 'charge' -and -not (Get-KmcPlanField $_ 'refuse') } | Where-Object { Test-KmcPlanRidden $plan $_.id }).Count
     foreach ($pair in @(@('shells',(2 * $mounts),'registeredRelationshipShellCount'), @('bindings',(2 * $mounts),'relationshipProcessBindingCount'), @('requests',(2 * $mounts + $charges),'nativeCastRequestCount'),
             @('accepted',(2 * $mounts + $charges),'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
         Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"
@@ -625,6 +638,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')
             if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
+            if ($want.do -ceq 'charge') { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') (Test-KmcPlanRidden $plan $row.id) "Step $($row.id) mounted charge" }
             # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
             $marked = @(Get-KmcPlanNames $row.result) -ccontains 'injected'
             if ($marked -ne ($want.do -cin $script:KmcPlanInjected)) { throw "Step $($row.id) does not record its injected setup." }
@@ -689,7 +703,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             if ($swings[0].charge) { $begun = @($every | Where-Object { $_.type -ceq 'UnitUseAbility' -and $_.unit -ceq $begun[0].unit -and $_.step -ceq $begun[0].step -and $_.n -lt $begun[0].n }); if ($begun.Count -ne 1) { throw "Command $($group.Name) is a charge that no one ability paid." } }
             if ($null -ne (Get-KmcPlanField $begun[0] 'turn')) { if ([double]$paid[0][0] -le 0) { throw "Command $($group.Name) did not pay at its first swing." } }
             elseif ([Math]::Abs([double]$paid[0][0] - 6 + [double]$acts1[0].t - [double]$begun[0].t) -gt 0.3) { throw "Command $($group.Name) did not pay at its first swing." }
-            for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
+            for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [Math]::Max(0.0, [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t)) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
         }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
@@ -712,6 +726,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             }
             if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target -and ($want.do -cne 'charge' -or $_.charge -eq $true) }).Count -eq 0) { throw "Step $($row.id) holds no $(if ($want.do -ceq 'charge') { 'charged ' })attack of its actor." }
         }
+        # What the engine counted of a mounted charge is what the record holds of it.
+        foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'charge' -and $_.result.acted })) { $swung = @($run.events | Where-Object { $_.step -ceq $row.id -and $_.k -ceq 'attack' -and $_.charge -and $_.order -eq $row.result.order }).Count; if ($row.result.attacks -ne $swung) { throw "Step $($row.id) counts $($row.result.attacks) charged attacks and holds $swung." } }
     }
     Step 'arithmetic' {
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {

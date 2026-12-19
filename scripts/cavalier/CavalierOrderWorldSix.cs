@@ -259,16 +259,23 @@ public static partial class CavalierChassisProbe
             game.CombatEngagementController.HandleUnitWillGetUp(unit); prone.Active = false; lying.Remove(unit);
         }
         static bool Lies(UnitEntityData unit, string condition) { if (condition != "Prone") throw new InvalidOperationException("The offline world waits for no " + condition); return unit.Descriptor.State.Prone.Active; }
-        // The initiative of everybody is rolled (FlameWorld.Initiative); here an ally who still waits for his long after the others.
-        void Late() { if (orderFault == "main-late" && !OrderStubs.TurnBased) units["main"].CombatState.Cooldown.Initiative = 5.2f; }
+        // Everybody's initiative is rolled (FlameWorld.Initiative); here the hostiles are ready at once and the ally long after them. "main-unwaited" is the
+        // same fight without the plan's own wait for him.
+        static bool AllyLast { get { return orderFault == "main-late" || orderFault == "main-unwaited"; } }
+        void Late()
+        {
+            if (!AllyLast || OrderStubs.TurnBased) return; units["main"].CombatState.Cooldown.Initiative = 5.2f;
+            foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && !gone.Contains(u.Key)).Select(u => u.Value.CombatState.Cooldown)) foe.Initiative = Math.Min(foe.Initiative, 0.3f);
+        }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
-        // A retraining: every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
+        // A retraining: all equipment is removed, every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
         void Retrain(JObject step, JObject result)
         {
             string name = (string)step["actor"]; var unit = units[name]; var d = unit.Descriptor; var old = units[name + "Mount"]; int to = d.Progression.CharacterLevel;
             foreach (var feature in d.Progression.Features.RawFacts.ToArray()) if (orderFault != "grant-kept" || names[feature.Blueprint] != "CavalierPawWardFeature") d.Progression.Features.RemoveFact(feature);
             foreach (var resource in d.Resources.PersistantResources.ToArray()) d.Resources.Remove(resource.Blueprint);
+            foreach (var worn in unit.Stats.AC.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
             field.Remove(old); game.State.Units.All.Remove(old); SetMember(old, "HoldingState", null); units.Remove(name + "Mount");
             var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; Add(name + "Mount", 0.9f, unit.Position.x, 0, 9000 + units.Count); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
             result["mount"] = new JArray(old.UniqueId, units[name + "Mount"].UniqueId);

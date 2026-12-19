@@ -45,7 +45,7 @@
     {"id": "spawn-far", "do": "spawn", "target": "foe", "as": "t-far", "actor": "rider", "lane": 9},
     {"id": "spawn-guard", "do": "spawn", "target": "foe", "as": "t-guard", "actor": "rider", "of": "riderMount", "min": 3.5, "max": 5},
     {"id": "ready-guard", "do": "wait", "for": "ready", "unit": "t-guard"},
-    {"id": "guard-near", "do": "place", "unit": "t-guard", "of": "riderMount", "min": 2.0, "max": 2.6, "beside": "t-far", "least": 8.7, "most": 12},
+    {"id": "guard-near", "do": "place", "unit": "t-guard", "of": "riderMount", "min": 1.65, "max": 2.15, "beside": "t-far", "least": 8.7, "most": 12},
     {"id": "charge-guarded", "do": "charge", "actor": "rider", "target": "t-far", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "seen-guarded", "do": "wait", "for": "idle", "unit": "t-guard", "count": 30},
     {"id": "clear-guard", "do": "remove", "unit": "t-guard"},

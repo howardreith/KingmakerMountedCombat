@@ -71,7 +71,7 @@ public static partial class CavalierChassisProbe
     // Deliberate defects of the rules these plans read, each for one refusal.
     sealed class BreadthMeddler : IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RuleAttackRoll>, IUnitBuffHandler, IUnitLifeStateChanged, IUnitNewCombatRoundHandler
     {
-        public Dictionary<string, UnitEntityData> Units; public Func<string, bool> Riding; int rounds; bool again;
+        public Dictionary<string, UnitEntityData> Units; public Func<string, bool> Riding; int rounds; bool again, late;
         static bool Is(string fault) { return orderFault == fault; }
         static BlueprintBuff Mark { get { return (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark"); } }
         static Buff[] Marks(UnitEntityData unit) { return unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => ReferenceEquals(b.Blueprint, Mark)).ToArray(); }
@@ -81,7 +81,7 @@ public static partial class CavalierChassisProbe
         public void OnEventAboutToTrigger(RuleCalculateAC evt)
         {
             var marks = Marks(evt.Target); int near = marks.Count(b => b.Context.MaybeCaster != evt.Initiator && b.Context.MaybeCaster.IsEngage(evt.Target)); bool foe = !OrderStubs.Party.Contains(evt.Target);
-            if (Is("marks-double") && near > 1 || Is("marks-far") && marks.Length != 0 && near == 0 && At(evt.Initiator, "main") || Is("marks-stale") && foe && Units.ContainsKey("t-dead") && marks.Length == 0) Extra(evt, evt.Target.Stats.AC, -2, null);
+            if (Is("marks-double") && near > 1 || Is("marks-far") && marks.Length != 0 && near == 0 && At(evt.Initiator, "main") || Is("marks-pair") && marks.Length == 1 && near == 1 || Is("marks-stale") && foe && Units.ContainsKey("t-dead") && marks.Length == 0) Extra(evt, evt.Target.Stats.AC, Is("marks-pair") ? 2 : -2, null);
         }
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
         public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Is("mastery-early") && evt.AttackWithWeapon != null && evt.AttackWithWeapon.IsCharge) evt.AddBonusDamage(4); if (Is("horse-more") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null && Marks(evt.AttackWithWeapon.Target).Length != 0) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, null); if (Is("marks-pet") && At(evt.Initiator, "secondMount") && evt.AttackWithWeapon != null) Extra(evt, evt.Initiator.Stats.AdditionalDamage, 12, Units["second"].Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "CavalierChallengeFeature")); }
@@ -89,6 +89,7 @@ public static partial class CavalierChassisProbe
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
             var attack = evt.RuleAttackWithWeapon; if (attack == null) return;
+            if (Is("outflank-late") && At(evt.Initiator, "owner")) { late = true; foreach (var feat in Units["rider"].Descriptor.Progression.Features.RawFacts.Where(f => names[f.Blueprint] == "Outflank").ToArray()) Units["rider"].Descriptor.Progression.Features.RemoveFact(feat); }
             if (Is("sword-stays") && At(evt.Initiator, "second") && !Riding("second") || Is("sword-spreads") && At(evt.Initiator, "main")) if (Marks(evt.Target).Any(b => b.Context.MaybeCaster == Units["second"])) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 4, null);
             if (!At(evt.Initiator, "rider")) return;
             if (Is("banner-more") && attack.IsCharge && !attack.IsFirstAttack) evt.AddTemporaryModifier(evt.Initiator.Stats.AdditionalAttackBonus.AddModifier(4, (Fact)null, "defect", ModifierDescriptor.Morale)); if (Is("pounce-less") && attack.IsCharge) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -1, null);
@@ -98,6 +99,8 @@ public static partial class CavalierChassisProbe
         {
             bool reaction = evt.RuleAttackWithWeapon != null && evt.RuleAttackWithWeapon.IsAttackOfOpportunity; var state = evt.Initiator.CombatState;
             if (Is("guard-twice") && reaction && At(evt.Initiator, "t-guard") && !again) { again = true; state.AttackOfOpportunityCount = 2; state.AttackOfOpportunity(evt.Target, false); }
+            // Nobody asks the rider for the owner's critical hit, only for the answer to it.
+            if (Is("outflank-late") && reaction && At(evt.Initiator, "second") && late) Units["rider"].CombatState.AttackOfOpportunity(evt.Target, false);
             if (Is("guard-free") && At(evt.Target, "riderMount") && Held(Units["rider"], "MountedCombatOwed") != null) Held(Units["rider"], "MountedCombatOwed").Remove();
             if (!evt.IsCriticalConfirmed) return; var foe = evt.Target; var own = Units.ContainsKey("second") ? Units["second"] : null;
             if (Is("glory-self") && reaction && evt.Initiator == own && !again || Is("outflank-too") && At(evt.Initiator, "owner") && own.Descriptor.Progression.Features.RawFacts.Any(f => names[f.Blueprint] == "Outflank")) { again = true; own.CombatState.AttackOfOpportunity(foe, false); }
@@ -114,7 +117,7 @@ public static partial class CavalierChassisProbe
             string name = names[buff.Blueprint]; var unit = buff.Owner.Unit;
             if (Is("rush-stays") && name == "CavalierFlameRushBuff") Units["riderMount"].Stats.Speed.AddModifier(10, (Fact)null, "defect", ModifierDescriptor.UntypedStackable);
             if (Is("control-keeps") && At(unit, "main") && name.StartsWith("CavalierTacticianShare")) unit.Descriptor.Progression.Features.AddFeature((BlueprintFeature)cockatriceNatives.ById["1a8149c09e0bdfc48a305ee6ac3729a8"]);
-            if (Is("share-renews") && At(unit, "owner") && name.StartsWith("CavalierTacticianShare")) { var own = (BlueprintFeature)unit.Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "ShakeItOff").Blueprint; Forget(unit); Quietly(() => unit.Descriptor.Progression.Features.AddFeature(own)); }
+            if ((Is("share-renews") && At(unit, "owner") || Is("share-renews-own") && At(unit, "rider") && At(buff.Context.MaybeCaster, "second")) && name.StartsWith("CavalierTacticianShare")) { var own = (BlueprintFeature)unit.Descriptor.Progression.Features.RawFacts.First(f => names[f.Blueprint] == "ShakeItOff").Blueprint; Forget(unit); Quietly(() => unit.Descriptor.Progression.Features.AddFeature(own)); }
             if ((Is("share-drops-all") && At(unit, "ownerMount") && At(buff.Context.MaybeCaster, "second") || Is("share-takes-own") && At(unit, "owner")) && name.StartsWith("CavalierTacticianShare")) Forget(unit);
         }
         public void HandleUnitLifeStateChanged(UnitEntityData unit, UnitLifeState previous) { if (Is("marks-fall") && !unit.Descriptor.State.IsConscious && At(unit, "second")) foreach (var mark in Marks(Units["t-foe"]).Where(b => b.Context.MaybeCaster == unit)) mark.Remove(); }

@@ -51,6 +51,12 @@ Refuse $pawBase 'before he agreed again' 'a consent that outlived its grant' { p
 # Review r01: each counterexample it names.
 function Same([string]$Plan, [string]$Change, [string]$Name) { Accept (New-KmcPlanSample $kmc "cav06-plan-$Plan-01" $Change) "$Plan $Name" }
 foreach ($plan in 'paw-l15','paw-base') { Same $plan 'main-late' 'with the ally''s initiative long after the hostile''s' }
+# The order of the two is what the case is about: without the plan's wait for him the hostile casts while the ally still waits, and the old ward's
+# silence would prove nothing.
+$early = New-KmcPlanSample $kmc 'cav06-plan-paw-base-01' 'main-unwaited'; $unwaited = (ConvertFrom-Json -InputObject $early).game.cavalierIsolatedCold.combatFixture.plan; $late = (ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc 'cav06-plan-paw-base-01' 'main-late')).game.cavalierIsolatedCold.combatFixture.plan
+$hostile = @($unwaited.events | Where-Object { $_.step -ceq 'flare-old' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.unit -ceq 't-caster' }); $asked = @((Row $late 'main-ready').before | Where-Object { $_.unit -ceq 'main' })[0]; $then = @((Row $late 'main-ready').after | Where-Object { $_.unit -ceq 'main' })[0]
+Check ($hostile.Count -eq 1 -and $hostile[0].result -ceq 'Success' -and (At $unwaited 'flare-old' 'save').able[0] -eq $false -and $asked.waits -eq $true -and $then.waits -eq $false) 'OFFLINE in that order the hostile is ready while the ally still waits, and the plan''s wait for him lasts until he is ready'
+Refused (Read-Sample $early $null) 'could not react at the save of flare-old' 'that fight without the wait for the ally'
 Same 'shroud-l15' 'ally-weak' 'with an ally whose hit any reduction swallows'
 Refuse $pawBase 'could not react at the save of flare-old' 'an old ward silent because its recipient still waited for his initiative' { param($p) (At $p 'flare-old' 'save').able[0] = $false }
 Refuse $pawBase 'could not react at the save of flare-old' 'a recipient who could not act' { param($p) (At $p 'flare-old' 'save').able[1] = $false }
@@ -87,6 +93,13 @@ foreach ($plan in @('paw-l15','flare-refused'), @('paw-base','flare-old'), @('pa
     Six $plan[0] 'ward-refreshed' "$($plan[1]) end of the ward afterwards" 'a silent ward starts its minute again'
 }
 foreach ($sample in @($pawDay,1), @($pawTurns,12)) { Refuse $sample[0] "ward-will paid $($sample[1]) s" "a ward that costs $($sample[1]) s of the standard action" { param($p) @($p.events | Where-Object { $_.step -ceq 'ward-will' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[0] = $sample[1] } }
+# Review r02.
+Six 'paw-base' 'shield-slips' 'bite longsword in two hands' 'nothing in his other hand after the retraining'
+Refuse $pawBase 'slay longsword in two hands' 'a longsword whose grip was not seen' { param($p) @($p.events | Where-Object { $_.step -ceq 'slay' -and $_.k -ceq 'weapon' }) | ForEach-Object { $_.PSObject.Properties.Remove('twoHanded') } }
+Six 'paw-base' 'slayer-cancelled' 'slay additional damage' 'the other channel takes Giant Slayer back'
+Six 'paw-base' 'slayer-always' 'bite additional damage' 'every attack he is compared with has the 7 as well'
+Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward that leaves a standard action spent outside combat' { param($p) @((Row $p 'ward-old').after | Where-Object { $_.unit -ceq 'rider' })[0].actions[0] = 6 }
+Refuse $pawBase 'ward-old paid a standard action outside combat' 'a ward charged outside combat at its act' { param($p) if (@((Row $p 'ward-old').before | Where-Object { $_.unit -ceq 'rider' })[0].combat) { throw 'The old ward is cast in combat.' }; @($p.events | Where-Object { $_.step -ceq 'ward-old' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[0] = 6 }
 # The vocabulary added for them.
 $kept = $good; $good = (Get-KmcCavalierPlanSelection 'cav06-plan-shroud-l15-01').text
 Broken { param($p) (Of $p 'main-near').PSObject.Properties.Remove('most') } 'a second band without its end'

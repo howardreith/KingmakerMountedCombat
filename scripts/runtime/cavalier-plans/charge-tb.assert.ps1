@@ -27,7 +27,7 @@ function Once([string]$Step) {
     $turns = $null -ne (Get-KmcPlanField $shell[1] 'turn'); $paid = @($shell[1].paid); foreach ($i in 0,1) { Assert-KmcPlanEqual ([double]$before[$i]) 0 "$Step action $i before" }
     if ([Math]::Abs([double]$paid[0] - 6) -gt 0.15 -or [double]$paid[1] -ne $(if ($turns) { 3 } else { 0 }) -or [double]$paid[2] -gt [double]$before[2]) { throw "The ability of $Step paid $($paid -join '/')." }
     for ($i = 0; $i -lt $swings.Count; $i++) {
-        $act = $order[$i + 1]; if ($swings[$i].order -ne $r.order -or $swings[$i].n -gt $act.n -or $i -and $swings[$i].n -lt $order[$i].n -or $act.n -lt $shell[2].n -or $act.result -cne $(if ($i -eq $swings.Count - 1) { 'Success' } else { 'None' })) { throw "Act $i of $Step is not its own swing's." }
+        $act = $order[$i + 1]; if ($swings[$i].order -ne $r.order -or $swings[$i].n -gt $act.n -or ($i -and $swings[$i].n -lt $order[$i].n) -or $act.n -lt $shell[2].n -or $act.result -cne $(if ($i -eq $swings.Count - 1) { 'Success' } else { 'None' })) { throw "Act $i of $Step is not its own swing's." }
         $gone = [double]$act.t - [double]$shell[1].t; $now = @($act.paid); if ([Math]::Abs([double]$now[0] - $(if ($turns) { 6 } else { [Math]::Max(0.0, [double]$paid[0] - $gone) })) -gt 0.15 -or [double]$now[1] -ne [double]$paid[1]) { throw "Act $i of $Step left $($now -join '/') $gone s after $($paid -join '/')." }
     }
     if (@(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' } | Where-Object { $_.command -notin @($r.command, $r.order) -and $_.type -cne 'UnitAttackOfOpportunity' }).Count -or @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }).Count) { throw "$Step holds an act beside the charge." }

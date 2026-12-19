@@ -28,6 +28,7 @@
     {"id": "pet-near", "do": "place", "unit": "ownerMount", "of": "rider", "min": 3, "max": 5.5},
     {"id": "second-near", "do": "place", "unit": "second", "of": "rider", "min": 3, "max": 6},
     {"id": "owner-before", "do": "wait", "for": "fact", "unit": "owner", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": true, "within": 10},
+    {"id": "rider-before", "do": "wait", "for": "fact", "unit": "rider", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": true, "within": 10},
     {"id": "pet-before", "do": "wait", "for": "fact", "unit": "ownerMount", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": false, "within": 10},
     {"id": "mount-before", "do": "wait", "for": "fact", "unit": "riderMount", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": false, "within": 10},
     {"id": "main-before", "do": "wait", "for": "fact", "unit": "main", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": false, "within": 10},

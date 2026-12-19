@@ -631,6 +631,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 catch (Exception error) { coldFailures.Add("Charge mode cleanup: " + error); }
             }
             var returned = ReturnHeld();
+            // Every hire and retraining, in a plan or not: nothing is settled while the native builder it left is open.
+            if (!ReleaseBuilder()) returned = false;
             // As in normal fixture ticks, let the isolated world advance while a failed
             // turn-based case is still returning its actors. Never advance a dialog.
             if ((fixtureAdmission?.StrikeTurns == true || fixtureAdmission?.Plan == true) && !fixtureSettled) ResumePlay();
