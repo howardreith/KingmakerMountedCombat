@@ -200,6 +200,7 @@
         "src/KingmakerMountedCombat/Diagnostics/CavalierPublicSteps.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublic.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublicCold.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublicCustody.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCreate.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierIsolatedCold.cs",
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
@@ -207,8 +208,11 @@
         "src/KingmakerMountedCombat/Integration/CavalierClassService.cs",
         "src/KingmakerMountedCombat/Integration/MountedRemovalPreparation.cs",
         "tools/KmcRemovalObserver/ObserverRequest.cs",
+        "tools/KmcRemovalObserver/CavalierAbsence.cs",
+        "tools/KmcRemovalObserver/RemovalObserverSession.cs",
         "scripts/Test-CavalierPublic.ps1",
         "scripts/cavalier/CavalierPublicProbe.cs",
+        "scripts/cavalier/CavalierPublicWorld.cs",
         "scripts/runtime/CavalierPublic.ps1"
       ],
       "focusedTests": [

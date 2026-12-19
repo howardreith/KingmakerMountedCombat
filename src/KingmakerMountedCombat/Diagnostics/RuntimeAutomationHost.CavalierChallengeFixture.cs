@@ -579,7 +579,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // returned then is recorded and fails.
         private bool PlayMayGoOn()
         {
-            if (CavalierDialogShown()) return false;
+            // PublicLost is the admission of the Sprint 08B runs, which have no fixture; it is null for every other run.
+            if (CavalierDialogShown() || publicEnding || PublicLost(true) != null) return false;
             if (fixtureAdmission?.Plan != true) return true;
             try { PlanLive(); return true; }
             catch (Exception error) { plan["custodyLost"] = error.Message; return false; }

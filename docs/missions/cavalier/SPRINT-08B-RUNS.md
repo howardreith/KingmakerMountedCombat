@@ -10,11 +10,11 @@ Branch `codex/kmc-cav-08-scenarios`. Built to `SPRINT-08B-DESIGN.md`. **Nothing 
 | **BASE** | `cavalier-public-base`, `cav08-public-base-01` `-02`, with `-BaseGameOnly` | nothing | the same two | 10 |
 | **PUB-COLD** | `cavalier-public-cold`, `cav08-public-cold-01` `-02` | the Manual of a PUB run | nothing | 8 |
 | **REM** | `cavalier-removal`, `cav08-removal-01` `-02` | the Manual of a PUB run | `Manual_2_KMC_CLEANUP` | 11 |
-| **REM-ABSENT** | `cavalier-removal-absent`, `cav08-removal-absent-01` `-02`, with `-ObserverPackagePath` | the cleanup save of a REM run | nothing (the game counts the load in the save's header) | 12 checks of the observer |
+| **REM-ABSENT** | `cavalier-removal-absent`, `cav08-removal-absent-01` `-02`, with `-ObserverPackagePath` | the cleanup save of a REM run | nothing (the game counts the load in the save's header) | 15 checks of the observer |
 | **PRE** | `cavalier-public-pre`, `cav08-public-pre-01` `-02` | `Auto_1.zks` of `cavalier-create-ac9ecd65-live-1`, pinned | nothing | 6 |
 
 Each needs `-CavalierDisplayPlanSha256` and the absolute `-PackagePath`, a loading run also `-PersistenceSourceRunId` and `-ExpectedPersistenceSourceSha256`. The outer
-budget is 840 seconds, the game's own 600. Order: PUB, then PUB-COLD and REM, then REM-ABSENT. BASE and PRE stand alone.
+budget is 840 seconds, the game's own 600; the observer of REM-ABSENT stops itself after 300. Order: PUB, then PUB-COLD and REM, then REM-ABSENT. BASE and PRE stand alone.
 
 ## Who may reach the public offer
 
@@ -23,7 +23,17 @@ budget is 840 seconds, the game's own 600. Order: PUB, then PUB-COLD and REM, th
 | Launcher, before the ledger and again under the lock | `HEAD~1..HEAD` is exactly the one switch line. The branch is `codex/mounted-combat-cavalier-sprint08-<first 8 of HEAD>`. `origin/main` is known, does not contain HEAD and has the switch on nowhere. The DLL in the package sets the switch to true, read from its own code. The producer of a loading run has one completed launch, a passed result and unchanged files, and ran the same candidate |
 | Game, first stage | The switch is on and the launcher's transaction is live. Otherwise the run ends before its isolation and world: "this build is not the private candidate" |
 | Game, every frame of the offer | Declared scenario and run id, the switch, the run's own isolated save root (both save authorities and the native save path), the launcher's lock and its launch phase. `CavalierPublicOffer`, asked by the composition root |
-| Game, before every step, so after every wait | The same again. The first condition lost ends the run, closes any open level and takes the class back |
+| Game, every frame from the main menu to the result | The launcher's lock and launch phase and a screen without a message box; once the isolation stands, all of the row above. Asked whether or not the class is offered yet |
+| Game, before every change: isolation, new game, load, each step, each save, and inside the menu's callbacks | The same, and the launcher's whole transaction: state file, token and running process. Nothing follows a first failure, also within one step |
+| Game, from the offer until the run closes it | The class is still published, by the same publication, and in the native list |
+| Observer of REM-ABSENT, every frame and inside the callback that loads | The launcher's lock and launch phase, no message box, no save asked for |
+
+## How a run ends
+
+A run that has to stop closes the offer and takes the class back in the same frame. It pauses an ordinary world; an open level-up window stays open, because closing it would let
+the world under it go on. It gives no further order. Its result comes only when the game is neither loading nor saving: no loading process, no commit to disk, no save worker, no
+unclosed write, no pending menu callback, no removal check. The first three are waited for without a limit, the others 150 seconds. The launcher's own limit stands behind both.
+A setting that cannot be given back fails the run it was changed in.
 
 The host never publishes the class itself. The record names the route, and the readers refuse any other.
 
@@ -38,17 +48,37 @@ nothing, the redrawn window has no such row.
 **The window's rows are reported apart.** The final reader prints `proved` or `not shown: <why>`. A failure there does not fail the run, because two other runs need its campaign,
 and it is never counted as shown.
 
+A class that another mod adds to the list meanwhile stays there, and the run says `INCONCLUSIVE`. It is no fault of the class, and no proof either.
+
 **PUB-COLD.** New process, the class offered from the main menu on. Both characters, pets, choices, uses, toggles and kept action bar slots as PUB recorded them right before its
 save. The human takes level 2 from the public list.
 
-**PRE.** A campaign of an earlier build, saved before any Cavalier, loads with the class offered. The removal check finds nothing in it.
+**PRE.** A campaign of an earlier build, saved before any Cavalier, loads with the class offered. The removal check finds nothing in it. The main character has every feature the
+older run recorded, and the party is the same.
 
-**REM.** A Danger Ward on the main character; his bar shows the lent toggle. The human mounts. The ward ends. The removal is refused: both Cavaliers, both companions, and the
-toggle's slot exactly when the bar still holds it. No file, nobody dismounted. An open level that took the class refuses the switch-off, and the manager's setting stays on; canceled,
-it holds nothing. Both are retrained as Fighters. The removal is accepted: one `KMC_CLEANUP`, checked by the product, the bars' memory as before. The mod is switched off.
+**REM.** The halfling casts the Will ward: successful, one use, on himself and on the main character, whose bar shows the lent toggle. The human mounts. The ward ends. The removal is
+refused for its content and for no other reason: each Cavalier with every feature, ability and use he was loaded with, each companion by its kind, and the toggle's slot exactly
+when the bar still holds it. No file, nobody dismounted. The manager's own switch during an open level that took the class: it writes its setting, asks, is refused, stays on, and its
+setting is on again; the level canceled, nothing holds it. Both are retrained as Fighters. The removal is accepted: one `KMC_CLEANUP`, checked by the product, the bars' memory kept.
+The same switch then turns the mod off.
+
+A bar that takes nothing by itself (a setting of the game, or no free slot) does not stop REM. The reader then prints that the kept slot was not shown. A cold run whose save has no
+ability of the class on a bar says the same about the slots.
 
 **REM-ABSENT.** The existing observer starts the game with the mod taken out of the staged copy and loads that save: same campaign, the main character and both retrained ones in the
-party, no unit, patch or complaint of the mod, ordinary movement, and no member of the save changed but its header.
+party, both Fighters of level 2 without a companion, the two old companions nowhere, no unit or patch of the mod, ordinary movement. The observer looks for every identity the
+removed build registers, as that build listed them in REM: the game looked up none of them. It refuses any save before it begins. In the save only the header's count of loads changed.
+
+## What removal costs the player
+
+Retraining is the game's own rebuild. It keeps the character, his experience, his portrait and his place. REM records the following before and after; it judges none of it.
+
+- All 140 action bar slots are emptied. The bar fills itself again only if that setting is on.
+- The ability set to repeat by itself (auto-use) is cleared.
+- All equipment goes to the shared inventory and has to be put on again. The old choices, feats and skill ranks are gone.
+- Running effects end, except the few the game restores after a retraining.
+- The old companion is gone for good, with its levels and whatever layout it had. Its equipment is recorded, so the first run shows where it goes.
+- The trainer takes his price and a day. REM goes without him, so it does not show either.
 
 ## What they do not show
 
@@ -60,18 +90,25 @@ party, no unit, patch or complaint of the mod, ordinary movement, and no member 
 
 ## Offline, and what it hides
 
-`Test-CavalierPublic.ps1` plays every stage on the compiled product: its own gate over real lock files and save authorities, its class service, its class list, its action bar and
-removal scan, and the genuine level-up of the game. Each run is also given up by the launcher at every one of its steps. The readers accept these records and refuse more than 120
-altered ones. The launcher's admission runs on small repositories, DLLs and producers, and its reader scripts run whole.
+`Test-CavalierPublic.ps1` runs the compiled host's own update, frame by frame, from the main menu to the result. Real in it: the host's stages, steps, custody and ending, over real
+lock files and save authorities; the class service, class list, removal scan and the memory of the action bars; the manager's own switch with the product's answer to it; the
+genuine level-up of the game. Each run is given up by the launcher, and stopped by a message box, at every place it can be in, also while it loads and while a save is still being
+written. The readers accept these records and refuse about 200 altered ones. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
+and the observer's guard is asked over real lock files.
+
+The host's own time limit (600 seconds), its constructor and the observer's frames are only read, not played.
 
 Stood in for by name, so **first shown in the game**:
 
+- the isolation itself, the menu, loading, the writing of a save and how long each takes;
+- the message box;
 - the hire itself, the map, the portrait and statistics of a new character;
 - the pets and their own levels, and how long they take;
 - uses right after a hire (here always full), time, the minute of the ward;
 - the window's rows and their redraw;
 - when a bar is filled and when it lets go of a slot;
-- casting, mounting, the retraining's replacement of a character, the save and its scan;
+- casting, mounting, the retraining's replacement of a character, the scan of the cleanup save;
+- what the services do when the mod is switched off and on, and the counts of mounted controls and commands;
 - the engine's behavior without the mod.
 
 ## Evidence of a first failure
@@ -85,7 +122,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL grows by about 38 KB, to 10,409,984 bytes with the final order stack (`c258a8ca`) merged. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
+The DLL has 10,423,808 bytes with the final order stack (`c258a8ca`) merged, about 52 KB of it for these runs. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
 
 ## OWN, for the plan engine
 
