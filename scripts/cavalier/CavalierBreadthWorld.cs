@@ -35,8 +35,9 @@ public static partial class CavalierChassisProbe
         call("UnitEntityData.set_IsDeathRevealed", typeof(CavalierChassisProbe), "Revealed"); call("RuleSkillCheck..ctor", typeof(CavalierChassisProbe), "Checked"); Type defense = Integration("MountedCombatDefenseService");
         // The check's own body reads the engine's frame clock, so it runs here as a copy with that one read replaced.
         HarmonyLib.Harmony.ReversePatch(defense.GetMethod("Resolve", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("DefenseResolve", F)), typeof(CavalierChassisProbe).GetMethod("DefenseReads", F));
-        call("MountedCombatDefenseService.Resolve", typeof(CavalierChassisProbe), "DefenseResolve"); foreach (string caller in new[] { "ResolveAttack", "RollCheck" }) calls(defense.GetMethod(caller, F));
+        call("MountedCombatDefenseService.Resolve", typeof(CavalierChassisProbe), "DefenseResolve"); call("MountedShieldService.ContributeToCheck", typeof(CavalierChassisProbe), "NoShield"); foreach (string caller in new[] { "ResolveAttack", "RollCheck" }) calls(defense.GetMethod(caller, F));
     }
+    static int NoShield(object service, RuleSkillCheck check, UnitEntityData rider, UnitEntityData mount) { return 0; }
     static void DefenseResolve(object service, RuleAttackRoll rule, UnitEntityData rider, UnitEntityData mount) { throw new InvalidOperationException("the copy is missing"); }
     static IEnumerable<HarmonyLib.CodeInstruction> DefenseReads(IEnumerable<HarmonyLib.CodeInstruction> instructions)
     {
