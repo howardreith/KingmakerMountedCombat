@@ -384,7 +384,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
-            try { if (planMode != null) plan["abortedMode"] = PlanEndMode(); }
+            // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
+            try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
                 planTrace.Dispose();
@@ -397,7 +398,10 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool SettlePlan()
         {
             if (fixtureAdmission?.Plan != true || planSelection == null) return true;
-            if (CavalierDialogShown() || !PlanPeace(Game.Instance) || !PlanIdle()) return false;
+            plan["stopHeld"] = !PlayMayGoOn();
+            if ((bool)plan["stopHeld"]) return false;
+            if (planMode != null) plan["abortedMode"] = PlanEndMode();
+            if (!PlanPeace(Game.Instance) || !PlanIdle()) return false;
             var rider = PlanMountedRider();
             if (rider == null) return PlanControlsSettled() && (bool)(plan["reselected"] = PlanReselect());
             if (planDismounting || !nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled) return false;

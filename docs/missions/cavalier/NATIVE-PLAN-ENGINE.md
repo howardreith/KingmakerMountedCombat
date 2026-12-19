@@ -21,6 +21,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 4. Everything else is the existing combat fixture: read-only foundation `cav02-foundation-horse-01`, isolated save root, no save, transaction lock, launch phase, private publication, display plan, session stamp, settlement and restoration. No plan code is reachable without it.
 5. Custody is checked before every resumption of every plan sequence (`PlanFlatten`): first the launcher's launch phase and lock, then `CavalierCombatFixtureAdmission.AssertLive`. Whatever follows a wait therefore runs in the frame of its own check. A forced die asks for the launch phase and the lock again; without them every declaration is disarmed and the run is faulted. Retraining takes each native builder in the same call that opened it (the first by the respec, every later one by the commit before it) and commits or cancels only that one.
 6. An early end (a fault, a lost custody, the deadline) goes through the fixture's cleanup: combat over, each pair dismounted, then the selection the plan found, verified. Without all of these the fixture is not settled.
+7. A run stopped by a native dialog, or by lost custody, stays as it is. No `finally` block and no cleanup lets the game go on, changes its combat mode, dismounts or selects: `PlayMayGoOn` is asked before each of these, and what could not be returned is recorded (`stopHeld`, `modeHeld`, `pauseRestored`) and fails the run. The dice, the observers and the AI lease are always released.
 
 ## Plan
 
