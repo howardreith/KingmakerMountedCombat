@@ -225,7 +225,7 @@ public static partial class CavalierChassisProbe
         {
             var d = Unit(natives.Human, false, cavalier > 0 ? (BlueprintCharacterClass)Get(cockatriceGraph, "Class") : null, cavalier); var unit = Entity(d, "00000000-0000-4000-8000-" + (number == 0 ? units.Count + 1 : number).ToString("d12")); d.Progression.Features.RawFacts.Clear();
             CavalierChassisProbe.Put(d, typeof(BuffCollection), new BuffCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitState), new UnitState(d)); CavalierChassisProbe.Put(d, typeof(CharacterStats), new CharacterStats(d)); CavalierChassisProbe.Put(d, typeof(UnitPartsManager), new UnitPartsManager(d));
-            CavalierChassisProbe.Put(d, typeof(AbilityCollection), new AbilityCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitAbilityResourceCollection), new UnitAbilityResourceCollection(d)); var faction = New<BlueprintFaction>("Faction"); faction.IsDirectlyControllable = !name.StartsWith("t-"); CavalierChassisProbe.Put(d, typeof(BlueprintFaction), faction); CavalierChassisProbe.Field(d, "UISettings", Blank(typeof(UnitDescriptor).GetField("UISettings", F).FieldType)); var kind = New<BlueprintUnit>("Unit"); kind.Size = Size.Medium; SetMember(d, "Blueprint", kind);
+            CavalierChassisProbe.Put(d, typeof(AbilityCollection), new AbilityCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitAbilityResourceCollection), new UnitAbilityResourceCollection(d)); var faction = New<BlueprintFaction>("Faction"); faction.IsDirectlyControllable = !name.StartsWith("t-"); CavalierChassisProbe.Put(d, typeof(BlueprintFaction), faction); CavalierChassisProbe.Field(d, "UISettings", Blank(typeof(UnitDescriptor).GetField("UISettings", F).FieldType)); var kind = New<BlueprintUnit>("Unit"); kind.AssetGuid = new string('0', 32); kind.Size = Size.Medium; SetMember(d, "Blueprint", kind);
             CavalierChassisProbe.Put(d, typeof(ActivatableAbilityCollection), new ActivatableAbilityCollection(d)); var alignment = new UnitAlignment(d); alignment.Initialize(Alignment.LawfulGood); CavalierChassisProbe.Put(d, typeof(UnitAlignment), alignment); SetMember(d.Progression, "CharacterLevel", Math.Max(1, cavalier));
             var s = d.Stats; foreach (var stat in s.Attributes) stat.BaseValue = 10; s.Strength.BaseValue = 18; s.Dexterity.BaseValue = 14; s.Charisma.BaseValue = 14; s.HitPoints.BaseValue = 400; s.BaseAttackBonus.BaseValue = Math.Max(1, cavalier); s.Reach.BaseValue = 5; s.Speed.BaseValue = body > 0.8f ? 50 : 30; s.SkillPersuasion.BaseValue = Math.Max(1, cavalier);
             CavalierChassisProbe.Put(unit, typeof(UnitCombatState), new UnitCombatState(unit)); CavalierChassisProbe.Put(unit, typeof(UnitCommands), new UnitCommands(unit)); unit.CombatState.AttackOfOpportunityCount = 1;
@@ -247,6 +247,7 @@ public static partial class CavalierChassisProbe
                 if (pair.at >= from && pair.at <= to) features.AddFeature((BlueprintFeature)Print(pair.key));
             foreach (var entry in CockatriceEntries(cockatriceGraph, order).Where(e => e.Level >= from && e.Level <= to)) foreach (var feature in entry.Features.OfType<BlueprintFeature>().Where(f => !(f is BlueprintFeatureSelection))) features.AddFeature(feature);
             foreach (var chosen in (plan["actors"][name]["choices"] as JObject ?? new JObject()).Properties().Where(p => int.Parse(p.Name) >= from && int.Parse(p.Name) <= to).SelectMany(p => ((JObject)p.Value).Properties()).Where(p => ((string)p.Value).StartsWith("Order.Sword.Honor"))) features.AddFeature((BlueprintFeature)Print(chosen.Value));
+            Teach(name, from, to);
         }
         // Level by level, as the native builder: a higher level raises a pool's maximum and leaves its amount; only the creation and a rest fill it.
         void Grow(string name, int from, int to)
@@ -406,10 +407,11 @@ public static partial class CavalierChassisProbe
             // The fixture's own bound, asked as it asks it, and its two hostiles at a time.
             if (!(bool)Invoke(K("KingmakerMountedCombat.Domain.MountedCombatSpatialPolicy"), "IsWithinDiagnosticSpawnBounds", Math.Abs(x - units[(string)step["actor"]].Position.x))) throw new InvalidOperationException("Step " + step["id"] + ": the hostile's place is outside the bounded rider-relative range");
             if (units.Keys.Count(n => n.StartsWith("t-") && !gone.Contains(n)) >= 2) throw new InvalidOperationException("Step " + step["id"] + ": two hostiles are already present"); Add(name, 0.5f, x, 0); var unit = units[name];
-            unit.Stats.HitPoints.BaseValue = (int)spec["hp"]; unit.Stats.Strength.BaseValue = 14; unit.Stats.BaseAttackBonus.BaseValue = 2; result["injected"] = new JObject { { "fit", spec["fit"] }, { "facts", spec["facts"] } };
+            unit.Stats.HitPoints.BaseValue = (int?)spec["hp"] ?? 256; unit.Stats.Strength.BaseValue = 14; unit.Stats.BaseAttackBonus.BaseValue = 2; result["injected"] = new JObject { { "fit", spec["fit"] }, { "facts", spec["facts"] } };
             var features = new JArray(); Furnish(unit, spec, features);
             if (spec["fit"] != null) { try { K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanFit", F).Invoke(null, new object[] { units[(string)spec["fit"]["by"] ?? (string)step["actor"]], unit, spec["fit"], result }); } catch (TargetInvocationException error) { throw error.InnerException; } }
             result["target"] = new JObject { { "name", name }, { "id", unit.UniqueId }, { "hostile", true }, { "noLoot", true }, { "noXp", true }, { "canProne", true }, { "undead", unit.Descriptor.IsUndead }, { "size", unit.Descriptor.State.Size.ToString() }, { "features", features } };
+            if ((bool?)step["peace"] == true) { Pass(0.1); return; }
             if (OrderStubs.Fighting) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, true); EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); FlameWorld.Initiative(new[] { unit }); } else Fight(true); Pass(0.1);
         }
         // The running turn has ended; the next one begins with the next unit's.
@@ -484,17 +486,19 @@ public static partial class CavalierChassisProbe
                         case "stop": if (held != null && held.Index < held.Count) Phase(held.Command, false, UnitCommand.ResultType.Interrupt); holding = null; held = null; result["stopped"] = true; break;
                         case "observe": result["units"] = new JArray(step["units"].Select(n => State((string)n)).ToArray()); break;
                         case "mode": if (rows.Count > 1) result["restored"] = Returned(); OrderStubs.TurnBased = (bool)step["turnBased"]; OrderStubs.Current = null; Field(game.TurnBasedCombatController, "m_CurrentTurn", null); break;
+                        case "save": Save(result); break;
                         case "end": Over(); break;
                         case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); } else Wait(step, on); break;
                         default: throw new InvalidOperationException("The offline world plays no step " + kind);
                     }
                     traceType.GetMethod("Flush", F).Invoke(trace, null);
                     row["after"] = new JArray(seen.Where(n => !gone.Contains(n)).Select(State).ToArray()); row["done"] = new JObject { { "f", frame }, { "t", now() }, { "events", Events.Count } };
+                    if (Loaded != "" && kind == "save") { Load((double)result["committed"]["gameSeconds"]); break; }
                 }
             }
             finally { EventBus.Unsubscribe(flame); ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(banner); CavalierChassisProbe.Ride(null, null, null); }
             return new JObject { { "steps", rows }, { "events", Events }, { "forced", (JArray)Get(trace, "Forced") }, { "errors", (JArray)Get(trace, "Errors") }, { "mode", Returned() }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Get(trace, "DiceReleased") },
-                { "units", new JObject(units.Select(u => new JProperty(u.Key, new JObject { { "id", u.Value.UniqueId }, { "blueprint", "offline" } })).ToArray()) }, { "reports", new JArray(reported.Concat(CockatriceStubs.Faults).ToArray()) } };
+                { "units", new JObject(units.Select(u => new JProperty(u.Key, new JObject { { "id", u.Value.UniqueId }, { "blueprint", "offline" } })).ToArray()) }, { "own", own }, { "reports", new JArray(reported.Concat(CockatriceStubs.Faults).ToArray()) } };
         }
         static JObject Returned() { return new JObject { { "turnBased", OrderStubs.TurnBased }, { "modeRestored", true }, { "autoEndRestored", true } }; }
         void Wait(JObject step, string on)
@@ -539,7 +543,8 @@ public static partial class CavalierChassisProbe
     }
 
     // One plan (its JSON text) played to its end. fault names one deliberate defect for the readers to refuse, or is empty.
-    public static string PlayOrderPlan(Assembly product, string text, string fault)
+    public static string PlayOrderPlan(Assembly product, string text, string fault) { return PlayOrderPlan(product, text, fault, ""); }
+    public static string PlayOrderPlan(Assembly product, string text, string fault, string loaded)
     {
         CockatriceStart(product); orderFault = fault ?? ""; reported.Clear(); CockatriceStubs.Faults.Clear(); swordLog.Clear(); field.Clear(); const string owner = "kmc.test.cavalier.orderworld"; var plan = JObject.Parse(text);
         OrderStubs.TurnBased = OrderStubs.Fighting = false; OrderStubs.Current = null; OrderStubs.Hands.Clear(); OrderStubs.Party.Clear(); OrderStubs.Bodies.Clear(); ridden = ridingIt = null;
@@ -589,7 +594,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
             harmony.Patch(K("KingmakerMountedCombat.Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleRollD20) }), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Silent", F)), null, null); silent = null;
-            SixthStart(game, harmony, calls, hook);
+            SixthStart(game, harmony, calls, hook); OwnStart(calls);
             var blade = SwordWeapon(false); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);
 
             cockatriceNatives = NativeLibrary(); cockatriceGraph = Register(cockatriceNatives.ById, cockatriceNatives.All); NativeEffects(cockatriceNatives); Traits(); FlameWorld.Furnish(cockatriceNatives); SixthEffects(cockatriceNatives); SixthService(cockatriceNatives); mark = (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark");
@@ -598,7 +603,7 @@ public static partial class CavalierChassisProbe
             var session = new object(); var reader = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(cockatriceGraph.GetType()).Invoke(null, new[] { cockatriceGraph });
             Invoke(service, "Start", new object[] { new Action<string>(reported.Add), reader, new Func<object>(() => session), new Func<IEnumerable<UnitEntityData>>(() => field), new Action<Buff>(b => b.Remove()) });
             Func<UnitEntityData, UnitEntityData> mountOf = unit => ReferenceEquals(unit, ridingIt) ? ridden : null; liege.GetField("MountOf", F).SetValue(null, mountOf); cockatrice.GetField("MountOf", F).SetValue(null, mountOf);
-            return new OrderPlay(plan, cockatriceNatives, game).Play().ToString(Newtonsoft.Json.Formatting.None);
+            return new OrderPlay(plan, cockatriceNatives, game) { Loaded = loaded }.Play().ToString(Newtonsoft.Json.Formatting.None);
         }
         finally
         {

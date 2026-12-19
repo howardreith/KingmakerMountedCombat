@@ -19,11 +19,11 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierFlameWorld.cs, CavalierOwnWorld.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
-    $rows = @($old.plans | ForEach-Object { '    {{ "name": "{0}", "sha256": "{1}", "runs": [{2}] }}' -f $_.name, (Get-KmcPlanHash (Read-KmcPlanText (Join-Path $plans ($_.name + '.json')))), ((@($_.runs) | ForEach-Object { '"' + $_ + '"' }) -join ', ') })
+    $rows = @($old.plans | ForEach-Object { '    {{ "name": "{0}", "sha256": "{1}", "runs": [{2}]{3} }}' -f $_.name, (Get-KmcPlanHash (Read-KmcPlanText (Join-Path $plans ($_.name + '.json')))), ((@($_.runs) | ForEach-Object { '"' + $_ + '"' }) -join ', '), $(if (Get-KmcPlanField $_ 'save') { ', "save": "' + $_.save + '"' }) })
     [IO.File]::WriteAllText($path, "{`n  `"schema`": 1,`n  `"plans`": [`n" + ($rows -join ",`n") + "`n  ]`n}`n", (New-Object Text.UTF8Encoding($false)))
 }
 

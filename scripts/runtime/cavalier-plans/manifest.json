@@ -16,6 +16,7 @@
     { "name": "flame-l5", "sha256": "95babd137576a92a1d31e7387372721a042f7ad500d66c81bfdf41471157f46f", "runs": ["cav07-plan-flame-l5-01", "cav07-plan-flame-l5-02"] },
     { "name": "flame-turns", "sha256": "823fcb57127667b3a9d62f3067cdf68090fca9ff573c707937e44fb099bf7c86", "runs": ["cav07-plan-flame-turns-01", "cav07-plan-flame-turns-02"] },
     { "name": "flame-l15", "sha256": "96a68a139b83dc5d0535718f1ac8f85f44bbe9c128b89ab260af9f7eaba2b543", "runs": ["cav07-plan-flame-l15-01", "cav07-plan-flame-l15-02"] },
-    { "name": "flame-blaze", "sha256": "f8c347a4f0943bfd4b26891c95d707d7ce037e1b22f6436abea417fa6b4dad06", "runs": ["cav07-plan-flame-blaze-01", "cav07-plan-flame-blaze-02"] }
+    { "name": "flame-blaze", "sha256": "f8c347a4f0943bfd4b26891c95d707d7ce037e1b22f6436abea417fa6b4dad06", "runs": ["cav07-plan-flame-blaze-01", "cav07-plan-flame-blaze-02"] },
+    { "name": "own-save", "sha256": "833594650c4f7af9f15d0f944666b98eaf8c8eb179fd1e3eaec30e1856de60a1", "runs": ["cav08-plan-own-save-01", "cav08-plan-own-save-02"], "save": "Manual_2_KMC_CAV_OWN.zks" }
   ]
 }
