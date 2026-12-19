@@ -31,6 +31,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly Queue<PublicStep> publicSteps = new Queue<PublicStep>();
         private double publicStepSince = -1;
         private JObject publicRows;
+        private LevelUpController publicSession;
         private bool publicClosed;
 
         internal bool AdmitsPublicOffer => publicOffer != null && publicOffer.Admits();
@@ -158,11 +159,19 @@ namespace KingmakerMountedCombat.Diagnostics
             if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default && elapsedSeconds - createStageStarted < 10) return;
             if (game.CurrentMode != Kingmaker.GameModes.GameModeType.Default)
             {
-                publicRows["stillOpen"] = game.CurrentMode.ToString();
-                if (publicRows["problem"] == null) publicRows["problem"] = "The window did not close: " + game.CurrentMode + ".";
+                // Many windows of the game share this mode: only the run's own level-up window, still shown with the run's own level in it, is no
+                // fault of the campaign.
+                var window = game.UI.CharacterBuildController;
+                var open = new JObject { ["mode"] = game.CurrentMode.ToString(), ["shown"] = PublicWindowShown(window), ["ownLevel"] = publicSession != null && ReferenceEquals(window.LevelUpController, publicSession),
+                    ["unit"] = window.Unit?.Unit.UniqueId };
+                publicRows["stillOpen"] = open;
+                if (!open.Value<bool>("shown") || !open.Value<bool>("ownLevel")) throw new InvalidOperationException("The run does not end in ordinary play, and not in its own level-up window: " + open.ToString(Newtonsoft.Json.Formatting.None));
+                if (publicRows["problem"] == null) publicRows["problem"] = "The window did not close.";
             }
             FinishCavalierIsolatedCreate(service);
         }
+
+        private static bool PublicWindowShown(Kingmaker.UI.LevelUp.CharacterBuildController window) => window.IsShow && new[] { window }.All(shown => shown.gameObject.activeInHierarchy);
 
         private void PublicClosed(CavalierClassService service)
         {
@@ -179,7 +188,10 @@ namespace KingmakerMountedCombat.Diagnostics
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
             build.Choices[graph.BondSelection.AssetGuid] = graph.BondHorse.AssetGuid;
             build.Choices[graph.BondPawSelection.AssetGuid] = graph.BondRidingDog.AssetGuid;
-            build.OnSelection = (controller, state, record) => { if (ReferenceEquals(state.Selection, graph.OrderSelection)) into["ladder"] = CavalierPublicSteps.Ladder(controller, state, graph); };
+            build.OnSelection = (controller, state, record) => {
+                if (ReferenceEquals(state.Selection, graph.OrderSelection)) into["ladder"] = CavalierPublicSteps.Ladder(controller, state, graph);
+                if (ReferenceEquals(state.Selection, graph.TacticianSelection) || ReferenceEquals(state.Selection, graph.CombatSelection)) into["offered"] = CavalierPublicSteps.Offered(controller, state);
+            };
             into["builder"] = build.Levels;
             return build;
         }
@@ -297,6 +309,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Then("window", () => {
                 if (window.LevelUpController != null || window.HideInterface) throw new InvalidOperationException("The level-up window is busy or hidden.");
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(unit(), null, null, LevelUpState.CharBuildMode.LevelUp));
+                publicSession = window.LevelUpController;
             });
             Then("window rows", () => {
                 publicEvidence["window"] = window.CurrentPhase + "/" + (window.LevelUpController != null) + "/" + CavalierPublicSteps.Rows(window).Length;

@@ -6,6 +6,7 @@ using Kingmaker.Assets.UI.LevelUp;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Classes.Prerequisites;
+using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items.Slots;
@@ -37,6 +38,26 @@ namespace KingmakerMountedCombat.Diagnostics
             .Select(fact => fact.Blueprint.name + ":" + fact.GetRank()));
 
         private static JArray Features(UnitDescriptor unit) => Names(unit.Progression.Features.Enumerable.Select(fact => (fact.Blueprint?.name ?? "<null>") + ":" + fact.GetRank()));
+
+        private static readonly FieldInfo Chosen = typeof(UnitProgressionData).GetField("m_Selections", Members);
+
+        // The game keeps what was chosen where apart from the feature itself, and Tactician shares only a feat that has such an entry. Every
+        // entry of the mod's own choices, with the ranks at which the feature is held.
+        internal static JArray Selections(UnitDescriptor unit)
+        {
+            var rows = new List<JObject>();
+            foreach (var pair in (Dictionary<BlueprintFeatureSelection, FeatureSelectionData>)Chosen.GetValue(unit.Progression))
+                if (MountedRemovalPreparation.IsRegistered(pair.Key))
+                    foreach (var level in pair.Value.SelectionsByLevel)
+                        foreach (var feature in level.Value)
+                            rows.Add(new JObject { ["selection"] = pair.Key.AssetGuid, ["level"] = level.Key, ["feature"] = feature?.AssetGuid, ["name"] = feature?.name,
+                                ["held"] = new JArray(unit.Progression.Features.Enumerable.Where(fact => ReferenceEquals(fact.Blueprint, feature)).Select(fact => fact.GetRank()).ToArray()) });
+            return new JArray(rows.OrderBy(row => (string)row["selection"] + "|" + row["level"] + "|" + (string)row["feature"], StringComparer.Ordinal).ToArray());
+        }
+
+        // What a choice offers this character now: the options he may take.
+        internal static JArray Offered(LevelUpController controller, FeatureSelectionState state) => new JArray(state.Selection.Items.Where(item => state.Selection.CanSelect(controller.Preview, controller.State, state, item))
+            .Select(item => (object)new JObject { ["feature"] = item.Feature.AssetGuid, ["name"] = item.Feature.name }).ToArray());
 
         private static IEnumerable<ModifiableValueSkill> SkillValues(UnitDescriptor unit) => StatTypeHelper.Skills.Select(stat => unit.Stats.GetStat(stat)).OfType<ModifiableValueSkill>();
 
@@ -85,14 +106,14 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal static JObject Preview(LevelUpController controller, CavalierClassGraph graph) => new JObject {
             ["features"] = Features(controller.Preview), ["skills"] = Skills(controller.Preview), ["skillGrants"] = SkillGrants(controller.Preview),
-            ["classes"] = Classes(controller.Preview), ["orders"] = Orders(controller.Preview, graph), ["bonds"] = Bonds(controller.Preview, graph),
+            ["classes"] = Classes(controller.Preview), ["orders"] = Orders(controller.Preview, graph), ["bonds"] = Bonds(controller.Preview, graph), ["selections"] = Selections(controller.Preview),
             ["ofMod"] = OfMod(controller.Preview), ["complete"] = controller.State.IsComplete() };
 
         // What a save has to bring back: choices, pools, abilities, toggles and the action bar, with the claims on the pet.
         internal static JObject Identity(UnitDescriptor unit, CavalierClassGraph graph) => new JObject {
             ["id"] = unit.Unit.UniqueId, ["level"] = unit.Progression.CharacterLevel, ["experience"] = unit.Progression.Experience, ["race"] = unit.Progression.Race?.RaceId.ToString(),
             ["classes"] = Classes(unit), ["orders"] = Orders(unit, graph), ["bonds"] = Bonds(unit, graph), ["ofMod"] = OfMod(unit),
-            ["features"] = Features(unit), ["skills"] = Skills(unit),
+            ["features"] = Features(unit), ["skills"] = Skills(unit), ["selections"] = Selections(unit),
             ["pools"] = Names(Pools(unit).Where(MountedRemovalPreparation.IsRegistered)
                 .Select(pool => pool.name + ":" + unit.Resources.GetResourceAmount(pool) + "/" + pool.GetMaxAmount(unit))),
             ["abilities"] = Names(unit.Abilities.Enumerable.Where(fact => MountedRemovalPreparation.IsCharacterContent(fact.Blueprint)).Select(fact => fact.Blueprint.name)),

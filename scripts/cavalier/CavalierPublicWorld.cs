@@ -41,7 +41,7 @@ public static partial class CavalierChassisProbe
             case "SaveCommitting": return publicJob != null && publicJob.At >= publicJob.CommitFrom && publicJob.At < publicJob.CommitTo;
             case "get_HasPendingWrites": return publicJob != null && publicJob.Written != null && publicJob.At < publicJob.Closed;
             case "get_CurrentlyLoadedArea": return PublicWorldLoaded ? publicAreaNow : null;
-            case "get_CurrentMode": return ((Kingmaker.UI.LevelUp.CharacterBuildController)publicNow["window"]).LevelUpController != null ? GameModeType.FullScreenUi : PublicHas("paused") ? GameModeType.Pause : GameModeType.Default;
+            case "get_CurrentMode": return ((Kingmaker.UI.LevelUp.CharacterBuildController)publicNow["window"]).LevelUpController != null || PublicHas("otherWindow") && publicNow.ContainsKey("host") && (int)Get(publicNow["host"], "createStage") == 60 && PublicStepNow(publicNow["host"]) == "" ? GameModeType.FullScreenUi : PublicHas("paused") ? GameModeType.Pause : GameModeType.Default;
             case "get_CutsceneLock": case "IsModeActive": return false;
             case "get_IsPaused": return PublicHas("paused");
             case "set_IsPaused": bool pause = (bool)args[1]; if (!pause && PublicHas("paused")) PublicDid("resume"); publicNow["paused"] = pause; return null;
@@ -160,12 +160,33 @@ public static partial class CavalierChassisProbe
         // 3400 frames are 170 seconds: the worker alone outlasts the 150 the rest may take, and the write is closed after that.
         bool slowLost = false; var slow = play("cavalier-public-create", host => { publicNow["slowWriter"] = true; if (!slowLost && PublicStageNow(host, "cavalier-public-create").Contains("stage 8 (writing)")) { slowLost = true; ((PublicLab)publicNow["lab"]).Phase.Dispose(); } });
         Check(slowLost && failed() && !said(slow).Contains("Not settled"), "08B a writer that takes longer than the limit for the rest is waited for, and the rest still gets its own time: " + said(slow));
+        foreach (string scenario in new[] { "cavalier-public-create", "cavalier-plan" }) PublicDrainTime(n, service, scenario);
         var human = play("cavalier-removal", host => publicNow["badRespec"] = true); Check(failed() && !Directory.Exists(((PublicLab)publicNow["lab"]).Saves) && publicDone.Count(d => d.EndsWith(":Begin")) == 1 && (string)human["step"] == "acceptance" && said(human).Contains("both are retrained") && human["removal"]["acceptance"] == null,
             "08B REM with a retraining that ended at the wrong level asks for no cleanup save: " + said(human));
         var stuck = play("cavalier-public-cold", host => publicNow["levelStuck"] = true); Check(failed() && said(stuck).Contains("Automatic level-up could not be restored"), "08B PUB-COLD fails when the automatic level-up setting cannot be given back: " + said(stuck));
     }
 
     public static bool PublicQuick;
+    // The second limit of the shared wait, on the product's own method and a clock that can jump: for a public run and for a native plan.
+    static void PublicDrainTime(Natives n, object service, string scenario)
+    {
+        using (var lab = new PublicLab("cav08-public-create-01"))
+        {
+            Func<object> start = () => { object host = PublicStartRun(lab, "cavalier-public-create", n, service, null); if (scenario == "cavalier-plan") SetMember(Get(host, "request"), "Scenario", scenario); else InvokeOn(host, "PublicBegin", new List<string>()); return host; };
+            Func<object, double, int, string> ask = (host, seconds, at) => { Put(host, "elapsedSeconds", seconds); publicJob = at < 0 ? null : new PublicJob { At = at, Loading = 0, CommitFrom = 0, CommitTo = 10, Closed = 100, Written = () => { } }; var failures = new List<string>();
+                bool waits = (bool)InvokeOn(host, "SavesDraining", service, failures, new JObject()); return (waits ? "waits" : "ends") + (failures.Count == 0 ? "" : " " + failures[0]) + ((bool)Get(host, "OnlyFinish") || !waits ? "" : " open"); };
+            const int busy = 5, left = 50, none = -1; string title = "08B the shared wait of " + scenario;
+            object one = start(); var jump = new[] { ask(one, 0, busy), ask(one, 400, left), ask(one, 549.9, left), ask(one, 550, left) };
+            Check(jump[0] == "waits" && jump[1] == "waits" && jump[2] == "waits" && jump[3].StartsWith("ends Not settled 550 seconds"), title + ": after a gap of 400 seconds the rest still has its 150 seconds, and not a frame more: " + string.Join(" / ", jump));
+            object two = start(); var again = new[] { ask(two, 0, left), ask(two, 149, left), ask(two, 149.5, busy), ask(two, 5000, busy), ask(two, 5001, left), ask(two, 5150.9, left), ask(two, 5151, left) };
+            Check(again.Take(6).All(x => x == "waits") && again[6].StartsWith("ends Not settled"), title + ": work that starts again is waited for without a limit, and the rest gets its time anew: " + string.Join(" / ", again));
+            object three = start(); var never = new[] { ask(three, 10, left), ask(three, 159.9, left), ask(three, 160, left), ask(three, 161, left) };
+            Check(never[0] == "waits" && never[1] == "waits" && never[2].StartsWith("ends Not settled 150 seconds") && never[2].Contains("a save is not closed") && never[3] == "ends", title + ": a record that never clears ends after 150 seconds with a failure that names it, once: " + string.Join(" / ", never));
+            object four = start(); var clears = new[] { ask(four, 0, busy), ask(four, 1, left), ask(four, 2, none), ask(four, 3, busy) };
+            Check(clears[0] == "waits" && clears[1] == "waits" && clears[2] == "ends" && clears[3] == "ends", title + ": ends without a failure as soon as nothing is left: " + string.Join(" / ", clears)); publicJob = null;
+        }
+    }
+
     static void PublicLeaves(object graph, string title, string scenario, Func<Action<object>, JObject> play)
     {
         if (PublicQuick) { Check(false, title + " was not given up anywhere: this is not the whole test"); return; }

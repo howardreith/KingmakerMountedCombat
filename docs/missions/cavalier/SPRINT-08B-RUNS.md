@@ -34,7 +34,8 @@ The host never publishes the class itself. The record names the route, and the r
 
 A run that has to stop closes the offer and takes the class back in the same frame. It pauses an ordinary world; an open level-up window stays open, because closing it would let
 the world under it go on. It gives no further order. Its result comes only when the game is neither loading nor saving: no loading process, no commit to disk, no save worker, no
-routine of a save that has not ended, no unclosed write, no pending menu callback, no removal check. The first four are waited for without a limit, the others 150 seconds from when those are over. The
+routine of a save that has not ended, no unclosed write, no pending menu callback, no removal check. The first four are waited for without a limit, the others 150 seconds from the first frame that finds
+only them. The
 launcher's own limit stands behind both. The native plans end through the same wait (`RuntimeAutomationHost.SaveDrain.cs`).
 A setting that cannot be given back fails the run it was changed in.
 
@@ -47,9 +48,13 @@ Then, after the save, the native level-up window: the class row is there and can
 nothing, the redrawn window has no such row.
 
 **The window's rows are reported apart.** The final reader prints `proved` or `not shown: <why>`. A failure there does not fail the run, because two other runs need its campaign,
-and it is never counted as shown. If the window itself stays open, the run may end in that window's own mode, and in no other than that or ordinary play.
+and it is never counted as shown. If the window itself stays open, the run may end in full-screen mode, but only while that window is
+shown with the run's own level of the human in it. Another full-screen window of the game fails the run.
 
 A class that another mod adds to the list meanwhile stays there, and the run says `INCONCLUSIVE`. It is no fault of the class, and no proof either.
+
+Every choice of the class is read twice, in the preview, built, saved, loaded and after the next level: the feature itself, and the entry in which the game files the choice. Tactician
+shares only a feat that has this entry. The record also holds what the choice offered, and the teamwork feat has to be one of the eleven native ones.
 
 **PUB-COLD.** New process, the class offered from the main menu on. Both characters, pets, choices, uses, toggles and kept action bar slots as PUB recorded them right before its
 save. The human takes level 2 from the public list.
@@ -95,7 +100,7 @@ Retraining is the game's own rebuild. It keeps the character, his experience, hi
 `Test-CavalierPublic.ps1` runs the compiled host's own update, frame by frame, from the main menu to the result. Real in it: the host's stages, steps, custody and ending, over real
 lock files and save authorities; the class service, class list, removal scan and the memory of the action bars; the manager's own switch with the product's answer to it; the
 genuine level-up of the game. Each run is given up by the launcher, and stopped by a message box, at every place it can be in, also while it loads and while a save is still being
-written. The readers accept these records and refuse about 280 altered ones. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
+written. The readers accept these records and refuse about 380 altered ones. The launcher's admission runs on small repositories, DLLs and producers, its reader scripts run whole,
 and the observer's guard is asked over real lock files.
 
 The host's own time limit (600 seconds), its constructor and the observer's frames are only read, not played.
@@ -124,7 +129,7 @@ then shows by name in `removal.left`; a message of the engine about a member of 
 
 ## Size
 
-The DLL has 10,424,832 bytes with the final order stack (`c258a8ca`) merged, about 53 KB of it for these runs. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
+The DLL has 10,427,392 bytes with the final order stack (`c258a8ca`) merged, about 55 KB of it for these runs. The limit is 10,485,760. Without the diagnostics of these runs nothing in ordinary play changes but the one condition in the composition root.
 
 ## OWN, for the plan engine
 

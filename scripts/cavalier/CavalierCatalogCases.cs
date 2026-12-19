@@ -174,14 +174,14 @@ public static partial class CavalierChassisProbe
         n.CombatPick.ComponentsArray = new BlueprintComponent[0]; n.CombatPick.Groups = new FeatureGroup[0]; n.CombatPick.Ranks = 1;
     }
     // One committed level of a class, taking the first legal option of every choice except the order.
-    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null)
+    static void CatalogAdvance(UnitDescriptor unit, BlueprintCharacterClass taken, string order, BlueprintArchetype archetype = null, bool asBuilder = false)
     {
         var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp);
         if (!controller.SelectClass(taken, false)) throw new InvalidOperationException("refused " + names[taken]);
         if (archetype != null && unit.Progression.GetClassLevel(taken) == 1 && !controller.AddArchetype(archetype)) throw new InvalidOperationException("refused " + names[archetype]);
         controller.ApplyClassMechanics();
         for (FeatureSelectionState open; (open = controller.State.Selections.FirstOrDefault(s => !s.Selected && s.CanSelectAnything(controller.State, unit))) != null;)
-            if (!controller.SelectFeature(open, open.Selection.Items.First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
+            if (!controller.SelectFeature(open, (asBuilder ? open.Selection.Items.OrderBy(i => i.Feature.AssetGuid, StringComparer.Ordinal) : open.Selection.Items).First(i => open.Selection.CanSelect(unit, controller.State, open, i) && (Title(open) != "Order" || Shown(i.Feature) == order)))) throw new InvalidOperationException("stuck at " + Title(open));
     }
 
     static void CatalogPreviews(Natives n, object graph)

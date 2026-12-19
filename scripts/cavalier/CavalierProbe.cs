@@ -58,6 +58,9 @@ public static partial class CavalierChassisProbe
         return value;
     }
     static T New<T>(string name) where T : class { return (T)NewNative(typeof(T), name); }
+    // The native teamwork feats (2.1.7b). Shield Wall and Seize the Moment stand in this library as donors of their icons already.
+    static readonly Dictionary<string, string> TeamworkGuids = new Dictionary<string, string> { { "AlliedSpellcaster", "9093ceeefe9b84746a5993d619d7c86f" }, { "BackToBack", "c920f2cd2244d284aa69a146aeefcb2c" }, { "CoordinatedDefense", "992fd59da1783de49b135ad89142c6d7" }, { "CoordinatedManeuvers", "b186cea78dce3a04aacff0a81786008c" },
+        { "Outflank", "422dab7309e1ad343935f33a4d6e9f11" }, { "PreciseStrike", "5662d1b793db90c4b9ba68037fd2a768" }, { "ShakeItOff", "6337b37f2a7c11b4ab0831d6780bce2a" }, { "ShieldedCaster", "0b707584fc2ea724aa72c396c2230dc7" }, { "TandemTrip", "d26eb8ab2aabd0e45a4d7eec0340bbce" } };
     static Type K(string name) { return kmc.GetType(name, true); }
     static object Get(object target, string member)
     {
@@ -341,7 +344,7 @@ public static partial class CavalierChassisProbe
             AbilityShowIfCasterHasFact show = New<AbilityShowIfCasterHasFact>("$VanguardShow" + i); show.UnitFact = feat;
             variant.ComponentsArray = new BlueprintComponent[] { show }; variant.Parent = n.Vanguard;
             n.VanguardVariants[i] = variant; n.Teamwork[i] = feat;
-            n.Add(vanguardMap[i].Key, variant); n.Add("0000000000000000000000000000b" + (100 + i).ToString("D3"), feat);
+            n.Add(vanguardMap[i].Key, variant); string teamwork; n.Add(TeamworkGuids.TryGetValue(vanguardMap[i].Value, out teamwork) ? teamwork : "f000000000000000000000000000b" + (100 + i).ToString("D3"), feat);
         }
         // Volley Fire exactly as native: the base lists its variant (last, as 2.1.7b does), whose visibility names a rank-1 feature
         // with no group and an aura (the aura's buff is not modeled), in no selection.
