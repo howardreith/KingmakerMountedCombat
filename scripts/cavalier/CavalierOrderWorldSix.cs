@@ -63,6 +63,8 @@ public static partial class CavalierChassisProbe
         Spell(n, "f0f8e5b9808f44e4eadd22b138131d52", "Flare", SpellDescriptor.Blindness, SavingThrowType.Fortitude, Action<ContextActionConditionalSaved>("$FlareSaved", a => { a.Succeed = List(); a.Failed = List(Suffer(dazzled, 10)); }));
         var chained = New<BlueprintBuff>("ChainsOfLightBuff"); chained.ComponentsArray = new BlueprintComponent[0]; n.Add("22bd98f652e9ca14d9930392023d6463", chained);
         Spell(n, "f8cea58227f59c64399044a82c9735c4", "ChainsOfLight", SpellDescriptor.Paralysis, SavingThrowType.Reflex, Action<ContextActionConditionalSaved>("$ChainsSaved", a => { a.Succeed = List(); a.Failed = List(Suffer(chained, 5)); }));
+        var rooted = New<BlueprintBuff>("LitanyOfEntanglementBuff"); rooted.ComponentsArray = new BlueprintComponent[0]; n.Add("baf513d97f4194c44a82cb08647e8835", rooted);
+        Spell(n, "16f7754287811724abe1e0ead88f74ca", "LitanyOfEntanglement", SpellDescriptor.MovementImpairing, SavingThrowType.Will, Action<ContextActionConditionalSaved>("$LitanySaved", a => { a.Succeed = List(); a.Failed = List(Suffer(rooted, 1)); })).ActionType = UnitCommand.CommandType.Swift;
     }
 
     // ---- what an unloaded world answers
@@ -99,9 +101,67 @@ public static partial class CavalierChassisProbe
         Field(turns, "participants", Activator.CreateInstance(kept)); object world = Blank(Integration("MountedWorldService")); CavalierChassisProbe.Put(world, "UnifiedTurn", turns); Field(world, "pairs", Activator.CreateInstance(world.GetType().GetField("pairs", F).FieldType));
         Field(reactions, "world", world); Field(reactions, "blueprints", companions); Field(reactions, "restorationPending", (Func<bool>)(() => false)); CavalierChassisProbe.Put(reactions, "Enabled", true);
         Integration("MountedCombatDefenseService").GetProperty("Current", F).GetSetMethod(true).Invoke(null, new[] { reactions }); EventBus.Subscribe(reactions);
+        sixthMeddler.Mark = (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark"); if (orderFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(sixthMeddler);
     }
-    static void SixthStop() { if (reactions == null) return; EventBus.Unsubscribe(reactions); Integration("MountedCombatDefenseService").GetProperty("Current", F).GetSetMethod(true).Invoke(null, new object[] { null }); reactions = null; }
+    static void SixthStop() { RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(sixthMeddler); if (reactions == null) return; EventBus.Unsubscribe(reactions); Integration("MountedCombatDefenseService").GetProperty("Current", F).GetSetMethod(true).Invoke(null, new object[] { null }); reactions = null; }
     static object Blank(Type type) { return System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type); }
+
+    // ---- deliberate defects of the Sprint 06 rules, each for one reader refusal
+    sealed class SixthMeddler : IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateAC>, IGlobalRulebookHandler<RuleCalculateDamage>, IGlobalRulebookHandler<RuleCalculateWeaponStats>, IGlobalRulebookHandler<RuleCalculateCMB>, IGlobalRulebookHandler<RuleSavingThrow>, IGlobalRulebookHandler<RuleApplyBuff>
+    {
+        public BlueprintBuff Mark;
+        TimeSpan marked;
+        static bool Is(string fault) { return orderFault == fault; }
+        static bool Ours(UnitEntityData unit) { return OrderStubs.Party.Contains(unit); }
+        static bool Cavalier(UnitEntityData unit) { return Ours(unit) && unit.Descriptor.Progression.CharacterLevel >= 8; }
+        static bool Undead(UnitEntityData unit) { return unit.Descriptor.IsUndead; }
+        bool Marks(UnitEntityData unit) { return unit.Descriptor.Buffs.RawFacts.Any(b => ReferenceEquals(b.Blueprint, Mark)); }
+        static void Extra(RulebookEvent evt, ModifiableValue stat, int value, ModifierDescriptor descriptor) { evt.AddTemporaryModifier(stat.AddModifier(value, (Fact)null, "defect", descriptor)); }
+        public void OnEventAboutToTrigger(RuleApplyBuff evt) { if (ReferenceEquals(evt.Blueprint, Mark)) marked = Game.Instance.Player.GameTime; }
+        public void OnEventDidTrigger(RuleApplyBuff evt) { }
+        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { }
+        public void OnEventDidTrigger(RuleAttackWithWeapon evt)
+        {
+            if (Is("stand-unpaid") && evt.IsAttackOfOpportunity) evt.Initiator.CombatState.AttackOfOpportunityCount++;
+            var rider = field.FirstOrDefault(Cavalier);
+            if (Is("stand-far") && !Ours(evt.Initiator) && !Cavalier(evt.Target) && Math.Abs(evt.Target.Position.x - rider.Position.x) > 3f) rider.CombatState.AttackOfOpportunity(evt.Initiator, false);
+        }
+        public void OnEventAboutToTrigger(RuleAttackRoll evt)
+        {
+            if (!Cavalier(evt.Initiator)) return; bool late = Marks(evt.Target) && (Game.Instance.Player.GameTime - marked).TotalSeconds > 60, reaction = evt.RuleAttackWithWeapon != null && evt.RuleAttackWithWeapon.IsAttackOfOpportunity;
+            if (Is("wrath-forever") && late && !reaction || Is("wrath-all") && !Marks(evt.Target) && field.Any(Marks)) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, 4, ModifierDescriptor.Morale);
+            if (Is("stand-plain") && reaction) Extra(evt, evt.Initiator.Stats.AdditionalAttackBonus, -2, ModifierDescriptor.Penalty);
+        }
+        public void OnEventDidTrigger(RuleAttackRoll evt) { }
+        public void OnEventAboutToTrigger(RuleCalculateAC evt)
+        {
+            if ((evt.Target.Blueprint.AssetGuid ?? "").Length == 32 && Ours(evt.Target)) { if (Is("dodge-always") && !field.Any(u => Marks(u) && Math.Abs(u.Position.x - evt.Target.Position.x) < 3f)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.Dodge); if (Is("dodge-mark-only") && !Marks(evt.Initiator) && field.Any(u => Marks(u) && Math.Abs(u.Position.x - evt.Target.Position.x) < 3f)) Extra(evt, evt.Target.Stats.AC, -4, ModifierDescriptor.Penalty); }
+            if (Is("confirm-ally") && evt.IsCritical && Ours(evt.Target) && !Cavalier(evt.Target)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.UntypedStackable);
+            if (!Cavalier(evt.Target)) return; bool late = Marks(evt.Initiator) && (Game.Instance.Player.GameTime - marked).TotalSeconds > 60;
+            if (Is("shield-all") && !Marks(evt.Initiator)) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.Deflection);
+            if (Is("shield-minute") && late) Extra(evt, evt.Target.Stats.AC, -4, ModifierDescriptor.Penalty);
+            if (Is("confirm-double") && evt.IsCritical) Extra(evt, evt.Target.Stats.AC, 4, ModifierDescriptor.UntypedStackable);
+        }
+        public void OnEventDidTrigger(RuleCalculateAC evt) { }
+        // The target's reduction is applied after the global handlers of the same calculation.
+        public void OnEventAboutToTrigger(RuleCalculateDamage evt) { }
+        public void OnEventDidTrigger(RuleCalculateDamage evt)
+        {
+            if (!Ours(evt.Initiator)) return; bool own = Cavalier(evt.Initiator), ignore = Is("reduction-others") && own && !Marks(evt.Target) && Undead(evt.Target) || Is("reduction-living") && own && Marks(evt.Target) && !Undead(evt.Target) || Is("reduction-ally") && !own && Marks(evt.Target);
+            foreach (var damage in evt.DamageBundle) { if (ignore) damage.IgnoreReduction = true; if (Is("reduction-kept") && own && Marks(evt.Target)) damage.IgnoreReduction = false; }
+        }
+        public void OnEventAboutToTrigger(RuleCalculateWeaponStats evt) { if (Cavalier(evt.Initiator) && evt.AttackWithWeapon != null && (Is("slayer-any") && !Marks(evt.AttackWithWeapon.Target) || Is("slayer-medium") && evt.AttackWithWeapon.Target.Descriptor.State.Size == Size.Medium)) evt.AddBonusDamage(7); }
+        public void OnEventDidTrigger(RuleCalculateWeaponStats evt) { }
+        public void OnEventAboutToTrigger(RuleCalculateCMB evt) { if (Is("ferocity-rider") && Cavalier(evt.Initiator)) evt.AddBonus(4, null); }
+        public void OnEventDidTrigger(RuleCalculateCMB evt) { }
+        public void OnEventAboutToTrigger(RuleSavingThrow evt) { }
+        public void OnEventDidTrigger(RuleSavingThrow evt)
+        {
+            if (Is("reaction-free")) evt.Initiator.CombatState.Cooldown.SwiftAction = 0f;
+            if (Is("reaction-forgotten")) foreach (var buff in evt.Initiator.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => names[b.Blueprint].StartsWith("MountedCombat")).ToArray()) { buff.Remove(); evt.Initiator.CombatState.Cooldown.SwiftAction = 0f; }
+        }
+    }
+    static readonly SixthMeddler sixthMeddler = new SixthMeddler();
 
     sealed partial class OrderPlay
     {
@@ -159,7 +219,7 @@ public static partial class CavalierChassisProbe
             biting = Begin("riderMount", holding, false, new JObject());
         }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
-        void Prepare(UnitEntityData unit) { EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
+        void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
         // A retraining: every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
         void Retrain(JObject step, JObject result)
         {

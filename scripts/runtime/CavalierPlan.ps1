@@ -423,6 +423,7 @@ function Get-KmcPlanWard($Run, [string]$Step, [string]$Unit, [string]$Type, [str
     $shown = if ($answered) { "$($thrown[1].value),$first,$($thrown[1].value)" } else { "$first" }; Assert-KmcPlanEqual (@($save.d20) -join ',') $shown "$Step dice"; Assert-KmcPlanEqual $save.reroll $(if ($answered) { "Danger Ward: $Type" } else { $null }) "$Step reroll"
     Assert-KmcPlanEqual $save.stat ($own + $(if ($answered) { 4 } else { 0 })) "$Step saving throw bonus"
     $held = @(Get-KmcPlanBuffs $before $ward); $left = @(Get-KmcPlanBuffs $after $ward); if ($held.Count -eq 0) { throw "$Unit had no $Type ward in $Step." }; Assert-KmcPlanEqual ($held.Count - $left.Count) ([int]$answered) "$Step wards spent"
+    foreach ($one in $held) { Assert-KmcPlanRunning $before @($Run.events | Where-Object { $_.k -ceq 'buff+' -and $_.instance -eq $one.instance })[0] "The $Type ward of $Unit in $Step" }
     if ($Wards -and @($held | Where-Object { $Wards -contains $_.instance -and @($left | ForEach-Object { $_.instance }) -notcontains $_.instance }).Count -ne 1) { throw "$Step spent another ward." }
     $spent = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { [string]$_.buff -cmatch '^MountedCombat(Owed|Window|Spent)Buff:' }); $turns = $null -ne (Get-KmcPlanField $save 'turn'); Assert-KmcPlanEqual $spent.Count ([int]$answered) "$Step reactions paid"
     if ($answered) {

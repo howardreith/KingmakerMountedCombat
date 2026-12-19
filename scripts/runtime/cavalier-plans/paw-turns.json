@@ -13,8 +13,8 @@
     "rider": {"level": 8, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
   },
   "targets": {
-    "first": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 60}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "fbdd8c455ac4cde4a9a3e18c84af9485"]},
-    "last": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 30}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "fbdd8c455ac4cde4a9a3e18c84af9485"]}
+    "first": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 60}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "16f7754287811724abe1e0ead88f74ca"]},
+    "last": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 30}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "16f7754287811724abe1e0ead88f74ca"]}
   },
   "steps": [
     {"id": "turns-on", "do": "mode", "turnBased": true},
@@ -36,12 +36,12 @@
     {"id": "one-two", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
     {"id": "flare-main", "do": "cast", "actor": "t-one", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "two-two", "do": "wait", "for": "turn", "unit": "t-two", "within": 120},
-    {"id": "doom-owed", "do": "cast", "actor": "t-two", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5]}]},
+    {"id": "litany-owed", "do": "cast", "actor": "t-two", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5]}]},
     {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "ward-reflex", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Reflex.Ability"},
     {"id": "main-three", "do": "wait", "for": "turn", "unit": "main", "within": 120},
     {"id": "one-three", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
-    {"id": "doom-main", "do": "cast", "actor": "t-one", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "litany-main", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "two-three", "do": "wait", "for": "turn", "unit": "t-two", "within": 120},
     {"id": "flare-rider", "do": "cast", "actor": "t-two", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "rider-four", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
@@ -53,7 +53,7 @@
     {"id": "rider-five", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "main-five", "do": "wait", "for": "turn", "unit": "main", "within": 120},
     {"id": "one-five", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
-    {"id": "doom-rider", "do": "cast", "actor": "t-one", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "litany-rider", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "rider-six", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "main-six", "do": "wait", "for": "turn", "unit": "main", "within": 120},
     {"id": "clear-one", "do": "remove", "unit": "t-one"},

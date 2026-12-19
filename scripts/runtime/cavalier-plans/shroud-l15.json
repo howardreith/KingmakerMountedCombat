@@ -11,7 +11,7 @@
     "C06A-3 a hit on an adjacent ally gives one too, and a hit on an ally who stands away gives none",
     "C06A-3 with his opportunity spent there is none, and that ordinary opportunity attack has no bonus",
     "C06A-3 his deflection counts once on a roll to confirm against him, and an ally has none",
-    "C06A-3 neither he nor anybody else makes another opportunity attack in the whole run",
+    "C06A-3 neither he nor another of the party makes another opportunity attack in the whole run",
     "Q08 a Gendarme of the order has the same attack bonus, deflection and damage against his own marked undead"
   ],
   "actors": {
@@ -41,7 +41,8 @@
     {"id": "clear-living", "do": "remove", "unit": "t-living"},
     {"id": "spawn-marked", "do": "spawn", "target": "evil", "as": "t-marked", "actor": "rider", "lane": 8},
     {"id": "attack-before", "do": "attack", "actor": "rider", "target": "t-marked", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
-    {"id": "spawn-other", "do": "spawn", "target": "good", "as": "t-other", "actor": "rider", "of": "riderMount", "min": 2.0, "max": 2.4},
+    {"id": "spawn-other", "do": "spawn", "target": "good", "as": "t-other", "actor": "rider", "of": "rider", "min": 3.2, "max": 5},
+    {"id": "other-near", "do": "place", "unit": "t-other", "of": "riderMount", "min": 2.0, "max": 2.2},
     {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-marked"},
     {"id": "attack-marked", "do": "attack", "actor": "rider", "target": "t-marked", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "strike-marked", "do": "attack", "actor": "t-marked", "target": "rider", "dice": [{"unit": "t-marked", "roll": "attack", "die": "1d20", "values": [1]}]},

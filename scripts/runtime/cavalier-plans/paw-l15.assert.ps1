@@ -12,7 +12,7 @@ function Total($Rows) { $sum = 0; foreach ($row in $Rows) { $sum += [int]$row };
 function Trip([string]$Step, [string]$By, [string]$To, [int]$Bonus) {
     $m = @(Get-KmcPlanEvents $Run $Step 'maneuver'); if ($m.Count -ne 1 -or $m[0].by -cne $By -or $m[0].to -cne $To -or $m[0].type -cne 'Trip') { throw "$Step is not one trip of $By against $To." }
     $c = @(Get-KmcPlanEvents $Run $Step 'cmb' | Where-Object { $_.parent -eq $m[0].id }); if ($c.Count -ne 1) { throw "$Step shows no maneuver bonus." }; $own = @($c[0].sources | Where-Object { [string]$_.s -clike "${ferocity}:*" })
-    if ($own.Count -ne [int]($Bonus -ne 0) -or $own.Count -and $own[0].v -ne $Bonus) { throw "The trip of $By in $Step has not $Bonus of Canine Ferocity." }
+    if ($own.Count -ne [int]($Bonus -ne 0) -or ($own.Count -and $own[0].v -ne $Bonus)) { throw "The trip of $By in $Step has not $Bonus of Canine Ferocity." }; if (@($c[0].sources | Where-Object { -not $_.s }).Count) { throw "The trip of $By in $Step has a bonus without a source." }
     Assert-KmcPlanEqual $c[0].result ((Total $c[0].parts) + (Total @($c[0].sources | ForEach-Object { $_.v }))) "$Step maneuver bonus"; Assert-KmcPlanEqual $m[0].cmb $c[0].result "$Step maneuver bonus used"; return $m[0]
 }
 function Flat([string]$Step, [string]$Foe) { $s = Get-KmcPlanStrike $Run $Step -To $Foe -Charge $false; return [pscustomobject]@{ strike = $s; bonus = [int]$s.weapon.statBonus; size = [string](Get-KmcPlanState $Run $Step $Foe -Before).size } }
@@ -44,7 +44,7 @@ Case 'C06B-2 an ally who has not turned his reaction on fails with one die and k
     foreach ($step in 'agree-main','agree-rider') { Assert-KmcPlanEqual (Get-KmcPlanRow $Run $step).result.was $false "$step before" }
 }
 Case 'C06B-2 each of the three wards rerolls the first failed save of its kind once at 4 more, for him and for an ally' {
-    foreach ($row in @('flare-main','main','Fortitude','t-one'), @('doom-main','main','Will','t-one'), @('chains-main','main','Reflex','t-one'), @('chains-rider','rider','Reflex','t-two'), @('doom-rider','rider','Will','t-one')) {
+    foreach ($row in @('flare-main','main','Fortitude','t-one'), @('litany-main','main','Will','t-one'), @('chains-main','main','Reflex','t-one'), @('chains-rider','rider','Reflex','t-two'), @('litany-rider','rider','Will','t-one')) {
         $s = Get-KmcPlanWard $Run $row[0] $row[1] $row[2] $row[3] 2; Assert-KmcPlanEqual $s.save.passed $true "$($row[0]) outcome"; Assert-KmcPlanEqual @(Get-KmcPlanEvents $Run $row[0] 'buff+' | Where-Object { $_.caster -ceq $row[3] }).Count 0 "effects of the spell of $($row[0])" }
     Assert-KmcPlanEqual (Get-KmcPlanWard $Run 'flare-rider' 'rider' 'Fortitude' 't-two' 2).save.reroll 'Danger Ward: Fortitude' 'his Fortitude ward'
 }
@@ -53,11 +53,11 @@ Case 'C06B-2 the second die counts even if it is worse, and the spell takes effe
     $taken = @(Get-KmcPlanEvents $Run 'flare-rider' 'buff+' @{ unit = 'rider' } | Where-Object { $_.caster -ceq 't-two' }); if ($taken.Count -ne 1 -or [string]$taken[0].buff -cnotlike 'DazzledBuff:*' -or $taken[0].n -lt $s.save.n) { throw 'The spell did not take effect once, after the save.' }
 }
 Case 'C06B-3 the reroll costs the recipient an immediate action, and a second failed save within six seconds is not answered and costs nothing' {
-    $first = Get-KmcPlanWard $Run 'flare-main' 'main' 'Fortitude' 't-one' 2; $s = Get-KmcPlanWard $Run 'doom-spent' 'main' 'Will' 't-two' 1; Assert-KmcPlanEqual $s.agreed $true 'his reaction'; Assert-KmcPlanRunning $s.before $first.paid 'The six seconds of the first reroll'
+    $first = Get-KmcPlanWard $Run 'flare-main' 'main' 'Fortitude' 't-one' 2; $s = Get-KmcPlanWard $Run 'litany-spent' 'main' 'Will' 't-two' 1; Assert-KmcPlanEqual $s.agreed $true 'his reaction'; Assert-KmcPlanRunning $s.before $first.paid 'The six seconds of the first reroll'
     Assert-KmcPlanTrue ([double]$s.save.t - [double]$first.save.t -lt 6) 'The second save came later than six seconds.'
 }
 Case 'C06B-3 six seconds later the next ward answers again' {
-    foreach ($pair in @('flare-main','main','Fortitude','t-one','doom-main','Will','t-one'), @('doom-main','main','Will','t-one','chains-main','Reflex','t-one'), @('flare-rider','rider','Fortitude','t-two','chains-rider','Reflex','t-two'), @('chains-rider','rider','Reflex','t-two','doom-rider','Will','t-one')) {
+    foreach ($pair in @('flare-main','main','Fortitude','t-one','litany-main','Will','t-one'), @('litany-main','main','Will','t-one','chains-main','Reflex','t-one'), @('flare-rider','rider','Fortitude','t-two','chains-rider','Reflex','t-two'), @('chains-rider','rider','Reflex','t-two','litany-rider','Will','t-one')) {
         $first = Get-KmcPlanWard $Run $pair[0] $pair[1] $pair[2] $pair[3] 2; $next = Get-KmcPlanWard $Run $pair[4] $pair[1] $pair[5] $pair[6] 2; Assert-KmcPlanTrue ([double]$next.save.t - [double]$first.save.t -ge 6) "$($pair[4]) came within six seconds of $($pair[0])." }
 }
 Case 'C06B-2 a spent ward cannot be given again' { Assert-KmcPlanSpent $Run 'ward-again' 'CavalierPawWardFortitudeResource' }

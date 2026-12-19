@@ -37,7 +37,8 @@ function Unanswered([string]$Step, [string]$By, [string]$To, [string]$Seen) {
 }
 Case 'C06A-1 he has 4 on attacks against the marked undead inside the minute, and none against an unmarked undead, a marked living foe or after the minute' {
     Hostile 'spawn-living' $false @(); Hostile 'spawn-marked' $true @(); Hostile 'spawn-other' $true @(); $given = Given 'challenge' 't-marked'
-    $before = Attack 'attack-before' 't-marked' 0 0 10; $first = Attack 'attack-marked' 't-marked' 1 4 0; $late = Attack 'attack-late' 't-marked' 1 0 0; [void](Attack 'attack-other' 't-other' 0 0 5); [void](Attack 'attack-living' 't-living' 1 0 10)
+    $before = Attack 'attack-before' 't-marked' 0 0 10; $first = Attack 'attack-marked' 't-marked' 1 4 0; $late = Attack 'attack-late' 't-marked' 1 0 0; $other = Attack 'attack-other' 't-other' 0 0 5; $living = Attack 'attack-living' 't-living' 1 0 10
+    foreach ($s in $other,$living) { Assert-KmcPlanEqual ((Get-KmcPlanBonus $s.roll) - (Get-KmcPlanBonus $before.roll)) 0 "the attack bonus against $($s.attack.to)" }
     Assert-KmcPlanEqual ((Get-KmcPlanBonus $first.roll) - (Get-KmcPlanBonus $before.roll)) 4 'the attack bonus against the mark'; Assert-KmcPlanEqual ((Get-KmcPlanBonus $late.roll) - (Get-KmcPlanBonus $before.roll)) 0 'the attack bonus after the minute'
     Assert-KmcPlanTrue ([double]$first.attack.t - [double]$given.t -lt 60 -and [double]$late.attack.t - [double]$given.t -gt 60) 'The two attacks did not lie on either side of the minute.'
     Assert-KmcPlanEqual @($Run.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $given.instance -and $_.n -lt $late.attack.n }).Count 0 'ends of that mark before the last attack'
@@ -70,7 +71,7 @@ Case 'C06A-3 his deflection counts once on a roll to confirm against him, and an
         Assert-KmcPlanEqual ([int]$s.roll.confirmAC - $own) $row[2] "$($row[0]) confirmation armor class over his own"; Assert-KmcPlanEqual ([int]$s.roll.ac - $own) $row[2] "$($row[0]) armor class over his own"
     }
 }
-Case 'C06A-3 neither he nor anybody else makes another opportunity attack in the whole run' {
+Case 'C06A-3 neither he nor another of the party makes another opportunity attack in the whole run' {
     $due = @('hit-rider','rider'), @('hit-near','main') | ForEach-Object { (Get-KmcPlanStrike $Run $_[0] -By 't-marked' -To $_[1] -Charge $false).roll.id }; $own = (Get-KmcPlanStrike $Run 'spend' -Charge $false -Opportunity).attack.id
     $strikes = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.opportunity -and $Run.party -ccontains [string]$_.by }); $causes = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $Run.party -ccontains [string]$_.unit } | ForEach-Object { $_.cause } | Sort-Object)
     if ($strikes.Count -ne 3 -or @($strikes | Where-Object { $_.by -cne 'rider' }).Count -or @($strikes | Where-Object { $_.id -eq $own }).Count -ne 1 -or ($causes -join ',') -cne ((@(0) + @($due) | Sort-Object) -join ',')) { throw "The party made $($strikes.Count) opportunity attacks, not the rider's three." }

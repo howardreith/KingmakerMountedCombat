@@ -23,7 +23,7 @@
     "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2, "CMD": 12, "by": "riderMount"}},
     "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000},
     "lane": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 17, "CMD": 12}},
-    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "fbdd8c455ac4cde4a9a3e18c84af9485"]}
+    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40}, "facts": ["f0f8e5b9808f44e4eadd22b138131d52", "f8cea58227f59c64399044a82c9735c4", "16f7754287811724abe1e0ead88f74ca"]}
   },
   "steps": [
     {"id": "real-time", "do": "mode", "turnBased": false},
@@ -33,7 +33,8 @@
     {"id": "mount-one", "do": "mount", "actor": "rider"},
     {"id": "spawn-mark", "do": "spawn", "target": "foe", "as": "t-mark", "actor": "rider", "lane": 9},
     {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-mark"},
-    {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "riderMount", "min": 2.0, "max": 2.2},
+    {"id": "spawn-other", "do": "spawn", "target": "plain", "as": "t-other", "actor": "rider", "of": "rider", "min": 3.2, "max": 5},
+    {"id": "other-near", "do": "place", "unit": "t-other", "of": "riderMount", "min": 2.0, "max": 2.2},
     {"id": "dog-ready", "do": "wait", "for": "ready", "unit": "riderMount"},
     {"id": "dog-far", "do": "attack", "actor": "t-other", "target": "riderMount", "dice": [{"unit": "t-other", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "mark-near", "do": "place", "unit": "t-mark", "of": "riderMount", "min": 2.0, "max": 2.2},
@@ -68,15 +69,15 @@
     {"id": "agree-main", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
     {"id": "ready-two", "do": "wait", "for": "ready", "unit": "t-two"},
     {"id": "flare-main", "do": "cast", "actor": "t-one", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
-    {"id": "doom-spent", "do": "cast", "actor": "t-two", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5]}]},
+    {"id": "litany-spent", "do": "cast", "actor": "t-two", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5]}]},
     {"id": "pause-one", "do": "wait", "for": "seconds", "unit": "main", "count": 6},
-    {"id": "doom-main", "do": "cast", "actor": "t-one", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "litany-main", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "flare-rider", "do": "cast", "actor": "t-two", "ability": "f0f8e5b9808f44e4eadd22b138131d52", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 2]}]},
     {"id": "pause-two", "do": "wait", "for": "seconds", "unit": "rider", "count": 6},
     {"id": "chains-main", "do": "cast", "actor": "t-one", "ability": "f8cea58227f59c64399044a82c9735c4", "target": "main", "dice": [{"unit": "main", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "chains-rider", "do": "cast", "actor": "t-two", "ability": "f8cea58227f59c64399044a82c9735c4", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "pause-three", "do": "wait", "for": "seconds", "unit": "rider", "count": 7},
-    {"id": "doom-rider", "do": "cast", "actor": "t-one", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "litany-rider", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
     {"id": "ward-again", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Fortitude.Ability", "refuse": true},
     {"id": "clear-one", "do": "remove", "unit": "t-one"},
     {"id": "clear-two", "do": "remove", "unit": "t-two"}
