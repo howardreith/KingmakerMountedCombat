@@ -206,19 +206,26 @@ function Set-RecordMember($Record, [Type]$Type, [string]$Name, $Value) {
     $field = $Type.GetField($Name, $flags); if ($null -eq $field) { $field = $Type.GetField('<' + $Name + '>k__BackingField', $flags) }
     if ($null -ne $field) { $field.SetValue($Record, $Value) } # a computed member has no field; the contract still pins it
 }
-function Get-RecordImage([Type]$Type) {
+# With a member's name the sample holds another value for that one member. Filled names the fields that hold a value.
+function Get-RecordImage([Type]$Type, [string]$Changed) {
     $settings = New-Object Newtonsoft.Json.JsonSerializerSettings
     $settings.ContractResolver = New-Object Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver
     $members = @($settings.ContractResolver.ResolveContract($Type).Properties)
-    $record = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($Type); $index = 0
+    $record = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($Type); $index = 0; $sample = @{}
     foreach ($member in $members) {
         $index++; $kind = [Nullable]::GetUnderlyingType($member.PropertyType); if ($null -eq $kind) { $kind = $member.PropertyType }
         $value = if ($kind -eq [string]) { 'text-' + $index } elseif ($kind -eq [bool]) { $index % 3 -ne 0 } elseif ($kind -eq [string[]]) { ,[string[]]@('a', $null, ('b' + $index)) }
             elseif ($kind.IsEnum) { [Enum]::ToObject($kind, 1) } elseif ($kind.IsPrimitive) { [Convert]::ChangeType($index + 0.375, $kind) } else { $null }
-        if ($null -ne $value -and ($kind -eq $member.PropertyType -or $index % 4 -ne 0)) { Set-RecordMember $record $Type $member.UnderlyingName $value }
+        if ($null -ne $value -and $member.UnderlyingName -ceq $Changed) { $value = if ($kind -eq [bool]) { -not $value } elseif ($kind -eq [string]) { $value + 'x' } elseif ($kind -eq [string[]]) { ,[string[]]@('a') } elseif ($kind.IsEnum) { [Enum]::ToObject($kind, 2) } else { [Convert]::ChangeType($index + 1.375, $kind) } }
+        if ($null -ne $value -and ($kind -eq $member.PropertyType -or $index % 4 -ne 0)) { $sample[$member.UnderlyingName] = $value; if (-not $Type.IsValueType) { Set-RecordMember $record $Type $member.UnderlyingName $value } }
+    }
+    # PowerShell hands a copy of a struct to the helper, so a struct is built by its own constructor, whose parameters carry the members' names.
+    if ($Type.IsValueType) {
+        $constructor = $Type.GetConstructors()[0]
+        $record = $constructor.Invoke([object[]]@($constructor.GetParameters() | ForEach-Object { $sample[$_.Name] }))
     }
     $shape = @($members | ForEach-Object { $_.UnderlyingName + ':' + $_.PropertyType.ToString() }) -join ';'
-    return [pscustomobject]@{ Count = $members.Count; Sha = Get-NameSha @($shape, [Newtonsoft.Json.JsonConvert]::SerializeObject($record, $Type, $settings)) }
+    return [pscustomobject]@{ Count = $members.Count; Filled = @($sample.Keys | Where-Object { $null -ne $Type.GetField($_, $flags) }); Sha = Get-NameSha @($shape, [Newtonsoft.Json.JsonConvert]::SerializeObject($record, $Type, $settings)) }
 }
 $fieldRecords = [ordered]@{
     'RuntimeCombatControlScenarioEngine+ControlEvidenceRecord' = @(26, '611DA297C48DEB9301D436465A0879BA378807A72517AC83058563D3CA4791AC')
@@ -234,12 +241,14 @@ $fieldRecords = [ordered]@{
     'MovementTelemetryWriter+VectorEvidence' = @(3, 'C51268724109BEB467DC634C2EDEB8D2CC86CA0B172711E6677311335FC3BB7A')
     'NativeMountedAbilityActivationRecord' = @(33, '04ABF63CCBED1E7BC9B2CA522983746B91C7475160D662B2CD6DECD319BF1B36')
     'MountedCombatRuleProbeEvent' = @(23, 'A521FD84703A0895F21CF79C5EBCE5C8D5143A23EC684BA7FB0DC02A2B078E0B')
-    'PresentationOverlayEvidence' = @(10, 'F93C4E599D806F478B43692F75B6A4991E2B6B5A0018023D694323062C45118A')
+    'PresentationOverlayEvidence' = @(10, '75F61D239BE153B0CFEA179B40E9CC855011191844214D11C7250FB827169920')
     'RuntimeBoundaryScenarioEngine+FileIdentitySnapshot' = @(3, '067B15492C2BF9534479168CA2327261863300B756B4F3D17244F86310E33F87')
 }
 foreach ($name in $fieldRecords.Keys) {
     $type = $product.GetType('KingmakerMountedCombat.Diagnostics.' + $name, $false); $image = if ($null -ne $type) { Get-RecordImage $type }
     Check ($null -ne $image -and $image.Count -eq $fieldRecords[$name][0] -and $image.Sha -ceq $fieldRecords[$name][1]) ("$name writes the same " + $fieldRecords[$name][0] + ' members, types, order and JSON as its former property form')
+    $silent = @(if ($null -ne $image) { $image.Filled | Where-Object { (Get-RecordImage $type $_).Sha -ceq $image.Sha } })
+    Check ($null -ne $image -and $image.Filled.Count -gt 0 -and $silent.Count -eq 0) ("$name shows a change of each of its " + $(if ($null -ne $image) { $image.Filled.Count }) + ' filled values')
     Check ($null -ne $type -and @($type.GetFields($flags) | Where-Object { $_.Name -like '<*' }).Count -eq 0) ("$name keeps no automatic property")
 }
 # The authority counters that nine fixture scenarios write through one helper: the scenario's head, the ten counters, its tail.
