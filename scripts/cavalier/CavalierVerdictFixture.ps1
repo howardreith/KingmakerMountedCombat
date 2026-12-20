@@ -104,7 +104,13 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     $rewrite = [ordered]@{ runId = $Run; scenario = $scenario; path = 'another mod''s list'; restoredSha256 = $b64; quarantinedSha256 = $c64 }; Write-Json (Get-RunPath $Run 'startup-smoke-quarantined-write.json') $rewrite
     $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base' -or $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06'
     if (-not $observer) {
-        Write-Json (Get-RunPath $Run 'runtime-loader-inventory.json') ([ordered]@{ synthetic = $note; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; status = 'PASS'; observations = [ordered]@{ modEntries = @('KingmakerMountedCombat'); loadedAssemblies = @(); capturedInNativeProcess = $true; processId = 7 }; errors = @() })
+        $mods = @([ordered]@{ id='KingmakerMountedCombat';enabled=$true;active=$true })
+        $assemblies = @([ordered]@{ name='KingmakerMountedCombat';fullName='KingmakerMountedCombat, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null';dynamic=$false;location='X:\lab\candidate';mvid='synthetic-mvid';sha256=$script:dll })
+        if (!$base) {
+            $mods += [ordered]@{ id='CallOfTheWild';enabled=$true;active=$true }
+            $assemblies += [ordered]@{ name='CallOfTheWild';fullName='CallOfTheWild, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null';dynamic=$false;location='X:\lab\extra';mvid='8caab254-aacf-4811-8093-44b9184e6e53';sha256='4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915' }
+        }
+        Write-Json (Get-RunPath $Run 'runtime-loader-inventory.json') ([ordered]@{ synthetic = $note; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; status = 'PASS'; observations = [ordered]@{ modEntries = $mods; loadedAssemblies = $assemblies; capturedInNativeProcess = $true; processId = 7 }; errors = @() })
         Write-Json (Get-RunPath $Run 'runtime-artifacts.json') ([ordered]@{ synthetic = $note; runId = $Run; scenario = $scenario; artifacts = @([ordered]@{ relativePath = 'runtime-loader-inventory.json'; sha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-loader-inventory.json')) }) })
     }
     Write-Json (Get-ReceiptPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(2).ToString('o'); restoredAtUtc = $started.AddSeconds(18).ToString('o'); modsDigestBefore = $b64; saveInventoryDigestBefore = $c64; restoredModsDigest = $b64; restoredSaveInventoryDigest = $c64

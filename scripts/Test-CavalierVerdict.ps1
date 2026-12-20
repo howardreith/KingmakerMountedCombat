@@ -144,6 +144,47 @@ try {
     Remove-Run 'cav08-own-cold-03'; Remove-Launch 'cav08-own-cold-03'
     $half = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($half.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and (Find-Text $half.gaps 'both real-time and turn-based cold passes')) 'one cold mode cannot stand for both'
+    foreach ($bad in 'string','number','array') {
+        Refuse "profile settlement as a $bad" 'not recorded as put back' {
+            param($b)
+            Edit-Run $b 'cav08-own-cold-01' 'cavalier-profile-settled.json' {
+                param($j)
+                if ($bad -eq 'array') { $j.profileRestoredAndVerified = @($true) }
+                elseif ($bad -eq 'number') { $j.profileRestoredAndVerified = 1 }
+                else { $j.profileRestoredAndVerified = 'true' }
+            }
+        }
+    }
+    Refuse 'numeric save protection' 'not recorded as put back' {
+        param($b) Edit-Run $b 'cav08-own-cold-05' 'runtime-result.json' { param($j) $j.saveProtectionPassed=1 }
+    }
+    Refuse 'singleton array for transaction restoration' 'restoration is not complete' {
+        param($b) Edit-Receipt $b 'cav08-own-cold-03' { param($j) $j.modsRestored=@($true) }
+    }
+    foreach ($fault in 'disabled','absent','identical','changed','injected','capture','crossed','binary') {
+        $caseId = if ($fault -cin 'injected','crossed') { 'cav08-own-cold-05' } else { 'cav08-own-cold-01' }
+        $reason = if ($fault -eq 'capture') { 'inside the game' } elseif ($fault -eq 'injected') { 'missing prior qualified producer' } else { 'OWN loader inventory refused' }
+        Refuse "OWN resealed loader $fault" $reason {
+            param($b)
+            Edit-Run $b $caseId 'runtime-loader-inventory.json' {
+                param($j)
+                $o = $j.observations
+                switch ($fault) {
+                    'capture' { $o.capturedInNativeProcess=@($true) }
+                    'disabled' { $o.modEntries[1].enabled=$false }
+                    'absent' { $o.loadedAssemblies=@($o.loadedAssemblies[0]) }
+                    'identical' { $o.modEntries=@($o.modEntries[0]); $o.loadedAssemblies=@($o.loadedAssemblies[0]) }
+                    'changed' { $o.loadedAssemblies[1].mvid='00000000-0000-0000-0000-000000000000' }
+                    'binary' { $o.loadedAssemblies[0].sha256='b' * 64 }
+                    'injected' { $o.loadedAssemblies+=[pscustomobject]@{ name='Injected';fullName='Injected, Version=1';sha256='c' * 64;mvid='synthetic-extra';dynamic=$false;location='X:\extra' } }
+                    'crossed' { $o.modEntries += [pscustomobject]@{ id='CallOfTheWild';enabled=$true;active=$true } }
+                }
+            }
+            $resealed = Get-KmcVerdictSha256 (Get-RunPath $caseId 'runtime-loader-inventory.json')
+            Edit-Run $b $caseId 'runtime-artifacts.json' { param($j) $j.artifacts[0].sha256=$resealed }
+            if ($caseId -ceq 'cav08-own-cold-05') { Edit-Run $b $caseId 'base-game-isolation-result.json' { param($j) $j.runtimeLoaderInventorySha256=$resealed } }
+        }
+    }
     Refuse 'a missing minimal turn-based control' 'both real-time and turn-based cold passes' {
         param($b)
         $case = Get-Case $b 'cavalier-own-cold'
