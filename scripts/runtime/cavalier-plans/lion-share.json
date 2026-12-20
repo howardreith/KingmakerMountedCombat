@@ -59,6 +59,9 @@
     {"id": "owner-still", "do": "wait", "for": "fact", "unit": "owner", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": true, "within": 10},
     {"id": "rider-still", "do": "wait", "for": "fact", "unit": "rider", "fact": "6337b37f2a7c11b4ab0831d6780bce2a", "present": true, "within": 10},
     {"id": "retrain", "do": "retrain", "actor": "second", "class": "Cavalier", "archetype": "Archetype.Gendarme", "order": "Lion", "mount": "Horse"},
-    {"id": "share-gendarme", "do": "cast", "actor": "second", "ability": "Tactician.ShakeItOff.Standard", "refuse": true}
+    {"id": "share-gendarme", "do": "cast", "actor": "second", "ability": "Tactician.ShakeItOff.Standard", "refuse": true},
+    {"id": "mount-rebuilt", "do": "mount", "actor": "second"},
+    {"id": "ride-rebuilt", "do": "move", "actor": "second", "lane": 9},
+    {"id": "down-rebuilt", "do": "dismount", "actor": "second"}
   ]
 }

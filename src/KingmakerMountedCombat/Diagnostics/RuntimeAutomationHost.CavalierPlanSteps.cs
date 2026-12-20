@@ -944,6 +944,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 HorseCompanionAddPet.RespecObservation = trace.Observe;
                 trace.Read("before");
                 yield return sequence;
+                yield return PlanWait(trace.HasControls, 10, "retrained rider controls");
                 trace.Read("settled");
                 trace.Verify();
             }

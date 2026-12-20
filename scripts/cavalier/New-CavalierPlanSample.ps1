@@ -43,6 +43,25 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     }
     # A retraining's own levels and sheet; the world recorded the two companions.
     for ($i = 0; $i -lt $plan.steps.Count; $i++) { $step = $plan.steps[$i]; if ($step.do -ceq 'retrain') { $actor = $plan.actors.([string]$step.actor); $new = Hire $step ([int]$actor.level) (Get-KmcPlanField $actor 'race'); $played.steps[$i].result = [ordered]@{ levels = $new.levels; mount = @($played.steps[$i].result.mount); sheet = $new.sheet } } }
+    # Synthetic builder observations for exercising the reader. The order world
+    # supplies the actual old and replacement identities and the ground order.
+    if ($selection.name -ceq 'lion-share') {
+        $result = @($played.steps | Where-Object id -ceq 'retrain')[0].result
+        $result.publication = @{withdrawnExact=$true; autoLevelRestored=$true}
+        $actorId = $units.second.id
+        $result.bondTrace = @(foreach ($phase in 'before','opened','filled','committed','next-frame','withdrawn','returned','settled','exit') {
+            $new = $phase -cin @('committed','next-frame','withdrawn','returned','settled','exit')
+            $index = [int]$new
+            $pet = $result.mount[$index]
+            $animal = @{id=$pet; ref=3+$index; type='4016c7db400ab721ff125aef9e65e202'; master=$actorId; inState=$true; destroyed=$false; pendingDestroy=$false; controls=@()}
+            $prior = if (!$new) { $animal } else { @{id=$result.mount[0]; ref=3; master=$null; destroyed=$true; pendingDestroy=$true; inState=$false; controls=@()} }
+            $live = @{unit=$actorId; ref=1; pet=$pet; sources=,@((5+$index),'b9cfcda10883b8e6a33f85f7ba829127',$animal.type,$pet)
+                claims=,@('cd7b831693c0f3947b019321c0510915',$pet); controls=@('f053faad986631688defa003cd7bda0e','26151090ad4744ea96dbb7e0537a4a7f')}
+            @{phase=$phase; frame=$(if ($phase -cin @('returned','settled','exit')) { 3 } elseif ($phase -cin @('next-frame','withdrawn')) { 2 } else { 1 })
+                live=$live; old=$prior; animals=@($animal); resolvedPet=$animal; linked=$animal.ref; currentSource=5+$index; ambiguous=$false
+                party=@($actorId); partyOnly=@($actorId); partyWithPets=@($actorId,$pet); mounted=$false; controlSettled=$true}
+        })
+    }
     $first = [int]$plan.actors.rider.level; $mounts = 2 * @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count; $charges = @($played.steps | Where-Object { $_.do -ceq 'charge' -and (Get-KmcPlanField $_.result 'mounted') -ne $false -and $_.result.acted }).Count
     $controls = [ordered]@{ shells = $mounts; bindings = $mounts; requests = $mounts + $charges; accepted = $mounts + $charges; rejected = 0; refused = 0 }
     $control = [ordered]@{ id = $units.main.id; hasPet = $false; cavalierLevel = 0; featureCount = 0; features = @(); featureIdentities = @() }

@@ -64,7 +64,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (part is AddPet source)
                         {
                             var id = CavalierExistingPetPrerequisite.SpawnedPetId(source);
-                            if (!string.IsNullOrEmpty(id)) spawned.Add(id);
+                            if (unit.Unit?.UniqueId == actor.UniqueId && !string.IsNullOrEmpty(id)) spawned.Add(id);
                             sources.Add(new JArray(Id(part), fact.Blueprint.AssetGuid, source.Pet?.AssetGuid,
                                 id));
                         }
@@ -89,7 +89,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 // A missing, partial or overlong trace cannot qualify a success.
                 try
                 {
-                    if (trace.Count >= 96 && phase != "exit") { failed = true; return; }
+                    if (change != null && change.Owner?.Unit?.UniqueId != actor.UniqueId) return;
+                    if (trace.Count >= 160 && phase != "exit") { failed = true; return; }
                     var row = new JObject { ["phase"] = phase, ["frame"] = Time.frameCount };
                     trace.Add(row);
                     if (target != null) row["target"] = Animal(target);
@@ -120,7 +121,10 @@ namespace KingmakerMountedCombat.Diagnostics
                         row["ambiguous"] = ambiguous;
                         row["linked"] = Id(owner.Pet);
                         if (owner.Pet != null) row["resolvedPet"] = Animal(owner.Pet);
-                        row["partyWithPets"] = new JArray(game.Player.Party.Select(u => u.UniqueId));
+                        // Player.Party deliberately excludes pets. Record that list
+                        // separately from the actual party members and their pets.
+                        row["partyOnly"] = new JArray(game.Player.Party.Select(u => u.UniqueId));
+                        row["partyWithPets"] = new JArray(PartyUnits(game, null).Select(u => u.UniqueId));
                     }
                 }
                 catch (Exception e)
@@ -130,6 +134,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
 
+            internal bool HasControls() => host.PlanControlsSettled() &&
+                actor.Descriptor.Abilities.Enumerable.Any(a => a.Blueprint.AssetGuid == Controls.MountAbilityGuid) &&
+                actor.Descriptor.Abilities.Enumerable.Any(a => a.Blueprint.AssetGuid == Controls.MountStateAbilityGuid);
+
             internal void Verify()
             {
                 var d = actor.Descriptor;
@@ -137,10 +145,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 var source = CavalierExistingPetPrerequisite.CurrentSource(d, null, out var ambiguous);
                 if (failed || ambiguous || !(source is HorseCompanionAddPet) || pet == null || !pet.IsInState || pet.Destroyed || pet.ShouldBeDestroyed ||
                     !ReferenceEquals(source.SpawnedPet, pet) || !ReferenceEquals(pet.Descriptor.Master.Value, actor) ||
-                    !Game.Instance.Player.Party.Contains(pet) ||
+                    !Game.Instance.Player.Party.Contains(actor) || Game.Instance.Player.Party.Contains(pet) ||
+                    PartyUnits(Game.Instance, null).Count(u => ReferenceEquals(u, pet)) != 1 ||
                     Game.Instance.State.Units.Count(u => (u.Descriptor?.Master.UniqueId == actor.UniqueId || spawned.Contains(u.UniqueId)) &&
                         !u.Destroyed && !u.ShouldBeDestroyed) != 1 ||
-                    !ReferenceEquals(old, pet) && (old.Descriptor?.Master.UniqueId == actor.UniqueId || Game.Instance.Player.Party.Contains(old)) ||
+                    !ReferenceEquals(old, pet) && (old.Descriptor?.Master.UniqueId == actor.UniqueId || PartyUnits(Game.Instance, null).Contains(old)) ||
                     CavalierBenefitObservation.Observe(d).Any(r => (int)r["claimCount"] != ((bool)r["claimsPet"] ? 1 : 0)))
                     throw new InvalidOperationException("Respec companion ownership is not coherent");
             }
