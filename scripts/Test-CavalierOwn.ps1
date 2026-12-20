@@ -91,7 +91,8 @@ Refuse $readSave $saved 'in the save is' 'a save with a Challenge given back' { 
 # The same error in both records of the save run: every later comparison would agree with it.
 $both = { param($e) (Save-Of $e).atSave; (Save-Of $e).committed }
 Refuse $readSave $saved 'does not hold what the casts gave' 'a share missing from one ally in both records' { param($e) foreach ($s in & $both $e) { Without $s 'main' 'TandemTrip'; (Row $s 'main').loans = @() } }
-Refuse $readSave $saved '0 share(s) and 1 loan(s)' 'another share in its place in both records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'TandemTrip')[0] = 'CavalierTacticianShareOutflank:d43627e1ca57cb5b9cd47bd854b277e2' } }
+Refuse $readSave $saved 'Unexpected timed grant CavalierTacticianShareOutflank' 'another share in its place in both records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'TandemTrip')[0] = 'CavalierTacticianShareOutflank:d43627e1ca57cb5b9cd47bd854b277e2' } }
+Refuse $readSave $saved '0 share(s) and 1 loan(s)' 'a loan left without its share in both records' { param($e) foreach ($s in & $both $e) { Without $s 'main' 'TandemTrip' } }
 Refuse $readSave $saved 'another source, caster or rank' 'a ward of another ability in both records' { param($e) foreach ($s in & $both $e) { foreach ($n in $everyone) { $r = Effect $s $n 'PawWardWill'; if ($null -ne $r) { $r[2] = 'CavalierPawWardReflexAbility:e76e0cda4da676941c99133c797f5d23' } } } }
 Refuse $readSave $saved 'another source, caster or rank' 'a call of two casters in both records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'LionCall')[1] = $ids.second.id } }
 Refuse $readSave $saved 'does not hold what the casts gave' 'a call with another end in both records' { param($e) foreach ($s in & $both $e) { $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 6 } }
