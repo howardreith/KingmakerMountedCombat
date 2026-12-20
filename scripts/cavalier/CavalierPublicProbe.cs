@@ -155,7 +155,7 @@ public static partial class CavalierChassisProbe
         using (var lab = new PublicLab("cav08-public-create-01"))
         {
             object host = PublicHost(lab, "cavalier-public-create", service, PublicCompanions(n), null); Put(host, "createStage", 0); var failures = new List<string>();
-            Func<bool> admitted = () => (bool)Get(host, "AdmitsPublicOffer"); 
+            Func<bool> admitted = () => (bool)Get(host, "AdmitsPublicOffer");
             if (!publicOn)
             {
                 bool off = !(bool)InvokeOn(host, "PublicBegin", failures) && failures.Count == 1 && failures[0].Contains("not the private candidate"); InvokeOn(Get(host, "publicOffer"), "Open");

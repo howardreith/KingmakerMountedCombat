@@ -57,7 +57,7 @@ These rules are for whoever judges it. The matrix, the ledger and the lab are al
   and an ordinary end. So an accepting text cannot stand beside the record of a rejecting round. A blocking issue closes only by the condition the ledger sets for it.
 - **Batches.** Every launch on the candidate names its batch (`batchId` in the workflow budget; the batch is the part after the colon). One batch has at most five selections and at most two attempts of each. A launch without a batch, a sixth
   selection or a third attempt keeps the state at HOLD until a reviewed ruling. The batches planned for the candidate are `offer` (creation, minimal installation, cold load, removal, start without the mod)
-  and `saves` (the older save). Those of the plans are named here when they are declared: Pending qualification. The earlier batches are in part 4.
+  and `saves` (PRE, OWN and both cold loads). [The batch table](SPRINT-08B-RUNS.md#private-candidate-batches) lists the remaining plans. The earlier batches are in part 4.
 - **Runs without a given name.** The launcher can be started without a run ID. The budget entry then ends in `/launch/auto`, and the evidence lies under a name made of the start time and the scenario, such as
   `20261220T101500...Z-cavalier-isolated-paladin`. Such an entry belongs to the one evidence folder of that scenario whose request, result and receipts begin within the entry's start and end. If none or more than
   one fits, the launch stays unexplained. None of the runs so far was started this way, and none should be: give every run on the candidate its declared ID.
@@ -139,7 +139,7 @@ History only. None of it counts for the candidate; the matrix in [SPRINT-08B-DES
 - **Sprint 05.** `sword-l20`, `lion-call` and `lion-shield` passed at the first attempt (`e233e315`), `cockatrice-l8` and `cockatrice-l15` at the second (`605b533b`, the same DLL). After that the review before the merge found a fault in the
   Cockatrice itself: in a rare chain of critical hits between two Cockatrices one of them could pay for two opportunity attacks and strike once. It is corrected and accepted (`696b2848`), and both corrected cases passed in milestone05c. Sprint 05 reached main at 0aeed110.
 - **Sprint 06** reached main at 05d97a6a. All four plans have passing observations. The shared plan observer now records the native attack clock after approach. The old bite trace cannot supply that clock.
-- **Sprint 07** retained the three unaffected passes and both failures. The revised observer measures the walking surface and the charge speed frame by frame. The table records the outcomes of both corrected attempts.
+- **Sprint 07** reached main at `63100870` after #112, #113 and #114. The three unaffected passes and both failures retain their original identities. The revised observer measures the walking surface and the charge speed frame by frame. The corrected level 15 and Blaze attempts both passed.
 
 | Batch | Plans, attempts and results |
 | --- | --- |
@@ -203,6 +203,7 @@ acceptance to a preserved record: for Sprints 01 to 03 the owner's merge into ma
 | 07B Rush, Success, Blaze | `66c45d6b` | `flame-codex-r05` |
 | 08A public offer | `38799969` | `publish-codex-r04`, with two minor findings, corrected in `b71a20a4` |
 | 08B scenarios | 45d12667 | scenarios-codex-r10, guarded qualification only |
+| OWN loan and Ward evidence | 57e150d4 | own-codex-r06, guarded qualification only |
 | The combined source under the switch | - | Pending qualification. Without it the state stays HOLD |
 | 08C evidence tool | 23276d77 | Independent review accepted C08C-1. The candidate verdict is still open. |
 
