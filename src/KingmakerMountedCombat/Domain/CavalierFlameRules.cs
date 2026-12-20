@@ -5,7 +5,7 @@ namespace KingmakerMountedCombat.Domain
     // What the start of a turn means for a window that lasts through the end of its owner's next turn.
     internal enum FlameWindowStep { Keep, Enter, Rearm, Close }
 
-    // Cavalier Sprint 07, Order of the Flame: the pure Glorious Challenge rules (charter C07A), free of game types and compiled from
+    // Cavalier Sprint 07, Order of the Flame: the pure rules (charter C07A and C07B), free of game types and compiled from
     // source as C# 5 by the focused gates.
     internal static class CavalierFlameRules
     {
@@ -21,11 +21,25 @@ namespace KingmakerMountedCombat.Domain
         // Inclusive, measured between centers and allowing for both footprints as native ranges do.
         internal static bool Within(int feet, float centers, float footprints) { return centers <= feet * MetersPerFoot + footprints + 0.001f; }
 
-        // The cavalier's own attack took a conscious marked foe from positive hit points to 0 or below. Damage over time, areas and
-        // effects without an attack roll are not his personal blow.
+        // The cavalier's own attack took a conscious marked foe from positive hit points to 0 or below. The splash of his attack carries its
+        // roll and counts, after a miss too. Damage over time and effects without an attack roll of his are not his personal blow.
         internal static bool IsDrop(bool ownAttackRoll, bool fake, bool overTime, int damage, int before, int after)
         {
             return ownAttackRoll && !fake && !overTime && damage > 0 && before > 0 && after <= 0;
+        }
+
+        // C07B-1: the natural die alone, 11 or more.
+        internal const int SpeedBonusFeet = 10;
+        internal const float MovedMeters = 0.3f;
+        internal static bool GrantsRush(int naturalDie) { return naturalDie >= 11; }
+
+        // C07B-3: max(1, C) rounds, C being the current Charisma modifier when positive.
+        internal static int BlazeRounds(int charismaModifier) { return Math.Max(1, charismaModifier); }
+
+        // C07B-3: what completes the stock +2 of a charge's first melee attack to +4; nothing when Cavalier's Charge already did.
+        internal static int ChargeTopUp(bool charge, bool first, bool opportunity, bool melee, bool alreadyRaised)
+        {
+            return charge && first && !opportunity && melee && !alreadyRaised ? 2 : 0;
         }
 
         // entered: the owner's next turn has begun. A turn its owner delayed has not ended: it is entered again when it resumes.

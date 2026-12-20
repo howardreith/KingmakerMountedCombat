@@ -805,6 +805,13 @@ namespace KingmakerMountedCombat.Integration
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) ? pair.Mount : null;
         }
 
+        // The unit that rides this exact mount now, or null.
+        internal static UnitEntityData RiderOf(UnitEntityData mount)
+        {
+            var pair = PatchBridge.Owner(mount);
+            return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Mount, mount) ? pair.Rider : null;
+        }
+
         // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
         // ChargeAdmissionPrefix); asked before native is, and without side effects.
         internal static bool AdmitsReaction(UnitEntityData actor) =>

@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Integration
     {
         internal static float MaximumRange(UnitEntityData mount)
         {
-            return mount.CombatSpeedMps * 6f;
+            return CavalierBlaze.ChargeSpeedMps(mount) * 6f;
         }
 
         // The native navmesh trace: a straight charge line exists only when the trace reaches the point.
