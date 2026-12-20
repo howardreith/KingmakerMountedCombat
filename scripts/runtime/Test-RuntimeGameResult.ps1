@@ -582,7 +582,7 @@ if ($schemaVersion -eq 1) {
                 elseif ($request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat')) { Get-KmcTacticianControlOwners $request $holder }
                 elseif ($request.scenario -ceq 'cavalier-banner-aura') { Get-KmcBannerControlOwners $request $holder }
                 elseif ($request.scenario -cin @('cavalier-party-save','cavalier-party-cold')) { Get-KmcPartyControlOwners $request $holder }
-                elseif ($request.scenario -ceq 'cavalier-own-cold') { Get-KmcOwnControlOwners $holder }
+                elseif ($request.scenario -ceq 'cavalier-own-cold') { Assert-KmcOwnControlLeases $game $holder; Get-KmcOwnControlOwners $holder }
                 elseif ($request.scenario -ceq 'cavalier-plan') { Get-KmcPlanControlOwners $request $holder }
                 else { [string]$holder.owner.id })
             $ownerId = [string]$ownerIds[0]
@@ -607,9 +607,8 @@ if ($schemaVersion -eq 1) {
                     $ownerSeen = $true; $ownersSeen++
                     # The policy leases MountState to a supported unmounted owner whatever the movement feature; MountCompanion only with it.
                     $expected = if ($game.movementExperimentEnabled -eq $true) { 'MountCompanion|MountState' } else { 'MountState' }
-                    # A mounted rider holds the way down instead of the way up, and the charge where it is enabled.
-                    $up = $request.scenario -ceq 'cavalier-own-cold' -and [string]$row.unit -ceq [string]@($holder.party.final.pairs)[0].rider
-                    if ($(if ($up) { ($desiredKinds -join '|') -cnotin @('Dismount|MountState','Dismount|MountedCharge|MountState') } else { ($desiredKinds -join '|') -cne $expected })) { throw 'Cavalier isolated PASS does not lease exactly the expected mounted controls to its Cavalier owner.' }
+                    # The OWN-specific comparison above binds all three sets and their blueprint identities.
+                    if ($request.scenario -cne 'cavalier-own-cold' -and ($desiredKinds -join '|') -cne $expected) { throw 'Cavalier isolated PASS does not lease exactly the expected mounted controls to its Cavalier owner.' }
                 }
                 elseif ($desiredKinds.Count -ne 0 -or [long]$row.hotbarSlots -ne 0) { throw ('Cavalier isolated PASS leases mounted controls to a unit other than its Cavalier owner (' + [string]$row.unit + $(if ([string]$row.unit -ceq $controlId) { ', the control' } else { '' }) + ').') }
             }

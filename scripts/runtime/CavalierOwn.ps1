@@ -313,6 +313,47 @@ function Get-KmcOwnControlOwners($Holder) {
     return $ids
 }
 
+# CompositionRoot.SelectsRetiredHelpers opts this diagnostic scenario into BOTH primary
+# helpers. UsePairedTurnControls keeps them on the mounted rider alone. Ordinary play
+# and the public Cavalier scenarios do not use this diagnostic contract.
+function Assert-KmcOwnControlLeases($Game, $Holder) {
+    $ids = @(Get-KmcOwnControlOwners $Holder)
+    $pairs = @($Holder.party.final.pairs)
+    if ($Game.movementExperimentEnabled -ne $true -or $Game.shippedPairedActivationEnabled -ne $true -or
+        $pairs.Count -ne 1 -or $pairs[0].state -cne 'Mounted' -or $pairs[0].rider -cnotin $ids) {
+        throw 'OWN needs its paired control preset and one mounted Cavalier.'
+    }
+    $guids = @{
+        MountCompanion = 'f053faad986631688defa003cd7bda0e'
+        MountState = '26151090ad4744ea96dbb7e0537a4a7f'
+        Dismount = '3af2b81f4d72bbb30501fa730fcdf36e'
+        MountedCharge = 'd79eaec224a7a832e738eb81baef9d49'
+        RiderPrimary = '27364df661b3c121eabb97a31aa73a83'
+        MountPrimary = 'f88a50d6fdbebbd709c3e323d2f52f5e'
+    }
+    $seen = @{}
+    foreach ($row in $Holder.controlOwners) {
+        $id = [string]$row.unit
+        if ($seen.ContainsKey($id)) { throw 'Duplicate OWN control owner row.' }
+        $seen[$id] = $true
+        $wanted = @(if ($id -ceq $pairs[0].rider) {
+            'Dismount','MountState','RiderPrimary','MountPrimary','MountedCharge'
+        } elseif ($id -cin $ids) { 'MountCompanion','MountState' })
+        $actual = @(foreach ($fact in $row.facts) {
+            if ($fact.desired) {
+                if ($fact.kind -cnotin $wanted -or $fact.guid -cne $guids[$fact.kind]) { throw 'Unexpected OWN control or mismatched ability.' }
+                $fact.kind
+            }
+        })
+        if (($actual.Count -ne $wanted.Count) -or (($actual | Sort-Object -Unique) -join '|') -cne (($wanted | Sort-Object) -join '|')) {
+            throw 'Incorrect OWN control set for the mounted or unmounted owner.'
+        }
+    }
+    foreach ($id in $ids) {
+        if ($id -cnotin $seen.Keys) { throw 'Missing OWN control owner row.' }
+    }
+}
+
 function Get-KmcOwnUntil($Party) { return (Get-KmcOwnNumber $Party.first.gameSeconds 'load time') + $script:KmcOwnHorizon }
 
 # The loaded pair from its first mounted frame on. Native may present it some frames after the first eligible one; that is recorded and shown,
