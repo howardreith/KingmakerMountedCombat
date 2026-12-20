@@ -822,7 +822,14 @@ function Read-KmcVerdictFinalAnswer([string]$Path) {
                 if (-not $started -and $event.type -cnotin 'thread.started','turn.started') { return }
                 if ($event.type -ceq 'thread.started') { if ($started -or $thread) { return }; $thread = $true }
                 if ($event.type -ceq 'turn.started') { if ($started) { return }; $started = $true }
-                if ($event.type -ceq 'item.completed' -and $event.item.type -ceq 'agent_message') { $answer = $event.item.text }
+                # The CLI distinguishes progress messages from the final answer. Even an
+                # exact copy of the receipt in commentary cannot speak for the reviewer.
+                if ($null -ne $answer -and $event.type -cne 'turn.completed') { return }
+                if ($event.type -clike 'item.*' -and $event.item.type -ceq 'agent_message') {
+                    if ($event.type -cne 'item.completed' -or $event.item.phase -isnot [string] -or
+                        $event.item.phase -cnotin 'commentary','final_answer' -or $event.item.text -isnot [string]) { return }
+                    if ($event.item.phase -ceq 'final_answer') { $answer = $event.item.text }
+                }
                 if ($event.type -ceq 'turn.completed') { $done = $true }
             }
         } catch { return }

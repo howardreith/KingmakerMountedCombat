@@ -22,8 +22,8 @@ function Write-Json([string]$Path, $Value) { Write-Text $Path (ConvertTo-Json -I
 function Write-ReviewEvents([string]$Folder, [string]$Answer) {
     $rows = @(
         @{ type = 'turn.started' }
-        @{ type = 'item.completed'; item = @{ type = 'agent_message'; text = 'Checking the change' } }
-        @{ type = 'item.completed'; item = @{ type = 'agent_message'; text = $Answer } }
+        @{ type = 'item.completed'; item = @{ type = 'agent_message'; phase = 'commentary'; text = 'Checking the change' } }
+        @{ type = 'item.completed'; item = @{ type = 'agent_message'; phase = 'final_answer'; text = $Answer } }
         @{ type = 'turn.completed' }
     )
     Write-Text (Join-Path $Folder 'events.jsonl') (($rows | ForEach-Object { ConvertTo-Json -InputObject $_ -Compress -Depth 5 }) -join "`n")

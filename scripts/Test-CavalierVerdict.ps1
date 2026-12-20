@@ -410,7 +410,29 @@ try {
             param($b)
             $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
             $lines = [IO.File]::ReadAllLines($path)
-            Write-Text $path ((@($lines[0,1,2]) + $malformed + $lines[3]) -join "`n")
+            Write-Text $path ((@($lines[0,1]) + $malformed + @($lines[2,3])) -join "`n")
+        }
+    }
+    foreach ($fault in 'commentary','duplicate','copied','dangling','wrapped','absent','late') {
+        Refuse "an ambiguous final answer ($fault)" 'differs from the final reviewer message' {
+            param($b)
+            $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
+            $lines = [IO.File]::ReadAllLines($path)
+            $item = ($lines[2] | ConvertFrom-Json).item
+            $final = @{ type='item.completed'; item=@{ type='agent_message'; text=$item.text; phase='final_answer' } }
+            $copied = @{ type='item.completed'; item=@{ type='agent_message'; text=$item.text; phase='commentary' } }
+            $hold = @{ type='item.completed'; item=@{ type='agent_message'; text='HOLD'; phase='final_answer' } }
+            $between = @(switch ($fault) {
+                'commentary' { $copied }
+                'duplicate' { $hold; $final }
+                'copied' { $hold; $copied }
+                'dangling' { $final; $hold.type='item.updated'; $hold }
+                'wrapped' { $final.item.phase=@('final_answer'); $final }
+                'absent' { $final.item.Remove('phase'); $final }
+                'late' { $final; @{type='item.started'; item=@{type='command_execution'}} }
+            })
+            $serialized = @($between | ForEach-Object { ConvertTo-Json -InputObject $_ -Compress -Depth 5 })
+            Write-Text $path ((@($lines[0,1]) + $serialized + $lines[3]) -join "`n")
         }
     }
     Refuse 'a thread change inside a completed turn' 'differs from the final reviewer message' {
