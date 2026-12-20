@@ -481,6 +481,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var mount = observer.Descriptor.Pet;
             var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first, kept);
             PlanBind((string)step["as"], target);
+            if (kept && request.OwnSave) result["created"] = OwnState(game, new[] { target, observer }, true);
             if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
             foreach (var fact in spec["facts"] ?? new JArray()) target.Descriptor.AddFact(PlanBlueprint<BlueprintUnitFact>(fact));
             foreach (var stat in (spec["stats"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())

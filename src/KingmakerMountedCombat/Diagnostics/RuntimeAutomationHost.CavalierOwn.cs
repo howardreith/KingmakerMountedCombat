@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Kingmaker;
+using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
@@ -12,6 +13,7 @@ using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.FactLogic;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -37,6 +39,48 @@ namespace KingmakerMountedCombat.Diagnostics
         private static string OwnId(UnitEntityData unit) => unit?.UniqueId;
         private static readonly FieldInfo OwnPicks = typeof(UnitProgressionData).GetField("m_Selections", BindingFlags.Instance | BindingFlags.NonPublic);
 
+        // Observe the existing AddFact return, including ranks. Only the disposable
+        // Mammoth in an OWN process. Keep method identities without stack file paths.
+        private JArray ownGrants;
+        internal static void ObserveOwnGrant(FeatureCollection collection, Fact fact)
+        {
+            var host = active;
+            if (host?.request == null || !(host.OwnReload || host.request.OwnSave)) return;
+            try
+            {
+                var actor = collection.Owner.Unit;
+                if (actor?.Blueprint?.AssetGuid != "e7aa96d15a45238438ae4cfb476f6bb9" || !(fact is Feature feature)) return;
+                var calls = new JArray();
+                foreach (var frame in new System.Diagnostics.StackTrace(false).GetFrames())
+                {
+                    var m = frame.GetMethod();
+                    if (m?.DeclaringType == null || m.Module.Assembly.IsDynamic) continue;
+                    calls.Add(m.Module.ModuleVersionId + "/" + m.DeclaringType.FullName + "/" + m.Name);
+                    if (calls.Count == 24) break;
+                }
+                if (host.ownGrants == null) host.ownGrants = new JArray();
+                host.ownGrants.Add(new JArray(actor.UniqueId, Time.frameCount, CavalierPlanTrace.Of(feature.Blueprint),
+                    feature.GetRank(), CavalierPlanTrace.Of(feature.Source), calls));
+            }
+            catch (Exception error)
+            {
+                if (host.ownGrants == null) host.ownGrants = new JArray();
+                host.ownGrants.Add(error.GetType().Name);
+            }
+        }
+
+        // Correlate an ability to the exact AddFacts instance that applied it.
+        private static readonly FieldInfo AppliedOwn = typeof(AddFacts).GetField("m_AppliedFacts", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        private static JArray OwnSource(Feature feature)
+        {
+            var linked = new JArray();
+            foreach (var grant in feature.SelectComponents<AddFacts>())
+                foreach (var fact in (List<Fact>)AppliedOwn.GetValue(grant) ?? new List<Fact>())
+                    if (fact is Kingmaker.UnitLogic.ActivatableAbilities.ActivatableAbility ability)
+                        linked.Add(new JArray(CavalierPlanTrace.Of(ability.Blueprint), feature.Owner.ActivatableAbilities.Enumerable.Any(a => ReferenceEquals(a, ability))));
+            return new JArray(CavalierPlanTrace.Of(feature.Blueprint), feature.GetRank(), CavalierPlanTrace.Of(feature.Source), linked);
+        }
+
         // Everything by native unique ID and blueprint GUID, so that two processes can be compared. An effect's end is absolute game time.
         private JObject OwnState(Game game, UnitEntityData[] all, bool whole) => new JObject {
             ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused,
@@ -45,6 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The raw combat roster includes the mounted partner, even though it shares its rider's turn.
             ["roster"] = CombatController.IsInTurnBasedCombat() ? OwnRows(game.TurnBasedCombatController.SortedUnits, unit => unit.UniqueId) : null,
             ["units"] = OwnRows(all, unit => OwnUnit(unit, whole)),
+            ["grants"] = whole ? (ownGrants ?? new JArray()).DeepClone() : null,
             // What is this mod's own, by identity: every blueprint it registers.
             ["registered"] = whole ? new JArray(MountedRemovalPreparation.RegisteredBlueprintGuids) : null,
             ["pairs"] = OwnPairs() };
@@ -65,6 +110,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["loans"] = OwnRows(d.Buffs.RawFacts.OfType<Buff>().SelectMany(buff => buff.SelectComponents<CavalierTacticianShare>()), loan => new JArray(CavalierPlanTrace.Of(loan.Feat), loan.Carries)) };
             if (!whole) return row;
             row["features"] = OwnRows(d.Progression.Features.Enumerable, feature => CavalierPlanTrace.Of(feature.Blueprint) + ":" + feature.GetRank());
+            row["origins"] = OwnRows(d.Progression.Features.Enumerable, OwnSource);
             row["picks"] = OwnRows(((Dictionary<BlueprintFeatureSelection, FeatureSelectionData>)OwnPicks.GetValue(d.Progression)).SelectMany(made => made.Value.SelectionsByLevel.SelectMany(at => at.Value.Select(feature =>
                 CavalierPlanTrace.Of(made.Key) + "/" + at.Key + "/" + CavalierPlanTrace.Of(feature)))), pick => pick);
             return row;

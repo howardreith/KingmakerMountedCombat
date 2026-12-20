@@ -1808,8 +1808,11 @@ namespace KingmakerMountedCombat.Integration
                 if (__state != null) Guard(() => CavalierTacticianService.WithdrawFromCompanion(__instance, __state));
             }
 
-            internal static void TacticianAddFactPostfix(Kingmaker.UnitLogic.FeatureCollection __instance, Kingmaker.Blueprints.Facts.Fact __result) =>
+            internal static void TacticianAddFactPostfix(Kingmaker.UnitLogic.FeatureCollection __instance, Kingmaker.Blueprints.Facts.Fact __result)
+            {
                 Guard(() => CavalierTacticianService.Adopted(__instance, __result));
+                RuntimeAutomationHost.ObserveOwnGrant(__instance, __result);
+            }
 
             private static void Guard(Action action)
             {
