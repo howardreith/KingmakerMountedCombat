@@ -25,7 +25,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("attachment slot keeps one-pair and two-pair controls exact", OneAndTwoPairControlsRemainExact);
             runner.Run("attachment slot keeps the exact slot when an unrelated earlier sibling leaves", UnrelatedEarlierRemovalKeepsExactSlot);
             runner.Run("attachment slot ignores unrelated siblings appended while mounted", UnrelatedAppendedSiblingIsIgnored);
-            runner.Run("attachment slot returns a scene-root rider to its exact scene and root slot", SceneRootReturnsToExactSceneSlot);
+            runner.Run("attachment slot refuses a scene root, which has no place among siblings, and leaves it untouched", SceneRootIsRefusedUntouched);
             runner.Run("attachment slot rolls back a failed reservation creation without moving the rider", FailedReservationCreationRollsBack);
             runner.Run("attachment slot withdraws a misplaced reservation before any detachment", MisplacedReservationIsWithdrawn);
             runner.Run("attachment slot restores exactly after a failed detachment", FailedDetachmentRestoresExactly);
@@ -190,27 +190,20 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(3, spawned.SiblingIndex, "The appended unrelated sibling was reordered.");
         }
 
-        private static void SceneRootReturnsToExactSceneSlot()
+        private static void SceneRootIsRefusedUntouched()
         {
             var hierarchy = new FakeSiblingHierarchy();
             var areaScene = new FakeSiblingScene("area");
-            var mountScene = new FakeSiblingScene("mounts");
             var first = hierarchy.Root("root-first", areaScene);
             var rider = hierarchy.Root("rider", areaScene);
-            var last = hierarchy.Root("root-last", areaScene);
-            var anchor = hierarchy.Root("anchor", mountScene);
             var lease = hierarchy.CreateLease();
-            lease.Acquire(rider, anchor);
-            TestRunner.Equal(3, areaScene.Roots.Count, "The root reservation did not hold the vacated scene slot.");
-            TestRunner.Equal(1, areaScene.Roots.IndexOf(hierarchy.Reservations[0]), "The root reservation is not in the exact scene slot.");
+            var refused = false;
+            try { lease.Acquire(rider, hierarchy.Root("anchor")); }
+            catch (InvalidOperationException) { refused = true; }
             lease.Restore();
-            TestRunner.True(ReferenceEquals(rider.RootScene, areaScene) && rider.Parent == null,
-                "A scene-root rider was not returned to its exact original scene.");
-            TestRunner.True(areaScene.Roots.SequenceEqual(new[] { first, rider, last }), "The scene root slot was not restored exactly.");
-            TestRunner.True(hierarchy.DontDestroyOnLoad.Roots.Contains(hierarchy.Reservations[0]),
-                "The released root reservation did not leave the original scene within the call.");
             hierarchy.EndFrame();
-            TestRunner.Equal(0, hierarchy.LiveReservations, "The released root reservation was not destroyed.");
+            TestRunner.True(refused && lease.LastRestoreVerified && !lease.IsAcquired && !lease.HoldsSiblingReservation, "A scene root, which has no slot, was not refused and rolled back.");
+            TestRunner.True(rider.Parent == null && areaScene.Roots.SequenceEqual(new[] { first, rider }) && hierarchy.LiveReservations == 0, "The refused scene root was moved or kept a reservation.");
         }
 
         private static void FailedReservationCreationRollsBack()
@@ -549,7 +542,7 @@ namespace KingmakerMountedCombat.Tests
     // List-backed model of the Unity sibling semantics the runtime adapter uses:
     // SetParent appends (and is a no-op for the current parent), a parentless
     // node joins the end of its hierarchy's scene roots, a sibling index is the
-    // node's resulting clamped position, and Destroy completes at frame end.
+    // node's resulting clamped position below a parent, and Destroy completes at frame end.
     internal sealed class FakeSiblingScene
     {
         internal FakeSiblingScene(string name) { Name = name; }
@@ -576,7 +569,8 @@ namespace KingmakerMountedCombat.Tests
         internal FakeSiblingScene Scene => Parent != null ? Parent.Scene : RootScene;
         internal object Container => Parent != null ? (object)Parent : RootScene;
         internal List<FakeSiblingNode> Siblings => Parent != null ? Parent.Children : RootScene?.Roots;
-        internal int SiblingIndex => Siblings?.IndexOf(this) ?? -1;
+        // The game's own player keeps no order of scene roots: a parentless node always reads 0, and placing it does nothing.
+        internal int SiblingIndex => Parent == null ? 0 : Siblings.IndexOf(this);
 
         internal void JoinScene(FakeSiblingScene scene)
         {
@@ -605,6 +599,7 @@ namespace KingmakerMountedCombat.Tests
 
         internal void SetSiblingIndex(int index)
         {
+            if (Parent == null) return;
             var list = Siblings;
             list.Remove(this);
             list.Insert(Math.Max(0, Math.Min(index, list.Count)), this);

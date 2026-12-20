@@ -163,10 +163,12 @@ namespace UnityEngine
             Engine.SetParent(this, parent);
             if (worldPositionStays) position = world;
         }
-        public int GetSiblingIndex() => Engine.Container(this).IndexOf(this);
+        // The game's own player keeps no order of scene roots: a parentless transform always reads 0, and placing it does nothing.
+        public int GetSiblingIndex() => parentNode == null ? 0 : Engine.Container(this).IndexOf(this);
         public void SetSiblingIndex(int index)
         {
             if (failSiblingWrites > 0) { failSiblingWrites--; throw new InvalidOperationException("injected sibling index failure"); }
+            if (parentNode == null) return;
             var list = Engine.Container(this);
             list.Remove(this);
             list.Insert(Math.Max(0, Math.Min(index, list.Count)), this);
@@ -186,6 +188,7 @@ namespace UnityEngine
             Unloaded.Clear();
             pending.Clear();
             foreach (var handle in new[] { Active, Area, Mounts, DontDestroy }) Roots[handle] = new List<Transform>();
+            KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot = new GameObject("[dynamic objects]").transform;
         }
 
         internal static List<Transform> SceneRoots(int handle) => Roots[handle];
@@ -422,6 +425,13 @@ namespace KingmakerMountedCombat.Integration
         public UnitEntityView View { get; set; }
     }
 
+    // Facade of the one native member the runtime reads: the root native places the views of the units it creates under.
+    internal sealed class Game
+    {
+        internal static Game Instance = new Game();
+        public Transform DynamicRoot { get; set; }
+    }
+
     internal sealed class MountedPair
     {
         internal MountedPair(string rider, string mount) { RiderId = rider; MountId = mount; }
@@ -580,6 +590,7 @@ namespace KingmakerMountedCombat.Integration
         /* REQUIRE_PAIR */
         /* FIND_TRANSFORM */
         /* TO_UNITY */
+        /* NATIVE_ROOT */
         /* SIBLING_CONTAINER */
         /* MOVE_TO_CONTAINER */
         /* CREATE_RESERVATION */
@@ -658,7 +669,7 @@ internal static class Program
     private static Rider NewRider(string id, MountedRiderPoseProfile profile, Vector3 root, float pelvisHeight)
     {
         var view = new GameObject(id);
-        SceneManager.MoveGameObjectToScene(view, new Scene(Engine.Area));
+        view.transform.SetParent(KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot, true);   // as every view native creates
         view.transform.position = root;
         var avatar = new GameObject(id + "-avatar");
         avatar.transform.SetParent(view.transform, false);

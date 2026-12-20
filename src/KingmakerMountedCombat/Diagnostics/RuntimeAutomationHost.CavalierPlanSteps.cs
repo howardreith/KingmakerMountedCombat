@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane" }, { "rest", "actor" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor" }, { "mode", "turnBased" }, { "end", "actor" },
@@ -167,13 +167,17 @@ namespace KingmakerMountedCombat.Diagnostics
             return point;
         }
 
-        // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit.
+        // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit and, with
+        // beside, also between least and most metres of a second one.
         private Vector3 PlanPoint(JObject step, UnitEntityData moving)
         {
             if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
             var of = PlanUnit(step["of"]);
             var taken = planUnits.Values.Where(unit => unit.IsInState && unit != moving && unit != of).Select(unit => unit.Position).ToList();
-            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken) ?? throw new InvalidOperationException("No free point near " + step["of"]);
+            var beside = step["beside"] == null ? null : PlanUnit(step["beside"]);
+            Func<Vector3, bool> within = null;
+            if (beside != null) within = point => BannerDistance(point, beside.Position) >= (float)step["least"] && BannerDistance(point, beside.Position) <= (float)step["most"];
+            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within) ?? throw new InvalidOperationException("No free point near " + step["of"]);
         }
 
         private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
@@ -286,7 +290,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanAdd(target.Stats.GetStat((StatType)Enum.Parse(typeof(StatType), stat.Name)), (int)stat.Value);
             var fit = spec["fit"] as JObject;
             result["injected"] = new JObject { ["hp"] = spec["hp"], ["stats"] = spec["stats"], ["facts"] = spec["facts"], ["fit"] = fit };
-            if (fit != null) PlanFit(observer, target, fit, result);
+            if (fit != null) PlanFit(fit["by"] == null ? observer : PlanUnit(fit["by"]), target, fit, result);
             result["target"] = new JObject { ["name"] = step["as"], ["id"] = target.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(target.Blueprint), ["group"] = service.CreatedRuntimeGroupId,
                 ["hostile"] = service.BidirectionalHostilityVerified, ["noLoot"] = service.TargetHasNoLoot, ["noXp"] = service.NoExperienceReward, ["at"] = StrikeXYZ(target.Position),
                 ["size"] = target.Descriptor.State.Size.ToString(), ["undead"] = target.Descriptor.IsUndead, ["canProne"] = target.CanBeKnockedOff(),
@@ -374,8 +378,16 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var mount = rider.Descriptor.Pet;
             yield return PlanReady(rider, false);
+            var earlier = nativeControls.LastDispatchRefusal;
             if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
-            yield return PlanWait(() => PlanMounted(rider) && rider.Commands.Empty && mount.Commands.Empty, 30, "the mounted pair");
+            yield return PlanWait(() =>
+            {
+                // The ability then ends in success without a pair: its reason belongs in the record.
+                var refusal = nativeControls.LastDispatchRefusal;
+                if (!ReferenceEquals(refusal, earlier) && refusal.Kind == NativeMountedControlKind.MountCompanion && refusal.CasterId == rider.UniqueId && refusal.TargetId == mount.UniqueId)
+                    throw new InvalidOperationException("The mount was refused: " + refusal.Reason);
+                return PlanMounted(rider) && rider.Commands.Empty && mount.Commands.Empty;
+            }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
         }
@@ -725,6 +737,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     (build.Levels.Count == 0 ? unit?.Unit?.UniqueId != actor.UniqueId : !ReferenceEquals(unit, actor.Descriptor)) || next.State.NextLevel != build.Levels.Count + 1) throw new InvalidOperationException("The retraining's native builder has a wrong successor");
                 own = next;
                 subject = unit;
+                HoldBuilder(ui, own, subject);
             }
             var ended = false;
             try
@@ -741,7 +754,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return null;
                 }
             }
-            finally { if (!ended && Owns()) own.Cancel(); }
+            // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
+            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
         }
     }
 }

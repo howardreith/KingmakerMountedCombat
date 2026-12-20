@@ -341,7 +341,7 @@ public static partial class CavalierChargeProbe
         var harmony = HarmonyInstance.Create(owner); Func<string, MethodInfo> own = name => typeof(CavalierChargeProbe).GetMethod(name, F);
         harmony.Patch(typeof(Game).GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), new HarmonyMethod(own("Skip")), null, null);
         var game = Blank<Game>(); Set(game, "Rulebook", new Rulebook()); Set(game, "TimeController", Blank<Kingmaker.Controllers.TimeController>());
-        var state = Blank(typeof(Game).GetField("State", F).FieldType); var player = Blank<Player>(); Set(player, "Difficulty", Blank<GameDifficulty>()); Set(state, "PlayerState", player); Set(game, "State", state);
+        var state = Blank(typeof(Game).GetField("State", F).FieldType); var player = Blank<Player>(); Set(player, "Difficulty", Blank<GameDifficulty>()); Set(state, "PlayerState", player); Set(game, "State", state); Set(game, "m_GameModes", Activator.CreateInstance(typeof(Game).GetField("m_GameModes", F).FieldType));
         object held = typeof(Game).GetField("s_Instance", F).GetValue(null);
         Action<MethodBase, string> stub = (method, name) => { if (method == null) throw new MissingMethodException(name); try { harmony.Patch(method, new HarmonyMethod(own(name)), null, null); } catch (Exception error) { throw new InvalidOperationException("stub " + name + " of " + method, error); } };
         try

@@ -19,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
@@ -383,8 +383,8 @@ Refuse $sword 'accepted a feat it does not offer' 'a slot that took a refused fe
 Refuse $sword 'case C05A-2 with every mounted feat' 'a Weapon Focus without its weapon' { param($p) $p.actors.second.sheet.features = @($p.actors.second.sheet.features | ForEach-Object { ([string]$_).Replace(':Longsword', '') }) }
 Refuse $call 'fear-second dice kept' 'one die where two are due' { param($p) (At $p 'fear-second' 'save').d20 = 20 }
 Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($p) (At $p 'attack-king' 'attack').PSObject.Properties.Remove('turn') }
-Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) (At $p 'strike-near' 'roll').acSources = @() }
-Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = At $p 'strike-far' 'roll'; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
+Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) @($p.events | Where-Object { $_.step -ceq 'strike-near' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0].acSources = @() }
+Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = @($p.events | Where-Object { $_.step -ceq 'strike-far' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0]; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
 Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
 Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
 Refuse $cock 'opportunity attacks, not the rider''s four' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
@@ -406,7 +406,7 @@ Order 'lion-shield' 'pet-omitted' 'king-one reached' 'For the King leaves the co
 Order 'lion-call' 'first-no-reroll' 'The save of fear-first rolled 1 dice' 'the stronger Lion''s call asks for no second die'
 Order 'lion-call' 'second-inert' 'the other Lion''s bonus to the save' 'the weaker Lion''s call does nothing'
 Refuse $call 'fear-both dice kept' 'a third die under both calls' { param($p) (At $p 'fear-both' 'save').d20 = @(20, 3, 20, 20) }
-Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @((At $p 'mark-strikes' 'roll').acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
+Refuse $call 'lacks 4 Dodge' 'a bonus of another type in the armor class' { param($p) @(@($p.events | Where-Object { $_.step -ceq 'mark-strikes' -and $_.k -ceq 'roll' -and $_.by -ceq 't-caster' })[0].acModifiers | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' })[0].d = 'Morale' }
 Order 'lion-shield' 'second-free' 'uses after the second fight''s call' 'the second fight''s call costs no use'
 Order 'lion-shield' 'ability-lost' 'king-again is not the refusal of a held ability' 'the ability is gone when it should be refused'
 Order 'cockatrice-l15' 'ability-lost' 'triumph-again is not the refusal of a held ability' 'the ability is gone when it should be refused'
@@ -418,7 +418,16 @@ Check (@((ConvertFrom-Json -InputObject $cock).game.cavalierIsolatedCold.combatF
 Refuse $cock 'is not his own one' 'a marker of a shaken foe that the rider gave' { param($p) @($p.events | Where-Object { $_.step -ceq 'display' -and $_.k -ceq 'buff+' -and [string]$_.buff -clike 'ShakenSystemCondition:*' })[0].caster = 'rider' }
 Refuse $cock 'The foe took' 'another effect in the place of the marker' { param($p) @($p.events | Where-Object { $_.step -ceq 'display' -and $_.k -ceq 'buff+' -and [string]$_.buff -clike 'ShakenSystemCondition:*' })[0].buff = 'Sickened:4e42460798665fd4cb9173ffa7ada323' }
 Refuse $cock 'the Dazzling Display feat' 'a rider without the feat itself' { param($p) $p.actors.rider.sheet.features = @($p.actors.rider.sheet.features | Where-Object { [string]$_ -cnotlike 'DazzlingDisplayFeature:*' }) }
-Refuse $moment 'no standard action was left after the walk' 'an order that the game ended before its first blow, as in the native record of cockatrice-l15-01' { param($p) $p.events = @($p.events | Where-Object { $_.step -cne 'attack-turns' -or ($_.k -ceq 'command' -and $_.phase -ceq 'end') }) }
+Refuse $moment 'without a start and without a blow' 'an order that the game finished before its first blow' { param($p) $p.events = @($p.events | Where-Object { $_.step -cne 'attack-turns' -or ($_.k -ceq 'command' -and $_.phase -ceq 'end') }) }
+# The sentence the launcher adds to a game that failed on such an order, on the shape of the native record of cockatrice-l15-01 (3.066 s of walking) and of an interruption.
+function Halted([double]$Moved, [bool]$Turns, [bool]$Started) {
+    $events = @(@{ step = 'attack-turns'; k = 'command'; phase = 'end'; command = 45; unit = 'rider'; ability = $null; type = 'UnitAttack' }); if ($Started) { $events += @{ step = 'attack-turns'; k = 'command'; phase = 'start'; command = 45; unit = 'rider'; ability = $null; type = 'UnitAttack' } }
+    return (ConvertTo-Json -Depth 12 @{ cavalierIsolatedCold = @{ combatFixture = @{ plan = @{ steps = @(@{ id = 'attack-turns'; stopped = @{ turnBased = $Turns; units = @(@{ unit = 'rider'; actions = @(0, $Moved, 0, 1) }) } }); events = $events } } } } | ConvertFrom-Json)
+}
+Check ((Get-KmcPlanStopNote (Halted 3.066 $true $false)) -clike '*attack-turns*rider*3.07 s, above one move action*') 'a failed game names the walk that used up the turn'
+Check ((Get-KmcPlanStopNote (Halted 0 $true $false)) -clike '*used 0 s, within one move action, so the walk is not the reason*') 'and does not blame the walk for an interruption without movement'
+Check ((Get-KmcPlanStopNote (Halted 3.066 $true $true)) -ceq '' -and (Get-KmcPlanStopNote $null) -ceq '' -and (Get-KmcPlanStopNote ([pscustomobject]@{ status = 'FAIL' })) -ceq '') 'and says nothing about an order that began or a record without such a step'
+Refuse $call 'was still shaken in doom-main' 'a save that still holds the penalty of the game''s own marker, with every number to match' { param($p) $s = At $p 'doom-main' 'save'; $s.modifiers = @($s.modifiers) + [pscustomobject]@{ s = 'ShakenSystemCondition:54754f00bb628d547a089d7c94ee3c68'; v = -2; d = 'FearPenalty' } }
 function Swings($Plan) { return @($Plan.events | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'rider' -and -not $_.opportunity -and $_.step -cin @('running','crit-running','answer-running','settle-running') }) }
 function Reacts($Plan, [string]$Kind) { return @($Plan.events | Where-Object { $_.k -ceq $Kind -and $(if ($Kind -ceq 'command') { $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' } else { $_.opportunity }) }) }
 Refuse $cock 'between two swings of one full attack' 'two separate single attacks around the answer' { param($p) (Swings $p)[1].order = 999999 }
@@ -426,6 +435,17 @@ Refuse $cock 'orders:' 'two swings with the same number' { param($p) (Swings $p)
 Refuse $cock 'orders:' 'a first swing that already ended its command' { param($p) $s = (Swings $p)[0]; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })[0].result = 'Success' }
 Order 'cockatrice-l8' 'paid-again' 'paid again at swing' 'every swing of a full attack pays'
 Order 'cockatrice-l8' 'unpaid' 'did not pay at its first swing' 'a full attack pays nothing'
+# paw-base-02 command 74 took 1.277s from order to act and paid 5.2s. Its native clock was
+# unrecorded. This synthetic observation tests an independent 0.8s attack after an approach.
+$clockStart = [pscustomobject]@{ type = 'MountedPairAttackCommand'; t = 43223.926 }
+$clockAct = [pscustomobject]@{ type = $clockStart.type; t = 43225.203 }
+Check (-not (Test-KmcPlanFirstSwing $clockStart $clockAct 5.2)) 'the old unobserved paired attack clock is insufficient'
+$clockAct | Add-Member -NotePropertyName attackAge -NotePropertyValue 0.8
+Check (Test-KmcPlanFirstSwing $clockStart $clockAct 5.2) 'only the native attack age discounts a paired full attack'
+foreach ($cost in @(0,4.723,5.6,6)) { Check (-not (Test-KmcPlanFirstSwing $clockStart $clockAct $cost)) "refuse a paired first payment of $cost for a 0.8s attack" }
+foreach ($age in @(-0.1,2.0,'0.8')) { $clockAct.attackAge = $age; Check (-not (Test-KmcPlanFirstSwing $clockStart $clockAct (6 - [double]$age))) "refuse a paired attack clock of $age" }
+$clockAct.type = $clockStart.type = 'UnitAttack'; $clockAct.attackAge = 0.8
+Check ((Test-KmcPlanFirstSwing $clockStart $clockAct 4.723) -and -not (Test-KmcPlanFirstSwing $clockStart $clockAct 5.2)) 'the ordinary full attack continues to use the command start'
 Order 'cockatrice-l8' 'display-free' 'did not cost a standard action' 'the display costs nothing'
 Refuse $cock 'does not show what it paid' 'a full attack without its payment' { param($p) $s = (Swings $p)[0]; foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })) { $e.PSObject.Properties.Remove('paid') } }
 Refuse $mighty 'no charged attack' 'a charge that ended in an ordinary attack' { param($p) (At $p 'charge-trip' 'attack').charge = $false }
@@ -436,6 +456,8 @@ Refuse $cock 'opportunities after' 'an answer in the full attack that cost nothi
 foreach ($i in 0..3) { Refuse $cock 'still open' ('a plan that ended with ' + @('a command','a queued command','a maintained order','a waiting reaction')[$i]) { param($p) $p.finish.drained[$i] = 1 } }
 $frozen = [IO.File]::ReadAllText((Join-Path $plans 'cockatrice-l15.json')).Replace('"for": "idle", "unit": "rider", "count": 30, "within": 20', '"for": "seconds", "unit": "rider", "count": 1')
 Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -clike '*settle-turns waited in vain*') 'OFFLINE a wait for game time inside a turn never ends'
+
+. (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.

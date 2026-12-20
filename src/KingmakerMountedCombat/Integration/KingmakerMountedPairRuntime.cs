@@ -586,6 +586,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("The prepared mount has no exact supported mounted profile.");
             }
+            PlaceUnderNativeRoot(mountView);
+            PlaceUnderNativeRoot(riderView);
 
             sourceAnchor = FindTransform(mountView.transform, supportedProfile.SourceAnchorName);
             if (sourceAnchor == null)
@@ -1314,6 +1316,18 @@ namespace KingmakerMountedCombat.Integration
                 throw new MissingFieldException(typeof(UnitEntityData).FullName, "m_AiEnabled exact token " + MammothAiBackingFieldToken.ToString("X8"));
             }
             return field;
+        }
+
+        // Native gives the view of every unit it creates a parent, its root of dynamic objects (EntityCreationController, LevelUpController).
+        // It leaves that out where it rebuilds one: for a retrained unit and after a change of area. Such a view is a root of the scene that
+        // was active then, often a lighting scene, which the next time of day discards with all that stands in it; and the game's player keeps
+        // no order of scene roots in which a place could be held. Before the pair is joined it gets the parent native left out.
+        private static void PlaceUnderNativeRoot(UnitEntityView view)
+        {
+            if (view.transform.parent != null) return;
+            var root = Game.Instance?.DynamicRoot;
+            if (root == null) throw new InvalidOperationException("A unit's view has no parent, and the area has no root to place it under.");
+            view.transform.SetParent(root, true);
         }
 
         // Native views live under the dynamic or cross-area root; a parentless
