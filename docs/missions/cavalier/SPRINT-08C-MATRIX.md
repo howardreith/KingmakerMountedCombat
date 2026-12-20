@@ -365,7 +365,7 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q12.minimal**: the mod alone with its loader: the class once, and both characters made.
   - `cavalier-public-base`: the mod alone
 - **Q12.versions**: the exact version of every active mod, recorded by the run.
-  - **Open.** Every run lists the active mods and the assemblies the game has loaded. It does not record the version each mod gives itself. Next: Let the loader inventory record the version in each active mod's Info.json.
+  - `cavalier-public-create` reports **all active UMM versions**. The ordered IDs and Info.Version strings from the hire must match every active entry in the native loader inventory. A missing or conflicting version leaves this point open.
 - **Q12.cotw**: a pet and a charge on Call of the Wild's own paths beside the Cavalier's.
   - **Open.** Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod. Next: One companion and one charge of that mod beside a Cavalier's, compared with the same without him.
 - **Q12.partner**: the pair's own cover and opportunity attacks under Proper Flanking 2.

@@ -38,6 +38,32 @@ function Read-KmcVerdictValue($Record, [string]$Path) {
     return ,$value
 }
 function ConvertTo-KmcVerdictText($Value) { return (ConvertTo-Json -InputObject $Value -Depth 6 -Compress) }
+# Q12. The UMM versions at the human hire must still match the hash-bound
+# native loader inventory. Missing versions leave this observation open.
+function Test-KmcVerdictVersions($Public, $Inventory, $Version) {
+    if ($Public.mods -isnot [array] -or !$Public.mods.Count -or $Public.modVersions -isnot [array] -or
+        $Public.modVersions.Count -ne $Public.mods.Count -or $Inventory -isnot [array] -or $Version -isnot [string]) { return $false }
+    $expected = @{}; $seen = @{}
+    foreach ($entry in $Inventory) {
+        $id = $entry.id
+        if ($id -isnot [string] -or [string]::IsNullOrWhiteSpace($id) -or $seen.ContainsKey($id) -or
+            $entry.active -isnot [bool] -or $entry.enabled -isnot [bool]) { return $false }
+        $seen[$id] = $true
+        if (!$entry.active) { continue }
+        if (!$entry.enabled -or $entry.version -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.version) -or
+            $entry.version -cmatch '[\x00-\x1f\x7f]' -or $Public.mods -cnotcontains $id) { return $false }
+        $expected[$id] = $entry.version
+    }
+    if ($expected.Count -ne $Public.mods.Count -or $Public.mods -cnotcontains 'KingmakerMountedCombat' -or
+        $expected['KingmakerMountedCombat'] -cne $Version) { return $false }
+    for ($i = 0; $i -lt $Public.mods.Count; $i++) {
+        $name = $Public.mods[$i]; $row = $Public.modVersions[$i]
+        if ($name -isnot [string] -or !$expected.ContainsKey($name) -or $row.id -isnot [string] -or $row.id -cne $name -or
+            $row.version -isnot [string] -or $row.version -cne $expected[$name]) { return $false }
+        $expected.Remove($name)
+    }
+    return $expected.Count -eq 0
+}
 function Test-KmcVerdictObservation($Observation, $Game, [string]$Folder) {
     if (@($Observation.checks).Count -eq 0 -or @($Observation.checks | Where-Object { $null -eq $_ -or @($_.PSObject.Properties | Where-Object { $_.Name -cnotin @('at','file','call') }).Count -eq 0 }).Count -ne 0) { throw 'the contract names no check for it' }
     foreach ($check in @($Observation.checks)) {
@@ -51,6 +77,10 @@ function Test-KmcVerdictObservation($Observation, $Game, [string]$Folder) {
                 'least' { $value -is [array] -and $value.Count -ge [int]$rule.Value }
                 'has' { $value -is [array] -and $value -ccontains $rule.Value }
                 'once' { $value -is [array] -and @($value | Where-Object { $_ -ceq $rule.Value }).Count -eq 1 }
+                'activeVersions' {
+                    $loader = Read-KmcJson (Join-Path $Folder 'runtime-loader-inventory.json')
+                    $rule.Value -is [bool] -and $rule.Value -and (Test-KmcVerdictVersions $value $loader.observations.modEntries $Game.productVersion)
+                }
                 'like' { $value -is [string] -and $value -cmatch [string]$rule.Value }
                 'above' { [double]$value -gt [double](Read-KmcVerdictValue $record ([string]$rule.Value)) }
                 default { throw ('the contract knows no check "' + $rule.Name + '"') }

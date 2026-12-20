@@ -219,7 +219,12 @@ namespace KingmakerMountedCombat.Diagnostics
             };
             Then("offer", () => PublicOffered(service, createEvidence), 20);
             Then("human", () => {
-                publicEvidence["mods"] = new JArray(UnityModManager.modEntries.Where(entry => entry.Active).Select(entry => entry.Info.Id).OrderBy(id => id, StringComparer.Ordinal).ToArray());
+                var activeMods = UnityModManager.modEntries.Where(entry => entry.Active).OrderBy(entry => entry.Info.Id, StringComparer.Ordinal).ToArray();
+                publicEvidence["mods"] = new JArray(activeMods.Select(entry => entry.Info.Id).ToArray());
+                var versions = new JArray();
+                foreach (var mod in activeMods)
+                    versions.Add(new JObject { ["id"] = mod.Info.Id, ["version"] = mod.Info.Version });
+                publicEvidence["modVersions"] = versions;
                 publicEvidence["sword"] = sword;
                 publicEvidence["paw"] = paw;
                 PublicQuietLevels();
