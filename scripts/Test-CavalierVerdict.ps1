@@ -116,7 +116,11 @@ try {
     Refuse 'cold run without its producer' 'missing prior qualified producer' { param($b) Set-Unrun $b 'plan/own-save' }
     foreach ($consumer in 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
         Refuse ("$consumer using a different save") 'missing prior qualified cavalier-' {
-            param($b) Edit-Run $b (Get-RunName $consumer) 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId += '-elsewhere' }
+            param($b)
+            $id = Get-RunName $consumer
+            Edit-Run $b $id 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId += '-elsewhere' }
+            Edit-Run $b $id 'cavalier-display-start.json' { param($j) $j.requestHash = Get-KmcVerdictSha256 (Get-RunPath $id 'runtime-request.json') }
+            Edit-Run $b $id 'orchestration.json' { param($j) $j.cavalierDisplayReceiptSha256 = Get-KmcVerdictSha256 (Get-RunPath $id 'cavalier-display-start.json') }
         }
     }
     Refuse 'public producer replaced after failure' 'missing prior qualified cavalier-public-create' {
