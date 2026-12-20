@@ -521,14 +521,14 @@ public static class CavalierPlanProbe
     public static bool SaveSeen(ref JObject __result) { __result = new JObject(); return false; }
     public static bool SaveNobody(ref UnitEntityData[] __result) { __result = new UnitEntityData[0]; return false; }
     public static Kingmaker.EntitySystem.Persistence.LoadingProcess Loader() { return loader; }
-    public static JObject StateHere(object host, Game game, UnitEntityData[] all, bool whole) { acts.Add("state"); return new JObject(); }
+    public static JObject StateHere(object host, Game game, object graph, UnitEntityData[] all, bool whole) { if (!whole) throw new InvalidOperationException("Partial checkpoint"); acts.Add("state"); return new JObject(); }
     public static void WriteHere(object host, Game game, JObject observed) { if (declines) throw new InvalidOperationException("Checkpoint state changed"); writesAsked++; acts.Add("write"); loadingNow = true; Set(Get(Get(host, "coldIsolation"), "authority"), "admittedNativeWriteRequests", 1); }
     public static bool PollHere(object host, Game game, object graph) { acts.Add("poll"); if (!writtenNow) return false; Set(Get(host, "fixtureAdmission"), "committedCharge", new string('e', 64)); return true; }
     public static IEnumerable<Harmony12.CodeInstruction> SaveHere(IEnumerable<Harmony12.CodeInstruction> code)
     {
         foreach (var i in code)
         {
-            var called = i.operand as MethodInfo; string to = called == null ? null : called.Name == "OwnState" ? "StateHere" : called.Name == "WriteCavalierCheckpoint" ? "WriteHere" : called.Name == "PollChallengeCheckpoint" ? "PollHere" : called.Name == "get_Instance" && called.ReturnType == typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess) ? "Loader" : null;
+            var called = i.operand as MethodInfo; string to = called == null ? null : called.Name == "OwnLook" ? "StateHere" : called.Name == "WriteCavalierCheckpoint" ? "WriteHere" : called.Name == "PollChallengeCheckpoint" ? "PollHere" : called.Name == "get_Instance" && called.ReturnType == typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess) ? "Loader" : null;
             if (to != null) { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = typeof(CavalierPlanProbe).GetMethod(to, F); } yield return i;
         }
     }

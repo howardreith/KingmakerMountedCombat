@@ -114,14 +114,14 @@ public static class CavalierOwnProbe
     // The custody is asked between the wait and the write: whatever goes, goes there.
     public static bool Live() { log.Add("live"); if (taking != null) { gone.Add(taking); taking = null; } if (gone.Contains("custody")) throw new InvalidOperationException("custody"); return false; }
     // These four ask the engine for its frame or its objects and cannot be patched outside it: the step's own calls of them come here instead.
-    public static JObject State(object host, Game game, UnitEntityData[] all, bool whole) { log.Add("state"); return new JObject(); }
+    public static JObject State(object host, Game game, object graph, UnitEntityData[] all, bool whole) { if (!whole) throw new InvalidOperationException("Partial checkpoint"); log.Add("state"); return new JObject(); }
     public static void Write(object host, Game game, JObject observed) { log.Add("write"); }
     static int polls; public static bool Poll(object host, Game game, object graph) { log.Add("poll"); return ++polls >= 3; }
     public static IEnumerable<Harmony12.CodeInstruction> Here(IEnumerable<Harmony12.CodeInstruction> code)
     {
         foreach (var i in code)
         {
-            var called = i.operand as MethodInfo; string to = called == null ? null : called.Name == "OwnState" ? "State" : called.Name == "WriteCavalierCheckpoint" ? "Write" : called.Name == "PollChallengeCheckpoint" ? "Poll" : called.Name == "get_Instance" && called.ReturnType == typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess) ? "Process" : null;
+            var called = i.operand as MethodInfo; string to = called == null ? null : called.Name == "OwnLook" ? "State" : called.Name == "WriteCavalierCheckpoint" ? "Write" : called.Name == "PollChallengeCheckpoint" ? "Poll" : called.Name == "get_Instance" && called.ReturnType == typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess) ? "Process" : null;
             if (to != null) { if (to != "Process") rewritten++; i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = typeof(CavalierOwnProbe).GetMethod(to, F); }
             yield return i;
         }
