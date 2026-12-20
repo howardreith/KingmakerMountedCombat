@@ -83,6 +83,13 @@ public static partial class CavalierChassisProbe
         }
         public static bool Mode(ref bool __result) { __result = TurnBased && Fighting; return false; }
         public static bool Turn(ref UnitEntityData __result) { __result = Current; return false; }
+        // OWN exercises a healthy, seated pair throughout the encounter. The fixture has no live coordinator.
+        public static bool OwnTimer(UnitEntityData current, UnitEntityData actor, ref bool __result)
+        {
+            __result = ReferenceEquals(current, actor) || (current != null && actor != null &&
+                ReferenceEquals(current, ridingIt) && ReferenceEquals(actor, ridden));
+            return false;
+        }
         public static bool Start(ref TimeSpan __result) { __result = TurnStart; return false; }
         public static bool Hostile(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = Party.Contains(__instance) != Party.Contains(unit); return false; }
         // Who sees nobody now; everybody else sees everybody.
@@ -727,6 +734,11 @@ public static partial class CavalierChassisProbe
                 .Where(m => Adds(m)).Concat(new[] { (MethodBase)Native(typeof(AddStatBonus), "OnTurnOn") })) calls(caller);
             // The product's own patches, registered as production installs them.
             Func<string, HarmonyMethod> hook = name => (HarmonyMethod)K("KingmakerMountedCombat.Integration.MountedPatchController").GetMethod("Registration", F).Invoke(null, new object[] { patches.GetMethod(name, F) });
+            if ((string)plan["name"] == "own-save")
+            {
+                own(patches.GetMethod("PairedBuffTimerActor", F), "OwnTimer");
+                harmony.Patch(Native(typeof(BuffCollection), "Tick"), null, null, hook("PairedBuffTimerTranspiler"));
+            }
             harmony.Patch(Native(typeof(RuleAttackRoll), "OnTrigger"), null, null, hook("MountedCombatDefenseTranspiler")); harmony.Patch(Native(typeof(RuleAttackRoll), "OnTrigger"), null, null, hook("CavalierRollTranspiler")); harmony.Patch(Native(typeof(RuleCalculateDamage), "OnTrigger"), null, null, hook("CavalierCalculationTranspiler"));
             foreach (var method in new[] { typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F) }) harmony.Patch(method, null, null, hook("SaveActionsTranspiler"));
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("OrderCalls", F)));

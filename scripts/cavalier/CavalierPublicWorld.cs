@@ -315,7 +315,7 @@ public static partial class CavalierChassisProbe
             object four = start(); var clears = new[] { ask(four, 0, busy), ask(four, 1, left), ask(four, 2, none), ask(four, 3, busy) };
             Check(clears[0] == "waits" && clears[1] == "waits" && clears[2] == "ends" && clears[3] == "ends", title + ": ends without a failure as soon as nothing is left: " + string.Join(" / ", clears)); publicJob = null;
             // An update that fails before the host, 160 seconds after the host's last frame, while only a record is left: it still has its whole time. A worker has no limit.
-            Func<double, System.Diagnostics.Stopwatch> clock = seconds => { var watch = new System.Diagnostics.Stopwatch(); typeof(System.Diagnostics.Stopwatch).GetField("elapsed", F).SetValue(watch, TimeSpan.FromSeconds(seconds).Ticks); return watch; };
+            Func<double, System.Diagnostics.Stopwatch> clock = seconds => { var watch = new System.Diagnostics.Stopwatch(); typeof(System.Diagnostics.Stopwatch).GetField("elapsed", F).SetValue(watch, (long)(seconds * System.Diagnostics.Stopwatch.Frequency)); return watch; };
             foreach (bool works in new[] { false, true })
             {
                 object five = start(); if (scenario == "cavalier-plan") { Put(five, "coldEvidence", new JObject()); Put(five, "coldFailures", new List<string>()); } int at = works ? busy : left; publicJob = new PublicJob { At = at, Loading = 0, CommitFrom = 0, CommitTo = 10, Closed = 100, Written = () => { } };

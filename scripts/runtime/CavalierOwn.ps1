@@ -205,13 +205,13 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
     $ids = @($First.units | ForEach-Object { [string]$_.id }); $next = @{}; $seen = @{}; $before = $null
-    # Who has turns is native's own list, recorded beside every turn, and has to be everybody who was saved but the mount under his rider, whose turn
-    # is the rider's. What native passes over (a surprised unit, an ally out of the player's sight) is no unit of this party once it fights.
+    # SortedUnits includes the mounted partner outside the UI tracker. The pair has only the rider's turn.
     $due = @($ids | Where-Object { $_ -cne [string]$Pair.mount } | Sort-Object)
     foreach ($row in $rows) {
         $what = "round $($row.turn.round), turn of $($row.turn.unit)"; Assert-KmcOwnRecord $row.state $what -Turns
         if ($row.turn.turnBased -ne $true -or -not (Test-KmcPlanInteger $row.turn.round) -or $ids -cnotcontains [string]$row.turn.unit -or -not (Test-KmcPlanInteger $row.turn.token) -or $row.turn.token -eq 0) { throw "$what is no turn of an observed unit." }
-        if ((@($row.state.roster | ForEach-Object { [string]$_ } | Sort-Object) -join ',') -cne ($due -join ',')) { throw "$what shows another list of those who have turns ($(@($row.state.roster).Count) units, not the $($due.Count) that were saved without the ridden mount)." }
+        Assert-KmcOwnLines $ids $row.state.roster "$what shows another combat roster"
+        if ($row.turn.unit -ceq $Pair.mount) { throw "$what gives the ridden mount an independent turn." }
         $one = "$($row.turn.round)/$($row.turn.unit)"; if ($seen.ContainsKey($one)) { throw "A unit has two recorded turns in one round ($one)." }; $seen[$one] = $true
         if ($null -ne $before) {
             if ($row.turn.round -lt $before.turn.round -or [double]$row.state.gameSeconds -lt [double]$before.state.gameSeconds -or [double]$row.state.turnStart -lt [double]$before.state.turnStart -or $row.turn.token -eq $before.turn.token) { throw "$what is not the next turn of turn-based combat." }
@@ -225,16 +225,22 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     for ($round = $rows[0].turn.round + 1; $round -lt $rows[-1].turn.round; $round++) { $had = @($rows | Where-Object { $_.turn.round -eq $round } | ForEach-Object { [string]$_.turn.unit } | Sort-Object); if (($had -join ',') -cne ($due -join ',')) { throw "Round $round has no turn of $(@($due | Where-Object { $had -cnotcontains $_ }) -join ', ')." } }
     if ($rows[-1].turn.round -lt $rows[0].turn.round + 2) { throw 'The turn-based run never passed two rounds.' }
     Assert-KmcOwnRecord $Final 'the final record' -Whole -Turns; Assert-KmcOwnSpaced $First $Until 'the first record'
+    Assert-KmcOwnLines $ids $Final.roster 'The final record shows another combat roster'
     if ([double]$Final.gameSeconds -lt [double]$before.state.gameSeconds -or [Math]::Abs([double]$Final.turnStart - [double]$before.state.turnStart) -gt 0.001) { throw 'The final record is not of the last turn.' }
     # A change is seen in the record of the turn that made it, or, when that record was taken first, in the next one.
     $states = @($rows | ForEach-Object { $_.state }) + @($Final); $turns = @($rows | ForEach-Object { [string]$_.turn.unit }) + @([string]$before.turn.unit)
-    $may = { param($Effect, [int]$At, [bool]$Mate) $who = @($Effect.unit, $Effect.caster) + @(if ($Mate -and $Effect.unit -ceq $Pair.mount) { [string]$Pair.rider }); $who -ccontains $turns[$At] -and [double]$states[$At].turnStart -ge $Effect.end }
+    $may = {
+        param($Effect, [int]$At)
+        $who = @($Effect.unit, $Effect.caster)
+        if ($who -ccontains $Pair.mount) { $who += [string]$Pair.rider }
+        $who -ccontains $turns[$At] -and [double]$states[$At].turnStart -ge $Effect.end
+    }
     for ($i = 0; $i -lt $states.Count; $i++) { $what = "turn $($i + 1), of $($turns[$i])"; Assert-KmcOwnRoster $states[$i] $First $Until $what; [void](Assert-KmcOwnPair $states[$i] $what $Pair) }
     foreach ($effect in @(Get-KmcOwnTimed $First $Until -Ours)) {
         $gone = -1; for ($i = 0; $i -lt $states.Count; $i++) { $there = @(Get-KmcOwnTimed $states[$i] $Until -Ours | Where-Object { $_.key -ceq $effect.key }).Count -eq 1; if ($gone -lt 0 -and -not $there) { $gone = $i } elseif ($gone -ge 0 -and $there) { throw "$($effect.key) comes back on turn $($i + 1)." } }
         if ($gone -lt 0) { throw "The run stops before $($effect.key) has ended." }
-        if (-not (& $may $effect $gone $true) -and ($gone -eq 0 -or -not (& $may $effect ($gone - 1) $true))) { throw "$($effect.key) ends in the turn of $($turns[$gone]) that starts at $($states[$gone].turnStart), not in one of its holder or caster after $($effect.end)." }
-        for ($i = 0; $i -lt $gone - 1; $i++) { if (& $may $effect $i $false) { throw "$($effect.key) outlived the turn of $($turns[$i]) that started at $($states[$i].turnStart), after its end at $($effect.end)." } }
+        if (-not (& $may $effect $gone) -and ($gone -eq 0 -or -not (& $may $effect ($gone - 1)))) { throw "$($effect.key) ends in the turn of $($turns[$gone]) that starts at $($states[$gone].turnStart), not in one of its holder or caster after $($effect.end)." }
+        for ($i = 0; $i -lt $gone - 1; $i++) { if (& $may $effect $i) { throw "$($effect.key) outlived the turn of $($turns[$i]) that started at $($states[$i].turnStart), after its end at $($effect.end)." } }
     }
 }
 

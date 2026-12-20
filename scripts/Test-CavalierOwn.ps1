@@ -180,7 +180,8 @@ $said = @(& $readCold (& $grown) 6>&1 | ForEach-Object { [string]$_ } | Where-Ob
 Refuse $readCold $real 'changes' 'a lasting effect of this mod that nobody cast' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later, $e.cold.party.final) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,@('MountedCombatToggleBuff:e96b0d47c3a2485f8d21f07ea5c4193b', $u.id, $null, 1, $null) } }
 Refuse $readCold $real 'changes' 'a banner that is lost on the way' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'owner' 'CavalierBannerEffectBuff' } }
 # The order in which a unit's events are taken: the casts lie more than a round apart, and any order of initiative ends them in time.
-foreach ($seat in 'order-1','order-2','order-3','order-4','order-5','order-6','order-7','order-r0','order-r3','order-r6') { $other = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' $seat); $got = Reason { & $readCold (Copy-Evidence $other) }; Check ($got -ceq '' -and [string]$other.cold.party.rounds[1].turn.unit -cne '') "the same ends with another initiative ($seat): $got" }
+$wardCases = @($turns)
+foreach ($seat in 'order-1','order-2','order-3','order-4','order-5','order-6','order-7','order-r0','order-r3','order-r6') { $other = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' $seat); $wardCases += $other; $got = Reason { & $readCold (Copy-Evidence $other) }; Check ($got -ceq '' -and [string]$other.cold.party.rounds[1].turn.unit -cne '') "the same ends with another initiative ($seat): $got" }
 $close = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer 'casts-together'); $got = Reason { & $readSave $close }; Check ($got -clike '*end within one round*') "casts whose ends would wait for each other are refused before any reload: $got"
 $close = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' 'casts-together'); $got = Reason { & $readCold $close }; Check ($got -clike '*end within one round*') "and in the reload as well: $got"
 # The ward that answers after the load.
@@ -218,6 +219,42 @@ Refuse $readCross $real 'brought back another pair' 'the same two as a new pair'
 Refuse $readCold $turns 'not set and restored' 'a preference that was not returned' { param($e) $e.cold.party.mode[2] = $false }
 # The last round in which an effect of one unit is still there, as the index of the first row without it.
 function First-Without($Rows, [string]$Name, [string]$Like) { for ($i = 1; $i -lt $Rows.Count; $i++) { if ($null -eq (Effect $Rows[$i].state $Name $Like)) { return $i } }; return $Rows.Count }
+Check ($turns.cold.party.rounds[0].state.roster.Count -eq 8 -and
+    @($turns.cold.party.rounds.turn.unit | Sort-Object -Unique).Count -eq 7) 'eight native combatants share seven turns'
+Refuse $readCold $turns 'another combat roster' 'a missing partner in one raw roster' {
+    param($e) $state = $e.cold.party.rounds[0].state
+    $state.roster = @($state.roster | Where-Object { $_ -cne $ids.riderMount.id })
+}
+Refuse $readCold $turns 'another combat roster' 'a missing partner in the final roster' {
+    param($e) $state = $e.cold.party.final
+    $state.roster = @($state.roster | Where-Object { $_ -cne $ids.riderMount.id })
+}
+Refuse $readCold $turns 'independent turn' 'a separate mount turn in the initial partial round' {
+    param($e) $e.cold.party.rounds[0].turn.unit = $ids.riderMount.id
+}
+# Choose a real ordering from the synthetic runs above. A turn snapshot may precede the tick.
+# Keep the ward past both that turn and the next snapshot to test the late boundary independently.
+$testedWard = $false
+foreach ($case in $wardCases) {
+    $rows = $case.cold.party.rounds
+    $start = First-Without $rows 'riderMount' 'PawWard'
+    if ($start -ge $rows.Count -or $rows[$start].turn.unit -cne $ids.rider.id) { continue }
+    $stop = $start + 1
+    while ($stop -lt $rows.Count -and $rows[$stop].turn.unit -cne $ids.second.id) { $stop++ }
+    if ($stop -lt $start + 2 -or $stop -ge $rows.Count) { continue }
+    Refuse $readCold $case 'outlived the turn' 'the mounted ward left until the later caster turn' {
+        param($e)
+        $earlier = $e.cold.party.rounds[$start - 1].state
+        for ($i = $start; $i -lt $stop; $i++) {
+            $horse = Row $e.cold.party.rounds[$i].state 'riderMount'
+            $horse.buffs = @($horse.buffs) + ,(Effect $earlier 'riderMount' 'PawWard')
+            $horse.toggles = @( (Row $earlier 'riderMount').toggles )
+        }
+    }
+    $testedWard = $true
+    break
+}
+Check $testedWard 'a partner ward comes due on its rider before the next eligible caster turn'
 Refuse $readCold $turns 'not a record of turn-based combat' 'a turn outside turn-based combat' { param($e) $e.cold.party.rounds[3].state.turnBased = $false }
 Refuse $readCold $turns 'not a record of turn-based combat' 'a final record in real time' { param($e) $e.cold.party.final.turnBased = $false; $e.cold.party.final.inCombat = $false }
 Refuse $readCold $turns 'two recorded turns' 'a unit with two turns in a round' { param($e) $e.cold.party.rounds[1].turn.unit = $e.cold.party.rounds[0].turn.unit }
@@ -226,10 +263,10 @@ Refuse $readCold $turns 'leaves out' 'one turn that is missing around an end' { 
 # A unit that is left out of every round: the order of the others still looks whole. His Call is due in his own turn; here it stays until the Lion's next one.
 $quiet = { param($e) $p = $e.cold.party; $rows = @($p.rounds); $at = First-Without $rows 'main' 'LionCall'; $call = Effect $p.later 'main' 'LionCall'; for ($i = $at; $i -lt $rows.Count -and $rows[$i].turn.unit -cne $ids.rider.id; $i++) { $u = Row $rows[$i].state 'main'; $u.buffs = @($u.buffs) + ,$call }; $p.rounds = @($rows | Where-Object { $_.turn.unit -cne $ids.main.id }) }
 Refuse $readCold $turns 'has no turn of' 'the main character without a turn in any round, and his Call gone a turn late' $quiet
-Refuse $readCold $turns 'another list of those who have turns' 'the same with him left out of the game''s own list too' { param($e) & $quiet $e; foreach ($row in $e.cold.party.rounds) { $row.state.roster = @($row.state.roster | Where-Object { $_ -cne $ids.main.id }) } }
-Refuse $readCold $turns 'another list of those who have turns' 'the ridden horse with turns of its own' { param($e) foreach ($row in $e.cold.party.rounds) { $row.state.roster = @($row.state.roster) + $ids.riderMount.id } }
+Refuse $readCold $turns 'another combat roster' 'the same with him left out of the game''s own list too' { param($e) & $quiet $e; foreach ($row in $e.cold.party.rounds) { $row.state.roster = @($row.state.roster | Where-Object { $_ -cne $ids.main.id }) } }
+Refuse $readCold $turns 'another combat roster' 'a duplicate ridden horse in the combat roster' { param($e) foreach ($row in $e.cold.party.rounds) { $row.state.roster = @($row.state.roster) + $ids.riderMount.id } }
 Refuse $readCold $turns 'outlived the turn' 'a call that first goes a round late' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'main' 'TandemTrip'; $round = $rows[$at].turn.round; $from = $rows[$at - 1].state; foreach ($row in $rows) { if ($row.turn.round -in @($round, ($round + 1)) -and $null -eq (Effect $row.state 'main' 'TandemTrip')) { $u = Row $row.state 'main'; $u.buffs = @($u.buffs) + ,(Effect $from 'main' 'TandemTrip'); $u.loans = @((Row $from 'main').loans) } } }
-Refuse $readCold $turns 'stops before' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 21); $last = $p.rounds[20].state; $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.peaceful = $false; $p.final.turnStart = $last.turnStart; $p.final.gameSeconds = $last.gameSeconds }
+Refuse $readCold $turns 'stops before' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 21); $last = $p.rounds[20].state; $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.peaceful = $false; $p.final.roster = $last.roster; $p.final.turnStart = $last.turnStart; $p.final.gameSeconds = $last.gameSeconds }
 # The lent feat of the rider's own mount ends in the rider's turn; here it is already gone two turns before, on a stranger's.
 Refuse $readCold $turns 'not in one of its holder or caster' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'riderMount' 'TandemTrip'
     # It stays through the rider's turn and the next one, and is first gone in the turn after that, whose unit is neither of the two.

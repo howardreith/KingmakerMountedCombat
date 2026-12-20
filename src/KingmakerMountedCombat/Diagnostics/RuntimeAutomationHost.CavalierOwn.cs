@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ["frame"] = Time.frameCount, ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["inCombat"] = game.Player.IsInCombat, ["paused"] = game.IsPaused,
             ["peaceful"] = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value, ["turnBased"] = CombatController.IsInTurnBasedCombat(),
             ["turnStart"] = CombatController.IsInTurnBasedCombat() ? (double?)game.TurnBasedCombatController.TurnStartTime.TotalSeconds : null,
-            // Who has turns at all, by native's own list: a mounted pair's mount is not in it.
+            // The raw combat roster includes the mounted partner, even though it shares its rider's turn.
             ["roster"] = CombatController.IsInTurnBasedCombat() ? OwnRows(game.TurnBasedCombatController.SortedUnits, unit => unit.UniqueId) : null,
             ["units"] = OwnRows(all, unit => OwnUnit(unit, whole)),
             // What is this mod's own, by identity: every blueprint it registers.
