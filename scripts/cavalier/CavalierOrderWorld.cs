@@ -437,7 +437,7 @@ public static partial class CavalierChassisProbe
         void Stride(string by, UnitEntityData target, float step) { string mover = Mover(by); var from = units[mover].Position; Face(mover, target.Position); var face = faces[mover]; Put(by, new UnityEngine.Vector3(from.x + face.x * step, 0f, from.z + face.z * step)); }
         void Dash(string by, string at, JObject result)
         {
-            UnitEntityData actor = units[by], target = units[at], mover = units[Mover(by)]; result["distance"] = Ground.Apart(actor, target); double speed;
+            UnitEntityData actor = units[by], target = units[at], mover = units[Mover(by)]; result["distance"] = Ground.Apart(mover, target); double speed;
             if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", mover); result["range"] = range; speed = FlameWorld.Pace(orderFault, mover, range / 3.0); } else speed = actor.CombatSpeedMps * 2.0;
             Func<float> left = () => Riding ? Ground.Apart(mover, target) - Ground.Touch(mover, target) - 0.05f : Ground.Apart(actor, target) - Ground.Reach(actor, target) + 0.02f;
             if (Riding) { Run(mover, target, left, speed, (double)result["range"] / 3, result); return; }

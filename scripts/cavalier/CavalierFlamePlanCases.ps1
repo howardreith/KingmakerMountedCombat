@@ -123,6 +123,23 @@ Flame 'flame-blaze' 'blaze-stacks' 'the attack bonus of charge-terrain over neut
 Flame 'flame-blaze' 'blaze-inert' 'the attack bonus of charge-blazing over neutral-foot' 'Blaze of Glory is listed and adds nothing on foot'
 Flame 'flame-blaze' 'pace-terrain' 'charge-terrain ran' 'the terrain slows the charge under Blaze of Glory though its range is whole'
 Flame 'flame-blaze' 'pace-kept' 'charge-clear ran' 'the slowness stays on normal ground'
+# The saddle is 0.47 m ahead of the horse's center. Walking home reverses the offset relative to the target.
+function GroundDistance($From, $To) {
+    $dx = $From[0] - $To[0]
+    $dz = $From[2] - $To[2]
+    return [Math]::Sqrt($dx * $dx + $dz * $dz)
+}
+$riding = (ConvertFrom-Json -InputObject $glory).game.cavalierIsolatedCold.combatFixture.plan
+foreach ($id in 'charge-slow','charge-plain') {
+    $step = Row $riding $id
+    $positions = @{}
+    foreach ($unit in $step.before) { $positions[$unit.unit] = $unit.at }
+    $target = $positions[(At $riding $id 'attack').to]
+    $horseDistance = GroundDistance $positions.riderMount $target
+    $riderDistance = GroundDistance $positions.rider $target
+    Check ([Math]::Abs([Math]::Abs($horseDistance - $riderDistance) - 0.47) -lt 0.002) "OFFLINE $id has a distinct saddle offset"
+    Check ([Math]::Abs($step.result.distance - $horseDistance) -lt 0.002) "OFFLINE $id measures from the mount at the order"
+}
 # The engine's observer on a native movement agent: a frame without a set speed, and a charge that is lost while the mount runs on at the same pace.
 Flame 'flame-blaze' 'speed-dropped' '1 frames of charge-slow had no speed set' 'the speed set on the mount is missing in one frame of each charge'
 Flame 'flame-blaze' 'charge-lost' 'frames of charge-slow without its charge' 'the mount loses its charge on the way and runs on'
