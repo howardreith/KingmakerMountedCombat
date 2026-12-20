@@ -46,7 +46,16 @@ try {
     Listed 'the writer without its declared leaf' $text.Replace($leaf, '')
     Listed 'the writer with another leaf' $text.Replace($script:KmcOwnLeaf, 'Manual_2_KMC_CAV_PARTY.zks')
     Listed 'a third run of the writer' $text.Replace('"cav08-plan-own-save-02"', '"cav08-plan-own-save-03"')
-    Listed 'the leaf on another plan''s row' $text.Replace('"cav05-plan-lion-call-02"] }', '"cav05-plan-lion-call-02"]' + $leaf + ' }') 'cav05-plan-lion-call-01'
+    # A plan can acquire more run IDs. Change only the save field and check the precise refusal.
+    $other = ConvertFrom-Json -InputObject $text
+    $lion = @($other.plans | Where-Object name -CEQ 'lion-call')
+    if ($lion.Count -ne 1 -or $lion[0].runs[0] -cne 'cav05-plan-lion-call-01') { throw 'Missing Lion control plan' }
+    [IO.File]::WriteAllText($mf, (ConvertTo-Json -InputObject $other -Depth 6 -Compress))
+    Check ((Reason { Get-KmcCavalierPlanSelection 'cav05-plan-lion-call-01' $copy }) -ceq '') 'the other plan without a save is admitted'
+    $lion[0] | Add-Member -NotePropertyName save -NotePropertyValue $script:KmcOwnLeaf
+    [IO.File]::WriteAllText($mf, (ConvertTo-Json -InputObject $other -Depth 6 -Compress))
+    $why = Reason { Get-KmcCavalierPlanSelection 'cav05-plan-lion-call-01' $copy }
+    Check ($why -ceq 'The plan manifest gives the run cav05-plan-lion-call-01 a save it does not have, or none.') "refused: the leaf on another plan's row ($why)"
     $without = $body.Replace('    {"id": "save", "do": "save"},' + "`n", ''); [IO.File]::WriteAllText($pf, $without); Listed 'the declared leaf without the save step' $text.Replace((Get-KmcPlanHash $body), (Get-KmcPlanHash $without))
     $other = Join-Path $copy 'lion-call.json'; $lion = Read-KmcPlanText $other; $added = $body.Replace('"name": "own-save"', '"name": "lion-call"'); [IO.File]::WriteAllText($other, $added); Listed 'the save step in another plan' $text.Replace((Get-KmcPlanHash $lion), (Get-KmcPlanHash $added)) 'cav05-plan-lion-call-01'
 } finally { Remove-Item -LiteralPath $copy -Recurse -Force }
