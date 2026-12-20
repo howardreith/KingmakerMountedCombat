@@ -578,6 +578,20 @@ function Assert-KmcPlanFinalControls($Game) {
     }
 }
 
+function Test-KmcPlanFirstSwing($Start, $Act, $Paid) {
+    if (-not (Test-KmcPlanNumber $Paid) -or -not ([double]$Paid -gt 0)) { return $false }
+    if ($null -ne (Get-KmcPlanField $Start 'turn')) { return $true }
+    $elapsed = [double]$Act.t - [double]$Start.t
+    if ($elapsed -lt 0 -or $Start.type -cne $Act.type) { return $false }
+    # UnitActionController charges six seconds less TimeSinceStart. A paired attack resets
+    # that clock when the actual attack starts. Its approach never discounts the action.
+    $age = $elapsed
+    if ($Act.type -ceq 'MountedPairAttackCommand') {
+        $age = Get-KmcPlanField $Act 'attackAge'
+        if (-not (Test-KmcPlanNumber $age) -or -not ([double]$age -ge 0 -and [double]$age -lt 6 -and [double]$age -le $elapsed + 0.3)) { return $false }
+    }
+    return [Math]::Abs([double]$Paid - 6 + [double]$age) -le 0.3
+}
 function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot) {
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
@@ -692,12 +706,11 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             for ($i = 0; $i -le $last; $i++) {
                 if ($swings[$i].number -ne $i -or $swings[$i].n -gt $acts1[$i].n -or ($i -gt 0 -and $swings[$i].n -lt $acts1[$i - 1].n) -or $acts1[$i].result -cne $(if ($i -eq $swings[0].count - 1) { 'Success' } else { 'None' })) { throw "Command $($group.Name) did not swing in its native order." }
             }
-            # The action is paid once, right after the first swing: six seconds less the time since the start. No later swing pays again.
+            # The action is paid once, right after the first swing. No later swing pays again.
             $paid = @($acts1 | ForEach-Object { , (Get-KmcPlanField $_ 'paid') }); $begun = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $group.Group[0].command })
             if (@($paid | Where-Object { $null -eq $_ }).Count) { if ([string]$Request.runId -clike 'cav04-*') { continue }; throw "Command $($group.Name) does not show what it paid." }
             if ($begun.Count -ne 1) { throw "Command $($group.Name) has no single start." }
-            if ($null -ne (Get-KmcPlanField $begun[0] 'turn')) { if ([double]$paid[0][0] -le 0) { throw "Command $($group.Name) did not pay at its first swing." } }
-            elseif ([Math]::Abs([double]$paid[0][0] - 6 + [double]$acts1[0].t - [double]$begun[0].t) -gt 0.3) { throw "Command $($group.Name) did not pay at its first swing." }
+            if (-not (Test-KmcPlanFirstSwing $begun[0] $acts1[0] $paid[0][0])) { throw "Command $($group.Name) did not pay at its first swing." }
             for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
         }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
