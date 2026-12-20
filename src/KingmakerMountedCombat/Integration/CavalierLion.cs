@@ -625,7 +625,7 @@ namespace KingmakerMountedCombat.Integration
             modifier.ModDescriptor == ModifierDescriptor.Shield && string.Equals(modifier.SourceComponent, ComponentName, StringComparison.Ordinal);
 
         // The pair's adjacency rule (both native footprints plus the native melee reach), with a rider standing where its mount stands.
-        private static bool Adjacent(UnitEntityData source, UnitEntityData ally)
+        internal static bool Adjacent(UnitEntityData source, UnitEntityData ally)
         {
             var from = MountOf(source) ?? source;
             var to = MountOf(ally) ?? ally;

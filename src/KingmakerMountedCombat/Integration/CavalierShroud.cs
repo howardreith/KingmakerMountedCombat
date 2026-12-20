@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Classes;
+using Kingmaker.Controllers.Combat;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Enums;
+using Kingmaker.Enums.Damage;
+using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
+using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Buffs.Blueprints;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // Cavalier Sprint 06A: Order of the Shroud. Four passive features that read the rider's own live Challenge mark when a rule runs;
+    // nothing is added to the mark, its target or any buff, so each effect ends with the mark.
+    internal static class CavalierShroudBlueprints
+    {
+        internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "KMC.Cavalier.Shroud.Challenge.Name", "Challenge: Order of the Shroud" },
+            { "KMC.Cavalier.Shroud.Challenge.Description", "Whenever an order of the shroud cavalier issues a challenge against an undead creature, he receives a +1 morale bonus on attack rolls against the target of his challenge for up to 1 minute, as long as the challenge lasts. This bonus increases by +1 for every four levels the cavalier possesses." },
+            { "KMC.Cavalier.Shroud.Shield.Name", "Spiritual Shield" },
+            { "KMC.Cavalier.Shroud.Shield.Description", "At 2nd level, the cavalier adds his Charisma bonus as a deflection bonus to his Armor Class against attacks made by an undead target of his challenge." },
+            { "KMC.Cavalier.Shroud.Destroyer.Name", "Destroyer of the Undead" },
+            { "KMC.Cavalier.Shroud.Destroyer.Description", "At 8th level, the cavalier's weapon attacks count as his own alignment for the purpose of overcoming the damage reduction of undead creatures. His weapon attacks against an undead target of his challenge ignore its damage reduction entirely. This does not affect energy resistance, immunities or the protection of incorporeal creatures." },
+            { "KMC.Cavalier.Shroud.Stand.Name", "Stand Against Darkness" },
+            { "KMC.Cavalier.Shroud.Stand.Description", "At 15th level, whenever an undead target of the cavalier's challenge hits him or an ally adjacent to him with a melee attack, the cavalier can make an attack of opportunity against that creature if he threatens it, with a +2 morale bonus on the attack roll. He also adds his Charisma bonus as a deflection bonus to his Armor Class against that creature's rolls to confirm critical hits against him. This does not stack with Spiritual Shield." }
+        };
+
+        // Native facts whose icons are borrowed: Favored Enemy (Undead), Shield of Faith, Disrupt Undead and Turn Undead.
+        internal const string ChallengeIconGuid = "5941963eae3e9864d91044ba771f2cc2";
+        internal const string ShieldIconGuid = "183d5bb91dea3a1489a6db6c9cb64445";
+        internal const string DestroyerIconGuid = "652739779aa05504a9ad5db1db6d02ae";
+        internal const string StandIconGuid = "50ad9a315d3e187478513e498b072513";
+
+        internal static CavalierOrderContent Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
+        {
+            var morale = host.Create<CavalierShroudChallenge>("$KMC_Cavalier_Shroud_Morale");
+            morale.Mark = graph.ChallengeMark;
+            morale.CavalierClass = graph.Class;
+            var destroyer = host.Create<CavalierShroudDestroyer>("$KMC_Cavalier_Shroud_Destroyer");
+            destroyer.Mark = graph.ChallengeMark;
+            var stand = host.Create<CavalierShroudStand>("$KMC_Cavalier_Shroud_Stand");
+            stand.Mark = graph.ChallengeMark;
+
+            BlueprintFeature Feature(string name, string key, string icon, params BlueprintComponent[] components)
+            {
+                var feature = host.Create<BlueprintFeature>("CavalierShroud" + name + "Feature");
+                CavalierClassBlueprints.InitializeFeature(feature, key, "KMC.Cavalier.Shroud." + name, CavalierClassBlueprints.BorrowedIcon(graph, byId, icon, "Order of the Shroud: " + name), host);
+                feature.ComponentsArray = components;
+                graph.Registered.Add(feature);
+                return feature;
+            }
+            return new CavalierOrderContent(Feature("Challenge", "Order.Shroud.Challenge", ChallengeIconGuid, morale),
+                new BlueprintFeatureBase[] { Feature("Shield", "Order.Shroud.Ability2", ShieldIconGuid, Deflection(graph, host, false)) },
+                new BlueprintFeatureBase[] { Feature("Destroyer", "Order.Shroud.Ability8", DestroyerIconGuid, destroyer) },
+                new BlueprintFeatureBase[] { Feature("Stand", "Order.Shroud.Ability15", StandIconGuid, stand, Deflection(graph, host, true)) });
+        }
+
+        private static CavalierShroudDeflection Deflection(CavalierClassGraph graph, CavalierBlueprintHost host, bool confirmationOnly)
+        {
+            var deflection = host.Create<CavalierShroudDeflection>("$KMC_Cavalier_Shroud_Deflection");
+            deflection.Mark = graph.ChallengeMark;
+            deflection.ConfirmationOnly = confirmationOnly;
+            return deflection;
+        }
+
+        internal static bool Shape(CavalierClassGraph graph, CavalierOrderContent content)
+        {
+            T[] Parts<T>(BlueprintFeatureBase[] features, int count) where T : BlueprintComponent =>
+                features.Length == 1 && features[0].ComponentsArray.Length == count ? features[0].ComponentsArray.OfType<T>().ToArray() : new T[0];
+            var morale = Parts<CavalierShroudChallenge>(new BlueprintFeatureBase[] { content.Challenge }, 1);
+            var shield = Parts<CavalierShroudDeflection>(content.Level2, 1);
+            var destroyer = Parts<CavalierShroudDestroyer>(content.Level8, 1);
+            var stand = Parts<CavalierShroudStand>(content.Level15, 2);
+            var confirmation = Parts<CavalierShroudDeflection>(content.Level15, 2);
+            return morale.Length == 1 && shield.Length == 1 && destroyer.Length == 1 && stand.Length == 1 && confirmation.Length == 1 &&
+                ReferenceEquals(morale[0].CavalierClass, graph.Class) && !shield[0].ConfirmationOnly && confirmation[0].ConfirmationOnly &&
+                new[] { morale[0].Mark, shield[0].Mark, destroyer[0].Mark, stand[0].Mark, confirmation[0].Mark }.All(mark => ReferenceEquals(mark, graph.ChallengeMark));
+        }
+    }
+
+    internal static class CavalierShroud
+    {
+        // This caster's live mark while it has the native undead type now, otherwise null.
+        internal static UnitEntityData MarkedUndead(UnitDescriptor caster, BlueprintBuff mark)
+        {
+            var target = CavalierChallengeService.LiveMarkOf(caster.Unit, mark);
+            return target != null && target.Descriptor.IsUndead ? target : null;
+        }
+    }
+
+    // Level 1: the Challenge modifier. The minute is game time from the application of the exact mark buff. A restored mark ends at
+    // PostLoad and its start is not saved, so a load can never renew the minute.
+    internal sealed class CavalierShroudChallenge : OwnedGameLogicComponent<UnitDescriptor>, IInitiatorRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleApplyBuff>
+    {
+        public BlueprintBuff Mark;
+        public BlueprintCharacterClass CavalierClass;
+
+        [NonSerialized] private Buff timed;
+        [NonSerialized] private TimeSpan started;
+
+        public void OnEventAboutToTrigger(RuleApplyBuff evt) { }
+
+        public void OnEventDidTrigger(RuleApplyBuff evt)
+        {
+            if (!ReferenceEquals(evt.Blueprint, Mark) || evt.AppliedBuff == null || !ReferenceEquals(evt.Context?.MaybeCaster, Owner.Unit)) return;
+            timed = evt.AppliedBuff;
+            started = Game.Instance.TimeController.GameTime;
+        }
+
+        public void OnEventAboutToTrigger(RuleAttackRoll evt)
+        {
+            if (timed == null || !ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), evt.Target) ||
+                !ReferenceEquals(CavalierChallengeService.Current.SourceOf(CavalierChallengeService.Id(Owner.Unit)), timed)) return;
+            var bonus = CavalierShroudRules.AttackBonus(Owner.Progression.GetClassLevel(CavalierClass), true, (Game.Instance.TimeController.GameTime - started).TotalSeconds);
+            if (bonus > 0) evt.AddTemporaryModifier(Owner.Stats.AdditionalAttackBonus.AddModifier(bonus, this, ModifierDescriptor.Morale));
+        }
+
+        public void OnEventDidTrigger(RuleAttackRoll evt) { }
+    }
+
+    // Level 2 against every attack of the marked undead, and level 15 against its confirmation rolls only. Both are deflection
+    // modifiers on the rider's own AC for that one rule, so the engine counts the highest deflection once, whatever else gives it.
+    internal sealed class CavalierShroudDeflection : RuleTargetLogicComponent<RuleCalculateAC>
+    {
+        public BlueprintBuff Mark;
+        public bool ConfirmationOnly;
+
+        public override void OnEventAboutToTrigger(RuleCalculateAC evt)
+        {
+            var bonus = CavalierShroudRules.Deflection(Owner.Stats.Charisma.Bonus, ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), evt.Initiator),
+                ConfirmationOnly, evt.IsCritical);
+            if (bonus > 0) evt.AddTemporaryModifier(Owner.Stats.AC.AddModifier(bonus, this, ModifierDescriptor.Deflection));
+        }
+
+        public override void OnEventDidTrigger(RuleCalculateAC evt) { }
+    }
+
+    // Level 8, on the physical packets of the rider's own weapon damage, after native preparation added every packet and before the
+    // target's reduction is read. Only damage the engine built from the weapon itself has a native WeaponDamage packet (an attack, or a
+    // thrown weapon without an attack rule); an effect that merely copies the attack's weapon and roll, such as armor spikes, has none. Energy packets keep their resistance; immunity and incorporeal halving are other packet properties.
+    internal sealed class CavalierShroudDestroyer : RuleInitiatorLogicComponent<RuleCalculateDamage>
+    {
+        public BlueprintBuff Mark;
+
+        public override void OnEventAboutToTrigger(RuleCalculateDamage evt)
+        {
+            if (evt.DamageBundle.Weapon == null || evt.DamageBundle.WeaponDamage == null || !evt.Target.Descriptor.IsUndead) return;
+            var marked = ReferenceEquals(CavalierChallengeService.LiveMarkOf(Owner.Unit, Mark), evt.Target);
+            var alignment = OwnAlignment(Owner.Alignment.Value);
+            foreach (var damage in evt.DamageBundle.OfType<PhysicalDamage>())
+            {
+                damage.AddAlignment(alignment);
+                if (marked) damage.IgnoreReduction = true;
+            }
+        }
+
+        public override void OnEventDidTrigger(RuleCalculateDamage evt) { }
+
+        // Each non-neutral part of the rider's alignment. True neutral has none, and no native reduction is overcome by neutrality.
+        internal static DamageAlignment OwnAlignment(Alignment value) =>
+            (value.HasComponent(AlignmentComponent.Good) ? DamageAlignment.Good : 0) | (value.HasComponent(AlignmentComponent.Evil) ? DamageAlignment.Evil : 0) |
+            (value.HasComponent(AlignmentComponent.Lawful) ? DamageAlignment.Lawful : 0) | (value.HasComponent(AlignmentComponent.Chaotic) ? DamageAlignment.Chaotic : 0);
+    }
+
+    // Level 15: one native attack of opportunity per qualifying hit, through the shared CavalierOpportunity: asked for when the hit lands,
+    // given only after everything that hit does is done, and paid for only then. The +2 belongs to the roll of that exact command.
+    internal sealed class CavalierShroudStand : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleAttackRoll>
+    {
+        public BlueprintBuff Mark;
+
+        public void OnEventAboutToTrigger(RuleAttackRoll evt)
+        {
+            if (ReferenceEquals(CavalierOpportunity.SourceOf(evt.RuleAttackWithWeapon), this))
+                evt.AddTemporaryModifier(Owner.Stats.AdditionalAttackBonus.AddModifier(CavalierShroudRules.StandMorale, this, ModifierDescriptor.Morale));
+        }
+
+        // Every melee attack roll: a weapon's, and the touch attack that delivers a spell.
+        public void OnEventDidTrigger(RuleAttackRoll evt)
+        {
+            var rider = Owner.Unit;
+            var foe = evt.Initiator;
+            var victim = evt.Target;
+            if (!evt.IsHit || !ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), foe)) return;
+            var own = ReferenceEquals(victim, rider);
+            if (!CavalierShroudRules.MayStand(true, true, evt.AttackType.IsMelee(), own, !own && rider.IsAlly(victim), own || CavalierLionLiege.Adjacent(rider, victim)) ||
+                !rider.CombatState.CanAttackOfOpportunity || !rider.CombatState.IsEngage(foe) || !rider.IsEngage(foe)) return;
+            CavalierOpportunity.Offer(this, rider, foe, evt, () => Fact != null && Fact.Active && ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), foe));
+        }
+    }
+}

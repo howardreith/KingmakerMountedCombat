@@ -55,6 +55,7 @@ namespace KingmakerMountedCombat.Integration
             new CavalierOrderModule(CavalierOrder.Sword, CavalierSwordBlueprints.EnglishText, CavalierSwordBlueprints.Build, CavalierSwordBlueprints.Shape),
             new CavalierOrderModule(CavalierOrder.Lion, CavalierLionBlueprints.EnglishText, CavalierLionBlueprints.Build, CavalierLionBlueprints.Shape),
             new CavalierOrderModule(CavalierOrder.Cockatrice, CavalierCockatriceBlueprints.EnglishText, CavalierCockatriceBlueprints.Build, CavalierCockatriceBlueprints.Shape),
+            new CavalierOrderModule(CavalierOrder.Shroud, CavalierShroudBlueprints.EnglishText, CavalierShroudBlueprints.Build, CavalierShroudBlueprints.Shape),
         };
 
         internal static IEnumerable<KeyValuePair<string, string>> EnglishText => Modules.SelectMany(module => module.EnglishText).Concat(CavalierOrderBonusFeat.EnglishText);
