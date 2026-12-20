@@ -45,7 +45,7 @@ try {
     Check ($text.Contains($leaf) -and (Reason { Get-KmcCavalierPlanSelection $writer $copy }) -ceq '') 'the declared writer with its declared leaf is admitted'
     Listed 'the writer without its declared leaf' $text.Replace($leaf, '')
     Listed 'the writer with another leaf' $text.Replace($script:KmcOwnLeaf, 'Manual_2_KMC_CAV_PARTY.zks')
-    Listed 'a third run of the writer' $text.Replace('"cav08-plan-own-save-02"', '"cav08-plan-own-save-03"')
+    Listed 'an undeclared fourth run of the writer' $text.Replace('"cav08-plan-own-save-02"', '"cav08-plan-own-save-04"')
     # A plan can acquire more run IDs. Change only the save field and check the precise refusal.
     $other = ConvertFrom-Json -InputObject $text
     $lion = @($other.plans | Where-Object name -CEQ 'lion-call')
@@ -60,7 +60,7 @@ try {
     $other = Join-Path $copy 'lion-call.json'; $lion = Read-KmcPlanText $other; $added = $body.Replace('"name": "own-save"', '"name": "lion-call"'); [IO.File]::WriteAllText($other, $added); Listed 'the save step in another plan' $text.Replace((Get-KmcPlanHash $lion), (Get-KmcPlanHash $added)) 'cav05-plan-lion-call-01'
 } finally { Remove-Item -LiteralPath $copy -Recurse -Force }
 for ($i = 0; $i -lt 4; $i++) { $run = @(Get-KmcOwnColdAttempts)[$i]; Check ((Get-KmcCavalierPlannedScenario $run) -ceq 'cavalier-own-cold' -and (Test-KmcBoundProducerRun $run) -and (Test-KmcOwnPair $run ('cav08-plan-own-save-0' + ($i % 2 + 1))) -and -not (Test-KmcOwnPair $run ('cav08-plan-own-save-0' + (($i + 1) % 2 + 1)))) "$run is planned, bound and belongs to its one save run" }
-Check ((Get-KmcCavalierPlannedScenario 'cav08-own-cold-05') -ceq '' -and -not (Test-KmcOwnWriter 'cav08-plan-own-save-03') -and -not (Test-KmcOwnWriter 'CAV08-PLAN-OWN-SAVE-01') -and -not (Test-KmcBoundProducerRun $writer)) 'nothing else is'
+Check ((Get-KmcCavalierPlannedScenario 'cav08-own-cold-07') -ceq '' -and -not (Test-KmcOwnWriter 'cav08-plan-own-save-04') -and -not (Test-KmcOwnWriter 'CAV08-PLAN-OWN-SAVE-01') -and -not (Test-KmcBoundProducerRun $writer)) 'nothing else is'
 
 # ---- 3. the readers
 function Copy-Evidence($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 40 -Compress) }

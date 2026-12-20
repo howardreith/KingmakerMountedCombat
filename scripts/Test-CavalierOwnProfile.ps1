@@ -1,0 +1,144 @@
+[CmdletBinding()]
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
+# Routing and replay of synthetic receipts only. No transaction, native evidence or save writes.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierColdSource.ps1')
+$script:passed = 0
+function Confirm-Condition([bool]$Success,[string]$Label) {
+    if (!$Success) { throw "FAIL $Label" }
+    $script:passed++
+    Write-Output "    PASS $Label"
+}
+function Deny-Example([scriptblock]$Block,[string]$Pattern) {
+    $failure = ''
+    try { $null = & $Block } catch { $failure = $_.Exception.Message }
+    Confirm-Condition ($failure -clike ('*' + $Pattern + '*')) "required '$Pattern', observed '$failure'"
+}
+$writer = 'cav08-plan-own-save-03'
+$clean = 'cav08-minimal-horse-02'
+$pin = 'AWAITING_MINIMAL_MANUAL'
+$ordinary = 'cav02-foundation-horse-01'
+$old = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
+foreach ($id in $writer,'cav08-own-cold-05','cav08-own-cold-06') {
+    $scenario = Get-KmcCavalierPlannedScenario $id
+    Confirm-Condition (Test-KmcOwnProfile $scenario $id $true $false) "$id minimal"
+    Deny-Example { Test-KmcOwnProfile $scenario $id $false $false } 'Minimal OWN'
+    Deny-Example { Test-KmcOwnProfile $scenario $id $true $true } 'Minimal OWN'
+    Deny-Example { Test-KmcOwnProfile 'cavalier-isolated-create' $id $true $false } 'Minimal OWN'
+}
+foreach ($id in 'cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-04','cav08-own-cold-04','cav08-own-cold-07','CAV08-PLAN-OWN-SAVE-03','cav06-plan-paw-base-02') {
+    Confirm-Condition (!(Test-KmcOwnProfile 'cavalier-plan' $id $true $false) -and !(Test-KmcPlanFoundation $id $clean $pin)) "no minimal routing for $id"
+}
+foreach ($id in @(Get-KmcOwnColdAttempts)) {
+    $suffix = [int]$id.Substring($id.Length - 2)
+    $expected = if ($id -ceq 'cav08-lion-cold-01') { 0 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
+    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($suffix -in 3,4,6))) "$id package and mode"
+    foreach ($i in 1..4) {
+        Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-0' + $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
+    }
+}
+Confirm-Condition ((Test-KmcPlanFoundation $writer $clean $pin) -and (Test-KmcPlanFoundation 'cav08-plan-own-save-02' $ordinary $old)) 'two distinct foundations'
+foreach ($pair in @(@($ordinary,$pin),@($clean,$old),@($ordinary,$old),@($clean,('f' * 64)))) {
+    Confirm-Condition (!(Test-KmcPlanFoundation $writer $pair[0] $pair[1])) "refuse mix $($pair[0]) $($pair[1])"
+}
+$producer = [pscustomobject]@{ request = @{producerRunId=$clean; manual=@{sha256=$pin}};commit='302944728be2744634a68f67e3fcc4afd9a7b340';dllSha256='AWAITING_MINIMAL_DLL' }
+Assert-KmcCavalierCombatProducer $producer $writer
+Deny-Example { Assert-KmcCavalierCombatProducer $producer 'cav08-plan-own-save-02' } 'exact verified'
+Deny-Example { $producer.dllSha256='b' * 64; Assert-KmcCavalierCombatProducer $producer $writer } 'exact clean'
+
+# Exercise receipt validation apart from the existing loader inventory validator.
+function Get-KmcSha256($Path) { return ('4' * 64) }
+function Read-KmcChunk7ManifestArtifact($Request,$Manifest,$Leaf,$Kind) {
+    if ($Leaf -cne 'runtime-loader-inventory.json' -or $Kind -cne 'runtime-loader-inventory') { throw 'inventory call' }
+    return $sample
+}
+function Assert-KmcBaseGameNativeInventory($Request,$Artifact,$Dependencies,$LoaderProfileId) {
+    if ($LoaderProfileId -cne 'verified' -or $Artifact -ne $sample -or $Dependencies -ne $admit.dependencies) { throw 'wrong loader' }
+    $script:replayed++
+}
+function Invoke-ReceiptExample([scriptblock]$Change) {
+    $fake = [IO.Path]::GetFullPath($PSScriptRoot)
+    $mockTransaction = [IO.Path]::GetFullPath((Join-Path $fake "runtime-state/transactions/$clean.json"))
+    $d = '4' * 64
+    $identity = @{runId=$clean;transactionToken=$d;scenario='cavalier-isolated-create';dllMvid='id';dllSha256=$d;commit='c' * 40}
+    $job = $identity + @{status='PASS';kingmakerProcessId=13}
+    $final = $identity + @{status='PASS';errors=@();modsRestored=$true;saveProtectionPassed=$true}
+    $sample = @{observations=@{processId=13}}
+    $mode = @{runId=$clean;stagingMode='base-game-only-kmc'}
+    $deps = @{dependencyDigest=$d;mode=$mode.stagingMode}
+    $admit = [pscustomobject]($mode + @{transactionToken=$d;transactionStatePath=$mockTransaction;dependencies=$deps;runtimeLoaderProfile=@{id='verified'}})
+    $result = [pscustomobject]($mode + @{stageVerified=$true;dependenciesUnchanged=$true;processExited=$true;modsRestored=$true;saveProtectionPassed=$true;gameReportedPass=$true;nativeInventoryObserved=$true;nativeCompatibilityQualified=$true;transactionStatePath=$mockTransaction;transactionStateSha256=$d;dependencyDigest=$d;runtimeLoaderInventorySha256=$d})
+    $mods = [pscustomobject]($mode + @{beforeDigest=$d;restoredDigest=$d;token=$d;phase='restored';baseGameDependencies=$deps})
+    $both = @{runId=$clean;token=$d;phase='restored';restorationErrors=@();modsDigestBefore=$d;restoredModsDigest=$d;saveInventoryDigestBefore=$d;restoredSaveInventoryDigest=$d;modsRestored=$true;saveProtectionPassed=$true}
+    $profile = @{runId=$clean;profileRestoredAndVerified=$true}
+    $receipts = @{'cavalier-profile-settled.json'=$profile;'base-game-isolation-admission.json'=$admit;'base-game-isolation-result.json'=$result;'orchestration.json'=$job}
+    function Read-KmcJson($Path) {
+        if ($Path -ceq $mockTransaction) { return $mods }
+        if ($Path -like '*run-transactions*') { return $both }
+        return $receipts[(Split-Path -Leaf $Path)]
+    }
+    & $Change
+    Assert-KmcMinimalIsolation $fake $fake $identity $job $final
+}
+$script:replayed = 0
+Invoke-ReceiptExample {}
+Confirm-Condition ($script:replayed -eq 1) 'loader replay required'
+Deny-Example { Invoke-ReceiptExample { $admit.stagingMode='live-clone-plus-kmc-overlay' } } 'mode'
+Deny-Example { Invoke-ReceiptExample { $admit | Add-Member -NotePropertyName retainedDependencies -NotePropertyValue @('extra') } } 'retained dependencies'
+Deny-Example { Invoke-ReceiptExample { $result.nativeCompatibilityQualified=$false } } 'Unverified'
+Deny-Example { Invoke-ReceiptExample { $profile.profileRestoredAndVerified='true' } } 'Unverified'
+Deny-Example { Invoke-ReceiptExample { $both.token='1' * 64 } } 'not restored'
+Deny-Example { Invoke-ReceiptExample { $both.restoredSaveInventoryDigest='0' * 64 } } 'digests'
+Deny-Example { Invoke-ReceiptExample { $mods.restoredDigest='5' * 64 } } 'digests'
+Deny-Example { Invoke-ReceiptExample { $result.transactionStateSha256='5' * 64 } } 'digests'
+Deny-Example { Invoke-ReceiptExample { $final.commit='e' * 40 } } 'binary'
+Deny-Example { Invoke-ReceiptExample { $admit.runtimeLoaderProfile.id='foreign' } } 'wrong loader'
+Deny-Example { Invoke-ReceiptExample { $sample.observations.processId=14 } } 'inventory differs'
+Deny-Example { Invoke-ReceiptExample { $result.runtimeLoaderInventorySha256='6' * 64 } } 'inventory differs'
+# Exercise the Lion checkpoint independently from the timed OWN controls.
+. (Join-Path $PSScriptRoot 'runtime/CavalierOwn.ps1')
+$keeper='cav08-plan-lion-keep-01'
+$reload='cav08-lion-cold-01'
+Confirm-Condition ((Test-KmcOwnPair $reload $keeper) -and !(Test-KmcOwnPair $reload $writer) -and
+    !(Test-KmcOwnPair 'cav08-own-cold-05' $keeper) -and !(Test-KmcOwnPair 'CAV08-LION-COLD-01' $keeper)) 'Lion-only writer and consumer'
+Confirm-Condition ((Test-KmcOwnProfile 'cavalier-plan' $keeper $true $false) -and (Test-KmcOwnProfile 'cavalier-own-cold' $reload $true $false) -and
+    (Test-KmcPlanFoundation $keeper $clean $pin) -and !(Test-KmcPlanFoundation $keeper $ordinary $old)) 'clean Lion checkpoint'
+Deny-Example { Test-KmcOwnProfile 'cavalier-plan' $keeper $false $true } 'Minimal OWN'
+$declared = Get-KmcCavalierPlanSelection $keeper
+Confirm-Condition ($declared.name -ceq 'lion-keep' -and (Get-KmcCavalierPlannedScenario $reload) -ceq 'cavalier-own-cold') 'reviewed Lion plan and cold load'
+$mounted = @{ id='p'; generation=2; rider='r'; mount='h'; state='Mounted'; seated=$true; riderAt=1,2,3; mountAt=1,2,3 }
+$order = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1'
+$horse = '4016c7db400ab721ff125aef9e65e202'
+$animal = @{id='h'; ref=1; master='r'; type=$horse; destroyed=$false; pendingDestroy=$false; inState=$true; controls=@()}
+$example = @{
+    frame=7; pairs=@($mounted)
+    units=@(@{id='r'; master=$null; pet='h'; level=1; features=@($order); picks=@(); loans=@()},@{id='h'; level=1; blueprint="Horse:$horse"; master='r'})
+    lion=@{ level=1; cavalier=1; archetypes=@('Gendarme:25d03c8015ffc2c5485ec5a7251a176b'); orders=@('Lion'); features=@($order); resources=@(); abilities=@() }
+    bondTrace=@(@{phase='settled'; frame=7; mounted=$true; controlSettled=$true; partyWithPets='r','h'; animals=@($animal); resolvedPet=$animal
+        currentSource=2; linked=1; ambiguous=$false
+        live=@{unit='r'; pet='h'; sources=,(@(2,'b9cfcda10883b8e6a33f85f7ba829127',$horse,'h')); claims=,(@('cd7b831693c0f3947b019321c0510915','h'))
+            controls='26151090ad4744ea96dbb7e0537a4a7f','27364df661b3c121eabb97a31aa73a83','3af2b81f4d72bbb30501fa730fcdf36e','d79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e'}})
+}
+function Test-Survivor([scriptblock]$Change) {
+    $world = $example | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    $now = $world.bondTrace[0]
+    & $Change
+    Assert-KmcLionSnapshot $world $mounted
+}
+Test-Survivor {}
+Confirm-Condition $true 'one mounted rebuilt Lion'
+Deny-Example { Test-Survivor { $now.live.claims[0][1]='old' } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.live.sources[0][3]='old' } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.currentSource=3 } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.animals += $animal } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.resolvedPet.master='other' } } 'surviving'
+Deny-Example { Test-Survivor { $now.animals[0].pendingDestroy=$true } } 'surviving'
+Deny-Example { Test-Survivor { $world.lion.abilities += 'CavalierTacticianAbility' } } 'Retained'
+Deny-Example { Test-Survivor { $world.units[0].picks += 'CavalierTacticianSelection:0067e86b72d5971a30deeedbd6229b4e/1/X' } } 'Retained'
+Deny-Example { Test-Survivor { $world.units[0].features += $order } } 'rank'
+Deny-Example { Test-Survivor { $world.lion.orders=@('Paw') } } 'Wrong Lion'
+Deny-Example { Test-Survivor { $world.pairs[0].generation=1 } } 'another pair'
+Deny-Example { Test-Survivor { $now.live.controls=@() } } 'Lion mounted controls'
+Write-Output "OWN PROFILE PASS=$script:passed FAIL=0"

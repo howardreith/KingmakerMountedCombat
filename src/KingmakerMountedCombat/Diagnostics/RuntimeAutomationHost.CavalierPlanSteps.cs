@@ -936,7 +936,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanRetrain(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
         {
             var sequence = PlanRetrainCore(game, graph, step, actor, result);
-            if (request.CavalierPlan.Name != "lion-share") { yield return sequence; yield break; }
+            if (request.CavalierPlan.Name != "lion-share" && request.RunId != RuntimeRequest.LionWriter) { yield return sequence; yield break; }
             var trace = new RespecTrace(this, actor, result);
             if (HorseCompanionAddPet.RespecObservation != null) throw new InvalidOperationException("Respec trace busy");
             try

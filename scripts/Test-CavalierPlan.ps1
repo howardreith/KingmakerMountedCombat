@@ -46,12 +46,23 @@ foreach ($row in $manifest.plans) {
     # A frozen candidate needs fresh IDs even when its plans keep the earlier texts.
     $prefix = 'cav08-plan-' + $row.name + '-'
     $declared = @($row.runs | Where-Object { $_.StartsWith($prefix) })
-    Check (($declared -join ',') -ceq ($prefix + '01,' + $prefix + '02')) "$($row.name): exactly two candidate attempts"
+    # Additional ids belong to separately reviewed experiments. The launch budget still
+    # permits at most two attempts for a selection in any one batch.
+    $expectedIds = switch -CaseSensitive ($row.name) {
+        'marks-l12' { '01','02','03','04' }
+        'lion-share' { '01','02','03','04' }
+        'lion-keep' { '01' }
+        'own-save' { '01','02','03' }
+        default { '01','02' }
+    }
+    Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
     foreach ($id in $declared) {
         $again = [pscustomobject]@{ runId = $id; scenario = 'cavalier-plan'; cavalierPlan = $request.cavalierPlan }
         Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $again }) -and (Get-KmcCavalierPlannedScenario $id) -ceq 'cavalier-plan') "$id uses the same reviewed plan"
     }
-    Check ($null -ne (Reason { Get-KmcCavalierPlanSelection ($prefix + '03') })) "$($row.name): no third candidate attempt"
+    foreach ($unused in @('03','04','05' | Where-Object { $_ -cnotin $expectedIds })) {
+        Check ($null -ne (Reason { Get-KmcCavalierPlanSelection ($prefix + $unused) })) "$($row.name): no undeclared attempt $unused"
+    }
     foreach ($field in 'text','manifest','sha256','manifestSha256','name') {
         $bad = ConvertFrom-Json -InputObject (ConvertTo-Json $request -Depth 5); $bad.cavalierPlan.$field = [string]$bad.cavalierPlan.$field + ' '
         Check ($null -ne (Reason { Assert-KmcCavalierPlanRequest $bad })) "$($row.name): a request with an altered $field is refused"

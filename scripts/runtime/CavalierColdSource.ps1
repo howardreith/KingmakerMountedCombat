@@ -105,6 +105,53 @@ function Get-KmcCavalierProducerLedger([string]$LabRoot, [string]$ProducerRunId)
     return $record
 }
 
+# Both before admission and under lock, replay the base-only inventory and verify actual restoration.
+# A Manual from an ordinary clone, including an otherwise valid OWN writer, cannot seed this comparison.
+function Assert-KmcMinimalIsolation($LabRoot,$Evidence,$Request,$Game,$Final) {
+    $id = [string]$Request.runId
+    $token = [string]$Request.transactionToken
+    $modsPath = [IO.Path]::GetFullPath((Join-Path $LabRoot "runtime-state/transactions/$id.json"))
+    $mods = Read-KmcJson $modsPath
+    $both = Read-KmcJson (Join-Path $LabRoot "runtime-state/run-transactions/$id.json")
+    $settled = Read-KmcJson (Join-Path $Evidence 'cavalier-profile-settled.json')
+    $admit = Read-KmcJson (Join-Path $Evidence 'base-game-isolation-admission.json')
+    $result = Read-KmcJson (Join-Path $Evidence 'base-game-isolation-result.json')
+    $job = Read-KmcJson (Join-Path $Evidence 'orchestration.json')
+    $scenario = if ($id -ceq 'cav08-minimal-horse-02') { 'cavalier-isolated-create' }
+        elseif ((Test-KmcOwnMinimal $id) -and (Test-KmcOwnWriter $id)) { 'cavalier-plan' }
+        elseif ((Test-KmcOwnMinimal $id) -and $id -cin (Get-KmcOwnColdAttempts)) { 'cavalier-own-cold' }
+        else { throw 'Unknown minimal identity.' }
+    if ($Request.scenario -cne $scenario -or $token -cnotmatch '^[0-9a-f]{64}$' -or
+        $admit.transactionToken -cne $token -or $job.status -cne 'PASS' -or $job.scenario -cne $Request.scenario -or
+        $settled.runId -cne $id -or $job.runId -cne $id -or $job.kingmakerProcessId -le 0 -or @($Final.errors).Count) { throw 'Minimal producer identity or orchestration.' }
+    foreach ($row in $Game,$Final) {
+        if ($row.status -cne 'PASS' -or $row.transactionToken -cne $token -or $row.runId -cne $id -or $row.scenario -cne $Request.scenario -or
+            $row.dllMvid -cne $Request.dllMvid -or $row.dllSha256 -cne $Request.dllSha256 -or $row.commit -cne $Request.commit) { throw 'Minimal producer binary or transaction.' }
+    }
+    foreach ($row in $admit,$result,$mods) {
+        if ($row.runId -cne $id -or $row.stagingMode -cne 'base-game-only-kmc' -or $row.PSObject.Properties['retainedDependencies']) { throw 'Minimal producer mode or retained dependencies.' }
+    }
+    foreach ($row in $mods,$both) {
+        if ($row.token -cne $token -or $row.runId -cne $id -or $row.phase -cne 'restored') { throw 'Minimal producer not restored.' }
+    }
+    foreach ($ok in $result.stageVerified,$result.dependenciesUnchanged,$result.processExited,$result.modsRestored,$result.saveProtectionPassed,
+        $result.gameReportedPass,$result.nativeInventoryObserved,$result.nativeCompatibilityQualified,$settled.profileRestoredAndVerified,
+        $both.modsRestored,$both.saveProtectionPassed,$Final.modsRestored,$Final.saveProtectionPassed) {
+        if ($ok -isnot [bool] -or !$ok) { throw 'Unverified minimal producer isolation or restoration.' }
+    }
+    if ($both.modsDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or $both.saveInventoryDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or
+        $both.restoredModsDigest -cne $both.modsDigestBefore -or $mods.beforeDigest -cne $both.modsDigestBefore -or $mods.restoredDigest -cne $mods.beforeDigest -or
+        $both.restoredSaveInventoryDigest -cne $both.saveInventoryDigestBefore -or @($both.restorationErrors).Count -or
+        $admit.transactionStatePath -cne $modsPath -or $result.transactionStatePath -cne $modsPath -or $result.transactionStateSha256 -cne (Get-KmcSha256 $modsPath) -or
+        $result.dependencyDigest -cnotmatch '^[0-9a-f]{64}$' -or $admit.dependencies.mode -cne 'base-game-only-kmc' -or
+        $admit.dependencies.dependencyDigest -cne $result.dependencyDigest -or $mods.baseGameDependencies.dependencyDigest -cne $result.dependencyDigest) { throw 'Minimal producer digests differ.' }
+    $manifest = Read-KmcJson (Join-Path $Evidence 'runtime-artifacts.json')
+    $inventory = Read-KmcChunk7ManifestArtifact $Request $manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
+    if ($result.runtimeLoaderInventorySha256 -cne (Get-KmcSha256 (Join-Path $Evidence 'runtime-loader-inventory.json')) -or
+        $inventory.observations.processId -ne $job.kingmakerProcessId) { throw 'Minimal producer inventory differs.' }
+    Assert-KmcBaseGameNativeInventory $Request $inventory $admit.dependencies -LoaderProfileId $admit.runtimeLoaderProfile.id
+}
+
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId,[switch]$PartyCheckpoint,[switch]$OwnCheckpoint) {
     if ($ChargeCheckpoint) {Assert-KmcChargeLineage $ConsumerRunId $ProducerRunId}
     if ($PartyCheckpoint -and ($SpentCheckpoint -or $ChargeCheckpoint -or !(Test-KmcPartyPair $ConsumerRunId $ProducerRunId))) {throw 'The party checkpoint does not belong to this cold attempt.'}
@@ -129,8 +176,8 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     }
     # The launcher's actual final verdict: exactly one launch entry for this producer, completed (only after its final reader passed).
     # Invoke-KingmakerRuntimeScenario uses the plan name as the second part of the batch key.
-    # Test-KmcOwnPair above binds the consumer to one of the two declared own-save writers.
-    $producerKey = if ($OwnCheckpoint) { 'cavalier-plan/own-save' } else { $scenario + '/-' }
+    # Test-KmcOwnPair above binds the consumer to the exact declared own-save writer.
+    $producerKey = if ($OwnCheckpoint -and $ProducerRunId -ceq 'cav08-plan-lion-keep-01') { 'cavalier-plan/lion-keep' } elseif ($OwnCheckpoint) { 'cavalier-plan/own-save' } else { $scenario + '/-' }
     $selection = $producerKey + '/launch/' + $ProducerRunId
     $field = { param($Entry, $Name) $p = $Entry.PSObject.Properties[$Name]; if ($null -eq $p) { '' } else { [string]$p.Value } }
     $entries = @(@($BudgetRecord.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection })
@@ -147,6 +194,16 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
             $entries[0].launch -isnot [bool] -or !$entries[0].launch) {
             throw 'The OWN writer needs one unambiguous own-save launch.'
         }
+    }
+    if ($ProducerRunId -ceq 'cav08-minimal-horse-02' -or (Test-KmcOwnMinimal $ConsumerRunId)) {
+        $launches = @($BudgetRecord.entries | Where-Object { $null -ne $_ -and (& $field $_ 'selection').EndsWith('/launch/' + $ProducerRunId, [StringComparison]::OrdinalIgnoreCase) })
+        if ($BudgetRecord.budgetId -cne 'cavalier-sprint08-20261220' -or $launches.Count -ne 1 -or
+            (& $field $entries[0] 'batchKey') -cne $producerKey -or $entries[0].launch -isnot [bool] -or !$entries[0].launch -or
+            ($OwnCheckpoint -and !(Test-KmcOwnPair $ConsumerRunId $ProducerRunId)) -or
+            (!$OwnCheckpoint -and ($ConsumerRunId -cnotin 'cav08-plan-own-save-03','cav08-plan-lion-keep-01' -or $ProducerRunId -cne 'cav08-minimal-horse-02'))) {
+            throw 'Minimal producer needs its own unambiguous launch and declared consumer.'
+        }
+        Assert-KmcMinimalIsolation $LabRoot $evidence $producerRequest $producerGame $producerResult
     }
     if ($ChargeCheckpoint -or $PartyCheckpoint -or $OwnCheckpoint) {
         return Get-KmcVerifiedSpentManual $LabRoot $evidence $ProducerRunId $ExpectedSha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$ChargeCheckpoint -PartyCheckpoint:$PartyCheckpoint -OwnCheckpoint:$OwnCheckpoint
@@ -182,7 +239,13 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
 
 # The combat fixture consumes the independently verified L1 Manual. Ordinary cold still requires
 # producer and consumer to have identical candidates. All underlying producer checks run in both cases.
-function Assert-KmcCavalierCombatProducer($Source) {
+function Assert-KmcCavalierCombatProducer($Source,[string]$ConsumerRunId) {
+    if ($ConsumerRunId -cin 'cav08-plan-own-save-03','cav08-plan-lion-keep-01') {
+        if (!(Test-KmcPlanFoundation $ConsumerRunId $Source.request.producerRunId $Source.request.manual.sha256) -or
+            $Source.commit -cne '302944728be2744634a68f67e3fcc4afd9a7b340' -or
+            $Source.dllSha256 -cne 'AWAITING_MINIMAL_DLL') { throw 'Minimal combat fixture needs the exact clean foundation.' }
+        return
+    }
     if ($Source.request.producerRunId -cne 'cav02-foundation-horse-01' -or
         $Source.commit -cne '0dd0aeef1c36f1365c45e8652aad9ab119386076' -or
         $Source.dllSha256 -cne 'f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f' -or

@@ -89,7 +89,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
 # units and the native ends of their effects.
 function New-KmcOwnColdSample($Product, [string]$RunId, [string]$Fault = '') {
     $writer = @('cav08-plan-own-save-01','cav08-plan-own-save-02') | Where-Object { Test-KmcOwnPair $RunId $_ }; $selection = Get-KmcCavalierPlanSelection $writer
-    $played = ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault, $(if ($RunId -cin @('cav08-own-cold-03','cav08-own-cold-04')) { 'turns' } else { 'real' })))
+    $played = ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault, $(if (Test-KmcOwnTurns $RunId) { 'turns' } else { 'real' })))
     $units = $played.units; $party = $played.own; $party | Add-Member -NotePropertyName hostile -NotePropertyValue $units.'t-kept'.id
     $save = @($played.steps | Where-Object { $_.do -ceq 'save' })[0]
     $producer = [ordered]@{ runId = $writer; foe = [ordered]@{ id = $units.'t-kept'.id }; checkpoint = [ordered]@{ manual = [ordered]@{ sha256 = 'd' * 64 } }; plan = [ordered]@{ units = $units; steps = @($save) } }

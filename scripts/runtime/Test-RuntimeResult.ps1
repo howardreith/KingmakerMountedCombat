@@ -187,6 +187,15 @@ if ($schemaVersion -eq 1) {
         # The bond's pet benefits and claims reload exactly as the producer observed them before its save.
         $producerGame = Read-KmcJson (Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') ([string]$request.cavalierCold.producerRunId)) 'runtime-game-result.json')
         $coldGame = Read-KmcJson $coldGameResult
+        if (Test-KmcOwnMinimal $request.runId) {
+            Assert-KmcMinimalIsolation (Get-KmcLabRoot) $coldEvidence $request $coldGame $result
+            $minimalDir = Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-evidence') $request.cavalierCold.producerRunId
+            $minimalRequest = Read-KmcJson (Join-Path $minimalDir 'runtime-request.json')
+            $minimalResult = Read-KmcJson (Join-Path $minimalDir 'runtime-result.json')
+            if ($minimalRequest.runId -cne $request.cavalierCold.producerRunId -or
+                $minimalResult.gameResultSha256 -cne (Get-KmcSha256 (Join-Path $minimalDir 'runtime-game-result.json'))) { throw 'Minimal source changed.' }
+            Assert-KmcMinimalIsolation (Get-KmcLabRoot) $minimalDir $minimalRequest $producerGame $minimalResult
+        }
         if ($request.scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-banner-charge','cavalier-challenge-spent')) { Assert-KmcCavalierCombatFixtureEvidence $request $coldGame.cavalierIsolatedCold }
         if ($request.scenario -cin @('cavalier-tactician-share','cavalier-tactician-swift')) { Assert-KmcCavalierTacticianEvidence $request $coldGame.cavalierIsolatedCold }
         elseif ($request.scenario -ceq 'cavalier-tactician-life') { Assert-KmcCavalierTacticianLifeEvidence $request $coldGame.cavalierIsolatedCold }

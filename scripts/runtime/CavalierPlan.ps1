@@ -659,8 +659,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
 
     Step 'identity' {
         if ($Request.scenario -cne 'cavalier-plan' -or $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
-            $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or $f.sourceSha256 -cne $src.manual.sha256 -or
-            $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
+            $f.sourceRun -cne $src.producerRunId -or $f.sourceSha256 -cne $src.manual.sha256 -or
+            !(Test-KmcPlanFoundation $Request.runId $f.sourceRun $f.sourceSha256) -or
             $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId) { throw 'Source, candidate or actor differs.' }
         Assert-KmcPlanEqual $f.stage 13 'stage'
         if (@($f.levels).Count -ne 0) { throw 'The foundation owner was levelled.' }

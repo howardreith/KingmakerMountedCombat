@@ -560,11 +560,11 @@ try {
     $launcher = [IO.File]::ReadAllText($launcherPath)
     . (Join-Path $PSScriptRoot 'runtime\CavalierDisplay.ps1')
     Check ($launcher.Contains('Assert-KmcCavalierCreateMode $Scenario $RunId ([bool]$BaseGameOnly) ([bool]$isObserver) ([bool]$isManualReview) ([bool]$SaveAccessAllowed)')) 'the launcher checks the declared creation mode'
-    $minimalId = 'cav08-minimal-horse-01'
+    foreach ($minimalId in 'cav08-minimal-horse-01','cav08-minimal-horse-02') {
     $create = 'cavalier-isolated-create'
     Check ((Get-KmcCavalierPlannedScenario $minimalId) -ceq $create) 'the minimal horse requires the declared display and scenario'
     Check (!(Refused { Assert-KmcCavalierCreateMode $create $minimalId $true $false $false $false $false $false $false })) 'minimal creation has no inherited save or optional mod'
-    foreach ($id in 'cav02-foundation-horse-01','cav02-foundation-horse-02','CAV08-MINIMAL-HORSE-01','cav08-minimal-horse-02','') {
+    foreach ($id in 'cav02-foundation-horse-01','cav02-foundation-horse-02','CAV08-MINIMAL-HORSE-01','CAV08-MINIMAL-HORSE-02','cav08-minimal-horse-03','') {
         Check (Refused { Assert-KmcCavalierCreateMode $create $id $true $false $false $false $false $false $false }) "no other id may request minimal creation [$id]"
     }
     foreach ($scenarioName in $create,'cavalier-isolated-paw','cavalier-isolated-paladin') {
@@ -578,6 +578,7 @@ try {
     foreach ($i in 2..8) {
         $v = @($create,$minimalId,$true,$false,$false,$false,$false,$false,$false); $v[$i] = !$v[$i]
         Check (Refused { Assert-KmcCavalierCreateMode @v }) "minimal creation refused altered flag $i"
+    }
     }
     $tokens = $null; $parseErrors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$tokens, [ref]$parseErrors)

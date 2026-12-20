@@ -194,7 +194,8 @@ try {
     Check ($launcher.Contains("if([string]`$Scenario -ceq 'cavalier-private-publication' -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview)){throw")) 'launcher refuses base-game, observer and human-review modes for the Cavalier scenario'
     Check ($launcher.Contains("if(-not `$isSaveBacked){`$startupBinding['StartupSmokeScenario']=[string]`$Scenario}") -and
         $launcher.Contains('$isCavalierMinimal=Test-KmcCavalierMinimalCreate $Scenario $RunId ([bool]$BaseGameOnly)') -and
-        $launcher.Contains('-StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal)) @startupBinding @suiteBinding') -and
+        $launcher.Contains('$isCavalierMinimalOwn=Test-KmcOwnProfile $Scenario $RunId ([bool]$BaseGameOnly) ($PSBoundParameters.ContainsKey(''RetainedDependencySelectionPath''))') -and
+        $launcher.Contains('-StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal -or $isCavalierMinimalOwn)) @startupBinding @suiteBinding') -and
         -not $launcher.Contains('-StartupSmokeScenario $Scenario')) 'launcher binds the startup-receipt scenario only for a no-save run including the minimal foundation (a save-backed launch binds none)'
     Check ($launcher.Contains("throw '-BootstrapOfflineCloudEvidence is restricted to the no-save mod-load-smoke scenario.'") -and $launcher.Contains("if(`$BootstrapOfflineCloudEvidence -and [string]`$Scenario -cne 'mod-load-smoke'){")) 'launcher keeps offline cloud bootstrap evidence to the smoke'
 

@@ -168,13 +168,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 persistence.SaveEffectsReady(), SavesOutstanding(out _) == null };
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             fixtureEvidence["foe"] = new JObject { ["id"] = planKept.UniqueId, ["blueprint"] = planKept.Blueprint.AssetGuid };
-            result["atSave"] = OwnState(game, PartyUnits(game, planKept.UniqueId), true);
+            result["atSave"] = OwnLook(game, graph, PartyUnits(game, planKept.UniqueId), true);
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => SavesOutstanding(out _) == null && PollChallengeCheckpoint(game, graph), 60, "the native save");
             planSaving = false;
             PlanLive();
-            result["committed"] = OwnState(game, PartyUnits(game, planKept.UniqueId), true);
+            result["committed"] = OwnLook(game, graph, PartyUnits(game, planKept.UniqueId), true);
         }
 
         // While the one write is under way the admission is neither of its two plans; its authority stays bound all the same. This much is asked
@@ -189,7 +189,22 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the cold run
 
-        private JObject PartyLook(Game game, CavalierClassGraph graph, UnitEntityData[] all, bool whole = true) => OwnReload ? OwnState(game, all, whole) : PartyState(game, graph, all);
+        // Only the Lion persistence probe has one Gendarme. Resolve it again
+        // from the loaded party, even on a frame before the pair is seated.
+        private JObject OwnLook(Game game, CavalierClassGraph graph, UnitEntityData[] all, bool whole)
+        {
+            var state = OwnState(game, all, whole);
+            if (request.RunId == RuntimeRequest.LionWriter || request.RunId == RuntimeRequest.LionCold)
+            {
+                var rider = all.Single(u => u.Descriptor.Progression.Classes.Any(c =>
+                    c.Archetypes.Any(a => a.AssetGuid == "25d03c8015ffc2c5485ec5a7251a176b")));
+                state["lion"] = PlanSheet(rider, graph);
+                new RespecTrace(this, rider, state).Read("settled");
+            }
+            return state;
+        }
+
+        private JObject PartyLook(Game game, CavalierClassGraph graph, UnitEntityData[] all, bool whole = true) => OwnReload ? OwnLook(game, graph, all, whole) : PartyState(game, graph, all);
 
         private bool PartyEffects(UnitEntityData[] all) => OwnReload ? OwnTimed(all, ownUntil).Length != 0 : TacticianEveryShare().Count != 0;
 

@@ -39,11 +39,11 @@ public static class CavalierOwnProbe
         Func<object, string> errors = input => { var found = new List<string>(); admission.Invoke(JsonConvert.DeserializeObject(JsonConvert.SerializeObject(input), request), new object[] { found }); return string.Join(" | ", found.ToArray()); };
         Func<string, string, string, string, string, string, object> cold = (scenario, run, producer, slot, leaf, mark) => new { Scenario = scenario, RunId = run, CavalierCold = new { ProducerRunId = producer, MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = mark,
             Manual = new { FileName = leaf, InternalName = slot, Length = 13, GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522", Area = new string('f', 32), Sha256 = new string('d', 64) } } };
-        const string foe = "c720d987-8286-4ab2-9d18-346802bf7521", own = "Manual_2_KMC_CAV_OWN.zks"; string[] runs = { "cav08-own-cold-01", "cav08-own-cold-02", "cav08-own-cold-03", "cav08-own-cold-04" }, writers = { First, "cav08-plan-own-save-02", First, "cav08-plan-own-save-02" };
-        for (int i = 0; i < 4; i++)
-            Check(errors(cold("cavalier-own-cold", runs[i], writers[i], "KMC_CAV_OWN", own, foe)) == "" && errors(cold("cavalier-own-cold", runs[i], writers[(i + 1) % 2], "KMC_CAV_OWN", own, foe)) != "" && (bool)Call(request, "OwnTurns", runs[i]) == (i > 1),
+        const string foe = "c720d987-8286-4ab2-9d18-346802bf7521", own = "Manual_2_KMC_CAV_OWN.zks"; string[] runs = { "cav08-own-cold-01", "cav08-own-cold-02", "cav08-own-cold-03", "cav08-own-cold-04", "cav08-own-cold-05", "cav08-own-cold-06", "cav08-lion-cold-01" }, writers = { First, "cav08-plan-own-save-02", First, "cav08-plan-own-save-02", "cav08-plan-own-save-03", "cav08-plan-own-save-03", "cav08-plan-lion-keep-01" };
+        for (int i = 0; i < runs.Length; i++)
+            Check(errors(cold("cavalier-own-cold", runs[i], writers[i], "KMC_CAV_OWN", own, foe)) == "" && errors(cold("cavalier-own-cold", runs[i], writers[(i + 1) % 2], "KMC_CAV_OWN", own, foe)) != "" && (bool)Call(request, "OwnTurns", runs[i]) == (i == 2 || i == 3 || i == 5),
                 runs[i] + " loads the Manual of " + writers[i] + " and of no other run");
-        foreach (var wrong in new[] { cold("cavalier-own-cold", "cav08-own-cold-05", First, "KMC_CAV_OWN", own, foe), cold("cavalier-party-cold", runs[0], First, "KMC_CAV_OWN", own, foe), cold("cavalier-own-cold", runs[0], "cav03-party-save-01", "KMC_CAV_OWN", own, foe),
+        foreach (var wrong in new[] { cold("cavalier-own-cold", "cav08-own-cold-05", First, "KMC_CAV_OWN", own, foe), cold("cavalier-own-cold", "cav08-own-cold-07", writers[4], "KMC_CAV_OWN", own, foe), cold("cavalier-own-cold", runs[0], writers[4], "KMC_CAV_OWN", own, foe), cold("cavalier-party-cold", runs[0], First, "KMC_CAV_OWN", own, foe), cold("cavalier-own-cold", runs[0], "cav03-party-save-01", "KMC_CAV_OWN", own, foe),
             cold("cavalier-own-cold", runs[0], First, "KMC_CAV_PARTY", "Manual_2_KMC_CAV_PARTY.zks", foe), cold("cavalier-own-cold", runs[0], First, "KMC_CAV", "Manual_1_KMC_CAV.zks", foe), cold("cavalier-own-cold", runs[0], First, "KMC_CAV_OWN", own, null), cold("cavalier-own-cold", runs[0], First, "KMC_CAV_OWN", own, "horse"),
             cold("cavalier-party-cold", "cav03-party-cold-01", "cav03-party-save-01", "KMC_CAV_OWN", own, foe) })
             Check(errors(wrong) != "", "a cold request with another run, scenario, producer, Manual or hostile is refused: " + errors(wrong));
@@ -57,9 +57,12 @@ public static class CavalierOwnProbe
         const string save = "{\"name\":\"own-save\",\"steps\":[{\"do\":\"mode\"},{\"do\":\"save\"}]}", none = "{\"name\":\"own-save\",\"steps\":[{\"do\":\"mode\"}]}", twice = "{\"name\":\"own-save\",\"steps\":[{\"do\":\"save\"},{\"do\":\"save\"}]}";
         Func<string, string, string> row = (run, leaf) => "{\"schema\":1,\"plans\":[{\"name\":\"own-save\",\"sha256\":\"HASH\",\"runs\":[\"" + run + "\"]" + (leaf == null ? "" : ",\"save\":\"" + leaf + "\"") + "}]}";
         Check(read(First, save, row(First, own)) == null, "the declared writer with its declared leaf and one save step is read");
+        const string lion = "cav08-plan-lion-keep-01";
+        Check(read(lion, save.Replace("own-save", "lion-keep"), row(lion, own).Replace("\"own-save\"", "\"lion-keep\"")) == null, "one declared Lion save");
+        Check(read(lion, save, row(lion, own)) != null, "the Lion run cannot select own-save");
         const string named = "{\"name\":\"own-saved\",\"steps\":[{\"do\":\"save\"}]}"; Check(read(First, named, row(First, own).Replace("own-save", "own-saved")) != null, "a writer's plan of another name is refused, whatever its row says");
         foreach (var wrong in new[] { new[] { First, save, null, "without its declared leaf" }, new[] { First, save, "Manual_2_KMC_CAV_PARTY.zks", "with another run's leaf" }, new[] { First, none, own, "without the step" }, new[] { First, twice, own, "with two save steps" },
-            new[] { "cav08-plan-own-save-03", save, own, "as an undeclared run" }, new[] { "cav05-plan-lion-call-01", save, null, "in another plan's run" }, new[] { "cav05-plan-lion-call-01", none, own, "as a leaf declared for another run" } })
+            new[] { "cav08-plan-own-save-04", save, own, "as an undeclared run" }, new[] { "cav05-plan-lion-call-01", save, null, "in another plan's run" }, new[] { "cav05-plan-lion-call-01", none, own, "as a leaf declared for another run" } })
             Check(read(wrong[0], wrong[1], row(wrong[0], wrong[2])) != null, "the save step is refused " + wrong[3]);
     }
 
@@ -74,7 +77,7 @@ public static class CavalierOwnProbe
             string root = Path.Combine(folder, "runtime-staging", "persistence-" + run); Directory.CreateDirectory(Path.Combine(root, "Saved Games")); Directory.CreateDirectory(Path.Combine(root, "Areas")); File.Copy(manual, Path.Combine(root, "Saved Games", "Manual_1_KMC_CAV.zks"), true);
             return Call(scopes, "ForChargeCheckpoint", root, run, input);
         };
-        foreach (string run in new[] { "cav08-plan-own-save-03", "cav08-own-cold-01", "cav05-plan-lion-call-01" }) Check(Refused(() => open(run)) == null ? false : true, "no write authority is made for " + run);
+        foreach (string run in new[] { "cav08-plan-own-save-03", "cav08-plan-own-save-04", "cav08-own-cold-01", "cav05-plan-lion-call-01" }) Check(Refused(() => open(run)) == null ? false : true, "ordinary foundation grants no write authority for " + run);
         object scope = open(First); Func<string, object> read = name => { var p = scopes.GetProperty(name, F); return p.GetValue(scope, null); };
         Check((bool)read("OwnCheckpoint") && !(bool)read("PartyCheckpoint") && !(bool)read("ChargeCheckpoint") && (string)read("CheckpointLeaf") == "Manual_2_KMC_CAV_OWN.zks" && (string)read("CheckpointName") == "KMC_CAV_OWN", "the writer's authority is of its own kind, with its own name and leaf");
         string saves = (string)read("Root");

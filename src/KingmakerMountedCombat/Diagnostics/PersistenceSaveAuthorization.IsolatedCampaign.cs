@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var own = RuntimeRequest.OwnWriter(runId);
             if (!RuntimeRequest.ChargeWriter(runId) && !party && !own || input?.FileName != CavalierColdSource.ManualLeaf ||
                 input.InternalName != CavalierColdSource.ManualName ||
-                input.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba")
+                input.Sha256 != RuntimeRequest.FoundationHash(runId))
                 throw new ArgumentException("Charge foundation");
             var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
                 input.GameId, input.GameName, true);

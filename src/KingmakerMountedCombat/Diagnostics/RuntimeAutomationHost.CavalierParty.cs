@@ -219,9 +219,11 @@ namespace KingmakerMountedCombat.Diagnostics
             PartyCustody(game);
             party["later"] = PartyLook(game, graph, all);
             var main = game.Player.MainCharacter.Value;
-            if (OwnReload) OwnAnswered(game, all);
-            else party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId, party);
-            var wait = RuntimeRequest.PartyTurns(request.RunId) || RuntimeRequest.OwnTurns(request.RunId) ? PartyTurns(game, graph, all) : null;
+            var lion = request.RunId == RuntimeRequest.LionCold;
+            if (!OwnReload) party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId, party);
+            else if (!lion) OwnAnswered(game, all);
+            var wait = lion ? PlanWait(PlanControlsSettled, 20, "the settled pair") :
+                RuntimeRequest.PartyTurns(request.RunId) || RuntimeRequest.OwnTurns(request.RunId) ? PartyTurns(game, graph, all) : null;
             if (wait == null)
             {
                 var expiries = new JArray();

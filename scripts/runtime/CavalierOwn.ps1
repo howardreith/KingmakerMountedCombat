@@ -309,6 +309,78 @@ function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What) {
 }
 
 # The plan's save step, called by the generic plan reader for every plan: without a declared save there is no trace of one.
+# A dismounted level-one Lion was rebuilt on the writer. Read the actual
+# descriptor, native AddPet, active claim and surviving world entity anew.
+# The first loaded frame may precede the seating transition.
+function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
+    $name = 'Lion bond'
+    $rider = Get-KmcOwnUnit $State $Pair.rider $name
+    $horse = Get-KmcOwnUnit $State $Pair.mount $name
+    $sheet = $State.lion
+    $trace = @($State.bondTrace)
+    $lion = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1'
+    $type = '4016c7db400ab721ff125aef9e65e202'
+    if ($trace.Count -ne 1 -or $trace[0].phase -cne 'settled' -or $trace[0].frame -ne $State.frame -or
+        $sheet.level -ne 1 -or $sheet.cavalier -ne 1 -or $rider.level -ne 1 -or $horse.level -lt 1 -or
+        $sheet.archetypes.Count -ne 1 -or (Get-KmcOwnBlueprint $sheet.archetypes[0]) -cne '25d03c8015ffc2c5485ec5a7251a176b' -or
+        ($sheet.orders -join ',') -cne 'Lion' -or $rider.pet -cne $horse.id -or $horse.master -cne $rider.id -or
+        (Get-KmcOwnBlueprint $horse.blueprint) -cne $type) { throw 'Wrong Lion, mount or archetype.' }
+    foreach ($row in $rider,$sheet) {
+        $orders = @($row.features | Where-Object { $_ -clike '*:9f37dea49684ec447b506bb8cff9749b:*' })
+        if ($orders.Count -ne 1 -or $orders[0] -cne $lion) { throw 'Wrong Lion order rank or multiplicity.' }
+    }
+    $facts = @($rider.features) + @($rider.picks) + @($sheet.features) + @($sheet.abilities) + @($sheet.resources)
+    if (@($facts | Where-Object { $_ -clike '*Tactician*' -or $_ -cmatch '0067e86b72d5971a30deeedbd6229b4e|6337b37f2a7c11b4ab0831d6780bce2a' }).Count -or
+        $rider.loans.Count -or @($State.units | Where-Object { $_.master -ceq $rider.id }).Count -ne 1) { throw 'Retained Tactician or extra pet.' }
+    $t = $trace[0]
+    $live = $t.live
+    $claim = 'cd7b831693c0f3947b019321c0510915/' + $horse.id
+    $expected = @($t.currentSource,'b9cfcda10883b8e6a33f85f7ba829127',$type,$horse.id)
+    if ($live.unit -cne $rider.id -or $live.pet -cne $horse.id -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
+        !(Test-KmcPlanInteger $t.currentSource) -or $t.currentSource -le 0 -or $live.sources.Count -ne 1 -or
+        $live.sources[0].Count -ne 4 -or ($live.sources[0] -join '/') -cne ($expected -join '/') -or
+        $live.claims.Count -ne 1 -or $live.claims[0].Count -ne 2 -or ($live.claims[0] -join '/') -cne $claim -or
+        $t.animals.Count -ne 1 -or !(Test-KmcPlanInteger $t.linked) -or $t.linked -le 0) { throw 'Stale or ambiguous Lion source or claim.' }
+    foreach ($pet in $t.animals[0],$t.resolvedPet) {
+        if ($pet.id -cne $horse.id -or $pet.ref -ne $t.linked -or $pet.master -cne $rider.id -or $pet.type -cne $type -or
+            $pet.destroyed -isnot [bool] -or $pet.destroyed -or $pet.pendingDestroy -isnot [bool] -or $pet.pendingDestroy -or
+            $pet.inState -isnot [bool] -or !$pet.inState -or $pet.controls.Count) { throw 'Invalid surviving Lion horse.' }
+    }
+    foreach ($id in $rider.id,$horse.id) {
+        if (@($t.partyWithPets | Where-Object { $_ -ceq $id }).Count -ne 1) { throw 'Missing Lion party member.' }
+    }
+    if (!$First) {
+        if ($t.mounted -isnot [bool] -or !$t.mounted -or $t.controlSettled -isnot [bool] -or !$t.controlSettled) { throw 'Lion is not mounted with settled controls.' }
+        Assert-KmcOwnLines @('26151090ad4744ea96dbb7e0537a4a7f','27364df661b3c121eabb97a31aa73a83','3af2b81f4d72bbb30501fa730fcdf36e',
+            'd79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e') $live.controls 'Lion mounted controls'
+        [void](Assert-KmcOwnPair $State $name $Pair -Seated)
+    }
+}
+
+function Assert-KmcLionCold($Request, $Cold) {
+    $p = $Cold.party
+    if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or
+        $p.hostile -cne $Request.cavalierCold.chargeTargetId -or $null -ne (Get-KmcPlanField $Cold 'combatFixture')) { throw 'Wrong Lion source.' }
+    foreach ($key in 'rounds','mode','expiries','answer','probes') {
+        if ($null -ne (Get-KmcPlanField $p $key)) { throw 'The Lion reload cannot substitute for an ownership clock.' }
+    }
+    $back = Get-KmcOwnLoadedPair $p
+    Set-KmcOwnProtected $p.first 'Lion first'
+    $until = Get-KmcOwnUntil $p
+    if ($back.late -eq 0) { [void](Assert-KmcOwnPair $p.first 'Lion first' $back.pair) }
+    $previous = $null
+    foreach ($key in 'first','settled','later','final') {
+        $state = $p.$key
+        Assert-KmcOwnRecord $state $key -Whole -Calm
+        Assert-KmcLionSnapshot $state $back.pair -First:($key -ceq 'first')
+        if ($previous) { Assert-KmcOwnSame $previous $state $until $key -Whole }
+        $previous = $state
+    }
+    if ($p.first.gameSeconds -lt (Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock') - 0.001 -or
+        $p.later.gameSeconds - $p.settled.gameSeconds -lt 1) { throw 'Inconsistent Lion reload clock.' }
+    Assert-KmcPartyPeace $p.peace
+}
+
 function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $steps = @($Run.plan.steps | Where-Object { $_.do -ceq 'save' })
     if ((Test-KmcOwnWriter ([string]$Request.runId)) -ne ($steps.Count -eq 1) -or $steps.Count -gt 1) { throw 'The declared writer and the save step do not belong together.' }
@@ -316,8 +388,17 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
     $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
-    Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save'; Assert-KmcOwnBaseline $done $Run $until 'the record after the write'; Assert-KmcOwnSame $at $done $until 'the write' -Whole
-    $pair = if (@($at.pairs).Count -eq 1) { @($at.pairs)[0] } else { $null }; if ($null -eq $pair -or [string]$pair.id -cnotmatch '^[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $pair.generation) -or $pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $Run.units.riderMount.id) { throw 'The record at the save does not hold its one mounted pair.' }
+    $lion = $Request.runId -ceq 'cav08-plan-lion-keep-01'
+    if ($lion) {
+        $mounted = (Get-KmcPlanRow $Run 'mount-kept').result.pair
+        if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
+        foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted }
+    } else {
+        Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save'; Assert-KmcOwnBaseline $done $Run $until 'the record after the write'
+    }
+    Assert-KmcOwnSame $at $done $until 'the write' -Whole
+    $who = if ($lion) { 'second' } else { 'rider' }
+    $pair = if (@($at.pairs).Count -eq 1) { @($at.pairs)[0] } else { $null }; if ($null -eq $pair -or [string]$pair.id -cnotmatch '^[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $pair.generation) -or $pair.rider -cne $Run.units.$who.id -or $pair.mount -cne $Run.units.($who+'Mount').id) { throw 'The record at the save does not hold its one mounted pair.' }
     [void](Assert-KmcOwnPair $at 'the record at the save' $pair -Seated); [void](Assert-KmcOwnPair $done 'the record after the write' $pair -Seated)
     $kept = @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' -and (Get-KmcPlanField $_ 'peace') })
     if ($kept.Count -ne 1 -or $Fixture.foe.id -cne $Run.units.([string]$kept[0].as).id -or (@($at.units | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@((@($Run.party) + [string]$kept[0].as) | ForEach-Object { [string]$Run.units.$_.id } | Sort-Object) -join ',')) { throw 'The save does not hold the party and its one kept hostile.' }
@@ -419,7 +500,8 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
 
 # One cold run by itself.
 function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
-    $p = $Cold.party; $turns = $Request.runId -cin @('cav08-own-cold-03','cav08-own-cold-04')
+    if ($Request.runId -ceq 'cav08-lion-cold-01') { Assert-KmcLionCold $Request $Cold; return }
+    $p = $Cold.party; $turns = Test-KmcOwnTurns $Request.runId
     Invoke-KmcPartySteps @(
         { if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $p.hostile -cne $Request.cavalierCold.chargeTargetId -or
             $null -ne (Get-KmcPlanField $Cold 'combatFixture') -or ($null -ne (Get-KmcPlanField $p 'rounds')) -ne $turns -or ($null -ne (Get-KmcPlanField $p 'expiries')) -eq $turns -or ($null -ne (Get-KmcPlanField $p 'answer')) -eq $turns) { throw 'The own cold source, run or mode differs.' } }

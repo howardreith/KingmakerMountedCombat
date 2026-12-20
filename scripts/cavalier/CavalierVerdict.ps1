@@ -1018,7 +1018,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         foreach ($cold in @($runs | Where-Object { $_.result -ceq 'PASS' })) {
             if ($cold.runId -cnotmatch '^cav08-own-cold-0([1-6])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
             $producer = 'cav08-plan-own-save-0' + $(if ([int]$Matches[1] -gt 4) { '3' } elseif ([int]$Matches[1] % 2) { '1' } else { '2' })
-            $foundation = if (Test-KmcVerdictMinimalOwn $producer) { 'cav08-minimal-horse-01' } else { 'cav02-foundation-horse-01' }
+            $foundation = if (Test-KmcVerdictMinimalOwn $producer) { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }
             if ($cold.producer -cne $producer -or
                 @($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.producer -ceq $foundation -and $cold.inventory -cmatch '^[0-9a-f]{64}$' -and $_.inventory -ceq $cold.inventory -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started }).Count -ne 1) {
                 $refusals.Add($cold.runId + ': missing prior qualified producer ' + $producer + '.')

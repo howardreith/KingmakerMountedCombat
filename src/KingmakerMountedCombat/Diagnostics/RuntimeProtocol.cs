@@ -102,13 +102,22 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool PartyTurns(string run) => run == "cav03-party-cold-03" || run == "cav03-party-cold-04";
         internal static string PartyProducer(string run) => run == "cav03-party-cold-01" || run == "cav03-party-cold-03" ? "cav03-party-save-01" :
             run == "cav03-party-cold-02" || run == "cav03-party-cold-04" ? "cav03-party-save-02" : null;
-        // Sprint 08: the two runs of the plan own-save write one guarded Manual each; every cold run loads the Manual of its one save run,
+        // The OWN and retraining writers each own one guarded Manual. Each reload reads only its declared producer,
         // cold-01 and cold-02 in real time, cold-03 and cold-04 turn by turn.
         internal const string OwnCold = "cavalier-own-cold";
-        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02";
-        internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04";
+        private const string MinimalWriter = "cav08-plan-own-save-03";
+        internal const string LionWriter = "cav08-plan-lion-keep-01", LionCold = "cav08-lion-cold-01";
+        private static bool CleanWriter(string run) => run == MinimalWriter || run == LionWriter;
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || CleanWriter(run);
+        internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06";
         internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
-            run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" : null;
+            run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" :
+            run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter : run == LionCold ? LionWriter : null;
+        internal static string FoundationHash(string run) => CleanWriter(run) ? "AWAITING_MINIMAL_MANUAL" :
+            "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
+        internal static bool Foundation(string run, CavalierColdSource cold) =>
+            cold?.ProducerRunId == (CleanWriter(run) ? "cav08-minimal-horse-02" : "cav02-foundation-horse-01") &&
+            cold.Manual?.Sha256 == FoundationHash(run);
         internal bool OwnSave => Scenario == CavalierPlanScenario && OwnWriter(RunId);
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
@@ -734,8 +743,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (IsCavalierCombatScenario(Scenario) &&
                 (!IsDeclaredCavalierCombat(Scenario, RunId) ||
-                CavalierCold?.ProducerRunId != "cav02-foundation-horse-01" ||
-                CavalierCold?.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"))
+                !Foundation(RunId, CavalierCold)))
                 errors.Add("The combat fixture requires the declared run and verified foundation Manual.");
             if ((Scenario == CavalierPlanScenario) != (CavalierPlan != null) || CavalierPlan != null && !CavalierPlan.Exact)
                 errors.Add("The plan scenario, and only it, carries one reviewed plan and its manifest, each exactly its declared hash.");

@@ -76,7 +76,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
         $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
     }
     if ($Selection -ceq 'plan/own-save') {
-        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -ceq 'cav08-plan-own-save-03') { 'cav08-minimal-horse-01' } else { 'cav02-foundation-horse-01' }) }
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -ceq 'cav08-plan-own-save-03') { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }) }
     }
     if ($Selection -cin 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
         $parent = if ($Selection -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }

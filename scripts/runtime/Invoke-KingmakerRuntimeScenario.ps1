@@ -147,6 +147,7 @@ $plannedCavalierScenario = Get-KmcCavalierPlannedScenario $RunId
 # Sprint 08B: the runs with the public offer (CavalierPublic.ps1), and the start without the mod that follows the removal run.
 $isCavalierPublic=Test-KmcPublicScenario $Scenario
 $isCavalierMinimal=Test-KmcCavalierMinimalCreate $Scenario $RunId ([bool]$BaseGameOnly)
+$isCavalierMinimalOwn=Test-KmcOwnProfile $Scenario $RunId ([bool]$BaseGameOnly) ($PSBoundParameters.ContainsKey('RetainedDependencySelectionPath'))
 $isCavalierAbsent=$Scenario-ceq'cavalier-removal-absent'
 $cavalierPublicLoads=$isCavalierPublic-and-not(Test-KmcPublicScenario $Scenario 'Create')
 $isCavalierDisplay=$isCavalierDisplay-or$isCavalierPublic
@@ -480,7 +481,7 @@ if($isCavalierPublic){
 # The reviewed native plan of this run (scripts/runtime/CavalierPlan.ps1): read, validated and hashed before admission, and again under the lock.
 $cavalierPlanSelection=if([string]$Scenario -ceq 'cavalier-plan'){Get-KmcCavalierPlanSelection $RunId}else{$null}
 if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')){
-    if($BaseGameOnly-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
+    if(($BaseGameOnly-and-not$isCavalierMinimalOwn)-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
         throw 'The Cavalier isolated-cold scenario needs the KMC product, no save access, and exactly its producer run and pinned Manual hash.'
     }
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=600}
@@ -508,12 +509,17 @@ if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','
         if (!$PackagePath -or ![IO.Path]::IsPathRooted($PackagePath)) {throw 'Use the exact absolute checkpoint package path.'}
         Assert-KmcStrikeProducerPackage $labRoot $RunId $PersistenceSourceRunId $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json'))
     }
-    if ($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $cavalierColdSource }
+    if ($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $cavalierColdSource $RunId }
 }
 if($isCavalierPublic){
     # The private candidate, and the producer of a loading run, before anything is recorded.
     if([string]::IsNullOrEmpty($PackagePath)-or-not[IO.Path]::IsPathRooted($PackagePath)){throw 'A public Cavalier run needs the exact absolute path of its package.'}
     $cavalierPublicSource=Get-KmcPublicAdmission $repoRoot $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json')) ([string]$intake.requestedLayout.kingmakerInstallDir) $labRoot $f1Budget.Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
+}
+$minimalWindow = $null
+if ($isCavalierMinimal -and $RunId -ceq 'cav08-minimal-horse-02') {
+    $minimalWindow = Get-KmcMinimalWindow $RunId
+    Write-Host "Minimal foundation session and display $minimalWindow"
 }
 Assert-KmcFinalizeF1LaunchAllowance $f1Budget.Record $requestedWhatIf
 $workflowAdmission=Request-KmcWorkflowAdmission -RepoRoot $repoRoot -Kind native `
@@ -678,6 +684,7 @@ if ($isCavalierDisplay) {
     $displaySelection = [pscustomobject]@{runId=$RunId; scenario=$Scenario; commit=$manifest.commit; dllSha256=$manifest.dllSha256}
     [void](Get-KmcCavalierDisplayMode $displaySelection $CavalierDisplayPlanSha256 (Get-KmcPersistencePlayerPrefs))
     $strikeSession=Get-KmcStrikeSession $RunId
+    if ($minimalWindow -and $minimalWindow -cne (Get-KmcMinimalWindow $RunId)) { throw 'Minimal session changed during qualification.' }
 }
 # Preflight validation is done: measured point for the budget before the guarded boundary.
 try{Update-KmcWorkflowEntry -RepoRoot $repoRoot -Admission $workflowAdmission}catch{}
@@ -989,6 +996,10 @@ try{
         if ($isCavalierDisplay) {
             $cavalierDisplay.snapshotPath = Join-Path $runtimeBackups ('profile-' + $actualRunId + '/snapshot.json')
             $cavalierDisplay.preflight = New-KmcCavalierDisplayPreflight $lock $request $profileSnapshot $cavalierDisplay.snapshotPath $CavalierDisplayPlanSha256
+            if ($minimalWindow) {
+                $now = $cavalierDisplay.preflight
+                if ($minimalWindow -cne "$($now.sessionStamp)/$($now.displayPixels)/$($now.logicalPixels)/$($now.remote)") { throw 'Minimal session changed before staging.' }
+            }
             # A session transition during staging is not an impediment: the reading taken under the lock replaces the earlier one.
             if ($strikeSession -and $cavalierDisplay.preflight.sessionStamp -cne $strikeSession) { $strikeSession = $cavalierDisplay.preflight.sessionStamp }
         }
@@ -1012,7 +1023,7 @@ try{
     }
     $combinedStatePath=New-KmcRunTransactionState -Lock $lock -Mode $(if($isSaveBacked){'save-backed-v3-suite'}else{'no-save-v1'}) `
         -LiveModsRoot $liveMods -SaveRoot $saveRoot -StateRoot $runtimeState -ModsBefore $beforeMods -SavesBefore $beforeSaves `
-        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal)) @startupBinding @suiteBinding
+        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal -or $isCavalierMinimalOwn)) @startupBinding @suiteBinding
     if($isCavalierPublic){
         # Asked again in full, and from here on only what was read under the lock is used.
         $heldPublicSource=Get-KmcPublicAdmission $repoRoot $PackagePath $manifest ([string]$intake.requestedLayout.kingmakerInstallDir) $labRoot (Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')).Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
@@ -1044,7 +1055,7 @@ try{
         }
         if((ConvertTo-Json $currentColdSource.request -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierColdSource.request -Depth 6 -Compress)){throw 'The cold producer changed before locked staging.'}
         # Ordinary cold uses the identical candidate. The combat selection accepts only the verified foundation producer.
-        if($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $currentColdSource }
+        if($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $currentColdSource $RunId }
         elseif($currentColdSource.dllSha256-cne[string]$manifest.dllSha256-or$currentColdSource.commit-cne[string]$manifest.commit){throw 'The cold producer ran another candidate than this package.'}
         Assert-KmcNotReparsePoint $runtimeStaging 'runtime staging root'
         $coldRoot=Assert-KmcChildPath (Join-Path $runtimeStaging ('persistence-'+$actualRunId)) $runtimeStaging 'owned isolated cold root'
