@@ -116,7 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter :
             run == "cav08-own-cold-07" || run == "cav08-own-cold-08" ? NextWriter :
             run == "cav08-own-cold-09" || run == "cav08-own-cold-10" ? NextMinimal : run == LionCold ? LionWriter : null;
-        internal static string FoundationHash(string run) => CleanWriter(run) ? "AWAITING_MINIMAL_MANUAL" :
+        internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
         internal static bool Foundation(string run, CavalierColdSource cold) =>
             cold?.ProducerRunId == (CleanWriter(run) ? "cav08-minimal-horse-02" : "cav02-foundation-horse-01") &&

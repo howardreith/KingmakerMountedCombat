@@ -273,8 +273,37 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     }
 }
 
+# Only the new disposable foundation was created with Tactician. The older
+# Sword predates the feature and remains a negative control.
+function Assert-KmcOwnFoundationChoice($Row, $Request, [string]$What) {
+    if ($Row.picks -isnot [array]) { throw "$What lacks the foundation picks." }
+    $selection = '0067e86b72d5971a30deeedbd6229b4e'
+    $picks = @($Row.picks | Where-Object { [string]$_ -clike "*:$selection/*" -or [string]$_ -clike 'CavalierTacticianSelection:*' })
+    if (!(Test-KmcOwnMinimal $Request.runId)) {
+        if ($picks.Count) { throw "$What shows a Tactician choice of the foundation's owner, who never made one." }
+        return
+    }
+    $inputSave = $Request.cavalierCold
+    foreach ($identity in $Request.runId,$Row.id,$Row.pet,$inputSave.ownerId,$inputSave.petId,$inputSave.producerRunId,$inputSave.manual.sha256) {
+        if ($identity -isnot [string]) { throw "$What has an ambiguous minimal owner or horse." }
+    }
+    if (!(Test-KmcOwnWriter $Request.runId) -or !(Test-KmcPlanFoundation $Request.runId $inputSave.producerRunId $inputSave.manual.sha256) -or
+        $inputSave.ownerId -cne '377f3bb9-e8c9-4631-906e-0623822b06a7' -or $inputSave.petId -cne '4d5ec21a-2c23-40ea-86cf-ab0509a26582' -or
+        $Row.id -cne $inputSave.ownerId -or $Row.pet -cne $inputSave.petId) { throw "$What has a different minimal owner or horse." }
+    $feat = '992fd59da1783de49b135ad89142c6d7'
+    if ($picks.Count -ne 1 -or $picks[0] -isnot [string] -or $picks[0] -cne "${script:KmcOwnTandem}1/CoordinatedDefense:$feat" -or
+        @($Row.picks | Where-Object { [string]$_ -clike "*:$feat" }).Count -ne 1) { throw "$What needs the owner's one Coordinated Defense pick at level one." }
+    $facts = @($Row.features | Where-Object { [string]$_ -clike "*:${feat}:*" })
+    $sources = @()
+    foreach ($entry in $Row.origins) { if ([string]$entry[0] -clike "*:$feat") { $sources += ,$entry } }
+    if ($facts.Count -ne 1 -or $facts[0] -isnot [string] -or $facts[0] -cne "CoordinatedDefense:${feat}:1" -or $sources.Count -ne 1 -or
+        $sources[0][0] -cne "CoordinatedDefense:$feat" -or !(Test-KmcPlanInteger $sources[0][1]) -or $sources[0][1] -ne 1 -or
+        $sources[0][2] -isnot [string] -or $sources[0][2] -cnotmatch '^[^:]+:61b188a84459c0b2da215abe64d116bf$' -or
+        $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "$What has a missing, duplicate or foreign Coordinated Defense grant." }
+}
+
 # The save run's records against the casts that made them and the sheets of the hires: who got what, from whom, from which ability, until when.
-function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What) {
+function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What, $Request) {
     $name = { param([string]$Id) [string](@(Get-KmcPlanNames $Run.units | Where-Object { $Run.units.$_.id -ceq $Id })[0]) }; $expected = @()
     foreach ($kind in $script:KmcOwnCasts.Keys) {
         $cast = $script:KmcOwnCasts[$kind]; $given = @($Run.events | Where-Object { $_.k -ceq 'buff+' -and (Get-KmcOwnBlueprint $_.buff) -ceq $cast.buff }); $acts = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and (Get-KmcOwnBlueprint $_.ability) -ceq $cast.source })
@@ -287,8 +316,7 @@ function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What) {
         $row = Get-KmcOwnUnit $State ([string]$Run.units.$who.id) $What; $mate = Get-KmcOwnUnit $State ([string]$Run.units.($who + 'Mount').id) $What; $level = if ($who -ceq 'owner') { 1 } else { [int]$Run.actors.$who.sheet.level }
         if ($row.level -ne $level -or ($who -cne 'owner' -and $level -ne [int]$Run.plan.actors.$who.level)) { throw "$What shows $who at level $($row.level), not $level." }
         if ($row.pet -cne $mate.id -or $mate.master -cne $row.id -or $mate.level -lt 1) { throw "$What gives $who another companion." }
-        # The foundation's owner was made before the class had the Tactician: he never chose a feat.
-        if ($who -ceq 'owner') { if (@($row.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" }).Count) { throw "$What shows a Tactician choice of the foundation's owner, who never made one." } } else {
+        if ($who -ceq 'owner') { Assert-KmcOwnFoundationChoice $row $Request $What } else {
             # The hires chose one on level 1 and, as Greater Tactician, another on level 9, and no more: the same as the builder recorded, each feat theirs once.
             $built = @($Run.actors.$who.levels | ForEach-Object { $at = [string](Get-KmcPlanField $_ 'nextLevel'); @(Get-KmcPlanField $_ 'choices') | Where-Object { [string]$_ -clike 'CavalierTacticianSelection=*' } | ForEach-Object { "$at/" + ([string]$_).Substring(27) } })
             $made = @($row.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" } | ForEach-Object { $cut = ([string]$_).Substring($script:KmcOwnTandem.Length); $cut.Substring(0, $cut.LastIndexOf(':')) })
@@ -301,7 +329,7 @@ function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What) {
     }
     $chosen = [string]$Run.plan.actors.rider.choices.'1'.'Tactician.Selection'; if (@((Get-KmcOwnUnit $State ([string]$Run.units.rider.id) $What).picks | Where-Object { [string]$_ -clike "${script:KmcOwnTandem}1/*" -and (Get-KmcOwnBlueprint $_) -ceq $chosen }).Count -ne 1 -or $chosen -cne $script:KmcOwnLent) { throw "$What shows another Tactician choice of the rider than the plan's." }
     foreach ($unit in $State.units) {
-        if ([string]$unit.id -cnotin @([string]$Run.units.rider.id, [string]$Run.units.second.id) -and @($unit.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" }).Count) { throw "$What shows a Tactician choice of $(& $name $unit.id), who has none." }
+        if ([string]$unit.id -cnotin @([string]$Run.units.rider.id, [string]$Run.units.second.id, [string]$Run.units.owner.id) -and @($unit.picks | Where-Object { [string]$_ -clike "$script:KmcOwnTandem*" }).Count) { throw "$What shows a Tactician choice of $(& $name $unit.id), who has none." }
         if (@($unit.features | Where-Object { [string]$_ -clike "*:$($script:KmcOwnDogSize):*" }).Count -and (Get-KmcOwnBlueprint $unit.blueprint) -cne $script:KmcOwnMounts.RidingDog) { throw "$What shows the Riding Dog's size on $(& $name $unit.id)." }
         # A share brings the feat only where nobody had it: an ally who chose it himself keeps his own.
         foreach ($row in $unit.loans) { if ((Get-KmcOwnBlueprint $row[0]) -cne $chosen) { throw "$What lends another feat than the rider's." }; $owned = @($unit.picks | Where-Object { (Get-KmcOwnBlueprint $_) -ceq $chosen }).Count -gt 0; if ($row[1] -eq $owned) { throw "$What mistakes whose feat $($unit.id) has (its own $owned, brought by the share $($row[1]))." } }
@@ -403,7 +431,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
         foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted }
     } else {
-        Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save'; Assert-KmcOwnBaseline $done $Run $until 'the record after the write'
+        Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save' $Request; Assert-KmcOwnBaseline $done $Run $until 'the record after the write' $Request
     }
     Assert-KmcOwnSame $at $done $until 'the write' -Whole
     $who = if ($lion) { 'second' } else { 'rider' }

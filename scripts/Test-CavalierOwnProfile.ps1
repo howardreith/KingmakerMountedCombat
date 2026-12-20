@@ -18,7 +18,7 @@ function Deny-Example([scriptblock]$Block,[string]$Pattern) {
 }
 $writer = 'cav08-plan-own-save-03'
 $clean = 'cav08-minimal-horse-02'
-$pin = 'AWAITING_MINIMAL_MANUAL'
+$pin = '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
 $ordinary = 'cav02-foundation-horse-01'
 $old = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
 foreach ($id in $writer,'cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10') {
@@ -43,7 +43,7 @@ Confirm-Condition ((Test-KmcPlanFoundation $writer $clean $pin) -and (Test-KmcPl
 foreach ($pair in @(@($ordinary,$pin),@($clean,$old),@($ordinary,$old),@($clean,('f' * 64)))) {
     Confirm-Condition (!(Test-KmcPlanFoundation $writer $pair[0] $pair[1])) "refuse mix $($pair[0]) $($pair[1])"
 }
-$producer = [pscustomobject]@{ request = @{producerRunId=$clean; manual=@{sha256=$pin}};commit='302944728be2744634a68f67e3fcc4afd9a7b340';dllSha256='AWAITING_MINIMAL_DLL' }
+$producer = [pscustomobject]@{ request = @{producerRunId=$clean; manual=@{sha256=$pin}};commit='302944728be2744634a68f67e3fcc4afd9a7b340';dllSha256='5bd1e8628e7803b86d8382b749a7946d775298153ae84b63d5a76e75ba9ccd3a' }
 Assert-KmcCavalierCombatProducer $producer $writer
 Deny-Example { Assert-KmcCavalierCombatProducer $producer 'cav08-plan-own-save-02' } 'exact verified'
 Deny-Example { $producer.dllSha256='b' * 64; Assert-KmcCavalierCombatProducer $producer $writer } 'exact clean'
@@ -166,4 +166,33 @@ Deny-Example { Test-Survivor { $world.units[0].features += $order } } 'rank'
 Deny-Example { Test-Survivor { $world.lion.orders=@('Paw') } } 'Wrong Lion'
 Deny-Example { Test-Survivor { $world.pairs[0].generation=1 } } 'another pair'
 Deny-Example { Test-Survivor { $now.live.controls=@() } } 'Lion mounted controls'
+function Test-FoundationPick([scriptblock]$Edit, [string]$Id = 'cav08-plan-own-save-03') {
+    $featName = 'CoordinatedDefense:992fd59da1783de49b135ad89142c6d7'
+    $q = [pscustomobject]@{runId=$Id; cavalierCold=@{producerRunId=$clean; manual=@{sha256=$pin}
+        ownerId='377f3bb9-e8c9-4631-906e-0623822b06a7'; petId='4d5ec21a-2c23-40ea-86cf-ab0509a26582'}}
+    $u = [pscustomobject]@{id=$q.cavalierCold.ownerId; pet=$q.cavalierCold.petId
+        picks=@("${script:KmcOwnTandem}1/$featName"); features=@("${featName}:1")
+        origins=,@($featName,1,'CavalierProgression:61b188a84459c0b2da215abe64d116bf',@())}
+    & $Edit
+    Assert-KmcOwnFoundationChoice $u $q 'saved fixture'
+}
+Test-FoundationPick {}
+Test-FoundationPick { $u.picks=@() } 'cav08-plan-own-save-02'
+Confirm-Condition $true 'each Sword has exactly its own historical choices'
+Deny-Example { Test-FoundationPick {} 'cav08-plan-own-save-02' } 'never made one'
+Deny-Example { Test-FoundationPick { $u.id='other' } } 'owner or horse'
+Deny-Example { Test-FoundationPick { $q.cavalierCold.ownerId='other'; $u.id='other' } } 'owner or horse'
+Deny-Example { Test-FoundationPick { $u.pet='other' } } 'owner or horse'
+Deny-Example { Test-FoundationPick { $q.cavalierCold.manual.sha256='a'*64 } } 'owner or horse'
+Deny-Example { Test-FoundationPick { $u.picks=@() } } 'one Coordinated'
+Deny-Example { Test-FoundationPick { $u.picks+=$u.picks[0] } } 'one Coordinated'
+Deny-Example { Test-FoundationPick { $u.picks[0]=$u.picks[0].Replace('/1/','/2/') } } 'one Coordinated'
+Deny-Example { Test-FoundationPick { $u.picks[0]+='other' } } 'one Coordinated'
+Deny-Example { Test-FoundationPick { $u.features=@() } } 'foreign Coordinated'
+Deny-Example { Test-FoundationPick { $u.features+="${featName}:2" } } 'foreign Coordinated'
+Deny-Example { Test-FoundationPick { $u.origins+=,$u.origins[0] } } 'foreign Coordinated'
+Deny-Example { Test-FoundationPick { $u.origins[0][1]=2 } } 'foreign Coordinated'
+Deny-Example { Test-FoundationPick { $u.origins[0][2]='stale' } } 'foreign Coordinated'
+Deny-Example { Test-FoundationPick { $u.origins[0][3]=@('stale') } } 'foreign Coordinated'
+
 Write-Output "OWN PROFILE PASS=$script:passed FAIL=0"

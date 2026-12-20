@@ -263,7 +263,7 @@ function Assert-KmcCavalierCombatProducer($Source,[string]$ConsumerRunId) {
     if ($ConsumerRunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-lion-keep-01') {
         if (!(Test-KmcPlanFoundation $ConsumerRunId $Source.request.producerRunId $Source.request.manual.sha256) -or
             $Source.commit -cne '302944728be2744634a68f67e3fcc4afd9a7b340' -or
-            $Source.dllSha256 -cne 'AWAITING_MINIMAL_DLL') { throw 'Minimal combat fixture needs the exact clean foundation.' }
+            $Source.dllSha256 -cne '5bd1e8628e7803b86d8382b749a7946d775298153ae84b63d5a76e75ba9ccd3a') { throw 'Minimal combat fixture needs the exact clean foundation.' }
         return
     }
     if ($Source.request.producerRunId -cne 'cav02-foundation-horse-01' -or
