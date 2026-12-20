@@ -1,12 +1,20 @@
-# Cavalier current status · 19 December 2026
+# Cavalier current status · 20 December 2026
+
+## Sprint 07 native milestone · 20 December 2026
+
+**The Order of the Flame is written, and its five plans passed in the game on two builds.** Source `69670465`, Candidate 17/17, exact restoration of all 7 attempts, 109.45 of 180 validation minutes. Two earlier attempts failed; the record says why. What the plans do not show is listed in the record. The class stays hidden. [Sprint 07 record](docs/missions/cavalier/SPRINT-07-NATIVE.md)
+
+## Sprint 06 native milestone · 20 December 2026
+
+**The Orders of the Shroud and the Paw are written, and their four plans passed in the game.** Source `0901af26`, `0d242bac`, `4b9fb911`, `aefc019e` and `9b8744d7`, exact restoration of all 8 attempts, 154.62 of 180 validation minutes. Four earlier attempts failed; the record gives each cause. Three of the passes were made on an earlier product and stand under plans06-codex-r07 and review06_clock. What the plans do not show is listed in the record. The class stays hidden. [Sprint 06 record](docs/missions/cavalier/SPRINT-06-NATIVE.md)
+
+Next is private Sprint 08 qualification. The class remains hidden on main.
 
 **Sprint 05 is on main:** merged as `9285b382` (#105), `908896b5` (#108), `9e5c6f19` (#106) and `0aeed110` (#107), branches kept, after `exit05-codex-r02` accepted it.
 
 ## Sprint 05 natively validated · 19 December 2026
 
 **The Orders of the Sword, the Lion and the Cockatrice are written, and their five plans passed in the game.** Sword and Lion passed on the first product build; the two Cockatrice plans were repeated and passed on the second, after a correction of Steal Glory, and by the ruling of `cockatrice-codex-r05` the other passes stand. Source `edacec72`, Candidate 30 of 30 in 15.83 minutes, exact restoration of all 9 attempts, 101.62 of 360 validation minutes. Two first attempts failed because of the lab (a reader and a distance), not the product; the record says why. What the plans do not show is listed there too. The class stays hidden. [Sprint 05 record](docs/missions/cavalier/SPRINT-05-NATIVE.md)
-
-Next: Sprint 06 (Shroud and Paw, candidate in native runs), then Sprint 07 (Flame).
 
 ## Sprint 04 natively validated · 19 December 2026
 
