@@ -674,6 +674,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // Native charges such a command nothing: something else has paid for it.
             row["free"] = command.IsIgnoreCooldown;
             row["result"] = command.Result.ToString();
+            // The paired command starts its native attack clock after the approach.
+            if (phase == "act" && command is MountedPairAttackCommand) row["attackAge"] = Round(command.TimeSinceStart);
             if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
             if (!(command is UnitAttackOfOpportunity reaction)) return;
             CavalierOpportunity.Answered(reaction, out var source, out var cause);

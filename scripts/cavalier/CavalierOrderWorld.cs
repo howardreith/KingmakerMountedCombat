@@ -479,6 +479,7 @@ public static partial class CavalierChassisProbe
             command.OverrideAction = () => { var rule = new RuleAttackWithWeapon(order.Actor, order.Target, order.Weapon, 5 * index) { IsFirstAttack = index == 0, IsFullAttack = order.Count > 1, IsCharge = order.Charge, AttackNumber = index, AttacksCount = order.Count }; CavalierChassisProbe.Put(command, "LastAttackRule", rule); Rulebook.Trigger(rule); };
             object acted; try { acted = order.Action.Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             // The native action controller charges the action at the first act of a command only.
+            command.SetTimeSinceStart((float)(game.Player.GameTime - order.Started).TotalSeconds);
             order.Index++; Act(command, order.Charge && order.Count == 1 ? UnitCommand.ResultType.Success : order.Charge ? order.Index == order.Count ? UnitCommand.ResultType.Success : UnitCommand.ResultType.None : (UnitCommand.ResultType)acted); delivering = null;
             if (command.IsIgnoreCooldown) return;
             if (index == 0 || orderFault == "paid-again") order.Actor.CombatState.Cooldown.StandardAction = orderFault == "unpaid" && index == 0 ? 0f : index > 0 ? 6f : Pay(order.Started);
