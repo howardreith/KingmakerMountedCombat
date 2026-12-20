@@ -441,6 +441,17 @@ Refuse $cock 'orders:' 'two swings with the same number' { param($p) (Swings $p)
 Refuse $cock 'orders:' 'a first swing that already ended its command' { param($p) $s = (Swings $p)[0]; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })[0].result = 'Success' }
 Order 'cockatrice-l8' 'paid-again' 'paid again at swing' 'every swing of a full attack pays'
 Order 'cockatrice-l8' 'unpaid' 'did not pay at its first swing' 'a full attack pays nothing'
+# paw-base-02 command 74 took 1.277s from order to act and paid 5.2s. Its native clock was
+# unrecorded. This synthetic observation tests an independent 0.8s attack after an approach.
+$clockStart = [pscustomobject]@{ type = 'MountedPairAttackCommand'; t = 43223.926 }
+$clockAct = [pscustomobject]@{ type = $clockStart.type; t = 43225.203 }
+Check (-not (Test-KmcPlanFirstSwing $clockStart $clockAct 5.2)) 'the old unobserved paired attack clock is insufficient'
+$clockAct | Add-Member -NotePropertyName attackAge -NotePropertyValue 0.8
+Check (Test-KmcPlanFirstSwing $clockStart $clockAct 5.2) 'only the native attack age discounts a paired full attack'
+foreach ($cost in @(0,4.723,5.6,6)) { Check (-not (Test-KmcPlanFirstSwing $clockStart $clockAct $cost)) "refuse a paired first payment of $cost for a 0.8s attack" }
+foreach ($age in @(-0.1,2.0,'0.8')) { $clockAct.attackAge = $age; Check (-not (Test-KmcPlanFirstSwing $clockStart $clockAct (6 - [double]$age))) "refuse a paired attack clock of $age" }
+$clockAct.type = $clockStart.type = 'UnitAttack'; $clockAct.attackAge = 0.8
+Check ((Test-KmcPlanFirstSwing $clockStart $clockAct 4.723) -and -not (Test-KmcPlanFirstSwing $clockStart $clockAct 5.2)) 'the ordinary full attack continues to use the command start'
 Order 'cockatrice-l8' 'display-free' 'did not cost a standard action' 'the display costs nothing'
 Refuse $cock 'does not show what it paid' 'a full attack without its payment' { param($p) $s = (Swings $p)[0]; foreach ($e in @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })) { $e.PSObject.Properties.Remove('paid') } }
 Refuse $mighty 'no charged attack' 'a charge that ended in an ordinary attack' { param($p) (At $p 'charge-trip' 'attack').charge = $false }
