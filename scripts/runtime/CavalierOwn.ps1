@@ -168,11 +168,11 @@ function Assert-KmcOwnMix($State, [double]$Until, [string]$What) {
 
 # The one mounted pair: this pair and no other, each the other's companion, and whether the rider is where his mount is.
 function Assert-KmcOwnPair($State, [string]$What, $Pair, [switch]$Seated) {
-    $pairs = @($State.pairs); if ($pairs.Count -ne 1 -or $pairs[0].state -cne 'Mounted') { throw "$What does not hold its one mounted pair." }; $one = $pairs[0]
+    $pairs = @($State.pairs); if ($State.pairs -isnot [array] -or $pairs.Count -ne 1 -or $pairs[0].state -isnot [string] -or $pairs[0].state -cne 'Mounted') { throw "$What does not hold its one mounted pair." }; $one = $pairs[0]
     foreach ($field in 'rider','mount','id','generation') { if ([string]$one.$field -ceq '' -or [string]$one.$field -cne [string]$Pair.$field) { throw "$What holds another pair: its $field is $($one.$field), not $($Pair.$field)." } }
     if ((Get-KmcOwnUnit $State ([string]$one.rider) $What).pet -cne $one.mount -or (Get-KmcOwnUnit $State ([string]$one.mount) $What).master -cne $one.rider) { throw "$What mounts a rider on another's companion." }
     $gap = 0.0; foreach ($i in 0,1,2) { $gap += [Math]::Pow((Get-KmcOwnNumber $one.riderAt[$i] "$What rider's place") - (Get-KmcOwnNumber $one.mountAt[$i] "$What mount's place"), 2) }; $gap = [Math]::Sqrt($gap)
-    if ($Seated -and ($one.seated -ne $true -or $gap -gt 3)) { throw "$What shows the rider off his saddle (seated $($one.seated), $([Math]::Round($gap, 2)) m)." }
+    if ($Seated -and ($one.seated -isnot [bool] -or !$one.seated -or $gap -gt 3)) { throw "$What shows the rider off his saddle (seated $($one.seated), $([Math]::Round($gap, 2)) m)." }
     return $gap
 }
 
@@ -504,8 +504,19 @@ function Get-KmcOwnUntil($Party) { return (Get-KmcOwnNumber $Party.first.gameSec
 # and is not the same as a pair that never comes.
 function Get-KmcOwnLoadedPair($Party) {
     $seen = Get-KmcPlanField $Party 'pairSeen'; if ($null -eq $seen) { throw 'No mounted pair came back after the load.' }
+    $invalid = 'The loaded pair is not one pair that came back before the world had settled.'
+    if ($seen.pairs -isnot [array] -or $Party.first.pairs -isnot [array] -or
+        !(Test-KmcPlanInteger $seen.frame) -or !(Test-KmcPlanInteger $Party.first.frame) -or !(Test-KmcPlanInteger $Party.settled.frame)) { throw $invalid }
     $pairs = @($seen.pairs); $now = @($Party.first.pairs); $late = [long]$seen.frame - [long]$Party.first.frame
-    if ($pairs.Count -ne 1 -or $pairs[0].state -cne 'Mounted' -or $late -lt 0 -or $seen.frame -gt $Party.settled.frame -or ($late -eq 0) -ne ($now.Count -eq 1 -and $now[0].state -ceq 'Mounted')) { throw 'The loaded pair is not one pair that came back before the world had settled.' }
+    if ($pairs.Count -ne 1 -or $pairs[0].state -isnot [string] -or $pairs[0].state -cne 'Mounted' -or
+        $now.Count -gt 1 -or $late -lt 0 -or $seen.frame -gt $Party.settled.frame -or
+        ($late -eq 0) -ne ($now.Count -eq 1 -and $now[0].state -ceq 'Mounted')) { throw $invalid }
+    if ($now.Count -eq 1) {
+        if ($now[0].state -isnot [string] -or $now[0].state -cnotin 'Mounted','Unmounted','Validating','Mounting') { throw $invalid }
+        foreach ($field in 'rider','mount','id','generation') {
+            if ($now[0].$field -is [array] -or $pairs[0].$field -is [array] -or [string]$now[0].$field -cne [string]$pairs[0].$field) { throw $invalid }
+        }
+    }
     return [pscustomobject]@{ pair = $pairs[0]; late = $late; first = $(if ($now.Count) { $now[0] } else { $null }) }
 }
 

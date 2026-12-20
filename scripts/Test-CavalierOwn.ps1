@@ -142,6 +142,13 @@ Refuse $readCold $real 'not one pair that came back' 'a pair that came back afte
 Refuse $readCold $real 'one mounted pair' 'a pair unmounted after the first frame' { param($e) $e.cold.party.settled.pairs[0].state = 'Unmounted' }
 Refuse $readCold $real 'not one pair that came back' 'a first frame whose record and whose pair disagree' { param($e) $e.cold.party.first.pairs = @() }
 Refuse $readCold $real 'off his saddle' 'a rider who never sits' { param($e) $e.cold.party.later.pairs[0].seated = $false }
+Refuse $readCold $real 'off his saddle' 'an empty saddle array' { param($e) $e.cold.party.later.pairs[0].seated = @() }
+Refuse $readCold $real 'off his saddle' 'a string saddle flag' { param($e) $e.cold.party.settled.pairs[0].seated = 'True' }
+Refuse $readCold $later 'not one pair that came back' 'multiple pairs before a delayed return' { param($e) $p = $e.cold.party; $p.first.pairs = @($p.pairSeen.pairs[0], $p.pairSeen.pairs[0]) }
+Refuse $readCold $later 'not one pair that came back' 'a malformed first pair collection' { param($e) $e.cold.party.first.pairs = $null }
+Refuse $readCold $later 'not one pair that came back' 'a delayed return after an unrelated pending mount' {
+    param($e) $p = $e.cold.party; $a = Copy-Evidence $p.pairSeen.pairs[0]; $a.state = 'Mounting'; $a.id = 'a' * 32; $p.first.pairs = @($a)
+}
 Refuse $readCold $real 'one mounted pair' 'a missing pair before the answer' { param($e) $e.cold.party.answer.before.pairs = @() }
 Refuse $readCold $real 'another pair: its generation' 'a different generation before the answer' { param($e) $e.cold.party.answer.before.pairs[0].generation = 4 }
 Refuse $readCold $real 'off his saddle' 'a rider off the saddle before the answer' { param($e) $e.cold.party.answer.before.pairs[0].seated = $false }
