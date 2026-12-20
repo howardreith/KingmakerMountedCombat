@@ -407,22 +407,6 @@ public static partial class CavalierChassisProbe
         // The product's look at who walks that the last recorded state did not wait for: the engine begins the next step in the same update.
         bool owed;
 
-        // A charge's run up to the target, straight and measured by the engine's own sampler at the mover's speed as it stands in each frame.
-        void Run(string name, UnitEntityData target, JArray walks, Func<double> mps, Func<float?> drive, JObject driven)
-        {
-            string mover = Mover(name); var actor = units[name]; var unit = units[mover]; if (Arrived(actor, unit, target)) return;
-            var pace = Activator.CreateInstance(K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+PlanPace"), F, null, new object[] { unit, false }, null);
-            if (drive != null) { InvokeOn(pace, "Drive", null, true); driven["drives"] = (JArray)Get(pace, "Drives"); }
-            FlameWorld.Follow(); FlameWorld.Walking.Add(unit); Ground.Moving.Add(unit); Ground.Moving.Add(actor);
-            while (!Arrived(actor, unit, target))
-            {
-                Face(mover, target.Position); Step(mover, target.Position, (float)(mps() * 0.05));
-                // The path is over with its last step.
-                if (Arrived(actor, unit, target)) { FlameWorld.Walking.Remove(unit); Ground.Moving.Remove(unit); Ground.Moving.Remove(actor); }
-                Pass(0.05, () => { if (drive != null) InvokeOn(pace, "Drive", drive(), true); InvokeOn(pace, "Sample"); return true; });
-            }
-            FlameWorld.Follow(); walks.Add(Get(pace, "Parts"));
-        }
         int moves, his; FlameWorld.Meddler flame;
 
         void Phase(UnitCommand command, bool start, UnitCommand.ResultType result) { CavalierChassisProbe.Put(command, "Type", command is UnitUseAbility ? ((UnitUseAbility)command).Spell.Blueprint.ActionType : UnitCommand.CommandType.Standard); CavalierChassisProbe.Put(command, "Result", result); if (start) ((IUnitCommandStartHandler)trace).HandleUnitCommandDidStart(command); else ((IUnitCommandEndHandler)trace).HandleUnitCommandDidEnd(command); }
@@ -433,21 +417,53 @@ public static partial class CavalierChassisProbe
         // From the start of an order to its first act, as the native strikes of the first records took; a cast with its full animation is slower.
         const double Strikes = 0.75, ChargeStrike = 0.65, Casts = 2.0;
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
-        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); }
+        void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); if (charge) Land(); }
         void Finish(Order order, string by, JObject result, double after = 0.1)
         {
             bool charge = order.Charge; Strike(order); result["acted"] = true;
             // A single attack has ended with its act; the rest of a mounted pair's full attack is stopped, or goes on while the order is held.
             if (charge) Pounce(order); else if (order.Index < order.Count) { if (holding != null && by == "rider") held = order; else Phase(order.Command, false, UnitCommand.ResultType.Interrupt); } else { if (Mover(by) == by) Pass(after); Phase(order.Command, false, UnitCommand.ResultType.Success); }
         }
-        // A charge runs twice as fast as the mover's combat speed, for a mounted pair as the product measures it.
+        // A charge runs twice as fast as the mover's combat speed. For a mounted pair the engine's own observer looks at a native movement agent, which
+        // carries the charge, its speed and its path until the order is over; native holds the mover to the speed from which it can still brake before
+        // the end of that path, the target's middle.
+        object watch; UnitMovementAgent agent;
+        void Carry(bool on, float? speed) { typeof(UnitMovementAgent).GetField("m_ChargingCounter", F).SetValue(agent, on ? 1 : 0); agent.MaxSpeedOverride = speed; }
+        // The other controllers of this world have no native agents: it is on the mount only while the observer looks.
+        void Look(Action look) { MethodInfo put = typeof(UnitEntityView).GetProperty("AgentASP", F).GetSetMethod(true); object view = units["riderMount"].View; put.Invoke(view, new object[] { agent }); try { look(); } finally { put.Invoke(view, new object[] { null }); } }
+        void Land() { if (watch == null) return; Carry(false, null); Look(() => InvokeOn(watch, "Sample", false)); watch = null; agent = null; }
+        void Run(UnitEntityData mover, UnitEntityData target, Func<float> left, double speed, double given, JObject result)
+        {
+            const double brake = 8; agent = (UnitMovementAgent)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitMovementAgent)); typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(agent, new IntPtr(1));
+            Action<string, object> put = (name, value) => { FieldInfo field = typeof(UnitMovementAgent).GetField(name, F) ?? typeof(UnitMovementAgentBase).GetField(name, F); field.SetValue(agent, value); };
+            put("m_Acceleration", (float)brake); Carry(true, (float)given);
+            put("m_Path", new Pathfinding.ForcedPath(new List<UnityEngine.Vector3> { mover.Position, target.Position })); put("m_NextPointIndex", 1); put("m_NextWaypoint", new UnityEngine.Vector2(target.Position.x, target.Position.z));
+            Look(() => watch = Activator.CreateInstance(K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+PlanChargeWatch"), F, null, new object[] { mover, result, (Func<int>)(() => frame) }, null));
+            FlameWorld.Follow(); FlameWorld.Walking.Add(mover); Ground.Moving.Add(mover); Ground.Moving.Add(units["rider"]);
+            for (int n = 1; agent.Path != null; n++)
+            {
+                bool lost = orderFault == "charge-lost" && n >= 10, bare = orderFault == "speed-dropped" && n == 10;
+                bool slow = n > 3 && n < 9 && (orderFault == "pace-lost" || orderFault == "pace-changed");
+                Carry(!lost, lost || bare || (slow && orderFault == "pace-lost") ? (float?)null : (float)(slow ? given / 2 : given));
+                double pace = Math.Min(bare ? mover.CombatSpeedMps : slow ? speed / 2 : speed, Math.Sqrt(2 * brake * Ground.Apart(mover, target)));
+                Stride("rider", target, Math.Min((float)(pace * 0.05), left() + 0.01f)); if (left() <= 0f) { put("m_Path", null); put("m_NextPointIndex", 0); FlameWorld.Walking.Remove(mover); } Pass(0.05, () => { Look(() => InvokeOn(watch, "Sample", true)); return true; });
+            }
+            Ground.Moving.Remove(mover); Ground.Moving.Remove(units["rider"]); FlameWorld.Follow();
+        }
+        void Stride(string by, UnitEntityData target, float step) { string mover = Mover(by); var from = units[mover].Position; Face(mover, target.Position); var face = faces[mover]; Put(by, new UnityEngine.Vector3(from.x + face.x * step, 0f, from.z + face.z * step)); }
         void Dash(string by, string at, JObject result)
         {
-            var target = units[at]; result["distance"] = Ground.Apart(units[Mover(by)], target); double speed;
-            if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", units["riderMount"]); result["range"] = range; speed = FlameWorld.Pace(orderFault, units["riderMount"], range / 3.0); } else speed = units[by].CombatSpeedMps * 2.0;
-            // The speed its agent was given may go, or be another one, in the middle of the run.
-            int frames = 0; Func<bool> slowed = () => (orderFault == "pace-lost" || orderFault == "pace-changed") && frames > 3 && frames < 9; var run = new JArray(); float given = (float)speed;
-            Run(by, target, run, () => { frames++; return slowed() ? speed / 2 : speed; }, Riding ? (Func<float?>)(() => !slowed() ? given : orderFault == "pace-lost" ? (float?)null : given / 2) : null, result); if (Riding) result["run"] = run[0];
+            UnitEntityData actor = units[by], target = units[at], mover = units[Mover(by)]; result["distance"] = Ground.Apart(mover, target); double speed;
+            if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", mover); result["range"] = range; speed = FlameWorld.Pace(orderFault, mover, range / 3.0); } else speed = actor.CombatSpeedMps * 2.0;
+            Func<float> left = () => Riding ? Ground.Apart(mover, target) - Ground.Touch(actor, mover, target) - 0.05f : Ground.Apart(actor, target) - Ground.Reach(actor, target) + 0.02f;
+            if (Riding) { Run(mover, target, left, speed, (double)result["range"] / 3, result); return; }
+            FlameWorld.Follow(); FlameWorld.Walking.Add(mover); Ground.Moving.Add(mover); Ground.Moving.Add(actor);
+            while (left() > 0f)
+            {
+                Stride(by, target, Math.Min((float)(speed * 0.05), left() + 0.01f)); if (left() <= 0f) FlameWorld.Walking.Remove(mover);
+                Pass(0.05);
+            }
+            FlameWorld.Walking.Remove(mover); Ground.Moving.Remove(mover); Ground.Moving.Remove(actor); FlameWorld.Follow();
         }
         // One native act: every swing of a full attack raises one, on the same command, and only its last ends in a success.
         void Strike(Order order)

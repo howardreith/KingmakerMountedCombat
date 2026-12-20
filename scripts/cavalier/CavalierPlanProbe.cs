@@ -263,6 +263,7 @@ public static class CavalierPlanProbe
             Func<float, float, float, UnityEngine.Vector3> at = (x, y, z) => new UnityEngine.Vector3(x, y, z); Func<UnityEngine.Vector3[], float> height = p => (float)type.GetMethod("PlanHeight", F).Invoke(null, new object[] { p[0], p[1], p[2], p[3] });
             float slope = height(new[] { at(-2f, 9f, 18f), at(-2f, 12f, 24f), at(4f, 9.6f, 18f), at(1f, -50f, 21f) }), turned = height(new[] { at(-2f, 9f, 18f), at(4f, 9.6f, 18f), at(-2f, 12f, 24f), at(1f, 70f, 21f) }), flat7 = height(new[] { at(0f, 7f, 0f), at(0f, 7f, 5f), at(5f, 7f, 0f), at(1f, 0f, 1f) });
             Check(Math.Abs(slope - 10.8f) < 0.001f && Math.Abs(turned - 10.8f) < 0.001f && Math.Abs(flat7 - 7f) < 0.001f, "the goal of a ground order takes the height of the walking triangle under it, whatever height it is asked with");
+            FieldInfo braking = typeof(Kingmaker.View.UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic); Check(braking != null && braking.FieldType == typeof(float), "the native mover has the braking rate that the engine reads");
             Check(move(new[] { 0f })[0] == "1/1/0", "a ground order that arrives is given once");
             Check(string.Join(" ", move(new[] { 4f, 0f })) == "2/2/0 ", "one that ends short is given again, and the number is recorded");
             // A walk of nine steps of one metre, a tenth of a second of game time each, after two idle frames; the speed changes on the way.
@@ -273,6 +274,60 @@ public static class CavalierPlanProbe
             string[] blocked = move(new[] { 4f, 3f, 2f, 0f }); Check(blocked[0] == "3/3/none" && blocked[1].Contains("2 m from its point of the lane"), "after three short orders the step fails: " + blocked[1]);
         }
         finally { shown.GetSetMethod(true).Invoke(null, new object[] { held }); }
+    }
+
+    // ---- the mount step: the product's own step, delivery refusal and its record; the native click and the pair itself are stubs
+    sealed class Quiet : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        internal Quiet(Type shape) : base(shape) { }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage call) { return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, null, (System.Runtime.Remoting.Messaging.IMethodCallMessage)call); }
+    }
+    static Action clicked;
+    public static bool Clicked(object controls, UnitEntityData caster, BlueprintScriptableObject ability, UnitEntityData target) { clicked(); return true; }
+    // The click asks the engine for its objects, so it cannot even be compiled here: the step that gives it calls this instead.
+    public static IEnumerable<Harmony12.CodeInstruction> WithoutScene(IEnumerable<Harmony12.CodeInstruction> code)
+    {
+        foreach (var line in code) { var called = line.operand as MethodInfo; if (called != null && called.Name == "Click" && called.DeclaringType.Name == "Sprint5Fixture") line.operand = typeof(CavalierPlanProbe).GetMethod("Clicked", F); yield return line; }
+    }
+    static void Mounting(Harmony12.HarmonyInstance harmony, Game game)
+    {
+        Type type = K("Diagnostics.RuntimeAutomationHost"), controls = K("Integration.NativeMountedControlService"), service = K("Integration.GameMountedRelationshipService"), action = K("Integration.MountedPlayerActionController"), kinds = K("Domain.NativeMountedControlKind");
+        Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
+        stub(type.GetMethod("PlanReady", F), "AtOnce");
+        harmony.Patch(type.GetNestedTypes(F).Single(n => n.Name.StartsWith("<PlanMount>")).GetMethod("MoveNext", F), null, null, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("WithoutScene", F)));
+        FieldInfo modes = typeof(Game).GetField("m_GameModes", F); modes.SetValue(game, Activator.CreateInstance(modes.FieldType)); object quiet = new Quiet(K("Logging.IModLogger")).GetTransparentProxy();
+        Func<Action<object, UnitEntityData, UnitEntityData, Action>, string[]> mount = order =>
+        {
+            UnitEntityData rider = Unit("id-rider"), dog = Unit("id-dog"), other = Unit("id-other"); foreach (var unit in new[] { rider, dog, other }) Set(unit, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(unit)); Set(rider.Descriptor, "m_Pet", (UnitReference)dog);
+            object host = Blank(type), native = Blank(controls), boundary = Blank(service), player = Blank(action), world = Blank(K("Integration.MountedWorldService")), coordinator = Blank(K("Domain.MountedRelationshipCoordinator"));
+            Set(native, "logger", quiet); Set(player, "logger", quiet); Set(player, "feedbackState", Activator.CreateInstance(K("Domain.MountedPlayerActionFeedbackState"), new object[] { "" })); Set(boundary, "PlayerActions", player); Set(boundary, "LastResult", "PASS: state=Mounted"); Set(boundary, "coordinator", coordinator); Set(boundary, "World", world);
+            FieldInfo roster = world.GetType().GetField("Registry", F);
+            object registry = Activator.CreateInstance(roster.FieldType, F, null, new object[] { (Func<UnitEntityData, string>)(unit => unit.UniqueId) }, null); roster.SetValue(world, registry); Set(host, "nativeControls", native); Set(host, "relationship", boundary);
+            // As TryDispatch does it: the player action refuses or not, and the service rejects the dispatch.
+            Func<string, UnitEntityData, UnitEntityData, bool> dispatch = (kind, by, to) =>
+            {
+                if ((bool)action.GetMethods(F).Single(m => m.Name == "TryExecuteNativeMount" && m.GetParameters().Length == 3).Invoke(player, new object[] { by, to, "shell" })) return true;
+                controls.GetMethod("RejectDispatch", F).Invoke(native, new object[] { Enum.Parse(kinds, kind), by, to, null, player, null }); return false;
+            };
+            Action pair = () =>
+            {
+                Type owners = roster.FieldType.Assembly.GetType("KingmakerMountedCombat.Domain.MountedPairOwner`2").MakeGenericType(typeof(UnitEntityData), service); object owner = Blank(owners); Set(owner, "Rider", rider); Set(owner, "Mount", dog); Set(owner, "Boundary", boundary); Set(owner, "Generation", 1L); owners.GetMethod("Activate", F).Invoke(owner, null);
+                var actors = (IDictionary)Get(registry, "actors"); actors.Add("id-rider", owner); actors.Add("id-dog", owner); Set(coordinator, "State", Enum.Parse(K("Domain.RelationshipState"), "Mounted"));
+            };
+            string why = ""; var result = new JObject(); int waits = 0;
+            order(dispatch, rider, other, null); clicked = () => order(dispatch, rider, dog, pair);
+            var step = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMount", F).Invoke(host, new object[] { rider, result }), (Action)(() => { }) });
+            try { while (step.MoveNext()) { waits++; Set(host, "elapsedSeconds", (double)Get(host, "elapsedSeconds") + 10); } } catch (InvalidOperationException error) { why = error.Message; }
+            return new[] { why, result["pair"] == null ? "" : (string)result["pair"]["rider"], waits.ToString(), (string)Get(boundary, "LastResult"), Get(native, "DispatchRejectedCount").ToString() };
+        };
+        Func<object, string, UnitEntityData, UnitEntityData, bool> give = (dispatch, kind, by, to) => ((Func<string, UnitEntityData, UnitEntityData, bool>)dispatch)(kind, by, to);
+        string[] refused = mount((dispatch, rider, to, pair) => { if (pair != null) give(dispatch, "MountCompanion", rider, to); });
+        Check(refused[0] == "The mount was refused: Mount can execute only in the active world view." && refused[2] == "0" && refused[3] == "PASS: state=Mounted" && refused[4] == "1", "a click that is accepted and refused at delivery ends the step with that dispatch's own reason, not the relationship's stale result: " + refused[0]);
+        string[] mounted = mount((dispatch, rider, to, pair) => { if (pair == null) give(dispatch, "MountCompanion", rider, to); else pair(); });
+        Check(mounted[0] == "" && mounted[1] == "id-rider" && mounted[4] == "1", "a mount succeeds although an earlier dispatch had been refused");
+        string[] beside = mount((dispatch, rider, to, pair) => { if (pair != null) { give(dispatch, "Dismount", rider, rider); give(dispatch, "MountCompanion", to, rider); pair(); } });
+        Check(beside[0] == "" && beside[1] == "id-rider" && beside[4] == "2", "another dispatch refused meanwhile is not taken for this one");
+        string[] silent = mount((dispatch, rider, to, pair) => { }); Check(silent[0].Contains("waited 30 s for the mounted pair") && silent[1] == "", "a mount that is neither refused nor made still runs out of time");
     }
 
     // ---- what the first failure leaves behind, written by the product's own release
@@ -885,7 +940,7 @@ public static class CavalierPlanProbe
             stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "No");
             stub(typeof(GameDifficulty).GetMethod("get_CritsOnParty", F), "NormalCrits"); stub(typeof(UnitEntityData).GetMethod("get_IsPlayerFaction", F), "No");
             foreach (MethodInfo log in typeof(UberDebug).GetMethods(F).Where(m => m.Name == "LogException" && m.GetParameters()[0].ParameterType == typeof(Exception) && m.GetParameters()[0].Name == "ex")) stub(log, "NativeFault");
-            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
+            Numbers(); Selection(); Vocabulary(); try { Modes(harmony); } catch (Exception error) { Check(false, "the mode part ended: " + error); } try { Retraining(harmony, game); } catch (Exception error) { Check(false, "the retraining part ended: " + error); } try { Publication(harmony, game); } catch (Exception error) { Check(false, "the publication part ended: " + error); } try { Returning(harmony); } catch (Exception error) { Check(false, "the return part ended: " + error); } try { Mounting(harmony, game); } catch (Exception error) { Check(false, "the mount part ended: " + error); } try { Stopping(harmony, game); } catch (Exception error) { Check(false, "the stopped part ended: " + error); } try { Casting(); } catch (Exception error) { Check(false, "the cast part ended: " + error); } try { Settlement(harmony); } catch (Exception error) { Check(false, "the settlement part ended: " + error); } try { Draining(harmony, game); } catch (Exception error) { Check(false, "the draining part ended: " + error); } try { Trace(); } catch (Exception error) { Check(false, "the trace part ended: " + error); } try { Interrupted(harmony, game); } catch (Exception error) { Check(false, "the interrupted pause part ended: " + error); }
         }
         finally { harmony.UnpatchAll("kmc.test.cavalier.plan"); gameType.GetField("s_Instance", F).SetValue(null, held); }
         Console.WriteLine("  Native plan engine probe: PASS=" + passed + " FAIL=" + failed);

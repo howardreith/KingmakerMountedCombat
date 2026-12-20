@@ -23,6 +23,9 @@ if($Target -eq 'Both'){
     Write-Host "ASSEMBLY-BACKED TOTAL PASS=$totalPass FAIL=0"
     return
 }
+if($Target-eq'Wrath'-and[string]::IsNullOrWhiteSpace([string]$intake.requestedLayout.wrathInstallDir)){
+    throw 'Wrath is not configured here: wrathInstallDir in environment-intake.json is empty, so no Wrath contract was checked. Use -Target Kingmaker on this machine.'
+}
 $managed=if($Target-eq'Kingmaker'){Join-Path ([string]$intake.requestedLayout.kingmakerInstallDir) 'Kingmaker_Data\Managed'}else{Join-Path ([string]$intake.requestedLayout.wrathInstallDir) 'Wrath_Data\Managed'}
 $assemblyPath=Join-Path $managed 'Assembly-CSharp.dll'; $passes=0; $failures=New-Object 'System.Collections.Generic.List[string]'
 [AppDomain]::CurrentDomain.add_ReflectionOnlyAssemblyResolve({param($sender,$eventArgs)$name=($eventArgs.Name-split',')[0]+'.dll';$path=Join-Path $managed $name;if(Test-Path -LiteralPath $path){return [Reflection.Assembly]::ReflectionOnlyLoadFrom($path)};return $null})

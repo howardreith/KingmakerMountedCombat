@@ -71,6 +71,15 @@ Check 'the Both target hands the configuration to its Kingmaker child' {
     Need (@($bothRun.lines|Where-Object{$_.Contains((Read-Path $onlyDebug 'Debug')+$builtMvid)}).Count-eq1) (Format-Run $bothRun)
 }
 
+# A machine without Wrath: its empty path is named, and the run never passes.
+$withoutWrath=New-Layout 'without-wrath' @{Debug=$built}
+$intakePath=Join-Path $work 'without-wrath\environment-intake.json';$intake=Get-Content -Raw -LiteralPath $intakePath|ConvertFrom-Json;$intake.requestedLayout.wrathInstallDir=$null
+[IO.File]::WriteAllText($intakePath,($intake|ConvertTo-Json -Depth 20))
+$wrathRun=Invoke-AssemblyChecker $withoutWrath @('-Target','Wrath','-Configuration','Debug')
+Check 'a Wrath run where Wrath is not configured fails and says so' {
+    Need ($wrathRun.exit-ne0-and(($wrathRun.lines-join' ')-replace'\s+',' ').Contains('Wrath is not configured here')-and$wrathRun.total-ceq'') (Format-Run $wrathRun)
+}
+
 # A Debug build beside a different Release file.
 $decoyDirectory=Join-Path $work 'decoy';[void][IO.Directory]::CreateDirectory($decoyDirectory)
 $decoy=Join-Path $decoyDirectory 'KingmakerMountedCombat.dll'

@@ -121,10 +121,12 @@ namespace UnityEngine
         public Vector3 TransformPoint(Vector3 point) => position + point;
         public Vector3 InverseTransformPoint(Vector3 point) => point - position;
         public void SetParent(Transform parent, bool worldPositionStays) => Engine.SetParent(this, parent);
-        public int GetSiblingIndex() => Engine.Container(this).IndexOf(this);
+        // The game's own player keeps no order of scene roots: a parentless transform always reads 0, and placing it does nothing.
+        public int GetSiblingIndex() => parentNode == null ? 0 : Engine.Container(this).IndexOf(this);
         public void SetSiblingIndex(int index)
         {
             if (failSiblingWrites > 0) { failSiblingWrites--; throw new InvalidOperationException("injected sibling index failure"); }
+            if (parentNode == null) return;
             var list = Engine.Container(this);
             list.Remove(this);
             list.Insert(Math.Max(0, Math.Min(index, list.Count)), this);
@@ -144,6 +146,16 @@ namespace UnityEngine
             Unloaded.Clear();
             pending.Clear();
             foreach (var handle in new[] { Active, Area, Mounts, DontDestroy }) Roots[handle] = new List<Transform>();
+            var root = new GameObject("[dynamic objects]");
+            MoveToScene(root, new SceneManagement.Scene(Mounts));
+            KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot = root.transform;
+        }
+
+        // Native's change of lighting: the scene is gone for good with all that stands in it, and its handle never comes back.
+        internal static void Discard(int scene)
+        {
+            foreach (var transform in Roots[scene].ToArray()) DestroyHierarchy(transform);
+            Roots.Remove(scene);
         }
 
         internal static List<Transform> SceneRoots(int handle) => Roots[handle];
@@ -289,11 +301,11 @@ namespace KingmakerMountedCombat.Integration
         public UnitEntityView View { get; set; }
     }
 
-    internal sealed class MountedPair
+    // Facade of the one native member the runtime reads: the root native places the views of the units it creates under.
+    internal sealed class Game
     {
-        internal MountedPair(string rider, string mount) { RiderId = rider; MountId = mount; }
-        public string RiderId { get; }
-        public string MountId { get; }
+        internal static Game Instance = new Game();
+        public Transform DynamicRoot { get; set; }
     }
 
     internal sealed class MountedRiderPoseProfile { public string Id = "medium-humanoid-horse-v1"; }
@@ -346,7 +358,7 @@ namespace KingmakerMountedCombat.Integration
         public void Warning(string message) { }
     }
 
-    internal sealed class KingmakerMountedPairRuntime
+    internal sealed class KingmakerMountedPairRuntime : IMountedPairRuntime
     {
         private readonly IModLogger logger;
         private readonly DiagnosticSettings settings;
@@ -376,6 +388,18 @@ namespace KingmakerMountedCombat.Integration
 
         /* CONSTRUCTOR */
 
+        // The seams around the presentation: the native views and agents of the movement authority are not modelled, only the actual refusal
+        // that keeps it from being restored over attachment residue.
+        internal Action Seeding;
+        internal bool MovementAuthority;
+        public void AcquireMovementAuthority(MountedPair pair) { Seeding(); MovementAuthority = movementAuthorityConfigured = true; }
+        public void RestoreMovementAuthority(MountedPair pair, CleanupTrigger trigger)
+        {
+            /* MOVEMENT_GUARD */
+            MovementAuthority = movementAuthorityConfigured = false;
+            ClearPreparedPairWhenUnmounted();
+        }
+
         // Test seam replacing AcquireMovementAuthority's view and override capture.
         internal void Seed(UnitEntityData riderUnit, UnitEntityData mountUnit)
         {
@@ -403,6 +427,7 @@ namespace KingmakerMountedCombat.Integration
         /* REQUIRE_PAIR */
         /* FIND_TRANSFORM */
         /* TO_UNITY */
+        /* NATIVE_ROOT */
         /* SIBLING_CONTAINER */
         /* MOVE_TO_CONTAINER */
         /* CREATE_RESERVATION */
@@ -416,6 +441,8 @@ namespace KingmakerMountedCombat.Integration
 namespace KingmakerMountedCombat.Domain
 {
     public struct PoseVector3 { public float X, Y, Z; }
+    public sealed class SmallRiderBodyMatch { }
+    internal static class MountedRiderBodySelectionPolicy { internal static bool IsSupported(bool exactlyMedium, SmallRiderBodyMatch small) => exactlyMedium != (small != null); }
     // Stub: the slot harness does not exercise the seat calibration line (Test-MountedAlpha2SeatAttachment.ps1 does).
     internal static class AnimatedSaddleCalibration
     {
@@ -448,7 +475,7 @@ internal static class Program
     {
         internal readonly KingmakerMountedCombat.Integration.UnitEntityData Rider, Mount;
         internal readonly KingmakerMountedCombat.Integration.KingmakerMountedPairRuntime Runtime;
-        internal readonly KingmakerMountedCombat.Integration.MountedPair Domain;
+        internal readonly MountedPair Domain;
         internal Pair(string name, Transform riderParent, int mountScene)
         {
             Rider = Unit(name + "-rider", riderParent, Engine.Area);
@@ -457,7 +484,7 @@ internal static class Program
             spine.transform.SetParent(Mount.View.transform, false);
             Runtime = new KingmakerMountedCombat.Integration.KingmakerMountedPairRuntime(new KingmakerMountedCombat.Integration.Logger(),
                 new KingmakerMountedCombat.Diagnostics.DiagnosticSettings());
-            Domain = new KingmakerMountedCombat.Integration.MountedPair(Rider.UniqueId, Mount.UniqueId);
+            Domain = new MountedPair(Rider.UniqueId, Mount.UniqueId);
         }
         // A verified restoration releases the prepared references; every native
         // mount prepares the pair again before attaching its presentation.
@@ -467,6 +494,18 @@ internal static class Program
             Runtime.AttachPresentation(Domain);
         }
         internal void Restore() => Runtime.RestorePresentation(Domain);
+        // The same runtime below the actual coordinator.
+        internal MountedRelationshipCoordinator Coordinator()
+        {
+            Runtime.Seeding = () => Runtime.Seed(Rider, Mount);
+            return new MountedRelationshipCoordinator(Runtime);
+        }
+        internal MountedPairCandidate Candidate() => new MountedPairCandidate(Rider.UniqueId, Mount.UniqueId)
+        {
+            RiderIsDirectlyControllable = true, MountIsDirectlyControllable = true, RiderIsAliveAndConscious = true, MountIsAliveAndConscious = true, ExactReciprocalCompanionRelationship = true,
+            RiderSizeOrdinal = 4, MountSizeOrdinal = 5, RiderViewAndStockAgentAvailable = true, MountViewAndStockAgentAvailable = true, RiderStockAgentEnabled = true, MountStockAgentEnabled = true,
+            RiderAgentOverrideAvailable = true, MountAgentOverrideAvailable = true, RiderIsExactlyMedium = true, SafeMovementMode = true
+        };
         internal bool Throws(Action action) { try { action(); return false; } catch (InvalidOperationException) { return true; } }
     }
 
@@ -580,42 +619,100 @@ internal static class Program
                 pair.Rider.View.transform.parent != parent && pair.Runtime.HasPresentationAttachmentResidue && pair.Runtime.HasRiderView;
         });
 
-        Check("actual runtime returns a scene-root rider to its exact scene root slot", () =>
+        Check("actual runtime gives a view without a parent native's root, as a retrained rider needs, and returns him to his place there", () =>
         {
             Engine.Reset();
-            var first = new GameObject("area-first");
-            SceneManager.MoveGameObjectToScene(first, new Scene(Engine.Area));
-            var pair = new Pair("root", null, Engine.Mounts);
-            var last = new GameObject("area-last");
-            SceneManager.MoveGameObjectToScene(last, new Scene(Engine.Area));
-            var roots = Engine.SceneRoots(Engine.Area);
-            var original = roots.ToArray();
+            var root = KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot;
+            var pair = new Pair("retrained", null, Engine.Mounts);
+            var pose = pair.Rider.View.transform.position;
             pair.Attach();
-            var held = roots.Count == original.Length && roots[1].name == "KMC_RiderSiblingSlot";
+            var held = root.childCount == 2 && root.GetChild(0) == pair.Mount.View.transform && root.GetChild(1).name == "KMC_RiderSiblingSlot" &&
+                pair.Runtime.PresentationAttachmentRiskState == "active and internally consistent" && !Engine.SceneRoots(Engine.Area).Any();
+            new GameObject("spawned-later").transform.SetParent(root, true);
+            for (var cycle = 0; cycle < 2; cycle++)
+            {
+                pair.Restore();
+                Engine.EndOfFrame();
+                if (root.childCount != 3 || root.GetChild(1) != pair.Rider.View.transform || LiveSlots() != 0 || pair.Runtime.HasPresentationAttachmentResidue) return false;
+                pair.Attach();
+            }
             pair.Restore();
-            var exact = roots.SequenceEqual(original) && pair.Rider.View.gameObject.scene == new Scene(Engine.Area);
-            var leftScene = Engine.SceneRoots(Engine.DontDestroy).Any(transform => transform.name == "KMC_RiderSiblingSlot");
-            Engine.EndOfFrame();
-            return held && exact && leftScene && LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
+            return held && Vector3.Distance(pair.Rider.View.transform.position, pose) < 0.0001f;
         });
 
-        Check("actual runtime refuses an unloaded root scene before unparenting the rider", () =>
+        foreach (var trigger in new[] { CleanupTrigger.Manual, CleanupTrigger.ModDisabled, CleanupTrigger.Death })
+            foreach (var parentlessMount in new[] { false, true })
+                Check("a rider retrained in a lighting scene is released by " + trigger + " after that scene was replaced for good" + (parentlessMount ? ", his mount's view having stood there too" : ""), () =>
+                {
+                    const int laterLight = 9;
+                    Engine.Reset();
+                    var root = KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot;
+                    var pair = new Pair("retrained", null, Engine.Area);
+                    if (!parentlessMount) pair.Mount.View.transform.SetParent(root, true);
+                    var coordinator = pair.Coordinator();
+                    var mounted = coordinator.Mount(pair.Candidate()).Succeeded && pair.Runtime.MovementAuthority;
+                    Engine.Discard(Engine.Area);
+                    Engine.Roots[laterLight] = new List<Transform>();
+                    Engine.EndOfFrame();
+                    var alive = pair.Rider.View && pair.Mount.View && pair.Rider.View.transform.parent != null;
+                    var released = coordinator.Dismount(trigger);
+                    Engine.EndOfFrame();
+                    var clean = released.Succeeded && coordinator.State == RelationshipState.Unmounted && !pair.Runtime.MovementAuthority && pair.Runtime.NoPreparedPairResidue && LiveSlots() == 0;
+                    return mounted && alive && clean && pair.Rider.View.transform.parent == root && pair.Rider.View.gameObject.scene == new Scene(Engine.Mounts) &&
+                        coordinator.Mount(pair.Candidate()).Succeeded && coordinator.Dismount(CleanupTrigger.Manual).Succeeded;
+                });
+
+        Check("control: a view with a parent keeps it, and a discarded lighting scene does not touch the pair", () =>
+        {
+            Transform parent; Transform[] original;
+            var pairs = SixPairs(out parent, out original);
+            SceneManager.MoveGameObjectToScene(parent.gameObject, new Scene(Engine.Mounts));
+            foreach (var pair in pairs) pair.Mount.View.transform.SetParent(KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot, true);
+            foreach (var pair in pairs) pair.Attach();
+            Engine.Discard(Engine.Area);
+            foreach (var pair in pairs) pair.Restore();
+            Engine.EndOfFrame();
+            return SameOrder(parent, original) && KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot.childCount == 6 && LiveSlots() == 0;
+        });
+
+        Check("without native's root a view without a parent is refused and stays where it is", () =>
         {
             Engine.Reset();
-            var first = new GameObject("area-first");
-            SceneManager.MoveGameObjectToScene(first, new Scene(Engine.Area));
-            var pair = new Pair("root", null, Engine.Mounts);
-            var roots = Engine.SceneRoots(Engine.Area);
-            var original = roots.ToArray();
+            var pair = new Pair("retrained", null, Engine.Mounts);
+            pair.Mount.View.transform.SetParent(KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot, true);
+            KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot = null;
+            var coordinator = pair.Coordinator();
+            var refused = coordinator.Mount(pair.Candidate());
+            return !refused.Succeeded && refused.Errors.Single().Contains("no root to place it under") && coordinator.State == RelationshipState.Unmounted && pair.Rider.View.transform.parent == null &&
+                !pair.Runtime.MovementAuthority && LiveSlots() == 0;
+        });
+
+        Check("a container that no longer exists is refused before the rider is unparented, as before", () =>
+        {
+            Transform parent; Transform[] original;
+            var pairs = SixPairs(out parent, out original);
+            var pair = pairs[0];
             pair.Attach();
             var anchor = pair.Rider.View.transform.parent;
-            Engine.Unloaded.Add(Engine.Area);
-            var refused = pair.Throws(pair.Restore);
-            var stayed = pair.Rider.View.transform.parent == anchor && pair.Runtime.Lease.IsAcquired && pair.Runtime.HasPresentationAttachmentResidue;
-            Engine.Unloaded.Remove(Engine.Area);
+            UnityEngine.Object.Destroy(parent.gameObject);
+            Engine.EndOfFrame();
+            return pair.Throws(pair.Restore) && pair.Rider.View.transform.parent == anchor && pair.Runtime.Lease.IsAcquired && pair.Runtime.HasPresentationAttachmentResidue;
+        });
+
+        Check("actual runtime releases the polymorph replacement of a retrained rider under native's root", () =>
+        {
+            Engine.Reset();
+            var root = KingmakerMountedCombat.Integration.Game.Instance.DynamicRoot;
+            var pair = new Pair("retrained", null, Engine.Mounts);
+            pair.Attach();
+            var oldView = pair.Rider.View;
+            var replacement = new GameObject("polymorph-replacement");
+            replacement.transform.SetParent(oldView.transform.parent, false);
+            pair.Rider.View = replacement.AddComponent<KingmakerMountedCombat.Integration.UnitEntityView>();
             pair.Restore();
             Engine.EndOfFrame();
-            return refused && stayed && roots.SequenceEqual(original) && LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
+            return pair.Runtime.ReplacementReleased && oldView.transform.parent == root && replacement.transform.parent == root && root.GetChild(root.childCount - 1) == replacement.transform &&
+                LiveSlots() == 0 && !pair.Runtime.HasPresentationAttachmentResidue;
         });
 
         Check("actual runtime releases a native polymorph replacement last and restores the old view exactly", () =>

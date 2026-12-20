@@ -526,13 +526,13 @@ function Get-KmcPlanWard($Run, [string]$Step, [string]$Unit, [string]$Type, [str
 function Assert-KmcPlanFerocity($Run, $Maneuver, [int]$Bonus) {
     $c = @($Run.events | Where-Object { $_.k -ceq 'cmb' -and $_.parent -eq $Maneuver.id }); if ($c.Count -ne 1) { throw 'A maneuver shows no bonus.' }; $own = @($c[0].sources | Where-Object { [string]$_.s -clike 'CavalierPawFerocityFeature:*' })
     if ($own.Count -ne [int]($Bonus -ne 0) -or ($own.Count -and $own[0].v -ne $Bonus)) { throw "The trip of $($Maneuver.by) has not $Bonus of Canine Ferocity." }; if (@($c[0].sources | Where-Object { -not $_.s }).Count) { throw "The trip of $($Maneuver.by) has a bonus without a source." }
-    $base = 0; foreach ($part in @($c[0].parts)) { $base += [int]$part }
+    $parts = @($c[0].parts); if ($parts.Count -ne 5 -or @($parts | Where-Object { -not (Test-KmcPlanInteger $_) }).Count) { throw "The trip of $($Maneuver.by) does not show the five parts of its maneuver bonus." }; $base = 0; foreach ($part in $parts) { $base += [int]$part }
     # Native fills its parts (attack bonus, Strength, size and the rest). Proper Flanking 2 replaces that rule for a maneuver inside a weapon attack: no part is
     # filled, it rolls the same attack once more without a die, as a certain miss, and takes its bonus. Then the base is the bonus of the attack that hit, shown by both rolls.
-    if (@(@($c[0].parts) | Where-Object { $_ -ne 0 }).Count -eq 0) {
+    if (@($parts | Where-Object { $_ -ne 0 }).Count -eq 0) {
         $blow = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $Maneuver.parent }); $hit = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $blow.Count -eq 1 -and $_.id -eq $blow[0].roll })
-        $again = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $blow.Count -eq 1 -and $_.n -gt $blow[0].n -and $_.n -lt $c[0].n -and $_.by -ceq $Maneuver.by -and $_.to -ceq $Maneuver.to -and $_.attack -eq 0 -and $_.auto -ceq 'miss' -and (Get-KmcPlanDie $_.d20) -eq 0 })
-        if ($hit.Count -ne 1 -or $hit[0].hit -ne $true -or $hit[0].by -cne $Maneuver.by -or $again.Count -ne 1 -or $again[0].bonus -ne $hit[0].bonus) { throw "The trip of $($Maneuver.by) has neither its own maneuver bonus nor the attack bonus of the attack it follows." }
+        $again = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $blow.Count -eq 1 -and $_.n -gt $blow[0].n -and $_.n -lt $c[0].n -and $_.by -ceq $Maneuver.by -and $_.to -ceq $Maneuver.to -and $_.attack -eq 0 -and $_.auto -ceq 'miss' -and $_.hit -eq $false -and $_.result -ceq 'Miss' -and (Get-KmcPlanDie $_.d20) -eq 0 })
+        if ($hit.Count -ne 1 -or $hit[0].hit -ne $true -or $hit[0].attack -ne $blow[0].id -or $blow[0].by -cne $Maneuver.by -or $blow[0].to -cne $Maneuver.to -or $hit[0].by -cne $Maneuver.by -or $hit[0].to -cne $Maneuver.to -or $again.Count -ne 1 -or $again[0].bonus -ne $hit[0].bonus) { throw "The trip of $($Maneuver.by) has neither its own maneuver bonus nor the attack bonus of the attack it follows." }
         $base = [int]$hit[0].bonus
     }
     foreach ($source in @($c[0].sources)) { $base += [int]$source.v }

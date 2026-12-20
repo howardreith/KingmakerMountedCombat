@@ -213,6 +213,15 @@ namespace KingmakerMountedCombat.Integration
 
         internal long DispatchRejectedCount { get; private set; }
 
+        // The last rejected dispatch with the reason the player was shown. Observation only.
+        internal sealed class DispatchRefusal
+        {
+            internal NativeMountedControlKind Kind;
+            internal string CasterId, TargetId, Reason;
+        }
+
+        internal DispatchRefusal LastDispatchRefusal { get; private set; }
+
         internal long NativePrimaryShellPrepareCount { get; private set; }
 
         internal string LastNativePrimaryShellObservation { get; private set; } = "not-observed";
@@ -1166,16 +1175,7 @@ namespace KingmakerMountedCombat.Integration
             }
             else
             {
-                DispatchRejectedCount++;
-                var refusal = shellRefusal;
-                if (string.IsNullOrWhiteSpace(refusal))
-                {
-                    refusal = kind == NativeMountedControlKind.MountCompanion || kind == NativeMountedControlKind.Dismount
-                        ? playerAction?.LastFeedback : combat?.LastFeedback;
-                }
-                if (string.IsNullOrWhiteSpace(refusal)) refusal = DescribeRefusal(kind, caster, target);
-                RaiseWarning(refusal);
-                logger.Info("Native mounted dispatch refusal: " + refusal);
+                RejectDispatch(kind, caster, target, shellRefusal, playerAction, combat);
             }
             logger.Info("Native mounted ability dispatch: kind=" + kind +
                 "; casterId=" + (caster?.UniqueId ?? "<none>") +
@@ -1203,6 +1203,21 @@ namespace KingmakerMountedCombat.Integration
             return accepted;
         }
 
+        private void RejectDispatch(NativeMountedControlKind kind, UnitEntityData caster, UnitEntityData target, string shellRefusal,
+            MountedPlayerActionController playerAction, MountedCombatController combat)
+        {
+            DispatchRejectedCount++;
+            var refusal = shellRefusal;
+            if (string.IsNullOrWhiteSpace(refusal))
+            {
+                refusal = kind == NativeMountedControlKind.MountCompanion || kind == NativeMountedControlKind.Dismount
+                    ? playerAction?.LastFeedback : combat?.LastFeedback;
+            }
+            if (string.IsNullOrWhiteSpace(refusal)) refusal = DescribeRefusal(kind, caster, target);
+            LastDispatchRefusal = new DispatchRefusal { Kind = kind, CasterId = caster?.UniqueId, TargetId = target?.UniqueId, Reason = refusal };
+            RaiseWarning(refusal);
+            logger.Info("Native mounted dispatch refusal: " + refusal);
+        }
 
         internal IEnumerator<object> WrapSaveRoutine(IEnumerator<object> inner)
         {
