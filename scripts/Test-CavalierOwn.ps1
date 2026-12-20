@@ -323,7 +323,7 @@ function New-Lab([string]$Run, [scriptblock]$Mutate = $null) {
         game = $ident + @{ status = 'PASS'; saveRequestCount = 1; loadRequestCount = 1; cavalierIsolatedCold = $cold }; final = $ident + @{ status = 'PASS'; errors = @(); modsRestored = $true; saveProtectionPassed = $true }
         mods = @{ runId = $Run; token = $token; phase = 'restored'; frozenPackage = (Join-Path $lab "runtime-staging/$Run/package.zip"); packageSha256 = $package }
         combined = @{ runId = $Run; token = $token; phase = 'restored'; modsRestored = $true; saveProtectionPassed = $true; restoredModsDigest = ('4' * 64); modsDigestBefore = ('4' * 64); restoredSaveInventoryDigest = ('3' * 64); saveInventoryDigestBefore = ('3' * 64); restorationErrors = @() }
-        settled = @{ runId = $Run; profileRestoredAndVerified = $true }; budget = @{ entries = @(@{ kind = 'native'; selection = "cavalier-plan/-/launch/$Run"; status = 'completed' }) }
+        settled = @{ runId = $Run; profileRestoredAndVerified = $true }; budget = @{ entries = @(@{ kind = 'native'; launch = $true; batchKey = 'cavalier-plan/own-save'; selection = "cavalier-plan/own-save/launch/$Run"; status = 'completed' }) }
         inventory = @{ runId = $Run; root = $root; unexpectedLeaves = @(); savedGames = @(@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 10; sha256 = $pinned }, @{ name = $script:KmcOwnLeaf; directory = $false; length = $cp.length; sha256 = $cp.sha256 }) }; pin = $cp.sha256 }
     if ($Mutate) { & $Mutate $m }
     Write-Lab 'package.zip.manifest.json' $m.manifest; Write-Lab 'budget.json' $m.budget; Write-Lab "runtime-evidence/$Run/runtime-request.json" $m.request; Write-Lab "runtime-evidence/$Run/runtime-game-result.json" $m.game
@@ -332,13 +332,17 @@ function New-Lab([string]$Run, [scriptblock]$Mutate = $null) {
 }
 function Admit($Block, [string]$Consumer, [string]$Producer, [string]$Pin, $First = $null) { $package = Join-Path $lab 'package.zip'; & $Block $lab 'cavalier-own-cold' $Consumer $Producer $Pin $package ([pscustomobject]@{ Record = (Read-KmcJson (Join-Path $lab 'budget.json')) }) (Read-KmcJson ($package + '.manifest.json')) $First 'unused' }
 try {
-    foreach ($pair in @(@('cav08-own-cold-01','cav08-plan-own-save-01'),@('cav08-own-cold-04','cav08-plan-own-save-02'))) {
+    foreach ($pair in @(@('cav08-own-cold-01','cav08-plan-own-save-01'),@('cav08-own-cold-02','cav08-plan-own-save-02'),@('cav08-own-cold-03','cav08-plan-own-save-01'),@('cav08-own-cold-04','cav08-plan-own-save-02'))) {
         $pin = New-Lab $pair[1]; $script:admitted = $null; $got = Reason { $script:admitted = Admit $admit $pair[0] $pair[1] $pin; $null = Admit $recheck $pair[0] $pair[1] $pin $script:admitted }
         Check ($got -ceq '' -and $script:admitted.request.manual.sha256 -ceq $pin -and $script:admitted.request.manual.fileName -ceq $script:KmcOwnLeaf -and $script:admitted.request.chargeTargetId -ceq $ids.'t-kept'.id) "$($pair[0]) admits its settled producer $($pair[1]), before staging and under the lock$(if ($got) { ' -- ' + $got })"
     }
     foreach ($case in @(@('another package', { param($m) $m.manifest.packageSha256 = 'd' * 64 }), @('another commit', { param($m) $m.manifest.commit = 'e' * 40 }), @('another DLL', { param($m) $m.manifest.dllSha256 = 'e' * 64 }), @('another transaction', { param($m) $m.game.transactionToken = 'd' * 64 }),
         @('an unsettled Mods transaction', { param($m) $m.mods.phase = 'active' }), @('an unsettled run transaction', { param($m) $m.combined.phase = 'prepared' }), @('an unverified settlement', { param($m) $m.settled.profileRestoredAndVerified = $false }), @('a failed producer', { param($m) $m.final.status = 'FAIL' }),
         @('a launch that did not complete', { param($m) $m.budget.entries[0].status = 'failed' }), @('two launches', { param($m) $m.budget.entries = @($m.budget.entries) + @($m.budget.entries) }), @('a producer of another scenario', { param($m) foreach ($r in $m.request,$m.game,$m.final) { $r.scenario = 'cavalier-party-save' } }),
+        @('an unnamed plan launch', { param($m) $m.budget.entries[0].selection = "cavalier-plan/-/launch/$writer" }),
+        @('a different plan key', { param($m) $m.budget.entries[0].batchKey = 'cavalier-plan/paw-base' }),
+        @('a non-launch entry', { param($m) $m.budget.entries[0].launch = $false }),
+        @('an extra launch under another plan', { param($m) $m.budget.entries += @{ kind = 'native'; launch = $true; batchKey = 'cavalier-plan/paw-base'; selection = "cavalier-plan/paw-base/launch/$writer"; status = 'completed' } }),
         @('another recorded Manual', { param($m) $m.inventory.savedGames[1].sha256 = 'd' * 64 }), @('two native writes', { param($m) $m.game.saveRequestCount = 2 }), @('evidence its reader refuses', { param($m) $m.game.cavalierIsolatedCold.combatFixture.checkpoint.writes = 2 }))) {
         $pin = New-Lab $writer $case[1]; $got = Reason { Admit $admit 'cav08-own-cold-01' $writer $pin }; $pin = New-Lab $writer; $first = Admit $admit 'cav08-own-cold-01' $writer $pin; $null = New-Lab $writer $case[1]; $late = Reason { Admit $recheck 'cav08-own-cold-01' $writer $pin $first }
         Check ($got -cne '' -and $late -cne '') "the launcher refuses $($case[0]), before staging and under the lock ($($got.Substring(0, [Math]::Min(120, $got.Length))))"

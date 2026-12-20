@@ -128,7 +128,10 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
         throw 'The cold producer is not a passed Cavalier isolated-create run with its preserved game result.'
     }
     # The launcher's actual final verdict: exactly one launch entry for this producer, completed (only after its final reader passed).
-    $selection = $scenario + '/-/launch/' + $ProducerRunId
+    # Invoke-KingmakerRuntimeScenario uses the plan name as the second part of the batch key.
+    # Test-KmcOwnPair above binds the consumer to one of the two declared own-save writers.
+    $producerKey = if ($OwnCheckpoint) { 'cavalier-plan/own-save' } else { $scenario + '/-' }
+    $selection = $producerKey + '/launch/' + $ProducerRunId
     $field = { param($Entry, $Name) $p = $Entry.PSObject.Properties[$Name]; if ($null -eq $p) { '' } else { [string]$p.Value } }
     $entries = @(@($BudgetRecord.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection })
     if ($entries.Count -eq 0) {
@@ -137,6 +140,13 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     }
     if ($entries.Count -ne 1 -or (& $field $entries[0] 'status') -cne 'completed') {
         throw ('The cold producer launcher did not complete successfully (ledger entries ' + $entries.Count + ', status ' + $(if ($entries.Count -eq 1) { & $field $entries[0] 'status' } else { '-' }) + ').')
+    }
+    if ($OwnCheckpoint) {
+        $launches = @($BudgetRecord.entries | Where-Object { $null -ne $_ -and (& $field $_ 'selection').EndsWith('/launch/' + $ProducerRunId, [StringComparison]::OrdinalIgnoreCase) })
+        if ($launches.Count -ne 1 -or (& $field $entries[0] 'batchKey') -cne $producerKey -or
+            $entries[0].launch -isnot [bool] -or !$entries[0].launch) {
+            throw 'The OWN writer needs one unambiguous own-save launch.'
+        }
     }
     if ($ChargeCheckpoint -or $PartyCheckpoint -or $OwnCheckpoint) {
         return Get-KmcVerifiedSpentManual $LabRoot $evidence $ProducerRunId $ExpectedSha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$ChargeCheckpoint -PartyCheckpoint:$PartyCheckpoint -OwnCheckpoint:$OwnCheckpoint
