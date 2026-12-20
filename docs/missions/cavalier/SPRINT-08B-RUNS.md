@@ -171,3 +171,17 @@ The plan needs a `save` step under the one-write guard of `cavalier-party-save`,
 - `observe` right before the save: every effect with its source, remaining time and owner, every pool, toggle and kept slot;
 - after each load the same `observe`, then another when the last timed effect has ended: no effect, lent toggle or borrowed feat left, no use given back, and the toggle's state remembered by
   the next ward of the same cavalier.
+
+## Private candidate batches
+
+The `offer` batch covers PUB, PUB-COLD, BASE, REM and REM-ABSENT. The `saves` batch covers PRE, own-save and the two cold modes. Only a passed matching producer can be used. The following independent plan batches group the remaining cases for the private build.
+
+| Batch | Plans |
+| --- | --- |
+| breadth1 | marks-l12, charge-tb, orders-gendarme, lion-share, flame-pair |
+| breadth2 | paw-reaction, glory-pair, shroud-l15, paw-l15, cockatrice-l8 |
+| orders1 | gendarme-l20, paw-base, supreme-l20, flame-kills, sword-l20 |
+| orders2 | mighty-l11, lion-call, lion-shield, cockatrice-l15, paw-turns |
+| flame | flame-l5, flame-turns, flame-l15, flame-blaze |
+
+The manifest retains every older run ID and plan hash. Each candidate plan has IDs `cav08-plan-<name>-01` and `-02`. Use the second only after diagnosis and the applicable review and requalification. An entry in this table earns no credit. Record the exact candidate, attempts and gaps separately from the frozen source.
