@@ -196,6 +196,18 @@ $close = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer 'casts-to
 $close = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' 'casts-together'); $got = Reason { & $readCold $close }; Check ($got -clike '*end within one round*') "and in the reload as well: $got"
 # The ward that answers after the load.
 $hit = { param($e) $e.cold.party.answer }
+Refuse $readCold $real 'The answer changes a feat loan' 'a changed loan owner carried through the last record of the share' {
+    param($e)
+    $p = $e.cold.party
+    foreach ($snapshot in @($p.answer.after) + @($p.expiries | ForEach-Object { $_.world[0] })) {
+        $borrower = Row $snapshot 'main'
+        if (@($borrower.loans).Count) { $borrower.loans[0][1] = !$borrower.loans[0][1] }
+    }
+}
+Refuse $readCold $real 'The answer changes a feat loan' 'another borrowed feat in place of the one before the answer' {
+    param($e)
+    (Row $e.cold.party.answer.after 'main').loans[0][0] = 'Outflank:flipped'
+}
 Refuse $readCold $real 'did not answer' 'a restored ward that stays silent' { param($e) $a = & $hit $e; $a.saves[0].reroll = $null; $a.saves[0].d20 = 10; $a.after = Copy-Evidence $a.before }
 Refuse $readCold $real 'a second die at 4 more' 'an answer without its bonus' { param($e) $a = & $hit $e; $a.saves[0].stat = $a.saves[0].own }
 Refuse $readCold $real 'did not cost the immediate action' 'an answer that costs nothing' { param($e) Without (& $hit $e).after 'main' 'Window' }
