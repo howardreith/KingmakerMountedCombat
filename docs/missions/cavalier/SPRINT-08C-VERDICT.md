@@ -1,18 +1,10 @@
 # Sprint 08C · Verdict on the Cavalier
 
-**State: HOLD. This is a skeleton.** It holds what is known on 19 December 2026 (UTC). Every "TO FILL IN" waits for the frozen candidate. No case of
-the matrix has run on a candidate with all orders and the public offer, because that candidate does not exist yet. Nothing below is a pass.
+**State HOLD** as of 20 December 2026. This is the pre-freeze record. The class stays hidden on main. The private switch commit, package identities, native observations and playtest decision require separate records.
 
-**For the owner, in short**
+All 32 earlier launches in Sprints 04 through 07 have verified restoration receipts. 22 passed on their original builds. No earlier pass earns a candidate point. A retraining defect prevented mounting in the first Paw base attempt. The second demonstrated mounting but failed a payment check. Both remain in the ledger.
 
-- The class is written and stays hidden. It is not finished as a whole: the test version that has everything in it does not exist yet, and so nothing has been tested on it.
-- Sprint 04 is on main. Of Sprints 05 to 07, 8 of 13 test runs in the real game have passed so far. None of the failed ones showed a fault of the class itself; the causes are in part 4.
-- After every one of these runs your saves, your Mods folder and your settings were put back and compared.
-- **One decision is yours:** some things only a person can judge while playing, and there is no safe way yet to play a test version beside your real playthrough. Whether one is built is the first page of the
-  [play sheet](SPRINT-08C-PLAY-SHEET.md). Please do not install a test version until then.
-- What a player will notice, and what the class does not do, is in part 8. Going up and going back is in part 10.
-
-The other parts are for whoever checks the evidence.
+Do not install a diagnostic build on a playthrough. The [play sheet](SPRINT-08C-PLAY-SHEET.md) identifies the owner observations that still need a supported private session.
 
 | Document | What it holds |
 | --- | --- |
@@ -30,16 +22,16 @@ of the frozen evidence and by the owner.
 
 | Item | Value |
 | --- | --- |
-| Reviewed source (commit) | TO FILL IN |
-| Candidate commit: the reviewed source plus the public switch, one line | TO FILL IN |
-| Source tree | TO FILL IN |
-| DLL SHA-256, MVID, size | TO FILL IN. The limit is 10,485,760 bytes |
-| Package SHA-256, manifest SHA-256 | TO FILL IN |
-| Version label | TO FILL IN. The last release is 0.2.22 |
-| Candidate gate: steps, minutes, log SHA-256 | TO FILL IN |
-| Combined-tree check in a clean checkout | TO FILL IN |
-| Plan list and reader version | The ones in the candidate's own source; plan list SHA-256 TO FILL IN |
-| Game, mod manager | Earlier runs used Kingmaker 2.1.7b and Unity Mod Manager 0.33.0; the candidate's TO FILL IN |
+| Reviewed source (commit) | Pending qualification |
+| Candidate commit: the reviewed source plus the public switch, one line | Pending qualification |
+| Source tree | Pending qualification |
+| DLL SHA-256, MVID, size | Pending qualification. The limit is 10,485,760 bytes |
+| Package SHA-256, manifest SHA-256 | Pending qualification |
+| Version label | Pending qualification. The last release is 0.2.22 |
+| Candidate gate: steps, minutes, log SHA-256 | Pending qualification |
+| Combined-tree check in a clean checkout | Pending qualification |
+| Plan list and reader version | The ones in the candidate's own source; plan list SHA-256 Pending qualification |
+| Game, mod manager | Earlier runs used Kingmaker 2.1.7b and Unity Mod Manager 0.33.0; the candidate's Pending qualification |
 
 ## 2 · How the evidence is judged
 
@@ -65,7 +57,7 @@ These rules are for whoever judges it. The matrix, the ledger and the lab are al
   and an ordinary end. So an accepting text cannot stand beside the record of a rejecting round. A blocking issue closes only by the condition the ledger sets for it.
 - **Batches.** Every launch on the candidate names its batch (`batchId` in the workflow budget; the batch is the part after the colon). One batch has at most five selections and at most two attempts of each. A launch without a batch, a sixth
   selection or a third attempt keeps the state at HOLD until a reviewed ruling. The batches planned for the candidate are `offer` (creation, minimal installation, cold load, removal, start without the mod)
-  and `saves` (the older save). Those of the plans are named here when they are declared: TO FILL IN. The earlier batches are in part 4.
+  and `saves` (the older save). Those of the plans are named here when they are declared: Pending qualification. The earlier batches are in part 4.
 - **Runs without a given name.** The launcher can be started without a run ID. The budget entry then ends in `/launch/auto`, and the evidence lies under a name made of the start time and the scenario, such as
   `20261220T101500...Z-cavalier-isolated-paladin`. Such an entry belongs to the one evidence folder of that scenario whose request, result and receipts begin within the entry's start and end. If none or more than
   one fits, the launch stays unexplained. None of the runs so far was started this way, and none should be: give every run on the candidate its declared ID.
@@ -129,7 +121,7 @@ combination. The planned `ROSTER` case would play the missing pairs at level 2 o
 
 | Case | Run | Result | Cause of a failure | Restored |
 | --- | --- | --- | --- | --- |
-| TO FILL IN | | | | |
+| Pending qualification | | | | |
 
 ### Where the run identities stand
 
@@ -145,23 +137,27 @@ History only. None of it counts for the candidate; the matrix in [SPRINT-08B-DES
 - **Sprint 04 is on main** (`9171aed1`, pull requests #101 to #104) with the class hidden. On the build that went there, `eec0e7ef`, its three plans passed. They had passed on `b6febe99` before; the first attempts of two of them, on
   `eaef83a5`, failed through a fault of the lab's own recording.
 - **Sprint 05.** `sword-l20`, `lion-call` and `lion-shield` passed at the first attempt (`e233e315`), `cockatrice-l8` and `cockatrice-l15` at the second (`605b533b`, the same DLL). After that the review before the merge found a fault in the
-  Cockatrice itself: in a rare chain of critical hits between two Cockatrices one of them could pay for two opportunity attacks and strike once. It is corrected and accepted (`696b2848`), and the two Cockatrice plans have to run again.
-- **Sprint 06.** `paw-turns` passed, and `shroud-l15` at its second attempt. `paw-l15` has to be repeated, `paw-base` still has to run.
-- **Sprint 07** has begun; its results are in the table.
+  Cockatrice itself: in a rare chain of critical hits between two Cockatrices one of them could pay for two opportunity attacks and strike once. It is corrected and accepted (`696b2848`), and both corrected cases passed in milestone05c. Sprint 05 reached main at 0aeed110.
+- **Sprint 06** reached main at 05d97a6a. All four plans have passing observations. The shared plan observer now records the native attack clock after approach. The old bite trace cannot supply that clock.
+- **Sprint 07** retained the three unaffected passes and both failures. The revised observer measures the walking surface and the charge speed frame by frame. The table records the outcomes of both corrected attempts.
 
 | Batch | Plans, attempts and results |
 | --- | --- |
-| `milestone04` | `mighty-l11` 01 FAIL, 02 PASS; `supreme-l20` 01 FAIL, 02 PASS; `gendarme-l20` 01 PASS |
-| `milestone04b` | `mighty-l11` 03 PASS; `supreme-l20` 03 PASS; `gendarme-l20` 02 PASS |
-| `milestone05` | `sword-l20` 01 PASS; `lion-call` 01 PASS; `lion-shield` 01 PASS; `cockatrice-l8` 01 FAIL; `cockatrice-l15` 01 FAIL |
-| `milestone05b` | `cockatrice-l8` 02 PASS; `cockatrice-l15` 02 PASS |
-| `milestone06` | `shroud-l15` 01 FAIL; `paw-turns` 01 PASS |
-| `milestone06b` | `paw-l15` 01 FAIL; `shroud-l15` 02 PASS |
-| `milestone07` | `flame-l15` 01 FAIL; `flame-kills` 01 PASS |
+| milestone04 | mighty-l11 01 FAIL, supreme-l20 01 FAIL, gendarme-l20 01 PASS, mighty-l11 02 PASS, supreme-l20 02 PASS |
+| milestone04b | mighty-l11 03 PASS, supreme-l20 03 PASS, gendarme-l20 02 PASS |
+| milestone05 | sword-l20 01 PASS, lion-call 01 PASS, lion-shield 01 PASS, cockatrice-l8 01 FAIL, cockatrice-l15 01 FAIL |
+| milestone05b | cockatrice-l8 02 PASS, cockatrice-l15 02 PASS |
+| milestone05c | cockatrice-l8 03 PASS, cockatrice-l15 03 PASS |
+| milestone06 | shroud-l15 01 FAIL, paw-turns 01 PASS |
+| milestone06b | paw-l15 01 FAIL, shroud-l15 02 PASS |
+| milestone06c | paw-l15 02 PASS, paw-base 01 FAIL |
+| milestone06d | paw-base 02 FAIL |
+| milestone06e | paw-base 03 PASS |
+| milestone07 | flame-l15 01 FAIL, flame-kills 01 PASS, flame-turns 01 PASS, flame-blaze 01 FAIL, flame-l5 01 PASS, flame-l15 02 PASS, flame-blaze 02 PASS |
 
-Why runs failed, in short. None of these was a fault of the class:
+The failed attempts retain their original outcomes.
 
-| Run | Cause |
+| Attempt | Cause |
 | --- | --- |
 | `mighty-l11` 01, `supreme-l20` 01 | The lab's recording took two orders for one |
 | `cockatrice-l8` 01 | The test expected no mark of the game's own beside "shaken"; the game adds one |
@@ -169,16 +165,19 @@ Why runs failed, in short. None of these was a fault of the class:
 | `shroud-l15` 01 | The plan's foe took a small step to reach its target and so left the rider's reach |
 | `paw-l15` 01 | Proper Flanking 2 works out a trip inside a bite in its own way, and the test expected the game's |
 | `flame-l15` 01 | The lab's test ground is a slope there, and the lab measured the way as if it were flat |
+| cav06-plan-paw-base-01 | Native retraining left a parentless rider view. Mounting failed. The product now places it under the native dynamic root before attachment. |
+| cav06-plan-paw-base-02 | The retrained rider mounted. Game PASS, reader and overall FAIL. Command 74 paid 5.2 seconds. The reader counted the approach, and the trace lacked the native attack clock. |
+| cav07-plan-flame-blaze-01 | Game PASS, reader and overall FAIL. The horse braked throughout the short charge. The old fixed pace comparison could not establish the native per-frame limit. |
 
-Every run in this part was restored exactly. All are in the ledger under "earlier" with their hashes and full causes.
+Every run in this part has a matching ledger entry and immutable game-result hash.
 
 ## 5 · Regression
 
 | Check | Result |
 | --- | --- |
-| Candidate gate on the candidate, with every Cavalier gate and `Test-PersistenceContracts.ps1` | TO FILL IN |
-| Ordinary mounted and unmounted controls on the candidate in the game | TO FILL IN (Q12) |
-| Older checks that fail, and fail on main `607afd67` too | `chunk7/Test-Chunk7SaveBoundaryAdapter.ps1`, `Test-MountedAlpha2AttackPathHarness.ps1`, `Test-MarkerOwnershipContracts.ps1`. Two more (`chunk7/Test-Chunk7ReplaySubscriberContract.ps1`, `Test-MountedAttackStallRepair.ps1`) were repaired on the Sprint 05 branch. State on the candidate: TO FILL IN |
+| Candidate gate on the candidate, with every Cavalier gate and `Test-PersistenceContracts.ps1` | Pending qualification |
+| Ordinary mounted and unmounted controls on the candidate in the game | Pending qualification (Q12) |
+| Earlier source pins | Save boundary, mounted attack path, marker ownership and harness passed on the hidden 07 build 2d8fbbb4 |
 
 ## 6 · Reviews
 
@@ -203,13 +202,11 @@ acceptance to a preserved record: for Sprints 01 to 03 the owner's merge into ma
 | 07A Glorious Challenge | `a96d0282` | `flame-codex-r03` |
 | 07B Rush, Success, Blaze | `66c45d6b` | `flame-codex-r05` |
 | 08A public offer | `38799969` | `publish-codex-r04`, with two minor findings, corrected in `b71a20a4` |
-| 08B scenarios | - | TO FILL IN |
-| The combined source under the switch | - | TO FILL IN. Without it the state stays HOLD |
-| 08C this verdict | - | TO FILL IN, outside its own review |
+| 08B scenarios | 45d12667 | scenarios-codex-r10, guarded qualification only |
+| The combined source under the switch | - | Pending qualification. Without it the state stays HOLD |
+| 08C evidence tool | 23276d77 | Independent review accepted C08C-1. The candidate verdict is still open. |
 
-Supporting reviews. Sprint 04 before its merge: accepted in round 5 at `eec0e7ef`. The plans: Sprint 05 accepted in round 5 (`605b533b`), Sprint 06 in round 4 (`37aa3fcd`; one reader function changed since, in round 5), Sprint 07 in round
-7 (`78b60d39`). The smaller DLL and the patch policy of the orders: accepted in their first round. Still open: Sprint 05 before its merge (round 1, because of the Cockatrice), the seven breadth plans (round 3), the scenarios of 08B (round 6)
-and the save plan (round 2).
+Supporting reviews accepted the hidden 04 and 05 exits. Sprint 06 round 5 and Sprint 07 round 7 accepted the plans. The later 06 and 07 reviews covered retraining, slope and charge corrections. The independent clock review accepted the new diagnostic timing check for qualification. The 08 breadth review accepted all seven plans in round 4. The shared cleanup and OWN reviews accepted the source for guarded qualification. OWN round 6 covered 57e150d4. Native proof requires the frozen build.
 
 ## 7 · Known issues
 
@@ -217,12 +214,12 @@ and the save plan (round 2).
 | --- | --- | --- |
 | K01 | closed | `sword-l20`, `lion-call` and `cockatrice-l8` had open review findings in round 2. The corrected plans were accepted in round 3, and again with the guard in round 5 at `605b533b`, which the candidate must contain |
 | K02 | blocks the verdict | The DLL with everything in it must stay below 10,485,760 bytes |
-| K03 | known | `Test-MarkerOwnershipContracts.ps1` does not know two move commands of `MountedPairAttackCommand.NewApproachMove`; same on main |
-| K04 | known | `Test-Harness.ps1` line 6534 pins a text that 04A changed. Corrected on `codex/kmc-cav-04-scenarios`; the candidate must contain that |
+| K03 | known | Historical move-command pin. Test-MarkerOwnershipContracts.ps1 passed on the integrated hidden 07 source 2d8fbbb4. Retain the earlier failure as history. |
+| K04 | known | Historical Sprint 04 source pin. Test-Harness.ps1 passed in the 06 and 07 Windows Candidate checks. Require the candidate itself to pass. |
 | K05 | known | Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call |
 | K06 | known | A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. Older than the Cavalier, not corrected |
 | K07 | known | A Remote Desktop connection during a lab run can stop its settlement; the lab then stays locked until a reviewed recovery |
-| K08 | blocks the verdict | The plans of Sprints 05 to 07 are accepted. `orders-gendarme` and `glory-pair` of `codex/kmc-cav-08-breadth` and the save plan of `codex/kmc-cav-08-own` still had review findings. Passes of these count only after the plans are accepted |
+| K08 | closed | The plans, seven breadth scenarios and corrected OWN readers have scoped acceptance. Native coverage on a frozen build remains separate. |
 
 ## 8 · Limits a player can meet
 
@@ -264,7 +261,7 @@ Open for the owner, if he wants it otherwise: bull rush for the dog on the pair'
 - **Saving in combat with a running mark.** The game itself refuses to save in the middle of some fights. No such refusal has been recorded on a build with the orders: the run that asks for
   it, keeps the answer and then uses the nearest legal save is still to be written (Q11.mark). The written form is tested offline.
 - **All load orders of all optional mods.**
-- Further gaps found while running: TO FILL IN.
+- Further gaps found while running: Pending qualification.
 
 ## 10 · Upgrade and going back
 
@@ -274,7 +271,7 @@ For the owner and for the release notes; details and messages are in [SPRINT-08A
 code and its offline checks. The refused and the accepted removal with a Cavalier have not run in the game.
 
 1. **Before the upgrade** copy the whole `Saved Games` folder, keep the 0.2.22 package, and make a save named for "before Cavalier".
-2. **Upgrade** by installing the new package over the old one. Saves without a Cavalier are meant to stay as they are; loading such a save on the candidate is TO FILL IN (Q11).
+2. **Upgrade** by installing the new package over the old one. Saves without a Cavalier are meant to stay as they are; loading such a save on the candidate is Pending qualification (Q11).
 3. **Going back to 0.2.22**: load a save from before the first Cavalier level. No older version knows the class, and nobody promises that it loads a save with one.
 4. **Removing the mod** has a price: a retrained character keeps his experience and place, but the layout of his action bar is reset, many running effects end while some can stay,
    what he wears goes to the shared inventory, and his Horse or Riding Dog is gone for good. Take off what the animal wears first. (Read from the game's code, not seen yet.) Retrain every Cavalier and every owner of the mod's mounts and feats, let effects end, press Ctrl+Shift+F11 outside combat, and remove the mod only
@@ -286,10 +283,10 @@ code and its offline checks. The refused and the accepted removal with a Cavalie
 
 | Item | Place |
 | --- | --- |
-| Source map: branch, reviewed commit, archive commit and pull request of each child of Sprints 04 to 08 | TO FILL IN |
-| Packages and their manifests | `artifacts` of the lab; names TO FILL IN |
+| Source map: branch, reviewed commit, archive commit and pull request of each child of Sprints 04 to 08 | Pending qualification |
+| Packages and their manifests | `artifacts` of the lab; names Pending qualification |
 | Raw evidence and restoration receipts | `runtime-evidence` and `runtime-state/run-transactions` of the lab, bound by the ledger |
 | Reviews | `analysis-cache/cavalier-weekend-20261218/reviews` of the lab |
 | Draft release notes | [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.md) |
 | Play sheet | [SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md) |
-| Validation minutes | Sprint 04: 66.28 of 360 at its milestone. Later sprints TO FILL IN |
+| Metered time before freeze | Sprint 04 123.03 min, Sprint 05 101.62 min, Sprint 06 154.62 min, Sprint 07 109.45 min. The lab checkpoint tracks outstanding reservations and additional timed checks. |
