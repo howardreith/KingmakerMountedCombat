@@ -23,6 +23,7 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly UnitEntityData actor, old;
             private readonly JArray trace = new JArray();
             private readonly List<object> refs = new List<object> { null };
+            private readonly HashSet<string> spawned = new HashSet<string>(StringComparer.Ordinal);
             private bool failed;
 
             internal RespecTrace(RuntimeAutomationHost host, UnitEntityData actor, JObject into)
@@ -61,8 +62,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     foreach (var part in fact.Components)
                     {
                         if (part is AddPet source)
+                        {
+                            var id = CavalierExistingPetPrerequisite.SpawnedPetId(source);
+                            if (!string.IsNullOrEmpty(id)) spawned.Add(id);
                             sources.Add(new JArray(Id(part), fact.Blueprint.AssetGuid, source.Pet?.AssetGuid,
-                                CavalierExistingPetPrerequisite.SpawnedPetId(source)));
+                                id));
+                        }
                         if (part is CavalierPetBenefit benefit)
                             claims.Add(new JArray(benefit.Feature?.AssetGuid, benefit.ClaimSet));
                     }
@@ -73,11 +78,12 @@ namespace KingmakerMountedCombat.Diagnostics
             private JObject Animal(UnitEntityData animal) => new JObject {
                 ["id"] = animal.UniqueId, ["ref"] = Id(animal), ["type"] = animal.Blueprint?.AssetGuid,
                 ["master"] = animal.Descriptor?.Master.UniqueId, ["inState"] = animal.IsInState,
-                ["destroyed"] = animal.Destroyed, ["controls"] = animal.Descriptor == null ? null : ControlsOn(animal.Descriptor) };
+                ["destroyed"] = animal.Destroyed, ["pendingDestroy"] = animal.ShouldBeDestroyed,
+                ["controls"] = animal.Descriptor == null ? null : ControlsOn(animal.Descriptor) };
 
-            internal void Read(string phase) => Observe(phase, null);
+            internal void Read(string phase) => Observe(phase, null, null);
 
-            internal void Observe(string phase, HorseCompanionAddPet change)
+            internal void Observe(string phase, HorseCompanionAddPet change, UnitEntityData target)
             {
                 // Never throw through the native fact lifecycle or mask the original exception.
                 // A missing, partial or overlong trace cannot qualify a success.
@@ -86,6 +92,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (trace.Count >= 96 && phase != "exit") { failed = true; return; }
                     var row = new JObject { ["phase"] = phase, ["frame"] = Time.frameCount };
                     trace.Add(row);
+                    if (target != null) row["target"] = Animal(target);
                     var game = Game.Instance;
                     var ui = game.UI.CharacterBuildController.LevelUpController;
                     var owner = actor.Descriptor;
@@ -93,12 +100,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["leveling"] = Owner(ui?.Unit);
                     row["preview"] = Owner(ui?.Preview);
                     if (change != null)
-                        row["changed"] = new JArray(Id(change), Id(change.Owner), CavalierExistingPetPrerequisite.SpawnedPetId(change));
+                    {
+                        var id = CavalierExistingPetPrerequisite.SpawnedPetId(change);
+                        if (!string.IsNullOrEmpty(id)) spawned.Add(id);
+                        row["changed"] = new JArray(Id(change), Id(change.Owner), id);
+                    }
                     row["old"] = Animal(old);
                     var matches = new JArray();
                     row["animals"] = matches;
                     foreach (var u in game.State.Units)
-                        if (u.Descriptor?.Master.UniqueId == actor.UniqueId || u.UniqueId == owner.PetUniqueId || u.UniqueId == old.UniqueId)
+                        if (u.Descriptor?.Master.UniqueId == actor.UniqueId || u.UniqueId == owner.PetUniqueId || u.UniqueId == old.UniqueId || spawned.Contains(u.UniqueId))
                             matches.Add(Animal(u));
                     row["party"] = new JArray(game.Player.PartyCharacters.Select(r => r.UniqueId));
                     row["mounted"] = host.PlanMounted(actor);
@@ -108,6 +119,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         row["currentSource"] = Id(CavalierExistingPetPrerequisite.CurrentSource(owner, null, out var ambiguous));
                         row["ambiguous"] = ambiguous;
                         row["linked"] = Id(owner.Pet);
+                        if (owner.Pet != null) row["resolvedPet"] = Animal(owner.Pet);
                         row["partyWithPets"] = new JArray(game.Player.Party.Select(u => u.UniqueId));
                     }
                 }
@@ -123,10 +135,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 var d = actor.Descriptor;
                 var pet = d.Pet;
                 var source = CavalierExistingPetPrerequisite.CurrentSource(d, null, out var ambiguous);
-                if (failed || ambiguous || !(source is HorseCompanionAddPet) || pet == null || !pet.IsInState || pet.Destroyed ||
+                if (failed || ambiguous || !(source is HorseCompanionAddPet) || pet == null || !pet.IsInState || pet.Destroyed || pet.ShouldBeDestroyed ||
                     !ReferenceEquals(source.SpawnedPet, pet) || !ReferenceEquals(pet.Descriptor.Master.Value, actor) ||
                     !Game.Instance.Player.Party.Contains(pet) ||
-                    Game.Instance.State.Units.Count(u => u.Descriptor?.Master.UniqueId == actor.UniqueId && !u.Destroyed) != 1 ||
+                    Game.Instance.State.Units.Count(u => (u.Descriptor?.Master.UniqueId == actor.UniqueId || spawned.Contains(u.UniqueId)) &&
+                        !u.Destroyed && !u.ShouldBeDestroyed) != 1 ||
                     !ReferenceEquals(old, pet) && (old.Descriptor?.Master.UniqueId == actor.UniqueId || Game.Instance.Player.Party.Contains(old)) ||
                     CavalierBenefitObservation.Observe(d).Any(r => (int)r["claimCount"] != ((bool)r["claimsPet"] ? 1 : 0)))
                     throw new InvalidOperationException("Respec companion ownership is not coherent");

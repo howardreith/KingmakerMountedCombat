@@ -19,7 +19,7 @@ namespace KingmakerMountedCombat.Integration
     {
         // Only a guarded, synchronous plan step subscribes. Never retain a unit or
         // an observer in the one-frame work item after that scope has ended.
-        [ThreadStatic] internal static Action<string, HorseCompanionAddPet> RespecObservation;
+        [ThreadStatic] internal static Action<string, HorseCompanionAddPet, Kingmaker.EntitySystem.Entities.UnitEntityData> RespecObservation;
 
         private bool deferredProgressionPending;
         private bool deferredProgressionFailed;
@@ -91,9 +91,9 @@ namespace KingmakerMountedCombat.Integration
         public override void OnFactActivate()
         {
             ActivationDefaultBuildContextPresent = HasDefaultBuildContext();
-            RespecObservation?.Invoke("activating", this);
+            RespecObservation?.Invoke("activating", this, null);
             base.OnFactActivate();
-            RespecObservation?.Invoke("activated", this);
+            RespecObservation?.Invoke("activated", this, null);
             ActivationCharacterLevelAfterNativeTry = SpawnedPet?.Descriptor?.Progression?.CharacterLevel ?? -1;
             ActivationExperienceAfterNativeTry = SpawnedPet?.Descriptor?.Progression?.Experience ?? -1;
             ArmDeferredProgressionSynchronization();
@@ -102,7 +102,7 @@ namespace KingmakerMountedCombat.Integration
         public override void OnTurnOn()
         {
             base.OnTurnOn();
-            RespecObservation?.Invoke("turn-on", this);
+            RespecObservation?.Invoke("turn-on", this, null);
             ArmDeferredProgressionSynchronization();
         }
 
@@ -193,9 +193,9 @@ namespace KingmakerMountedCombat.Integration
             deferredProgressionPending = false;
             var spawned = SpawnedPet;
             var owner = Owner;
-            RespecObservation?.Invoke("deactivating", this);
+            RespecObservation?.Invoke("deactivating", this, spawned);
             base.OnFactDeactivate();
-            RespecObservation?.Invoke("deactivated", this);
+            RespecObservation?.Invoke("deactivated", this, spawned);
 
             if (!IsExactHorse(spawned))
             {
@@ -211,7 +211,7 @@ namespace KingmakerMountedCombat.Integration
             DelayedInvoker.InvokeInFrames(
                 () =>
                 {
-                    RespecObservation?.Invoke("cleanup", this);
+                    RespecObservation?.Invoke("cleanup", this, spawned);
                     if (HorseCompanionProgressionPolicy.ShouldDestroyDeferredDeactivationOrphan(
                             IsExactHorse(spawned),
                             spawned.Destroyed,
@@ -220,7 +220,7 @@ namespace KingmakerMountedCombat.Integration
                     {
                         spawned.Destroy();
                     }
-                    RespecObservation?.Invoke("cleaned", this);
+                    RespecObservation?.Invoke("cleaned", this, spawned);
                 },
                 1);
         }

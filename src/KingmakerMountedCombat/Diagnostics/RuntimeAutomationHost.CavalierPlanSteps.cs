@@ -969,10 +969,21 @@ namespace KingmakerMountedCombat.Diagnostics
             var publication = new JObject();
             result["publication"] = publication;
             yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
-            HorseCompanionAddPet.RespecObservation?.Invoke("withdrawn", null);
+            var observe = HorseCompanionAddPet.RespecObservation;
+            observe?.Invoke("withdrawn", null, null);
             planUnits.Remove(key + "Mount");
             planBuilds[key] = build;
-            yield return PlanWait(() => cavalier ? actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState : actor.Descriptor.Pet == null, 20, "the companion after retraining");
+            // Even an immediately valid-looking reference must outlive deferred cleanup.
+            if (observe != null) yield return PlanFrames(2);
+            int polls = 0;
+            yield return PlanWait(() =>
+            {
+                var linked = actor.Descriptor.Pet;
+                var ready = cavalier ? linked != null && linked.IsInState : linked == null;
+                if (observe != null && (++polls == 1 || (polls & (polls - 1)) == 0 || ready))
+                    observe(ready ? "returned" : "waiting", null, linked);
+                return ready;
+            }, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;
             if (cavalier)
             {
@@ -999,7 +1010,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 PlanLive();
                 if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
-                HorseCompanionAddPet.RespecObservation?.Invoke(opening ? "opened" : "filled", null);
+                HorseCompanionAddPet.RespecObservation?.Invoke(opening ? "opened" : "filled", null, null);
                 opening = false;
             }
             // Taken in the same call that opened it, before anything else can run: after a wait only this controller is still the retraining's.
@@ -1024,12 +1035,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     PlanChoices(build, step, build.Levels.Count + 1);
                     opening = true;
                     ended = !build.CommitBuilderLevel(Require);
-                    HorseCompanionAddPet.RespecObservation?.Invoke("committed", null);
+                    HorseCompanionAddPet.RespecObservation?.Invoke("committed", null, null);
                     if (!ended) Take();
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
-                    HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null);
+                    HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null, null);
                 }
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
