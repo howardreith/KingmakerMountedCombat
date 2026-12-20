@@ -239,6 +239,9 @@ namespace KingmakerMountedCombat.Diagnostics
             while (wait?.MoveNext() == true) { PartyCustody(game); yield return null; }
         }
 
+        private static bool OwnTurnComplete(bool effects, bool settled, bool participant, bool paired)
+            => !effects && settled && participant && !paired;
+
         // Turn-based after the load: the persisted hostile is adopted as it was saved (brain inactive, hostile), the native turn-based
         // and automatic-End preferences are set in the settings cache and restored exactly, both groups remember each other (the
         // Tactician combat run's memory), and every directly controllable turn is ended through the native End input until every
@@ -258,7 +261,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var controller = game.TurnBasedCombatController;
                 TurnController seen = null, ended = null;
                 var deadline = elapsedSeconds + 240;
-                while (PartyEffects(all))
+                while (OwnReload || PartyEffects(all))
                 {
                     if (elapsedSeconds > deadline || !foe.IsInState || !foe.IsEnemy(owner)) throw new InvalidOperationException("Party turns");
                     yield return null;
@@ -283,6 +286,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         seen = turn;
                         rounds.Add(new JObject { ["turn"] = TacticianTurn(game), ["real"] = elapsedSeconds, ["state"] = PartyLook(game, graph, all, false) });
                     }
+                    // The last effect can expire on the rider's turn while the pair is still active.
+                    // Pausing there strands the activation. Stay inside the bounded native End loop
+                    // through a recorded non-pair turn, before restoring mode or pausing combat.
+                    if (OwnReload && OwnTurnComplete(PartyEffects(all), PlanControlsSettled(),
+                        unit != null && all.Contains(unit), unit != null && relationship.World.ForActor(unit) != null))
+                        break;
                     if (unit != null && !ReferenceEquals(turn, ended) && unit.IsDirectlyControllable && unit.Commands.Empty && !unit.AreHandsBusyWithAnimation &&
                         turn.CanEndTurnAndNoActing() && !controller.WaitingForUI && Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) == null)
                     {

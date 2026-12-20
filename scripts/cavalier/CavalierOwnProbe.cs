@@ -167,6 +167,14 @@ public static class CavalierOwnProbe
     public static int Run(Assembly product, string manual, string folder)
     {
         kmc = product; passed = failed = 0; Requests(); if (manual != null) Authority(manual, folder); Step();
+        var host = K("Diagnostics.RuntimeAutomationHost");
+        // Mask 6 is a recorded participant with settled controls, no effects and no pair.
+        // A rider already scrolling as the last effect ends still needs a native End.
+        for (int mask = 0; mask < 16; mask++)
+        {
+            var finish = (bool)Call(host, "OwnTurnComplete", (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0);
+            Check(finish == (mask == 6), "OWN cold turn finish with effects, settled, participant, paired mask " + mask);
+        }
         Console.WriteLine("  Cavalier own-state guard: PASS=" + passed + " FAIL=" + failed); return failed;
     }
 }
