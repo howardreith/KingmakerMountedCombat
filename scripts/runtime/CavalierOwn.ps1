@@ -346,6 +346,9 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
         [Math]::Abs($owed[0].end - $owed[1].end) -gt 0.002) { throw 'The answer did not cost the immediate action: one window and one owed Swift action of his own, both for six seconds.' }
     Assert-KmcOwnLines @($had | Where-Object { $_.unit -cne $Answer.unit -or $_.buff -cne $script:KmcOwnWard } | ForEach-Object { $_.key + '|' + $_.end }) @($now | Where-Object { $cost -cnotcontains $_.buff } | ForEach-Object { $_.key + '|' + $_.end }) 'The answer spent more or less than the one ward'
     foreach ($each in $Answer.after.units) { Assert-KmcOwnGifts $each 'the record after the failed save'; if ($each.id -cne $Answer.unit) { Assert-KmcOwnLines @(Get-KmcOwnLasting (Get-KmcOwnUnit $Answer.before ([string]$each.id) 'the record before the failed save') $Until) @(Get-KmcOwnLasting $each $Until) "The answer changes $($each.id)" } }
+    # The answer spends the Ward alone. The feat and who must return it are unchanged.
+    $answered = Get-KmcOwnUnit $Answer.after ([string]$Answer.unit) 'the record after the failed save'
+    Assert-KmcOwnLines @($unit.loans | ForEach-Object { $_ -join ' ' }) @($answered.loans | ForEach-Object { $_ -join ' ' }) 'The answer changes a feat loan'
     Assert-KmcOwnLasting $Answer.before $Answer.after $Until 'the answer' -Ended; [void](Assert-KmcOwnPair $Answer.after 'the record after the failed save' $Pair -Seated)
 }
 
