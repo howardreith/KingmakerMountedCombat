@@ -26,6 +26,9 @@ namespace KingmakerMountedCombat.Integration
 
         // Whether the class is offered now, set by the one service that writes the class list.
         internal static bool Offered;
+        // The isolated plan observes the existing postfix. No additional
+        // Check, action or prerequisite evaluation is run for the observer.
+        [ThreadStatic] internal static Action<SelectClass, bool, bool> CheckObserved;
 
         private static readonly ConditionalWeakTable<SelectClass, object> Accepted = new ConditionalWeakTable<SelectClass, object>();
 

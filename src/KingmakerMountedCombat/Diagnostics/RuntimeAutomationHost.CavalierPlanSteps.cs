@@ -934,6 +934,27 @@ namespace KingmakerMountedCombat.Diagnostics
         // Fighter or into a Cavalier of either path. The rider's old companion leaves natively; a new bond brings its own.
         private IEnumerator PlanRetrain(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
         {
+            var sequence = PlanRetrainCore(game, graph, step, actor, result);
+            if (request.CavalierPlan.Name != "lion-share") { yield return sequence; yield break; }
+            var trace = new RespecTrace(this, actor, result);
+            if (HorseCompanionAddPet.RespecObservation != null) throw new InvalidOperationException("Respec trace busy");
+            try
+            {
+                HorseCompanionAddPet.RespecObservation = trace.Observe;
+                trace.Read("before");
+                yield return sequence;
+                trace.Read("settled");
+                trace.Verify();
+            }
+            finally
+            {
+                HorseCompanionAddPet.RespecObservation = null;
+                trace.Read("exit");
+            }
+        }
+
+        private IEnumerator PlanRetrainCore(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
+        {
             var key = PlanName(actor);
             var old = actor.Descriptor.Pet;
             var level = actor.Descriptor.Progression.CharacterLevel;
@@ -948,6 +969,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var publication = new JObject();
             result["publication"] = publication;
             yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
+            HorseCompanionAddPet.RespecObservation?.Invoke("withdrawn", null);
             planUnits.Remove(key + "Mount");
             planBuilds[key] = build;
             yield return PlanWait(() => cavalier ? actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState : actor.Descriptor.Pet == null, 20, "the companion after retraining");
@@ -971,11 +993,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var ui = game.UI.CharacterBuildController;
             LevelUpController own = null;
             UnitDescriptor subject = null;
+            bool opening = true;
             bool Owns() => own != null && ReferenceEquals(ui, game.UI.CharacterBuildController) && ReferenceEquals(own, ui.LevelUpController) && ReferenceEquals(subject, ui.Unit);
             void Require()
             {
                 PlanLive();
                 if (!Owns() || CavalierDialogShown() || game.Player.IsInCombat) throw new InvalidOperationException("The retraining's native builder was replaced");
+                HorseCompanionAddPet.RespecObservation?.Invoke(opening ? "opened" : "filled", null);
+                opening = false;
             }
             // Taken in the same call that opened it, before anything else can run: after a wait only this controller is still the retraining's.
             // The first level fills a native copy under the same identity; its commit turns the actor itself into that copy.
@@ -997,11 +1022,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 while (!ended)
                 {
                     PlanChoices(build, step, build.Levels.Count + 1);
+                    opening = true;
                     ended = !build.CommitBuilderLevel(Require);
+                    HorseCompanionAddPet.RespecObservation?.Invoke("committed", null);
                     if (!ended) Take();
                     if (build.Levels.Count > level) throw new InvalidOperationException("The native retraining chain did not end");
                     fixtureStepStarted = elapsedSeconds;
                     yield return null;
+                    HorseCompanionAddPet.RespecObservation?.Invoke("next-frame", null);
                 }
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).

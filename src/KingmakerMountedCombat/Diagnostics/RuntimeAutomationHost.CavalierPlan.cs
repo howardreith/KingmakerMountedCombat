@@ -274,9 +274,53 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWait(() => ChallengePetSettled(unit, pet, petLevels), 30, "the companion's native level");
                 if (unit.Descriptor.Progression.CharacterLevel >= to) yield break;
                 PlanChoices(build, spec, unit.Descriptor.Progression.CharacterLevel + 1);
-                CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+                if (request.CavalierPlan.Name == "marks-l12")
+                    PlanObservedLevel(game, graph, unit, build, into);
+                else CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
                 yield return null;
             }
+        }
+
+        // The same native builder both under the hire offer and for the later
+        // level 13 choice. Keep each entry when a subsequent call fails.
+        private void PlanObservedLevel(Game game, CavalierClassGraph graph, UnitEntityData unit, Sprint8Build build, JObject into)
+        {
+            if (CavalierLevelSessions.CheckObserved != null) throw new InvalidOperationException("Another class observer is active");
+            var levels = into["admission"] as JArray;
+            if (levels == null) into["admission"] = levels = new JArray();
+            var calls = new JArray();
+            var initial = unit.Descriptor.Progression.CharacterLevel;
+            var row = new JObject { ["actor"] = unit.UniqueId, ["from"] = initial, ["checks"] = calls };
+            levels.Add(row);
+            var choices = new List<object>();
+            bool observed = false, fault = false;
+            try
+            {
+                CavalierLevelSessions.CheckObserved = (action, prior, result) =>
+                {
+                    try
+                    {
+                        if (!ReferenceEquals(action.CharacterClass, graph.Class)) return;
+                        if (calls.Count >= 128) { fault = true; return; }
+                        var index = choices.FindIndex(item => ReferenceEquals(item, action));
+                        if (index < 0) { index = choices.Count; choices.Add(action); }
+                        var offered = CavalierLevelSessions.Offered;
+                        calls.Add(new JObject { ["action"] = index, ["class"] = graph.Class.AssetGuid,
+                            ["beforeAdmission"] = prior, ["offered"] = offered, ["admitted"] = result,
+                            ["autoLevel"] = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutoLevelup.CurrentValue.ToString() });
+                        observed |= prior && offered && result;
+                    }
+                    catch (Exception) { fault = true; }
+                };
+                CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+            }
+            finally
+            {
+                CavalierLevelSessions.CheckObserved = null;
+                row["committed"] = unit.Descriptor.Progression.GetClassLevel(graph.Class);
+                row["fault"] = fault;
+            }
+            if (fault || !observed) throw new InvalidOperationException("No intact native class admission trace");
         }
 
         private static JObject PlanSheet(UnitEntityData unit, CavalierClassGraph graph)

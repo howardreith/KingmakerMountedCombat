@@ -2112,7 +2112,9 @@ namespace KingmakerMountedCombat.Integration
             internal static void CavalierClassUnlistedPrefix(out CavalierClassList __state) => __state = CavalierClassList.Without();
             internal static void CavalierClassAdmission(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass __instance, ref bool __result)
             {
+                var prior = __result;
                 if (__result) __result = CavalierLevelSessions.Admits(__instance);
+                CavalierLevelSessions.CheckObserved?.Invoke(__instance, prior, __result);
             }
             internal static bool CavalierClassRowPrefix(Kingmaker.UI.LevelUp.CharacterBuildController __instance, Kingmaker.Blueprints.Classes.BlueprintCharacterClass characterClass)
             {
