@@ -56,6 +56,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal Func<BlueprintFeature, bool> AvoidOption;
         private readonly IModLogger logger;
 
+        // Record a pinned selection's whole offer (the native plans).
+        internal bool Offers;
         internal Sprint8Build(IModLogger logger) { this.logger = logger; }
 
         private static CharacterBuildController Builder => Game.Instance.UI.CharacterBuildController;
@@ -208,6 +210,9 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var refusals = new JArray();
                 record[selection.name + "IllegalAttempts"] = refusals;
+                // Everything the selection itself offers now, and the rank the character already has of what is pinned.
+                if (Offers) record[selection.name + "Offered"] = new JArray(items.Where(item => pending.Selection.CanSelect(controller.Preview, controller.State, pending, item)).Select(item => (object)item.Feature.name).ToArray());
+                if (Offers) record[selection.name + "RankBefore"] = controller.Unit.Progression.Features.GetRank(chosen.Feature);
                 foreach (var illegal in items.Where(item => !pending.Selection.CanSelect(controller.Preview, controller.State, pending, item)))
                     refusals.Add(new JObject { ["name"] = illegal.Feature.name, ["accepted"] = controller.SelectFeature(pending, illegal) });
             }
@@ -218,7 +223,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 try
                 {
                     chosen = BuilderFallbackChoice.Pick(items, item => item.Feature != null,
-                        item => item.Feature.GetComponent<AddPet>() == null && !(item.Feature is BlueprintParametrizedFeature),
+                        // A feat with its own list is never a fallback, but that list itself, opened by a pinned feat, offers nothing else.
+                        item => item.Feature.GetComponent<AddPet>() == null && (!(item.Feature is BlueprintParametrizedFeature) || ReferenceEquals(item.Feature, selection)),
                         avoid == null ? (Func<IFeatureSelectionItem, bool>)null : item => avoid(item.Feature),
                         item => pending.Selection.CanSelect(controller.Preview, controller.State, pending, item),
                         item => item.Feature.AssetGuid, item => controller.SelectFeature(pending, item), out avoided);

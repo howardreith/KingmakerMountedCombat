@@ -380,12 +380,17 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                try { autoEnd?.Dispose(); }
-                finally
+                tactician["modeRestored"] = false;
+                tactician["autoEndRestored"] = false;
+                ReturnWhenClear("Turn-based mode", () =>
                 {
-                    tactician["modeRestored"] = TurnModeRestored(mode);
-                    tactician["autoEndRestored"] = autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal;
-                }
+                    try { autoEnd?.Dispose(); }
+                    finally
+                    {
+                        tactician["modeRestored"] = TurnModeRestored(mode);
+                        tactician["autoEndRestored"] = autoEnd != null && autoEnd.Restored && autoEnd.MatchesOriginal;
+                    }
+                });
             }
             tactician["final"] = TacticianWorld(graph, all);
             tactician["everyFinal"] = TacticianEveryShare();

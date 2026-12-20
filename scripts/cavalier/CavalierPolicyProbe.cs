@@ -7,6 +7,7 @@ using System.Reflection.Emit;
 using System.Runtime.Serialization;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
+using Kingmaker.EntitySystem.Entities;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
@@ -230,6 +231,15 @@ public static partial class CavalierChassisProbe
             // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
             MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
             stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
+            // The private members of the native list, which no patch would miss: the same group, whichever of them is gone.
+            lab.Patch(K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetMethod("Require", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicyOtherController", F)));
+            foreach (Type shape in new[] { typeof(NoForcedList), typeof(OtherForcedList), typeof(NoForcedPair), typeof(OtherForcedPair) })
+            {
+                stop(); policyController = shape; string[] without = start();
+                Check(failure == null && whole.Except(without).SequenceEqual(new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" }) && without.Except(whole).Count() == 0 && lines.Count == 1 && lines[0].Contains("m_ForceAttackOfOpportunity") &&
+                    (bool)Invoke(policy, "Lost", "Steal Glory") && Publish(service, read, write) != null, "F1 the native list of forced opportunities, " + shape.Name + ": Mounted Combat starts, Steal Glory's patch is taken back, the class is not offered" + (failure == null ? "" : ": " + failure));
+            }
+            stop(); policyController = typeof(WholeForcedList); string[] fits = start(); Check(failure == null && fits.SequenceEqual(whole) && problem() == null, "control: a controller with the list, the pair and its constructor fits"); policyController = null;
             // Last: the Tactician group stays lost for the check after it.
             impossible("a Tactician patch", add, tactician);
             Check(policy != null && (bool)Get(K("KingmakerMountedCombat.Integration.CavalierTacticianService"), "Inert"), "F1 without that group nobody is lent a feat");
@@ -239,4 +249,13 @@ public static partial class CavalierChassisProbe
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
     public static bool PolicySkip() { return false; }
+    // Controllers of another game version, in the members the product reads by name.
+    static Type policyController;
+    public static void PolicyOtherController(ref Type controller) { if (policyController != null) controller = policyController; }
+    struct OtherPair { public OtherPair(int one) { } }
+    class WholeForcedList { struct AoOPair { public AoOPair(UnitEntityData a, UnitEntityData t) { } } readonly List<AoOPair> m_ForceAttackOfOpportunity = new List<AoOPair>(); public override string ToString() { return m_ForceAttackOfOpportunity.ToString(); } }
+    class NoForcedList { struct AoOPair { public AoOPair(UnitEntityData a, UnitEntityData t) { } } }
+    class OtherForcedList { struct AoOPair { public AoOPair(UnitEntityData a, UnitEntityData t) { } } readonly HashSet<AoOPair> m_ForceAttackOfOpportunity = new HashSet<AoOPair>(); public override string ToString() { return m_ForceAttackOfOpportunity.ToString(); } }
+    class NoForcedPair { readonly List<OtherPair> m_ForceAttackOfOpportunity = new List<OtherPair>(); public override string ToString() { return m_ForceAttackOfOpportunity.ToString(); } }
+    class OtherForcedPair { struct AoOPair { public AoOPair(UnitEntityData a) { } } readonly List<AoOPair> m_ForceAttackOfOpportunity = new List<AoOPair>(); public override string ToString() { return m_ForceAttackOfOpportunity.ToString(); } }
 }

@@ -4,7 +4,7 @@ param($Run)
 function Hit([string]$Step, [int]$Factor, [bool]$Confirmed, [bool]$Charge = $true) {
     $s = Get-KmcPlanStrike $Run $Step -Charge $Charge
     Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual $s.roll.confirmed $Confirmed "$Step confirmation"
-    Assert-KmcPlanFactor $s $Factor $Step -Sneak 1 -Extra ([int]($Confirmed -and $Charge))
+    Assert-KmcPlanFactor $s $Factor $Step -Sneak 1 -Extra ([int]($Confirmed -and $Charge)) -Added $(if ($Charge) { Get-KmcPlanMastery $Run $Step } else { 0 })
     Assert-KmcPlanEqual ((@($s.roll.prepared) | ForEach-Object { "$($_[0]) $($_[2])" }) -join ', ') '1d8 Physical, 1d6 Fire' "$Step weapon damage"
     Assert-KmcPlanEqual @($s.chunks | Where-Object { $_.type -ceq 'Fire' })[0].before 3 "$Step fire"; Assert-KmcPlanEqual @($s.chunks | Where-Object { $_.precision })[0].before 4 "$Step precision"
     return $s

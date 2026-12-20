@@ -292,10 +292,11 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }
             catch (Exception exception) { coldFailures.Add("Challenge target cleanup: " + exception); }
+            foreach (var held in heldReturns) coldFailures.Add(held.Key + " was not returned: the run was stopped");
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             PartyPeace(false);
-            if (coldPause.HasValue && !CavalierDialogShown()) Game.Instance.IsPaused = coldPause.Value;
+            if (coldPause == true) Game.Instance.IsPaused = true; else if (coldPause == false) ResumePlay();
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();
             coldEvidence["assertionPassCount"] = coldPasses;
