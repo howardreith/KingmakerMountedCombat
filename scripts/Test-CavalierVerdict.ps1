@@ -114,6 +114,27 @@ try {
     Refuse 'an unknown case' 'knows no selection "plan/other"' { param($b) (Get-Case $b $one).selection = 'plan/other' }
     Refuse 'a pass without an attempt' 'declared PASS, but the evidence gives NOT RUN' { param($b) (Get-Case $b $one).attempts = @(); Remove-Run $run; Remove-Launch $run }
     Refuse 'cold run without its producer' 'missing prior qualified producer' { param($b) Set-Unrun $b 'plan/own-save' }
+    foreach ($consumer in 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
+        Refuse ("$consumer using a different save") 'missing prior qualified cavalier-' {
+            param($b) Edit-Run $b (Get-RunName $consumer) 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId += '-elsewhere' }
+        }
+    }
+    Refuse 'public producer replaced after failure' 'missing prior qualified cavalier-public-create' {
+        param($b)
+        $sel = 'cavalier-public-create'
+        $case = Get-Case $b $sel
+        $case.attempts += Add-Run $b $sel 'synthetic-cavalier-public-create-02' 'PASS' '2026-12-19T14:00:00Z' @()
+        Edit-Budget { param($j) (Get-Entry $j (Get-RunName $sel)).status = 'failed' }
+    }
+    Refuse 'an admission closed before restoration' 'restoration outside admission' {
+        param($b) Edit-Budget { param($j) $admission = Get-Entry $j (Get-RunName 'cavalier-public-create'); $admission.endedUtc = ([DateTimeOffset]$admission.startedUtc).AddSeconds(34).ToString('o') }
+    }
+    Refuse 'an admission closed before both completions' 'completion outside admission' {
+        param($b) Edit-Budget { param($j) $admission = Get-Entry $j (Get-RunName 'cavalier-public-create'); $admission.endedUtc = ([DateTimeOffset]$admission.startedUtc).AddSeconds(49).ToString('o') }
+    }
+    Refuse 'the outer transaction restored before its staging' 'restoration outside admission or out of order' {
+        param($b) Edit-Receipt $b (Get-RunName 'cavalier-removal') { param($j) $j.restoredAtUtc = ([DateTimeOffset]$j.preparedAtUtc).AddSeconds(3).ToString('o') }
+    }
     $book = Get-Book; $book.recommendation = 'HOLD'
     $case = Get-Case $book 'cavalier-own-cold'; $case.attempts = @($case.attempts[0])
     Remove-Run 'cav08-own-cold-03'; Remove-Launch 'cav08-own-cold-03'
@@ -230,6 +251,11 @@ try {
     Refuse 'a whole-source rejection next to a child acceptance' 'receipt does not accept COMBINED' {
         param($b) $path = Join-Path $reviewFolder 'review.md'; Save-Before $path
         Write-Text $path ([IO.File]::ReadAllText($path).Replace('VERDICT COMBINED: ACCEPT','VERDICT COMBINED: CHANGES REQUIRED'))
+        Set-Reviewed $b
+    }
+    Refuse 'a negative decision on the exact final source' 'Explicit rejection on the reviewed source for OWN' {
+        param($b) $path = Join-Path $reviewFolder 'review.md'; Save-Before $path
+        Write-Text $path ([IO.File]::ReadAllText($path).Replace('VERDICT OWN: ACCEPT','VERDICT OWN: HOLD'))
         Set-Reviewed $b
     }
     foreach ($pin in $contract.acceptedHistory) {

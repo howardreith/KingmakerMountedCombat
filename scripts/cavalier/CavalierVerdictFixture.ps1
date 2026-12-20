@@ -69,6 +69,10 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     $head = [ordered]@{ synthetic = $note; schemaVersion = 1; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; transactionToken = $token }
     $request = [ordered]@{ branch = 'codex/mounted-combat-cavalier-sprint08-' + $script:commit.Substring(0,8) }; foreach ($key in $head.Keys) { $request[$key] = $head[$key] }
     if ($isPlan) { $request.cavalierPlan = [ordered]@{ name = $Selection.Substring(5); sha256 = (Get-Text $Selection) } }
+    if ($Selection -cin 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
+        $parent = if ($Selection -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }
+        $request.cavalierCold = [ordered]@{ producerRunId = (Get-RunName $parent) }
+    }
     Write-Json (Get-RunPath $Run 'runtime-request.json') $request
     Write-Snapshot $Run
     # A game that ended before the removal observer had written anything leaves the observer's request and no record at all.
@@ -96,7 +100,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     }
     Write-Json (Get-ReceiptPath $Run) ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(2).ToString('o'); restoredAtUtc = $started.AddSeconds(18).ToString('o'); modsDigestBefore = $b64; saveInventoryDigestBefore = $c64; restoredModsDigest = $b64; restoredSaveInventoryDigest = $c64
         modsRestored = $true; saveProtectionPassed = $true; baselineImmutable = $true; workingRestored = $true; saveWriteAllowlistPassed = $true; restorationErrors = @(); startupSmokeScenario = $scenario; startupSmokeRewrite = $rewrite })
-    Write-Json (Get-ReceiptPath $Run 'transactions') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(3).ToString('o'); packageSha256 = $(if ($observer) { $script:observerHash } else { $script:packageHash }); beforeDigest = $b64; restoredDigest = $b64; stagingMode = $(if ($base) { 'base-game-only-kmc' } elseif ($observer) { 'live-clone-minus-kmc-plus-observer' } else { 'live-clone-plus-kmc-overlay' }) })
+    Write-Json (Get-ReceiptPath $Run 'transactions') ([ordered]@{ synthetic = $note; runId = $Run; token = $token; phase = 'restored'; preparedAtUtc = $started.AddSeconds(3).ToString('o'); restoredAtUtc = $started.AddSeconds(17).ToString('o'); packageSha256 = $(if ($observer) { $script:observerHash } else { $script:packageHash }); beforeDigest = $b64; restoredDigest = $b64; stagingMode = $(if ($base) { 'base-game-only-kmc' } elseif ($observer) { 'live-clone-minus-kmc-plus-observer' } else { 'live-clone-plus-kmc-overlay' }) })
     if ($base) {
         $digest = Get-Text 'the loader''s files'; Write-Json (Get-RunPath $Run 'base-game-isolation-admission.json') ([ordered]@{ synthetic = $note; runId = $Run; transactionToken = $token; stagingMode = 'base-game-only-kmc'; dependencies = [ordered]@{ dependencyDigest = $digest } })
         $proof = [ordered]@{ synthetic = $note; runId = $Run; stagingMode = 'base-game-only-kmc'; dependencyDigest = $digest; runtimeLoaderInventorySha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-loader-inventory.json')); transactionStateSha256 = (Get-KmcVerdictSha256 (Get-ReceiptPath $Run 'transactions')) }
@@ -232,7 +236,7 @@ $NewSet = {
     $dllBytes = $utf8.GetBytes($note); $script:dll = Get-KmcVerdictHash $dllBytes; $package = New-Package 'synthetic' $script:commit $dllBytes; $script:packageHash = $package.packageSha256
     $observer = New-Package 'synthetic-observer' $script:commit ($utf8.GetBytes('observer, ' + $note)); $script:observerHash = $observer.packageSha256
     $minute = 0
-    $cases = foreach ($selection in @($selections | Sort-Object { $_ -ceq 'cavalier-own-cold' }, { $_ })) {
+    $cases = foreach ($selection in @($selections | Sort-Object { $_ -ceq 'cavalier-own-cold' }, { $_ -cne 'cavalier-public-create' }, { $_ })) {
         $run = Get-RunName $selection; $minute++; $when = ([DateTimeOffset]'2026-12-19T11:00:00Z').AddMinutes($minute); $manual = $selection -clike 'manual/*'; $native = $(if ($manual) { 'synthetic-manual-session' } else { $selection })
         [void](Add-Launch $native $run 'completed' $when); New-SyntheticRun $native $run 'PASS' $when.ToString('o') $wanted[$selection]; Write-Budget; $attempt = Get-KmcVerdictAttempt $lab $run
         if ($manual) {

@@ -378,7 +378,7 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
 }
 
 # ---- One native launch against the candidate. Returns what is wrong with the claim, and what its restoration still owes.
-function New-KmcVerdictCheck { return [pscustomobject]@{ wrong = (New-Object Collections.Generic.List[string]); pending = (New-Object Collections.Generic.List[string]); started = $null; ended = $null; key = $null } }
+function New-KmcVerdictCheck { return [pscustomobject]@{ wrong = (New-Object Collections.Generic.List[string]); pending = (New-Object Collections.Generic.List[string]); started = $null; ended = $null; key = $null; producer = $null } }
 # The same claim about the same bytes, launch and candidate gets the same answer, so it is judged once.
 function Test-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string]$LabRoot, [bool]$ValidatorTest, $Launches) {
     $run = [string](Read-KmcVerdict $Attempt 'runId'); $actual = $(if ($run -cmatch $KmcVerdictRunId) { Get-KmcVerdictAttempt $LabRoot $run $Launches })
@@ -424,9 +424,36 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
     foreach ($name in $needs) { if ($name -cnotin $names) { if ($claimed -ceq 'PASS') { $wrong.Add('a pass needs its ' + $name) } } elseif ($name -cne 'observer-result.json') { $doc[$name] = Read-KmcVerdictJson (Join-Path $folder $name) } }
     if (-not $observed -and @($names | Where-Object { $_ -cin $KmcVerdictObserverFiles }).Count -ne 0) { $wrong.Add('it holds a file of the removal observer, which did not watch this run') }
     $request = $doc['runtime-request.json']; $result = $doc['runtime-result.json']; $game = $doc['runtime-game-result.json']; $orchestration = $doc['orchestration.json']
+    $outcome.producer = [string](Read-KmcVerdict $request 'cavalierCold.producerRunId')
     $staging = $(if (Test-Path -LiteralPath $staged -PathType Leaf) { Read-KmcVerdictJson $staged }); $receipts = @($staging, $sum | Where-Object { $null -ne $_ })
     if (-not (Test-KmcVerdictWithin $launch (Get-KmcVerdictBegun $LabRoot $run)) -or @($receipts | Where-Object { -not (Test-KmcVerdictWithin $launch (Read-KmcVerdict $_ 'preparedAtUtc')) }).Count -ne 0) { $wrong.Add('its evidence is not of this launch') }
     foreach ($text in (Get-KmcVerdictDebt $LabRoot $run)) { $outcome.pending.Add($text) }
+    if ($claimed -ceq 'PASS') {
+        # Failed launches can be recovered later. A successful admission includes both
+        # restores and both completion records, all after their respective starts.
+        $start = ConvertTo-KmcVerdictTime (Read-KmcVerdict $result 'startedAtUtc')
+        $last = $start
+        foreach ($receipt in @($sum,$staging)) {
+            $when = Read-KmcVerdict $receipt 'preparedAtUtc'
+            $time = ConvertTo-KmcVerdictTime $when
+            if (!(Test-KmcVerdictWithin $launch $when) -or $time -lt $last) { $wrong.Add('invalid preparation order') }
+            $last = $time
+        }
+        foreach ($receipt in @($staging,$sum)) {
+            $when = Read-KmcVerdict $receipt 'restoredAtUtc'
+            $time = ConvertTo-KmcVerdictTime $when
+            if (!(Test-KmcVerdictWithin $launch $when) -or $time -lt $last) { $wrong.Add('restoration outside admission or out of order') }
+            $last = $time
+        }
+        foreach ($record in @($result,$orchestration)) {
+            $when = Read-KmcVerdict $record 'completedAtUtc'
+            if (!(Test-KmcVerdictWithin $launch $when) -or (ConvertTo-KmcVerdictTime $when) -lt $last -or
+                !(Test-KmcVerdictWithin $launch (Read-KmcVerdict $record 'startedAtUtc')) -or
+                (ConvertTo-KmcVerdictTime (Read-KmcVerdict $record 'startedAtUtc')) -gt (ConvertTo-KmcVerdictTime (Read-KmcVerdict $sum 'preparedAtUtc'))) {
+                $wrong.Add('completion outside admission or out of order')
+            }
+        }
+    }
     $synthetic = $run -clike 'synthetic-*' -or @($doc.Values | Where-Object { $null -ne $_.PSObject.Properties['synthetic'] }).Count -ne 0
     if ($synthetic -ne $ValidatorTest) { $wrong.Add($(if ($synthetic) { 'it is a synthetic sample, not a run of the game' } else { 'a validator test takes no real run' })) }
     if ($null -ne $request -and ((Test-KmcVerdictBlank (Read-KmcVerdict $Candidate 'branch')) -or (Read-KmcVerdict $request 'branch') -cne $Candidate.branch)) { $wrong.Add('the request is not of the candidate branch') }
@@ -815,7 +842,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             $check = $(if ($manual) { Test-KmcVerdictPlay $attempt $selection $candidate $LabRoot $ValidatorTest $launches (Read-KmcVerdict $contract 'manualSession') } else { Test-KmcVerdictRun $attempt $selection $candidate $LabRoot $ValidatorTest $launches })
             foreach ($text in $check.wrong) { $refusals.Add($name + $text + '.'); $sound = $false }
             foreach ($text in $check.pending) { $gaps.Add('Restoration of ' + $run + ': ' + $text + '. Next: finish or recover the restoration before any other run.'); $sound = $false }
-            [pscustomobject]@{ name = $name; runId = $run; result = $(if ($claimed -ceq 'PASS' -and -not $sound) { 'NOT RUN' } else { $claimed }); started = $(if ($null -eq $check.started) { [DateTimeOffset]::MinValue } else { $check.started }); ended = $check.ended; key = $check.key; shown = @(Read-KmcVerdictList $check 'shown'); manual = $manual }
+            [pscustomobject]@{ name = $name; runId = $run; result = $(if ($claimed -ceq 'PASS' -and -not $sound) { 'NOT RUN' } else { $claimed }); started = $(if ($null -eq $check.started) { [DateTimeOffset]::MinValue } else { $check.started }); ended = $check.ended; key = $check.key; shown = @(Read-KmcVerdictList $check 'shown'); manual = $manual; producer = (Read-KmcVerdict $check 'producer') }
         })
     }
     # What the passes really showed, asked of the candidate's own readers.
@@ -841,6 +868,19 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $state[$selection] = $computed; $next[$selection] = $step; $why[$selection] = $(if ($computed -ceq 'BLOCKED') { [string](Read-KmcVerdict $blocked 'reason') } else { '' })
     }
 
+    # PRE is the earlier fixture, independent of the new saves. Check REM before its consumer.
+    foreach ($consumer in 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
+        $source = if ($consumer -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }
+        foreach ($cold in @($held[$consumer] | Where-Object { $null -ne $_ -and $_.result -ceq 'PASS' })) {
+            if ((Test-KmcVerdictBlank $cold.producer) -or @($held[$source] | Where-Object {
+                $null -ne $_ -and $_.runId -ceq $cold.producer -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started
+            }).Count -ne 1) {
+                $refusals.Add($cold.runId + ': missing prior qualified ' + $source + ' producer ' + $cold.producer + '.')
+                $cold.result = 'NOT RUN'
+                $shown[$consumer] = @()
+            }
+        }
+    }
     # The launcher fixes the producer and mode for each cold ID (Test-KmcOwnPair). A passing
     # consumer cannot substitute for its producer or for the other mode.
     if ($state['cavalier-own-cold'] -ceq 'PASS') {
@@ -975,6 +1015,13 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         elseif ($level -ceq 'blocking') { $gaps.Add('Open blocking issue ' + $id + ': ' + [string]$issue.text) }
     }
 
+    if ($null -ne $candidate) {
+        foreach ($key in $seenDecisions.Keys) {
+            if ($key.StartsWith($candidate.reviewed + '|') -and !$seenDecisions[$key]) {
+                $refusals.Add('Explicit rejection on the reviewed source for ' + $key.Substring(41) + '.')
+            }
+        }
+    }
     $recommendation = $(if ($refusals.Count -eq 0 -and $gaps.Count -eq 0) { $KmcVerdictComplete } else { 'HOLD' }); $declared = [string](Read-KmcVerdict $Ledger 'recommendation')
     if ($declared -cne $recommendation) { $refusals.Add('The ledger claims "' + $declared + '", but its evidence gives "' + $recommendation + '".'); $recommendation = 'HOLD' }
     return [pscustomobject]@{ recommendation = $recommendation; label = $(if ($ValidatorTest) { 'VALIDATOR TEST ONLY: ' } else { '' }) + $recommendation; checked = $KmcVerdictChecked; beyond = $KmcVerdictBeyond; refusals = $refusals; gaps = $gaps; cases = $state; points = $judged; rows = $rows }
