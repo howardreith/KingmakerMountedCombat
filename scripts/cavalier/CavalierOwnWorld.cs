@@ -121,9 +121,12 @@ public static partial class CavalierChassisProbe
             {
                 own["mode"] = new JArray(false, true, true, true); var rows = new JArray(); own["rounds"] = rows; OrderStubs.TurnBased = true; Fight(true); Enlist(); int token = 1;
                 // Another order of initiative: the same one begun with somebody else, or the other way round.
-                if (orderFault.StartsWith("order-")) { string asked = orderFault.Substring(6); if (asked.StartsWith("r")) { order.Reverse(); asked = asked.Substring(1); } int by = int.Parse(asked) % order.Count; var head = order.Take(by).ToArray(); order.RemoveRange(0, by); order.AddRange(head); }
+                bool stopOnRider = orderFault.StartsWith("stop-order-", StringComparison.Ordinal);
+                string initiative = stopOnRider ? orderFault.Substring(5) : orderFault;
+                if (initiative.StartsWith("order-")) { string asked = initiative.Substring(6); if (asked.StartsWith("r")) { order.Reverse(); asked = asked.Substring(1); } int by = int.Parse(asked) % order.Count; var head = order.Take(by).ToArray(); order.RemoveRange(0, by); order.AddRange(head); }
                 // Whoever is next in the order of initiative: everybody has one turn in a round, the mount inside its rider's.
-                while (Timed(until).Length != 0)
+                // After the last effect the host still waits for an observed turn outside the pair.
+                while (Timed(until).Length != 0 || (ReferenceEquals(OrderStubs.Current, units["rider"]) != stopOnRider))
                 {
                     if (token > 400) throw new InvalidOperationException("An effect never ended"); Next();
                     rows.Add(new JObject { { "turn", new JObject { { "turnBased", true }, { "round", game.TurnBasedCombatController.RoundNumber }, { "unit", OrderStubs.Current.UniqueId }, { "status", "Acting" }, { "token", ++token }, { "acting", false } } }, { "real", frame / 60.0 }, { "state", Own(false) } });

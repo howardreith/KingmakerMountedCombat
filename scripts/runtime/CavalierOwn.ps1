@@ -231,14 +231,17 @@ function Assert-KmcOwnExpiries($Rows, $Calm, $First, $Final, $Pair, [double]$Unt
 # every turn (the same units in the same order in every round, no round left out), so each end is bound to the first such turn.
 function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until) {
     $rows = @($Rows); $m = @($Mode)
-    if ($m.Count -ne 4 -or $m[1] -ne $true -or $m[2] -ne $true -or $m[3] -ne $true) { throw 'The turn-based and automatic-End preferences were not set and restored exactly.' }
+    if ($Mode -isnot [array] -or $m.Count -ne 4 -or $m[0] -isnot [bool] -or $m[1] -isnot [bool] -or
+        $m[2] -isnot [bool] -or $m[3] -isnot [bool] -or !$m[1] -or !$m[2] -or !$m[3]) {
+        throw 'The turn-based and automatic-End preferences were not set and restored exactly.'
+    }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
     $ids = @($First.units | ForEach-Object { [string]$_.id }); $next = @{}; $seen = @{}; $before = $null
     # SortedUnits includes the mounted partner outside the UI tracker. The pair has only the rider's turn.
     $due = @($ids | Where-Object { $_ -cne [string]$Pair.mount } | Sort-Object)
     foreach ($row in $rows) {
         $what = "round $($row.turn.round), turn of $($row.turn.unit)"; Assert-KmcOwnRecord $row.state $what -Turns
-        if ($row.turn.turnBased -ne $true -or -not (Test-KmcPlanInteger $row.turn.round) -or $ids -cnotcontains [string]$row.turn.unit -or -not (Test-KmcPlanInteger $row.turn.token) -or $row.turn.token -eq 0) { throw "$what is no turn of an observed unit." }
+        if ($row.turn.unit -isnot [string] -or $row.turn.turnBased -isnot [bool] -or !$row.turn.turnBased -or -not (Test-KmcPlanInteger $row.turn.round) -or $ids -cnotcontains [string]$row.turn.unit -or -not (Test-KmcPlanInteger $row.turn.token) -or $row.turn.token -eq 0) { throw "$what is no turn of an observed unit." }
         Assert-KmcOwnLines $ids $row.state.roster "$what shows another combat roster"
         if ($row.turn.unit -ceq $Pair.mount) { throw "$what gives the ridden mount an independent turn." }
         $one = "$($row.turn.round)/$($row.turn.unit)"; if ($seen.ContainsKey($one)) { throw "A unit has two recorded turns in one round ($one)." }; $seen[$one] = $true
@@ -253,6 +256,7 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     # Every whole round holds a turn of each of them.
     for ($round = $rows[0].turn.round + 1; $round -lt $rows[-1].turn.round; $round++) { $had = @($rows | Where-Object { $_.turn.round -eq $round } | ForEach-Object { [string]$_.turn.unit } | Sort-Object); if (($had -join ',') -cne ($due -join ',')) { throw "Round $round has no turn of $(@($due | Where-Object { $had -cnotcontains $_ }) -join ', ')." } }
     if ($rows[-1].turn.round -lt $rows[0].turn.round + 2) { throw 'The turn-based run never passed two rounds.' }
+    if ($before.turn.unit -ceq $Pair.rider) { throw 'The final turn must be outside the mounted pair.' }
     Assert-KmcOwnRecord $Final 'the final record' -Whole -Turns; Assert-KmcOwnSpaced $First $Until 'the first record'
     Assert-KmcOwnLines $ids $Final.roster 'The final record shows another combat roster'
     if ([double]$Final.gameSeconds -lt [double]$before.state.gameSeconds -or [Math]::Abs([double]$Final.turnStart - [double]$before.state.turnStart) -gt 0.001) { throw 'The final record is not of the last turn.' }

@@ -254,6 +254,15 @@ Refuse $readCross $real 'brought back another pair' 'the same two as a new pair'
 
 # Turn by turn.
 Refuse $readCold $turns 'not set and restored' 'a preference that was not returned' { param($e) $e.cold.party.mode[2] = $false }
+foreach ($slot in 0..3) {
+    Refuse $readCold $turns 'not set and restored' "an empty preference array in slot $slot" { param($e) $e.cold.party.mode[$slot] = @() }
+    Refuse $readCold $turns 'not set and restored' "a string preference in slot $slot" { param($e) $e.cold.party.mode[$slot] = 'true' }
+}
+foreach ($seat in 'order-0','order-r0') {
+    $stopped = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03' ("stop-" + $seat))
+    Check ($stopped.cold.party.rounds[-1].turn.unit -ceq $ids.rider.id) "the truncated fixture ends on the rider ($seat)"
+    Refuse $readCold $stopped 'outside the mounted pair' "a terminal rider turn ($seat)" { param($e) }
+}
 # The last round in which an effect of one unit is still there, as the index of the first row without it.
 function First-Without($Rows, [string]$Name, [string]$Like) { for ($i = 1; $i -lt $Rows.Count; $i++) { if ($null -eq (Effect $Rows[$i].state $Name $Like)) { return $i } }; return $Rows.Count }
 Check ($turns.cold.party.rounds[0].state.roster.Count -eq 8 -and
