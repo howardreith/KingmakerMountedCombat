@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
@@ -45,9 +46,9 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -87,7 +88,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result);
-                case "move": return PlanMoveHome(actor, result);
+                case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
                 case "wait": return PlanAwait(game, step, unit, result);
@@ -95,6 +96,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "retrain": return PlanRetrain(game, graph, step, actor, result);
                 case "observe":
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
+                    // Whom the actor's ability could take now, by the native question alone: nothing is ordered.
+                    if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
                     return PlanFrames(0);
             }
             throw new InvalidOperationException("Plan vocabulary");
@@ -167,6 +170,23 @@ namespace KingmakerMountedCombat.Diagnostics
             return point;
         }
 
+        // The point on the walking surface right above or below another one. The native nearest point keeps the height it is asked with, and a ground
+        // order to a point off the surface ends at the surface's nearest point in space, which on a slope lies aside.
+        private static Vector3 PlanOnSurface(Vector3 point)
+        {
+            var node = ObstacleAnalyzer.GetNearestNode(point).node as Pathfinding.TriangleMeshNode;
+            if (node == null) throw new InvalidOperationException("No walking surface at the goal of the ground order");
+            point.y = PlanHeight((Vector3)node.GetVertex(0), (Vector3)node.GetVertex(1), (Vector3)node.GetVertex(2), point);
+            return point;
+        }
+
+        // The height of the plane through three points at the place of a fourth.
+        private static float PlanHeight(Vector3 a, Vector3 b, Vector3 c, Vector3 at)
+        {
+            var normal = Vector3.Cross(b - a, c - a);
+            return a.y - (normal.x * (at.x - a.x) + normal.z * (at.z - a.z)) / normal.y;
+        }
+
         // A lane distance from the arena's start, or the first free visible point between min and max metres of another unit and, with
         // beside, also between least and most metres of a second one.
         private Vector3 PlanPoint(JObject step, UnitEntityData moving)
@@ -190,11 +210,145 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanFrames(5);
         }
 
-        // The mounted pair (or one unit on foot) returns to the arena's start by the native ground order.
-        private IEnumerator PlanMoveHome(UnitEntityData actor, JObject result)
+        // What a unit's movement covered, frame by frame: metres, the game seconds of the frames in which it moved, and its speed. A speed that
+        // changes on the way begins another part, so a walk at one speed is one part. With path, only the walk along the mover's path counts: the step
+        // that ends the path is its last, whatever moves the unit afterwards is its shift, and a path that goes on begins another part.
+        private sealed class PlanPace
         {
-            var goal = PlanLanePoint(0f);
+            private readonly bool path;
+            private bool walked;
+            private bool over;
+            internal double Shift { get; private set; }
+            private readonly UnitEntityData mover;
+            private Vector3 last;
+            private double at;
+            internal readonly JArray Parts = new JArray();
+
+            internal PlanPace(UnitEntityData unit, bool path)
+            {
+                this.path = path;
+                mover = unit;
+                last = unit.Position;
+                at = CavalierPlanTrace.Now;
+            }
+
+            // After the walk: a push counts as shift, and the parts stay as they are.
+            internal void Rest()
+            {
+                Shift += BannerDistance(mover.Position, last);
+                last = mover.Position;
+            }
+
+            internal void Sample()
+            {
+                var step = BannerDistance(mover.Position, last);
+                var now = CavalierPlanTrace.Now;
+                var walks = CavalierMoverSpeed.Walks(mover);
+                if (step > 0f && path && over && !walks) Rest();
+                else if (step > 0f)
+                {
+                    var speed = mover.Stats.Speed.ModifiedValue;
+                    var part = Parts.Count == 0 ? null : (JArray)Parts[Parts.Count - 1];
+                    if (part == null || over || (int)part[2] != speed) Parts.Add(part = new JArray(0d, 0d, speed, 0, 0));
+                    part[0] = (double)part[0] + step;
+                    part[1] = (double)part[1] + now - at;
+                    // The frames it moved in, and in how many of them it was still on its path afterwards.
+                    part[3] = (int)part[3] + 1;
+                    if (walks) part[4] = (int)part[4] + 1;
+                    last = mover.Position;
+                }
+                if (path)
+                {
+                    walked |= walks;
+                    over = walked && !walks;
+                }
+                at = now;
+            }
+        }
+
+        // A mounted charge as the mover's own native agent has it, in every frame from the order to its end.
+        private sealed class PlanChargeWatch
+        {
+            private static readonly FieldInfo Braking = typeof(UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic);
+            private readonly UnitEntityData mover;
+            private readonly Func<int> frame;
+            private readonly PlanPace pace;
+            private readonly JObject into;
+            private readonly JArray frames = new JArray();
+            private readonly JArray ways = new JArray();
+            private readonly JObject charging = new JObject { ["begun"] = 0, ["held"] = 0, ["bare"] = 0, ["loose"] = 0, ["ended"] = null };
+            private Vector2? way;
+            private bool final;
+            private bool on;
+            private Vector3 last;
+            private double at;
+
+            internal PlanChargeWatch(UnitEntityData unit, JObject result, Func<int> frame)
+            {
+                mover = unit;
+                this.frame = frame;
+                pace = new PlanPace(unit, false);
+                last = unit.Position;
+                at = CavalierPlanTrace.Now;
+                into = result;
+                result["run"] = pace.Parts;
+                result["braking"] = (float)Braking.GetValue(unit.View.AgentASP);
+                result["frames"] = frames;
+                result["ways"] = ways;
+                result["charging"] = charging;
+            }
+
+            private void Count(string what) { charging[what] = (int)charging[what] + 1; }
+
+            internal void Sample()
+            {
+                pace.Sample();
+                var agent = mover.View.AgentASP;
+                var speed = agent.MaxSpeedOverride;
+                var now = CavalierPlanTrace.Now;
+                var step = BannerDistance(mover.Position, last);
+                // How often the charge began, the frames it lasted, those of them without a set speed, the moves outside it, and the frame it was over.
+                if (agent.IsCharging)
+                {
+                    if (!on) Count("begun");
+                    Count("held");
+                    if (speed == null) Count("bare");
+                }
+                else
+                {
+                    if (on) charging["ended"] = frame();
+                    if (step > 0f) Count("loose");
+                }
+                on = agent.IsCharging;
+                // The point the mover steers to; with its last step native has dropped the path, and the point of the frame before was that step's.
+                List<Vector3> path;
+                int next;
+                Vector2 point;
+                if (MountedAgentSteering.TryRead(agent, out path, out next, out point))
+                {
+                    if (way != point) ways.Add(new JArray(point.x, point.y, path.Count - next));
+                    way = point;
+                    final = next >= path.Count - 1;
+                }
+                // Each frame of the run: its seconds and metres, how far that point was before it, whether it ends the path, and the speed set on the mover.
+                if (step > 0f)
+                    frames.Add(new JArray(Math.Round(now - at, 4), step, way == null ? (object)null : Vector2.Distance(new Vector2(last.x, last.z), way.Value), final, (object)speed));
+                last = mover.Position;
+                at = now;
+            }
+        }
+
+        // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
+        // order's movement is one entry of walks.
+        private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
+        {
+            var goal = PlanOnSurface(PlanLanePoint(lane));
+            result["goal"] = StrikeXYZ(goal);
             var mover = PlanMountOf(actor) ?? actor;
+            var walks = new JArray();
+            result["walks"] = walks;
+            var shifts = new JArray();
+            result["shifts"] = shifts;
             // An order that ends short of the point (a body in the way) is given again, three times at most.
             for (var order = 1; order == 1 || order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
             {
@@ -203,9 +357,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
                 result["orders"] = order;
                 var given = elapsedSeconds;
-                yield return PlanWait(() => elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty, 20, "the ground order");
+                var pace = new PlanPace(mover, true);
+                walks.Add(pace.Parts);
+                yield return PlanWait(() => { pace.Sample(); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
+                // The walk is measured. Native ends the path and the order in one tick, and the product's ordinary pass, which sees the first move end,
+                // comes after this one in the same update: what is recorded or ordered next waits for the next update.
+                var updates = 0;
+                yield return PlanWait(() => { pace.Rest(); return updates++ != 0; }, 5, "the update after the walk");
+                shifts.Add(pace.Shift);
             }
-            if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from the arena's start");
+            if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);
         }
 
@@ -423,6 +584,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return parent == null ? own : new AbilityData(parent, blueprint);
         }
 
+        private static JArray PlanTargets(AbilityData data, IEnumerable<UnitEntityData> units, Func<UnitEntityData, string> name) =>
+            new JArray(units.Select(unit => (object)new JArray(name(unit), data?.IsAvailable == true, data?.CanTarget(new TargetWrapper(unit)) == true)).ToArray());
+
         private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result)
         {
             result["ability"] = CavalierPlanTrace.Of(blueprint);
@@ -538,9 +702,12 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!(bool)result["mounted"])
             {
                 yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result);
+                // The engine queues the charge's attack as a command of its own when the cast has ended.
+                if (!refuse) yield return PlanWait(() => PlanAttacks(actor, target, since, null) != 0 && PlanQuiet(actor), 20, "the charge's attack");
                 // The native charge may end in an ordinary attack after a failed approach: only its own charged strike counts.
                 result["attacks"] = PlanAttacks(actor, target, since, true);
                 PlanVerdict((int)result["attacks"] != 0, refuse, result, "The charge");
+                result["order"] = planTrace.Events.Skip(since).Where(row => (string)row["k"] == "attack" && (string)row["by"] == PlanName(actor) && (bool)row["charge"]).Select(row => row["order"]).FirstOrDefault();
                 yield break;
             }
             var mount = PlanMountOf(actor);
@@ -557,6 +724,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["ability"] = CavalierPlanTrace.Of(nativeControls.MountedChargeAbility);
             result["policy"] = ready.Reason;
             result["distance"] = BannerDistance(mount.Position, target.Position);
+            result["range"] = MountedChargeGeometry.MaximumRange(mount);
             var admitted = pair.MountedChargeAdmittedCount;
             try { result["clicked"] = Sprint5Fixture.Click(nativeControls, actor, nativeControls.MountedChargeAbility, target); }
             finally { Game.Instance.SelectedAbilityHandler?.DropAbility(); }
@@ -565,8 +733,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
+                var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
                 yield return PlanWait(() =>
                 {
+                    watch.Sample();
                     order = pair.OwnedChargeCommand ?? order;
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
@@ -644,6 +814,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var caster = step["caster"] == null ? null : PlanUnit(step["caster"]);
             var condition = step["condition"] == null ? default(UnitCondition) : (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);
             if (kind == "ready") return PlanReady(unit, true);
+            if (kind == "pause") return PlanPause(game, (int)count, result);
             if (kind == "turn") return PlanNextTurn(game, unit, within, result);
             // A unit with nothing left to do or to answer, for this many frames: in turn-based combat no game time passes inside a turn.
             if (kind == "idle")
@@ -666,6 +837,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 throw new InvalidOperationException("Nothing to wait for");
             }, within, kind);
+        }
+
+        // The native pause for this many frames, with the game time at its two ends.
+        private IEnumerator PlanPause(Game game, int frames, JObject result)
+        {
+            tacticianHoldPause = true;
+            try
+            {
+                game.IsPaused = true;
+                yield return PlanWait(() => game.IsPaused, 5, "the pause");
+                var from = CavalierPlanTrace.Now;
+                var until = planTrace.Frame + frames;
+                yield return PlanWait(() => planTrace.Frame >= until, 20, "the paused frames");
+                result["paused"] = new JArray(from, CavalierPlanTrace.Now, game.IsPaused);
+            }
+            finally { EndHeldPause(); }
+            yield return PlanWait(() => !game.IsPaused, 5, "the end of the pause");
         }
 
         // ---- progression

@@ -111,7 +111,7 @@ public static partial class CavalierChassisProbe
         bool Walk(string name, Func<Vector3> goal, Func<bool> near)
         {
             string mover = Mover(name); var unit = units[mover]; var pair = mover == "riderMount" && Riding; float pace = Pace(mover); const float tick = 1f / 30f; var c = unit.CombatState.Cooldown; bool whole = true;
-            Ground.Moving.Add(unit); if (pair) Ground.Moving.Add(units["rider"]);
+            Ground.Moving.Add(unit); if (pair) Ground.Moving.Add(units["rider"]); FlameWorld.Follow(); FlameWorld.Walking.Add(unit);
             try
             {
                 // Turning on the spot carries the rider a little: he moves himself, so nobody has left him.
@@ -122,7 +122,7 @@ public static partial class CavalierChassisProbe
                     var at = unit.Position; var to = Round(unit, at, goal()); float left = Ground.Apart(at, to), step = Math.Min(pace * tick, left); if (left < 0.001f) break; Face(mover, to); var face = faces[mover]; Put(mover, new Vector3(at.x + face.x * step, 0f, at.z + face.z * step)); Pass(tick);
                 }
             }
-            finally { Ground.Moving.Remove(unit); Ground.Moving.Remove(units["rider"]); }
+            finally { Ground.Moving.Remove(unit); Ground.Moving.Remove(units["rider"]); FlameWorld.Walking.Remove(unit); FlameWorld.Follow(); }
             return whole;
         }
         // An attacker walks until the target is in his reach; a mounted pair when the mount's body is as near as the rider's own weapon reaches,

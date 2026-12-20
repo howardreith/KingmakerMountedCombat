@@ -184,7 +184,20 @@ Check 'the compiled Horse fact registers exactly one ISceneHandler row, as produ
 # fact; repeated-world fixtures hold no Paladin, so the contract treats it as foreign (checked below). The same holds
 # for the Cavalier's: the Challenge mark (a buff), the combat use of an order's ability and the Order of the Sword's
 # honor. No such fixture holds a Cavalier; one that did would need a revision that counts these facts.
-$factOwned=@('DivineMountSpellResistance','CavalierChallengeMark','CavalierCombatUse','CavalierHonorBonus'|ForEach-Object{'KingmakerMountedCombat.Integration.'+$_})
+# The Order of the Flame's (Sprint 07), each read against the native fact lifecycle:
+#  CavalierGloriousChain (the level 1 feature) hears damage, the own mark's buffs, the end of the fight and the area.
+#  CavalierGloriousOffer (a buff of one round, two in turn-based combat) hears the turns that end its window.
+#  CavalierFoolhardyRush (the level 2 feature) hears the initiative rolls.
+#  CavalierRush (a buff of the same length) hears the turns, the start of a command and the end of the fight.
+#  CavalierDauntingSuccess (the level 8 feature) hears applied abilities, for a touch spell's critical hit.
+# None subscribes itself. Fact.TurnOn subscribes a fact's components, once each; Fact.TurnOff takes them off the bus before
+# it calls them. A save turns every unit's facts off and on again; a retraining turns the unit's off and makes new ones; a
+# load and the way to the main menu dispose of every unit of the old world first. Losing the feature, the end of the buff
+# and disposing of the unit turn them off. The copy that a level-up shows is turned on, so its three features listen too
+# while the window is open; it is disposed at each change, at the end and on cancelling.
+# Test-CavalierBlaze runs these steps on the native bus for all five.
+$factOwned=@('DivineMountSpellResistance','CavalierChallengeMark','CavalierCombatUse','CavalierHonorBonus',
+ 'CavalierGloriousChain','CavalierGloriousOffer','CavalierFoolhardyRush','CavalierRush','CavalierDauntingSuccess'|ForEach-Object{'KingmakerMountedCombat.Integration.'+$_})
 Check 'every compiled production EventBus subscriber type is reviewed: process-owned, the Horse fact, the Divine Mount fact or a Cavalier fact' {
  $reviewed=@($contract.processOwned|ForEach-Object{$_.type})+@($horseFact[0])+$factOwned
  if((Sorted $eventBus.Keys)-cne(Sorted $reviewed)){throw ('Production subscriber types changed without a contract revision: '+(Sorted $eventBus.Keys))}

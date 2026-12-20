@@ -241,13 +241,14 @@ public static class CavalierPlanProbe
     // ---- the ground order back to the arena's start, on the product's own iterator; the order itself moves the unit as told here
     static Queue<float> reached; static int groundOrders; static UnitEntityData walker;
     public static bool Origin(ref UnityEngine.Vector3 __result) { __result = new UnityEngine.Vector3(0f, 0f, 0f); return false; }
+    public static bool Level(UnityEngine.Vector3 point, ref UnityEngine.Vector3 __result) { __result = point; return false; }
     public static bool Nobody(ref UnitEntityData __result) { __result = null; return false; }
     public static bool AtOnce(ref IEnumerator __result) { __result = new object[0].GetEnumerator(); return false; }
     public static bool Walk() { groundOrders++; Set(walker, "m_Position", new UnityEngine.Vector3(reached.Dequeue(), 0f, 0f)); return false; }
     static void Returning(Harmony12.HarmonyInstance harmony)
     {
         Type type = K("Diagnostics.RuntimeAutomationHost"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
-        stub(type.GetMethod("PlanLanePoint", F), "Origin"); stub(type.GetMethod("PlanMountOf", F), "Nobody"); stub(type.GetMethod("PlanReady", F), "AtOnce"); stub(typeof(Kingmaker.UI.Selection.SelectionManager).GetMethod("SelectUnit", F), "Skip");
+        stub(type.GetMethod("PlanLanePoint", F), "Origin"); stub(type.GetMethod("PlanOnSurface", F), "Level"); stub(type.GetMethod("PlanMountOf", F), "Nobody"); stub(type.GetMethod("PlanReady", F), "AtOnce"); stub(typeof(Kingmaker.UI.Selection.SelectionManager).GetMethod("SelectUnit", F), "Skip");
         stub(typeof(Kingmaker.Controllers.Clicks.Handlers.ClickGroundHandler).GetMethod("MoveSelectedUnitsToPoint", new[] { typeof(UnityEngine.Vector3), typeof(bool) }), "Walk");
         var shown = typeof(Kingmaker.UI.Selection.SelectionManager).GetProperty("Instance"); object held = shown.GetValue(null, null); shown.GetSetMethod(true).Invoke(null, new object[] { Blank<Kingmaker.UI.Selection.SelectionManager>() });
         try
@@ -255,13 +256,22 @@ public static class CavalierPlanProbe
             Func<float[], string[]> move = places =>
             {
                 walker = Unit("id-walker"); Set(walker, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(walker)); Set(walker, "m_Position", new UnityEngine.Vector3(9f, 0f, 0f)); reached = new Queue<float>(places); groundOrders = 0; object host = Blank(type); var result = new JObject(); string why = "";
-                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMoveHome", F).Invoke(host, new object[] { walker, result }), (Action)(() => { }) });
+                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMove", F).Invoke(host, new object[] { walker, 0f, result }), (Action)(() => { }) });
                 try { while (flat.MoveNext()) Set(host, "elapsedSeconds", (double)Get(host, "elapsedSeconds") + 0.6); } catch (InvalidOperationException error) { why = error.Message; }
                 return new[] { groundOrders + "/" + result["orders"] + "/" + (result["gap"] == null ? "none" : result["gap"].ToString()), why };
             };
+            Func<float, float, float, UnityEngine.Vector3> at = (x, y, z) => new UnityEngine.Vector3(x, y, z); Func<UnityEngine.Vector3[], float> height = p => (float)type.GetMethod("PlanHeight", F).Invoke(null, new object[] { p[0], p[1], p[2], p[3] });
+            float slope = height(new[] { at(-2f, 9f, 18f), at(-2f, 12f, 24f), at(4f, 9.6f, 18f), at(1f, -50f, 21f) }), turned = height(new[] { at(-2f, 9f, 18f), at(4f, 9.6f, 18f), at(-2f, 12f, 24f), at(1f, 70f, 21f) }), flat7 = height(new[] { at(0f, 7f, 0f), at(0f, 7f, 5f), at(5f, 7f, 0f), at(1f, 0f, 1f) });
+            Check(Math.Abs(slope - 10.8f) < 0.001f && Math.Abs(turned - 10.8f) < 0.001f && Math.Abs(flat7 - 7f) < 0.001f, "the goal of a ground order takes the height of the walking triangle under it, whatever height it is asked with");
+            FieldInfo braking = typeof(Kingmaker.View.UnitMovementAgentBase).GetField("m_Acceleration", BindingFlags.Instance | BindingFlags.NonPublic); Check(braking != null && braking.FieldType == typeof(float), "the native mover has the braking rate that the engine reads");
             Check(move(new[] { 0f })[0] == "1/1/0", "a ground order that arrives is given once");
             Check(string.Join(" ", move(new[] { 4f, 0f })) == "2/2/0 ", "one that ends short is given again, and the number is recorded");
-            string[] blocked = move(new[] { 4f, 3f, 2f, 0f }); Check(blocked[0] == "3/3/none" && blocked[1].Contains("2 m from the arena's start"), "after three short orders the step fails: " + blocked[1]);
+            // A walk of nine steps of one metre, a tenth of a second of game time each, after two idle frames; the speed changes on the way.
+            walker = Unit("id-walker"); Set(walker.Descriptor, "Stats", new CharacterStats(walker.Descriptor)); walker.Stats.Speed.BaseValue = 40; Set(walker, "Commands", new Kingmaker.UnitLogic.Commands.UnitCommands(walker)); reached = new Queue<float>(new[] { 9f }); object walking = Blank(type); var seen = new JObject();
+            var steps = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new[] { type.GetMethod("PlanMove", F).Invoke(walking, new object[] { walker, 0f, seen }), (Action)(() => { }) });
+            for (int i = 0; steps.MoveNext(); i++) { Set(walking, "elapsedSeconds", (double)Get(walking, "elapsedSeconds") + 0.1); Game.Instance.Player.GameTime += TimeSpan.FromSeconds(0.1); if (i >= 2 && i < 11) { Set(walker, "m_Position", new UnityEngine.Vector3(10f - i, 0f, 0f)); if (i == 5) walker.Stats.Speed.BaseValue = 30; } }
+            var walks = (JArray)seen["walks"]; Check(walks.Count == 1 && walks[0].Count() == 2 && Math.Abs((double)walks[0][0][0] + (double)walks[0][1][0] - 9) < 0.01 && Math.Abs((double)walks[0][0][1] + (double)walks[0][1][1] - 0.9) < 0.01 && (int)walks[0][0][2] == 40 && (int)walks[0][1][2] == 30 && (int)walks[0][0][3] + (int)walks[0][1][3] == 9 && (int)walks[0][1][4] == 0, "a walk is measured from its first step to its last, in parts of one speed with their frames: " + walks.ToString(Newtonsoft.Json.Formatting.None));
+            string[] blocked = move(new[] { 4f, 3f, 2f, 0f }); Check(blocked[0] == "3/3/none" && blocked[1].Contains("2 m from its point of the lane"), "after three short orders the step fails: " + blocked[1]);
         }
         finally { shown.GetSetMethod(true).Invoke(null, new object[] { held }); }
     }
@@ -463,11 +473,10 @@ public static class CavalierPlanProbe
         var area = Blank<Kingmaker.Blueprints.Area.BlueprintArea>(); area.AssetGuid = "area"; object loader = Blank(typeof(Game).GetField("m_SceneLoader", F).FieldType); Set(loader, "CurrentlyLoadedArea", area); Set(game, "m_SceneLoader", loader); Set(admission, "Rider", rider); Set(admission, "Horse", pet);
     }
 
-    static IEnumerator HeldPause(Type type, object host, Game game)
+    // The plan's own pause step, inside the release that every end of a plan runs.
+    static IEnumerator PausedPlan(Type type, object host, Game game, JObject result)
     {
-        Set(host, "tacticianHoldPause", true);
-        try { try { game.IsPaused = true; for (int i = 0; i < 5; i++) yield return null; } finally { type.GetMethod("EndHeldPause", F).Invoke(host, null); } }
-        finally { type.GetMethod("PlanRelease", F).Invoke(host, null); }
+        try { yield return type.GetMethod("PlanPause", F).Invoke(host, new object[] { game, 20, result }); } finally { type.GetMethod("PlanRelease", F).Invoke(host, null); }
     }
 
     static void Interrupted(Harmony12.HarmonyInstance harmony, Game game)
@@ -525,20 +534,20 @@ public static class CavalierPlanProbe
             {
                 if (end == "as planned" && !clears) continue;
                 object host = start(scenario); Admit(host, game, rider, root); Set(host, "plan", JObject.Parse("{\"steps\":[{\"id\":\"a\",\"done\":{}}],\"finish\":{}}")); Set(host, "planUnits", new Dictionary<string, UnitEntityData>()); Set(host, "planSelection", new[] { rider, other });
-                var setting = mode(); Set(host, "planMode", turns()); Set(host, "planAutoEnd", ends());
-                object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => 1), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null); Set(host, "planTrace", trace); mounted = true;
-                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { HeldPause(type, host, game), Delegate.CreateDelegate(typeof(Action), host, type.GetMethod("PlanLive", F)) }); Set(host, "challengeRulesSequence", flat);
+                var setting = mode(); Set(host, "planMode", turns()); Set(host, "planAutoEnd", ends()); int frame = 1;
+                object trace = Activator.CreateInstance(K("Diagnostics.CavalierPlanTrace"), F, null, new object[] { typeof(CavalierPlanProbe).GetMethod("Die", F), (Func<UnitEntityData, string>)(u => null), (Func<int>)(() => frame++), (Func<bool>)(() => true), new UnitEntityData[0], (Func<RuleAttackWithWeapon, Kingmaker.UnitLogic.Commands.Base.UnitCommand>)(a => null) }, null); Set(host, "planTrace", trace); mounted = true; var result = new JObject();
+                var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { PausedPlan(type, host, game, result), Delegate.CreateDelegate(typeof(Action), host, type.GetMethod("PlanLive", F)) }); Set(host, "challengeRulesSequence", flat);
                 for (int i = 0; i < 3; i++) flat.MoveNext(); bool inside = pausedNow && (bool)Get(host, "tacticianHoldPause"); var plan = (JObject)Get(host, "plan"); pauseWrites.Clear();
                 if (end == "as planned")
                 {
                     Set(host, "coldPasses", Get(host, "ColdExpectedAssertions")); while (flat.MoveNext()) { } bool first = finish(host, 1), second = finish(host, 2);
-                    Check(inside && !pausedNow && !first && second && clicks == 1 && selections == 1 && modeCalls == 1 && !setting.CurrentValue && manager.SelectedUnits.SequenceEqual(returned) && ((List<string>)Get(host, "coldFailures")).Count == 0 && plan["custodyLost"] == null && ended.StartsWith("PASS"), "a plan that ends as planned settles on its whole admission with play, mode, one dismount and the selection returned, and passes: " + ended);
+                    Check(inside && result["paused"] != null && (bool)result["paused"][2] && !pausedNow && !first && second && clicks == 1 && selections == 1 && modeCalls == 1 && !setting.CurrentValue && manager.SelectedUnits.SequenceEqual(returned) && ((List<string>)Get(host, "coldFailures")).Count == 0 && plan["custodyLost"] == null && ended.StartsWith("PASS"), "a plan that ends as planned settles on its whole admission with play, mode, one dismount and the selection returned, and passes: " + ended);
                     continue;
                 }
                 bool asks = end == "a native message box"; if (asks) open(true); else owner(new string('b', 32));
                 string lost = null; if (!asks) try { flat.MoveNext(); } catch (Exception error) { lost = error.Message; }
                 bool[] early = new[] { finish(host, 1), finish(host, 5) }; bool still = pausedNow && setting.CurrentValue && mounted && manager.SelectedUnits.SequenceEqual(new[] { rider }) && pauseWrites.Count + modeCalls + clicks + selections == 0;
-                Check(inside && !early[0] && !early[1] && still && (asks || lost == "Process or transaction mismatch" && (bool)type.GetMethod("PlanHeld", F).Invoke(host, null)) && (bool)plan["modeHeld"] && (bool)plan["stopHeld"] && (bool)plan["diceReleased"] && (asks ? plan["custodyLost"] == null : (string)plan["custodyLost"] == lost),
+                Check(inside && result["paused"] == null && !(bool)Get(host, "tacticianHoldPause") && !early[0] && !early[1] && still && (asks || lost == "Process or transaction mismatch" && (bool)type.GetMethod("PlanHeld", F).Invoke(host, null)) && (bool)plan["modeHeld"] && (bool)plan["stopHeld"] && (bool)plan["diceReleased"] && (asks ? plan["custodyLost"] == null : (string)plan["custodyLost"] == lost),
                     end + (asks ? "" : ", both locks held") + ": five seconds of cleanup lift no pause, return no mode, dismount nobody and select nobody; the observers are gone");
                 if (clears)
                 {

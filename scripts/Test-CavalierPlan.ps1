@@ -19,7 +19,8 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierFlameWorld.cs, CavalierPlanProbe.cs
+
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
@@ -157,7 +158,7 @@ $mighty = New-KmcPlanSample $kmc 'cav04-plan-mighty-l11-01'; $supreme = New-KmcP
 function Read-Sample([string]$Json, [scriptblock]$Edit) {
     $o = ConvertFrom-Json -InputObject $Json; $p = $o.game.cavalierIsolatedCold.combatFixture.plan
     if ($Edit) { $null = & $Edit $p $o.game.cavalierIsolatedCold.combatFixture $o }
-    return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game }
+    return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game $o.request }
 }
 function Accept([string]$Json, [string]$Name) { $why = Read-Sample $Json $null; $reports = @((ConvertFrom-Json -InputObject $Json).reports); Check ($null -eq $why -and $reports.Count -eq 0) ("OFFLINE ${Name}: the product, the trace and the reader agree on a correct run" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(700, $why.Length)) } elseif ($reports.Count) { ' -- ' + $reports[0] })) }
 function Refused([string]$Got, [string]$Why, [string]$Name) { Check ($Got -and $Got -clike "*$Why*") ("OFFLINE refused ($Why): $Name" + $(if (-not $Got) { ' -- ACCEPTED' } elseif ($Got -cnotlike "*$Why*") { ' -- ' + $Got.Substring(0, [Math]::Min(400, $Got.Length)) })) }
@@ -217,6 +218,11 @@ Refuse $mighty 'hit points' 'a delivery that cost no hit points' { param($p) $r 
 Refuse $mighty 'not the first of its own order' 'a follow-up attack credited as the strike' { param($p) $e = At $p 'charge-trip' 'attack'; $e.first = $false; $e.number = 1 }
 Refuse $mighty 'not the first of its own order' 'the strike of another order' { param($p) (At $p 'charge-trip' 'attack').order = 7 }
 Refuse $mighty 'qualifying strike' 'a strike the product did not mark' { param($p) (At $p 'charge-trip' 'attack').qualifies = $false }
+# A charge the plan has him ride and the record calls one on foot, consistently: the strike unmarked, its request missing from every count.
+function Unseat($Plan, $Holder, [string]$Step, [bool]$Mounted) { $by = $(if ($Mounted) { 1 } else { -1 }); (Row $Plan $Step).result.mounted = $Mounted; (At $Plan $Step 'attack').qualifies = $Mounted; foreach ($f in 'requests','accepted') { $Plan.finish.controls.$f += $by }; foreach ($f in 'nativeCastRequestCount','dispatchAcceptedCount') { $Holder.game.$f += $by } }
+Refuse $gendarme 'Step charge-spearmiss mounted charge' 'a charge on foot where the plan has him ride, in every count' { param($p, $f, $o) Unseat $p $o 'charge-spearmiss' $false }
+Refuse $gendarme 'charge-spearmiss qualifying strike' 'a mounted charge whose strike alone is unmarked' { param($p) (At $p 'charge-spearmiss' 'attack').qualifies = $false }
+Refuse $mighty 'native control count requests' 'a mounted charge missing from the counts alone' { param($p) $p.finish.controls.requests-- }
 Refuse $mighty 'owner of the declared attack die' 'a declared die that decided another roll' { param($p) $d = At $p 'charge-trip' 'die'; $d.rule = 5 }
 foreach ($pair in @('mighty-l11','charge-tripmiss'), @('supreme-l20','charge-critical'), @('gendarme-l20','charge-critical')) {
     $world = New-KmcPlanSample $kmc "cav04-plan-$($pair[0])-01" 'unlinked-delivery'; $got = Read-Sample $world $null
@@ -386,7 +392,7 @@ Refuse $call 'was not turn-based' 'a turn-based step outside any turn' { param($
 Refuse $shield 'attack log' 'a shield bonus the attack log does not show' { param($p) @($p.events | Where-Object { $_.step -ceq 'strike-near' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0].acSources = @() }
 Refuse $shield 'still carried his own shield' 'an ally who kept his starting shield' { param($p) $r = @($p.events | Where-Object { $_.step -ceq 'strike-far' -and $_.k -ceq 'roll' -and $_.by -ceq 't-one' })[0]; $r.acModifiers = @($r.acModifiers) + [pscustomobject]@{ v = 2; d = 'Shield'; s = $null } }
 Refuse $cock 'orders:' 'a held order that another unit fought' { param($p) @($p.events | Where-Object { $_.step -ceq 'settle-running' -and $_.k -ceq 'attack' })[0].by = 'owner' }
-Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { $_.step -ceq 'answer-first' -and $_.k -ceq 'attack' -or $_.step -ceq 'crit-first' -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
+Refuse $cock 'orders:' 'a rider who attacked without an order' { param($p) $a = @($p.events | Where-Object { ($_.step -ceq 'answer-first' -or $_.step -ceq 'crit-first') -and $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0]; $a.opportunity = $false }
 Refuse $cock 'opportunity attacks, not the rider''s four' 'an answer by somebody else' { param($p) @($p.events | Where-Object { $_.k -ceq 'aoo' })[0].unit = 'owner' }
 Refuse $moment 'confirms with a die that was never rolled' 'a confirmation that was neither rolled nor automatic' { param($p) (At $p 'attack-real' 'roll').autoConfirm = $false }
 Refuse $moment 'automatic confirmation' 'an automatic confirmation that shows a die' { param($p) (At $p 'attack-real' 'roll').confirmRoll = 12 }
@@ -458,6 +464,7 @@ $frozen = [IO.File]::ReadAllText((Join-Path $plans 'cockatrice-l15.json')).Repla
 Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -clike '*settle-turns waited in vain*') 'OFFLINE a wait for game time inside a turn never ends'
 
 . (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.
@@ -472,7 +479,12 @@ try {
     $env:COMPLUS_JITMinOpts = $null; [IO.File]::WriteAllText($seen, ''); & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '$gate' -Code 0"; Check ([IO.File]::ReadAllText($seen) -ceq 'start;run Release False ;') 'a gate called from a session runs there, unrestarted'
 } finally { $env:COMPLUS_JITMinOpts = $optimized; Remove-Item -LiteralPath $temp -Recurse -Force }
 $gates = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Test-*.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '(?m)^\. [^\r\n]*Load-CavalierProbe\.ps1' })
-Check ($gates.Count -ge 4 -and @($gates | Where-Object { $text = [IO.File]::ReadAllText($_.FullName); $at = $text.IndexOf('Start-CavalierGate.ps1'); $first = [regex]::Match($text, '(?m)^\s*(Check|Assert|Add-Type|foreach)\b'); $at -lt 0 -or $first.Success -and $first.Index -lt $at }).Count -eq 0) 'every probe gate restarts before its first check'
+# -or and -and bind alike in PowerShell, from left to right: the two conditions stand apart.
+function Test-Restarts([string]$Text) { $call = [regex]::Match($Text, '(?m)^\. [^\r\n]*Start-CavalierGate\.ps1'); $first = [regex]::Match($Text, '(?m)^\s*(Check|Assert|Add-Type|foreach)\b'); return $call.Success -and ((-not $first.Success) -or ($call.Index -lt $first.Index)) }
+$restart = ". (Join-Path `$PSScriptRoot 'cavalier\Start-CavalierGate.ps1')`r`n"; $check = "Check `$true 'a check'`r`n"
+Check ((Test-Restarts ($restart + $check)) -and -not (Test-Restarts $check) -and -not (Test-Restarts ($check + $restart)) -and -not (Test-Restarts ('# ' + $restart + $check))) 'the restart audit takes an early call and refuses a missing, a late and a commented one'
+$late = @($gates | Where-Object { -not (Test-Restarts ([IO.File]::ReadAllText($_.FullName))) } | ForEach-Object { $_.Name })
+Check ($gates.Count -ge 11 -and $late.Count -eq 0) "every probe gate restarts before its first check$(if ($late.Count) { ': ' + ($late -join ', ') })"
 Check ([CavalierPlanProbe]::Run($kmc) -eq 0) 'the compiled engine''s request checks, step shapes, custody, settlement, trace and dice hold on the genuine rules'
 Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); offline plans, readers on offline runs of the compiled product, and the compiled engine, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

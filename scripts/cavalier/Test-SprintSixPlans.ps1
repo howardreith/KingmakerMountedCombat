@@ -51,6 +51,12 @@ Refuse $pawBase 'before he agreed again' 'a consent that outlived its grant' { p
 # Review r01: each counterexample it names.
 function Same([string]$Plan, [string]$Change, [string]$Name) { Accept (New-KmcPlanSample $kmc "cav06-plan-$Plan-01" $Change) "$Plan $Name" }
 foreach ($plan in 'paw-l15','paw-base') { Same $plan 'main-late' 'with the ally''s initiative long after the hostile''s' }
+# The order of the two is what the case is about: without the plan's wait for him the hostile casts while the ally still waits, and the old ward's
+# silence would prove nothing.
+$early = New-KmcPlanSample $kmc 'cav06-plan-paw-base-01' 'main-unwaited'; $unwaited = (ConvertFrom-Json -InputObject $early).game.cavalierIsolatedCold.combatFixture.plan; $late = (ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc 'cav06-plan-paw-base-01' 'main-late')).game.cavalierIsolatedCold.combatFixture.plan
+$hostile = @($unwaited.events | Where-Object { $_.step -ceq 'flare-old' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.unit -ceq 't-caster' }); $asked = @((Row $late 'main-ready').before | Where-Object { $_.unit -ceq 'main' })[0]; $then = @((Row $late 'main-ready').after | Where-Object { $_.unit -ceq 'main' })[0]
+Check ($hostile.Count -eq 1 -and $hostile[0].result -ceq 'Success' -and (At $unwaited 'flare-old' 'save').able[0] -eq $false -and $asked.waits -eq $true -and $then.waits -eq $false) 'OFFLINE in that order the hostile is ready while the ally still waits, and the plan''s wait for him lasts until he is ready'
+Refused (Read-Sample $early $null) 'could not react at the save of flare-old' 'that fight without the wait for the ally'
 Same 'shroud-l15' 'ally-weak' 'with an ally whose hit any reduction swallows'
 Refuse $pawBase 'could not react at the save of flare-old' 'an old ward silent because its recipient still waited for his initiative' { param($p) (At $p 'flare-old' 'save').able[0] = $false }
 Refuse $pawBase 'could not react at the save of flare-old' 'a recipient who could not act' { param($p) (At $p 'flare-old' 'save').able[1] = $false }

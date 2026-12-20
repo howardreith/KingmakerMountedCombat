@@ -1,10 +1,14 @@
 # Cavalier current status · 20 December 2026
 
+## Sprint 07 native milestone · 20 December 2026
+
+**The Order of the Flame is written, and its five plans passed in the game on two builds.** Source `69670465`, Candidate 17/17, exact restoration of all 7 attempts, 109.45 of 180 validation minutes. Two earlier attempts failed; the record says why. What the plans do not show is listed in the record. The class stays hidden. [Sprint 07 record](docs/missions/cavalier/SPRINT-07-NATIVE.md)
+
 ## Sprint 06 native milestone · 20 December 2026
 
 **The Orders of the Shroud and the Paw are written, and their four plans passed in the game.** Source `0901af26`, `0d242bac`, `4b9fb911`, `aefc019e` and `9b8744d7`, exact restoration of all 8 attempts, 154.62 of 180 validation minutes. Four earlier attempts failed; the record gives each cause. Three of the passes were made on an earlier product and stand under plans06-codex-r07 and review06_clock. What the plans do not show is listed in the record. The class stays hidden. [Sprint 06 record](docs/missions/cavalier/SPRINT-06-NATIVE.md)
 
-Next: Sprint 07 (Order of the Flame), then Sprint 08 (breadth and publication).
+Next is private Sprint 08 qualification. The class remains hidden on main.
 
 **Sprint 05 is on main:** merged as `9285b382` (#105), `908896b5` (#108), `9e5c6f19` (#106) and `0aeed110` (#107), branches kept, after `exit05-codex-r02` accepted it.
 

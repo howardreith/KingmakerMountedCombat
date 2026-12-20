@@ -219,7 +219,7 @@ public static partial class CavalierChassisProbe
         {
             var blueprint = (BlueprintActivatableAbility)Print(step["ability"]); var own = units[(string)step["actor"]].Descriptor.ActivatableAbilities.Enumerable.SingleOrDefault(a => ReferenceEquals(a.Blueprint, blueprint)); bool on = (bool)step["on"];
             result["ability"] = blueprint.AssetGuid; result["held"] = own != null;
-            if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); }
+            if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var kept = units[(string)step["actor"]].Descriptor.Buffs; bool there = kept.RawFacts.Any(b => ReferenceEquals(b.Blueprint, blueprint.Buff)); if (on && !there) kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); else if (!on && there) kept.RemoveFact(blueprint.Buff); if (!on && orderFault == "preference-ignored") kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); }
             result["acted"] = own != null && own.IsOn == on;
         }
         // An ordinary opportunity attack of the unit's own, outside any ability of this mod.
@@ -251,8 +251,16 @@ public static partial class CavalierChassisProbe
             game.CombatEngagementController.HandleUnitWillGetUp(unit); prone.Active = false; lying.Remove(unit);
         }
         static bool Lies(UnitEntityData unit, string condition) { if (condition != "Prone") throw new InvalidOperationException("The offline world waits for no " + condition); return unit.Descriptor.State.Prone.Active; }
-        // In real time every unit of a new fight waits for its own initiative; the two orders of the ally and the hostile must not matter.
-        void Initiative(UnitEntityData unit, bool on) { unit.CombatState.Cooldown.Initiative = !on || OrderStubs.TurnBased ? 0f : ReferenceEquals(unit, units["rider"]) ? (orderFault == "rider-late" ? 5.9f : 2.5f) : !OrderStubs.Party.Contains(unit) ? 0.6f : Who(unit) == "main" ? (orderFault == "main-late" ? 5.2f : 0.3f) : 1.5f; }
+        // Everybody's initiative is rolled (FlameWorld.Initiative); here the hostiles are ready at once and the ally long after them. "main-unwaited" is the
+        // same fight without the plan's own wait for him.
+        static bool AllyLast { get { return orderFault == "main-late" || orderFault == "main-unwaited"; } }
+        void Late()
+        {
+            if (orderFault == "rider-late" && !OrderStubs.TurnBased) units["rider"].CombatState.Cooldown.Initiative = 5.9f;
+            if (!AllyLast || OrderStubs.TurnBased) return; units["main"].CombatState.Cooldown.Initiative = 5.2f;
+            foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && !gone.Contains(u.Key)).Select(u => u.Value.CombatState.Cooldown)) foe.Initiative = Math.Min(foe.Initiative, 0.3f);
+        }
+
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
         // A retraining: all equipment is removed, every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.

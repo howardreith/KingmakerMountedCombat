@@ -332,22 +332,21 @@ public static class KmcMarkerProbe
                 var root=product.GetType("KingmakerMountedCombat.CompositionRoot",true);
                 var automationOnly=false; foreach(var c in root.GetConstructors(All)) if(Find(Body(c),"RuntimeAutomationHost","CreateFromCommandLine").Count==1) automationOnly=true;
                 Console.WriteLine("INFO product play sites: "+string.Join(" | ",sites.ToArray())+"; diagnostic automation sites="+diagnostic.Count+"; automation from the command line only="+automationOnly);
+                // Exact and whole, so a site that moves, doubles or appears is reviewed here. The attack order's three: its approach to the
+                // target or to a sighted spot beside it (real time and before the start), and its approach to a proven end point.
                 var expected=new[]{
-                    "KingmakerMountedCombat.Integration.MountedCarriedApproach.",
-                    "KingmakerMountedCombat.Integration.MountedCombatController.",
-                    "KingmakerMountedCombat.Integration.MountedDoorInteractionCommand.BeginDelegatedMove:MountedDoorApproachMove:false",
-                    "KingmakerMountedCombat.Integration.MountedDoorOccupancySettlement.",
-                    "KingmakerMountedCombat.Integration.MountedPairAttackCommand.",
-                    "KingmakerMountedCombat.Integration.MountedPersistenceService.NewRegroupMove:UnitMoveTo:false"};
-                var unclassified=sites.Where(s=>!expected.Any(e=>s.StartsWith(e,StringComparison.Ordinal))).ToList();
-                var asks=sites.Where(s=>s.EndsWith(":true")||s.EndsWith(":default")||s.EndsWith(":computed")).ToList();
-                Console.WriteLine("INFO unclassified="+string.Join(", ",unclassified.ToArray())+"; asking for a marker="+string.Join(", ",asks.ToArray()));
-                return sites.Count==6 && unclassified.Count==0 && asks.Count==0 && automationOnly &&
-                    sites.Contains("KingmakerMountedCombat.Integration.MountedDoorInteractionCommand.BeginDelegatedMove:MountedDoorApproachMove:false") &&
-                    sites.Exists(s=>s.StartsWith("KingmakerMountedCombat.Integration.MountedCombatController.")&&s.EndsWith(":UnitAreaTransition:transition")) &&
-                    sites.Exists(s=>s.StartsWith("KingmakerMountedCombat.Integration.MountedCarriedApproach.")&&s.EndsWith(":false")) &&
-                    sites.Exists(s=>s.StartsWith("KingmakerMountedCombat.Integration.MountedDoorOccupancySettlement.")&&s.EndsWith(":false")) &&
-                    sites.Exists(s=>s.StartsWith("KingmakerMountedCombat.Integration.MountedPairAttackCommand.")&&s.EndsWith(":false"));
+                    "MountedCarriedApproach.BeginDelegatedMove:MountedDoorApproachMove:false",
+                    "MountedCombatController.CarryRiderEntranceTransition:UnitAreaTransition:transition",
+                    "MountedDoorInteractionCommand.BeginDelegatedMove:MountedDoorApproachMove:false",
+                    "MountedDoorOccupancySettlement.EvaluateFootprint:UnitMoveTo:false",
+                    "MountedPairAttackCommand.BeginDelegatedMove:UnitMoveTo:false",
+                    "MountedPairAttackCommand.NewApproachMove:UnitMoveTo:false",
+                    "MountedPairAttackCommand.NewApproachMove:UnitMoveTo:false",
+                    "MountedPersistenceService.NewRegroupMove:UnitMoveTo:false"}.Select(s=>"KingmakerMountedCombat.Integration."+s).ToList();
+                var unclassified=sites.Where(s=>!expected.Contains(s)).ToList();
+                var asks=sites.Where(s=>!s.EndsWith(":false")&&!s.EndsWith(":transition")).ToList();
+                Console.WriteLine("INFO unclassified="+string.Join(", ",unclassified.ToArray())+"; missing="+string.Join(", ",expected.Where(s=>!sites.Contains(s)).ToArray())+"; asking for a marker="+string.Join(", ",asks.ToArray()));
+                return sites.SequenceEqual(expected) && asks.Count==0 && automationOnly;
             });
         Check("PRODUCT-EXECUTED the click-approach authority is the exact native call site (review of b1a88b4e, R1; Tabletop Rules Expansion startup repair): the product's transpiler, run against the installed ClickUnitHandler.OnClick IL, keeps the UnitCommands.Run of the local the UnitMoveTo construction is stored in and guards it: dup; the same local; a call of ClickApproachRouted (static bool, same container and command); brtrue to a pop that skips the Run; br to a join after it. The loot and interact Runs and every other instruction are unchanged; OnClick is registered with the unit-click prefix and this transpiler, and no frame scope or click postfix exists. Test-GunslingerClickComposition.ps1 composes it with the other mod through the loader",
             ()=>{

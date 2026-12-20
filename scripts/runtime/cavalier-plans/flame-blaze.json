@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "name": "flame-blaze",
+  "purpose": "C07B-3 in real time with a Cavalier of level 15 and Charisma 18: Blaze of Glory's speed on the mount and on himself, its 4 rounds and its one use in a fight; the whole attack bonus of a charge with it and without it, mounted and on foot, over an ordinary attack of his; and the range and the real pace of a mounted charge in difficult terrain with it and without it. A natural 10 keeps Foolhardy Rush out.",
+  "cases": [
+    "C07B-3 Blaze of Glory costs a standard action and the fight's one use, gives the mount he rides 10 feet of speed and not himself, and is gone after 4 rounds",
+    "C07B-3 a second use in the same fight is refused, and the next fight returns it",
+    "C07B-3 a mounted charge has 4 over an ordinary attack beside his Banner's 3, with Blaze of Glory and without it",
+    "C07B-3 on foot a charge has 2 over an ordinary attack beside his Banner's 3 without it and 4 with it, and he himself has the 10 feet",
+    "C07B-3 in difficult terrain a mounted charge without it has half its range and runs half as fast, and with it has all of both"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Flame", "mount": "Horse"}
+  },
+  "targets": {
+    "high": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 17}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest-one", "do": "rest", "actor": "rider"},
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "mount-one", "do": "mount", "actor": "rider"},
+    {"id": "spawn-one", "do": "spawn", "target": "high", "as": "t-one", "actor": "rider", "lane": 9, "dice": [{"unit": "rider", "roll": "initiative", "die": "1d20", "values": [10]}]},
+    {"id": "terrain-on", "do": "inject", "unit": "riderMount", "condition": "DifficultTerrain", "on": true},
+    {"id": "charge-slow", "do": "charge", "actor": "rider", "target": "t-one", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "away-one", "do": "place", "unit": "t-one", "lane": 11},
+    {"id": "home-one", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "blaze", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility"},
+    {"id": "here-one", "do": "place", "unit": "t-one", "lane": 9},
+    {"id": "charge-terrain", "do": "charge", "actor": "rider", "target": "t-one", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "away-two", "do": "place", "unit": "t-one", "lane": 11},
+    {"id": "terrain-off", "do": "inject", "unit": "riderMount", "condition": "DifficultTerrain", "on": false},
+    {"id": "home-two", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "here-two", "do": "place", "unit": "t-one", "lane": 9},
+    {"id": "charge-clear", "do": "charge", "actor": "rider", "target": "t-one", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "wait-expiry", "do": "wait", "for": "fact", "unit": "rider", "fact": "Order.Flame.BlazeBuff", "present": false, "within": 40},
+    {"id": "seen-expiry", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "blaze-again", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility", "refuse": true},
+    {"id": "away-three", "do": "place", "unit": "t-one", "lane": 11},
+    {"id": "home-three", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "here-three", "do": "place", "unit": "t-one", "lane": 9},
+    {"id": "charge-plain", "do": "charge", "actor": "rider", "target": "t-one", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "ready-plain", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "neutral-mounted", "do": "attack", "actor": "rider", "target": "t-one", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [18]}]},
+    {"id": "clear-one", "do": "remove", "unit": "t-one"},
+    {"id": "down-one", "do": "dismount", "actor": "rider"},
+    {"id": "arena-two", "do": "arena", "actor": "rider"},
+    {"id": "mount-aside", "do": "place", "unit": "riderMount", "of": "main", "min": 2.0, "max": 4.0},
+    {"id": "line-foot", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn-foot", "do": "spawn", "target": "high", "as": "t-foot", "actor": "rider", "lane": 9, "dice": [{"unit": "rider", "roll": "initiative", "die": "1d20", "values": [10]}]},
+    {"id": "charge-foot", "do": "charge", "actor": "rider", "target": "t-foot", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "ready-foot", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "neutral-foot", "do": "attack", "actor": "rider", "target": "t-foot", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [18]}]},
+    {"id": "away-foot", "do": "place", "unit": "t-foot", "lane": 11},
+    {"id": "home-foot", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "blaze-foot", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility"},
+    {"id": "here-foot", "do": "place", "unit": "t-foot", "lane": 9},
+    {"id": "charge-blazing", "do": "charge", "actor": "rider", "target": "t-foot", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "clear-foot", "do": "remove", "unit": "t-foot"}
+  ]
+}

@@ -182,6 +182,7 @@ public static partial class CavalierChassisProbe
             BlazeGloryCases();
             BlazeChargeCases();
             BlazePersistenceCases();
+            BlazeSubscriptionCases();
         }
         catch (Exception) { foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
         finally { FlameField(K("KingmakerMountedCombat.Integration.MountedCombatDefenseService"), "Current", null); FlameClose(); }
@@ -642,5 +643,34 @@ public static partial class CavalierChassisProbe
         Check(BlazeRushed(rider) && BlazeSpeed(mount) == 30, "C07B-1 a loaded Rush whose move is used keeps only its defense");
         rider = BlazeRider(); mount = FlameUnit("mount", false, 0, 30, 0); BlazeMount(rider, mount); BlazeInitiative(rider, 20); BlazeWalk(mount, 25, false); FlameReload(rider); BlazeFollow();
         Check(BlazeSpeed(mount) == 30, "C07B-1 a save in the middle of the first move counts it as used");
+    }
+
+    // The order's five subscribers of the native event bus that belong to no unit's own events: on the bus exactly while their fact is
+    // turned on (Test-Chunk7ReplaySubscriberContract counts on it). This world reads only the buffs back; a feature uses the same native way. After the cases above, whose seams a reload needs.
+    static KeyValuePair<Fact, GameLogicComponent>[] BlazeWatchers(UnitEntityData rider)
+    {
+        var five = new[] { "CavalierDauntingSuccess", "CavalierFoolhardyRush", "CavalierGloriousChain", "CavalierGloriousOffer", "CavalierRush" };
+        return rider.Descriptor.Progression.Features.RawFacts.Cast<Fact>().Concat(rider.Descriptor.Buffs.RawFacts.Cast<Fact>()).SelectMany(fact => fact.Components.Select(part => new KeyValuePair<Fact, GameLogicComponent>(fact, part)))
+            .Where(pair => five.Contains(pair.Value.GetType().Name)).OrderBy(pair => pair.Value.GetType().Name, StringComparer.Ordinal).ToArray();
+    }
+    static void BlazeSubscriptionCases()
+    {
+        FlameSeam(typeof(FactCollection).GetMethod("RemoveFact", new[] { typeof(Fact) }), 1); FlameSeam(typeof(FactCollection).GetMethod("Dispose"), 1);
+        Func<UnitEntityData> full = () =>
+        {
+            UnitEntityData unit = BlazeRider(); BlazeInitiative(unit, 20); unit.Descriptor.Buffs.AddBuff(flameOffer, unit, TimeSpan.FromSeconds(6)); FlameField(FlamePart(unit, flameOffer), "Targets", "somebody");
+            return unit;
+        };
+        Func<KeyValuePair<Fact, GameLogicComponent>[], int> heard = all => all.Count(pair => EventBus.IsGloballySubscribed(pair.Value));
+        UnitEntityData rider = full(); var parts = BlazeWatchers(rider); int on = heard(parts);
+        foreach (var pair in parts) pair.Key.TurnOff(false); int off = heard(parts); foreach (var pair in parts) { pair.Key.TurnOn(); pair.Key.TurnOn(); } int again = heard(parts); foreach (var pair in parts) pair.Key.TurnOff(false); int once = heard(parts); foreach (var pair in parts) pair.Key.TurnOn();
+        Check(parts.Length == 5 && on == 5 && off == 0 && again == 5 && once == 0, "C07 the order's five global subscribers are on the native bus while their facts are turned on, once each, and not while a save has them off (" + parts.Length + ": " + on + ", " + off + ", " + again + ", " + once + ")");
+        FlameReload(rider); var loaded = BlazeWatchers(rider);
+        var gone = parts.Where(old => !loaded.Any(pair => ReferenceEquals(old.Value, pair.Value))).ToArray();
+        Check(loaded.Length == 5 && gone.Length == 2 && gone.All(old => old.Key is Buff) && heard(gone) == 0 && heard(loaded) == 5, "C07 after the two buffs were written and read back their new subscribers are there and the old are not (" + gone.Length + ", " + heard(gone) + ", " + heard(loaded) + ")");
+        foreach (var pair in loaded) if (pair.Key is Buff) ((Buff)pair.Key).Remove(); else rider.Descriptor.Progression.Features.RemoveFact(pair.Key);
+        Check(heard(loaded) == 0 && BlazeWatchers(rider).Length == 0, "C07 a lost feature (retraining) and an ended buff leave it (" + heard(loaded) + ")");
+        rider = full(); parts = BlazeWatchers(rider); on = heard(parts); rider.Descriptor.Progression.Features.Dispose(); rider.Descriptor.Buffs.Dispose();
+        Check(on == 5 && heard(parts) == 0, "C07 so does a unit that is disposed, as the copy a level-up shows is (" + heard(parts) + ")");
     }
 }

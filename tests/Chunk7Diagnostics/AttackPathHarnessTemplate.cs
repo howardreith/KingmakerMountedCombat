@@ -1095,6 +1095,33 @@ namespace KingmakerMountedCombat.Integration
         public bool NeedsReforce(bool live) => false;
         public bool TryRestore() => true;
         public void HandBuffToNativeDuration() { }
+        internal CavalierChargeEffects Strike { get; set; }
+    }
+
+    // The Cavalier's services the spliced members call, as recording boundaries: their rules have gates of their own (Test-CavalierStrike.ps1,
+    // Test-CavalierChallenge.ps1, Test-CavalierCockatrice.ps1). What the spliced members do with them is executed here (CavalierBoundaries).
+    internal sealed class CavalierChargeEffects
+    {
+        internal static CavalierChargeEffects Delivering;
+        internal int Revokes, Resolves;
+        internal void Revoke() { Revokes++; }
+        internal void Resolve() { Resolves++; }
+    }
+
+    internal static class CavalierOpportunity
+    {
+        internal static readonly List<string> Calls = new List<string>();
+        internal static bool ThrowAtCompleted;
+        internal static void TickStarting() { Calls.Add("starting"); }
+        internal static void Refreshing(bool starts) { }
+        internal static void Requested(UnitEntityData actor, UnitEntityData target, bool given) { }
+        internal static void TickCompleted() { Calls.Add("completed"); if (ThrowAtCompleted) throw new InvalidOperationException("simulated order reaction failure"); }
+    }
+
+    internal static class CavalierChallengeService
+    {
+        internal static readonly List<string> Reports = new List<string>();
+        internal static void Report(string text) { Reports.Add(text); }
     }
 
     internal sealed class MountedDoorInteractionCommand : UnitCommand
@@ -1869,6 +1896,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool ChargeMode => chargeMode;
         internal MountedCombatActionKind Action => action;
         internal UnitEntityData ActionActor => actionActor;
+        internal CavalierChargeEffects Strike;
         /* ON_ACTION */
         // PR-6 integration: the spliced OnAction and ReportTerminalOnce call PR-5's (MMR-07) Horse Bite observation. In production it is
         // read-only and total: ObserveHorseStrike returns unless the command is the exact KMC Horse's and never throws, and
@@ -7237,6 +7265,62 @@ namespace Harness
                         "PR #73 silent-Bite Hoof (" + kase + "): no Hoof; the native strike is unchanged");
             }
             HoofHarness.Reset();
+        }
+
+        // Cavalier Sprint 02: the production OnAction and OnEnded around a charge bonus. It is the delivering one only while its command's first
+        // act runs its rule, an outer command's comes back after a nested delivery, and whichever way the command ends nothing keeps it.
+        // A command without one (every order that is not a Cavalier's charge) cannot borrow the outer command's.
+        private static void CavalierBoundaries()
+        {
+            foreach (var kase in new[] { "routine", "no bonus", "nested", "interrupted before act", "rule throws" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                world.Horse.AttackCount = 2;
+                var controller = Controller7(world, false);
+                controller.BeginOrder(world.Target, false);
+                var horse = Wrapper(world, controller, MountedCombatActionKind.MountPrimaryNatural);
+                var strike = kase == "no bonus" ? null : new CavalierChargeEffects(); var outer = kase == "nested" || kase == "no bonus" ? new CavalierChargeEffects() : null;
+                horse.Strike = strike; CavalierChargeEffects.Delivering = outer;
+                var during = new List<string>(); var site = UnitAttack.AttackRuleSite; var after = new List<bool>(); var threw = false;
+                UnitAttack.AttackRuleSite = attack =>
+                {
+                    var delivering = CavalierChargeEffects.Delivering;
+                    during.Add(delivering == null ? "none" : ReferenceEquals(delivering, strike) ? "own" + delivering.Revokes + delivering.Resolves : "outer");
+                    if (kase == "rule throws") throw new InvalidOperationException("simulated attack rule failure");
+                };
+                try
+                {
+                    for (var tick = 0; tick < 4 && !horse.IsStarted; tick++) NativeTick(world, world.Horse);
+                    if (kase == "interrupted before act") horse.Interrupt();
+                    for (var act = 0; act < 2 && !horse.IsFinished && !threw; act++)
+                    {
+                        horse.ActEventDue = true;
+                        try { NativeTick(world, world.Horse); } catch (InvalidOperationException) { threw = true; }
+                        after.Add(ReferenceEquals(CavalierChargeEffects.Delivering, outer));
+                    }
+                }
+                finally { UnitAttack.AttackRuleSite = site; CavalierChargeEffects.Delivering = null; }
+                var seen = string.Join(",", during.ToArray());
+                var expected = kase == "no bonus" ? "none,none" : kase == "interrupted before act" ? "" : kase == "rule throws" ? "own00" : "own00,none";
+                Check(seen == expected && after.TrueForAll(same => same) && horse.Strike == null && (strike == null || strike.Revokes >= 1 && strike.Resolves == (kase == "routine" || kase == "nested" ? 1 : 0)) &&
+                    (outer == null || outer.Revokes == 0 && outer.Resolves == 0) && (kase == "rule throws") == threw,
+                    "Cavalier charge bonus (" + kase + "): delivered with [" + seen + "], the outer delivery returned, the bonus ended with its one act or its command" +
+                    (strike == null ? "" : " (revoked " + strike.Revokes + ", resolved " + strike.Resolves + ")"));
+            }
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+            // Cavalier Sprint 05C: the order's own reactions are weighed at the start of the native engagement tick and asked for after it.
+            foreach (var fails in new[] { false, true })
+            {
+                var t = MountedThreat(false, 1, Beside(HorseBody, 0.2f));
+                CavalierOpportunity.Calls.Clear(); CavalierChallengeService.Reports.Clear(); CavalierOpportunity.ThrowAtCompleted = fails;
+                t.Engagement.AfterRefresh = () => CavalierOpportunity.Calls.Add("native");
+                try { t.Engagement.Tick(); }
+                finally { CavalierOpportunity.ThrowAtCompleted = false; }
+                Check(string.Join(",", CavalierOpportunity.Calls.ToArray()) == "starting,native,completed" && CavalierChallengeService.Reports.Count == (fails ? 1 : 0) &&
+                    CavalierChallengeService.Reports.TrueForAll(line => line.Contains("simulated order reaction failure")),
+                    "Cavalier reactions" + (fails ? " that fail: the native engagement tick is whole and one line reports it" : ": weighed before the native engagement tick, asked for after it, once each"));
+            }
+#endif
         }
 
         private static void Round7RemainingRoutine()
@@ -20326,6 +20410,7 @@ namespace Harness
             try { Round6ClickAttribution(); } catch (Exception exception) { Check(false, "PR-1 round 6 click attribution threw " + exception); }
             try { Round6StationaryAutomatic(); } catch (Exception exception) { Check(false, "PR-1 round 6 stationary automatic threw " + exception); }
             try { Round7RemainingRoutine(); } catch (Exception exception) { Check(false, "PR-1 round 7 remaining routine threw " + exception); }
+            try { CavalierBoundaries(); } catch (Exception exception) { Check(false, "Cavalier boundaries threw " + exception); }
             try { Pr73SilentBiteHoof(); } catch (Exception exception) { Check(false, "PR #73 silent-Bite Hoof threw " + exception); }
             try { Round8ExplicitSingleAttack(); } catch (Exception exception) { Check(false, "PR-1 round 8 explicit single attack threw " + exception); }
             try { Round8TieBreakSight(); } catch (Exception exception) { Check(false, "PR-1 round 8 tie-break sight threw " + exception); }

@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (unit == null || planUnits.ContainsKey(name) || planNames.ContainsKey(unit)) throw new InvalidOperationException("Plan unit " + name + " is missing or already bound");
             planUnits.Add(name, unit);
             planNames.Add(unit, name);
-            ((JObject)plan["units"])[name] = new JObject { ["id"] = unit.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(unit.Blueprint), ["size"] = unit.Descriptor.State.Size.ToString() };
+            ((JObject)plan["units"])[name] = new JObject { ["id"] = unit.UniqueId, ["blueprint"] = CavalierPlanTrace.Of(unit.Blueprint), ["size"] = unit.Descriptor.State.Size.ToString(), ["body"] = unit.View.Corpulence };
         }
 
         private UnitEntityData PlanUnit(JToken name)

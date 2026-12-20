@@ -28,7 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
     // the guarded combat fixture, disposed on every path). It observes native rule, buff, condition, life and command events of the named
     // units and changes nothing, except that a declared force returns its values from the native die method, each marked in the trace.
     internal sealed class CavalierPlanTrace : IDisposable, IUnitBuffHandler, IUnitConditionsChanged, IUnitLifeStateChanged, IKnockOffHandler,
-        IAttackOfOpportunityHandler, IUnitCommandStartHandler, IUnitCommandActHandler, IUnitCommandEndHandler,
+        IAttackOfOpportunityHandler, ITurnBasedModeHandler, IUnitCommandStartHandler, IUnitCommandActHandler, IUnitCommandEndHandler,
         IGlobalRulebookHandler<RuleAttackWithWeapon>, IGlobalRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleCalculateWeaponStats>,
         IGlobalRulebookHandler<RuleCalculateDamage>, IGlobalRulebookHandler<RuleDealDamage>, IGlobalRulebookHandler<RuleSavingThrow>,
         IGlobalRulebookHandler<RuleCombatManeuver>, IGlobalRulebookHandler<RuleCalculateCMB>, IGlobalRulebookHandler<RuleCalculateCMD>,
@@ -250,6 +250,15 @@ namespace KingmakerMountedCombat.Diagnostics
 
         internal void Flush()
         {
+            Turns();
+            // A speed that changed since the last frame: whatever changed it, and only for a named unit.
+            foreach (var unit in units.Where(unit => unit.IsInState))
+            {
+                var speed = unit.Stats.Speed.ModifiedValue;
+                int last;
+                if (speeds.TryGetValue(unit, out last) && last != speed) { var row = Begin("speed", unit); if (row != null) row["v"] = speed; }
+                speeds[unit] = speed;
+            }
             foreach (var entry in open)
             {
                 var now = Outcome(entry.Value);
@@ -265,6 +274,32 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             paying.Clear();
         }
+
+        // The turns as they run: each start is native's own announcement (a ridden mount's preparation too, inside its rider's turn), each end the
+        // moment the engine has another turn or none.
+        private readonly Dictionary<UnitEntityData, int> speeds = new Dictionary<UnitEntityData, int>();
+        private TurnController running;
+
+        private void Turns(UnitEntityData starts = null)
+        {
+            var turn = CombatController.IsInTurnBasedCombat() ? Game.Instance.TurnBasedCombatController.CurrentTurn : null;
+            if (!ReferenceEquals(turn, running) || running?.Status == TurnController.TurnStatus.Ended) TurnRow("end", running?.Unit);
+            running = turn?.Status == TurnController.TurnStatus.Ended ? null : turn;
+            TurnRow("start", starts);
+        }
+
+        private void TurnRow(string phase, UnitEntityData unit)
+        {
+            if (unit == null) return;
+            var row = Begin("turn", unit);
+            if (row != null) row["phase"] = phase;
+        }
+
+        public void HandleTurnStarted(UnitEntityData unit) => Turns(unit);
+        public void HandleSurpriseRoundStarted() { }
+        public void HandleRoundStarted(int round) { }
+        public void HandleUnitControlChanged(UnitEntityData unit) { }
+        public void HandleUnitNotSurprised(UnitEntityData unit, RuleSkillCheck perceptionCheck) { }
 
         private readonly List<KeyValuePair<JObject, UnitEntityData>> paying = new List<KeyValuePair<JObject, UnitEntityData>>();
 
@@ -385,6 +420,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["standing"] = Standing();
                     // Who threatens the target at this strike: the native test of reach, body, sight and weapon, for each named unit.
                     row["threats"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEngage(attack.Target)), unit => name(unit));
+                    // Who still waits for his initiative at this strike.
+                    row["waiting"] = Rows(units.Where(unit => unit.IsInState && unit.CombatState.IsWaitingInitiative), unit => name(unit));
+                    // The other side at this strike: conscious, in the fight, in sight and natively targetable.
+                    row["foes"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEnemy(attack.Initiator)), unit => new JArray(name(unit), unit.Descriptor.State.IsConscious && unit.HPLeft > 0, unit.IsInCombat, unit.IsVisibleForPlayer, !UnitCommand.CommandTargetUntargetable(attack.Initiator, unit)));
+                    // Which of them sees the attacker, one viewer at a time: blind, the attacker unseen by it, its own native line of sight.
+                    row["sight"] = Rows(units.Where(unit => unit.IsInState && unit != attack.Target && unit.IsEnemy(attack.Initiator)), unit => new JArray(name(unit), unit.Descriptor.State.HasCondition(UnitCondition.Blindness),
+                        attack.Initiator.Descriptor.State.HasCondition(UnitCondition.Invisible) && !unit.Descriptor.IsSeeInvisibility, unit.HasLOS(attack.Initiator)));
                     // The attacker's preferences as they stand at this strike: switched on and running are two native states.
                     row["toggles"] = Rows(attack.Initiator.Descriptor.ActivatableAbilities.Enumerable.Where(a => a.IsOn || a.IsRunning), a => new JArray(Of(a.Blueprint), a.IsOn, a.IsRunning));
                     return;
@@ -614,7 +656,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["unit"] = name(unit), ["f"] = frame(), ["t"] = Now, ["life"] = d.State.LifeState.ToString(), ["size"] = d.State.Size.ToString(), ["hp"] = unit.HPLeft,
                 ["at"] = new JArray(Round(unit.Position.x), Round(unit.Position.y), Round(unit.Position.z)), ["combat"] = unit.IsInCombat, ["prone"] = d.State.Prone.Active,
                 ["actions"] = new JArray(Round(cooldown.StandardAction), Round(cooldown.MoveAction), Round(cooldown.SwiftAction), unit.CombatState.AttackOfOpportunityCount),
-                ["idle"] = unit.Commands.Empty,
+                ["idle"] = unit.Commands.Empty, ["waits"] = unit.CombatState.IsWaitingInitiative, ["speed"] = d.Stats.Speed.ModifiedValue,
                 ["stats"] = RuntimeAutomationHost.PlanStats(unit, StatType.Strength, StatType.Charisma, StatType.AC, StatType.SaveFortitude, StatType.SaveReflex, StatType.SaveWill, StatType.SkillPersuasion, StatType.AdditionalAttackBonus, StatType.AdditionalDamage),
                 ["conditions"] = Rows(Enum.GetValues(typeof(UnitCondition)).Cast<UnitCondition>().Where(d.State.HasCondition), c => c.ToString()),
                 ["buffs"] = Rows(d.Buffs.RawFacts.OfType<Buff>(), BuffFacts),
