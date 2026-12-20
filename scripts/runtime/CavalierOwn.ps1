@@ -312,6 +312,15 @@ function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What) {
 # A dismounted level-one Lion was rebuilt on the writer. Read the actual
 # descriptor, native AddPet, active claim and surviving world entity anew.
 # The first loaded frame may precede the seating transition.
+function Get-KmcLionSavedPair($Mounted) {
+    # PlanMount records D. OwnPairs records N. Preserve the raw step.
+    $key = [guid]::Empty
+    if ($Mounted.id -isnot [string] -or $Mounted.id -cnotmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -or
+        ![guid]::TryParseExact($Mounted.id,'D',[ref]$key) -or $key -eq [guid]::Empty -or
+        !(Test-KmcPlanInteger $Mounted.generation) -or $Mounted.generation -lt 1) { throw 'Invalid second mount identity.' }
+    return [pscustomobject]@{ id=$key.ToString('N'); generation=$Mounted.generation; rider=$Mounted.rider; mount=$Mounted.mount }
+}
+
 function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
     $name = 'Lion bond'
     $rider = Get-KmcOwnUnit $State $Pair.rider $name
@@ -330,7 +339,7 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
         if ($orders.Count -ne 1 -or $orders[0] -cne $lion) { throw 'Wrong Lion order rank or multiplicity.' }
     }
     $facts = @($rider.features) + @($rider.picks) + @($sheet.features) + @($sheet.abilities) + @($sheet.resources)
-    if (@($facts | Where-Object { $_ -clike '*Tactician*' -or $_ -cmatch '0067e86b72d5971a30deeedbd6229b4e|6337b37f2a7c11b4ab0831d6780bce2a' }).Count -or
+    if (@($facts | Where-Object { $_ -clike '*Tactician*' -or $_ -cmatch '0067e86b72d5971a30deeedbd6229b4e|6337b37f2a7c11b4ab0831d6780bce2a|7f5fd6c77bd7ac53d3446e43acb9f243|f7b00160924a01a3b4abe63e91a3b2d4|6fcc16a6de4db5a16f804dfad3dcc7d8|0cf3203cafa7ddf3508d3142c745e265|27c39c34084ff94c462cee0fa057445f' }).Count -or
         $rider.loans.Count -or @($State.units | Where-Object { $_.master -ceq $rider.id }).Count -ne 1) { throw 'Retained Tactician or extra pet.' }
     $t = $trace[0]
     $live = $t.live
@@ -390,7 +399,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
     $lion = $Request.runId -ceq 'cav08-plan-lion-keep-01'
     if ($lion) {
-        $mounted = (Get-KmcPlanRow $Run 'mount-kept').result.pair
+        $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount-kept').result.pair
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
         foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted }
     } else {

@@ -38,6 +38,22 @@ function Assert-KmcCavalierCreateEvidence($Request, $Result, [string]$LabRoot) {
 # recorded bytes, the Manual pinned by the caller. Called before admission and again under the lock before the ordinary copy.
 # Needs RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint, Assert-KmcNotHardLink).
 # Charge by default; -Party checks a declared party save run the same way (Sprint 03).
+function Assert-KmcOwnProtection($Combined, $Mods, [string]$Scenario, [bool]$Minimal) {
+    $mode = if ($Minimal) { 'base-game-only-kmc' } else { 'live-clone-plus-kmc-overlay' }
+    if ($Mods.stagingMode -cne $mode -or $Combined.mode -cne 'no-save-v1' -or $Combined.startupSmokeScenario -cne $Scenario) {
+        throw 'Wrong OWN transaction mode or scenario.'
+    }
+    foreach ($ok in $Combined.baselineImmutable,$Combined.workingRestored,$Combined.saveWriteAllowlistPassed) {
+        if ($ok -isnot [bool] -or !$ok) { throw 'Incomplete OWN save protection.' }
+    }
+    if ($Combined.restorationErrors -isnot [array] -or $Combined.restorationErrors.Count -or
+        $Combined.modsDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or $Combined.saveInventoryDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or
+        $Mods.beforeDigest -cne $Combined.modsDigestBefore -or $Mods.restoredDigest -cne $Mods.beforeDigest -or
+        $Combined.restoredModsDigest -cne $Mods.restoredDigest -or $Combined.restoredSaveInventoryDigest -cne $Combined.saveInventoryDigestBefore) {
+        throw 'OWN restoration digests differ.'
+    }
+}
+
 function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,$Combined,$Settlement,[switch]$Party,[switch]$Own) {
     $label=if ($Own) {'Own'} elseif ($Party) {'Party'} else {'Charge'}
     $writers=if ($Own) {@($Request.runId | Where-Object {Test-KmcOwnWriter $_})} elseif ($Party) {@('cav03-party-save-01','cav03-party-save-02')} else {Get-KmcStrikeAttempts Save}
@@ -53,6 +69,7 @@ function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,
             throw "$label source candidate or transaction changed."
         }
     }
+    if ($Own) { Assert-KmcOwnProtection $Combined $Mods $scenario (Test-KmcOwnMinimal $run) }
     foreach ($row in $Mods,$Combined) {
         if ($row.runId -cne $run -or $row.token -cne $token -or $row.phase -cne 'restored') {throw "$label producer transaction did not settle."}
     }
@@ -139,13 +156,16 @@ function Assert-KmcMinimalIsolation($LabRoot,$Evidence,$Request,$Game,$Final) {
         $both.modsRestored,$both.saveProtectionPassed,$Final.modsRestored,$Final.saveProtectionPassed) {
         if ($ok -isnot [bool] -or !$ok) { throw 'Unverified minimal producer isolation or restoration.' }
     }
-    if ($both.modsDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or $both.saveInventoryDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or
-        $both.restoredModsDigest -cne $both.modsDigestBefore -or $mods.beforeDigest -cne $both.modsDigestBefore -or $mods.restoredDigest -cne $mods.beforeDigest -or
-        $both.restoredSaveInventoryDigest -cne $both.saveInventoryDigestBefore -or @($both.restorationErrors).Count -or
+    Assert-KmcOwnProtection $both $mods $scenario $true
+    if (
         $admit.transactionStatePath -cne $modsPath -or $result.transactionStatePath -cne $modsPath -or $result.transactionStateSha256 -cne (Get-KmcSha256 $modsPath) -or
         $result.dependencyDigest -cnotmatch '^[0-9a-f]{64}$' -or $admit.dependencies.mode -cne 'base-game-only-kmc' -or
         $admit.dependencies.dependencyDigest -cne $result.dependencyDigest -or $mods.baseGameDependencies.dependencyDigest -cne $result.dependencyDigest) { throw 'Minimal producer digests differ.' }
     $manifest = Read-KmcJson (Join-Path $Evidence 'runtime-artifacts.json')
+    if ($manifest.runId -cne $id -or $manifest.scenario -cne $scenario -or $manifest.schemaVersion -ne 1 -or
+        $Game.processId -isnot [int] -or $job.kingmakerProcessId -isnot [int] -or $Game.processId -ne $job.kingmakerProcessId) {
+        throw 'Minimal producer artifact manifest or process differs.'
+    }
     $inventory = Read-KmcChunk7ManifestArtifact $Request $manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
     if ($result.runtimeLoaderInventorySha256 -cne (Get-KmcSha256 (Join-Path $Evidence 'runtime-loader-inventory.json')) -or
         $inventory.observations.processId -ne $job.kingmakerProcessId) { throw 'Minimal producer inventory differs.' }

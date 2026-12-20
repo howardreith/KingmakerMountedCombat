@@ -1,7 +1,19 @@
 param($Run)
 Case 'Q06 retrained as a Gendarme of the Lion the second has no share command and no Tactician' {
+    $start = $Run.actors.second
+    $choices = @($start.levels[0].choices | Where-Object { $_ -clike 'CavalierTacticianSelection=*' })
+    if ($start.levels[0].nextLevel -ne 1 -or ($choices -join ',') -cne 'CavalierTacticianSelection=ShakeItOff') { throw 'Wrong initial Lion selection.' }
+    foreach ($initial in $start.sheet,(Get-KmcPlanRow $Run 'retrain').result.before) {
+        if ($initial.cavalier -ne 1 -or $initial.level -ne 1 -or $initial.archetypes.Count -or ($initial.orders -join ',') -cne 'Lion') { throw 'Wrong original Lion.' }
+        foreach ($id in '7f5fd6c77bd7ac53d3446e43acb9f243','0067e86b72d5971a30deeedbd6229b4e','6337b37f2a7c11b4ab0831d6780bce2a','9f37dea49684ec447b506bb8cff9749b') {
+            $held = @($initial.features | Where-Object { $_ -clike "*:${id}:*" })
+            if ($held.Count -ne 1 -or $held[0] -cnotlike "*:${id}:1") { throw "Wrong initial Lion fact $id." }
+        }
+        if (@($initial.abilities | Where-Object { $_ -clike '*:f7b00160924a01a3b4abe63e91a3b2d4' }).Count -ne 1 -or
+            @($initial.resources | Where-Object { $_ -cmatch ':6fcc16a6de4db5a16f804dfad3dcc7d8:[01]$' }).Count -ne 1) { throw 'Missing initial Lion Tactician ability or resource.' }
+    }
     $sheet = (Get-KmcPlanRow $Run 'retrain').result.sheet; Assert-KmcPlanEqual (@($sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ',') '25d03c8015ffc2c5485ec5a7251a176b' 'archetype'; Assert-KmcPlanEqual (@($sheet.orders) -join ',') 'Lion' 'order'
-    if (@(@($sheet.features) + @($sheet.abilities) + @($sheet.resources) | Where-Object { [string]$_ -clike 'Cavalier*Tactician*' }).Count) { throw 'He holds something of Tactician.' }; $r = (Get-KmcPlanRow $Run 'share-gendarme').result; Assert-KmcPlanEqual $r.held $false 'the share command'; Assert-KmcPlanEqual $r.acted $false 'the share'
+    if (@(@($sheet.features) + @($sheet.abilities) + @($sheet.resources) | Where-Object { [string]$_ -clike 'Cavalier*Tactician*' -or $_ -cmatch '0067e86b72d5971a30deeedbd6229b4e|6337b37f2a7c11b4ab0831d6780bce2a|7f5fd6c77bd7ac53d3446e43acb9f243|f7b00160924a01a3b4abe63e91a3b2d4|6fcc16a6de4db5a16f804dfad3dcc7d8|0cf3203cafa7ddf3508d3142c745e265|27c39c34084ff94c462cee0fa057445f' }).Count) { throw 'He holds something of Tactician.' }; $r = (Get-KmcPlanRow $Run 'share-gendarme').result; Assert-KmcPlanEqual $r.held $false 'the share command'; Assert-KmcPlanEqual $r.acted $false 'the share'
     Assert-KmcPlanEqual @(Get-KmcPlanEvents $Run 'share-gendarme' 'buff+').Count 0 'shares given'
     $step = Get-KmcPlanRow $Run 'retrain'
     $record = $step.result

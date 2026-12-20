@@ -63,7 +63,7 @@ function Invoke-ReceiptExample([scriptblock]$Change) {
     $mockTransaction = [IO.Path]::GetFullPath((Join-Path $fake "runtime-state/transactions/$clean.json"))
     $d = '4' * 64
     $identity = @{runId=$clean;transactionToken=$d;scenario='cavalier-isolated-create';dllMvid='id';dllSha256=$d;commit='c' * 40}
-    $job = $identity + @{status='PASS';kingmakerProcessId=13}
+    $job = $identity + @{status='PASS';kingmakerProcessId=13;processId=13}
     $final = $identity + @{status='PASS';errors=@();modsRestored=$true;saveProtectionPassed=$true}
     $sample = @{observations=@{processId=13}}
     $mode = @{runId=$clean;stagingMode='base-game-only-kmc'}
@@ -71,9 +71,10 @@ function Invoke-ReceiptExample([scriptblock]$Change) {
     $admit = [pscustomobject]($mode + @{transactionToken=$d;transactionStatePath=$mockTransaction;dependencies=$deps;runtimeLoaderProfile=@{id='verified'}})
     $result = [pscustomobject]($mode + @{stageVerified=$true;dependenciesUnchanged=$true;processExited=$true;modsRestored=$true;saveProtectionPassed=$true;gameReportedPass=$true;nativeInventoryObserved=$true;nativeCompatibilityQualified=$true;transactionStatePath=$mockTransaction;transactionStateSha256=$d;dependencyDigest=$d;runtimeLoaderInventorySha256=$d})
     $mods = [pscustomobject]($mode + @{beforeDigest=$d;restoredDigest=$d;token=$d;phase='restored';baseGameDependencies=$deps})
-    $both = @{runId=$clean;token=$d;phase='restored';restorationErrors=@();modsDigestBefore=$d;restoredModsDigest=$d;saveInventoryDigestBefore=$d;restoredSaveInventoryDigest=$d;modsRestored=$true;saveProtectionPassed=$true}
+    $both = @{mode='no-save-v1'; baselineImmutable=$true; workingRestored=$true; saveWriteAllowlistPassed=$true; startupSmokeScenario='cavalier-isolated-create';runId=$clean;token=$d;phase='restored';restorationErrors=@();modsDigestBefore=$d;restoredModsDigest=$d;saveInventoryDigestBefore=$d;restoredSaveInventoryDigest=$d;modsRestored=$true;saveProtectionPassed=$true}
     $profile = @{runId=$clean;profileRestoredAndVerified=$true}
     $receipts = @{'cavalier-profile-settled.json'=$profile;'base-game-isolation-admission.json'=$admit;'base-game-isolation-result.json'=$result;'orchestration.json'=$job}
+    $receipts['runtime-artifacts.json'] = $identity + @{schemaVersion=1}
     function Read-KmcJson($Path) {
         if ($Path -ceq $mockTransaction) { return $mods }
         if ($Path -like '*run-transactions*') { return $both }
@@ -89,6 +90,16 @@ Deny-Example { Invoke-ReceiptExample { $admit.stagingMode='live-clone-plus-kmc-o
 Deny-Example { Invoke-ReceiptExample { $admit | Add-Member -NotePropertyName retainedDependencies -NotePropertyValue @('extra') } } 'retained dependencies'
 Deny-Example { Invoke-ReceiptExample { $result.nativeCompatibilityQualified=$false } } 'Unverified'
 Deny-Example { Invoke-ReceiptExample { $profile.profileRestoredAndVerified='true' } } 'Unverified'
+foreach ($key in 'baselineImmutable','workingRestored','saveWriteAllowlistPassed') {
+    foreach ($fault in $false,'true',1,@($true,$false)) {
+        Deny-Example { Invoke-ReceiptExample { $both[$key]=$fault } } 'Incomplete OWN'
+    }
+}
+Deny-Example { Invoke-ReceiptExample { $both.startupSmokeScenario='cavalier-plan' } } 'transaction mode'
+Deny-Example { Invoke-ReceiptExample { $both.mode='write-enabled' } } 'transaction mode'
+Deny-Example { Invoke-ReceiptExample { $job.processId=12 } } 'manifest or process'
+Deny-Example { Invoke-ReceiptExample { $receipts['runtime-artifacts.json'].runId='cav08-minimal-horse-01' } } 'manifest or process'
+Deny-Example { Invoke-ReceiptExample { $receipts['runtime-artifacts.json'].scenario='cavalier-plan' } } 'manifest or process'
 Deny-Example { Invoke-ReceiptExample { $both.token='1' * 64 } } 'not restored'
 Deny-Example { Invoke-ReceiptExample { $both.restoredSaveInventoryDigest='0' * 64 } } 'digests'
 Deny-Example { Invoke-ReceiptExample { $mods.restoredDigest='5' * 64 } } 'digests'
@@ -107,8 +118,11 @@ Confirm-Condition ((Test-KmcOwnProfile 'cavalier-plan' $keeper $true $false) -an
     (Test-KmcPlanFoundation $keeper $clean $pin) -and !(Test-KmcPlanFoundation $keeper $ordinary $old)) 'clean Lion checkpoint'
 Deny-Example { Test-KmcOwnProfile 'cavalier-plan' $keeper $false $true } 'Minimal OWN'
 $declared = Get-KmcCavalierPlanSelection $keeper
+$spawn = @(($declared.text | ConvertFrom-Json).steps | Where-Object id -ceq 'spawn-kept')
+Confirm-Condition ($spawn.Count -eq 1 -and $spawn[0].of -ceq 'second' -and $spawn[0].actor -ceq 'second' -and
+    $spawn[0].min -ge 6 -and $spawn[0].max -le 10 -and $null -eq (Get-KmcPlanField $spawn[0] 'lane')) 'hostile clear of the mounted destination'
 Confirm-Condition ($declared.name -ceq 'lion-keep' -and (Get-KmcCavalierPlannedScenario $reload) -ceq 'cavalier-own-cold') 'reviewed Lion plan and cold load'
-$mounted = @{ id='p'; generation=2; rider='r'; mount='h'; state='Mounted'; seated=$true; riderAt=1,2,3; mountAt=1,2,3 }
+$mounted = @{ id='acfd797053914dc680bc63a2804468d3'; generation=2; rider='r'; mount='h'; state='Mounted'; seated=$true; riderAt=1,2,3; mountAt=1,2,3 }
 $order = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1'
 $horse = '4016c7db400ab721ff125aef9e65e202'
 $animal = @{id='h'; ref=1; master='r'; type=$horse; destroyed=$false; pendingDestroy=$false; inState=$true; controls=@()}
@@ -121,6 +135,17 @@ $example = @{
         live=@{unit='r'; pet='h'; sources=,(@(2,'b9cfcda10883b8e6a33f85f7ba829127',$horse,'h')); claims=,(@('cd7b831693c0f3947b019321c0510915','h'))
             controls='26151090ad4744ea96dbb7e0537a4a7f','27364df661b3c121eabb97a31aa73a83','3af2b81f4d72bbb30501fa730fcdf36e','d79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e'}})
 }
+$stepPair = @{ id='acfd7970-5391-4dc6-80bc-63a2804468d3'; generation=2; rider='r'; mount='h' }
+Assert-KmcLionSnapshot $example (Get-KmcLionSavedPair $stepPair)
+Confirm-Condition ($stepPair.id -ceq 'acfd7970-5391-4dc6-80bc-63a2804468d3') 'native plan D matched saved N without changing the trace'
+foreach ($invalid in '00000000-0000-0000-0000-000000000000',$mounted.id,'p') {
+    $bad = $stepPair.Clone(); $bad.id=$invalid
+    Deny-Example { Get-KmcLionSavedPair $bad } 'Invalid second'
+}
+$bad = $stepPair.Clone(); $bad.id='bcfd7970-5391-4dc6-80bc-63a2804468d3'
+Deny-Example { Assert-KmcLionSnapshot $example (Get-KmcLionSavedPair $bad) } 'another pair'
+$bad = $stepPair.Clone(); $bad.generation++
+Deny-Example { Assert-KmcLionSnapshot $example (Get-KmcLionSavedPair $bad) } 'another pair'
 function Test-Survivor([scriptblock]$Change) {
     $world = $example | ConvertTo-Json -Depth 10 | ConvertFrom-Json
     $now = $world.bondTrace[0]

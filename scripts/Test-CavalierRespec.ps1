@@ -28,6 +28,10 @@ function Reject-Lion([string]$Name, [string]$Expected, [scriptblock]$Change) {
     $why = Read-Lion $Change
     Check ($why -and $why.Contains($Expected)) ("Refuse $Name" + $(if (!$why -or !$why.Contains($Expected)) { " ($why)" }))
 }
+Reject-Lion 'no original selection' 'Wrong initial Lion selection' { param($p) $p.actors.second.levels[0].choices = @() }
+Reject-Lion 'missing initial training' 'Wrong initial Lion fact' { param($p) $p.actors.second.sheet.features = @() }
+Reject-Lion 'lost ability before retrain' 'Missing initial Lion' { param($p,$r) $r.before.abilities = @() }
+Reject-Lion 'renamed old ability retained' 'holds something of Tactician' { param($p,$r) $r.sheet.abilities += 'Unknown:f7b00160924a01a3b4abe63e91a3b2d4' }
 Reject-Lion 'missing next frame' 'Incomplete Lion' { param($p,$r) $r.bondTrace = @($r.bondTrace | Where-Object phase -cne 'next-frame') }
 Reject-Lion 'preview replacing live descriptor' 'Unbound Lion' { param($p,$r) $r.bondTrace[2].live.ref = 22 }
 Reject-Lion 'regressed commit time' 'No post-commit' { param($p,$r) $r.bondTrace[4].frame = $r.bondTrace[3].frame }

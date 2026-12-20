@@ -336,8 +336,8 @@ function New-Lab([string]$Run, [scriptblock]$Mutate = $null) {
     $ident = @{ runId = $Run; scenario = 'cavalier-plan'; transactionToken = $token; commit = ('a' * 40); dllSha256 = ('b' * 64); dllMvid = $mvid }
     $m = @{ manifest = @{ packageSha256 = $package; commit = ('a' * 40); dllSha256 = ('b' * 64); dllMvid = $mvid }; request = $ident + @{ evidenceRoot = (Join-Path $lab "runtime-evidence\$Run"); cavalierCold = $source; cavalierPlan = (Get-KmcCavalierPlanSelection $Run) }
         game = $ident + @{ status = 'PASS'; saveRequestCount = 1; loadRequestCount = 1; cavalierIsolatedCold = $cold }; final = $ident + @{ status = 'PASS'; errors = @(); modsRestored = $true; saveProtectionPassed = $true }
-        mods = @{ runId = $Run; token = $token; phase = 'restored'; frozenPackage = (Join-Path $lab "runtime-staging/$Run/package.zip"); packageSha256 = $package }
-        combined = @{ runId = $Run; token = $token; phase = 'restored'; modsRestored = $true; saveProtectionPassed = $true; restoredModsDigest = ('4' * 64); modsDigestBefore = ('4' * 64); restoredSaveInventoryDigest = ('3' * 64); saveInventoryDigestBefore = ('3' * 64); restorationErrors = @() }
+        mods = @{ stagingMode='live-clone-plus-kmc-overlay'; beforeDigest='4'*64; restoredDigest='4'*64; runId = $Run; token = $token; phase = 'restored'; frozenPackage = (Join-Path $lab "runtime-staging/$Run/package.zip"); packageSha256 = $package }
+        combined = @{ mode='no-save-v1'; baselineImmutable=$true; workingRestored=$true; saveWriteAllowlistPassed=$true; startupSmokeScenario='cavalier-plan'; runId = $Run; token = $token; phase = 'restored'; modsRestored = $true; saveProtectionPassed = $true; restoredModsDigest = ('4' * 64); modsDigestBefore = ('4' * 64); restoredSaveInventoryDigest = ('3' * 64); saveInventoryDigestBefore = ('3' * 64); restorationErrors = @() }
         settled = @{ runId = $Run; profileRestoredAndVerified = $true }; budget = @{ entries = @(@{ kind = 'native'; launch = $true; batchKey = 'cavalier-plan/own-save'; selection = "cavalier-plan/own-save/launch/$Run"; status = 'completed' }) }
         inventory = @{ runId = $Run; root = $root; unexpectedLeaves = @(); savedGames = @(@{ name = 'Manual_1_KMC_CAV.zks'; directory = $false; length = 10; sha256 = $pinned }, @{ name = $script:KmcOwnLeaf; directory = $false; length = $cp.length; sha256 = $cp.sha256 }) }; pin = $cp.sha256 }
     if ($Mutate) { & $Mutate $m }
@@ -354,6 +354,12 @@ try {
     foreach ($case in @(@('another package', { param($m) $m.manifest.packageSha256 = 'd' * 64 }), @('another commit', { param($m) $m.manifest.commit = 'e' * 40 }), @('another DLL', { param($m) $m.manifest.dllSha256 = 'e' * 64 }), @('another transaction', { param($m) $m.game.transactionToken = 'd' * 64 }),
         @('an unsettled Mods transaction', { param($m) $m.mods.phase = 'active' }), @('an unsettled run transaction', { param($m) $m.combined.phase = 'prepared' }), @('an unverified settlement', { param($m) $m.settled.profileRestoredAndVerified = $false }), @('a failed producer', { param($m) $m.final.status = 'FAIL' }),
         @('a launch that did not complete', { param($m) $m.budget.entries[0].status = 'failed' }), @('two launches', { param($m) $m.budget.entries = @($m.budget.entries) + @($m.budget.entries) }), @('a producer of another scenario', { param($m) foreach ($r in $m.request,$m.game,$m.final) { $r.scenario = 'cavalier-party-save' } }),
+        @('wrong staging mode', { param($m) $m.mods.stagingMode = 'base-game-only-kmc' }),
+        @('independent Mods mismatch', { param($m) $m.mods.restoredDigest = '3'*64 }),
+        @('contradictory working restoration', { param($m) $m.combined.workingRestored = $false }),
+        @('missing baseline check', { param($m) $m.combined.Remove('baselineImmutable') }),
+        @('untyped allowlist check', { param($m) $m.combined.saveWriteAllowlistPassed = 1 }),
+        @('another transaction scenario', { param($m) $m.combined.startupSmokeScenario = 'cavalier-public-base' }),
         @('an unnamed plan launch', { param($m) $m.budget.entries[0].selection = "cavalier-plan/-/launch/$writer" }),
         @('a different plan key', { param($m) $m.budget.entries[0].batchKey = 'cavalier-plan/paw-base' }),
         @('a non-launch entry', { param($m) $m.budget.entries[0].launch = $false }),

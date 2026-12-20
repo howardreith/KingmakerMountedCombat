@@ -36,6 +36,14 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value) -or $choice.Name -ceq 'Tactician.Selection') { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
         # The Tactician choices as the builder recorded them in the first native runs: Tandem Trip on level 1, and Outflank on level 9.
         if (Test-KmcOwnWriter $RunId) { foreach ($row in @(1, 'TandemTrip', 'd26eb8ab2aabd0e45a4d7eec0340bbce'), @(9, 'Outflank', '422dab7309e1ad343935f33a4d6e9f11')) { if ($rows.Count -ge $row[0]) { $rows[$row[0] - 1].choices = @($rows[$row[0] - 1].choices) + "CavalierTacticianSelection=$($row[1])"; $sheet.features = @($sheet.features | Where-Object { $_ -cnotlike "$($row[1]):*" }) + "$($row[1]):$($row[2]):1" } } }
+        if ($selection.name -ceq 'lion-share' -and !$sheet.archetypes.Count) {
+            $rows[0].choices = @('CavalierTacticianSelection=ShakeItOff')
+            $sheet.features = @($sheet.features | Where-Object { $_ -cne 'CavalierTacticianFeature:x:1' }) + @(
+                'CavalierTacticianFeature:7f5fd6c77bd7ac53d3446e43acb9f243:1',
+                'CavalierTacticianSelection:0067e86b72d5971a30deeedbd6229b4e:1',
+                'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1')
+            $sheet.abilities = @('CavalierTacticianAbility:f7b00160924a01a3b4abe63e91a3b2d4')
+        }
         if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Paw') { $sheet.features += @('Challenge','Ward','Ferocity','Slayer' | ForEach-Object { "CavalierPaw${_}Feature:x:1" }) }
         if ($want.order -ceq 'Sword' -and $want.level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }
@@ -48,6 +56,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     if ($selection.name -ceq 'lion-share') {
         $retrained = @($played.steps | Where-Object id -ceq 'retrain')[0]
         $result = $retrained.result
+        $result.before = (Hire $plan.actors.second).sheet
         $result.publication = @{withdrawnExact=$true; autoLevelRestored=$true}
         $actorId = $units.second.id
         $result.bondTrace = @(foreach ($phase in 'before','opened','filled','committed','next-frame','withdrawn','returned','settled','exit') {
