@@ -5,8 +5,7 @@
 #     when both are wrong.
 #   - What lasts (level, companions, hit points, pools, toggles, permanent effects, features, earned choices) is the same in every record. When
 #     an effect ends, exactly what it had given goes: the ward's reaction with its own effect, and the shared feat where the share brought it.
-#   - Another mod may mark a unit with an effect of its own (its identity has a '#' part, as Craft Magic Items' timer has), and it or the game may add
-#     a feature or a lasting effect over a load. The first is left out, the second is printed; nothing of either may be lost, and none of it is ours.
+#   - All grant sources and permanent effects stay with their actor. Even an unregistered addition or duplicated rank must be explained.
 #   - Each effect is there in every record before its end and gone at the first moment native may end it, and none appears that was not saved.
 #   - The mounted pair is the same one, by rider, mount, pair identity and generation, in every record from its first frame to the last.
 # What is ours is told by blueprint identity: each full record carries the list of every blueprint the mod registers, and that list is the one pinned for
@@ -14,7 +13,6 @@
 # Needs CavalierPublic.ps1, CavalierStrikeAttempts.ps1, CavalierPlan.ps1, CavalierTactician.ps1 and CavalierParty.ps1.
 
 $script:KmcOwnHorizon = 120.0
-$script:KmcOwnGained = @{}
 $script:KmcOwnToggle = '3153e7c406cf55eea13e28bfc307300b'
 $script:KmcOwnToggleBuff = '8ed41dab8e42b64cb5709668cde42ed3'
 # The immediate action of an answer outside combat: the window and the Swift action owed beside it, with one end.
@@ -47,7 +45,6 @@ function Set-KmcOwnProtected($State, [string]$What) {
     Assert-KmcPublicRegistered $State.registered; $script:KmcOwnProtected = @{}; foreach ($id in $State.registered) { $script:KmcOwnProtected[[string]$id] = $true }
     $script:KmcOwnProtected[$script:KmcOwnLent] = $true; foreach ($unit in $State.units) { foreach ($row in $unit.picks) { if ([string]$row -clike "$script:KmcOwnTandem*") { $script:KmcOwnProtected[(Get-KmcOwnBlueprint $row)] = $true } } }
 }
-function Test-KmcOwnForeign([string]$Line) { return $Line -cmatch '^(?:feature|effect) [^|]*?:([0-9a-f]{32})(?:[:|]|$)' -and -not $script:KmcOwnProtected.ContainsKey($Matches[1]) }
 function Get-KmcOwnReaction($Unit) { return @(foreach ($row in $Unit.toggles) { if ((Get-KmcOwnBlueprint $row[0]) -ceq $script:KmcOwnToggle) { [bool]$row[1] } }) }
 
 # A record that can be judged at all.
@@ -83,30 +80,54 @@ function Get-KmcOwnTimed($State, [double]$Until, [switch]$Ours) {
         [pscustomobject]@{ unit = [string]$unit.id; buff = $buff; caster = [string]$row[1]; source = Get-KmcOwnBlueprint $row[2]; rank = $row[3]; end = [double]$row[4]; ours = $own -ccontains $buff; key = (@([string]$unit.id) + @($row[0..3] | ForEach-Object { [string]$_ })) -join '|' } } }
 }
 
-# Everything else of one unit, as one line for each thing. A permanent effect's source is native's to rebuild and is not compared; after an
-# effect has ended its own gifts are left out here and judged by themselves.
+# Compare permanent effect sources as well. Remove only the gifts whose expiry is checked separately.
 function Get-KmcOwnLasting($Unit, [double]$Until, [switch]$Ended, [switch]$Whole) {
     foreach ($name in 'blueprint','level','hp','master','pet','ai') { "$name " + [string]$Unit.$name }
     foreach ($row in $Unit.pools) { "pool $($row[0]) $($row[1])" }
     foreach ($row in $Unit.toggles) { if (-not $Ended -or (Get-KmcOwnBlueprint $row[0]) -cne $script:KmcOwnToggle) { "toggle $($row[0]) $($row[1])" } }
-    foreach ($row in $Unit.buffs) { if (Test-KmcOwnMarker $row[0]) { continue }; if (($null -eq $row[4] -or [double]$row[4] -gt $Until) -and (-not $Ended -or (Get-KmcOwnBlueprint $row[0]) -cne $script:KmcOwnToggleBuff)) { 'effect ' + (@($row[0],$row[1],$row[3],$row[4] | ForEach-Object { [string]$_ }) -join '|') } }
+    foreach ($row in $Unit.buffs) { if (((Test-KmcOwnMarker $row[0]) -or $null -eq $row[4] -or [double]$row[4] -gt $Until) -and (-not $Ended -or (Get-KmcOwnBlueprint $row[0]) -cne $script:KmcOwnToggleBuff)) { 'effect ' + (@($row[0],$row[1],$row[2],$row[3],$row[4] | ForEach-Object { [string]$_ }) -join '|') } }
     if (-not $Ended) { foreach ($row in $Unit.loans) { "loan $($row[0]) $($row[1])" } }
     if ($Whole) { foreach ($row in $Unit.features) { "feature $row" }; foreach ($row in $Unit.picks) { "choice $row" } }
 }
 
-function Assert-KmcOwnLines([string[]]$Before, [string[]]$After, [string]$What, [switch]$Grows) {
+function Assert-KmcOwnLines([string[]]$Before, [string[]]$After, [string]$What) {
     $a = @($Before | Sort-Object -CaseSensitive); $b = @($After | Sort-Object -CaseSensitive)
-    if ($Grows) {
-        $spare = New-Object 'System.Collections.Generic.List[string]' (,[string[]]$a); $b = @(foreach ($line in $b) { if ($spare.Remove($line) -or -not (Test-KmcOwnForeign $line)) { $line } else { $script:KmcOwnGained[[regex]::Match($What, '[0-9a-f-]{36}').Value + ' ' + $line] = $true } })
-    }
     if (($a -join "`n") -cne ($b -join "`n")) {
         $left = New-Object 'System.Collections.Generic.List[string]' (,[string[]]$a); $new = @(foreach ($line in $b) { if (-not $left.Remove($line)) { "=> $line" } })
         throw "$What`: $((@($new) + @($left | ForEach-Object { "<= $_" }) | Select-Object -First 3) -join '; ')."
     }
 }
+function Get-KmcOwnOrigins($Unit, [switch]$Returned) {
+    if ($Unit.origins -isnot [array]) { throw "Missing grant sources on $($Unit.id)." }
+    $facts = New-Object 'System.Collections.Generic.List[string]' (,[string[]]@($Unit.features))
+    $loans = New-Object 'System.Collections.Generic.List[string]'
+    if ($Returned) { foreach ($pair in $Unit.loans) { if ($pair[1]) { $loans.Add("$($pair[0]):1") } } }
+    foreach ($row in $Unit.origins) {
+        if ($row -isnot [array] -or $row.Count -ne 4 -or $row[0] -isnot [string] -or -not (Test-KmcPlanInteger $row[1]) -or
+            ($null -ne $row[2] -and ($row[2] -isnot [string] -or $row[2] -cnotmatch ':[0-9a-f]{32}(#.+)?$')) -or
+            $row[3] -isnot [array]) { throw "Malformed grant source on $($Unit.id)." }
+        $key = "$($row[0]):$($row[1])"
+        if (-not $facts.Remove($key)) { throw "Unmatched grant source for $key on $($Unit.id)." }
+        foreach ($link in $row[3]) {
+            if ($link -isnot [array] -or $link.Count -ne 2 -or $link[0] -isnot [string] -or $link[1] -isnot [bool] -or -not $link[1] -or
+                @($Unit.toggles | Where-Object { $_[0] -ceq $link[0] }).Count -ne 1) { throw "Stale grant link for $key on $($Unit.id)." }
+        }
+        if (-not $loans.Remove($key)) { ConvertTo-Json -InputObject $row -Depth 5 -Compress }
+    }
+    if ($facts.Count -or $loans.Count) { throw "Missing grant source on $($Unit.id)." }
+}
+
+function Assert-KmcOwnOrigins($Before, $After, [string]$What, [switch]$Returned) {
+    Assert-KmcOwnLines @(Get-KmcOwnOrigins $Before -Returned:$Returned) @(Get-KmcOwnOrigins $After) "$What changes grant sources on $($Before.id)"
+}
+
 function Assert-KmcOwnLasting($Before, $After, [double]$Until, [string]$What, [switch]$Ended, [switch]$Whole) {
     Assert-KmcOwnLines @($Before.units | ForEach-Object { [string]$_.id }) @($After.units | ForEach-Object { [string]$_.id }) "$What has other units"
-    foreach ($unit in $Before.units) { Assert-KmcOwnLines @(Get-KmcOwnLasting $unit $Until -Ended:$Ended -Whole:$Whole) @(Get-KmcOwnLasting (Get-KmcOwnUnit $After ([string]$unit.id) $What) $Until -Ended:$Ended -Whole:$Whole) "$What changes $($unit.id)" -Grows }
+    foreach ($unit in $Before.units) {
+        $other = Get-KmcOwnUnit $After ([string]$unit.id) $What
+        Assert-KmcOwnLines @(Get-KmcOwnLasting $unit $Until -Ended:$Ended -Whole:$Whole) @(Get-KmcOwnLasting $other $Until -Ended:$Ended -Whole:$Whole) "$What changes $($unit.id)"
+        if ($Whole) { Assert-KmcOwnOrigins $unit $other $What }
+    }
 }
 
 # Two records between which none of ours ends: the same things, the same effects and the same ends. A short effect of the game's own may end.
@@ -174,7 +195,8 @@ function Assert-KmcOwnRoster($State, $First, [double]$Until, [string]$What, [swi
 function Assert-KmcOwnReturned($First, $Final) {
     foreach ($unit in $First.units) {
         $left = New-Object 'System.Collections.Generic.List[string]' (,[string[]]@($unit.features)); foreach ($row in $unit.loans) { if ($row[1]) { if (-not $left.Remove("$($row[0]):1")) { throw "The first record lends $($unit.id) a feat it does not hold." } } }
-        $end = Get-KmcOwnUnit $Final ([string]$unit.id) 'the final record'; Assert-KmcOwnLines @($left | ForEach-Object { "feature $_" }) @($end.features | ForEach-Object { "feature $_" }) -Grows -What "The features of $($unit.id) are not its own at the end"; Assert-KmcOwnLines @($unit.picks) @($end.picks) "The choices of $($unit.id) changed"
+        $end = Get-KmcOwnUnit $Final ([string]$unit.id) 'the final record'; Assert-KmcOwnLines @($left | ForEach-Object { "feature $_" }) @($end.features | ForEach-Object { "feature $_" }) -What "The features of $($unit.id) are not its own at the end"; Assert-KmcOwnLines @($unit.picks) @($end.picks) "The choices of $($unit.id) changed"
+        Assert-KmcOwnOrigins $unit $end 'the end' -Returned
     }
 }
 
@@ -293,7 +315,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     if ($steps.Count -eq 0) { if ($null -ne (Get-KmcPlanField $Fixture 'checkpoint') -or $null -ne (Get-KmcPlanField $Fixture 'foe') -or $null -ne (Get-KmcPlanField $Plan 'peace')) { throw 'A plan without a save step carries a save.' }; return }
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
-    $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; $script:KmcOwnGained = @{}; Set-KmcOwnProtected $at 'the record at the save'
+    $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
     Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save'; Assert-KmcOwnBaseline $done $Run $until 'the record after the write'; Assert-KmcOwnSame $at $done $until 'the write' -Whole
     $pair = if (@($at.pairs).Count -eq 1) { @($at.pairs)[0] } else { $null }; if ($null -eq $pair -or [string]$pair.id -cnotmatch '^[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $pair.generation) -or $pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $Run.units.riderMount.id) { throw 'The record at the save does not hold its one mounted pair.' }
     [void](Assert-KmcOwnPair $at 'the record at the save' $pair -Seated); [void](Assert-KmcOwnPair $done 'the record after the write' $pair -Seated)
@@ -394,11 +416,10 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
 }
 
 # What the game or another mod added on its way, for the reader of the run to judge.
-function Show-KmcOwnGained { foreach ($line in @($script:KmcOwnGained.Keys | Sort-Object)) { Write-Host "OWN note, not ours and not there before: $line" } }
 
 # One cold run by itself.
 function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
-    $p = $Cold.party; $turns = $Request.runId -cin @('cav08-own-cold-03','cav08-own-cold-04'); $script:KmcOwnGained = @{}
+    $p = $Cold.party; $turns = $Request.runId -cin @('cav08-own-cold-03','cav08-own-cold-04')
     Invoke-KmcPartySteps @(
         { if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $p.hostile -cne $Request.cavalierCold.chargeTargetId -or
             $null -ne (Get-KmcPlanField $Cold 'combatFixture') -or ($null -ne (Get-KmcPlanField $p 'rounds')) -ne $turns -or ($null -ne (Get-KmcPlanField $p 'expiries')) -eq $turns -or ($null -ne (Get-KmcPlanField $p 'answer')) -eq $turns) { throw 'The own cold source, run or mode differs.' } }
@@ -418,12 +439,11 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
           Assert-KmcOwnRoster $p.final $p.first $until 'the final record' -Whole; Assert-KmcOwnReturned $p.first $p.final; [void](Assert-KmcOwnPair $p.final 'the final record' $pair -Seated:(!$turns)) }
         { Assert-KmcPartyPeace $p.peace }
     ) @('identity','loaded state','continuity','pair','answer','ends','guard')
-    Show-KmcOwnGained
 }
 
 # A cold run against its one save run: the same state and the same pair, at a clock the save run wrote.
 function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer) {
-    $script:KmcOwnGained = @{}; $p = $Cold.party; $step = @($Producer.plan.steps | Where-Object { $_.do -ceq 'save' }); $q = if ($step.Count -eq 1) { $step[0].result } else { $null }
+    $p = $Cold.party; $step = @($Producer.plan.steps | Where-Object { $_.do -ceq 'save' }); $q = if ($step.Count -eq 1) { $step[0].result } else { $null }
     Invoke-KmcPartySteps @(
         { if ($null -eq $q -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $Producer.runId -cne $Request.cavalierCold.producerRunId -or $Producer.foe.id -cne $p.hostile -or
             $Request.cavalierCold.manual.sha256 -cne $Producer.checkpoint.manual.sha256) { throw 'The cold run does not read its own producer.' } }
@@ -433,5 +453,4 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer) {
           if ([double]$p.first.gameSeconds - $saved -gt 2) { throw 'The first record is later than the load explains.' } }
         { $pair = $(if (@($q.atSave.pairs).Count -eq 1) { @($q.atSave.pairs)[0] } else { throw 'The save run holds no single pair.' }); $back = Get-KmcOwnLoadedPair $p; foreach ($field in 'rider','mount','id','generation') { if ([string]$back.pair.$field -cne [string]$pair.$field) { throw "The load brought back another pair: its $field is $($back.pair.$field), not $($pair.$field)." } } }
     ) @('lineage','persistence','clock','pair')
-    Show-KmcOwnGained
 }
