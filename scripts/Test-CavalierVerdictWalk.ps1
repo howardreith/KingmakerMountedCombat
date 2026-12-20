@@ -46,8 +46,9 @@ try {
     Check ($whole.label -ceq ('VALIDATOR TEST ONLY: ' + $KmcVerdictComplete)) ('the whole honest candidate is complete: ' + @($whole.cases.Keys).Count + ' cases, one refused, one failed and one recovered launch, two runs of an older package, ' + $real.Count + ' real runs with ' + $drafts + ' WhatIfs')
     Check ($whole.checked.Count -ne 0 -and $whole.beyond.Count -ne 0 -and -not (Find-Text @($whole.label) 'RELEASE|RECOMMEND|ACCEPT')) 'its best answer says what was asked and what it does not say, and recommends nothing'
 
-    # Every answer reads all of them again, so the losses are walked beside one real run and not seventeen.
-    foreach ($run in @($real | Where-Object { $_ -cnotin $walked })) { Remove-Run $run; foreach ($path in @(('runtime-backups\' + $run), ('runtime-staging\' + $run))) { $path = Join-Path $lab $path; if (Test-Path -LiteralPath $path) { [IO.Directory]::Delete($path) } } }; $undo.Clear()
+    # Preserve every historical record beside its admission. A later launch with its files
+    # removed cannot be distinguished from an unlisted run on the synthetic candidate.
+    if ($said.Count) { throw ('The walk did not begin from a clean fixture: ' + ($said -join ' | ')) }
     $script:losses = 0; $script:astray = New-Object Collections.Generic.List[string]
     Write-Output '    WALK | where | what is lost | answer | why'
     # What has to be said about a loss, by what it is. A passing run says it in its own words, the others by what they still owe.
