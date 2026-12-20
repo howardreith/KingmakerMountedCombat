@@ -50,7 +50,7 @@ $KmcVerdictFiles = @(
 # Besides those: the budget entry says completed, with start, end and batch; a review's run record ended in order on a clean snapshot; launcher-failure.json
 # and profile-recovery.json are records of a failure, and a pass has neither.
 function Test-KmcVerdictMinimalOwn([string]$Run) {
-    return $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06'
+    return $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10'
 }
 function Get-KmcVerdictNeeds([string]$Selection, [bool]$Rewrite, [string]$Run = '') {
     $kinds = @('launch') + @(if ($Selection -cne 'cavalier-isolated-paladin') { 'display' }) + @(if ($Selection -ceq $KmcVerdictObserved) { 'absent' } else { 'mod' }) + @(if ($Selection -ceq 'cavalier-public-base' -or (Test-KmcVerdictMinimalOwn $Run)) { 'base' }) + @(if ($Rewrite) { 'rewrite' })
@@ -994,7 +994,9 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         }
         $runs = @($held['cavalier-own-cold'])
         $writers = @{}
-        foreach ($suffix in '0[12]','0[34]','05','06') {
+        # The first matched controls and the separate freeze share the same four
+        # requirements. The latest writer and both latest loads must agree.
+        foreach ($suffix in '0[127]','0[348]','0[59]','(?:06|10)') {
             $mode = @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') } | Sort-Object started)
             if (-not $mode.Count -or $mode[-1].result -cne 'PASS') {
                 $gaps.Add('OWN needs both real-time and turn-based cold passes for each profile. Next: run ' + $suffix + ' from its qualified producer.')
@@ -1016,8 +1018,8 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             $shown['cavalier-own-cold'] = @($shown['cavalier-own-cold'] | Where-Object { $_ -cin $last.shown })
         }
         foreach ($cold in @($runs | Where-Object { $_.result -ceq 'PASS' })) {
-            if ($cold.runId -cnotmatch '^cav08-own-cold-0([1-6])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
-            $producer = 'cav08-plan-own-save-0' + $(if ([int]$Matches[1] -gt 4) { '3' } elseif ([int]$Matches[1] % 2) { '1' } else { '2' })
+            if ($cold.runId -cnotmatch '^cav08-own-cold-(0[1-9]|10)$') { $refusals.Add('Unknown OWN cold identity.'); continue }
+            $producer = 'cav08-plan-own-save-0' + @(1,2,1,2,3,3,4,4,5,5)[[int]$Matches[1] - 1]
             $foundation = if (Test-KmcVerdictMinimalOwn $producer) { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }
             if ($cold.producer -cne $producer -or
                 @($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.producer -ceq $foundation -and $cold.inventory -cmatch '^[0-9a-f]{64}$' -and $_.inventory -ceq $cold.inventory -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started }).Count -ne 1) {

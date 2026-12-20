@@ -52,7 +52,7 @@ foreach ($row in $manifest.plans) {
         'marks-l12' { '01','02','03','04' }
         'lion-share' { '01','02','03','04' }
         'lion-keep' { '01' }
-        'own-save' { '01','02','03' }
+        'own-save' { '01','02','03','04','05' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -60,7 +60,7 @@ foreach ($row in $manifest.plans) {
         $again = [pscustomobject]@{ runId = $id; scenario = 'cavalier-plan'; cavalierPlan = $request.cavalierPlan }
         Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $again }) -and (Get-KmcCavalierPlannedScenario $id) -ceq 'cavalier-plan') "$id uses the same reviewed plan"
     }
-    foreach ($unused in @('03','04','05' | Where-Object { $_ -cnotin $expectedIds })) {
+    foreach ($unused in @('03','04','05','06' | Where-Object { $_ -cnotin $expectedIds })) {
         Check ($null -ne (Reason { Get-KmcCavalierPlanSelection ($prefix + $unused) })) "$($row.name): no undeclared attempt $unused"
     }
     foreach ($field in 'text','manifest','sha256','manifestSha256','name') {

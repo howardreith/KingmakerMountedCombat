@@ -21,7 +21,7 @@ $clean = 'cav08-minimal-horse-02'
 $pin = 'AWAITING_MINIMAL_MANUAL'
 $ordinary = 'cav02-foundation-horse-01'
 $old = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
-foreach ($id in $writer,'cav08-own-cold-05','cav08-own-cold-06') {
+foreach ($id in $writer,'cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10') {
     $scenario = Get-KmcCavalierPlannedScenario $id
     Confirm-Condition (Test-KmcOwnProfile $scenario $id $true $false) "$id minimal"
     Deny-Example { Test-KmcOwnProfile $scenario $id $false $false } 'Minimal OWN'
@@ -33,9 +33,9 @@ foreach ($id in 'cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-ow
 }
 foreach ($id in @(Get-KmcOwnColdAttempts)) {
     $suffix = [int]$id.Substring($id.Length - 2)
-    $expected = if ($id -ceq 'cav08-lion-cold-01') { 0 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
-    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($suffix -in 3,4,6))) "$id package and mode"
-    foreach ($i in 1..4) {
+    $expected = if ($id -ceq 'cav08-lion-cold-01') { 0 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
+    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($suffix -in 3,4,6,8,10))) "$id package and mode"
+    foreach ($i in 1..6) {
         Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-0' + $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
     }
 }

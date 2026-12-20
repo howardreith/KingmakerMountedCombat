@@ -220,7 +220,7 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
         if ($BudgetRecord.budgetId -cne 'cavalier-sprint08-20261220' -or $launches.Count -ne 1 -or
             (& $field $entries[0] 'batchKey') -cne $producerKey -or $entries[0].launch -isnot [bool] -or !$entries[0].launch -or
             ($OwnCheckpoint -and !(Test-KmcOwnPair $ConsumerRunId $ProducerRunId)) -or
-            (!$OwnCheckpoint -and ($ConsumerRunId -cnotin 'cav08-plan-own-save-03','cav08-plan-lion-keep-01' -or $ProducerRunId -cne 'cav08-minimal-horse-02'))) {
+            (!$OwnCheckpoint -and ($ConsumerRunId -cnotin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-lion-keep-01' -or $ProducerRunId -cne 'cav08-minimal-horse-02'))) {
             throw 'Minimal producer needs its own unambiguous launch and declared consumer.'
         }
         Assert-KmcMinimalIsolation $LabRoot $evidence $producerRequest $producerGame $producerResult
@@ -260,7 +260,7 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
 # The combat fixture consumes the independently verified L1 Manual. Ordinary cold still requires
 # producer and consumer to have identical candidates. All underlying producer checks run in both cases.
 function Assert-KmcCavalierCombatProducer($Source,[string]$ConsumerRunId) {
-    if ($ConsumerRunId -cin 'cav08-plan-own-save-03','cav08-plan-lion-keep-01') {
+    if ($ConsumerRunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-lion-keep-01') {
         if (!(Test-KmcPlanFoundation $ConsumerRunId $Source.request.producerRunId $Source.request.manual.sha256) -or
             $Source.commit -cne '302944728be2744634a68f67e3fcc4afd9a7b340' -or
             $Source.dllSha256 -cne 'AWAITING_MINIMAL_DLL') { throw 'Minimal combat fixture needs the exact clean foundation.' }

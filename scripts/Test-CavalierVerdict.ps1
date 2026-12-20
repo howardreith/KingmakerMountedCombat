@@ -213,6 +213,30 @@ try {
         $bad = Add-Run $b 'cavalier-own-cold' 'cav08-own-cold-02' 'FAIL' ($first.AddSeconds(60).ToString('o')) @()
         $case.attempts += $bad
     }
+    function Add-FreezeControls($Book) {
+        $n=0
+        foreach ($end in '04','05','07','08','09','10') {
+            $sel = if ($end -cin '04','05') { 'plan/own-save' } else { 'cavalier-own-cold' }
+            $id = if ($sel -ceq 'plan/own-save') { "cav08-plan-own-save-$end" } else { "cav08-own-cold-$end" }
+            $case=Get-Case $Book $sel
+            $case.attempts += Add-Run $Book $sel $id 'PASS' ("2026-12-19T15:0${n}:00Z") $wanted[$sel]
+            $n++
+        }
+    }
+    $book=Get-Book
+    Add-FreezeControls $book
+    $freezeVerdict=Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full
+    Undo-All
+    Check ($freezeVerdict.recommendation -ceq $KmcVerdictComplete -and !$freezeVerdict.refusals.Count) 'the exact four frozen ownership controls from the two newest saves'
+    if ($freezeVerdict.refusals.Count) { Write-Output $freezeVerdict.refusals }
+    Refuse 'freeze crossing the two profiles' 'missing prior qualified producer' {
+        param($b)
+        Add-FreezeControls $b
+        $id='cav08-own-cold-10'
+        Edit-Run $b $id 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId='cav08-plan-own-save-04' }
+        Edit-Run $b $id 'cavalier-display-start.json' { param($j) $j.requestHash=Get-KmcVerdictSha256 (Get-RunPath $id 'runtime-request.json') }
+        Edit-Run $b $id 'orchestration.json' { param($j) $j.cavalierDisplayReceiptSha256=Get-KmcVerdictSha256 (Get-RunPath $id 'cavalier-display-start.json') }
+    }
     Refuse 'a later failed save before using the old pair of passes' 'OWN producer has no current pass' {
         param($b)
         $case = Get-Case $b 'plan/own-save'
