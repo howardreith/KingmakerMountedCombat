@@ -41,11 +41,15 @@ function Test-KmcCavalierFoundationRun([string]$RunId) {
 
 # An empty campaign created under the existing base-game-only transaction.
 # A new producer is needed because the old horse Manual has optional mod dependencies.
+function Test-KmcCavalierMinimalCreate([string]$Scenario, [string]$Id, [bool]$Base) {
+    return $Base -and $Id -ceq 'cav08-minimal-horse-01' -and $Scenario -ceq 'cavalier-isolated-create'
+}
+
 function Assert-KmcCavalierCreateMode([string]$Scenario, [string]$Id, [bool]$Base, [bool]$Observer,
     [bool]$Manual, [bool]$SaveAccess, [bool]$Retained, [bool]$Source, [bool]$Frozen) {
-    $minimal = $Id -ceq 'cav08-minimal-horse-01'
+    $minimal = Test-KmcCavalierMinimalCreate $Scenario $Id $Base
     if ($Observer -or $Manual -or $SaveAccess -or $Base -ne $minimal -or
-        ($minimal -and ($Scenario -cne 'cavalier-isolated-create' -or $Retained -or $Source -or $Frozen))) {
+        (($Id -ceq 'cav08-minimal-horse-01') -ne $minimal) -or ($minimal -and ($Retained -or $Source -or $Frozen))) {
         throw 'The isolated-create mode needs KMC, no save access, and minimal staging only on its declared empty-root horse run.'
     }
 }

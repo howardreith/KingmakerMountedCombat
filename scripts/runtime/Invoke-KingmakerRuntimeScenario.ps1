@@ -146,6 +146,7 @@ $isCavalierDisplay = $Scenario -cin @('cavalier-private-publication','cavalier-i
 $plannedCavalierScenario = Get-KmcCavalierPlannedScenario $RunId
 # Sprint 08B: the runs with the public offer (CavalierPublic.ps1), and the start without the mod that follows the removal run.
 $isCavalierPublic=Test-KmcPublicScenario $Scenario
+$isCavalierMinimal=Test-KmcCavalierMinimalCreate $Scenario $RunId ([bool]$BaseGameOnly)
 $isCavalierAbsent=$Scenario-ceq'cavalier-removal-absent'
 $cavalierPublicLoads=$isCavalierPublic-and-not(Test-KmcPublicScenario $Scenario 'Create')
 $isCavalierDisplay=$isCavalierDisplay-or$isCavalierPublic
@@ -1011,7 +1012,7 @@ try{
     }
     $combinedStatePath=New-KmcRunTransactionState -Lock $lock -Mode $(if($isSaveBacked){'save-backed-v3-suite'}else{'no-save-v1'}) `
         -LiveModsRoot $liveMods -SaveRoot $saveRoot -StateRoot $runtimeState -ModsBefore $beforeMods -SavesBefore $beforeSaves `
-        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic)) @startupBinding @suiteBinding
+        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal)) @startupBinding @suiteBinding
     if($isCavalierPublic){
         # Asked again in full, and from here on only what was read under the lock is used.
         $heldPublicSource=Get-KmcPublicAdmission $repoRoot $PackagePath $manifest ([string]$intake.requestedLayout.kingmakerInstallDir) $labRoot (Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')).Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256
