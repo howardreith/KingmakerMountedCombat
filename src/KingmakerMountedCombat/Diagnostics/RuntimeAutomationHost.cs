@@ -2734,77 +2734,79 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // This private write-only envelope uses fields for the same JSON. Test-DiagnosticRecordShapes
+        // compares the original properties and every combination of conditional sections.
         private sealed class RuntimeGameResult
         {
             // Only the Cavalier publication scenarios carry it (the mod-load smoke's result is unchanged).
-            public object CavalierPublication { get; set; }
+            public object CavalierPublication;
             public bool ShouldSerializeCavalierPublication() => CavalierPublication != null;
-            public object CavalierIsolatedCreate { get; set; }
+            public object CavalierIsolatedCreate;
             public bool ShouldSerializeCavalierIsolatedCreate() => CavalierIsolatedCreate != null;
-            public object CavalierIsolatedCold { get; set; }
+            public object CavalierIsolatedCold;
             public bool ShouldSerializeCavalierIsolatedCold() => CavalierIsolatedCold != null;
-            public object StartupTrace { get; set; }
+            public object StartupTrace;
             public bool ShouldSerializeStartupTrace() => StartupTrace != null;
-            public object EngineLogTail { get; set; }
+            public object EngineLogTail;
             public bool ShouldSerializeEngineLogTail() => EngineLogTail != null;
-            public int SchemaVersion { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Status { get; set; }
-            public string Branch { get; set; }
-            public string Commit { get; set; }
-            public string ProductVersion { get; set; }
-            public string DllSha256 { get; set; }
-            public string DllMvid { get; set; }
-            public string TransactionToken { get; set; }
-            public string StartedAtUtc { get; set; }
-            public string CompletedAtUtc { get; set; }
-            public string LoadedModId { get; set; }
-            public string GameVersion { get; set; }
-            public string GameAssemblySha256 { get; set; }
-            public string GameAssemblyMvid { get; set; }
-            public string UmmVersion { get; set; }
-            public string UmmSha256 { get; set; }
-            public string Harmony12Version { get; set; }
-            public string Harmony12Sha256 { get; set; }
-            public string RelationshipState { get; set; }
-            public bool MovementExperimentEnabled { get; set; }
+            public int SchemaVersion;
+            public string RunId;
+            public string Scenario;
+            public string Status;
+            public string Branch;
+            public string Commit;
+            public string ProductVersion;
+            public string DllSha256;
+            public string DllMvid;
+            public string TransactionToken;
+            public string StartedAtUtc;
+            public string CompletedAtUtc;
+            public string LoadedModId;
+            public string GameVersion;
+            public string GameAssemblySha256;
+            public string GameAssemblyMvid;
+            public string UmmVersion;
+            public string UmmSha256;
+            public string Harmony12Version;
+            public string Harmony12Sha256;
+            public string RelationshipState;
+            public bool MovementExperimentEnabled;
             // The complete mod-load-smoke observation. The smoke changes nothing, so every
             // field here is a fact read from live state and published verbatim; a null is
             // "not observed" and is lawful only on a bootstrap failure, where the
             // composition root never finished building. ModLoadSmokePolicy.PublishedFields
             // pins this same set for the validator.
-            public string ExpectedModId { get; set; }
-            public string ExpectedProductVersion { get; set; }
-            public bool GamePresent { get; set; }
-            public bool? ShippedMovementExperimentEnabled { get; set; }
-            public bool? ShippedPairedActivationEnabled { get; set; }
-            public bool? ShippedUnifiedMountedTurnEnabled { get; set; }
-            public bool? ShippedPairedCommandSchedulerEnabled { get; set; }
-            public bool? ShippedDiagnosticOverlayEnabled { get; set; }
-            public bool SettingsMutatedByScenario { get; set; }
-            public bool? RelationshipTransitionInFlight { get; set; }
-            public long? RegisteredRelationshipShellCount { get; set; }
-            public long? RelationshipProcessBindingCount { get; set; }
-            public long? PoisonedExecutionContextCount { get; set; }
-            public long? NativeCastRequestCount { get; set; }
-            public long? DispatchAcceptedCount { get; set; }
-            public long? DispatchRejectedCount { get; set; }
-            public bool? PairedActivationPresent { get; set; }
-            public bool? PairedPartnerContextPresent { get; set; }
-            public long? ManagedControlFactCount { get; set; }
-            public long? DuplicateControlFactCount { get; set; }
-            public long? ManagedHotbarSlotCount { get; set; }
-            public bool? OverlayObjectPresent { get; set; }
-            public bool? ControlServiceSerializationSuspended { get; set; }
-            public int ProcessId { get; set; }
-            public string CurrentGameMode { get; set; }
-            public bool LoadedAreaPresent { get; set; }
-            public int SaveRequestCount { get; set; }
-            public int LoadRequestCount { get; set; }
-            public int FrameCount { get; set; }
-            public double ElapsedSeconds { get; set; }
-            public IReadOnlyList<string> Errors { get; set; }
+            public string ExpectedModId;
+            public string ExpectedProductVersion;
+            public bool GamePresent;
+            public bool? ShippedMovementExperimentEnabled;
+            public bool? ShippedPairedActivationEnabled;
+            public bool? ShippedUnifiedMountedTurnEnabled;
+            public bool? ShippedPairedCommandSchedulerEnabled;
+            public bool? ShippedDiagnosticOverlayEnabled;
+            public bool SettingsMutatedByScenario;
+            public bool? RelationshipTransitionInFlight;
+            public long? RegisteredRelationshipShellCount;
+            public long? RelationshipProcessBindingCount;
+            public long? PoisonedExecutionContextCount;
+            public long? NativeCastRequestCount;
+            public long? DispatchAcceptedCount;
+            public long? DispatchRejectedCount;
+            public bool? PairedActivationPresent;
+            public bool? PairedPartnerContextPresent;
+            public long? ManagedControlFactCount;
+            public long? DuplicateControlFactCount;
+            public long? ManagedHotbarSlotCount;
+            public bool? OverlayObjectPresent;
+            public bool? ControlServiceSerializationSuspended;
+            public int ProcessId;
+            public string CurrentGameMode;
+            public bool LoadedAreaPresent;
+            public int SaveRequestCount;
+            public int LoadRequestCount;
+            public int FrameCount;
+            public double ElapsedSeconds;
+            public IReadOnlyList<string> Errors;
         }
 
         private sealed class RuntimeGameResultV2

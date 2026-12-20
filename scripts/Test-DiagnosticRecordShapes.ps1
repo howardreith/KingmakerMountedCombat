@@ -68,6 +68,113 @@ using Newtonsoft.Json.Serialization;
 using Newtonsoft.Json.Linq;
 public static class DiagnosticRecordShapeProbe
 {
+    // The no-save JSON envelope from 5ab07fee. Retain all native field types
+    // and all 32 combinations of the five optional sections.
+    public sealed class OriginalNoSave
+    {
+        public object CavalierPublication { get; set; }
+        public bool ShouldSerializeCavalierPublication() { return CavalierPublication != null; }
+        public object CavalierIsolatedCreate { get; set; }
+        public bool ShouldSerializeCavalierIsolatedCreate() { return CavalierIsolatedCreate != null; }
+        public object CavalierIsolatedCold { get; set; }
+        public bool ShouldSerializeCavalierIsolatedCold() { return CavalierIsolatedCold != null; }
+        public object StartupTrace { get; set; }
+        public bool ShouldSerializeStartupTrace() { return StartupTrace != null; }
+        public object EngineLogTail { get; set; }
+        public bool ShouldSerializeEngineLogTail() { return EngineLogTail != null; }
+        public int SchemaVersion { get; set; }
+        public string RunId { get; set; }
+        public string Scenario { get; set; }
+        public string Status { get; set; }
+        public string Branch { get; set; }
+        public string Commit { get; set; }
+        public string ProductVersion { get; set; }
+        public string DllSha256 { get; set; }
+        public string DllMvid { get; set; }
+        public string TransactionToken { get; set; }
+        public string StartedAtUtc { get; set; }
+        public string CompletedAtUtc { get; set; }
+        public string LoadedModId { get; set; }
+        public string GameVersion { get; set; }
+        public string GameAssemblySha256 { get; set; }
+        public string GameAssemblyMvid { get; set; }
+        public string UmmVersion { get; set; }
+        public string UmmSha256 { get; set; }
+        public string Harmony12Version { get; set; }
+        public string Harmony12Sha256 { get; set; }
+        public string RelationshipState { get; set; }
+        public bool MovementExperimentEnabled { get; set; }
+        public string ExpectedModId { get; set; }
+        public string ExpectedProductVersion { get; set; }
+        public bool GamePresent { get; set; }
+        public bool? ShippedMovementExperimentEnabled { get; set; }
+        public bool? ShippedPairedActivationEnabled { get; set; }
+        public bool? ShippedUnifiedMountedTurnEnabled { get; set; }
+        public bool? ShippedPairedCommandSchedulerEnabled { get; set; }
+        public bool? ShippedDiagnosticOverlayEnabled { get; set; }
+        public bool SettingsMutatedByScenario { get; set; }
+        public bool? RelationshipTransitionInFlight { get; set; }
+        public long? RegisteredRelationshipShellCount { get; set; }
+        public long? RelationshipProcessBindingCount { get; set; }
+        public long? PoisonedExecutionContextCount { get; set; }
+        public long? NativeCastRequestCount { get; set; }
+        public long? DispatchAcceptedCount { get; set; }
+        public long? DispatchRejectedCount { get; set; }
+        public bool? PairedActivationPresent { get; set; }
+        public bool? PairedPartnerContextPresent { get; set; }
+        public long? ManagedControlFactCount { get; set; }
+        public long? DuplicateControlFactCount { get; set; }
+        public long? ManagedHotbarSlotCount { get; set; }
+        public bool? OverlayObjectPresent { get; set; }
+        public bool? ControlServiceSerializationSuspended { get; set; }
+        public int ProcessId { get; set; }
+        public string CurrentGameMode { get; set; }
+        public bool LoadedAreaPresent { get; set; }
+        public int SaveRequestCount { get; set; }
+        public int LoadRequestCount { get; set; }
+        public int FrameCount { get; set; }
+        public double ElapsedSeconds { get; set; }
+        public System.Collections.Generic.IReadOnlyList<string> Errors { get; set; }
+    }
+
+    public static bool SameNoSave(System.Type type)
+    {
+        var old = typeof(OriginalNoSave).GetProperties();
+        var fields = type.GetFields();
+        if (fields.Length != old.Length || type.GetProperties().Length != 0) return false;
+        var settings = new JsonSerializerSettings {
+            ContractResolver = new CamelCasePropertyNamesContractResolver(), Formatting = Formatting.Indented,
+            MissingMemberHandling = MissingMemberHandling.Error, MetadataPropertyHandling = MetadataPropertyHandling.Ignore,
+            PreserveReferencesHandling = PreserveReferencesHandling.None, ReferenceLoopHandling = ReferenceLoopHandling.Error,
+            TypeNameHandling = TypeNameHandling.None
+        };
+        for (int mask = -1; mask < 32; mask++)
+        {
+            var before = new OriginalNoSave();
+            var after = System.Activator.CreateInstance(type, true);
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var f = fields[i];
+                if (f.Name != old[i].Name || f.FieldType != old[i].PropertyType || f.IsStatic) return false;
+                if (mask < 0 || (i < 5 && (mask & (1 << i)) == 0)) continue;
+                var t = System.Nullable.GetUnderlyingType(f.FieldType) ?? f.FieldType;
+                object value;
+                if (t == typeof(string)) value = f.Name;
+                else if (t == typeof(object)) value = new JObject { { "name", f.Name }, { "n", i } };
+                else if (t == typeof(bool)) value = true;
+                else if (t == typeof(long)) value = 3000000000L + i;
+                else if (t == typeof(int)) value = i;
+                else if (t == typeof(double)) value = 0.125;
+                else if (t == typeof(System.Collections.Generic.IReadOnlyList<string>)) value = new[] { "a", "b" };
+                else return false;
+                old[i].SetValue(before, value, null);
+                f.SetValue(after, value);
+            }
+            if (JsonConvert.SerializeObject(before, settings) != JsonConvert.SerializeObject(after, settings)) return false;
+        }
+        return true;
+    }
+
     public enum Kind { First, Second }
     public sealed class Nested { public int Depth = 2; public string Label = "n"; }
     public sealed class Record { public object schemaVersion, scenario, sequence, residual, optionalResidual, missing, ratio, state, flags, nested, values, frame, utcTimestamp, flag; }
@@ -99,6 +206,7 @@ public static class DiagnosticRecordShapeProbe
 }
 "@
 $probe = [DiagnosticRecordShapeProbe]
+Check ($probe::SameNoSave($product.GetType('KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost+RuntimeGameResult', $true))) 'the no-save result keeps its field types, order and exact JSON at default and with all 32 combinations of optional sections'
 Check ($probe::WriterNamed() -ceq $probe::WriterAnonymous()) 'JsonConvert with the telemetry settings writes object fields exactly as typed anonymous members'
 Check ($probe::EvidenceNamed() -ceq $probe::EvidenceAnonymous()) 'JObject.FromObject with the evidence settings writes object fields exactly as typed anonymous members'
 Check ($probe::WriterNamed().Contains('"missing":null') -and $probe::WriterNamed().Contains('"state":1') -and $probe::WriterNamed().StartsWith('{"schemaVersion":1,"scenario":"row-a"')) 'the comparison covers null nullables, enums as numbers and member order'
