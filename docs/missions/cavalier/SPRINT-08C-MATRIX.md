@@ -1,7 +1,7 @@
 # Sprint 08C · What must have been seen
 
-150 points: 138 for the rows Q01 to Q12 of the charter's matrix and 12 for the twelve pairs of path and order. 51 are negative controls. 19 have nothing written yet that could show them; each of those
-names what is missing, after a comparison with the branches of 19 December 2026 (`codex/kmc-cav-08-scenarios`, `-08-own`, `-08-breadth`). The words of the charter stand at the head of each row.
+The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 18 unmapped points each have a note that
+names the missing evidence. Each row starts with the charter's wording.
 
 A point is shown when one of its ways is: the named run on the candidate passed, and its reader passed **every** assertion named here. `case ...` is a case of that plan; `identity`, `hires`, `steps`
 and `arithmetic` are what a plan's reader asserts of every plan. Where a scenario's reader names no assertions, the names are observations, and the last section says which values of the record they
@@ -466,6 +466,7 @@ Each is a value of the run's game record, read only after the candidate's own re
 - `cavalier-public-create`, **the order changed and changed back**: `cavalierIsolatedCreate.public.paw.switch` has this many rows: `3`; `cavalierIsolatedCreate.public.paw.switch[0].orders` is `["Paw"]`; `cavalierIsolatedCreate.public.paw.switch[1].orders` is `["Sword"]`; `cavalierIsolatedCreate.public.paw.switch[2].orders` is `["Paw"]`; `cavalierIsolatedCreate.public.paw.switch[2].complete` is `true`
 - `cavalier-public-create`, **the human refused the Paw with a reason**: `cavalierIsolatedCreate.public.sword.ladder[order=Paw].can` is `false`; `cavalierIsolatedCreate.public.sword.ladder[order=Paw].reason` matches `\S`
 - `cavalier-public-create`, **the Gunslinger beside him**: `cavalierIsolatedCreate.public.mods` holds `KingmakerGunslinger`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `abca4797366d4df0831a418eee39069a`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `a6e90935699aeabbd4a3f3b15fe9f5f0`
+- `cavalier-public-create` checks **all active UMM versions**. At the hire and in the native inventory every active ID must have the same nonempty version. KMC must report the version of this build.
 - `cavalier-public-base`, **the mod alone**: `cavalierIsolatedCreate.public.mods` is `["KingmakerMountedCombat"]`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `a6e90935699aeabbd4a3f3b15fe9f5f0`; `cavalierIsolatedCreate.public.sword.created.orders` is `["Sword"]`; `cavalierIsolatedCreate.public.paw.created.orders` is `["Paw"]`
 - `cavalier-public-cold`, **both pairs after a cold load**: `cavalierIsolatedCold.public.sword.loaded.classes` is `["CavalierClass:1"]`; `cavalierIsolatedCold.public.sword.loaded.rank` is `1`; `cavalierIsolatedCold.public.paw.loaded.classes` is `["CavalierClass:2/CavalierGendarmeArchetype"]`; `cavalierIsolatedCold.public.paw.loaded.rank` is `2`
 - `cavalier-public-cold`, **the next level after a cold load**: `cavalierIsolatedCold.public.sword.advanced.classes` is `["CavalierClass:2"]`; `cavalierIsolatedCold.public.sword.advanced.rank` is `2`

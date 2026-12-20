@@ -431,12 +431,6 @@
       "next": "One cold start from a save whose session was ended by force."
     },
     {
-      "point": "Q12.versions",
-      "cause": "technical",
-      "reason": "Every run lists the active mods and the assemblies the game has loaded. It does not record the version each mod gives itself.",
-      "next": "Let the loader inventory record the version in each active mod's Info.json."
-    },
-    {
       "point": "Q12.cotw",
       "cause": "time",
       "reason": "Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod.",

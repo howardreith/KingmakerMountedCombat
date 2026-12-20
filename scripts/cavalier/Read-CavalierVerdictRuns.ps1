@@ -43,24 +43,26 @@ function ConvertTo-KmcVerdictText($Value) { return (ConvertTo-Json -InputObject 
 function Test-KmcVerdictVersions($Public, $Inventory, $Version) {
     if ($Public.mods -isnot [array] -or !$Public.mods.Count -or $Public.modVersions -isnot [array] -or
         $Public.modVersions.Count -ne $Public.mods.Count -or $Inventory -isnot [array] -or $Version -isnot [string]) { return $false }
-    $expected = @{}; $seen = @{}
+    $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $Inventory) {
+        if ($null -eq $entry -or $entry -is [array]) { return $false }
         $id = $entry.id
-        if ($id -isnot [string] -or [string]::IsNullOrWhiteSpace($id) -or $seen.ContainsKey($id) -or
+        if ($id -isnot [string] -or [string]::IsNullOrWhiteSpace($id) -or $id -cmatch '[\x00-\x1f\x7f]' -or !$seen.Add($id) -or
             $entry.active -isnot [bool] -or $entry.enabled -isnot [bool]) { return $false }
-        $seen[$id] = $true
         if (!$entry.active) { continue }
         if (!$entry.enabled -or $entry.version -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.version) -or
-            $entry.version -cmatch '[\x00-\x1f\x7f]' -or $Public.mods -cnotcontains $id) { return $false }
+            $entry.version -cmatch '[\x00-\x1f\x7f]') { return $false }
         $expected[$id] = $entry.version
     }
-    if ($expected.Count -ne $Public.mods.Count -or $Public.mods -cnotcontains 'KingmakerMountedCombat' -or
-        $expected['KingmakerMountedCombat'] -cne $Version) { return $false }
+    if ($expected.Count -ne $Public.mods.Count -or !$expected.ContainsKey('KingmakerMountedCombat') -or
+        ![string]::Equals($expected['KingmakerMountedCombat'],$Version,[StringComparison]::Ordinal)) { return $false }
     for ($i = 0; $i -lt $Public.mods.Count; $i++) {
         $name = $Public.mods[$i]; $row = $Public.modVersions[$i]
-        if ($name -isnot [string] -or !$expected.ContainsKey($name) -or $row.id -isnot [string] -or $row.id -cne $name -or
-            $row.version -isnot [string] -or $row.version -cne $expected[$name]) { return $false }
-        $expected.Remove($name)
+        if ($name -isnot [string] -or !$expected.ContainsKey($name) -or $null -eq $row -or $row -is [array] -or
+            $row.id -isnot [string] -or ![string]::Equals($row.id,$name,[StringComparison]::Ordinal) -or
+            $row.version -isnot [string] -or ![string]::Equals($row.version,$expected[$name],[StringComparison]::Ordinal)) { return $false }
+        [void]$expected.Remove($name)
     }
     return $expected.Count -eq 0
 }

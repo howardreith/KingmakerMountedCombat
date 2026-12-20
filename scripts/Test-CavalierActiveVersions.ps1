@@ -41,6 +41,14 @@ try {
     Assert-StackExample 'missing version' { $entries[2].PSObject.Properties.Remove('version') }
     Assert-StackExample 'short list' { $pub.modVersions=@($pub.modVersions[1]) }
     Assert-StackExample 'missing product' { $pub.mods=@('Ally'); $pub.modVersions=@($pub.modVersions[0]); $entries[0].active=$false }
+    Assert-StackExample 'hire version with a null suffix' { $pub.modVersions[0].version+=''+[char]0 }
+    Assert-StackExample 'hire ID with a null suffix' { $pub.modVersions[0].id+=''+[char]0 }
+    Assert-StackExample 'both hire IDs have a null suffix' { $pub.mods[0]+=''+[char]0; $pub.modVersions[0].id=$pub.mods[0] }
+    Assert-StackExample 'ambiguous product version' { $g.productVersion+=''+[char]0 }
+    Assert-StackExample 'nested inventory row' { $entries[2]=@($entries[2]) }
+    Assert-StackExample 'nested hire row' { $pub.modVersions[0]=@($pub.modVersions[0]) }
+    Assert-StackExample 'inactive inventory ID with controls' { $entries[1].id+=''+[char]0 }
+    Assert-StackExample 'look-alike hire version' { $pub.modVersions[0].version="1.2"+[char]173+".3b" }
 } finally {
     if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path }
     Remove-Item -LiteralPath $folder
