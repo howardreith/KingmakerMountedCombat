@@ -454,10 +454,11 @@ if($DevelopmentScopedAudit){
 }
 if($BaseGameOnly-and($isObserver-or$isManualReview)){throw 'Base-game compatibility is a separate automated selection, not a removal-observer or human-review mode.'}
 if([string]$Scenario -ceq 'cavalier-private-publication' -and ($BaseGameOnly -or $isObserver -or $isManualReview)){throw 'The Cavalier publication scenario needs the KMC product: no base-game, observer or human-review mode.'}
-if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and ($BaseGameOnly -or $isObserver -or $isManualReview -or $SaveAccessAllowed)){throw 'The Cavalier isolated-create scenario needs the KMC product and no save access: its saves are its own isolated root.'}
 # The isolated-create run starts a native campaign, builds and saves inside a 540-second host deadline, plus startup and restoration:
 # its outer budget is declared, never the generic 360-second default.
 if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')){
+    Assert-KmcCavalierCreateMode $Scenario $RunId ([bool]$BaseGameOnly) ([bool]$isObserver) ([bool]$isManualReview) ([bool]$SaveAccessAllowed) `
+        ($PSBoundParameters.ContainsKey('RetainedDependencySelectionPath')) ($PSBoundParameters.ContainsKey('PersistenceSourceRunId') -or $PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')) ($boundFrozen.Count -ne 0)
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=780}
     elseif($TimeoutSeconds-lt780){throw 'The Cavalier isolated-create scenario requires its declared 780-second outer budget.'}
 }
