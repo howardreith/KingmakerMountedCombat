@@ -918,7 +918,14 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!PlanPeace(game)) throw new InvalidOperationException("No level-up in combat");
             var build = planBuilds[PlanName(actor)];
             var before = build.Levels.Count;
-            yield return PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
+            // Each SelectClass is a new choice. The offer used to hire this rider has
+            // already been withdrawn. Use the same guarded scope around the native levels.
+            var publication = new JObject();
+            result["publication"] = publication;
+            var levels = PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
+            yield return PlanPublished(game, graph, publication, PlanFlatten(levels, PlanLive));
+            if ((bool?)publication["withdrawnExact"] != true || (bool?)publication["autoLevelRestored"] != true)
+                throw new InvalidOperationException("Plan level-up did not restore the class list and auto-level setting");
             result["levels"] = new JArray(build.Levels.Skip(before));
             result["sheet"] = PlanSheet(actor, graph);
         }

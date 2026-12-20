@@ -182,6 +182,10 @@ function Grow($Plan, [string]$Step, [scriptblock]$Which, [int]$By) {
 }
 Accept $mighty 'mighty-l11'; Accept $supreme 'supreme-l20'; Accept $gendarme 'gendarme-l20'
 Refuse $mighty 'steps:' 'a missing step' { param($p) $p.steps = @($p.steps | Select-Object -SkipLast 1) }
+Refuse $mighty 'lacks exact restoration of withdrawnExact' 'missing level-up publication' { param($p) ($p.steps | Where-Object do -CEQ 'levelUp').result.PSObject.Properties.Remove('publication') }
+Refuse $mighty 'lacks exact restoration of withdrawnExact' 'a changed class list after the level-up' { param($p) ($p.steps | Where-Object do -CEQ 'levelUp').result.publication.withdrawnExact = $false }
+Refuse $mighty 'lacks exact restoration of autoLevelRestored' 'auto-level not restored' { param($p) ($p.steps | Where-Object do -CEQ 'levelUp').result.publication.autoLevelRestored = $false }
+Refuse $mighty 'lacks exact restoration of autoLevelRestored' 'a quoted auto-level verdict' { param($p) ($p.steps | Where-Object do -CEQ 'levelUp').result.publication.autoLevelRestored = 'true' }
 Refuse $mighty 'steps:' 'two steps exchanged' { param($p) $x = $p.steps[0]; $p.steps[0] = $p.steps[1]; $p.steps[1] = $x }
 Refuse $mighty 'steps:' 'a step that never ended' { param($p) $p.steps[3].PSObject.Properties.Remove('done') }
 Refuse $mighty 'steps:' 'an order that was refused' { param($p) (Row $p 'charge-trip').result.acted = $false }

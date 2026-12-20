@@ -699,6 +699,13 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
             if ($row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
+            if ($want.do -ceq 'levelUp') {
+                $offer = Get-KmcPlanField $row.result 'publication'
+                foreach ($field in 'withdrawnExact','autoLevelRestored') {
+                    $restored = Get-KmcPlanField $offer $field
+                    if ($restored -isnot [bool] -or !$restored) { throw "Level-up $($row.id) lacks exact restoration of $field." }
+                }
+            }
             if ($null -eq (Get-KmcPlanField $row 'done') -or $row.events -ne $at -or $row.done.events -lt $at -or $row.f -lt $frame -or $row.done.f -lt $row.f -or $row.done.t -lt $row.t) { throw "Step $($row.id) is incomplete or out of order." }
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')

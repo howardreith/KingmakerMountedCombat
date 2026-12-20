@@ -15,7 +15,12 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
         return [ordered]@{ level = $Level; cavalier = $Level; race = 'Human'; archetypes = @($(if ($gendarme) { 'CavalierGendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })); orders = @([string]$plan.actors.rider.order)
             stats = [ordered]@{ BaseAttackBonus = $Level }; features = $features; abilities = @(); resources = @('CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f:6') + $(if (-not $gendarme) { 'CavalierTacticianResource:6fcc16a6de4db5a16f804dfad3dcc7d8:1' }) }
     }
-    for ($i = 0; $i -lt $plan.steps.Count; $i++) { if ($plan.steps[$i].do -ceq 'levelUp') { $played.steps[$i].result = [ordered]@{ levels = @(); sheet = Sheet ([int]$plan.steps[$i].to) } } }
+    for ($i = 0; $i -lt $plan.steps.Count; $i++) {
+        if ($plan.steps[$i].do -ceq 'levelUp') {
+            $played.steps[$i].result = [ordered]@{ levels = @(); sheet = Sheet ([int]$plan.steps[$i].to)
+                publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true } }
+        }
+    }
     # A hire as its level-ups would have left it: the declared choices, and at level 8 the bonus feat slot with what it refused.
     $feats = [ordered]@{ a7d2e94c6f1b4830b5c9e28d17f3a604 = 'MountedCombatFeature'; b81926bca1d24a3997cdc8471a84014b = 'MountedArcheryFeature'; '671a301bd1774677a8bfa2873d33b191' = 'MountedShieldFeature'; ac57069b6bf8c904086171683992a92a = 'ShieldFocus'; '1e1f627d26ad36f43bbd26cc2bf8ac7e' = 'WeaponFocus' }
     function Hire($want, [int]$Level = [int]$want.level, $Race = (Get-KmcPlanField $want 'race')) {
