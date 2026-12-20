@@ -521,15 +521,26 @@ function Finish([string]$Name, [scriptblock]$Alter) {
     if ($Name -cin @('COLD','REM')) { $request.cavalierCold.manual.sha256 = $pub.sha; $public = $game.cavalierIsolatedCold.public; $public.files.'Manual_1_KMC_CAV.zks' = $pub.sha; if ($Name -ceq 'REM') { foreach ($side in @('filesBefore','filesAfter')) { $public.removal.refusal.$side.'Manual_1_KMC_CAV.zks' = $pub.sha } } }
     [void][IO.Directory]::CreateDirectory($base); $leaves = switch ($Name) { 'PUB' { [ordered]@{ 'Auto_1.zks' = ('7' * 64); 'Manual_1_KMC_CAV.zks' = [string]$game.cavalierIsolatedCreate.manual.sha256 } } 'COLD' { [ordered]@{ 'Manual_1_KMC_CAV.zks' = $pub.sha } } 'REM' { [ordered]@{ 'Manual_1_KMC_CAV.zks' = $pub.sha; 'Manual_2_KMC_CLEANUP.zks' = [string]$game.cavalierIsolatedCold.public.removal.cleanup.sha256 } } }
     $bundle = [pscustomobject]@{ request = $request; game = $game; leaves = $leaves; mods = @('CallOfTheWild','KingmakerGunslinger','KingmakerMountedCombat','ProperFlanking2'); result = [pscustomobject]@{ status = 'PASS'; gameResultSha256 = ''; modsRestored = $true; saveProtectionPassed = $true }; stale = $false; settled = $true }
+    if ($Name -ceq 'BASE') {
+        $bundle.leaves = [ordered]@{ 'Auto_1.zks' = ('7' * 64); 'Manual_1_KMC_CAV.zks' = [string]$game.cavalierIsolatedCreate.manual.sha256 }
+        $bundle.mods = @('KingmakerMountedCombat')
+    }
+    $bundle | Add-Member -NotePropertyName duplicate -NotePropertyValue $false
     & $Alter $bundle
     $result = Join-Path $base 'runtime-game-result.json'; $keep = $null; if ($Name -ceq 'PUB') { $keep = [IO.File]::ReadAllBytes((Join-Path $pub.evidence 'runtime-game-result.json')) }
     Write-KmcJsonAtomic $result $bundle.game; $bundle.result.gameResultSha256 = if ($bundle.stale) { '0' * 64 } else { Get-KmcSha256 $result }
     $settled = Join-Path $base 'cavalier-profile-settled.json'; if (Test-Path -LiteralPath $settled) { Remove-Item -LiteralPath $settled -Force }; if ($null -ne $bundle.settled) { Write-KmcJsonAtomic $settled ([ordered]@{ schemaVersion = 1; runId = [string]$request.runId; profileRestoredAndVerified = $bundle.settled }) }
-    Write-KmcJsonAtomic (Join-Path $base 'isolated-campaign-root.json') ([ordered]@{ runId = [string]$request.runId; unexpectedLeaves = @(); savedGames = @($bundle.leaves.Keys | ForEach-Object { [ordered]@{ name = $_; directory = $false; length = 1; sha256 = $bundle.leaves[$_] } }) })
+    $saves = @($bundle.leaves.Keys | ForEach-Object { [ordered]@{ name = $_; directory = $false; length = 1; sha256 = $bundle.leaves[$_] } })
+    if ($bundle.duplicate) { $saves[1] = $saves[0] }
+    Write-KmcJsonAtomic (Join-Path $base 'isolated-campaign-root.json') ([ordered]@{ runId = [string]$request.runId; unexpectedLeaves = @(); savedGames = $saves })
     Write-KmcJsonAtomic (Join-Path $base 'runtime-loader-inventory.json') ([ordered]@{ observations = [ordered]@{ modEntries = @($bundle.mods | ForEach-Object { [ordered]@{ id = $_; active = $true } }) } })
     return (Why { Assert-KmcPublicResult $bundle.request $bundle.result })
 }
-foreach ($name in @('PUB','COLD','REM')) { $why = Finish $name { }; Check ($why -ceq '') ("the final reader accepts $name" + $(if ($why) { ': ' + $why } else { '' })) }
+foreach ($name in @('PUB','BASE','COLD','REM')) { $why = Finish $name { }; Check ($why -ceq '') ("the final reader accepts $name" + $(if ($why) { ': ' + $why } else { '' })) }
+foreach ($name in 'PUB','BASE','REM') {
+    Check ((Finish $name { param($b) $b.duplicate = $true }) -cmatch 'exactly the declared saves') "final reader refuses $name with the second save replaced by another copy of the first"
+}
+Check ((Finish 'PUB' { param($b) $b.leaves['Auto_1.zks'] = 'missing' }) -cmatch 'exactly the declared saves') 'final reader requires a digest for the automatic save'
 foreach ($name in @('PUB','COLD','REM')) { Check ((Finish $name { param($b) $b.settled = $null }) -cmatch 'restored profile is missing' -and (Finish $name { param($b) $b.settled = $false }) -cmatch 'not restored' -and (Finish $name { param($b) $b.result.saveProtectionPassed = $false }) -cmatch 'not restored') "final reader refuses $name without the settled profile, or with saves that are not verified" }
 Check ((Finish 'PUB' { param($b) $b.stale = $true }) -cmatch 'preserved game result') 'final reader refuses a stale result hash'
 Check ((Finish 'PUB' { param($b) $b.mods = @('KingmakerMountedCombat') }) -cmatch 'other mods') 'final reader refuses a mod list the loader does not confirm'

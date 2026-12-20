@@ -839,8 +839,16 @@ function Assert-KmcPublicResult($Request, $Result) {
     if ($create) { $expected['Auto_1.zks'] = $null; $expected['Manual_1_KMC_CAV.zks'] = [string]$game.cavalierIsolatedCreate.manual.sha256 }
     else { $expected[$inputLeaf] = if ($absent) { [string]$game.observations.archive.sha256After } else { [string]$Request.cavalierCold.manual.sha256 } }
     if ($scenario -ceq 'cavalier-removal') { $expected['Manual_2_KMC_CLEANUP.zks'] = [string]$game.cavalierIsolatedCold.public.removal.cleanup.sha256 }
-    Assert-KmcPublic ([string]$root.runId -ceq [string]$Request.runId -and @($root.unexpectedLeaves).Count -eq 0 -and $leaves.Count -eq $expected.Count -and
-        @($leaves | Where-Object { $_.directory -ne $false -or -not $expected.Contains([string]$_.name) -or ($null -ne $expected[[string]$_.name] -and [string]$_.sha256 -cne $expected[[string]$_.name]) }).Count -eq 0) 'its root does not hold exactly the declared saves with the recorded bytes'
+    $failure = 'its root does not hold exactly the declared saves with the recorded bytes'
+    Assert-KmcPublic ([string]$root.runId -ceq [string]$Request.runId -and @($root.unexpectedLeaves).Count -eq 0 -and $leaves.Count -eq $expected.Count) $failure
+    foreach ($leaf in $expected.Keys) {
+        $found = @($leaves | Where-Object { $_.name -is [string] -and $_.name -ceq $leaf })
+        Assert-KmcPublic ($found.Count -eq 1) $failure
+        $file = $found[0]
+        Assert-KmcPublic ($file.directory -is [bool] -and !$file.directory -and
+            $file.sha256 -is [string] -and $file.sha256 -cmatch '^[0-9a-f]{64}$' -and
+            ($null -eq $expected[$leaf] -or $file.sha256 -ceq $expected[$leaf])) $failure
+    }
     # What was loaded, as the running game listed it, independently of the host's own list.
     $inventoryPath = Join-Path $evidence 'runtime-loader-inventory.json'
     # The player's own profile was put back and checked by the launcher's own settlement, not only said to be so in its result.
