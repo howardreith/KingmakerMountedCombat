@@ -579,13 +579,37 @@ function Read-KmcVerdictPackage($Given, [string]$LabRoot, [string]$What, $Refusa
     $manifest = Read-KmcVerdictJson $manifestPath; $package = Join-Path (Split-Path -Parent $manifestPath) ([string](Read-KmcVerdict $manifest 'packagePath') -split '[\\/]')[-1]
     if ((Read-KmcVerdict $manifest 'packageSha256') -cne (Read-KmcVerdict $Given 'packageSha256') -or -not (Test-KmcVerdictFile $package (Read-KmcVerdict $Given 'packageSha256'))) { $Refusals.Add('The ' + $What + ' itself is missing or has other bytes.'); return $null }
     # The archive's own files, opened and hashed: exactly the ones its manifest lists.
+    $mod = if ($What -ceq 'observer package') { 'KmcRemovalObserver' } else { 'KingmakerMountedCombat' }
+    $dllPath = "$mod/$mod.dll"
+    $allowed = @("$mod/Info.json", $dllPath)
+    $invalid = 'The ' + $What + ' does not hold the files its manifest lists.'
+    foreach ($flag in 'worktreeClean','qualificationEligible') {
+        $value = Read-KmcVerdict $manifest $flag
+        if ($value -isnot [bool] -or !$value) { $Refusals.Add('The ' + $What + ' was not built clean from the candidate.'); return $null }
+    }
     Add-Type -AssemblyName System.IO.Compression.FileSystem; $inside = @{}; $length = $null
     try {
         $zip = [IO.Compression.ZipFile]::OpenRead($package)
-        try { foreach ($entry in $zip.Entries) { if ($entry.FullName -match '[\\/]$') { continue }; $stream = $entry.Open(); try { $copy = New-Object IO.MemoryStream; $stream.CopyTo($copy); $inside[$entry.FullName.Replace('\','/')] = Get-KmcVerdictHash $copy.ToArray(); if ($entry.FullName.Replace('\','/') -ceq $KmcVerdictDllEntry) { $length = $copy.Length } } finally { $stream.Dispose() } } } finally { $zip.Dispose() }
+        try {
+            foreach ($entry in $zip.Entries) {
+                $name = $entry.FullName.Replace('\','/')
+                if ($name -cnotin $allowed -or $inside.ContainsKey($name)) { $Refusals.Add($invalid); return $null }
+                $stream = $entry.Open(); $copy = New-Object IO.MemoryStream
+                try {
+                    $stream.CopyTo($copy)
+                    $inside[$name] = Get-KmcVerdictHash $copy.ToArray()
+                    if ($name -ceq $dllPath) { $length = $copy.Length }
+                } finally { $copy.Dispose(); $stream.Dispose() }
+            }
+        } finally { $zip.Dispose() }
     } catch { $Refusals.Add('The ' + $What + ' is no archive.'); return $null }
     $rows = @(Read-KmcVerdictList $manifest 'entries')
-    if ($rows.Count -eq 0 -or $rows.Count -ne $inside.Count -or @($rows | Where-Object { $inside[[string](Read-KmcVerdict $_ 'path')] -cne [string](Read-KmcVerdict $_ 'sha256') }).Count -ne 0) { $Refusals.Add('The ' + $What + ' does not hold the files its manifest lists.'); return $null }
+    if ($rows.Count -ne $allowed.Count -or $inside.Count -ne $allowed.Count -or
+        $inside[$dllPath] -cne (Read-KmcVerdict $manifest 'dllSha256')) { $Refusals.Add($invalid); return $null }
+    foreach ($name in $allowed) {
+        $match = @($rows | Where-Object { (Read-KmcVerdict $_ 'path') -ceq $name })
+        if ($match.Count -ne 1 -or $inside[$name] -cne (Read-KmcVerdict $match[0] 'sha256')) { $Refusals.Add($invalid); return $null }
+    }
     return [pscustomobject]@{ manifest = $manifest; path = $package; inside = $inside; dllLength = $length }
 }
 function Read-KmcVerdictCandidate($Ledger, [string]$LabRoot, [string]$RepoRoot, $Refusals, $Gaps) {

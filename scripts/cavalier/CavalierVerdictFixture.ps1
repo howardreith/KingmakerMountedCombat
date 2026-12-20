@@ -37,6 +37,9 @@ function New-SourceCommit([string]$Message) { [void](Invoke-SourceGit @('add','-
 function New-Package([string]$Name, [string]$Commit, [byte[]]$Dll) {
     Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem
     $path = Join-Path $lab ('artifacts\' + $Name + '.zip'); [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path)); $files = [ordered]@{ 'KingmakerMountedCombat/Info.json' = $utf8.GetBytes('{"note":"' + $note + '"}'); $KmcVerdictDllEntry = $Dll }
+    if ($Name -ceq 'synthetic-observer') {
+        $files = [ordered]@{ 'KmcRemovalObserver/Info.json' = $files['KingmakerMountedCombat/Info.json']; 'KmcRemovalObserver/KmcRemovalObserver.dll' = $Dll }
+    }
     if (Test-Path -LiteralPath $path) { [IO.File]::Delete($path) }
     $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Create)
     try { foreach ($key in $files.Keys) { $stream = $zip.CreateEntry($key).Open(); try { $stream.Write($files[$key], 0, $files[$key].Length) } finally { $stream.Dispose() } } } finally { $zip.Dispose() }

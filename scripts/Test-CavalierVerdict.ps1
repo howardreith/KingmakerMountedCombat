@@ -262,6 +262,27 @@ try {
         Write-Text $path ([IO.File]::ReadAllText($path).Replace('VERDICT OWN: ACCEPT','VERDICT OWN: HOLD'))
         Set-Reviewed $b
     }
+    Refuse 'two manifest rows for Info.json hide a missing DLL row' 'does not hold the files its manifest lists' {
+        param($b) $path = Join-Path $lab $b.candidate.packageManifest
+        Edit-Json $path { param($j) $j.entries[1] = $j.entries[0] }
+        $b.candidate.packageManifestSha256 = Get-KmcVerdictSha256 $path
+    }
+    Refuse 'duplicate paths inside the archive' 'does not hold the files its manifest lists' {
+        param($b) $path = Join-Path $lab 'artifacts\synthetic.zip'; Save-Before $path
+        $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Update)
+        try { [void]$zip.CreateEntry('KingmakerMountedCombat/Info.json') } finally { $zip.Dispose() }
+        $b.candidate.packageSha256 = Get-KmcVerdictSha256 $path
+        $manifestPath = Join-Path $lab $b.candidate.packageManifest
+        Edit-Json $manifestPath { param($j) $j.packageSha256 = $b.candidate.packageSha256 }
+        $b.candidate.packageManifestSha256 = Get-KmcVerdictSha256 $manifestPath
+    }
+    foreach ($flag in 'worktreeClean','qualificationEligible') {
+        Refuse ("an observer with $flag false") 'observer package was not built clean' {
+            param($b) $path = Join-Path $lab $b.candidate.observer.packageManifest
+            Edit-Json $path { param($j) $j.$flag = $false }
+            $b.candidate.observer.packageManifestSha256 = Get-KmcVerdictSha256 $path
+        }
+    }
     foreach ($pin in $contract.acceptedHistory) {
         Check ((Test-KmcVerdictReceipt $pin $pin.subject $LabRoot) -ceq '') ('exact historical report and final message of ' + $pin.subject)
         Check (-not (Test-KmcVerdictHistoricalReceipt $pin 'COMBINED')) ('the report of ' + $pin.subject + ' cannot decide COMBINED')
