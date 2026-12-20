@@ -229,6 +229,21 @@ try {
     Undo-All
     Check ($freezeVerdict.recommendation -ceq $KmcVerdictComplete -and !$freezeVerdict.refusals.Count) 'the exact four frozen ownership controls from the two newest saves'
     if ($freezeVerdict.refusals.Count) { Write-Output $freezeVerdict.refusals }
+    foreach ($tied in 'plan/own-save','cavalier-own-cold') {
+        foreach ($prepend in $false,$true) {
+            Refuse "$tied simultaneous pass and failure (failure first $prepend)" 'ambiguous launch chronology' {
+                param($b)
+                Add-FreezeControls $b
+                $case = Get-Case $b $tied
+                $bad = if ($tied -ceq 'plan/own-save') {
+                    Add-Run $b $tied 'cav08-plan-own-save-02' 'FAIL' '2026-12-19T15:00:00Z' @()
+                } else {
+                    Add-Run $b $tied 'cav08-own-cold-02' 'FAIL' '2026-12-19T15:02:00Z' @()
+                }
+                if ($prepend) { $case.attempts = @($bad) + @($case.attempts) } else { $case.attempts += $bad }
+            }
+        }
+    }
     Refuse 'freeze crossing the two profiles' 'missing prior qualified producer' {
         param($b)
         Add-FreezeControls $b

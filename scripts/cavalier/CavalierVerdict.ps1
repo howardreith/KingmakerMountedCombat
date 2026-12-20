@@ -961,7 +961,19 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $declared = [string](Read-KmcVerdict $case 'status'); $step = [string](Read-KmcVerdict $case 'next'); $attempts = @($held[$selection])
         # The last attempt on the candidate decides. Without one the case is blocked, with its cause, or was not run.
         $blocked = Read-KmcVerdict $case 'blocked'; $computed = 'NOT RUN'; $shown[$selection] = @()
-        if ($attempts.Count -ne 0) { $last = @($attempts | Sort-Object started)[-1]; $computed = $last.result; if ($computed -ceq 'PASS') { $shown[$selection] = $last.shown } }
+        if ($attempts.Count -ne 0) {
+            # Neither input order nor a later attempt in another mode can settle a tie.
+            # Check the entire selection before using any profile or mode subset.
+            $starts = @{}
+            foreach ($attempt in $attempts) { $starts[$attempt.started.UtcDateTime.Ticks] = $true }
+            if ($starts.Count -ne $attempts.Count) {
+                $refusals.Add($selection + ': ambiguous launch chronology. Two attempts have the same start time.')
+            } else {
+                $last = @($attempts | Sort-Object started)[-1]
+                $computed = $last.result
+                if ($computed -ceq 'PASS') { $shown[$selection] = $last.shown }
+            }
+        }
         elseif ($null -ne $blocked) {
             $computed = 'BLOCKED'
             if ([string](Read-KmcVerdict $blocked 'cause') -cnotin $KmcVerdictCauses -or (Test-KmcVerdictBlank (Read-KmcVerdict $blocked 'reason'))) { $refusals.Add($selection + ': a blocked case needs its cause and reason.') }
