@@ -718,6 +718,7 @@
     <Compile Include="Integration\CavalierClassService.cs" />
     <Compile Include="Integration\CavalierLevelSessions.cs" />
     <Compile Include="Integration\CavalierBondBlueprints.cs" />
+    <Compile Include="Integration\CavalierHorseRetraining.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.CavalierBond.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedArcheryFeat.cs" />

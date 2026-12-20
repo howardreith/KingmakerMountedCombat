@@ -1792,7 +1792,12 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void TacticianCommitPostfix() => Guard(CavalierTacticianService.RevokeUnearned);
 
-            internal static void TacticianRespecPrefix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
+            internal static void TacticianRespecPrefix(UnitEntityData unit, ref Action successCallback)
+            {
+                Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
+                try { successCallback = CavalierHorseRetraining.Wrap(unit, successCallback); }
+                catch (Exception error) { CavalierTacticianService.Report("Horse retraining capture failed: " + error); }
+            }
 
             internal static void TacticianRespecPostfix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Resume(unit?.Descriptor));
 

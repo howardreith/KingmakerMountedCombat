@@ -3088,6 +3088,7 @@ public static partial class CavalierChassisProbe
         BlueprintFeature horse = (BlueprintFeature)Get(graph, "BondHorse"), dog = (BlueprintFeature)Get(graph, "BondRidingDog");
         BlueprintFeature keep = (BlueprintFeature)Get(graph, "BondContinue"), keepDog = (BlueprintFeature)Get(graph, "BondContinueDog");
         BlueprintProgression classProgression = (BlueprintProgression)Get(graph, "Progression");
+        CheckHorseRetraining(a.Human, horse, dog);
 
         // C01B-1: one effective rank per Cavalier level on the shared native rank feature.
         foreach (BlueprintFeatureSelection selection in new[] { bond, pawBond })
@@ -3426,6 +3427,57 @@ public static partial class CavalierChassisProbe
             if (ThrowAfter) { ThrowAfter = false; throw new InvalidOperationException("injected fault after the grant"); }
         }
         public void Remove(FeatureCollection c, BlueprintFeature f) { Removes++; c.RawFacts.RemoveAll(x => ReferenceEquals(x.Blueprint, f)); }
+    }
+
+    // Use actual native descriptors, references and fact components. Model the state
+    // at the next frame of a completed Horse-to-Horse respec, with one lost link.
+    static void CheckHorseRetraining(BlueprintRace race, BlueprintFeature horse, BlueprintFeature dog)
+    {
+        var type = K("KingmakerMountedCombat.Integration.CavalierHorseRetraining");
+        var write = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetField("WriteAllowed", F);
+        var saved = write.GetValue(null);
+        var field = typeof(UnitDescriptor).GetField("m_Pet", F);
+        var callback = typeof(Kingmaker.Player).GetMethod("RespecCompanion", F).GetParameters()[1];
+        Check(callback.Name == "successCallback" && callback.ParameterType == typeof(Action), "native respec callback name and type match the Harmony prefix");
+        try
+        {
+            foreach (var fault in new[] { "none", "closed", "other", "prior", "gone", "duplicate", "otherMaster", "unresolved", "state",
+                "lost", "contended", "stale", "source", "second", "inactive", "preview", "claimed", "anotherOwner", "wrongBond" })
+            {
+                var life = NewLife(race);
+                var old = Entity(Unit(race, false, null, 0), "previous");
+                old.Destroyed = fault != "prior";
+                if (fault == "claimed") typeof(UnitDescriptor).GetField("Master").SetValue(old.Descriptor, Ref(life.OwnerUnit, life.OwnerUnit.UniqueId));
+                var add = (AddPet)NewNative(K("KingmakerMountedCombat.Integration.HorseCompanionAddPet"), null);
+                add.Pet = horse.ComponentsArray.OfType<AddPet>().Single().Pet;
+                typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(life.PetD, new object[] { add.Pet });
+                if (fault != "state") typeof(Kingmaker.EntitySystem.EntityDataBase).GetProperty("HoldingState", F).GetSetMethod(true).Invoke(life.Pet, new object[] { life.OwnerUnit.HoldingState });
+                var fact = Grant(life.Owner, horse, add);
+                typeof(Fact).GetField("<Active>k__BackingField", F).SetValue(fact, fault != "inactive");
+                var id = life.Pet.UniqueId;
+                typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(add, Ref(life.Pet, fault == "source" ? "alien" : id));
+                field.SetValue(life.Owner, fault == "other" ? Ref(old, "previous") : fault == "unresolved" ? Ref(null, "unknown") : default(UnitReference));
+                if (fault == "second") Grant(life.Owner, dog, New<AddPet>("other-bond"));
+                if (fault == "otherMaster") Bind(life, NewLife(race).OwnerUnit);
+                if (fault == "gone") life.Pet.Destroyed = true;
+                var roster = new List<UnitEntityData> { life.OwnerUnit, life.Pet };
+                if (fault == "lost") roster.Remove(life.Pet);
+                if (fault == "duplicate") roster.Add(life.Pet);
+                if (fault == "anotherOwner") { var foreign = NewLife(race); field.SetValue(foreign.Owner, Ref(life.Pet, id)); roster.Add(foreign.OwnerUnit); }
+                if (fault == "contended") { var extra = NewLife(race); typeof(UnitDescriptor).GetField("Master").SetValue(extra.PetD, Ref(life.OwnerUnit, life.OwnerUnit.UniqueId)); roster.Add(extra.Pet); }
+                write.SetValue(null, new Func<bool>(delegate { return fault != "closed"; }));
+                string before = life.Owner.PetUniqueId;
+                Action apply = delegate {
+                    Invoke(type, "Restore", life.OwnerUnit, fault == "preview" ? NewLife(race).Owner : life.Owner, old,
+                        fault == "wrongBond" ? dog : horse, add, fault == "stale" ? "prior" : id, roster);
+                };
+                apply();
+                Check(fault == "none" ? life.Owner.PetUniqueId == id && ReferenceEquals(life.Owner.Pet, life.Pet) &&
+                    ReferenceEquals(life.PetD.Master.Value, life.OwnerUnit) : life.Owner.PetUniqueId == before, "C08 horse link repair " + fault);
+                if (fault == "none") { apply(); Check(ReferenceEquals(life.Owner.Pet, life.Pet), "a second check leaves the same horse alone"); }
+            }
+        }
+        finally { write.SetValue(null, saved); }
     }
 
     sealed class Life { public UnitDescriptor Owner, PetD; public UnitEntityData OwnerUnit, Pet; }
