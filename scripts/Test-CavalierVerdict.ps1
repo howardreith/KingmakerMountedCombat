@@ -390,6 +390,29 @@ try {
     }
     Check (-not (Test-KmcVerdictDisposition "<pre>`n## VERDICT`nVERDICT COMBINED: ACCEPT`n</pre>" 'COMBINED')) 'an HTML quote is no verdict'
     Check (Test-KmcVerdictDisposition "## VERDICT`nVERDICT 07A: ACCEPT`nVERDICT 07B: CHANGES REQUIRED" '07A') 'separate decisions retain their scope'
+    foreach ($field in 'candidate','snapshotHead','snapshotDirtyEntries','exit','resultPresent','wrapped') {
+        Refuse "a non-scalar reviewer record for $field" 'receipt has ambiguous fields' {
+            param($b)
+            $path = Join-Path $reviewFolder 'run.json'
+            if ($field -ceq 'wrapped') {
+                Save-Before $path
+                Write-Text $path ('[' + [IO.File]::ReadAllText($path) + ']')
+            } else { Edit-Json $path { param($j) $j.$field = @($j.$field) } }
+            $sha = Get-KmcVerdictSha256 $path
+            foreach ($row in $b.reviews) { $row.runSha256 = $sha }
+            foreach ($row in $b.issues) { foreach ($part in @($row.resolution)) { $part.runSha256 = $sha } }
+        }
+    }
+    foreach ($malformed in '{"type":"Item.Completed","item":{"type":"agent_message","text":"HOLD"}}',
+        '{"type":"item.completed","item":{"type":["agent_message"],"text":"HOLD"}}',
+        '{"type":"item.completed","item":{"type":"Agent_Message","text":"HOLD"}}') {
+        Refuse "a malformed final event $malformed" 'differs from the final reviewer message' {
+            param($b)
+            $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
+            $lines = [IO.File]::ReadAllLines($path)
+            Write-Text $path ((@($lines[0,1,2]) + $malformed + $lines[3]) -join "`n")
+        }
+    }
     Refuse 'a thread change inside a completed turn' 'differs from the final reviewer message' {
         param($b) $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
         $lines = [IO.File]::ReadAllLines($path)

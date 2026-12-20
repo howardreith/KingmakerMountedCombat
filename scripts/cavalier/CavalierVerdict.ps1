@@ -815,7 +815,10 @@ function Read-KmcVerdictFinalAnswer([string]$Path) {
         try {
             foreach ($line in [IO.File]::ReadAllLines($Path, [Text.UTF8Encoding]::new($false, $true))) {
                 $event = ConvertFrom-Json -InputObject $line -ErrorAction Stop
-                if ($done -or $event -is [array] -or $event.type -in 'error','turn.failed') { return }
+                if ($done -or -not $line.TrimStart().StartsWith('{') -or $event -is [array] -or $event.type -isnot [string] -or
+                    $event.type -cnotin 'thread.started','turn.started','item.started','item.updated','item.completed','turn.completed') { return }
+                if ($event.type -clike 'item.*' -and ($event.item -is [array] -or $event.item.type -isnot [string] -or
+                    $event.item.type -cnotin 'command_execution','tool_call','agent_message','reasoning','todo_list','mcp_tool_call','web_search','file_change')) { return }
                 if (-not $started -and $event.type -cnotin 'thread.started','turn.started') { return }
                 if ($event.type -ceq 'thread.started') { if ($started -or $thread) { return }; $thread = $true }
                 if ($event.type -ceq 'turn.started') { if ($started) { return }; $started = $true }
@@ -861,8 +864,15 @@ function Test-KmcVerdictReceipt($Receipt, [string]$Subject, [string]$LabRoot, [h
     if ($commit -cnotmatch '^[0-9a-f]{40}$') { return 'an acceptance needs its commit' }
     if ([string]::IsNullOrEmpty($folder) -or -not (Test-KmcVerdictFile (Join-Path $folder 'review.md') (Read-KmcVerdict $Receipt 'reviewSha256')) -or -not (Test-KmcVerdictFile (Join-Path $folder 'run.json') (Read-KmcVerdict $Receipt 'runSha256'))) { return 'its receipt is missing or is not the one the ledger hashed' }
     $run = Read-KmcVerdictJson (Join-Path $folder 'run.json')
-    if ((Read-KmcVerdict $run 'candidate') -cne $commit -or (Read-KmcVerdict $run 'snapshotHead') -cne $commit -or [string](Read-KmcVerdict $run 'snapshotDirtyEntries') -cne '0' -or (Read-KmcVerdict $run 'resultPresent') -ne $true) { return 'its receipt is of another commit' }
-    if ([string](Read-KmcVerdict $run 'exit') -cne '0') { return 'its receipt does not say that the review ended in order' }
+    # A one-element JSON array would otherwise be unwrapped by the pipeline.
+    if (![IO.File]::ReadAllText((Join-Path $folder 'run.json')).TrimStart().StartsWith('{')) { return 'its receipt has ambiguous fields' }
+    $types = @{candidate=[string]; snapshotHead=[string]; snapshotDirtyEntries=[int]; exit=[int]; resultPresent=[bool]}
+    foreach ($key in $types.Keys) {
+        $member = $run.PSObject.Properties[$key]
+        if ($null -eq $member -or $member.Name -cne $key -or $member.Value -isnot $types[$key]) { return 'its receipt has ambiguous fields' }
+    }
+    if ($run.candidate -cne $commit -or $run.snapshotHead -cne $commit -or $run.snapshotDirtyEntries -ne 0 -or !$run.resultPresent) { return 'its receipt is of another commit' }
+    if ($run.exit -ne 0) { return 'its receipt does not say that the review ended in order' }
     $report = [IO.File]::ReadAllText((Join-Path $folder 'review.md')).Replace([Environment]::NewLine, [string][char]10).TrimEnd([char]10)
     $answer = Read-KmcVerdictFinalAnswer (Join-Path $folder 'events.jsonl')
     if ($null -eq $answer -or $answer.Replace([Environment]::NewLine, [string][char]10).TrimEnd([char]10) -cne $report) { return 'its receipt differs from the final reviewer message' }
