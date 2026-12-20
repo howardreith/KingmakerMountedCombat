@@ -456,7 +456,14 @@ public static partial class CavalierChassisProbe
             UnitEntityData actor = units[by], target = units[at], mover = units[Mover(by)]; result["distance"] = Ground.Apart(mover, target); double speed;
             if (Riding) { var range = (float)Invoke(K("KingmakerMountedCombat.Integration.MountedChargeGeometry"), "MaximumRange", mover); result["range"] = range; speed = FlameWorld.Pace(orderFault, mover, range / 3.0); } else speed = actor.CombatSpeedMps * 2.0;
             Func<float> left = () => Riding ? Ground.Apart(mover, target) - Ground.Touch(actor, mover, target) - 0.05f : Ground.Apart(actor, target) - Ground.Reach(actor, target) + 0.02f;
-            if (Riding) { Run(mover, target, left, speed, (double)result["range"] / 3, result); return; }
+            if (Riding)
+            {
+                // The turn-based test varies the override itself. The real-time test varies displacement
+                // independently of the requested speed so the braking calculation must catch the slowdown.
+                double given = OrderStubs.TurnBased ? speed : (double)result["range"] / 3;
+                Run(mover, target, left, speed, given, result);
+                return;
+            }
             FlameWorld.Follow(); FlameWorld.Walking.Add(mover); Ground.Moving.Add(mover); Ground.Moving.Add(actor);
             while (left() > 0f)
             {
