@@ -18,13 +18,13 @@ $script:KmcOwnToggleBuff = '8ed41dab8e42b64cb5709668cde42ed3'
 # The immediate action of an answer outside combat: the window and the Swift action owed beside it, with one end.
 $script:KmcOwnWindow = 'c2a65f18d7e3490bb8f4167e0a3dc952'
 $script:KmcOwnOwed = '0bd7e3926c5f41a8b164d8f3e27a9c50'
-$script:KmcOwnLent = 'd26eb8ab2aabd0e45a4d7eec0340bbce'
+$script:KmcOwnLent = '6337b37f2a7c11b4ab0831d6780bce2a'
 $script:KmcOwnTandem = 'CavalierTacticianSelection:0067e86b72d5971a30deeedbd6229b4e/'
 $script:KmcOwnMounts = @{ Horse = '4016c7db400ab721ff125aef9e65e202'; RidingDog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431' }
 $script:KmcOwnDogSize = '92fb07c3d6e14a58bd23c8e1f47a0d69'
 # The three casts of the plan: the effect, the ability it comes from, its caster and its time.
 $script:KmcOwnCasts = [ordered]@{
-    'Tactician share' = [pscustomobject]@{ step = 'share'; buff = 'dcfb8dcde6d6a4e72e6216b4be920ebd'; source = '815aa2a7834186dbacc8a68c88482f61'; caster = 'rider'; seconds = 60.0 }
+    'Tactician share' = [pscustomobject]@{ step = 'share'; buff = '2b725dc651ddffaf8a57668d3cfdc435'; source = '27c39c34084ff94c462cee0fa057445f'; caster = 'rider'; seconds = 60.0 }
     "Lion's Call" = [pscustomobject]@{ step = 'call'; buff = 'c4dbaf87690aadafe54ad2d5209fd4a8'; source = '40be09ff0d1e8387c7697b8edfb2f4bc'; caster = 'rider'; seconds = 90.0 }
     'Danger Ward' = [pscustomobject]@{ step = 'ward'; buff = '32856f6bc8ed6614615c215071957a9d'; source = '9891e03ee2d31edd10a36cf70fca7396'; caster = 'second'; seconds = 60.0 }
 }

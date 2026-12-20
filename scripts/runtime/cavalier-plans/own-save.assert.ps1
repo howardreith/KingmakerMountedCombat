@@ -1,7 +1,7 @@
 param($Run)
 # Sprint 08, what a player owns over a save (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). The save itself, its Manual and the two records
 # around it are judged by Assert-KmcOwnSaveStep for every plan that holds one; here is what they have to contain, and the ends after it.
-$king = 'CavalierLionKingResource'; $uses = 'CavalierChallengeResource'; $share = 'CavalierTacticianShareTandemTrip'; $call = 'CavalierLionCallBuff'; $ward = 'CavalierPawWardWillBuff'; $toggle = 'CavalierPawWardReactionToggle'
+$king = 'CavalierLionKingResource'; $uses = 'CavalierChallengeResource'; $share = 'CavalierTacticianShareShakeItOff'; $call = 'CavalierLionCallBuff'; $ward = 'CavalierPawWardWillBuff'; $toggle = 'CavalierPawWardReactionToggle'
 $everyone = 'rider','riderMount','second','secondMount','main','owner','ownerMount'
 $called = @(Get-KmcPlanEvents $Run 'call' 'buff+' | Where-Object { [string]$_.buff -clike "${call}:*" } | ForEach-Object { [string]$_.unit })
 $warded = @(Get-KmcPlanEvents $Run 'ward' 'buff+' | Where-Object { [string]$_.buff -clike "${ward}:*" } | ForEach-Object { [string]$_.unit })
