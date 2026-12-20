@@ -419,6 +419,37 @@
       ]
     },
     {
+      "id": "cavalier-flame",
+      "title": "Cavalier Order of the Flame (Sprint 07)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierFlameRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierFlame.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierGlorious.cs",
+        "scripts/Test-CavalierGlorious.ps1",
+        "scripts/cavalier/CavalierFlameProbe.cs",
+        "scripts/cavalier/Load-CavalierProbe.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierGlorious.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-PersistenceContracts.ps1",
+        "Test-PairedActivationContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "a level 5 rider through the third continuation in both modes, with a save while pending and one while active (Sprint 07 milestone)"
+      ],
+      "neighbors": [
+        "the Challenge mark, its ledger and the pre-spend command check (CavalierChallengeService.ShouldInterrupt)",
+        "paired turn preparation: HandleTurnStarted for the mount inside the rider's turn"
+      ],
+      "safetyChecks": [
+        "the engine owns the swift action; a continuation spends no daily use and refunds nothing",
+        "pending changes no damage or Armor Class; a loaded active chain leaves no penalty"
+      ]
+    },
+    {
       "id": "cavalier-banner",
       "title": "Cavalier Banner and Greater Banner (Sprint 03B)",
       "paths": [

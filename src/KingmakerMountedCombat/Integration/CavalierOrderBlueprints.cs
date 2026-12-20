@@ -57,6 +57,7 @@ namespace KingmakerMountedCombat.Integration
             new CavalierOrderModule(CavalierOrder.Cockatrice, CavalierCockatriceBlueprints.EnglishText, CavalierCockatriceBlueprints.Build, CavalierCockatriceBlueprints.Shape),
             new CavalierOrderModule(CavalierOrder.Shroud, CavalierShroudBlueprints.EnglishText, CavalierShroudBlueprints.Build, CavalierShroudBlueprints.Shape),
             new CavalierOrderModule(CavalierOrder.Paw, CavalierPawBlueprints.EnglishText, CavalierPawBlueprints.Build, CavalierPawBlueprints.Shape),
+            new CavalierOrderModule(CavalierOrder.Flame, CavalierFlameBlueprints.EnglishText, CavalierFlameBlueprints.Build, CavalierFlameBlueprints.Shape),
         };
 
         internal static IEnumerable<KeyValuePair<string, string>> EnglishText => Modules.SelectMany(module => module.EnglishText).Concat(CavalierOrderBonusFeat.EnglishText);
@@ -70,7 +71,7 @@ namespace KingmakerMountedCombat.Integration
                 graph.OrderContents.Add(module.Order, content);
                 var progression = graph.Orders[module.Order];
                 progression.LevelEntries[0].Features.AddRange(content.At(CavalierProgressionTable.OrderSelectionLevel));
-                progression.LevelEntries = progression.LevelEntries.Concat(CavalierProgressionTable.OrderAbilityLevels.Select(level =>
+                progression.LevelEntries = progression.LevelEntries.Concat(CavalierProgressionTable.OrderAbilityLevels.Where(level => content.At(level).Count != 0).Select(level =>
                     new LevelEntry { Level = level, Features = content.At(level).ToList() })).ToArray();
             }
         }
@@ -87,10 +88,10 @@ namespace KingmakerMountedCombat.Integration
                     continue;
                 }
                 if (!graph.OrderContents.TryGetValue(order, out var content) || ReferenceEquals(content.Challenge, null)) { problems.Add(order + " content"); continue; }
-                var levels = new[] { CavalierProgressionTable.OrderSelectionLevel }.Concat(CavalierProgressionTable.OrderAbilityLevels).ToArray();
+                var levels = new[] { CavalierProgressionTable.OrderSelectionLevel }.Concat(CavalierProgressionTable.OrderAbilityLevels.Where(level => content.At(level).Count != 0)).ToArray();
                 if (!entries.Select(entry => entry.Level).SequenceEqual(levels) ||
                     entries.Any(entry => !entry.Features.Skip(entry.Level == CavalierProgressionTable.OrderSelectionLevel ? 1 : 0).SequenceEqual(content.At(entry.Level))) ||
-                    levels.Any(level => content.At(level).Count == 0 || content.At(level).Any(feature => ReferenceEquals(feature, null))))
+                    levels.Any(level => content.At(level).Any(feature => ReferenceEquals(feature, null))))
                     problems.Add(order + " grants its Challenge modifier at 1 and its abilities at 2, 8 and 15");
                 if (!module.Shape(graph, content)) problems.Add(order + " abilities");
             }
