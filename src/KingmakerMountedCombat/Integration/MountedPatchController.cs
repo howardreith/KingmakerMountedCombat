@@ -116,6 +116,9 @@ namespace KingmakerMountedCombat.Integration
                 // Cavalier Sprint 04B: the level 20 charge multiplier stands only while the native damage calculation runs.
                 PatchCavalier(CavalierPatchPolicy.ChargeDamage, typeof(Kingmaker.RuleSystem.Rules.Damage.RuleCalculateDamage), "OnTrigger", 0x060073D2, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
                     null, null, nameof(PatchMethods.CavalierCalculationTranspiler));
+                // Cavalier Sprint 06B: Danger Ward answers a failed save before anything is told of its result.
+                PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow), "OnTrigger", 0x0600731C, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) },
+                    null, null, nameof(PatchMethods.CavalierSaveTranspiler));
                 // Cavalier Sprint 05A: the second step of a level 8 bonus feat (the weapon of a Weapon Focus) keeps the slot's own rule.
                 PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature), "Check", 0x060028E3,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
@@ -1991,6 +1994,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void ChargeModeBoundaryPostfix(bool enabled, bool __state)
             {
                 if (__state) PatchBridge.Combat?.CompleteChargeNativeMode(enabled);
+                if (!enabled) PatchBridge.Defense?.ObserveMode();
             }
             internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat) =>
                 PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
@@ -2132,6 +2136,27 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
 
+            // Two exact places of the native rule: its one die, and the statistic it sets after it. Both or neither.
+            internal static IEnumerable<CodeInstruction> CavalierSaveTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) => CavalierPatchPolicy.Change(instructions, original, Save);
+            private static IEnumerable<CodeInstruction> Save(IEnumerable<CodeInstruction> instructions)
+            {
+                var body = instructions.ToList();
+                int At(MethodInfo native)
+                {
+                    var at = body.FindIndex(instruction => Equals(instruction.operand, native));
+                    return body.FindLastIndex(instruction => Equals(instruction.operand, native)) == at ? at : -1;
+                }
+                var settled = At(typeof(Kingmaker.RuleSystem.Rules.RuleSavingThrow).GetProperty("StatValue").GetSetMethod(true));
+                var die = At(typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod());
+                if (die < 0 || settled < die)
+                    throw new InvalidOperationException("The native saving throw is not in its known form; Danger Ward rerolls no save.");
+                body.InsertRange(settled + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierSaveReroll).GetMethod("Settled", BindingFlags.Static | BindingFlags.NonPublic)) });
+                body.Insert(die, new CodeInstruction(OpCodes.Ldarg_0) { labels = body[die].labels });
+                body[die + 1].labels = new List<Label>();
+                body[die + 1].operand = typeof(CavalierSaveReroll).GetMethod("Roll", BindingFlags.Static | BindingFlags.NonPublic);
+                return body;
+            }
+
             internal static bool ApplyChargeArmor(Kingmaker.UnitLogic.FactLogic.AddStatBonus __instance) =>
                 CavalierChargeEffects.ApplyStockArmor(__instance);
 
@@ -2246,6 +2271,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void InitiativePrefix(RuleInitiativeRoll rule)
             {
                 PatchBridge.UnifiedTurn?.MirrorInitiativeEvent(rule);
+                PatchBridge.Defense?.ObserveFight(rule?.Initiator);
             }
 
             internal static void SortedUnitsPostfix(ref IEnumerable<UnitEntityData> __result)

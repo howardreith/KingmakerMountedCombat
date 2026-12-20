@@ -67,6 +67,16 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    // The same die, rolled through a method of its own.
+    public static Kingmaker.RuleSystem.RulebookEvent.RollEntry SomebodyElsesDie() { return Kingmaker.RuleSystem.RulebookEvent.Dice.D20; }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSave(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (Equals(instruction.operand, typeof(Kingmaker.RuleSystem.RulebookEvent.Dice).GetProperty("D20").GetGetMethod())) instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesDie", F);
+            yield return instruction;
+        }
+    }
     static string[] callsIn = new string[0];
     public static IEnumerable<Harmony12.CodeInstruction> ReadCalls(IEnumerable<Harmony12.CodeInstruction> instructions)
     { var list = instructions.ToList(); callsIn = list.Select(i => i.operand as MethodInfo).Where(m => m != null && (ReferenceEquals(m.DeclaringType.Assembly, kmc) || m.Name.StartsWith("SomebodyElses"))).Select(m => m.Name).ToArray(); return list; }
@@ -218,6 +228,9 @@ public static partial class CavalierChassisProbe
             impossible("the demoralization record", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction", F), new[] { "Demoralize.RunAction|CavalierDemoralizePostfix" });
             impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" });
             Check((bool)Invoke(policy, "Lost", "Steal Glory"), "F1 Steal Glory then knows that its patch is lost");
+            // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
+            MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
+            stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
             // The private members of the native list, which no patch would miss: the same group, whichever of them is gone.
             lab.Patch(K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetMethod("Require", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicyOtherController", F)));
             foreach (Type shape in new[] { typeof(NoForcedList), typeof(OtherForcedList), typeof(NoForcedPair), typeof(OtherForcedPair) })

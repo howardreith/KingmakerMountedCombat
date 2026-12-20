@@ -518,6 +518,77 @@
       ]
     },
     {
+      "id": "cavalier-paw",
+      "title": "Cavalier Order of the Paw (Sprint 06B)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/CavalierPawRules.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierPaw.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOrderBonusFeat.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierOrderBlueprints.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatDefenseService.cs",
+        "src/KingmakerMountedCombat/Domain/MountedCombatDefensePolicy.cs",
+        "scripts/Test-CavalierPaw.ps1",
+        "scripts/cavalier/CavalierPawProbe.cs"
+      ],
+      "focusedTests": [
+        "Test-CavalierPaw.ps1",
+        "Test-CavalierChassis.ps1",
+        "Test-CavalierBond.ps1",
+        "Test-CavalierChallenge.ps1",
+        "Test-MountedShieldNativeContract.ps1",
+        "Test-MountedShieldSelectionRollback.ps1",
+        "Test-PairedActivationContracts.ps1",
+        "Test-PersistenceContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "a halfling Gendarme with the Riding Dog: each ward, an off-turn reaction and its debt, save and load, the dog's dodge and trip, a size change (Sprint 06 milestone)"
+      ],
+      "neighbors": [
+        "the Mounted Combat feat's check, which shares the same Swift budget and debt (Sprint 6)",
+        "the Challenge mark (Sprint 02A), the qualifying charge strike and the level 20 capstones (Sprint 04)",
+        "the Cavalier mount bond and the Riding Dog companion"
+      ],
+      "safetyChecks": [
+        "one failed save gets at most one second die, in its own rule: no second saving throw event and no effect applied twice",
+        "a ward that does not answer spends nothing, and nothing is ever placed on the dog"
+      ]
+    },
+    {
+      "id": "cavalier-party",
+      "title": "Cavalier combined party and persistence (Sprint 03)",
+      "paths": [
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs",
+        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
+        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
+        "scripts/runtime/CavalierParty.ps1",
+        "scripts/runtime/CavalierColdSource.ps1",
+        "scripts/cavalier/CavalierProbe.cs",
+        "scripts/cavalier/fixtures/CavalierParty-bbf0303d.ps1.txt",
+        "scripts/Test-CavalierPartyReader.ps1"
+      ],
+      "focusedTests": [
+        "Test-CavalierPartyReader.ps1",
+        "Test-CavalierBannerReader.ps1",
+        "Test-CavalierTacticianReader.ps1",
+        "Test-CavalierChallengeFixture.ps1",
+        "Test-CavalierIsolatedCreate.ps1"
+      ],
+      "nativeRoutes": [
+        "cavalier-party-save on the read-only foundation Manual: hires levelled to 5 and 20, both Banners and both Tactician shares on the untrained ally and the pet, the persistence hostile, one guarded Manual out of combat, every share expiry",
+        "cavalier-party-cold: a fresh process loads that Manual read-only and records the first eligible frame, the settled frame, three seconds later, the rule probes and every share expiry in real time (cav03-party-cold-01, -02), or in turn-based combat (cav03-party-cold-03, -04 read cav03-party-save-01, -02)"
+      ],
+      "neighbors": [
+        "native Buff end time and Player.GameTime serialization, AddAreaEffect.OnAreaDidLoad, AreaEffectEntityData.PostLoad",
+        "the Sprint 02 charge checkpoint (cavalier-strike-save and cavalier-strike-cold)"
+      ],
+      "safetyChecks": [
+        "one guarded Manual leaf in the run's own root; the cold run writes nothing",
+        "each cold run reads only its one declared save run",
+        "no stale Banner effect, duplicate listener or duplicate or orphaned carried teamwork fact after the load"
+      ]
+    },
+    {
       "id": "cavalier-plan",
       "title": "Cavalier native plan engine, reviewed plans and their readers (Sprints 04 to 08)",
       "paths": [
@@ -554,41 +625,6 @@
         "only a plan listed by name, hash and run in the reviewed manifest is admitted, by the launcher, the request readers and the engine",
         "every injected position, stat, fact, item and die is marked in the record; a native order never is",
         "no plan writes a save; the dice patch, the turn-based preference, the AI flags and the selection return on every path"
-      ]
-    },
-    {
-      "id": "cavalier-party",
-      "title": "Cavalier combined party and persistence (Sprint 03)",
-      "paths": [
-        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
-        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierTactician.cs",
-        "src/KingmakerMountedCombat/Diagnostics/PersistenceSaveAuthorization.IsolatedCampaign.cs",
-        "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
-        "scripts/runtime/CavalierParty.ps1",
-        "scripts/runtime/CavalierColdSource.ps1",
-        "scripts/cavalier/CavalierProbe.cs",
-        "scripts/cavalier/fixtures/CavalierParty-bbf0303d.ps1.txt",
-        "scripts/Test-CavalierPartyReader.ps1"
-      ],
-      "focusedTests": [
-        "Test-CavalierPartyReader.ps1",
-        "Test-CavalierBannerReader.ps1",
-        "Test-CavalierTacticianReader.ps1",
-        "Test-CavalierChallengeFixture.ps1",
-        "Test-CavalierIsolatedCreate.ps1"
-      ],
-      "nativeRoutes": [
-        "cavalier-party-save on the read-only foundation Manual: hires levelled to 5 and 20, both Banners and both Tactician shares on the untrained ally and the pet, the persistence hostile, one guarded Manual out of combat, every share expiry",
-        "cavalier-party-cold: a fresh process loads that Manual read-only and records the first eligible frame, the settled frame, three seconds later, the rule probes and every share expiry in real time (cav03-party-cold-01, -02), or in turn-based combat (cav03-party-cold-03, -04 read cav03-party-save-01, -02)"
-      ],
-      "neighbors": [
-        "native Buff end time and Player.GameTime serialization, AddAreaEffect.OnAreaDidLoad, AreaEffectEntityData.PostLoad",
-        "the Sprint 02 charge checkpoint (cavalier-strike-save and cavalier-strike-cold)"
-      ],
-      "safetyChecks": [
-        "one guarded Manual leaf in the run's own root; the cold run writes nothing",
-        "each cold run reads only its one declared save run",
-        "no stale Banner effect, duplicate listener or duplicate or orphaned carried teamwork fact after the load"
       ]
     }
   ]
