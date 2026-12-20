@@ -70,8 +70,13 @@ $point = @($points | Where-Object { $_.id -ceq 'Q10.expire' })[0]; $plan = Get-P
 Check ((Test-KmcVerdictPlan $point @($point.shown)[0] $plan) -cmatch 'has no such case') 'a renamed case of a plan is noticed'
 $plan = Get-PlanText 'flame-kills' | ConvertFrom-Json; $plan.actors.rider.order = 'Sword'; foreach ($name in @($plan.actors.PSObject.Properties | ForEach-Object { $_.Name })) { $plan.actors.$name.order = 'Sword' }
 Check ((Test-KmcVerdictPlan $point @($point.shown)[0] $plan) -cmatch 'has no base Flame') 'and so is another order on its actors'
-# Two gates come with the scenarios of 08B; every other one is a script of this tree.
-$absent = @($contract.gates | Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $_)) -and $_ -cnotin @('Test-CavalierPlan.ps1','Test-CavalierPublic.ps1') })
+# Before integration check the joined source for scenario gates still absent from this records tree.
+$absent = @(foreach ($gate in $contract.gates) {
+    if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $gate))) {
+        $object = [string](Read-KmcVerdict $contract 'plans.own-save') + ':scripts/' + $gate
+        if ((Get-KmcVerdictFact $repo @('cat-file','-t',$object)).lines -cnotcontains 'blob') { $gate }
+    }
+})
 Check ($absent.Count -eq 0) ('the required gates are real scripts' + $(if ($absent.Count) { ': not ' + ($absent -join ', ') }))
 
 # ---- 2. The tracked ledger says what is true today, and its page shows the same.
@@ -114,6 +119,23 @@ try {
     Remove-Run 'cav08-own-cold-03'; Remove-Launch 'cav08-own-cold-03'
     $half = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($half.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and (Find-Text $half.gaps 'both real-time and turn-based cold passes')) 'one cold mode cannot stand for both'
+    Refuse 'a failed real-time repeat before a successful turn-based load' 'both real-time and turn-based cold passes' {
+        param($b)
+        $case = Get-Case $b 'cavalier-own-cold'
+        $first = [DateTimeOffset](@((Read-Own $budgetPath).entries | Where-Object { $_.selection -clike '*/launch/cav08-own-cold-01' })[0].startedUtc)
+        $bad = Add-Run $b 'cavalier-own-cold' 'cav08-own-cold-02' 'FAIL' ($first.AddSeconds(60).ToString('o')) @()
+        $case.attempts += $bad
+    }
+    Refuse 'a later failed save before using the old pair of passes' 'OWN producer has no current pass' {
+        param($b)
+        $case = Get-Case $b 'plan/own-save'
+        $case.attempts += Add-Run $b 'plan/own-save' 'cav08-plan-own-save-02' 'FAIL' '2026-12-19T14:00:00Z' @()
+        $case.status = 'FAIL'; $case.next = 'Examine the second write.'
+    }
+    Refuse 'a producer still running during cold admission' 'missing prior qualified producer' {
+        param($b)
+        Edit-Budget { param($j) @($j.entries | Where-Object { $_.selection -clike '*/launch/cav08-plan-own-save-01' })[0].endedUtc = '2026-12-19T12:00:00Z' }
+    }
     Refuse 'an omitted path' '^Q09\.base \(base Paw, real time' { param($b) Set-Unrun $b 'plan/paw-base' }
     Refuse 'an omitted order' '^C12\.base\.Lion \(base Lion' { param($b) foreach ($way in @(@($points | Where-Object { $_.id -ceq 'C12.base.Lion' })[0].shown)) { Set-Unrun $b ([string]@($way)[0]) } }
     Refuse 'an omitted mode' '^Q10\.turns \(base Flame, turn-based' { param($b) Set-Unrun $b 'plan/flame-turns' }
@@ -135,6 +157,31 @@ try {
     Refuse 'no frozen candidate' 'attempt without a sound candidate' { param($b) $b.candidate = [pscustomobject]@{ state = 'not frozen' } }
     # The gate.
     function Set-Gate($Book, [string]$Text) { Save-Before $gateLog; Write-Text $gateLog $Text; $Book.regression.logSha256 = Get-KmcVerdictSha256 $gateLog }
+    Refuse 'a non-Kingmaker target' 'lacks a required build, built-in check or Kingmaker target' { param($b) Set-Gate $b $gateText.Replace('assembly Kingmaker','assembly Wrath') }
+    Refuse 'a missing Candidate built-in' 'lacks a required build, built-in check or Kingmaker target' { param($b) Set-Gate $b $gateText.Replace('Test-PairedActivationContracts.ps1','Another.ps1') }
+    function Add-Supplement($Book, [string]$Head) {
+        $short = 'FOCUSED Test-CavalierCatalog.ps1, '
+        Set-Gate $Book (($gateText.Replace($short, '') -creplace '(?m)^PASS FOCUSED Test-CavalierCatalog\.ps1 \(1\.0s\)\r\n', '').Replace('PASS=' + $gateSteps.Count, 'PASS=' + ($gateSteps.Count - 1)))
+        $picked = 'Fast: build, FAST components, FAST Validate-Source.ps1, FOCUSED Test-CavalierCatalog.ps1'
+        $key = 'synthetic-budget:additional'
+        Edit-Budget {
+            param($j)
+            @($j.entries | Where-Object { $_.entryId -ceq $gateId })[0].selection = $gateSelection.Replace($short, '')
+            $j.entries += [pscustomobject]@{ entryId = $key; kind = 'tier'; selection = $picked; launch = $false; status = 'completed'; startedUtc = '2026-12-19T09:41:00Z'; endedUtc = '2026-12-19T09:43:00Z' }
+        }
+        $path = Join-Path $lab 'logs/extra.log'; Save-Before $path
+        $lines = @('Workflow budget: admitted tier "' + $picked + '" as ' + $key + '; budget synthetic-budget')
+        $lines += @($picked.Substring(6) -split ', ' | ForEach-Object { 'PASS ' + $_ + ' (1.0s)' })
+        $lines += @(('Workflow budget: completed ' + $key + '; budget synthetic-budget'), 'TIER FAST PASS=4 FAIL=0 (2.0 min)', ('DLL=' + $script:dll.ToUpperInvariant() + ' SIZE=1'), ('GATE-EXIT=0 ELAPSED-MIN=2 HEAD=' + $Head))
+        Write-Text $path ($lines -join "`r`n")
+        $Book.regression | Add-Member -NotePropertyName supplements -NotePropertyValue @([pscustomobject]@{ log = 'logs/extra.log'; logSha256 = Get-KmcVerdictSha256 $path })
+    }
+    $book = Get-Book; Add-Supplement $book $script:commit
+    $separate = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($separate.label -ceq ('VALIDATOR TEST ONLY: ' + $KmcVerdictComplete)) ('a separate bound focused gate covers the missing step ' + ($separate.refusals -join ','))
+    Refuse 'a supplement from another commit' 'supplementary log is not a passed' { param($b) Add-Supplement $b $reviewed }
+    Refuse 'a duplicate supplementary log' 'Duplicate gate admission' { param($b) Add-Supplement $b $script:commit; $b.regression.supplements *= 2 }
+    Refuse 'a missing OWN resolution' 'it needs the acceptance of OWN' { param($b) $issue = @($b.issues | Where-Object id -ceq 'K08')[0]; $issue.resolution = @($issue.resolution | Where-Object subject -cne 'OWN') }
     Refuse 'a gate log of another commit' 'not a passed Candidate gate of this commit' { param($b) Set-Gate $b $gateText.Replace($script:commit, $reviewed) }
     Refuse 'two invocations in one log' 'not one whole invocation' { param($b) Set-Gate $b ($gateText + "`r`n" + $gateText) }
     Refuse 'a gate whose missing step stands in an older log before it' 'not one whole invocation' { param($b) Set-Gate $b ('PASS FOCUSED Test-CavalierCatalog.ps1 (1.0s)' + "`r`n" + $gateText.Replace($gateId, 'synthetic-budget:older') + "`r`n" + ($gateText -creplace 'PASS FOCUSED Test-CavalierCatalog\.ps1 \(1\.0s\)\r\n', '')) }
@@ -154,6 +201,7 @@ try {
         foreach ($row in $Book.issues) { foreach ($part in @($row.resolution)) { $part.reviewSha256 = $hash } }
     }
     foreach ($word in 'VERDICT 08B (BATCH 1): ACCEPT','VERDICT 08B (public scenarios only): ACCEPT',
+        "VERDICT 08B: ACCEPT`nScope: BATCH 1 ONLY", "VERDICT 08B: ACCEPT`n- **Final verdict: CHANGES REQUIRED**",
         "VERDICT 08B: ACCEPT`nVERDICT: CHANGES REQUIRED", "VERDICT 08B: ACCEPT`n**Final verdict: CHANGES REQUIRED**",
         '> VERDICT 08B: ACCEPT', "VERDICT 08B: ACCEPT`nVERDICT 08B: CHANGES REQUIRED", 'VERDICT 08B: ACCEPT PROVIDED THAT') {
         Refuse "partial or quoted review $word" 'Child 08B: its receipt does not accept 08B' {
@@ -171,12 +219,17 @@ try {
         Write-Text $path ([IO.File]::ReadAllText($path).Replace('VERDICT COMBINED: ACCEPT','VERDICT COMBINED: CHANGES REQUIRED'))
         Set-Reviewed $b
     }
-    foreach ($subject in 'PLANS 05','PLANS 06','PLANS 07','BREADTH') {
-        $tail = if ($subject -ceq 'BREADTH') { '' } else { "`nSAFE TO RUN IN THE ISOLATED FIXTURE: yes" }
-        $report = "## VERDICT`n`n**ACCEPT WITH FINDINGS**`n`n- Per-ID assessment`n`nVERDICT ${subject}: ACCEPT WITH FINDINGS  $tail"
-        Check (Test-KmcVerdictDisposition $report $subject) "terminal decision with individual dispositions for $subject"
+    foreach ($pin in $contract.acceptedHistory) {
+        Check ((Test-KmcVerdictReceipt $pin $pin.subject $LabRoot) -ceq '') ('exact historical report and final message of ' + $pin.subject)
+        Check (-not (Test-KmcVerdictHistoricalReceipt $pin 'COMBINED')) ('the report of ' + $pin.subject + ' cannot decide COMBINED')
     }
+    Check (-not (Test-KmcVerdictDisposition "<pre>`n## VERDICT`nVERDICT COMBINED: ACCEPT`n</pre>" 'COMBINED')) 'an HTML quote is no verdict'
     Check (Test-KmcVerdictDisposition "## VERDICT`nVERDICT 07A: ACCEPT`nVERDICT 07B: CHANGES REQUIRED" '07A') 'separate decisions retain their scope'
+    Refuse 'a thread change inside a completed turn' 'differs from the final reviewer message' {
+        param($b) $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
+        $lines = [IO.File]::ReadAllLines($path)
+        Write-Text $path ((@($lines[0,1,2]) + '{"type":"thread.started"}' + $lines[3]) -join "`n")
+    }
     Refuse 'an earlier message outside the completed turn' 'differs from the final reviewer message' {
         param($b) $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
         $lines = [IO.File]::ReadAllLines($path)

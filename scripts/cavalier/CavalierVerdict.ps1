@@ -378,7 +378,7 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
 }
 
 # ---- One native launch against the candidate. Returns what is wrong with the claim, and what its restoration still owes.
-function New-KmcVerdictCheck { return [pscustomobject]@{ wrong = (New-Object Collections.Generic.List[string]); pending = (New-Object Collections.Generic.List[string]); started = $null; key = $null } }
+function New-KmcVerdictCheck { return [pscustomobject]@{ wrong = (New-Object Collections.Generic.List[string]); pending = (New-Object Collections.Generic.List[string]); started = $null; ended = $null; key = $null } }
 # The same claim about the same bytes, launch and candidate gets the same answer, so it is judged once.
 function Test-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string]$LabRoot, [bool]$ValidatorTest, $Launches) {
     $run = [string](Read-KmcVerdict $Attempt 'runId'); $actual = $(if ($run -cmatch $KmcVerdictRunId) { Get-KmcVerdictAttempt $LabRoot $run $Launches })
@@ -397,7 +397,7 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
     if ($claimed -ceq 'FAIL' -and (Test-KmcVerdictBlank (Read-KmcVerdict $Attempt 'cause'))) { $wrong.Add('a failed attempt needs its cause') }
     # The launch: exactly one entry of a budget, of this selection and run, and its last word.
     $launch = @($Launch); if ($launch.Count -ne 1) { $wrong.Add('no workflow budget holds its launch'); return $outcome }
-    $launch = $launch[0]; $outcome.started = $launch.started
+    $launch = $launch[0]; $outcome.started = $launch.started; $outcome.ended = $launch.ended
     if ($launch.runId -cne $run -or $launch.selection -cne $Selection) { $wrong.Add('its launch is of ' + $launch.selection + ', ' + $launch.runId) }
     if ($null -eq $launch.started -or $launch.started -lt $Candidate.packagedAt) { $wrong.Add('it started before the package was built') }
     if ($launch.status -cnotin @('completed','failed','interrupted')) { $wrong.Add('its launch is still "' + $launch.status + '"') }
@@ -644,14 +644,23 @@ function Test-KmcVerdictPlan($Point, $Way, $Plan) {
 }
 
 # ---- One Candidate gate, whole: a single invocation of the tier, admitted, with every step it selected passed, closed, and its DLL and commit.
-function Read-KmcVerdictGate([string]$Text, $Candidate, [string]$LabRoot) {
+function Read-KmcVerdictGate([string]$Text, $Candidate, [string]$LabRoot, [switch]$Supplement) {
     $rows = @($Text -split "`r?`n" | Where-Object { $_ -ne '' }); $place = { param($Pattern) @(for ($i = 0; $i -lt $rows.Count; $i++) { if ($rows[$i] -cmatch $Pattern) { $i } }) }
     $admitted = @(& $place '^Workflow budget: admitted '); $closed = @(& $place '^Workflow budget: completed '); $tier = @(& $place '^TIER '); $dll = @(& $place '^DLL='); $exit = @(& $place '^GATE-EXIT=')
     if ($admitted.Count -ne 1 -or $closed.Count -ne 1 -or $tier.Count -ne 1 -or $dll.Count -ne 1 -or $exit.Count -ne 1 -or $exit[0] -ne $rows.Count - 1 -or -not ($admitted[0] -lt $closed[0] -and $closed[0] -lt $tier[0] -and $tier[0] -lt $dll[0] -and $dll[0] -lt $exit[0])) { return [pscustomobject]@{ wrong = 'is not one whole invocation of the gate'; focused = @() } }
-    if ($rows[$admitted[0]] -cnotmatch '^Workflow budget: admitted tier "(Candidate: (.+))" as ([^ ;]+);') { return [pscustomobject]@{ wrong = 'is not a Candidate gate'; focused = @() } }
+    if ($rows[$admitted[0]] -cnotmatch '^Workflow budget: admitted tier "((?:Candidate|Fast): (.+))" as ([^ ;]+);') { return [pscustomobject]@{ wrong = 'is not a Candidate gate'; focused = @() } }
     $selection = $Matches[1]; $steps = @($Matches[2] -split ', '); $entryId = $Matches[3]; $wrong = ''
+    $isCandidate = $selection.StartsWith('Candidate: ', [StringComparison]::Ordinal)
+    $tierName = if ($isCandidate) { 'CANDIDATE' } else { 'FAST' }
+    $required = @('build','FAST components','FAST Validate-Source.ps1')
+    if ($isCandidate) {
+        $required += @('CANDIDATE Test-Harness.ps1','CANDIDATE Test-PairedActivationContracts.ps1','CANDIDATE Test-RuntimeArtifactManifestContract.ps1','CANDIDATE assembly Kingmaker')
+    } elseif (-not $Supplement) { return [pscustomobject]@{ wrong = 'is not a Candidate gate'; focused = @() } }
+    if (@($required | Where-Object { $_ -cnotin $steps }).Count -or @($steps | Group-Object | Where-Object Count -gt 1).Count) {
+        return [pscustomobject]@{ wrong = 'lacks a required build, built-in check or Kingmaker target, or repeats a step'; focused = @() }
+    }
     $passed = @(foreach ($index in (& $place '^PASS (build|reuse check|FAST |FOCUSED |CANDIDATE )')) { if ($index -gt $admitted[0] -and $index -lt $closed[0]) { $rows[$index].Substring(5) -creplace ' \([0-9.]+s\)$', '' } })
-    if ((@($passed | Sort-Object) -join '|') -cne (@($steps | Sort-Object) -join '|') -or $rows[$tier[0]] -cnotmatch ('^TIER CANDIDATE PASS=' + $steps.Count + ' FAIL=0 ') -or @(& $place '^FAIL').Count -ne 0) { $wrong = 'does not show every selected step passed' }
+    if ((@($passed | Sort-Object) -join '|') -cne (@($steps | Sort-Object) -join '|') -or $rows[$tier[0]] -cnotmatch ('^TIER ' + $tierName + ' PASS=' + $steps.Count + ' FAIL=0 ') -or @(& $place '^FAIL').Count -ne 0) { $wrong = 'does not show every selected step passed' }
     elseif ($rows[$closed[0]] -cnotlike ('Workflow budget: completed ' + $entryId + ';*')) { $wrong = 'closes another invocation' }
     elseif ($rows[$exit[0]] -cnotmatch ('^GATE-EXIT=0 .*HEAD=' + $Candidate.commit + '$') -or $rows[$dll[0]] -cnotmatch ('^DLL=' + $Candidate.dllSha256.ToUpperInvariant() + ' ')) { $wrong = 'is not a passed Candidate gate of this commit and DLL' }
     else {
@@ -659,7 +668,7 @@ function Read-KmcVerdictGate([string]$Text, $Candidate, [string]$LabRoot) {
         $entry = @(if (Test-Path -LiteralPath $budget) { Read-KmcVerdictList (Read-KmcVerdictJson $budget) 'entries' | Where-Object { (Read-KmcVerdict $_ 'entryId') -ceq $entryId -and (Read-KmcVerdict $_ 'kind') -ceq 'tier' } })
         if ($entry.Count -ne 1 -or (Read-KmcVerdict $entry[0] 'status') -cne 'completed' -or (Read-KmcVerdict $entry[0] 'selection') -cne $selection) { $wrong = 'has no completed entry in its workflow budget' }
     }
-    return [pscustomobject]@{ wrong = $wrong; focused = @($steps | Where-Object { $_ -clike 'FOCUSED *' } | ForEach-Object { $_.Substring(8) }) }
+    return [pscustomobject]@{ wrong = $wrong; entryId = $entryId; focused = @($steps | Where-Object { $_ -clike 'FOCUSED *' } | ForEach-Object { $_.Substring(8) }) }
 }
 
 # ---- A preserved disposition. A reviewer's folder: his text with "VERDICT <subject>: ACCEPT", for that subject whole, and the record of the commit he
@@ -668,12 +677,13 @@ function Read-KmcVerdictFinalAnswer([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
     $key = 'messages|' + (Get-KmcVerdictSha256 $Path)
     if (-not $script:KmcVerdictFacts.ContainsKey($key)) {
-        $answer = $null; $done = $false; $started = $false
+        $answer = $null; $done = $false; $started = $false; $thread = $false
         try {
             foreach ($line in [IO.File]::ReadAllLines($Path, [Text.UTF8Encoding]::new($false, $true))) {
                 $event = ConvertFrom-Json -InputObject $line -ErrorAction Stop
                 if ($done -or $event -is [array] -or $event.type -in 'error','turn.failed') { return }
                 if (-not $started -and $event.type -cnotin 'thread.started','turn.started') { return }
+                if ($event.type -ceq 'thread.started') { if ($started -or $thread) { return }; $thread = $true }
                 if ($event.type -ceq 'turn.started') { if ($started) { return }; $started = $true }
                 if ($event.type -ceq 'item.completed' -and $event.item.type -ceq 'agent_message') { $answer = $event.item.text }
                 if ($event.type -ceq 'turn.completed') { $done = $true }
@@ -685,40 +695,32 @@ function Read-KmcVerdictFinalAnswer([string]$Path) {
     return $script:KmcVerdictFacts[$key]
 }
 function Test-KmcVerdictDisposition([string]$Text, [string]$Subject) {
-    # Require one explicit decision per subject in the final verdict section. No quoted examples,
-    # summary prose, code blocks, batch qualifiers or second disposition can stand for a whole child.
-    $sections = [regex]::Split($Text, '(?m)^## VERDICT[ \t]*$')
-    if ($sections.Count -ne 2 -or $sections[1] -match '(?m)^\s*(?:>|~{3}|[\x60]{3}|#|[*_]*(?:(?:final\s+)?verdict\s*:|CHANGES REQUIRED|REJECT|HOLD))') { return $false }
-    if ($Text -match '<!--|<blockquote' -or ([regex]::Matches($sections[0], '(?m)^[ \t]*(?:~{3}|[\x60]{3})').Count % 2)) { return $false }
-    $literal = [regex]::Escape($Subject)
-    $mentions = [regex]::Matches($Text, '(?i)\bVERDICT[ \t]+' + $literal + '(?![a-zA-Z0-9_-])')
-    if ($mentions.Count -ne 1) { return $false }
-    $scope = if ($Subject -ceq '08A') { '(?: \(hidden\))?' } else { '' }
-    $block = $sections[1].TrimStart([char]10) -split '\n'
-    # The final Cockatrice review puts all three individual engineering rulings before its decision.
-    if ($Subject -ceq '05C' -and $block.Count -eq 5 -and $block[3] -ceq '') {
-        foreach ($i in 1..3) {
-            $qualifier = if ($i -eq 2) { 'Round 7 P2 closed.' } elseif ($i -eq 1) { 'Unchanged by this correction.' } else { 'Unchanged.' }
-            if ($i -gt 1) { $qualifier += ' Final-DLL native repeat pending.' }
-            if ($block[$i-1] -cne ('- **C05C-' + $i + '** ' + [char]0x2014 + ' Accepted for engineering integration. ' + $qualifier)) { return $false }
-        }
-        $block = @($block[4])
-    }
-    # The plans and breadth reviewers close a list of individual ID dispositions with the exact scope.
-    if ($Subject -cmatch '^(?:PLANS 0[567]|BREADTH)$' -and $block[0] -cmatch '^(?:\*\*)?ACCEPT(?: WITH FINDINGS)?(?:\*\*)?\s*$') {
-        $tail = $block.Count - 1
-        if ($Subject -clike 'PLANS *' -and $block[$tail] -ceq 'SAFE TO RUN IN THE ISOLATED FIXTURE: yes') { $tail-- }
-        $block = @($block[$tail])
-    }
-    $found = $false
-    foreach ($line in $block) {
+    # New decisions are a complete machine-readable answer. Keep rationale in the companion
+    # review notes. Never scan arbitrary prose for a token that happens to look like acceptance.
+    $lines = $Text -split '\n'
+    if ($lines[0] -cne '## VERDICT') { return $false }
+    $decisions = @{}
+    foreach ($line in @($lines | Select-Object -Skip 1)) {
+        if ($line -ceq '') { continue }
         $plain = $line.TrimEnd()
         if ($plain -cmatch '^\*\*(.+)\*\*$') { $plain = $Matches[1] }
-        if ($plain -cnotmatch '^VERDICT ') { break }
-        if ($plain -cmatch ('^VERDICT ' + $literal + $scope + ': ACCEPT(?: WITH FINDINGS)?$')) { $found = $true }
+        if ($plain -cnotmatch '^VERDICT (0[1-8][ABC]|PLANS 0[567]|OWN|BREADTH|COMBINED): (ACCEPT(?: WITH FINDINGS)?|CHANGES REQUIRED|HOLD)$') { return $false }
+        if ($decisions.ContainsKey($Matches[1])) { return $false }
+        $decisions[$Matches[1]] = $Matches[2]
     }
-    return $found
+    return $decisions[$Subject] -cin 'ACCEPT','ACCEPT WITH FINDINGS'
 }
+function Test-KmcVerdictHistoricalReceipt($Receipt, [string]$Subject) {
+    # Legacy free-form reports were individually inspected. Bind only that subject on that
+    # snapshot to both immutable files. Always verify the reviewer event stream as well.
+    if ($null -eq $script:KmcHistoricalReviews) { $script:KmcHistoricalReviews = @((Get-KmcVerdictContract).acceptedHistory) }
+    foreach ($pin in $script:KmcHistoricalReviews) {
+        if ($pin.subject -ceq $Subject -and $pin.commit -ceq (Read-KmcVerdict $Receipt 'commit') -and
+            $pin.reviewSha256 -ceq (Read-KmcVerdict $Receipt 'reviewSha256') -and $pin.runSha256 -ceq (Read-KmcVerdict $Receipt 'runSha256')) { return $true }
+    }
+    return $false
+}
+$script:KmcHistoricalReviews = $null
 function Test-KmcVerdictReceipt($Receipt, [string]$Subject, [string]$LabRoot) {
     $commit = [string](Read-KmcVerdict $Receipt 'commit'); $folder = Resolve-KmcVerdictPath $LabRoot ([string](Read-KmcVerdict $Receipt 'receipt'))
     if ($commit -cnotmatch '^[0-9a-f]{40}$') { return 'an acceptance needs its commit' }
@@ -729,7 +731,7 @@ function Test-KmcVerdictReceipt($Receipt, [string]$Subject, [string]$LabRoot) {
     $report = [IO.File]::ReadAllText((Join-Path $folder 'review.md')).Replace([Environment]::NewLine, [string][char]10).TrimEnd([char]10)
     $answer = Read-KmcVerdictFinalAnswer (Join-Path $folder 'events.jsonl')
     if ($null -eq $answer -or $answer.Replace([Environment]::NewLine, [string][char]10).TrimEnd([char]10) -cne $report) { return 'its receipt differs from the final reviewer message' }
-    if (-not (Test-KmcVerdictDisposition $report $Subject)) { return 'its receipt does not accept ' + $Subject }
+    if (-not (Test-KmcVerdictDisposition $report $Subject) -and -not (Test-KmcVerdictHistoricalReceipt $Receipt $Subject)) { return 'its receipt does not accept ' + $Subject }
     return ''
 }
 # A child of Sprints 01 to 03 was accepted by the merge with which the owner took it into main. The contract names that merge and that commit for
@@ -798,7 +800,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             $check = $(if ($manual) { Test-KmcVerdictPlay $attempt $selection $candidate $LabRoot $ValidatorTest $launches (Read-KmcVerdict $contract 'manualSession') } else { Test-KmcVerdictRun $attempt $selection $candidate $LabRoot $ValidatorTest $launches })
             foreach ($text in $check.wrong) { $refusals.Add($name + $text + '.'); $sound = $false }
             foreach ($text in $check.pending) { $gaps.Add('Restoration of ' + $run + ': ' + $text + '. Next: finish or recover the restoration before any other run.'); $sound = $false }
-            [pscustomobject]@{ name = $name; runId = $run; result = $(if ($claimed -ceq 'PASS' -and -not $sound) { 'NOT RUN' } else { $claimed }); started = $(if ($null -eq $check.started) { [DateTimeOffset]::MinValue } else { $check.started }); key = $check.key; shown = @(Read-KmcVerdictList $check 'shown'); manual = $manual }
+            [pscustomobject]@{ name = $name; runId = $run; result = $(if ($claimed -ceq 'PASS' -and -not $sound) { 'NOT RUN' } else { $claimed }); started = $(if ($null -eq $check.started) { [DateTimeOffset]::MinValue } else { $check.started }); ended = $check.ended; key = $check.key; shown = @(Read-KmcVerdictList $check 'shown'); manual = $manual }
         })
     }
     # What the passes really showed, asked of the candidate's own readers.
@@ -827,16 +829,21 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
     # The launcher fixes the producer and mode for each cold ID (Test-KmcOwnPair). A passing
     # consumer cannot substitute for its producer or for the other mode.
     if ($state['cavalier-own-cold'] -ceq 'PASS') {
-        $runs = @($held['cavalier-own-cold'] | Where-Object { $_.result -ceq 'PASS' })
+        if ($state['plan/own-save'] -cne 'PASS') {
+            $gaps.Add('OWN producer has no current pass. Next: resolve the failing or missing save.')
+            $shown['cavalier-own-cold'] = @()
+        }
+        $runs = @($held['cavalier-own-cold'])
         foreach ($suffix in '0[12]','0[34]') {
-            if (-not @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') }).Count) {
+            $mode = @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') } | Sort-Object started)
+            if (-not $mode.Count -or $mode[-1].result -cne 'PASS') {
                 $gaps.Add('OWN needs both real-time and turn-based cold passes. Next: run the missing mode from its qualified producer.')
             }
         }
-        foreach ($cold in $runs) {
+        foreach ($cold in @($runs | Where-Object { $_.result -ceq 'PASS' })) {
             if ($cold.runId -cnotmatch '^cav08-own-cold-0([1234])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
             $producer = 'cav08-plan-own-save-0' + $(if ([int]$Matches[1] % 2) { '1' } else { '2' })
-            if (@($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.result -ceq 'PASS' -and $_.started -lt $cold.started }).Count -ne 1) {
+            if (@($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started }).Count -ne 1) {
                 $refusals.Add($cold.runId + ': missing prior qualified producer ' + $producer + '.')
                 $shown['cavalier-own-cold'] = @()
             }
@@ -914,7 +921,20 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
     elseif ($null -ne $candidate) {
         $gate = Read-KmcVerdictGate ([IO.File]::ReadAllText((Resolve-KmcVerdictPath $LabRoot ([string]$log)))) $candidate $LabRoot
         if ($gate.wrong) { $refusals.Add('The gate log ' + $gate.wrong + '.') }
-        else { foreach ($name in @($contract.gates)) { if ($name -cnotin $gate.focused) { $gaps.Add('The Candidate gate did not include ' + $name + '. Next: run it on the candidate.') } } }
+        else {
+            # The 30-minute workflow ceiling applies to each invocation. Keep a full Candidate
+            # and bind each additional focused block to its own admission and the exact same build.
+            $seenGates = @($gate.entryId); $coverage = @($gate.focused)
+            foreach ($extra in @(Read-KmcVerdictList $Ledger 'regression.supplements')) {
+                $path = Resolve-KmcVerdictPath $LabRoot ([string](Read-KmcVerdict $extra 'log'))
+                if (-not (Test-KmcVerdictFile $path (Read-KmcVerdict $extra 'logSha256'))) { $refusals.Add('A supplementary log is missing or changed.'); continue }
+                $more = Read-KmcVerdictGate ([IO.File]::ReadAllText($path)) $candidate $LabRoot -Supplement
+                if ($more.wrong) { $refusals.Add('The supplementary log ' + $more.wrong + '.'); continue }
+                if ($more.entryId -in $seenGates) { $refusals.Add('Duplicate gate admission.'); continue }
+                $seenGates += $more.entryId; $coverage += @($more.focused)
+            }
+            foreach ($name in @($contract.gates)) { if ($name -cnotin $coverage) { $gaps.Add('The Candidate gate did not include ' + $name + '. Next: run it on the candidate.') } }
+        }
     }
     $reviews = @(Read-KmcVerdictList $Ledger 'reviews'); $whole = $false
     foreach ($child in @($contract.children) + @('COMBINED')) {
