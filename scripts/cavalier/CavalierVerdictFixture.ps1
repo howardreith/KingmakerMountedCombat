@@ -40,7 +40,7 @@ function New-Package([string]$Name, [string]$Commit, [byte[]]$Dll) {
     if (Test-Path -LiteralPath $path) { [IO.File]::Delete($path) }
     $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Create)
     try { foreach ($key in $files.Keys) { $stream = $zip.CreateEntry($key).Open(); try { $stream.Write($files[$key], 0, $files[$key].Length) } finally { $stream.Dispose() } } } finally { $zip.Dispose() }
-    Write-Json ($path + '.manifest.json') ([ordered]@{ synthetic = $note; generatedAtUtc = '2026-12-19T10:00:00.0000000Z'; commit = $Commit; worktreeClean = $true; qualificationEligible = $true; packagePath = 'X:\elsewhere\' + $Name + '.zip'; packageSha256 = (Get-KmcVerdictSha256 $path)
+    Write-Json ($path + '.manifest.json') ([ordered]@{ synthetic = $note; generatedAtUtc = '2026-12-19T10:00:00.0000000Z'; commit = $Commit; branch = 'codex/mounted-combat-cavalier-sprint08-' + $Commit.Substring(0,8); worktreeClean = $true; qualificationEligible = $true; packagePath = 'X:\elsewhere\' + $Name + '.zip'; packageSha256 = (Get-KmcVerdictSha256 $path)
         dllSha256 = (Get-KmcVerdictHash $Dll); dllMvid = 'synthetic-mvid'; entries = @($files.Keys | ForEach-Object { [ordered]@{ path = $_; sha256 = (Get-KmcVerdictHash $files[$_]) } }) })
     return [ordered]@{ packageManifest = 'artifacts/' + $Name + '.zip.manifest.json'; packageManifestSha256 = (Get-KmcVerdictSha256 ($path + '.manifest.json')); packageSha256 = (Get-KmcVerdictSha256 $path) }
 }
@@ -67,7 +67,7 @@ function Write-Snapshot([string]$Run) { Write-Json (Get-SnapshotPath $Run) ([ord
 function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [string]$When, $Names) {
     $isPlan = $Selection -clike 'plan/*'; $token = Get-Text $Run; $errors = @(if ($Status -cne 'PASS') { 'a synthetic failure' }); $started = [DateTimeOffset]$When; $scenario = $(if ($isPlan) { 'cavalier-plan' } else { $Selection })
     $head = [ordered]@{ synthetic = $note; schemaVersion = 1; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; transactionToken = $token }
-    $request = [ordered]@{}; foreach ($key in $head.Keys) { $request[$key] = $head[$key] }
+    $request = [ordered]@{ branch = 'codex/mounted-combat-cavalier-sprint08-' + $script:commit.Substring(0,8) }; foreach ($key in $head.Keys) { $request[$key] = $head[$key] }
     if ($isPlan) { $request.cavalierPlan = [ordered]@{ name = $Selection.Substring(5); sha256 = (Get-Text $Selection) } }
     Write-Json (Get-RunPath $Run 'runtime-request.json') $request
     Write-Snapshot $Run

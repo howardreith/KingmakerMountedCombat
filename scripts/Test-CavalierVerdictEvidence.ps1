@@ -15,7 +15,7 @@ try {
     $real = 'b6febe99821c49188c86e33c4e39487bd2088577'; $package = Join-Path $LabRoot 'artifacts\KingmakerMountedCombat-0.2.22-cav04-combined-b6febe99-diagnostic.zip.manifest.json'; $good = 'cav04-plan-mighty-l11-02'; $bad = 'cav04-plan-mighty-l11-01'
     if ((Test-Path -LiteralPath $package) -and (Invoke-KmcVerdictGit $repo @('cat-file','-e',($real + '^{commit}'))).code -eq 0 -and @($good, $bad | Where-Object { -not (Test-Path -LiteralPath (Join-Path $LabRoot ('runtime-evidence\' + $_))) }).Count -eq 0) {
         $manifest = Read-KmcVerdictJson $package; $launches = @(Read-KmcVerdictLaunches $LabRoot)
-        $candidate = [pscustomobject]@{ commit = $real; reviewed = $real; dllSha256 = [string]$manifest.dllSha256; dllMvid = [string]$manifest.dllMvid; packageSha256 = [string]$manifest.packageSha256; packagePath = $package.Substring(0, $package.Length - 14); observerSha256 = $null; packagedAt = (ConvertTo-KmcVerdictTime $manifest.generatedAtUtc)
+        $candidate = [pscustomobject]@{ commit = $real; reviewed = $real; branch = [string]$manifest.branch; dllSha256 = [string]$manifest.dllSha256; dllMvid = [string]$manifest.dllMvid; packageSha256 = [string]$manifest.packageSha256; packagePath = $package.Substring(0, $package.Length - 14); observerSha256 = $null; packagedAt = (ConvertTo-KmcVerdictTime $manifest.generatedAtUtc)
             plans = @(((Invoke-KmcVerdictGit $repo @('show',($real + ':scripts/runtime/cavalier-plans/manifest.json'))).lines -join "`n" | ConvertFrom-Json).plans) }
         $check = Test-KmcVerdictRun (Get-KmcVerdictAttempt $LabRoot $good) 'plan/mighty-l11' $candidate $LabRoot $false $launches
         foreach ($line in (@($check.wrong) + @($check.pending))) { Write-Output ('    real pass: ' + $line) }

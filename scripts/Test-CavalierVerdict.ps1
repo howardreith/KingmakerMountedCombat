@@ -154,6 +154,8 @@ try {
     Refuse 'another staged package with the same DLL' 'staged another package than the candidate' { param($b) Edit-Receipt $b $run { param($j) $j.packageSha256 = $b64 } 'transactions' }
     Refuse 'the removal seen through another observer' 'staged another observer package' { param($b) Edit-Receipt $b (Get-RunName 'cavalier-removal-absent') { param($j) $j.packageSha256 = $script:packageHash } 'transactions' }
     Refuse 'a package from a dirty tree' 'not built clean from the candidate' { param($b) $path = Join-Path $lab 'artifacts\synthetic.zip.manifest.json'; Edit-Json $path { param($j) $j.worktreeClean = $false }; $b.candidate.packageManifestSha256 = Get-KmcVerdictSha256 $path }
+    Refuse 'no package branch' 'no matching candidate branch' { param($b) $path = Join-Path $lab $b.candidate.packageManifest; Edit-Json $path { param($j) $j.PSObject.Properties.Remove('branch') }; $b.candidate.packageManifestSha256 = Get-KmcVerdictSha256 $path }
+    Refuse 'an observer built on another branch' 'observer package has no matching candidate branch' { param($b) $path = Join-Path $lab $b.candidate.observer.packageManifest; Edit-Json $path { param($j) $j.branch = 'main' }; $b.candidate.observer.packageManifestSha256 = Get-KmcVerdictSha256 $path }
     Refuse 'no frozen candidate' 'attempt without a sound candidate' { param($b) $b.candidate = [pscustomobject]@{ state = 'not frozen' } }
     # The gate.
     function Set-Gate($Book, [string]$Text) { Save-Before $gateLog; Write-Text $gateLog $Text; $Book.regression.logSha256 = Get-KmcVerdictSha256 $gateLog }
@@ -213,6 +215,17 @@ try {
     }
     Refuse 'a last child cannot approve the entire source' 'No reviewer accepted the combined source' {
         param($b) $b.reviews = @($b.reviews | Where-Object { $_.child -cne 'COMBINED' })
+    }
+    Refuse 'two receipts disagree about the same combined head' 'contradictory decisions for COMBINED' {
+        param($b)
+        $child = @($b.reviews | Where-Object child -ceq '08B')[0]
+        $child.receipt = 'reviews/separate'
+        $folder = Join-Path $lab $child.receipt
+        $report = "## VERDICT`nVERDICT 08B: ACCEPT`nVERDICT COMBINED: CHANGES REQUIRED"
+        Write-Text (Join-Path $folder 'review.md') $report
+        Write-ReviewEvents $folder $report
+        [IO.File]::Copy((Join-Path $reviewFolder 'run.json'), (Join-Path $folder 'run.json'))
+        $child.reviewSha256 = Get-KmcVerdictSha256 (Join-Path $folder 'review.md')
     }
     Refuse 'a whole-source rejection next to a child acceptance' 'receipt does not accept COMBINED' {
         param($b) $path = Join-Path $reviewFolder 'review.md'; Save-Before $path

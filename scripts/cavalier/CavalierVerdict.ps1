@@ -327,7 +327,7 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
     elseif ('receipt' -cnotin $waived -and ((Read-KmcVerdict $receipt 'phase') -cne 'restored' -or $open.Count -ne 0 -or -not (Test-KmcVerdictNone $receipt 'restorationErrors'))) { $debt.Add('its restoration is not complete') }
     if ($mods -ceq '' -or [string](Read-KmcVerdict $receipt 'restoredModsDigest') -cne $mods -or $saves -ceq '' -or [string](Read-KmcVerdict $receipt 'restoredSaveInventoryDigest') -cne $saves) { $debt.Add('the restored mods or saves differ from those before the run') }
     $staging = $(if (Test-Path -LiteralPath $staged -PathType Leaf) { Read-KmcVerdictJson $staged })
-    if ((Read-KmcVerdict $staging 'runId') -cne $Run -or (Read-KmcVerdict $staging 'token') -cne (Read-KmcVerdict $receipt 'token') -or (Read-KmcVerdict $staging 'phase') -cne 'restored' -or (Test-KmcVerdictBlank (Read-KmcVerdict $staging 'beforeDigest')) -or (Read-KmcVerdict $staging 'restoredDigest') -cne (Read-KmcVerdict $staging 'beforeDigest')) { $debt.Add('its staging receipt does not show the Mods folder put back') }
+    if ((Read-KmcVerdict $staging 'runId') -cne $Run -or (Read-KmcVerdict $staging 'token') -cne (Read-KmcVerdict $receipt 'token') -or (Read-KmcVerdict $staging 'phase') -cne 'restored' -or (Test-KmcVerdictBlank (Read-KmcVerdict $staging 'beforeDigest')) -or (Read-KmcVerdict $staging 'beforeDigest') -cne $mods -or (Read-KmcVerdict $staging 'restoredDigest') -cne $mods) { $debt.Add('its staging receipt does not show the Mods folder put back') }
     # The photograph of the profile is of this run and transaction. Its digest alone says nothing: the profile is the same before every run.
     if (Test-Path -LiteralPath $kept -PathType Leaf) { $photo = Read-KmcVerdictJson $kept; if ((Read-KmcVerdict $photo 'runId') -cne $Run -or (Read-KmcVerdict $photo 'token') -cne (Read-KmcVerdict $receipt 'token')) { $debt.Add('its profile snapshot is of another run or transaction') } }
     # A receipt of any further kind is open too. Only a save-backed run has a Working-save receipt, and it must be restored like the others.
@@ -385,7 +385,7 @@ function Test-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string]$L
     $launch = @($Launches | Where-Object { $_.entryId -cne '' -and $_.entryId -ceq [string](Read-KmcVerdict $Attempt 'entry') })
     $refused = $(if ((Read-KmcVerdict $Attempt 'refused') -eq $true -and $null -ne $actual -and $launch.Count -eq 1) { Test-KmcVerdictRefused $LabRoot $run $launch[0] $Launches })
     $around = @(if ($null -ne $actual) { Get-KmcVerdictInventory $LabRoot $run | Where-Object { $_.kind -cne 'evidence' } | ForEach-Object { $_.path + '|' + $_.at.Ticks; foreach ($file in @($_.path, (Join-Path $_.path 'snapshot.json'), (Join-Path $_.path 'owner.json'))) { if (Test-Path -LiteralPath $file -PathType Leaf) { Get-KmcVerdictSha256 $file } } } })
-    $key = 'run|' + (ConvertTo-Json -InputObject @($Attempt, $Selection, $actual, $launch, $refused, $around, $Candidate.commit, $Candidate.packageSha256, $Candidate.observerSha256, $ValidatorTest) -Depth 5 -Compress)
+    $key = 'run|' + (ConvertTo-Json -InputObject @($Attempt, $Selection, $actual, $launch, $refused, $around, $Candidate.commit, (Read-KmcVerdict $Candidate 'branch'), $Candidate.packageSha256, $Candidate.observerSha256, $ValidatorTest) -Depth 5 -Compress)
     if (-not $script:KmcVerdictFacts.ContainsKey($key)) { $script:KmcVerdictFacts[$key] = Measure-KmcVerdictRun $Attempt $Selection $Candidate $LabRoot $ValidatorTest $launch $actual $refused }
     return $script:KmcVerdictFacts[$key]
 }
@@ -429,6 +429,7 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
     foreach ($text in (Get-KmcVerdictDebt $LabRoot $run)) { $outcome.pending.Add($text) }
     $synthetic = $run -clike 'synthetic-*' -or @($doc.Values | Where-Object { $null -ne $_.PSObject.Properties['synthetic'] }).Count -ne 0
     if ($synthetic -ne $ValidatorTest) { $wrong.Add($(if ($synthetic) { 'it is a synthetic sample, not a run of the game' } else { 'a validator test takes no real run' })) }
+    if ($null -ne $request -and ((Test-KmcVerdictBlank (Read-KmcVerdict $Candidate 'branch')) -or (Read-KmcVerdict $request 'branch') -cne $Candidate.branch)) { $wrong.Add('the request is not of the candidate branch') }
     # Who ran: one run, commit and DLL in every record, and they are the candidate's.
     foreach ($name in @('runtime-request.json','runtime-result.json','runtime-game-result.json')) {
         $record = $doc[$name]; if ($null -eq $record) { continue }
@@ -578,16 +579,18 @@ function Read-KmcVerdictCandidate($Ledger, [string]$LabRoot, [string]$RepoRoot, 
     $lines = @((Invoke-KmcVerdictGit $RepoRoot @('diff','--no-ext-diff','--no-textconv','--no-renames','-U0',$reviewed,$commit)).lines | Where-Object { $_ -cmatch '^[-+]' -and $_ -cnotmatch '^(--- a/|\+\+\+ b/)' } | ForEach-Object { $_.TrimEnd("`r") })
     if ($parents.code -ne 0 -or $parents.lines[0] -cne ($commit + ' ' + $reviewed) -or $changed.Count -ne 1 -or $changed[0] -cnotmatch ('^:100644 100644 [0-9a-f]+ [0-9a-f]+ M\t' + [regex]::Escape($KmcVerdictSwitchFile) + '$') -or
         $lines.Count -ne 2 -or $lines[0] -cne ('-' + ($KmcVerdictSwitchLine -f 'false')) -or $lines[1] -cne ('+' + ($KmcVerdictSwitchLine -f 'true'))) { $Refusals.Add('The candidate is not the reviewed source with the public switch and nothing else.') }
+    $alias = 'codex/mounted-combat-cavalier-sprint08-' + $commit.Substring(0,8)
     $package = Read-KmcVerdictPackage $given $LabRoot 'package' $Refusals; $packagedAt = ConvertTo-KmcVerdictTime (Read-KmcVerdict $package 'manifest.generatedAtUtc')
     if ($null -ne $package) {
+        if ((Read-KmcVerdict $package.manifest 'branch') -cne $alias) { $Refusals.Add('The package has no matching candidate branch.') }
         $other = @(@('commit','dllSha256','dllMvid') | Where-Object { [string](Read-KmcVerdict $package.manifest $_) -cne [string](Read-KmcVerdict $given $_) })
         if ($other.Count -ne 0 -or $package.inside[$KmcVerdictDllEntry] -cne [string]$given.dllSha256 -or (Read-KmcVerdict $package.manifest 'worktreeClean') -ne $true -or (Read-KmcVerdict $package.manifest 'qualificationEligible') -ne $true -or $null -eq $packagedAt) { $Refusals.Add('The package was not built clean from the candidate.') }
     }
     $observer = Read-KmcVerdict $given 'observer'; $observerSha256 = $null
-    if ($null -ne $observer) { $other = Read-KmcVerdictPackage $observer $LabRoot 'observer package' $Refusals; if ($null -ne $other) { if ((Read-KmcVerdict $other.manifest 'commit') -cne $commit) { $Refusals.Add('The observer package is of another commit.') } else { $observerSha256 = [string]$observer.packageSha256 } } }
+    if ($null -ne $observer) { $other = Read-KmcVerdictPackage $observer $LabRoot 'observer package' $Refusals; if ($null -ne $other) { if ((Read-KmcVerdict $other.manifest 'commit') -cne $commit) { $Refusals.Add('The observer package is of another commit.') } elseif ((Read-KmcVerdict $other.manifest 'branch') -cne $alias) { $Refusals.Add('The observer package has no matching candidate branch.') } else { $observerSha256 = [string]$observer.packageSha256 } } }
     if ($Refusals.Count -ne $before) { return $null }
     $plans = Invoke-KmcVerdictGit $RepoRoot @('show',($commit + ':scripts/runtime/cavalier-plans/manifest.json'))
-    return [pscustomobject]@{ commit = $commit; reviewed = $reviewed; dllSha256 = [string]$given.dllSha256; dllMvid = [string]$given.dllMvid; packageSha256 = [string]$given.packageSha256; packagePath = $package.path; dllLength = $package.dllLength; observerSha256 = $observerSha256; packagedAt = $packagedAt
+    return [pscustomobject]@{ commit = $commit; reviewed = $reviewed; branch = $alias; dllSha256 = [string]$given.dllSha256; dllMvid = [string]$given.dllMvid; packageSha256 = [string]$given.packageSha256; packagePath = $package.path; dllLength = $package.dllLength; observerSha256 = $observerSha256; packagedAt = $packagedAt
         plans = @(if ($plans.code -eq 0) { Read-KmcVerdictList ($plans.lines -join "`n" | ConvertFrom-Json) 'plans' }) }
 }
 
@@ -694,7 +697,7 @@ function Read-KmcVerdictFinalAnswer([string]$Path) {
     }
     return $script:KmcVerdictFacts[$key]
 }
-function Test-KmcVerdictDisposition([string]$Text, [string]$Subject) {
+function Test-KmcVerdictDisposition([string]$Text, [string]$Subject, [hashtable]$All = @{}) {
     # New decisions are a complete machine-readable answer. Keep rationale in the companion
     # review notes. Never scan arbitrary prose for a token that happens to look like acceptance.
     $lines = $Text -split '\n'
@@ -708,7 +711,8 @@ function Test-KmcVerdictDisposition([string]$Text, [string]$Subject) {
         if ($decisions.ContainsKey($Matches[1])) { return $false }
         $decisions[$Matches[1]] = $Matches[2]
     }
-    return $decisions[$Subject] -cin 'ACCEPT','ACCEPT WITH FINDINGS'
+    foreach ($key in $decisions.Keys) { $All[$key] = $decisions[$key] -cin 'ACCEPT','ACCEPT WITH FINDINGS' }
+    return $All[$Subject] -eq $true
 }
 function Test-KmcVerdictHistoricalReceipt($Receipt, [string]$Subject) {
     # Legacy free-form reports were individually inspected. Bind only that subject on that
@@ -721,7 +725,7 @@ function Test-KmcVerdictHistoricalReceipt($Receipt, [string]$Subject) {
     return $false
 }
 $script:KmcHistoricalReviews = $null
-function Test-KmcVerdictReceipt($Receipt, [string]$Subject, [string]$LabRoot) {
+function Test-KmcVerdictReceipt($Receipt, [string]$Subject, [string]$LabRoot, [hashtable]$Seen = @{}) {
     $commit = [string](Read-KmcVerdict $Receipt 'commit'); $folder = Resolve-KmcVerdictPath $LabRoot ([string](Read-KmcVerdict $Receipt 'receipt'))
     if ($commit -cnotmatch '^[0-9a-f]{40}$') { return 'an acceptance needs its commit' }
     if ([string]::IsNullOrEmpty($folder) -or -not (Test-KmcVerdictFile (Join-Path $folder 'review.md') (Read-KmcVerdict $Receipt 'reviewSha256')) -or -not (Test-KmcVerdictFile (Join-Path $folder 'run.json') (Read-KmcVerdict $Receipt 'runSha256'))) { return 'its receipt is missing or is not the one the ledger hashed' }
@@ -731,14 +735,25 @@ function Test-KmcVerdictReceipt($Receipt, [string]$Subject, [string]$LabRoot) {
     $report = [IO.File]::ReadAllText((Join-Path $folder 'review.md')).Replace([Environment]::NewLine, [string][char]10).TrimEnd([char]10)
     $answer = Read-KmcVerdictFinalAnswer (Join-Path $folder 'events.jsonl')
     if ($null -eq $answer -or $answer.Replace([Environment]::NewLine, [string][char]10).TrimEnd([char]10) -cne $report) { return 'its receipt differs from the final reviewer message' }
-    if (-not (Test-KmcVerdictDisposition $report $Subject) -and -not (Test-KmcVerdictHistoricalReceipt $Receipt $Subject)) { return 'its receipt does not accept ' + $Subject }
+    $all = @{}
+    if (-not (Test-KmcVerdictDisposition $report $Subject $all)) {
+        if (-not (Test-KmcVerdictHistoricalReceipt $Receipt $Subject)) { return 'its receipt does not accept ' + $Subject }
+        $all = @{ $Subject = $true }
+    }
+    # Include every explicit decision in each cited report, even those used to substantiate a
+    # different child or issue. Different commits can legitimately have different decisions.
+    foreach ($name in $all.Keys) {
+        $key = $commit + '|' + $name
+        if ($Seen.ContainsKey($key) -and $Seen[$key] -ne $all[$name]) { return 'contradictory decisions for ' + $name + ' at ' + $commit }
+        $Seen[$key] = $all[$name]
+    }
     return ''
 }
 # A child of Sprints 01 to 03 was accepted by the merge with which the owner took it into main. The contract names that merge and that commit for
 # that child, so the merge of one child never speaks for another.
-function Test-KmcVerdictReview($Review, [string]$Child, $Contract, [string]$LabRoot, [string]$RepoRoot) {
+function Test-KmcVerdictReview($Review, [string]$Child, $Contract, [string]$LabRoot, [string]$RepoRoot, [hashtable]$Seen = @{}) {
     $pinned = Read-KmcVerdict $Contract ('merges.' + $Child)
-    if ($null -eq $pinned) { return $(if (Test-KmcVerdictBlank (Read-KmcVerdict $Review 'merge')) { Test-KmcVerdictReceipt $Review $Child $LabRoot } else { 'a merge is no acceptance of it; it needs its own review' }) }
+    if ($null -eq $pinned) { return $(if (Test-KmcVerdictBlank (Read-KmcVerdict $Review 'merge')) { Test-KmcVerdictReceipt $Review $Child $LabRoot $Seen } else { 'a merge is no acceptance of it; it needs its own review' }) }
     $commit = [string]$pinned.commit; $merge = [string]$pinned.merge
     if ([string](Read-KmcVerdict $Review 'commit') -cne $commit -or [string](Read-KmcVerdict $Review 'merge') -cne $merge) { return 'its merge or commit is not the one the contract names' }
     $parents = Get-KmcVerdictFact $RepoRoot @('rev-list','--parents','-n','1',$merge); $ids = @(if ($parents.code -eq 0) { $parents.lines[0] -split ' ' })
@@ -748,14 +763,14 @@ function Test-KmcVerdictReview($Review, [string]$Child, $Contract, [string]$LabR
 }
 # Why an issue is not closed yet, by the condition the contract sets for it: the named verdicts, each with its own receipt and inside the candidate,
 # or a size. An issue without a condition stays open.
-function Test-KmcVerdictClosure($Issue, $Rule, $Candidate, [string]$LabRoot, [string]$RepoRoot) {
+function Test-KmcVerdictClosure($Issue, $Rule, $Candidate, [string]$LabRoot, [string]$RepoRoot, [hashtable]$Seen = @{}) {
     $below = Read-KmcVerdict $Rule 'dllBelow'; $subjects = @(Read-KmcVerdictList $Rule 'accepts')
     if ($null -ne $below) { return $(if ($null -eq (Read-KmcVerdict $Candidate 'dllLength')) { 'no candidate shows its size' } elseif ($Candidate.dllLength -ge [long]$below) { 'the packaged DLL has ' + $Candidate.dllLength + ' bytes' } else { '' }) }
     if ($subjects.Count -eq 0) { return 'the contract sets no condition that closes it' }
     $given = @(Read-KmcVerdictList $Issue 'resolution')
     foreach ($subject in $subjects) {
         $receipt = @($given | Where-Object { [string](Read-KmcVerdict $_ 'subject') -ceq $subject }); if ($receipt.Count -ne 1) { return 'it needs the acceptance of ' + $subject }
-        $bad = Test-KmcVerdictReceipt $receipt[0] $subject $LabRoot; if ($bad) { return $subject + ': ' + $bad }
+        $bad = Test-KmcVerdictReceipt $receipt[0] $subject $LabRoot $Seen; if ($bad) { return $subject + ': ' + $bad }
         if ($null -ne $Candidate -and -not (Test-KmcVerdictAncestor $RepoRoot ([string]$receipt[0].commit) $Candidate.commit)) { return $subject + ': its accepted commit is not in the candidate' }
     }
     return ''
@@ -936,13 +951,14 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             foreach ($name in @($contract.gates)) { if ($name -cnotin $coverage) { $gaps.Add('The Candidate gate did not include ' + $name + '. Next: run it on the candidate.') } }
         }
     }
+    $seenDecisions = @{}
     $reviews = @(Read-KmcVerdictList $Ledger 'reviews'); $whole = $false
     foreach ($child in @($contract.children) + @('COMBINED')) {
         $review = @($reviews | Where-Object { [string](Read-KmcVerdict $_ 'child') -ceq $child })
         if ($child -ceq 'COMBINED' -and $review.Count -eq 0) { continue }
         if ($review.Count -ne 1) { $refusals.Add('The ledger does not have exactly one review entry for ' + $child + '.'); continue }
         if ((Read-KmcVerdict $review[0] 'verdict') -cne 'accepted') { $gaps.Add('Child ' + $child + ' is not accepted by its reviewer. Next: ' + [string](Read-KmcVerdict $review[0] 'next')); continue }
-        $bad = $(if ($child -ceq 'COMBINED') { Test-KmcVerdictReceipt $review[0] $child $LabRoot } else { Test-KmcVerdictReview $review[0] $child $contract $LabRoot $RepoRoot })
+        $bad = $(if ($child -ceq 'COMBINED') { Test-KmcVerdictReceipt $review[0] $child $LabRoot $seenDecisions } else { Test-KmcVerdictReview $review[0] $child $contract $LabRoot $RepoRoot $seenDecisions })
         if ($bad) { $refusals.Add('Child ' + $child + ': ' + $bad + '.') }
         elseif ($null -ne $candidate) {
             if (-not (Test-KmcVerdictAncestor $RepoRoot ([string]$review[0].commit) $candidate.reviewed)) { $refusals.Add('Child ' + $child + ': its reviewed commit is not in the candidate.') }
@@ -955,7 +971,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
     foreach ($issue in $issues) {
         $id = [string](Read-KmcVerdict $issue 'id'); $level = [string](Read-KmcVerdict $issue 'level'); $open = [string](Read-KmcVerdict $issue 'status')
         if ($level -cnotin @('blocking','known') -or $open -cnotin @('open','closed') -or (Test-KmcVerdictBlank (Read-KmcVerdict $issue 'text'))) { $refusals.Add('Issue "' + $id + '" is not described.') }
-        elseif ($open -ceq 'closed') { $bad = Test-KmcVerdictClosure $issue (Read-KmcVerdict $contract ('issues.' + $id)) $candidate $LabRoot $RepoRoot; if ($bad) { $refusals.Add('Issue ' + $id + ' is not closed: ' + $bad + '.') } }
+        elseif ($open -ceq 'closed') { $bad = Test-KmcVerdictClosure $issue (Read-KmcVerdict $contract ('issues.' + $id)) $candidate $LabRoot $RepoRoot $seenDecisions; if ($bad) { $refusals.Add('Issue ' + $id + ' is not closed: ' + $bad + '.') } }
         elseif ($level -ceq 'blocking') { $gaps.Add('Open blocking issue ' + $id + ': ' + [string]$issue.text) }
     }
 
