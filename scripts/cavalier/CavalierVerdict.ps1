@@ -49,8 +49,11 @@ $KmcVerdictFiles = @(
     @('staging owner record', 'beside', 'run, transaction, scenario, package, DLL', 'it has no outcome'))
 # Besides those: the budget entry says completed, with start, end and batch; a review's run record ended in order on a clean snapshot; launcher-failure.json
 # and profile-recovery.json are records of a failure, and a pass has neither.
-function Get-KmcVerdictNeeds([string]$Selection, [bool]$Rewrite) {
-    $kinds = @('launch') + @(if ($Selection -cne 'cavalier-isolated-paladin') { 'display' }) + @(if ($Selection -ceq $KmcVerdictObserved) { 'absent' } else { 'mod' }) + @(if ($Selection -ceq 'cavalier-public-base') { 'base' }) + @(if ($Rewrite) { 'rewrite' })
+function Test-KmcVerdictMinimalOwn([string]$Run) {
+    return $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06'
+}
+function Get-KmcVerdictNeeds([string]$Selection, [bool]$Rewrite, [string]$Run = '') {
+    $kinds = @('launch') + @(if ($Selection -cne 'cavalier-isolated-paladin') { 'display' }) + @(if ($Selection -ceq $KmcVerdictObserved) { 'absent' } else { 'mod' }) + @(if ($Selection -ceq 'cavalier-public-base' -or (Test-KmcVerdictMinimalOwn $Run)) { 'base' }) + @(if ($Rewrite) { 'rewrite' })
     foreach ($row in $KmcVerdictFiles) { if ($row[1] -cin $kinds) { $row[0] } }
 }
 # Every evidence file whose name a rule looks for. Windows takes another spelling for the same file, so one is refused instead of overlooked.
@@ -420,7 +423,7 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
     foreach ($pair in @(@('transactionSha256','restoration'),@('stagingSha256','staging'))) { if ([string](Read-KmcVerdict $Attempt $pair[0]) -cne [string]$actual.($pair[0])) { $wrong.Add('its ' + $pair[1] + ' receipt is not the one the ledger hashed') } }
     $outcome.key = $run + '|' + $actual.transactionSha256 + '|' + (@($names | ForEach-Object { $_ + '=' + $actual.files.$_ }) -join '|')
     $observed = $Selection -ceq $KmcVerdictObserved; $doc = @{}
-    $sum = $(if (Test-Path -LiteralPath $combined -PathType Leaf) { Read-KmcVerdictJson $combined }); $needs = @(Get-KmcVerdictNeeds $Selection ($null -ne (Read-KmcVerdict $sum 'startupSmokeRewrite')))
+    $sum = $(if (Test-Path -LiteralPath $combined -PathType Leaf) { Read-KmcVerdictJson $combined }); $needs = @(Get-KmcVerdictNeeds $Selection ($null -ne (Read-KmcVerdict $sum 'startupSmokeRewrite')) $run)
     foreach ($name in $needs) { if ($name -cnotin $names) { if ($claimed -ceq 'PASS') { $wrong.Add('a pass needs its ' + $name) } } elseif ($name -cne 'observer-result.json') { $doc[$name] = Read-KmcVerdictJson (Join-Path $folder $name) } }
     if (-not $observed -and @($names | Where-Object { $_ -cin $KmcVerdictObserverFiles }).Count -ne 0) { $wrong.Add('it holds a file of the removal observer, which did not watch this run') }
     $request = $doc['runtime-request.json']; $result = $doc['runtime-result.json']; $game = $doc['runtime-game-result.json']; $orchestration = $doc['orchestration.json']
@@ -528,12 +531,17 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         if ($observed -and 'observer-result.json' -cin $names) { $saw = Read-KmcVerdictJson (Join-Path $folder 'observer-result.json'); if ((Read-KmcVerdict $saw 'runId') -cne $run -or (Read-KmcVerdict $saw 'transactionToken') -cne $token -or [string](Read-KmcVerdict $saw 'processId') -cne $process -or (Read-KmcVerdict $saw 'status') -cne 'PASS' -or -not (Test-KmcVerdictNone $saw 'errors')) { $wrong.Add('observer-result.json is not a pass of this run') } }
         if ('launcher-failure.json' -cin $names -or @(Read-KmcVerdictList $orchestration 'launcherErrors').Count -ne 0) { $wrong.Add('its launcher recorded a failure') }
         if ((Read-KmcVerdict $sum 'startupSmokeScenario') -cne (Read-KmcVerdict $request 'scenario')) { $wrong.Add('its combined receipt is of another scenario') }
-        if ((Read-KmcVerdict $staging 'stagingMode') -cne $(if ($observed) { 'live-clone-minus-kmc-plus-observer' } elseif ($Selection -ceq 'cavalier-public-base') { 'base-game-only-kmc' } else { 'live-clone-plus-kmc-overlay' })) { $wrong.Add('its staging receipt is of another way of staging') }
+        if ((Read-KmcVerdict $staging 'stagingMode') -cne $(if ($observed) { 'live-clone-minus-kmc-plus-observer' } elseif ($Selection -ceq 'cavalier-public-base' -or (Test-KmcVerdictMinimalOwn $Run)) { 'base-game-only-kmc' } else { 'live-clone-plus-kmc-overlay' })) { $wrong.Add('its staging receipt is of another way of staging') }
         $admission = $doc['base-game-isolation-admission.json']; $isolation = $doc['base-game-isolation-result.json']; $depends = [string](Read-KmcVerdict $isolation 'dependencyDigest')
+        if (Test-KmcVerdictMinimalOwn $run) {
+            foreach ($record in $admission,$isolation,$staging) {
+                if ($null -ne $record -and $record.PSObject.Properties['retainedDependencies']) { $wrong.Add('minimal OWN cannot retain dependencies') }
+            }
+        }
         if ($null -ne $admission -and ((Read-KmcVerdict $admission 'runId') -cne $run -or (Read-KmcVerdict $admission 'transactionToken') -cne $token -or (Read-KmcVerdict $admission 'stagingMode') -cne 'base-game-only-kmc' -or $depends -ceq '' -or [string](Read-KmcVerdict $admission 'dependencies.dependencyDigest') -cne $depends)) { $wrong.Add('base-game-isolation-admission.json is not of this run and its result') }
         if ($null -ne $isolation -and ((Read-KmcVerdict $isolation 'runId') -cne $run -or (Read-KmcVerdict $isolation 'stagingMode') -cne 'base-game-only-kmc' -or
             [string](Read-KmcVerdict $isolation 'runtimeLoaderInventorySha256') -cne (& $of 'runtime-loader-inventory.json') -or [string](Read-KmcVerdict $isolation 'transactionStateSha256') -cne [string]$actual.stagingSha256 -or
-            @('stageVerified','dependenciesUnchanged','processExited','modsRestored','saveProtectionPassed','gameReportedPass','nativeInventoryObserved','nativeCompatibilityQualified' | Where-Object { (Read-KmcVerdict $isolation $_) -ne $true }).Count -ne 0)) { $wrong.Add('base-game-isolation-result.json does not prove the minimal installation of this run') }
+            @('stageVerified','dependenciesUnchanged','processExited','modsRestored','saveProtectionPassed','gameReportedPass','nativeInventoryObserved','nativeCompatibilityQualified' | Where-Object { (Read-KmcVerdict $isolation $_) -isnot [bool] -or !(Read-KmcVerdict $isolation $_) }).Count -ne 0)) { $wrong.Add('base-game-isolation-result.json does not prove the minimal installation of this run') }
     }
     # Once the game had a process, the launcher has its display proof. Only the old Paladin scenario has no declared run IDs, and so none.
     $attributed = -not (Test-KmcVerdictBlank (Read-KmcVerdict $orchestration 'kingmakerProcessId')); if ($claimed -ceq 'PASS' -and -not $attributed) { $wrong.Add('its orchestration names no process of the game') }
@@ -913,16 +921,34 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             $shown['cavalier-own-cold'] = @()
         }
         $runs = @($held['cavalier-own-cold'])
-        foreach ($suffix in '0[12]','0[34]') {
+        $writers = @{}
+        foreach ($suffix in '0[12]','0[34]','05','06') {
             $mode = @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') } | Sort-Object started)
             if (-not $mode.Count -or $mode[-1].result -cne 'PASS') {
-                $gaps.Add('OWN needs both real-time and turn-based cold passes. Next: run the missing mode from its qualified producer.')
+                $gaps.Add('OWN needs both real-time and turn-based cold passes for each profile. Next: run ' + $suffix + ' from its qualified producer.')
+                $shown['cavalier-own-cold'] = @()
+                continue
             }
+            $last = $mode[-1]
+            $profile = [string](Test-KmcVerdictMinimalOwn $last.runId)
+            if ($writers.ContainsKey($profile) -and $writers[$profile] -cne $last.producer) {
+                $refusals.Add('The two OWN modes do not use the same writer in their profile.')
+                $shown['cavalier-own-cold'] = @()
+            }
+            $latest = @($held['plan/own-save'] | Where-Object { [string](Test-KmcVerdictMinimalOwn $_.runId) -ceq $profile } | Sort-Object started)
+            if (!$latest.Count -or $latest[-1].result -cne 'PASS' -or $latest[-1].runId -cne $last.producer) {
+                $gaps.Add('The latest OWN writer for this profile needs both cold modes. Next: qualify the writer and both of its loads.')
+                $shown['cavalier-own-cold'] = @()
+            }
+            $writers[$profile] = $last.producer
+            $shown['cavalier-own-cold'] = @($shown['cavalier-own-cold'] | Where-Object { $_ -cin $last.shown })
         }
         foreach ($cold in @($runs | Where-Object { $_.result -ceq 'PASS' })) {
-            if ($cold.runId -cnotmatch '^cav08-own-cold-0([1234])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
-            $producer = 'cav08-plan-own-save-0' + $(if ([int]$Matches[1] % 2) { '1' } else { '2' })
-            if (@($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started }).Count -ne 1) {
+            if ($cold.runId -cnotmatch '^cav08-own-cold-0([1-6])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
+            $producer = 'cav08-plan-own-save-0' + $(if ([int]$Matches[1] -gt 4) { '3' } elseif ([int]$Matches[1] % 2) { '1' } else { '2' })
+            $foundation = if (Test-KmcVerdictMinimalOwn $producer) { 'cav08-minimal-horse-01' } else { 'cav02-foundation-horse-01' }
+            if ($cold.producer -cne $producer -or
+                @($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.producer -ceq $foundation -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started }).Count -ne 1) {
                 $refusals.Add($cold.runId + ': missing prior qualified producer ' + $producer + '.')
                 $shown['cavalier-own-cold'] = @()
             }

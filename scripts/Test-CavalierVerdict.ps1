@@ -140,10 +140,31 @@ try {
         param($b) Edit-Receipt $b (Get-RunName 'cavalier-removal') { param($j) $j.restoredAtUtc = ([DateTimeOffset]$j.preparedAtUtc).AddSeconds(3).ToString('o') }
     }
     $book = Get-Book; $book.recommendation = 'HOLD'
-    $case = Get-Case $book 'cavalier-own-cold'; $case.attempts = @($case.attempts[0])
+    $case = Get-Case $book 'cavalier-own-cold'; $case.attempts = @($case.attempts | Where-Object runId -cne 'cav08-own-cold-03')
     Remove-Run 'cav08-own-cold-03'; Remove-Launch 'cav08-own-cold-03'
     $half = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($half.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and (Find-Text $half.gaps 'both real-time and turn-based cold passes')) 'one cold mode cannot stand for both'
+    Refuse 'a missing minimal turn-based control' 'both real-time and turn-based cold passes' {
+        param($b)
+        $case = Get-Case $b 'cavalier-own-cold'
+        $case.attempts = @($case.attempts | Where-Object runId -cne 'cav08-own-cold-06')
+        Remove-Run 'cav08-own-cold-06'; Remove-Launch 'cav08-own-cold-06'
+    }
+    Refuse 'minimal OWN with a retained dependency' 'minimal OWN cannot retain dependencies' {
+        param($b)
+        Edit-Run $b 'cav08-own-cold-05' 'base-game-isolation-result.json' { param($j) $j | Add-Member -NotePropertyName retainedDependencies -NotePropertyValue @('another mod') }
+    }
+    Refuse 'minimal OWN with an ambiguous restoration flag' 'does not prove the minimal installation' {
+        param($b)
+        Edit-Run $b 'cav08-plan-own-save-03' 'base-game-isolation-result.json' { param($j) $j.modsRestored='true' }
+    }
+    Refuse 'OWN sourced from the other profile' 'missing prior qualified producer' {
+        param($b)
+        $id='cav08-own-cold-06'
+        Edit-Run $b $id 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId='cav08-plan-own-save-01' }
+        Edit-Run $b $id 'cavalier-display-start.json' { param($j) $j.requestHash=Get-KmcVerdictSha256 (Get-RunPath $id 'runtime-request.json') }
+        Edit-Run $b $id 'orchestration.json' { param($j) $j.cavalierDisplayReceiptSha256=Get-KmcVerdictSha256 (Get-RunPath $id 'cavalier-display-start.json') }
+    }
     Refuse 'a failed real-time repeat before a successful turn-based load' 'both real-time and turn-based cold passes' {
         param($b)
         $case = Get-Case $b 'cavalier-own-cold'

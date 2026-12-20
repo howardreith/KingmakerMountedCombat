@@ -72,6 +72,12 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     $head = [ordered]@{ synthetic = $note; schemaVersion = 1; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; transactionToken = $token }
     $request = [ordered]@{ branch = 'codex/mounted-combat-cavalier-sprint08-' + $script:commit.Substring(0,8) }; foreach ($key in $head.Keys) { $request[$key] = $head[$key] }
     if ($isPlan) { $request.cavalierPlan = [ordered]@{ name = $Selection.Substring(5); sha256 = (Get-Text $Selection) } }
+    if ($Selection -ceq 'cavalier-own-cold') {
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
+    }
+    if ($Selection -ceq 'plan/own-save') {
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -ceq 'cav08-plan-own-save-03') { 'cav08-minimal-horse-01' } else { 'cav02-foundation-horse-01' }) }
+    }
     if ($Selection -cin 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
         $parent = if ($Selection -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }
         $request.cavalierCold = [ordered]@{ producerRunId = (Get-RunName $parent) }
@@ -96,7 +102,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     Write-Json (Get-RunPath $Run 'profile-cache-changes.json') ([ordered]@{ synthetic = $note; runId = $Run; snapshotProfileDigest = (Get-Text 'one and the same profile'); acceptedNativeCacheChanges = @(); profileBytesRestoredExactly = $true })
     Write-Json (Get-RunPath $Run 'isolated-campaign-root.json') ([ordered]@{ synthetic = $note; runId = $Run; root = 'X:\lab\runtime-staging\persistence-' + $Run; savedGames = @(); unexpectedLeaves = @() })
     $rewrite = [ordered]@{ runId = $Run; scenario = $scenario; path = 'another mod''s list'; restoredSha256 = $b64; quarantinedSha256 = $c64 }; Write-Json (Get-RunPath $Run 'startup-smoke-quarantined-write.json') $rewrite
-    $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base'
+    $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base' -or $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06'
     if (-not $observer) {
         Write-Json (Get-RunPath $Run 'runtime-loader-inventory.json') ([ordered]@{ synthetic = $note; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; status = 'PASS'; observations = [ordered]@{ modEntries = @('KingmakerMountedCombat'); loadedAssemblies = @(); capturedInNativeProcess = $true; processId = 7 }; errors = @() })
         Write-Json (Get-RunPath $Run 'runtime-artifacts.json') ([ordered]@{ synthetic = $note; runId = $Run; scenario = $scenario; artifacts = @([ordered]@{ relativePath = 'runtime-loader-inventory.json'; sha256 = (Get-KmcVerdictSha256 (Get-RunPath $Run 'runtime-loader-inventory.json')) }) })
@@ -224,7 +230,7 @@ $NewSet = {
     }
     foreach ($selection in @($plans | Where-Object { $null -eq (Read-KmcVerdict $contract ('plans.' + $_.Substring(5))) })) { $actors = [ordered]@{}; $n = 0; foreach ($build in $builds[$selection]) { $n++; $actors['a' + $n] = $build }; $steps = @(foreach ($turns in $modes[$selection]) { [ordered]@{ do = 'mode'; turnBased = $turns } })
         Write-Json (Join-Path $source ('scripts\runtime\cavalier-plans\' + $selection.Substring(5) + '.json')) ([ordered]@{ synthetic = $note; name = $selection.Substring(5); actors = $actors; cases = @($wanted[$selection] | Where-Object { $_ -clike 'case *' } | ForEach-Object { $_.Substring(5) }); steps = $steps }) }
-    Write-Json (Join-Path $source 'scripts\runtime\cavalier-plans\manifest.json') ([ordered]@{ schema = 1; plans = @($plans | ForEach-Object { [ordered]@{ name = $_.Substring(5); sha256 = (Get-Text $_); runs = @((Get-RunName $_), ((Get-RunName $_) -replace '01$', '02')) } }) })
+    Write-Json (Join-Path $source 'scripts\runtime\cavalier-plans\manifest.json') ([ordered]@{ schema = 1; plans = @($plans | ForEach-Object { [ordered]@{ name = $_.Substring(5); sha256 = (Get-Text $_); runs = @((Get-RunName $_), ((Get-RunName $_) -replace '01$', '02')) + @(if ($_ -ceq 'plan/own-save') { 'cav08-plan-own-save-03' }) } }) })
     Write-Text (Join-Path $source 'scripts\runtime\RuntimeHarness.Common.ps1') ("# $note`nfunction Read-KmcJson([string]`$Path) { return ([IO.File]::ReadAllText(`$Path) | ConvertFrom-Json) }`nfunction Get-KmcSha256([string]`$Path) { return (Get-FileHash -Algorithm SHA256 -LiteralPath `$Path).Hash.ToLowerInvariant() }`n")
     Write-Text (Join-Path $source 'scripts\runtime\Test-KmcObserverResult.ps1') ("# $note`nparam(`$ObserverResultPath,`$RequestPath,`$ObserverRequestPath,`$GameResultPath,[int]`$ExpectedProcessId,`$NotBeforeUtc,`$SourceArchivePath)`n. (Join-Path `$PSScriptRoot 'RuntimeHarness.Common.ps1')`n`$result = Read-KmcJson `$ObserverResultPath`nif (`$result.processId -ne `$ExpectedProcessId -or @(`$result.checks).Count -ne 2 -or `$result.kmcAssemblyLoaded -ne `$false) { throw 'The stand-in observer reader refuses the observer.' }`n" +
         "`$game = `$result.record; foreach (`$row in @(@('observerResultSha256',(Get-KmcSha256 `$ObserverResultPath)),@('observerRequestSha256',(Get-KmcSha256 `$ObserverRequestPath)),@('archiveMembers',[pscustomobject]@{ sourcePath = `$SourceArchivePath }))) { `$game | Add-Member -NotePropertyName `$row[0] -NotePropertyValue `$row[1] }`n[IO.File]::WriteAllText(`$GameResultPath, (ConvertTo-Json -InputObject `$game -Depth 20))`n")
@@ -249,8 +255,10 @@ $NewSet = {
             $attempt = [ordered]@{ session = $session; result = 'PASS'; cause = $null; record = $record; recordSha256 = (Get-KmcVerdictSha256 (Join-Path $lab $record)); guard = $attempt }
         }
         $attempts = @($attempt)
-        if ($selection -ceq 'cavalier-own-cold') {
-            $run = 'cav08-own-cold-03'; $when = $when.AddMinutes(1)
+        $extra = @(if ($selection -ceq 'cavalier-own-cold') { 'cav08-own-cold-03','cav08-own-cold-05','cav08-own-cold-06' } elseif ($selection -ceq 'plan/own-save') { 'cav08-plan-own-save-03' })
+        foreach ($run in $extra) {
+            $minute++
+            $when = $when.AddMinutes(1)
             [void](Add-Launch $native $run 'completed' $when); New-SyntheticRun $native $run 'PASS' $when.ToString('o') $wanted[$selection]; Write-Budget
             $attempts += Get-KmcVerdictAttempt $lab $run
         }
