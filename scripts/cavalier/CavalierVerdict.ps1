@@ -78,7 +78,12 @@ $KmcVerdictBeyond = @(
 $script:KmcVerdictLab = $null; $script:KmcVerdictAnswers = @{}; $script:KmcVerdictSources = @{}; $script:KmcVerdictFacts = @{}
 
 function Get-KmcVerdictContract([string]$Path = $KmcVerdictContractPath) { return (Read-KmcVerdictJson $Path) }
-function Get-KmcVerdictSelections($Contract) { return @($Contract.points | ForEach-Object { foreach ($way in @($_.shown)) { [string]@($way)[0] } } | Sort-Object -Unique) }
+function Get-KmcVerdictSelections($Contract) {
+    # The producer has no matrix point by itself. The cold runs depend on its exact passing save.
+    $named = @($Contract.points | ForEach-Object { foreach ($way in @($_.shown)) { [string]@($way)[0] } })
+    if ('cavalier-own-cold' -cin $named) { $named += 'plan/own-save' }
+    return @($named | Sort-Object -Unique)
+}
 
 # ---- Small readers. A missing property reads as nothing, and nothing never speaks for a run: every rule names what must be there, two missing values
 # are not equal, and what cannot be told stays open.
@@ -150,11 +155,14 @@ function Resolve-KmcVerdictAutomatic($Launch, [string]$LabRoot) {
         if (-not (Test-Path -LiteralPath $result -PathType Leaf) -or -not (Test-Path -LiteralPath $receipt -PathType Leaf)) { continue }
         $r = Read-KmcVerdictJson $result
         $tx = Read-KmcVerdictJson $receipt
+        $start = ConvertTo-KmcVerdictTime (Read-KmcVerdict $r 'startedAtUtc')
+        $prepared = ConvertTo-KmcVerdictTime (Read-KmcVerdict $tx 'preparedAtUtc')
+        $completed = ConvertTo-KmcVerdictTime (Read-KmcVerdict $r 'completedAtUtc')
+        if ($null -eq $start -or $null -eq $prepared -or $null -eq $completed -or
+            $stamp -gt $start -or $start -gt $prepared -or $prepared -gt $completed -or $completed -gt $Launch.ended) { continue }
         if ((Read-KmcVerdict $r 'runId') -ceq $id -and (Read-KmcVerdict $tx 'runId') -ceq $id -and
             (Read-KmcVerdict $r 'scenario') -ceq $scenario -and (Read-KmcVerdict $tx 'startupSmokeScenario') -ceq $scenario -and
-            -not (Test-KmcVerdictBlank (Read-KmcVerdict $tx 'token')) -and (Read-KmcVerdict $tx 'token') -ceq (Read-KmcVerdict $r 'transactionToken') -and
-            (Test-KmcVerdictWithin $Launch (Read-KmcVerdict $r 'startedAtUtc')) -and (Test-KmcVerdictWithin $Launch (Read-KmcVerdict $tx 'preparedAtUtc')) -and
-            (Test-KmcVerdictWithin $Launch (Read-KmcVerdict $r 'completedAtUtc'))) { $id }
+            -not (Test-KmcVerdictBlank (Read-KmcVerdict $tx 'token')) -and (Read-KmcVerdict $tx 'token') -ceq (Read-KmcVerdict $r 'transactionToken')) { $id }
     }
 }
 function Read-KmcVerdictLaunches([string]$LabRoot) {
@@ -169,6 +177,9 @@ function Read-KmcVerdictLaunches([string]$LabRoot) {
             if ($flag -is [bool] -and -not $flag -and $cut -lt 0 -and -not $batch -and (Test-KmcVerdictBlank (Read-KmcVerdict $entry 'batchId')) -and ($kind -cin @('tier','other') -or ($kind -ceq 'native' -and $text -clike '*/whatif/*'))) { continue }
             if ($flag -isnot [bool] -or -not $flag -or $cut -lt 1 -or (Test-KmcVerdictBlank $id) -or $kind -cne 'native' -or $batch -cne $text.Substring(0, $cut)) { & $unread $id ('(' + $text + ')'); continue }
             $key = $batch
+            if ($key -like 'cavalier-*' -and $key -cnotmatch '\Acavalier-(?:plan/[a-z0-9-]+|(?!plan/)[a-z0-9-]+/-)\z') {
+                & $unread $id '(noncanonical Cavalier selection)'; continue
+            }
             $launch = [pscustomobject]@{ entryId = $id; budget = $file.BaseName; runId = $text.Substring($cut + 8); status = [string](Read-KmcVerdict $entry 'status')
                 batchId = (Read-KmcVerdict $entry 'batchId'); batchKey = $key; automatic = ($text.Substring($cut + 8) -ceq 'auto')
                 selection = $(if ($key -clike 'cavalier-plan/*') { 'plan/' + $key.Substring(14) } else { ($key -split '/')[0] })
@@ -659,9 +670,10 @@ function Read-KmcVerdictFinalAnswer([string]$Path) {
     if (-not $script:KmcVerdictFacts.ContainsKey($key)) {
         $answer = $null; $done = $false; $started = $false
         try {
-            foreach ($line in [IO.File]::ReadLines($Path, [Text.UTF8Encoding]::new($false, $true))) {
+            foreach ($line in [IO.File]::ReadAllLines($Path, [Text.UTF8Encoding]::new($false, $true))) {
                 $event = ConvertFrom-Json -InputObject $line -ErrorAction Stop
                 if ($done -or $event -is [array] -or $event.type -in 'error','turn.failed') { return }
+                if (-not $started -and $event.type -cnotin 'thread.started','turn.started') { return }
                 if ($event.type -ceq 'turn.started') { if ($started) { return }; $started = $true }
                 if ($event.type -ceq 'item.completed' -and $event.item.type -ceq 'agent_message') { $answer = $event.item.text }
                 if ($event.type -ceq 'turn.completed') { $done = $true }
@@ -676,16 +688,27 @@ function Test-KmcVerdictDisposition([string]$Text, [string]$Subject) {
     # Require one explicit decision per subject in the final verdict section. No quoted examples,
     # summary prose, code blocks, batch qualifiers or second disposition can stand for a whole child.
     $sections = [regex]::Split($Text, '(?m)^## VERDICT[ \t]*$')
-    if ($sections.Count -ne 2 -or $sections[1] -match '(?m)^\s*(?:>|~{3}|[\x60]{3}|#|[*_]*(?:CHANGES REQUIRED|REJECT|HOLD))') { return $false }
+    if ($sections.Count -ne 2 -or $sections[1] -match '(?m)^\s*(?:>|~{3}|[\x60]{3}|#|[*_]*(?:(?:final\s+)?verdict\s*:|CHANGES REQUIRED|REJECT|HOLD))') { return $false }
     if ($Text -match '<!--|<blockquote' -or ([regex]::Matches($sections[0], '(?m)^[ \t]*(?:~{3}|[\x60]{3})').Count % 2)) { return $false }
     $literal = [regex]::Escape($Subject)
     $mentions = [regex]::Matches($Text, '(?i)\bVERDICT[ \t]+' + $literal + '(?![a-zA-Z0-9_-])')
     if ($mentions.Count -ne 1) { return $false }
     $scope = if ($Subject -ceq '08A') { '(?: \(hidden\))?' } else { '' }
     $block = $sections[1].TrimStart([char]10) -split '\n'
-    # The historical plans review puts its decision after the individual ID dispositions.
-    if ($Subject -ceq 'PLANS 05' -and $block[-1] -ceq 'SAFE TO RUN IN THE ISOLATED FIXTURE: yes' -and $block.Count -ge 2) {
-        $block = @($block[-2])
+    # The final Cockatrice review puts all three individual engineering rulings before its decision.
+    if ($Subject -ceq '05C' -and $block.Count -eq 5 -and $block[3] -ceq '') {
+        foreach ($i in 1..3) {
+            $qualifier = if ($i -eq 2) { 'Round 7 P2 closed.' } elseif ($i -eq 1) { 'Unchanged by this correction.' } else { 'Unchanged.' }
+            if ($i -gt 1) { $qualifier += ' Final-DLL native repeat pending.' }
+            if ($block[$i-1] -cne ('- **C05C-' + $i + '** ' + [char]0x2014 + ' Accepted for engineering integration. ' + $qualifier)) { return $false }
+        }
+        $block = @($block[4])
+    }
+    # The plans and breadth reviewers close a list of individual ID dispositions with the exact scope.
+    if ($Subject -cmatch '^(?:PLANS 0[567]|BREADTH)$' -and $block[0] -cmatch '^(?:\*\*)?ACCEPT(?: WITH FINDINGS)?(?:\*\*)?\s*$') {
+        $tail = $block.Count - 1
+        if ($Subject -clike 'PLANS *' -and $block[$tail] -ceq 'SAFE TO RUN IN THE ISOLATED FIXTURE: yes') { $tail-- }
+        $block = @($block[$tail])
     }
     $found = $false
     foreach ($line in $block) {
@@ -801,6 +824,24 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $state[$selection] = $computed; $next[$selection] = $step; $why[$selection] = $(if ($computed -ceq 'BLOCKED') { [string](Read-KmcVerdict $blocked 'reason') } else { '' })
     }
 
+    # The launcher fixes the producer and mode for each cold ID (Test-KmcOwnPair). A passing
+    # consumer cannot substitute for its producer or for the other mode.
+    if ($state['cavalier-own-cold'] -ceq 'PASS') {
+        $runs = @($held['cavalier-own-cold'] | Where-Object { $_.result -ceq 'PASS' })
+        foreach ($suffix in '0[12]','0[34]') {
+            if (-not @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') }).Count) {
+                $gaps.Add('OWN needs both real-time and turn-based cold passes. Next: run the missing mode from its qualified producer.')
+            }
+        }
+        foreach ($cold in $runs) {
+            if ($cold.runId -cnotmatch '^cav08-own-cold-0([1234])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
+            $producer = 'cav08-plan-own-save-0' + $(if ([int]$Matches[1] % 2) { '1' } else { '2' })
+            if (@($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.result -ceq 'PASS' -and $_.started -lt $cold.started }).Count -ne 1) {
+                $refusals.Add($cold.runId + ': missing prior qualified producer ' + $producer + '.')
+                $shown['cavalier-own-cold'] = @()
+            }
+        }
+    }
     # Points and rows. A way shows its point only when its run passed and its reader passed every assertion the way names.
     $uncovered = @{}; foreach ($entry in @(Read-KmcVerdictList $Ledger 'uncovered')) { $uncovered[[string](Read-KmcVerdict $entry 'point')] = $entry }
     foreach ($name in $uncovered.Keys) { if (@($points | Where-Object { $_.id -ceq $name -and @($_.shown).Count -eq 0 }).Count -ne 1) { $refusals.Add('"' + $name + '" is no uncovered point of the contract.') } }
@@ -885,7 +926,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         if ($bad) { $refusals.Add('Child ' + $child + ': ' + $bad + '.') }
         elseif ($null -ne $candidate) {
             if (-not (Test-KmcVerdictAncestor $RepoRoot ([string]$review[0].commit) $candidate.reviewed)) { $refusals.Add('Child ' + $child + ': its reviewed commit is not in the candidate.') }
-            elseif ($child -cin @([string]@($contract.children)[-1],'COMBINED') -and [string]$review[0].commit -ceq $candidate.reviewed) { $whole = $true }
+            elseif ($child -ceq 'COMBINED' -and [string]$review[0].commit -ceq $candidate.reviewed) { $whole = $true }
         }
     }
     if ($null -ne $candidate -and -not $whole) { $gaps.Add('No reviewer accepted the combined source under the switch, ' + $candidate.reviewed.Substring(0, 8) + '. Next: have that exact commit reviewed as COMBINED.') }

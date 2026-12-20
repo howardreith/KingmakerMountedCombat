@@ -108,6 +108,12 @@ try {
     Refuse 'a case twice' 'exactly one case plan/mighty-l11' { param($b) $b.cases = @($b.cases) + @(Get-Case $b $one) }
     Refuse 'an unknown case' 'knows no selection "plan/other"' { param($b) (Get-Case $b $one).selection = 'plan/other' }
     Refuse 'a pass without an attempt' 'declared PASS, but the evidence gives NOT RUN' { param($b) (Get-Case $b $one).attempts = @(); Remove-Run $run; Remove-Launch $run }
+    Refuse 'cold run without its producer' 'missing prior qualified producer' { param($b) Set-Unrun $b 'plan/own-save' }
+    $book = Get-Book; $book.recommendation = 'HOLD'
+    $case = Get-Case $book 'cavalier-own-cold'; $case.attempts = @($case.attempts[0])
+    Remove-Run 'cav08-own-cold-03'; Remove-Launch 'cav08-own-cold-03'
+    $half = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+    Check ($half.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and (Find-Text $half.gaps 'both real-time and turn-based cold passes')) 'one cold mode cannot stand for both'
     Refuse 'an omitted path' '^Q09\.base \(base Paw, real time' { param($b) Set-Unrun $b 'plan/paw-base' }
     Refuse 'an omitted order' '^C12\.base\.Lion \(base Lion' { param($b) foreach ($way in @(@($points | Where-Object { $_.id -ceq 'C12.base.Lion' })[0].shown)) { Set-Unrun $b ([string]@($way)[0]) } }
     Refuse 'an omitted mode' '^Q10\.turns \(base Flame, turn-based' { param($b) Set-Unrun $b 'plan/flame-turns' }
@@ -148,6 +154,7 @@ try {
         foreach ($row in $Book.issues) { foreach ($part in @($row.resolution)) { $part.reviewSha256 = $hash } }
     }
     foreach ($word in 'VERDICT 08B (BATCH 1): ACCEPT','VERDICT 08B (public scenarios only): ACCEPT',
+        "VERDICT 08B: ACCEPT`nVERDICT: CHANGES REQUIRED", "VERDICT 08B: ACCEPT`n**Final verdict: CHANGES REQUIRED**",
         '> VERDICT 08B: ACCEPT', "VERDICT 08B: ACCEPT`nVERDICT 08B: CHANGES REQUIRED", 'VERDICT 08B: ACCEPT PROVIDED THAT') {
         Refuse "partial or quoted review $word" 'Child 08B: its receipt does not accept 08B' {
             param($b)
@@ -156,6 +163,25 @@ try {
             Set-Reviewed $b
         }
     }
+    Refuse 'a last child cannot approve the entire source' 'No reviewer accepted the combined source' {
+        param($b) $b.reviews = @($b.reviews | Where-Object { $_.child -cne 'COMBINED' })
+    }
+    Refuse 'a whole-source rejection next to a child acceptance' 'receipt does not accept COMBINED' {
+        param($b) $path = Join-Path $reviewFolder 'review.md'; Save-Before $path
+        Write-Text $path ([IO.File]::ReadAllText($path).Replace('VERDICT COMBINED: ACCEPT','VERDICT COMBINED: CHANGES REQUIRED'))
+        Set-Reviewed $b
+    }
+    foreach ($subject in 'PLANS 05','PLANS 06','PLANS 07','BREADTH') {
+        $tail = if ($subject -ceq 'BREADTH') { '' } else { "`nSAFE TO RUN IN THE ISOLATED FIXTURE: yes" }
+        $report = "## VERDICT`n`n**ACCEPT WITH FINDINGS**`n`n- Per-ID assessment`n`nVERDICT ${subject}: ACCEPT WITH FINDINGS  $tail"
+        Check (Test-KmcVerdictDisposition $report $subject) "terminal decision with individual dispositions for $subject"
+    }
+    Check (Test-KmcVerdictDisposition "## VERDICT`nVERDICT 07A: ACCEPT`nVERDICT 07B: CHANGES REQUIRED" '07A') 'separate decisions retain their scope'
+    Refuse 'an earlier message outside the completed turn' 'differs from the final reviewer message' {
+        param($b) $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
+        $lines = [IO.File]::ReadAllLines($path)
+        Write-Text $path ($lines[2,0,3] -join "`n")
+    }
     Refuse 'acceptance copied over a different final response' 'differs from the final reviewer message' {
         param($b) $path = Join-Path $reviewFolder 'events.jsonl'; Save-Before $path
         Write-ReviewEvents $reviewFolder ([IO.File]::ReadAllText((Join-Path $reviewFolder 'review.md')).Replace('VERDICT 08B: ACCEPT','VERDICT 08B: CHANGES REQUIRED'))
@@ -163,6 +189,13 @@ try {
     }
     Refuse 'no batch on a launch' 'lacks a valid batch ID' {
         param($b) Edit-Budget { param($j) $j.entries[0].PSObject.Properties.Remove('batchId') }
+    }
+    Refuse 'an invented selection suffix which could split a batch count' 'noncanonical Cavalier selection' {
+        param($b) Edit-Budget { param($j)
+            $entry = @($j.entries | Where-Object { $_.selection -like 'cavalier-isolated-paladin/*' })[0]
+            $entry.batchKey = 'cavalier-isolated-paladin/other'
+            $entry.selection = $entry.selection.Replace('/-/','/other/')
+        }
     }
     Refuse 'six distinct selections in one batch' 'More than five selections' {
         param($b) Edit-Budget { param($j) foreach ($entry in $j.entries | Where-Object launch) { $entry.batchId = 'synthetic-budget:six' } }
@@ -314,6 +347,10 @@ try {
     $book = Get-Book; & $addAuto $book
     $brief = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($brief.label -ceq $complete.label) 'a timestamped Paladin launch binds to its automatic admission'
+    Refuse 'automatic name generated after the run' 'unresolved automatic run' {
+        param($b) $auto = '20261219T1500210000000Z-cavalier-isolated-paladin'
+        & $addAuto $b
+    }
     Refuse 'two timestamped results in an automatic launch interval' 'unresolved automatic run' {
         param($b) & $addAuto $b
         $extra = Add-Run $b 'cavalier-isolated-paladin' '20261219T1459591000000Z-cavalier-isolated-paladin' 'PASS' '2026-12-19T15:00:00Z' $wanted['cavalier-isolated-paladin']

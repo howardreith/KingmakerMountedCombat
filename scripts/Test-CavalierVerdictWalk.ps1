@@ -65,6 +65,7 @@ try {
         $state = Get-Book; & $Change $state | Out-Null; $found = Get-KmcVerdict $state $lab $source -ValidatorTest -ContractPath $full; Undo-All; $script:losses++
         $answer = $(if ($found.recommendation -ceq 'HOLD') { 'HOLD' } else { 'COMPLETE' }); $why = [string](@($found.refusals) + @($found.gaps) | Where-Object { $_ -cmatch [string]$expected[$What] } | Select-Object -First 1)
         $sound = $(if ($Harmless) { $answer -ceq 'COMPLETE' } else { $answer -ceq 'HOLD' -and $expected.ContainsKey($What) -and $why }); if (-not $why -and -not $Harmless) { $why = 'NOT ITS OWN REASON: ' + [string](@($found.refusals) + @($found.gaps) | Select-Object -First 1) }
+        if ($answer -ceq 'HOLD' -and -not $why) { $why = 'UNEXPECTED HOLD: ' + [string](@($found.refusals) + @($found.gaps) | Select-Object -First 1) }
         Write-Output ('    WALK | ' + $Where + ' | ' + $What + ' | ' + $answer + ' | ' + $(if ($answer -ceq 'HOLD') { $(if ($why.Length -gt 170) { $why.Substring(0, 170) + '...' } else { $why }) } else { $Harmless }))
         if (-not $sound) { $script:astray.Add($Where + ', ' + $What) }
     }

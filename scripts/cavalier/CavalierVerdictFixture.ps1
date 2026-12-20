@@ -46,7 +46,11 @@ function New-Package([string]$Name, [string]$Commit, [byte[]]$Dll) {
 }
 function Get-RunPath([string]$Run, [string]$Leaf) { return (Join-Path $lab ('runtime-evidence\' + $Run + '\' + $Leaf)) }
 function Get-ReceiptPath([string]$Run, [string]$Kind = 'run-transactions') { return (Join-Path $lab ('runtime-state\' + $Kind + '\' + $Run + '.json')) }
-function Get-RunName([string]$Selection) { return ('synthetic-' + $Selection.Replace('/', '-') + '-01') }
+function Get-RunName([string]$Selection) {
+    if ($Selection -ceq 'plan/own-save') { return 'cav08-plan-own-save-01' }
+    if ($Selection -ceq 'cavalier-own-cold') { return 'cav08-own-cold-01' }
+    return ('synthetic-' + $Selection.Replace('/', '-') + '-01')
+}
 $budgetPath = Join-Path $lab 'runtime-state\workflow-budgets\synthetic-budget.json'; $script:entries = New-Object Collections.Generic.List[object]
 function Write-Budget { Write-Json $budgetPath ([ordered]@{ synthetic = $note; budgetId = 'synthetic-budget'; entries = $script:entries.ToArray() }) }
 function Add-Launch([string]$Selection, [string]$Run, [string]$Status, [DateTimeOffset]$Started, [string]$Id = '') {
@@ -228,7 +232,7 @@ $NewSet = {
     $dllBytes = $utf8.GetBytes($note); $script:dll = Get-KmcVerdictHash $dllBytes; $package = New-Package 'synthetic' $script:commit $dllBytes; $script:packageHash = $package.packageSha256
     $observer = New-Package 'synthetic-observer' $script:commit ($utf8.GetBytes('observer, ' + $note)); $script:observerHash = $observer.packageSha256
     $minute = 0
-    $cases = foreach ($selection in $selections) {
+    $cases = foreach ($selection in @($selections | Sort-Object { $_ -ceq 'cavalier-own-cold' }, { $_ })) {
         $run = Get-RunName $selection; $minute++; $when = ([DateTimeOffset]'2026-12-19T11:00:00Z').AddMinutes($minute); $manual = $selection -clike 'manual/*'; $native = $(if ($manual) { 'synthetic-manual-session' } else { $selection })
         [void](Add-Launch $native $run 'completed' $when); New-SyntheticRun $native $run 'PASS' $when.ToString('o') $wanted[$selection]; Write-Budget; $attempt = Get-KmcVerdictAttempt $lab $run
         if ($manual) {
@@ -237,19 +241,25 @@ $NewSet = {
                 observations = @($wanted[$selection] | ForEach-Object { [ordered]@{ name = $_; expected = 'synthetic'; seen = 'synthetic'; result = 'PASS' } }) })
             $attempt = [ordered]@{ session = $session; result = 'PASS'; cause = $null; record = $record; recordSha256 = (Get-KmcVerdictSha256 (Join-Path $lab $record)); guard = $attempt }
         }
-        [ordered]@{ selection = $selection; status = 'PASS'; attempts = @($attempt); blocked = $null; next = $null }
+        $attempts = @($attempt)
+        if ($selection -ceq 'cavalier-own-cold') {
+            $run = 'cav08-own-cold-03'; $when = $when.AddMinutes(1)
+            [void](Add-Launch $native $run 'completed' $when); New-SyntheticRun $native $run 'PASS' $when.ToString('o') $wanted[$selection]; Write-Budget
+            $attempts += Get-KmcVerdictAttempt $lab $run
+        }
+        [ordered]@{ selection = $selection; status = 'PASS'; attempts = $attempts; blocked = $null; next = $null }
     }
     $gateSteps = @('build','FAST components','FAST Validate-Source.ps1') + @($stand.gates | ForEach-Object { 'FOCUSED ' + $_ }) + @('CANDIDATE Test-Harness.ps1'); $gateId = 'synthetic-budget:gate'; $gateSelection = 'Candidate: ' + ($gateSteps -join ', ')
     $script:entries.Add([ordered]@{ entryId = $gateId; kind = 'tier'; selection = $gateSelection; launch = $false; status = 'completed'; startedUtc = '2026-12-19T09:30:00Z'; endedUtc = '2026-12-19T09:40:00Z' }); Write-Budget
     $gateText = (@(('Workflow budget: admitted tier "' + $gateSelection + '" as ' + $gateId + '; budget synthetic-budget: ' + $note)) + @($gateSteps | ForEach-Object { '    PASS something of ' + $_; 'PASS ' + $_ + ' (1.0s)' }) + @(('Workflow budget: completed ' + $gateId + '; budget synthetic-budget'), ('TIER CANDIDATE PASS=' + $gateSteps.Count + ' FAIL=0 (1.0 min)'), ('DLL=' + $script:dll.ToUpperInvariant() + ' SIZE=1'), ('GATE-EXIT=0 ELAPSED-MIN=1 HEAD=' + $script:commit))) -join "`r`n"
     $gateLog = Join-Path $lab 'logs\gate.log'; Write-Text $gateLog $gateText
-    $reviewFolder = Join-Path $lab 'reviews\all'; Write-Json (Join-Path $reviewFolder 'run.json') ([ordered]@{ synthetic = $note; candidate = $reviewed; snapshotHead = $reviewed; snapshotDirtyEntries = 0; exit = 0; resultPresent = $true }); Write-Text (Join-Path $reviewFolder 'review.md') ($note + "`n`n## VERDICT`n`n" + (@(@($stand.children) + @($stand.issues.PSObject.Properties | ForEach-Object { Read-KmcVerdictList $_.Value 'accepts' }) | Sort-Object -Unique | ForEach-Object { '**VERDICT ' + $_ + ': ACCEPT**' }) -join "`n"))
+    $reviewFolder = Join-Path $lab 'reviews\all'; Write-Json (Join-Path $reviewFolder 'run.json') ([ordered]@{ synthetic = $note; candidate = $reviewed; snapshotHead = $reviewed; snapshotDirtyEntries = 0; exit = 0; resultPresent = $true }); Write-Text (Join-Path $reviewFolder 'review.md') ($note + "`n`n## VERDICT`n`n" + (@(@($stand.children) + @('COMBINED') + @($stand.issues.PSObject.Properties | ForEach-Object { Read-KmcVerdictList $_.Value 'accepts' }) | Sort-Object -Unique | ForEach-Object { '**VERDICT ' + $_ + ': ACCEPT**' }) -join "`n"))
     Write-ReviewEvents $reviewFolder ([IO.File]::ReadAllText((Join-Path $reviewFolder 'review.md')))
     $receipt = [ordered]@{ receipt = 'reviews/all'; reviewSha256 = (Get-KmcVerdictSha256 (Join-Path $reviewFolder 'review.md')); runSha256 = (Get-KmcVerdictSha256 (Join-Path $reviewFolder 'run.json')) }
     $script:text = [ordered]@{ schema = 'kmc-cavalier-verdict-2'; purpose = 'validator-test'; recommendation = $KmcVerdictComplete
         candidate = [ordered]@{ state = 'frozen'; reviewedCommit = $reviewed; commit = $script:commit; tree = $tree; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; packageManifest = $package.packageManifest; packageManifestSha256 = $package.packageManifestSha256; packageSha256 = $package.packageSha256; observer = $observer }
         regression = [ordered]@{ log = 'logs/gate.log'; logSha256 = (Get-KmcVerdictSha256 $gateLog) }; cases = @($cases); uncovered = @(); earlier = @()
-        reviews = @($stand.children | ForEach-Object { [ordered]@{ child = $_; verdict = 'accepted'; commit = $reviewed; receipt = $receipt.receipt; reviewSha256 = $receipt.reviewSha256; runSha256 = $receipt.runSha256; next = $null } })
+        reviews = @(@($stand.children) + @('COMBINED') | ForEach-Object { [ordered]@{ child = $_; verdict = 'accepted'; commit = $reviewed; receipt = $receipt.receipt; reviewSha256 = $receipt.reviewSha256; runSha256 = $receipt.runSha256; next = $null } })
         issues = @($stand.issues.PSObject.Properties | ForEach-Object { [ordered]@{ id = $_.Name; level = [string]$_.Value.level; status = $(if ($_.Value.level -ceq 'blocking') { 'closed' } else { 'open' }); text = 'a synthetic issue'
             resolution = @(Read-KmcVerdictList $_.Value 'accepts' | ForEach-Object { [ordered]@{ subject = $_; commit = $reviewed; receipt = $receipt.receipt; reviewSha256 = $receipt.reviewSha256; runSha256 = $receipt.runSha256 } }) } }) } | ConvertTo-Json -Depth 12
 
