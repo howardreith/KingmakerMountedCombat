@@ -132,6 +132,15 @@ Refuse $readCold $real 'not one pair that came back' 'a pair that came back afte
 Refuse $readCold $real 'one mounted pair' 'a pair unmounted after the first frame' { param($e) $e.cold.party.settled.pairs[0].state = 'Unmounted' }
 Refuse $readCold $real 'not one pair that came back' 'a first frame whose record and whose pair disagree' { param($e) $e.cold.party.first.pairs = @() }
 Refuse $readCold $real 'off his saddle' 'a rider who never sits' { param($e) $e.cold.party.later.pairs[0].seated = $false }
+Refuse $readCold $real 'one mounted pair' 'a missing pair before the answer' { param($e) $e.cold.party.answer.before.pairs = @() }
+Refuse $readCold $real 'another pair: its generation' 'a different generation before the answer' { param($e) $e.cold.party.answer.before.pairs[0].generation = 4 }
+Refuse $readCold $real 'off his saddle' 'a rider off the saddle before the answer' { param($e) $e.cold.party.answer.before.pairs[0].seated = $false }
+function Add-UnplannedBuff($State) {
+    $u = Row $State 'rider'
+    $u.buffs = @($u.buffs) + ,@('CavalierLionKingBuff:c82b35a26bcbb7c08163dc80636d2f22', $u.id, '', 1, ([double]$State.gameSeconds + 6))
+}
+Refuse $readCold $real 'Unexpected timed grant' 'a temporary Lion King grant between real-time observations' { param($e) Add-UnplannedBuff $e.cold.party.expiries[1].world[0] }
+Refuse $readCold $turns 'Unexpected timed grant' 'a temporary Lion King grant during one turn' { param($e) Add-UnplannedBuff $e.cold.party.rounds[9].state }
 Refuse $readCold $real 'precedes the serialized' 'a clock before the save' { param($e) $e.cold.party.savedGameSeconds = [double]$e.cold.party.first.gameSeconds + 5 }
 Refuse $readCold $real 'The clock stood still' 'a clock that stands' { param($e) $e.cold.party.later.gameSeconds = $e.cold.party.settled.gameSeconds }
 Refuse $readCold $real 'guard was not held' 'a guard that was never held' { param($e) $e.cold.party.peace = @() }

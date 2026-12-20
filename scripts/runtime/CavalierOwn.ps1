@@ -69,11 +69,17 @@ function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Cal
     }
 }
 
-# The timed effects that end within the two minutes the run watches, one row each; Ours keeps those of the plan's three casts.
+# Use the pinned registration list even in partial records between the full snapshots.
+# Only the three casts and the two costs of answering can be timed grants of ours.
 function Get-KmcOwnTimed($State, [double]$Until, [switch]$Ours) {
     $own = @($script:KmcOwnCasts.Values | ForEach-Object { $_.buff }) + $script:KmcOwnWindow + $script:KmcOwnOwed
     foreach ($unit in $State.units) { foreach ($row in $unit.buffs) {
-        if ($null -eq $row[4] -or [double]$row[4] -gt $Until -or (Test-KmcOwnMarker $row[0])) { continue }; $buff = Get-KmcOwnBlueprint $row[0]; if ($Ours -and $own -cnotcontains $buff) { continue }
+        if ($null -eq $row[4] -or [double]$row[4] -gt $Until -or (Test-KmcOwnMarker $row[0])) { continue }
+        $buff = Get-KmcOwnBlueprint $row[0]
+        if ($own -cnotcontains $buff) {
+            if ($script:KmcOwnProtected.ContainsKey($buff)) { throw "Unexpected timed grant $($row[0]) on $($unit.id)." }
+            if ($Ours) { continue }
+        }
         [pscustomobject]@{ unit = [string]$unit.id; buff = $buff; caster = [string]$row[1]; source = Get-KmcOwnBlueprint $row[2]; rank = $row[3]; end = [double]$row[4]; ours = $own -ccontains $buff; key = (@([string]$unit.id) + @($row[0..3] | ForEach-Object { [string]$_ })) -join '|' } } }
 }
 
@@ -127,6 +133,7 @@ function Assert-KmcOwnGifts($Unit, [string]$What, [switch]$Whole) {
 # Every kind of effect the plan cast, from its own ability, by one caster, once on a unit; and the reaction on for one ally, off for the others.
 function Assert-KmcOwnMix($State, [double]$Until, [string]$What) {
     $timed = @(Get-KmcOwnTimed $State $Until -Ours)
+    if (@($timed | Where-Object { $_.buff -cin $script:KmcOwnWindow, $script:KmcOwnOwed }).Count) { throw "$What already owes an immediate action." }
     foreach ($kind in $script:KmcOwnCasts.Keys) {
         $cast = $script:KmcOwnCasts[$kind]; $rows = @($timed | Where-Object { $_.buff -ceq $cast.buff }); if ($rows.Count -eq 0) { throw "$What shows no $kind." }
         if (@($rows | ForEach-Object { $_.unit } | Select-Object -Unique).Count -ne $rows.Count) { throw "$What holds one effect twice." }
@@ -321,6 +328,7 @@ function Get-KmcOwnLoadedPair($Party) {
 # for six seconds, and nothing else changed.
 function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
     if ($null -eq $Answer) { throw 'Nobody with a ward and a reaction was there to fail a save.' }
+    [void](Assert-KmcOwnPair $Answer.before 'the record before the failed save' $Pair -Seated)
     Assert-KmcOwnRecord $Answer.before 'the record before the failed save' -Calm; Assert-KmcOwnRecord $Answer.after 'the record after it' -Calm; Assert-KmcOwnSame $Later $Answer.before $Until 'the moment before the failed save'
     $unit = Get-KmcOwnUnit $Answer.before ([string]$Answer.unit) 'the record before the failed save'; if (@(Get-KmcOwnReaction $unit) -cnotcontains $true) { throw 'The save is another''s than the ally''s who agreed.' }
     $saves = @($Answer.saves); for ($i = 0; $i -lt $saves.Count - 1; $i++) { if ($saves[$i].passed -ne $true -or $null -ne $saves[$i].reroll -or @($saves[$i].d20).Count -ne 1 -or [int]@($saves[$i].d20)[0] -ne 20) { throw 'A save before the last one was not a natural 20.' } }
