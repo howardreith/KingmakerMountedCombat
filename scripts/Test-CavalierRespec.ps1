@@ -41,5 +41,16 @@ Reject-Lion 'old attachment retained' 'old Lion horse' { param($p,$r) $r.bondTra
 Reject-Lion 'duplicate control' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.controls += $r.bondTrace[-1].live.controls[0] }
 Reject-Lion 'mounting the old horse' 'mounted movement' { param($p,$r) @($p.steps|Where-Object id -ceq 'mount-rebuilt')[0].result.pair.mount = $r.mount[0] }
 Reject-Lion 'unreached ground order' 'mounted movement' { param($p,$r) @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0].result.gap = 9 }
+Reject-Lion 'observations outside the retraining' 'Unbound Lion' { param($p,$r) $r.bondTrace[0].frame = 0 }
+Reject-Lion 'different returned identity' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-3].target.id = $r.mount[0] }
+Reject-Lion 'different returned reference' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-3].target.ref = 99 }
+Reject-Lion 'early return' 'after cleanup' { param($p,$r) $r.bondTrace[-3].frame = $r.bondTrace[-4].frame }
+Reject-Lion 'resolved pending destruction' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].resolvedPet.pendingDestroy = $true }
+Reject-Lion 'no horse on a foot move' 'Missing unique mounted' { param($p) $m = @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0]; $m.after = @($m.after | Where-Object unit -cne 'secondMount') }
+Reject-Lion 'horse does not move' 'mounted movement' { param($p) $m = @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0]; @($m.after|Where-Object unit -ceq 'secondMount')[0].at = @($m.before|Where-Object unit -ceq 'secondMount')[0].at }
+Reject-Lion 'empty path' 'Missing Lion path' { param($p) @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0].result.walks = ,@() }
+Reject-Lion 'no path frames' 'mounted movement' { param($p) @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0].result.walks[0][0][4] = 0 }
+Reject-Lion 'negative gap' 'mounted movement' { param($p) @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0].result.gap = -1 }
+Reject-Lion 'nonfinite gap' 'mounted movement' { param($p) @($p.steps|Where-Object id -ceq 'ride-rebuilt')[0].result.gap = [double]::NaN }
 Write-Output "LION PASS=$script:pass FAIL=$script:fail"
 if ($script:fail) { exit 1 }

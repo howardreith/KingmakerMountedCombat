@@ -46,7 +46,8 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     # Synthetic builder observations for exercising the reader. The order world
     # supplies the actual old and replacement identities and the ground order.
     if ($selection.name -ceq 'lion-share') {
-        $result = @($played.steps | Where-Object id -ceq 'retrain')[0].result
+        $retrained = @($played.steps | Where-Object id -ceq 'retrain')[0]
+        $result = $retrained.result
         $result.publication = @{withdrawnExact=$true; autoLevelRestored=$true}
         $actorId = $units.second.id
         $result.bondTrace = @(foreach ($phase in 'before','opened','filled','committed','next-frame','withdrawn','returned','settled','exit') {
@@ -57,8 +58,8 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             $prior = if (!$new) { $animal } else { @{id=$result.mount[0]; ref=3; master=$null; destroyed=$true; pendingDestroy=$true; inState=$false; controls=@()} }
             $live = @{unit=$actorId; ref=1; pet=$pet; sources=,@((5+$index),'b9cfcda10883b8e6a33f85f7ba829127',$animal.type,$pet)
                 claims=,@('cd7b831693c0f3947b019321c0510915',$pet); controls=@('f053faad986631688defa003cd7bda0e','26151090ad4744ea96dbb7e0537a4a7f')}
-            @{phase=$phase; frame=$(if ($phase -cin @('returned','settled','exit')) { 3 } elseif ($phase -cin @('next-frame','withdrawn')) { 2 } else { 1 })
-                live=$live; old=$prior; animals=@($animal); resolvedPet=$animal; linked=$animal.ref; currentSource=5+$index; ambiguous=$false
+            @{phase=$phase; frame=$(if ($phase -cin @('returned','settled','exit')) { $retrained.done.f } elseif ($phase -cin @('next-frame','withdrawn')) { $retrained.f + 1 } else { $retrained.f })
+                live=$live; old=$prior; animals=@($animal); resolvedPet=$animal; target=$animal; linked=$animal.ref; currentSource=5+$index; ambiguous=$false
                 party=@($actorId); partyOnly=@($actorId); partyWithPets=@($actorId,$pet); mounted=$false; controlSettled=$true}
         })
     }
