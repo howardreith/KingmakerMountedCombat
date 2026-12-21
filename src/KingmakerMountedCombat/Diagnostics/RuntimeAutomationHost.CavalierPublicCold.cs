@@ -27,7 +27,7 @@ namespace KingmakerMountedCombat.Diagnostics
     internal sealed partial class RuntimeAutomationHost
     {
         // With the two every cold run makes: the isolated root, and the campaign with its area and main character.
-        private int PublicColdAssertions => request.Scenario == CavalierPublic.Cold ? 8 : request.Scenario == CavalierPublic.Older ? 6 : 11;
+        private int PublicColdAssertions => request.Scenario == CavalierPublic.Cold ? 8 : request.Scenario == CavalierPublic.Older || request.Scenario == CavalierPublic.CompareCold ? 6 : 11;
 
         private static UnitEntityData[] PublicUnits(Game game) => game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Where(unit => unit?.Descriptor != null).Distinct().ToArray();
 
@@ -38,7 +38,19 @@ namespace KingmakerMountedCombat.Diagnostics
             var units = PublicUnits(game);
             publicEvidence["world"] = PublicWorld(game);
             PublicParty(source.OwnerId, source.PawOwnerId);
-            if (request.Scenario == CavalierPublic.Older)
+            if (request.Scenario == CavalierPublic.CompareCold)
+            {
+                PublicRoster();
+                RecordComparison(game, "settled");
+                var start = elapsedSeconds;
+                Then("quiet comparison", () => elapsedSeconds - start >= 3, 10);
+                Then("later", () => RecordComparison(game, "later"));
+                Then("final", () => {
+                    RecordComparison(game, "final");
+                    PublicAssert(!game.Player.IsInCombat && !game.IsPaused, "the non-Cavalier party stayed out of combat");
+                });
+            }
+            else if (request.Scenario == CavalierPublic.Older)
             {
                 var found = MountedRemovalPreparation.FindPermanentReferences(game, horseCompanion);
                 publicEvidence["older"] = new JObject { ["units"] = units.Length, ["unitIds"] = new JArray(units.Select(unit => unit.UniqueId).OrderBy(id => id, StringComparer.Ordinal).ToArray()), ["party"] = new JArray(game.Player.PartyCharacters.Select(unit => unit.Value?.UniqueId).ToArray()), ["references"] = new JArray(found.ToArray()),

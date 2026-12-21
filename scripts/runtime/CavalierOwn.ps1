@@ -48,7 +48,7 @@ function Set-KmcOwnProtected($State, [string]$What) {
 function Get-KmcOwnReaction($Unit) { return @(foreach ($row in $Unit.toggles) { if ((Get-KmcOwnBlueprint $row[0]) -ceq $script:KmcOwnToggle) { [bool]$row[1] } }) }
 
 # A record that can be judged at all.
-function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Calm, [switch]$Turns) {
+function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Calm, [switch]$Turns, [switch]$Comparison) {
     if ($null -eq $State) { throw "$What is missing." }
     [void](Get-KmcOwnNumber $State.gameSeconds "$What time")
     foreach ($flag in 'inCombat','paused','peaceful','turnBased') { if ($State.$flag -isnot [bool]) { throw "$What does not record $flag." } }
@@ -56,7 +56,8 @@ function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Cal
     if ($Turns) { if (-not $State.turnBased -or -not $State.inCombat -or $State.peaceful) { throw "$What is not a record of turn-based combat." }; if ((Get-KmcOwnNumber $State.turnStart "$What turn start") -gt [double]$State.gameSeconds + 0.001) { throw "$What has a turn that starts later than its clock." } }
     if ($Whole) { Assert-KmcPublicRegistered $State.registered }
     $units = @($State.units)
-    if ($units.Count -ne 8 -or @($units | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne 8) { throw "$What does not hold the seven of the party and the hostile, each once." }
+    $count = if ($Comparison) { 6 } else { 8 }
+    if ($units.Count -ne $count -or @($units | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne $count) { throw "$What does not hold all $count actors, each once." }
     foreach ($unit in $units) {
         if ($unit.id -isnot [string] -or $unit.id -cnotmatch '^[0-9a-f-]{36}$' -or [string]$unit.blueprint -cnotmatch ':[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $unit.level) -or -not (Test-KmcPlanInteger $unit.hp)) { throw "$What names a unit without its identity." }
         foreach ($list in @('pools','toggles','buffs','loans') + @(if ($Whole) { 'features','picks' })) { if ($unit.$list -isnot [array]) { throw "$What lacks $list of $($unit.id)." } }
@@ -914,8 +915,14 @@ function Get-KmcOwnPostLoadStack([string]$Module, [string]$Callback) {
 
 function Get-KmcOwnExpectedLoad($Saved, $Party, $Request, $Witness) {
     $minimal = Test-KmcOwnMinimal $Request.runId
-    Assert-KmcOwnLoader $Witness.writer $Request $Request.cavalierCold.producerRunId 'cavalier-plan' $Witness.writerProcess $minimal
-    Assert-KmcOwnLoader $Witness.reader $Request $Request.runId 'cavalier-own-cold' $Witness.readerProcess $minimal
+    if ($Request.runId -cin 'cav08-mammoth-cold-01','cav08-mammoth-cold-02') {
+        if ($Request.scenario -cne 'cavalier-mammoth-cold' -or $minimal -or $Request.cavalierCold.producerRunId -cne $Request.runId.Replace('mammoth-cold','mammoth-save')) { throw 'Wrong Mammoth comparison route.' }
+        Assert-KmcOwnLoader $Witness.writer $Request $Request.cavalierCold.producerRunId 'cavalier-mammoth-save' $Witness.writerProcess $false
+        Assert-KmcOwnLoader $Witness.reader $Request $Request.runId 'cavalier-mammoth-cold' $Witness.readerProcess $false
+    } else {
+        Assert-KmcOwnLoader $Witness.writer $Request $Request.cavalierCold.producerRunId 'cavalier-plan' $Witness.writerProcess $minimal
+        Assert-KmcOwnLoader $Witness.reader $Request $Request.runId 'cavalier-own-cold' $Witness.readerProcess $minimal
+    }
     $id = $Party.hostile
     if ($id -isnot [string] -or !$id -or $id -cne $Request.cavalierCold.chargeTargetId) { throw 'Wrong kept actor.' }
     $old = Get-KmcOwnUnit $Saved $id 'the saved hostile'
@@ -953,6 +960,98 @@ function Get-KmcOwnExpectedLoad($Saved, $Party, $Request, $Witness) {
     $expected = $Saved | Select-Object -Property *
     $expected.units = @($Saved.units | ForEach-Object { if ($_.id -ceq $id) { $new } else { $_ } })
     return $expected
+}
+
+# A separate, unscored control. Only the Mammoth and the two Divine Mount
+# Paladins are compared here. The OWN plan still requires its mounted eight.
+function Assert-KmcMammothState($State, $Writer, [string]$Phase) {
+    $p = $Writer.public
+    $first = $Phase -ceq 'first'
+    Assert-KmcOwnRecord $State $Phase -Whole -Calm:(!$first) -Comparison
+    if ($State.turnBased -or $State.inCombat -or !$State.peaceful -or
+        $State.pairs -isnot [array] -or $State.pairs.Count -or !(Test-KmcPlanInteger $State.frame) -or $State.frame -lt 1 -or
+        $State.classes -isnot [array] -or $State.classes.Count -ne 6) { throw "Wrong comparison world at $Phase." }
+    $ids = @($Writer.world.mainActor,$p.horseRider,$p.horse,$p.dogRider,$p.dog,$p.hostile)
+    if (@($ids | Sort-Object -Unique).Count -ne 6) { throw 'Duplicate comparison actor.' }
+    foreach ($id in $ids) {
+        $u = Get-KmcOwnUnit $State $id $Phase
+        $sheet = @($State.classes | Where-Object { $_.id -ceq $id })
+        if ($sheet.Count -ne 1) { throw "Wrong class rows at $Phase." }
+        Read-KmcPublicNumber $sheet[0] 'cavalier' 0
+        if ($id -cin $p.horseRider,$p.dogRider) {
+            Read-KmcPublicNumber $sheet[0] 'paladin' 5
+            $horse = $id -ceq $p.horseRider
+            $petId = if ($horse) { $p.horse } else { $p.dog }
+            $blueprint = if ($horse) { $KmcPublicMounts.Horse } else { $KmcPublicMounts.RidingDog }
+            $pet = Get-KmcOwnUnit $State $petId $Phase
+            if ($u.level -ne 5 -or $u.pet -cne $petId -or $pet.master -cne $id -or $pet.level -ne 5 -or
+                (Get-KmcOwnBlueprint $pet.blueprint) -cne $blueprint) { throw "Wrong Divine Mount at $Phase." }
+        }
+    }
+    $kept = Get-KmcOwnUnit $State $p.hostile $Phase
+    if ($kept.blueprint -cne 'AnimalCompanionUnitMammoth:e7aa96d15a45238438ae4cfb476f6bb9' -or $kept.master -or $kept.pet) {
+        throw "Wrong kept Mammoth at $Phase."
+    }
+}
+
+function Assert-KmcMammothGame($Request,$Holder,$Producer) {
+    $writer = $Request.scenario -ceq 'cavalier-mammoth-save'
+    $w = if ($writer) { $Holder } else { $Producer.cavalierIsolatedCreate }
+    $p = $Holder.public
+    Assert-KmcPublicOffer $p
+    Assert-KmcPartyPeace $p.peace
+    foreach ($id in 'KingmakerMountedCombat','CallOfTheWild','KingmakerGunslinger','ProperFlanking2') {
+        if ($p.mods -cnotcontains $id) { throw "Missing comparison mod $id." }
+    }
+    $at = $w.public.atSave
+    $until = (Get-KmcOwnNumber $at.gameSeconds 'Mammoth write') + $script:KmcOwnHorizon
+    Set-KmcOwnProtected $at 'Mammoth write'
+    $before = $null
+    if ($writer) {
+        Read-KmcPublicNumber $Holder 'stage' 60
+        Read-KmcPublicNumber $Holder 'world.autosaveWrites' 1
+        foreach ($flag in 'removed','injected.noLoot','injected.noXp','injected.hostile') { Read-KmcPublicFlag $p $flag $true }
+        if ($p.injected.group -cne ('KMC.RuntimeHostile.'+$Request.runId) -or $p.injected.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or
+            $Holder.manual.fileName -cne 'Manual_1_KMC_CAV.zks' -or $Holder.manual.gameId -cne $Holder.world.gameId -or
+            $Holder.manual.area -cne $Holder.world.area -or $Holder.manual.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Wrong comparison Manual or injection.' }
+        $phases = 'atSave','committed'
+    } else {
+        Read-KmcPublicNumber $Holder 'stage' 7
+        $s = $Request.cavalierCold
+        $saved = Get-KmcOwnNumber $p.savedGameSeconds 'comparison serialized time'
+        if ($Producer.status -cne 'PASS' -or $Producer.runId -cne $s.producerRunId -or $Producer.scenario -cne 'cavalier-mammoth-save' -or
+            $s.manual.sha256 -cne $w.manual.sha256 -or $s.manual.gameId -cne $w.world.gameId -or $s.manual.area -cne $w.world.area -or
+            $Holder.world.gameId -cne $s.manual.gameId -or $Holder.world.area -cne $s.manual.area -or
+            $Holder.world.mainActor -cne $s.mainId -or $s.mainId -cne $w.world.mainActor -or
+            $s.ownerId -cne $w.public.horseRider -or $s.petId -cne $w.public.horse -or $s.pawOwnerId -cne $w.public.dogRider -or
+            $s.pawPetId -cne $w.public.dog -or $s.chargeTargetId -cne $w.public.hostile -or $p.hostile -cne $s.chargeTargetId -or
+            @($p.files.PSObject.Properties).Count -ne 1 -or $p.files.'Manual_1_KMC_CAV.zks' -cne $w.manual.sha256 -or
+            $saved -lt $at.gameSeconds - 0.001 -or $saved -gt $w.public.committed.gameSeconds + 0.001 -or
+            $p.first.gameSeconds -lt $saved - 0.001 -or $p.first.gameSeconds -gt $saved + 2 -or
+            !(Test-KmcPublicSame $p.modVersions $w.public.modVersions)) { throw 'Wrong Mammoth source, roster, actors or load time.' }
+        $phases = 'first','settled','later','final'
+    }
+    foreach ($phase in $phases) {
+        $state = $p.$phase
+        Assert-KmcMammothState $state $w $phase
+        if ($null -ne $before) {
+            if ($state.frame -lt $before.frame -or ($phase -cne 'final' -and $state.frame -eq $before.frame)) { throw "Wrong Mammoth sequence at $phase." }
+            Assert-KmcOwnSame $before $state $until $phase -Whole
+        }
+        $before = $state
+    }
+}
+
+function Assert-KmcMammothLoad($Request,$Producer,$Game,$Witness) {
+    $p = $Game.cavalierIsolatedCold.public
+    $q = $Producer.cavalierIsolatedCreate.public
+    foreach ($row in @(@($q,$Witness.writer),@($p,$Witness.reader))) {
+        $ids = @($row[1].observations.modEntries | Where-Object { $_.active -eq $true } | ForEach-Object { $_.id } | Sort-Object)
+        if (($ids -join '|') -cne (@($row[0].mods | Sort-Object) -join '|')) { throw 'Wrong Mammoth loader roster.' }
+    }
+    Set-KmcOwnProtected $q.atSave 'comparison baseline'
+    $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness
+    Assert-KmcOwnSame $expected $p.first ($q.atSave.gameSeconds + $script:KmcOwnHorizon) 'the non-Cavalier save and load' -Whole
 }
 
 function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null) {

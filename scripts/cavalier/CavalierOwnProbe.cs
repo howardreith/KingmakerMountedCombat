@@ -40,6 +40,19 @@ public static class CavalierOwnProbe
         Func<string, string, string, string, string, string, object> cold = (scenario, run, producer, slot, leaf, mark) => new { Scenario = scenario, RunId = run, CavalierCold = new { ProducerRunId = producer, MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = mark,
             Manual = new { FileName = leaf, InternalName = slot, Length = 13, GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522", Area = new string('f', 32), Sha256 = new string('d', 64) } } };
         const string foe = "c720d987-8286-4ab2-9d18-346802bf7521", own = "Manual_2_KMC_CAV_OWN.zks"; string[] runs = { "cav08-own-cold-01", "cav08-own-cold-02", "cav08-own-cold-03", "cav08-own-cold-04", "cav08-own-cold-05", "cav08-own-cold-06", "cav08-lion-cold-01", "cav08-own-cold-07", "cav08-own-cold-08", "cav08-own-cold-09", "cav08-own-cold-10", "cav08-lion-cold-03" }, writers = { First, "cav08-plan-own-save-02", First, "cav08-plan-own-save-02", "cav08-plan-own-save-03", "cav08-plan-own-save-03", "cav08-plan-lion-keep-01", "cav08-plan-own-save-04", "cav08-plan-own-save-04", "cav08-plan-own-save-05", "cav08-plan-own-save-05", "cav08-plan-lion-keep-03" };
+        Func<string, string, string, string, object> observe = (scenario, run, producer, mark) => new {
+            Scenario = scenario, RunId = run, CavalierCold = new { ProducerRunId = producer, MainId = "main",
+                OwnerId = "owner", PetId = "horse", PawOwnerId = "second", PawPetId = "dog", ChargeTargetId = mark,
+                Manual = new { FileName = "Manual_1_KMC_CAV.zks", InternalName = "KMC_CAV", Length = 13,
+                    GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522", Area = new string('f', 32), Sha256 = new string('d', 64) } } };
+        const string comparisonRead = "cavalier-mammoth-cold", comparisonName = "cav08-mammoth-cold-01", saved = "cav08-mammoth-save-01";
+        Check(errors(new { Scenario = "cavalier-mammoth-save", RunId = saved }) == "" &&
+            errors(observe(comparisonRead, comparisonName, saved, foe)) == "" &&
+            errors(observe("cavalier-public-cold","cav08-public-cold-01","cav08-public-create-01",null)) == "",
+            "the private offer accepts both matched routes");
+        Check(errors(observe(comparisonRead, comparisonName, saved, null)) != "" && errors(observe(comparisonRead, comparisonName, "cav08-mammoth-save-02", foe)) != "" &&
+            errors(observe(comparisonRead, comparisonName, "cav08-public-create-01", foe)) != "" &&
+            errors(observe("cavalier-public-cold","cav08-public-cold-01",saved,foe)) != "", "comparison is separate from PUB");
         var more = new[] { "cav08-own-cold-19", "cav08-own-cold-20", "cav08-own-cold-21", "cav08-own-cold-22", "cav08-lion-cold-04", "cav08-lion-cold-05" };
         var producers = new[] { "cav08-plan-own-save-10", "cav08-plan-own-save-10", "cav08-plan-own-save-11", "cav08-plan-own-save-11", "cav08-plan-lion-keep-04", "cav08-plan-lion-keep-05" };
         for (int i = 0; i < more.Length; i++)

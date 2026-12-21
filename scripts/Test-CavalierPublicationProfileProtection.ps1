@@ -46,12 +46,13 @@ if ($captures.Count -eq 1) {
 }
 Check ($null -ne $guard -and $guard.Clauses.Count -eq 1 -and $null -eq $guard.ElseClause -and $outerConditionals.Count -eq 0) 'the capture sits under exactly one condition and no other conditional, loop or script block (no save-backed or other outer gate)'
 function Test-SnapshotSelected([string]$ScenarioName, [bool]$BaseGame) {
-    $Scenario = $ScenarioName; $BaseGameOnly = $BaseGame; $isCavalierPublic = $ScenarioName -clike 'cavalier-public-*'
+    $Scenario = $ScenarioName; $BaseGameOnly = $BaseGame; $isCavalierPublic = Test-KmcPublicScenario $ScenarioName
     return [bool](& ([scriptblock]::Create($guard.Clauses[0].Item1.Extent.Text)))
 }
 if ($null -ne $guard) {
     Check (Test-SnapshotSelected 'cavalier-private-publication' $false) 'the condition, evaluated, selects the no-save Cavalier publication run'
     Check (Test-SnapshotSelected 'cavalier-public-create' $false) 'the condition, evaluated, selects the runs with the public offer'
+    Check ((Test-SnapshotSelected 'cavalier-mammoth-save' $false) -and (Test-SnapshotSelected 'cavalier-mammoth-cold' $false) -and !(Test-SnapshotSelected 'Cavalier-Mammoth-Cold' $false)) 'the comparison has the same protection and exact scenario checks'
     Check (-not (Test-SnapshotSelected 'mod-load-smoke' $false)) 'the condition, evaluated, still leaves the mod-load smoke without a snapshot'
     Check ((Test-SnapshotSelected 'persistence-p06-load' $false) -and (Test-SnapshotSelected 'mod-load-smoke' $true) -and -not (Test-SnapshotSelected 'Cavalier-Private-Publication' $false)) 'the condition keeps the earlier selections and compares the Cavalier name case-sensitively'
 }

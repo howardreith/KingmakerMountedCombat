@@ -42,12 +42,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var guard = Kingmaker.Controllers.Units.UnitMemoryController.Peaceful;
             var before = guard.GuardCount;
             guard.Value = partyPeaceHeld = hold;
-            var log = PartyReload ? party : fixtureAdmission.Plan ? plan : tactician;
+            var log = MammothComparison ? publicEvidence : PartyReload ? party : fixtureAdmission.Plan ? plan : tactician;
             if (hold) log["peace"] = new JArray();
             ((JArray)log["peace"]).Add(before);
             ((JArray)log["peace"]).Add(guard.GuardCount);
             // A loaded hostile outlives the release: the finish then leaves the game paused, never live combat.
-            if (!hold && party["first"] != null) coldPause = true;
+            if (!hold && (party["first"] != null || request.Scenario == CavalierPublic.CompareCold)) coldPause = true;
         }
 
         // Every party character, their pets, then the hostile (by id); the observed set of both runs.

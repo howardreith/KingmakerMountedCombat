@@ -45,7 +45,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static void ObserveOwnGrant(FeatureCollection collection, Fact fact)
         {
             var host = active;
-            if (host?.request == null || !(host.OwnReload || host.request.OwnSave)) return;
+            if (host?.request == null || !(host.OwnReload || host.request.OwnSave || host.MammothComparison)) return;
             try
             {
                 var actor = collection.Owner.Unit;

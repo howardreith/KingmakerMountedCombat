@@ -70,6 +70,16 @@ Exercise-Trace 'missing fact' 'changes kept' {param($p) $p.first.units[0].featur
 Exercise-Trace 'existing fact' 'already owned' {param($p,$w,$a) $a.units[0].features+=$p.first.units[0].features[2]}
 Exercise-Trace 'persisted wrong source' 'changes grant sources' {param($p) $p.first.units[0].origins[2][2]='Other:4f46e00716d142e2aa3e2d3ada1c4dc7'}
 Exercise-Trace 'different toggle owner' 'grant link' {param($p) $p.first.units[0].origins[3][3][0][1]=$false}
+$req | Add-Member -NotePropertyName scenario -NotePropertyValue 'cavalier-mammoth-cold'
+$req.runId='cav08-mammoth-cold-01'; $req.cavalierCold.producerRunId='cav08-mammoth-save-01'
+$proof.writer=New-Inventory $req.cavalierCold.producerRunId 'cavalier-mammoth-save' 1
+$proof.reader=New-Inventory $req.runId $req.scenario 2
+Exercise-Trace 'matched comparison' '' {}
+Exercise-Trace 'wrong loader scenario' 'loader' {param($p,$w) $w.writer.scenario='cavalier-plan'}
+Exercise-Trace 'wrong comparison toggle' 'changes kept' {param($p) $p.first.units[0].toggles[0][1]=$true}
+$req.cavalierCold.producerRunId='cav08-mammoth-save-02'
+Exercise-Trace 'different comparison producer' 'route' {}
+$proof.writer.scenario='cavalier-plan'; $proof.reader.scenario=$req.scenario='cavalier-own-cold'
 $req.runId='cav08-own-cold-09';$req.cavalierCold.producerRunId='cav08-plan-own-save-05'
 $proof.writer.runId=$req.cavalierCold.producerRunId; $proof.reader.runId=$req.runId
 Exercise-Trace 'contaminated minimal' 'minimal inventory' {}

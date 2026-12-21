@@ -189,7 +189,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             return;
                         }
                         // The human's benefits and claims as they stand immediately before the save (the cold reload compares them).
-                        if (CavalierPublic.IsCreate(request.Scenario)) PublicBeforeSave(service.Graph);
+                        if (MammothComparison) RecordComparison(game, "atSave");
+                        else if (CavalierPublic.IsCreate(request.Scenario)) PublicBeforeSave(service.Graph);
                         else if (!CreatePawCase && !CreatePaladinCase) createEvidence["benefits"] = CavalierBenefitObservation.Observe(createHired);
                         createSaveCallback = false;
                         PublicMay("the save");
@@ -215,9 +216,11 @@ namespace KingmakerMountedCombat.Diagnostics
                         FinishCavalierIsolatedCreate(service);
                         return;
                     case 40: case 41: case 60:
-                        UpdateCavalierPublicCreate(service, game);
+                        if (MammothComparison) UpdateComparison(service, game);
+                        else UpdateCavalierPublicCreate(service, game);
                         return;
                     default:
+                        if (MammothComparison && createStage >= 20 && createStage <= 28) { UpdateComparison(service, game); return; }
                         if (CreatePaladinCase && createStage >= 20) { UpdateCavalierPaladin(service, game); return; }
                         if (!CreatePawCase) { createFailures.Add("Unknown isolated create stage " + createStage + "."); return; }
                         UpdateCavalierPaw(service, game);
@@ -513,6 +516,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierIsolatedCreate(CavalierClassService service)
         {
             if (createFinished || SavesDraining(service, createFailures, createEvidence)) return;
+            if (MammothComparison && !FinishComparison()) return;
             createFinished = true;
             PublicFinish(service, createFailures, createEvidence);
             try

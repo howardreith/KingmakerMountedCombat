@@ -18,7 +18,7 @@ function Why([scriptblock]$Action) { try { [void](& $Action); return '' } catch 
 
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Configuration $Configuration -Switch Off | Where-Object { $_ -cnotmatch '^LOG' }
 Check ($LASTEXITCODE -eq 0) 'with the switch off, as committed, the product admits no run'
-Check ([CavalierChassisProbe]::RunPublic($kmc, $prior, $true) -eq 0) 'with the switch on, the product plays every run offline'
+Check ([CavalierChassisProbe]::RunPublic($kmc, $prior, $true) -eq 0) 'with the switch on, the product plays PUB, BASE, PUB-COLD, PRE and REM offline'
 
 . (Join-Path $PSScriptRoot 'runtime\RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'runtime\CavalierCombatFixture.ps1')
@@ -246,6 +246,23 @@ foreach ($who in @('hire-0-pet','hire-1-pet','main','townsman')) { foreach ($lin
 Refuse 'REM' 'another kind' 'a line nobody knows' { param($p) $p.removal.refusal.references = @($p.removal.refusal.references) + 'something else' }
 # One thing of the mod more on somebody: written out whole, of a registered identity, and there afterwards; otherwise the gate stops here.
 $registered = @($samples.REM.game.cavalierIsolatedCold.public.removal.registered)
+$people = @(1..6 | ForEach-Object { [Guid]::NewGuid().ToString() })
+$comp = [pscustomobject]@{world=@{mainActor=$people[0]};public=@{horseRider=$people[1];horse=$people[2];dogRider=$people[3];dog=$people[4];hostile=$people[5]}}
+$quiet = [pscustomobject]@{gameSeconds=1;frame=2;paused=$false;turnBased=$false;inCombat=$false;peaceful=$true;registered=$registered;pairs=@()
+    units=@(foreach ($actor in $people) { [pscustomobject]@{id=$actor;level=5;hp=10;blueprint=('Unit:'+('1'*32));master=$null;pet=$null;pools=@();toggles=@();loans=@();buffs=@();features=@();picks=@()} })
+    classes=@(foreach ($actor in $people) { [pscustomobject]@{id=$actor;cavalier=0;paladin=5} })}
+foreach ($index in 1,3) { $quiet.units[$index].pet=$people[$index+1]; $quiet.units[$index+1].master=$people[$index] }
+$quiet.units[2].blueprint='Horse:'+$KmcPublicMounts.Horse; $quiet.units[4].blueprint='Dog:'+$KmcPublicMounts.RidingDog
+$quiet.units[5].blueprint='AnimalCompanionUnitMammoth:e7aa96d15a45238438ae4cfb476f6bb9'
+Assert-KmcMammothState $quiet $comp 'atSave'
+Check ((Why { Assert-KmcOwnRecord $quiet 'ordinary OWN' -Whole }) -match '8 actors') 'the non-Cavalier snapshot is not a scored OWN party'
+foreach ($bad in @(
+    { $q.classes[0].cavalier=1 }, { $q.classes[1].paladin=4 }, { $q.units[4].master=$people[1] },
+    { $q.units[5].blueprint=$q.units[4].blueprint }, { $q.pairs=@(1) }, { $q.peaceful=$false }, { $q.units[0].id=$people[2] }
+)) {
+    $q = Copy-Record $quiet; & $bad
+    Check ((Why { Assert-KmcMammothState $q $comp 'first' }) -cne '') ('comparison rejects ' + $bad)
+}
 function Add-ToWorld($World, [string]$Who, [string]$Thing) {
     $shape = [regex]::Match($Thing, '^(fact|ability|toggle|buff|caused|granted|control|pool|choice|bar:[0-9]+):(?<id>[0-9a-f]{32})(:[^:]+)*$')
     if (-not $shape.Success -or $registered -cnotcontains $shape.Groups['id'].Value) { throw ('No thing of the mod: ' + $Thing) }
@@ -579,6 +596,14 @@ function Full-Request([string]$Scenario, [string]$Run, $Source) { $full = [order
 function Read-Request([string]$Path) { return (Why { & (Join-Path $runtime 'Test-RuntimeRequest.ps1') -RequestPath $Path *> $null }) }
 $why = @((Read-Request (Full-Request 'cavalier-public-create' 'cav08-public-create-02' $null)), (Read-Request (Full-Request 'cavalier-removal' 'cav08-removal-02' $found.request)), (Read-Request (Full-Request 'cavalier-removal-absent' 'cav08-removal-absent-01' $gone.request)))
 Check (($why -join '') -ceq '') ('the request script accepts a creating, a loading and an observing run' + ($why -join ' / '))
+$cmp = Copy-Record $found.request
+$cmp.producerRunId = 'cav08-mammoth-save-01'
+$cmp | Add-Member -NotePropertyName chargeTargetId -NotePropertyValue ([Guid]::NewGuid().ToString())
+Check ((Read-Request (Full-Request 'cavalier-mammoth-save' 'cav08-mammoth-save-01' $null)) -ceq '') 'comparison uses a new campaign'
+Check ((Read-Request (Full-Request 'cavalier-mammoth-cold' 'cav08-mammoth-cold-01' $cmp)) -ceq '') 'comparison uses its own source'
+Check ((Read-Request (Full-Request 'cavalier-mammoth-cold' 'cav08-mammoth-cold-02' $cmp)) -cne '') 'comparison refuses another suffix'
+Check ((Read-Request (Full-Request 'cavalier-public-cold' 'cav08-public-cold-01' $cmp)) -cne '') 'PUB-COLD refuses the comparison'
+Check ((Read-Request (Full-Request 'cavalier-mammoth-cold' 'cav08-mammoth-cold-01' $found.request)) -cne '') 'comparison refuses PUB'
 $why = @((Read-Request (Full-Request 'cavalier-public-create' 'cav08-public-cold-01' $null)), (Read-Request (Full-Request 'cavalier-public-create' 'cav08-public-create-01' $found.request)), (Read-Request (Full-Request 'cavalier-removal' 'cav08-removal-01' $null)), (Read-Request (Full-Request 'cavalier-removal-absent' 'cav08-removal-absent-01' $found.request)))
 Check (@($why | Where-Object { $_ -ceq '' }).Count -eq 0) 'the request script refuses another run id, a source too many, a missing source and the wrong one'
 $fingerprint = Read-KmcJson (Join-Path $repoRoot 'planning\ENVIRONMENT-FINGERPRINT.json'); $role = { param($Name) @($fingerprint.kingmaker.files | Where-Object role -eq $Name)[0] }

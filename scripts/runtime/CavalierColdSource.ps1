@@ -54,10 +54,14 @@ function Assert-KmcOwnProtection($Combined, $Mods, [string]$Scenario, [bool]$Min
     }
 }
 
-function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,$Combined,$Settlement,[switch]$Party,[switch]$Own) {
+function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,$Combined,$Settlement,[switch]$Party,[switch]$Own,[switch]$Comparison) {
     $label=if ($Own) {'Own'} elseif ($Party) {'Party'} else {'Charge'}
     $writers=if ($Own) {@($Request.runId | Where-Object {Test-KmcOwnWriter $_})} elseif ($Party) {@('cav03-party-save-01','cav03-party-save-02')} else {Get-KmcStrikeAttempts Save}
     $scenario=if ($Own) {'cavalier-plan'} elseif ($Party) {'cavalier-party-save'} else {'cavalier-strike-save'}
+    if ($Comparison) {
+        if ($Own -or $Party) {throw 'Mixed producer modes.'}
+        $label='Mammoth'; $scenario='cavalier-mammoth-save'; $writers=@('cav08-mammoth-save-01','cav08-mammoth-save-02')
+    }
     $run=$Request.runId
     $token=$Request.transactionToken
     if ($token -cnotmatch '^[0-9a-f]{64}$' -or $run -cnotin $writers -or
@@ -70,6 +74,7 @@ function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,
         }
     }
     if ($Own) { Assert-KmcOwnProtection $Combined $Mods $scenario (Test-KmcOwnMinimal $run) }
+    if ($Comparison) { Assert-KmcOwnProtection $Combined $Mods $scenario $false }
     foreach ($row in $Mods,$Combined) {
         if ($row.runId -cne $run -or $row.token -cne $token -or $row.phase -cne 'restored') {throw "$label producer transaction did not settle."}
     }
@@ -81,10 +86,14 @@ function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,
     }
 }
 
-function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath,$Manifest) {
+function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath,$Manifest,[switch]$Comparison) {
     $party=$Consumer -cin @(Get-KmcPartyColdAttempts)
     $own=$Consumer -cin @(Get-KmcOwnColdAttempts)
-    if ($own) {if (!(Test-KmcOwnPair $Consumer $Writer)) {throw 'The own checkpoint does not belong to this cold attempt.'}}
+    if ($Comparison) {
+        if ((Get-KmcPublicPlannedScenario $Consumer) -cne 'cavalier-mammoth-cold' -or
+            $Writer -cne $Consumer.Replace('mammoth-cold','mammoth-save')) { throw 'Wrong Mammoth comparison producer.' }
+    }
+    elseif ($own) {if (!(Test-KmcOwnPair $Consumer $Writer)) {throw 'The own checkpoint does not belong to this cold attempt.'}}
     elseif (!$party) {Assert-KmcChargeLineage $Consumer $Writer}
     elseif (!(Test-KmcPartyPair $Consumer $Writer)) {throw 'The party checkpoint does not belong to this cold attempt.'}
     $base=Join-Path $LabRoot "runtime-evidence/$Writer"
@@ -94,7 +103,7 @@ function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath
     $req=Read-KmcJson (Join-Path $base 'runtime-request.json')
     $raw=Read-KmcJson (Join-Path $base 'runtime-game-result.json')
     $final=Read-KmcJson (Join-Path $base 'runtime-result.json')
-    Assert-KmcStrikeProducerIdentity $Manifest $req $raw $final $mods $combined $settled -Party:$party -Own:$own
+    Assert-KmcStrikeProducerIdentity $Manifest $req $raw $final $mods $combined $settled -Party:$party -Own:$own -Comparison:$Comparison
     $frozen=Join-Path $LabRoot "runtime-staging/$Writer/package.zip"
     Assert-KmcNotReparsePoint $frozen 'checkpoint producer ZIP'
     if ($mods.frozenPackage -cne $frozen -or (Get-KmcSha256 $frozen) -cne $Manifest.packageSha256 -or

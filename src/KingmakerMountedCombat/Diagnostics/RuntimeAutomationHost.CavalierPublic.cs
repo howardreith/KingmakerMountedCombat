@@ -119,6 +119,16 @@ namespace KingmakerMountedCombat.Diagnostics
             window.Show(false);
         }
 
+        private void PublicRoster()
+        {
+            var activeMods = UnityModManager.modEntries.Where(entry => entry.Active).OrderBy(entry => entry.Info.Id, StringComparer.Ordinal).ToArray();
+            publicEvidence["mods"] = new JArray(activeMods.Select(entry => entry.Info.Id).ToArray());
+            var versions = new JArray();
+            foreach (var mod in activeMods)
+                versions.Add(new JObject { ["id"] = mod.Info.Id, ["version"] = mod.Info.Version });
+            publicEvidence["modVersions"] = versions;
+        }
+
         private void PublicQuietLevels()
         {
             if (!createAutoLevelOriginal.HasValue) createAutoLevelOriginal = SettingsRoot.Instance.AutoLevelup.CurrentValue;
@@ -219,12 +229,7 @@ namespace KingmakerMountedCombat.Diagnostics
             };
             Then("offer", () => PublicOffered(service, createEvidence), 20);
             Then("human", () => {
-                var activeMods = UnityModManager.modEntries.Where(entry => entry.Active).OrderBy(entry => entry.Info.Id, StringComparer.Ordinal).ToArray();
-                publicEvidence["mods"] = new JArray(activeMods.Select(entry => entry.Info.Id).ToArray());
-                var versions = new JArray();
-                foreach (var mod in activeMods)
-                    versions.Add(new JObject { ["id"] = mod.Info.Id, ["version"] = mod.Info.Version });
-                publicEvidence["modVersions"] = versions;
+                PublicRoster();
                 publicEvidence["sword"] = sword;
                 publicEvidence["paw"] = paw;
                 PublicQuietLevels();

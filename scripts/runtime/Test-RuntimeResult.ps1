@@ -169,6 +169,20 @@ if ([string]$result.status -ceq 'PASS' -and [string]$result.gameResultSha256 -cn
 if ($schemaVersion -eq 1) {
     if ($result.saveProtectionPassed -ne $true) { throw 'Runtime result does not prove no-save protection.' }
     if (Test-KmcPublicScenario ([string]$request.scenario)) { Assert-KmcPublicResult $request $result }
+    if ($request.scenario -ceq 'cavalier-mammoth-cold' -and $result.status -ceq 'PASS') {
+        $manifest = Read-KmcJson ($PackagePath+'.manifest.json')
+        $writer = $request.cavalierCold.producerRunId
+        Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $writer $PackagePath $manifest -Comparison
+        $prior = Get-KmcPublicProducerGame $request
+        $observed = Read-KmcJson (Join-Path $request.evidenceRoot 'runtime-game-result.json')
+        $proof = @{
+            writer = Read-KmcJson (Join-Path (Get-KmcLabRoot) "runtime-evidence/$writer/runtime-loader-inventory.json")
+            reader = Read-KmcJson (Join-Path $request.evidenceRoot 'runtime-loader-inventory.json')
+            writerProcess = $prior.processId
+            readerProcess = $observed.processId
+        }
+        Assert-KmcMammothLoad $request $prior $observed $proof
+    }
     # A Cavalier publication PASS keeps its game evidence: the preserved runtime-game-result.json must match the recorded digest.
     if ([string]$request.scenario -ceq 'cavalier-private-publication' -and [string]$result.status -ceq 'PASS') {
         $publicationGameResult = Join-Path ([IO.Path]::GetFullPath([string]$request.evidenceRoot)) 'runtime-game-result.json'

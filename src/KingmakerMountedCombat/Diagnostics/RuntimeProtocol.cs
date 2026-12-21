@@ -777,7 +777,12 @@ namespace KingmakerMountedCombat.Diagnostics
             if (ownReload && (OwnProducer(RunId) == null || CavalierCold?.ProducerRunId != OwnProducer(RunId)))
                 errors.Add("Own cold source");
             if (CavalierPublic.Is(Scenario) && !CavalierPublic.Declared(Scenario, RunId)) errors.Add("A public Cavalier run needs its declared run id.");
-            if (CavalierPublic.IsCold(Scenario)) errors.AddRange(CavalierPublic.SourceErrors(Scenario, CavalierCold));
+            if (CavalierPublic.IsCold(Scenario))
+            {
+                errors.AddRange(CavalierPublic.SourceErrors(Scenario, CavalierCold));
+                if (Scenario == CavalierPublic.CompareCold && (RunId == null || CavalierCold?.ProducerRunId != RunId.Replace("mammoth-cold", "mammoth-save")))
+                    errors.Add("The comparison needs its own matching Mammoth writer.");
+            }
             else if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload, ownReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }

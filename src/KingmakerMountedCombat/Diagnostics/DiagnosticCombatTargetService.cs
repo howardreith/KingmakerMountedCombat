@@ -245,9 +245,16 @@ namespace KingmakerMountedCombat.Diagnostics
             return SpawnCore(rider, mount, position, admission.TargetGroupKey(bystander), false, false, kept, others, admission);
         }
 
+        internal UnitEntityData SpawnComparison(RuntimeAutomationHost host, UnitEntityData rider, UnitEntityData mount,
+            Vector3 position, string runId, UnitEntityData[] others)
+        {
+            if (host == null) throw new InvalidOperationException("Missing comparison owner");
+            return SpawnCore(rider, mount, position, runId, false, false, true, others, null, host);
+        }
+
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,
             bool exactWorkingAuthorized, bool requireDurabilityLease, bool persistenceFixture, UnitEntityData[] otherPairActors,
-            CavalierCombatFixtureAdmission cavalier)
+            CavalierCombatFixtureAdmission cavalier, RuntimeAutomationHost comparison = null)
         {
             ThrowIfDisposed();
             var mountGuid = mount?.Blueprint?.AssetGuid;
@@ -259,7 +266,9 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 throw new InvalidOperationException("Diagnostic target requires an exact live KMC rider/animal pair and run ID.");
             }
-            var began = cavalier == null
+            var began = comparison != null
+                ? comparison.BeginComparisonTarget(this, lifecycle, runId, rider, mount)
+                : cavalier == null
                 ? lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized)
                 : cavalier.BeginTarget(lifecycle, runId);
             if (!began)

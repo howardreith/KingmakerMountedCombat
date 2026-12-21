@@ -11,20 +11,22 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         // PUB and BASE: one isolated campaign, a human Sword and a halfling Gendarme Paw; BASE with no other mod.
         internal const string Create = "cavalier-public-create", Base = "cavalier-public-base";
+        internal const string Comparison = "cavalier-mammoth-save", CompareCold = "cavalier-mammoth-cold";
         // PUB-COLD and REM load the Manual of a PUB run; PRE loads the first autosave of an earlier build's campaign.
         internal const string Cold = "cavalier-public-cold", Removal = "cavalier-removal", Older = "cavalier-public-pre";
         internal const string CleanupName = "KMC_CLEANUP", CleanupLeaf = "Manual_2_KMC_CLEANUP.zks", OlderLeaf = "Auto_1.zks";
         internal const string OlderProducer = "cavalier-create-ac9ecd65-live-1",
             OlderSha256 = "983f1f1d7da52614f1e1430dcbedb17b77d4a703f7abcad359bd28b7ff229738";
 
-        internal static bool IsCreate(string scenario) => scenario == Create || scenario == Base;
-        internal static bool IsCold(string scenario) => scenario == Cold || scenario == Removal || scenario == Older;
+        internal static bool IsCreate(string scenario) => scenario == Create || scenario == Base || scenario == Comparison;
+        internal static bool IsCold(string scenario) => scenario == Cold || scenario == Removal || scenario == Older || scenario == CompareCold;
         internal static bool Is(string scenario) => IsCreate(scenario) || IsCold(scenario);
 
         // Two attempts each.
         internal static bool Declared(string scenario, string run)
         {
-            var name = scenario == Create ? "public-create" : scenario == Base ? "public-base" : scenario == Cold ? "public-cold" :
+            var name = scenario == Comparison ? "mammoth-save" : scenario == CompareCold ? "mammoth-cold" :
+                scenario == Create ? "public-create" : scenario == Base ? "public-base" : scenario == Cold ? "public-cold" :
                 scenario == Removal ? "removal" : scenario == Older ? "public-pre" : null;
             return name != null && (run == "cav08-" + name + "-01" || run == "cav08-" + name + "-02");
         }
@@ -33,14 +35,16 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var manual = source?.Manual;
             var older = scenario == Older;
+            var comparison = scenario == CompareCold;
             Guid minted;
             string[] ids;
-            if (manual == null || (older ? source.ProducerRunId != OlderProducer || manual.Sha256 != OlderSha256 : !Declared(Create, source.ProducerRunId)) ||
+            if (manual == null || (older ? source.ProducerRunId != OlderProducer || manual.Sha256 != OlderSha256 : !Declared(comparison ? Comparison : Create, source.ProducerRunId)) ||
                 manual.FileName != (older ? OlderLeaf : CavalierColdSource.ManualLeaf) || string.IsNullOrWhiteSpace(manual.InternalName) ||
                 !older && manual.InternalName != CavalierColdSource.ManualName || manual.Length <= 0 || string.IsNullOrWhiteSpace(manual.GameName) ||
                 !Regex.IsMatch(manual.Sha256 ?? "", "^[0-9a-f]{64}$") || !Regex.IsMatch(manual.Area ?? "", "^[0-9a-f]{32}$") ||
                 !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty ||
-                (ids = older ? new[] { source.MainId } : new[] { source.MainId, source.OwnerId, source.PetId, source.PawOwnerId, source.PawPetId }).Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length || source.ChargeTargetId != null ||
+                (ids = older ? new[] { source.MainId } : new[] { source.MainId, source.OwnerId, source.PetId, source.PawOwnerId, source.PawPetId }).Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length ||
+                (comparison ? !Guid.TryParse(source.ChargeTargetId, out var target) || target == Guid.Empty || ids.Contains(source.ChargeTargetId) : source.ChargeTargetId != null) ||
                 older && (source.OwnerId ?? source.PetId ?? source.PawOwnerId ?? source.PawPetId) != null)
                 return new List<string> { "The cold source is not the declared save, producer and identities of a public run." };
             return new List<string>();

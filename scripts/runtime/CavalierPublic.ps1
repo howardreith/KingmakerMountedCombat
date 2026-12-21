@@ -3,12 +3,14 @@
 # Explicit and case-sensitive: the scenarios, two declared run ids for each, and what each one reads.
 
 function Get-KmcPublicScenarios([ValidateSet('All','Create','Cold','Game')][string]$Kind = 'All') {
-    $create = @('cavalier-public-create','cavalier-public-base'); $cold = @('cavalier-public-cold','cavalier-removal','cavalier-public-pre')
+    $create = @('cavalier-public-create','cavalier-public-base','cavalier-mammoth-save'); $cold = @('cavalier-public-cold','cavalier-removal','cavalier-public-pre','cavalier-mammoth-cold')
     switch ($Kind) { Create { return $create } Cold { return $cold } Game { return $create + $cold } default { return $create + $cold + @('cavalier-removal-absent') } }
 }
 function Test-KmcPublicScenario([string]$Scenario, [string]$Kind = 'All') { return $Scenario -cin @(Get-KmcPublicScenarios $Kind) }
 
 function Get-KmcPublicPlannedScenario([string]$RunId) {
+    if ($RunId -cin 'cav08-mammoth-save-01','cav08-mammoth-save-02') { return 'cavalier-mammoth-save' }
+    if ($RunId -cin 'cav08-mammoth-cold-01','cav08-mammoth-cold-02') { return 'cavalier-mammoth-cold' }
     foreach ($row in @(@('public-create','cavalier-public-create'),@('public-base','cavalier-public-base'),@('public-cold','cavalier-public-cold'),@('removal','cavalier-removal'),@('public-pre','cavalier-public-pre'),@('removal-absent','cavalier-removal-absent'))) {
         if ($RunId -cin @(('cav08-' + $row[0] + '-01'),('cav08-' + $row[0] + '-02'))) { return $row[1] }
     }
@@ -18,6 +20,7 @@ function Get-KmcPublicPlannedScenario([string]$RunId) {
 # PUB feeds the two runs that load its Manual, the removal feeds the start without the mod, and PRE reads one save of an earlier build.
 function Test-KmcPublicProducer([string]$Scenario, [string]$Producer) {
     switch -CaseSensitive ($Scenario) {
+        'cavalier-mammoth-cold' { return (Get-KmcPublicPlannedScenario $Producer) -ceq 'cavalier-mammoth-save' }
         'cavalier-public-cold' { return (Get-KmcPublicPlannedScenario $Producer) -ceq 'cavalier-public-create' }
         'cavalier-removal' { return (Get-KmcPublicPlannedScenario $Producer) -ceq 'cavalier-public-create' }
         'cavalier-removal-absent' { return (Get-KmcPublicPlannedScenario $Producer) -ceq 'cavalier-removal' }
@@ -141,7 +144,12 @@ function Get-KmcPublicSource([string]$LabRoot, $BudgetRecord, [string]$Scenario,
     if ($absent) { foreach ($name in @('mainId','ownerId','petId','pawOwnerId','pawPetId')) { $source[$name] = [string]$ids.$name } }
     else {
         $source.mainId = [string]$created.world.mainActor
-        if (-not $older) { $source.ownerId = [string]$created.public.saved.sword.id; $source.petId = [string]$created.public.saved.sword.pet.id; $source.pawOwnerId = [string]$created.public.saved.paw.id; $source.pawPetId = [string]$created.public.saved.paw.pet.id }
+        if ($Scenario -ceq 'cavalier-mammoth-cold') {
+            $source.ownerId = $created.public.horseRider; $source.petId = $created.public.horse
+            $source.pawOwnerId = $created.public.dogRider; $source.pawPetId = $created.public.dog
+            $source.chargeTargetId = $created.public.hostile
+        }
+        elseif (-not $older) { $source.ownerId = [string]$created.public.saved.sword.id; $source.petId = [string]$created.public.saved.sword.pet.id; $source.pawOwnerId = [string]$created.public.saved.paw.id; $source.pawPetId = [string]$created.public.saved.paw.pet.id }
     }
     return [pscustomobject]@{ path = $path; sha256 = $ExpectedSha256; commit = [string]$result.commit; dllSha256 = [string]$result.dllSha256; older = $older; registered = $registered; request = $source }
 }
@@ -168,11 +176,16 @@ function Assert-KmcPublicSamePeople($People, $Named) {
 
 # Both questions at once, before anything is recorded, and the same once more under the lock: this package is the private candidate, and the run
 # whose save it loads was made by the very same one. Only the older save of PRE comes from another build, and is pinned instead.
-function Get-KmcPublicAdmission([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot, [string]$LabRoot, $BudgetRecord, [string]$Scenario, [string]$ProducerRunId, [string]$ExpectedSha256) {
+function Get-KmcPublicAdmission([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot, [string]$LabRoot, $BudgetRecord, [string]$Scenario, [string]$ProducerRunId, [string]$ExpectedSha256, [string]$Consumer) {
     Assert-KmcPublicCandidate $RepoRoot $PackagePath $Manifest $GameRoot
     if (Test-KmcPublicScenario $Scenario 'Create') { return $null }
     $source = Get-KmcPublicSource $LabRoot $BudgetRecord $Scenario $ProducerRunId $ExpectedSha256
     Assert-KmcPublicSameCandidate $source $Manifest
+    if ($Scenario -ceq 'cavalier-mammoth-cold') {
+        $check = ConvertTo-Json -InputObject $source.request -Depth 5 | ConvertFrom-Json
+        Assert-KmcPublicRequest ([pscustomobject]@{runId=$Consumer;scenario=$Scenario;cavalierCold=$check})
+        Assert-KmcStrikeProducerPackage $LabRoot $Consumer $ProducerRunId $PackagePath $Manifest -Comparison
+    }
     return $source
 }
 function Assert-KmcPublicSameCandidate($Source, $Manifest) {
@@ -710,7 +723,9 @@ function Assert-KmcPublicObserverRequest($Request, $ObserverRequest, [string]$La
 # The mounted controls of every character as the product's own policy decides them, the totals with them, and the commands the run gave.
 function Assert-KmcPublicControls($Request, $Game, $Holder) {
     $scenario = [string]$Request.scenario; $create = Test-KmcPublicScenario $scenario 'Create'; $source = if ($create) { $null } else { $Request.cavalierCold }
-    $owners = if ($create) { @([string](Read-KmcPublic $Holder 'public.saved.sword.id'),[string](Read-KmcPublic $Holder 'public.saved.paw.id')) } elseif ($scenario -ceq 'cavalier-public-cold') { @([string]$source.ownerId,[string]$source.pawOwnerId) } else { @() }
+    $owners = if ($scenario -ceq 'cavalier-mammoth-save') { @($Holder.public.horseRider,$Holder.public.dogRider) }
+        elseif ($create) { @([string](Read-KmcPublic $Holder 'public.saved.sword.id'),[string](Read-KmcPublic $Holder 'public.saved.paw.id')) }
+        elseif ($scenario -cin 'cavalier-public-cold','cavalier-mammoth-cold') { @([string]$source.ownerId,[string]$source.pawOwnerId) } else { @() }
     $people = @($owners) + $(if ($create) { [string](Read-KmcPublic $Holder 'world.mainActor') } else { @([string]$source.mainId) + $(if ($scenario -ceq 'cavalier-removal') { @([string]$source.ownerId,[string]$source.pawOwnerId) } else { @() }) })
     $rows = @(Read-KmcPublicRows $Holder 'controlOwners'); $facts = 0; $slots = 0
     foreach ($row in $rows) {
@@ -743,7 +758,7 @@ function Assert-KmcPublicGame($Request, $Game, $Producer) {
     Assert-KmcPublic ($null -ne $holder) 'its evidence is missing'
     Assert-KmcPublic ((Read-KmcPublic $holder 'errors') -is [array] -and @($holder.errors).Count -eq 0) 'a passed run carries an error'
     Read-KmcPublicNumber $holder 'assertionFailCount' 0
-    Read-KmcPublicNumber $holder 'assertionPassCount' $(switch -CaseSensitive ([string]$Request.scenario) { 'cavalier-public-cold' { 8 } 'cavalier-public-pre' { 6 } 'cavalier-removal' { 11 } default { 10 } })
+    Read-KmcPublicNumber $holder 'assertionPassCount' $(switch -CaseSensitive ([string]$Request.scenario) { 'cavalier-public-cold' { 8 } 'cavalier-public-pre' { 6 } 'cavalier-mammoth-cold' { 6 } 'cavalier-removal' { 11 } default { 10 } })
     $root = [IO.Path]::GetFullPath((Join-Path (Join-Path (Join-Path (Get-KmcLabRoot) 'runtime-staging') ('persistence-' + [string]$Request.runId)) 'Saved Games'))
     Assert-KmcPublic ((Read-KmcPublic $holder 'isolation.root') -ceq $root -and (Read-KmcPublic $holder 'isolation.savePath') -ceq $root) 'it did not save in its own root'
     Read-KmcPublicFlag $holder 'isolation.runtimeBound' $true
@@ -753,6 +768,12 @@ function Assert-KmcPublicGame($Request, $Game, $Producer) {
     Read-KmcPublicFlag $Game 'loadedAreaPresent' $true
     foreach ($count in @('duplicateControlFactCount','poisonedExecutionContextCount')) { Read-KmcPublicNumber $Game $count 0 }
     $script:KmcPublicNotes.Clear()
+    if ($Request.scenario -cin 'cavalier-mammoth-save','cavalier-mammoth-cold') {
+        Assert-KmcMammothGame $Request $holder $Producer
+        Assert-KmcPublicControls $Request $Game $holder
+        Assert-KmcPublic ((Read-KmcPublic $Game 'currentGameMode') -ceq 'Default') 'comparison outside ordinary play'
+        return ''
+    }
     if ($create) { Assert-KmcPublicCreated $Request $holder } else { Read-KmcPublicNumber $holder 'stage' 7; Assert-KmcPublicLoaded $Request $holder $Producer }
     Assert-KmcPublicControls $Request $Game $holder
     $rows = if ($create) { Get-KmcPublicRows $holder.public } else { '' }
@@ -774,6 +795,11 @@ function Assert-KmcPublicRequest($Request) {
     if ((Get-KmcPublicPlannedScenario ([string]$Request.runId)) -cne $scenario) { throw 'A public Cavalier run needs its declared run id.' }
     if (Test-KmcPublicScenario $scenario 'Create') { return }
     $source = $Request.cavalierCold; $older = $scenario -ceq 'cavalier-public-pre'; $ids = @('mainId') + $(if ($older) { @() } else { @('ownerId','petId','pawOwnerId','pawPetId') }); $guid = [Guid]::Empty
+    if ($scenario -ceq 'cavalier-mammoth-cold') {
+        $ids += 'chargeTargetId'
+        if ($source.producerRunId -cne $Request.runId.Replace('mammoth-cold','mammoth-save') -or
+            ![Guid]::TryParse($source.chargeTargetId,[ref]$guid) -or $guid -eq [Guid]::Empty) { throw 'Wrong Mammoth writer or hostile.' }
+    }
     Assert-KmcExactProperties $source (@('producerRunId','manual') + $ids) 'public Cavalier source'
     Assert-KmcExactProperties $source.manual @('internalName','fileName','sha256','length','lastWriteTimeUtcTicks','gameId','gameName','area') 'public Cavalier source save'
     $values = @($ids | ForEach-Object { [string]$source.$_ })
