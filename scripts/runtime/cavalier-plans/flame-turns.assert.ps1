@@ -56,3 +56,44 @@ Case 'C07A-1 mounted, an unused offer stands through the others'' turns and all 
     if (-not $between -and -not ($gone[0].f -eq $after.f -and $stamp[1] -ceq $after.unit -and $over -eq 0)) { throw "The offer went in the turn of $($stamp[1]) at frame $($gone[0].f), not with the start of the turn of $($after.unit) at frame $($after.f)." }
     Assert-KmcPlanEqual @(Offers 'seen-after').Count 0 'offers after'; $late = (Get-KmcPlanRow $Run 'glorious-after').result; if ($late.held -ne $true -or $late.available -ne $false -or $late.acted -ne $false) { throw 'The late continuation is not the refusal of a held ability.' }
 }
+Case 'Q10 the mounted pair has one rider turn per round through Daunting Success, the continuation and their next turn' {
+    # The first fight alone exercises both paid actions on the mounted pair.
+    # Observe the start after the continuation too. Never count the mount's
+    # preparation on the rider's initiative as another turn.
+    $from = (Get-KmcPlanRow $Run 'mount-chain').events
+    $to = (Get-KmcPlanRow $Run 'down-chain').events
+    $open = $null; $his = @(); $previous = 0; $seen = @{}
+    foreach ($event in $Run.events) {
+        if ($event.k -cne 'turn' -or $event.n -le $from -or $event.n -gt $to) { continue }
+        $who = $event.unit
+        if ($event.phase -ceq 'end') {
+            if ($null -eq $open -or $open.unit -cne $who) { throw "Unmatched end for $who in the mounted chain." }
+            $open.end = $event.n; $open = $null; continue
+        }
+        $stamp = @(Get-KmcPlanField $event 'turn')
+        if ($event.phase -cne 'start' -or $stamp.Count -ne 3 -or !(Test-KmcPlanInteger $stamp[0]) -or
+            $stamp[0] -lt 1 -or !(Test-KmcPlanNumber $stamp[2]) -or !([double]$stamp[2] -ge 0 -and [double]$stamp[2] -lt [double]::PositiveInfinity)) {
+            throw 'Invalid native turn in the mounted chain.'
+        }
+        if ($who -ceq 'riderMount') {
+            if ($null -eq $open -or $open.unit -cne 'rider' -or $stamp[1] -cne 'rider' -or $open.mounts -ne 0 -or
+                $open.round -ne $stamp[0] -or $open.time -ne $stamp[2]) { throw 'Extra or independent mount activation during the chain.' }
+            $open.mounts++; continue
+        }
+        if ($null -ne $open -or $who -cne $stamp[1] -or $stamp[0] -lt $previous -or $seen.ContainsKey("$who/$($stamp[0])")) {
+            throw 'Overlapping, repeated or out-of-order starts during the chain.'
+        }
+        $previous = $stamp[0]; $seen["$who/$previous"] = $true
+        $open = [pscustomobject]@{ unit=$who; round=$previous; time=$stamp[2]; start=$event.n; end=$null; mounts=0 }
+        if ($who -ceq 'rider') { $his += $open }
+    }
+    if ($null -ne $open -or $his.Count -ne 4) { throw 'Expected four complete rider turns during the chain.' }
+    $steps = 'challenge-one','crit-two','glorious-three','after-chain'
+    for ($i=0; $i -lt 4; $i++) {
+        $now = $his[$i]; $step = $steps[$i]; $at = (Get-KmcPlanRow $Run $step).events
+        if ($now.round -ne ($i + 1) -or $now.mounts -ne 1 -or $now.start -gt $at -or $now.end -le $at -or
+            @(Get-KmcPlanEvents $Run $step 'turn').Count -or ($i -gt 0 -and [Math]::Abs($now.time - $his[$i - 1].time - 6.0) -gt 0.002)) {
+            throw "No unique mounted turn at $step in the expected round."
+        }
+    }
+}

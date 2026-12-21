@@ -44,6 +44,23 @@ foreach ($row in @('ally-g','t-h'), @('mount-i','t-k'), @('kill-j','t-i')) { Ref
 Refuse $kills 't-far was not fit' 'a far foe that was not even in the fight' { param($p) (At $p 'kill-k' 'attack').foes[0][2] = $false }
 
 # Turns.
+Flame 'flame-turns' 'mount-twice' 'Extra or independent mount activation' 'the continuation prepares the mounted partner twice'
+Refuse $turns 'Extra or independent mount activation' 'an independent mount start on the continuation' {
+    param($p)
+    $e = @($p.events | Where-Object { $_.step -ceq 'turn-three' -and $_.k -ceq 'turn' -and $_.unit -ceq 'riderMount' })[0]
+    $e.turn[1] = 'riderMount'
+}
+Refuse $turns 'Overlapping, repeated or out-of-order starts' 'the rider comes up again in the continuation round' {
+    param($p)
+    $e = @($p.events | Where-Object { $_.step -ceq 'turn-after-chain' -and $_.k -ceq 'turn' -and $_.unit -ceq 'rider' -and $_.phase -ceq 'start' })[0]
+    $e.turn[0] = 3
+}
+Refuse $turns 'No unique mounted turn' 'the continuation starts early on a new round number' {
+    param($p)
+    foreach ($e in $p.events | Where-Object { $_.step -ceq 'turn-three' -and $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -cin 'rider','riderMount' }) {
+        $e.turn[2] -= 1
+    }
+}
 Flame 'flame-turns' 'chain-inert' 'over the same blow at a foe without a mark' 'the continuation is listed and adds less'
 Flame 'flame-turns' 'daunting-free' 'the swift action after' 'Daunting Success costs no swift action'
 Flame 'flame-turns' 'offer-lasts' 'The offer is not running out its own time' 'an offer lasts a round longer'
