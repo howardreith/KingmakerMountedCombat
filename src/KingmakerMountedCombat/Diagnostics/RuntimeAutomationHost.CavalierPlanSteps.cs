@@ -662,8 +662,50 @@ namespace KingmakerMountedCombat.Diagnostics
                 var pair = relationship.World.ForActor(actor).Combat;
                 yield return PlanReady(actor, full);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
-                using (var input = new NativeOrdinaryAttackInput(target)) result["clicked"] = input.Click();
-                yield return PlanWait(() => PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty, 30, "the mounted attack");
+                var name = (string)planDocument["name"];
+                var crowd = name == "crowded-tb" || name == "crowded-rt";
+                var samples = crowd ? new JArray() : null;
+                using (var input = new NativeOrdinaryAttackInput(target))
+                {
+                    if (crowd)
+                    {
+                        result["samples"] = samples;
+                        result["assignedTarget"] = target.UniqueId;
+                        result["dispatchFrame"] = Time.frameCount;
+                        result["bodies"] = new JArray(actor.View.Corpulence, mount.View.Corpulence, target.View.Corpulence);
+                        var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+                        if (turn != null)
+                        {
+                            input.Predict(turn);
+                            result["predictionRadius"] = turn.ActionsStates.ApproachRadius;
+                            result["step"] = turn.EnabledFiveFootStep;
+                            result["full"] = turn.EnabledFullAttack;
+                        }
+                    }
+                    result["clicked"] = input.Click();
+                }
+                yield return PlanWait(() =>
+                {
+                    bool done = PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty;
+                    if (crowd && (done || samples.Count < 96))
+                    {
+                        var command = pair.CurrentPairCommand;
+                        var move = command?.DelegatedMove;
+                        samples.Add(new JObject
+                        {
+                            ["frame"] = Time.frameCount, ["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move),
+                            ["rider"] = StrikeXYZ(actor.Position), ["eye"] = StrikeXYZ(actor.EyePosition), ["horse"] = StrikeXYZ(mount.Position),
+                            ["heading"] = mount.Orientation, ["target"] = StrikeXYZ(target.Position),
+                            ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
+                            ["started"] = command?.IsStarted, ["radius"] = command?.ApproachRadius, ["pairRadius"] = command?.PairApproachRadius,
+                            ["gate"] = command?.LastNativeAdmissionState.ToString(), ["release"] = command?.StrikeReleased
+                        });
+                        result["proof"] = pair.LastClickProofDisposition;
+                        result["route"] = pair.LastRouteRevalidation;
+                        result["firstTick"] = pair.LastFirstTickDecision;
+                    }
+                    return done;
+                }, 30, "the mounted attack");
                 if (!hold) yield return PlanStop(actor, result);
             }
             else
