@@ -63,6 +63,9 @@ Exercise-Trace 'stale source' 'Unattributed' {param($p) foreach ($s in $p.first,
 Exercise-Trace 'duplicate fact' 'changes kept' {param($p) $p.first.units[0].features+=$p.first.units[0].features[1]}
 Exercise-Trace 'wrong actor fact' 'changes other' {param($p) $p.first.units[1].features+=$p.first.units[0].features[0]}
 Exercise-Trace 'active toggle' 'changes kept' {param($p) $p.first.units[0].toggles[0][1]=$true}
+Exercise-Trace 'replaced toggle' 'changes kept' {param($p) $p.first.units[0].toggles[0][0]='Other:0123456789abcdef0123456789abcdef'}
+Exercise-Trace 'duplicate toggle' 'changes kept' {param($p) $p.first.units[0].toggles+=,$p.first.units[0].toggles[0]}
+Exercise-Trace 'missing toggle' 'changes kept' {param($p) $p.first.units[0].toggles=@()}
 Exercise-Trace 'missing fact' 'changes kept' {param($p) $p.first.units[0].features=$p.first.units[0].features[1..4]}
 Exercise-Trace 'existing fact' 'already owned' {param($p,$w,$a) $a.units[0].features+=$p.first.units[0].features[2]}
 Exercise-Trace 'persisted wrong source' 'changes grant sources' {param($p) $p.first.units[0].origins[2][2]='Other:4f46e00716d142e2aa3e2d3ada1c4dc7'}

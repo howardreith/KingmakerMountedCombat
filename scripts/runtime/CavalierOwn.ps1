@@ -74,15 +74,23 @@ function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Cal
 # Use the pinned registration list even in partial records between the full snapshots.
 # Only the three casts and the two costs of answering can be timed grants of ours.
 function Get-KmcOwnTimed($State, [double]$Until, [switch]$Ours) {
-    $own = @($script:KmcOwnCasts.Values | ForEach-Object { $_.buff }) + $script:KmcOwnWindow + $script:KmcOwnOwed
+    $casts = @($script:KmcOwnCasts.Values | ForEach-Object { $_.buff })
+    $own = $casts + $script:KmcOwnWindow + $script:KmcOwnOwed
     foreach ($unit in $State.units) { foreach ($row in $unit.buffs) {
-        if ($null -eq $row[4] -or [double]$row[4] -gt $Until -or (Test-KmcOwnMarker $row[0])) { continue }
+        # All three plan casts expire inside the horizon. Do not lose an extra
+        # recipient or copy under a permanent effect or foreign timer marker.
+        if ($null -eq $row[4] -or [double]$row[4] -gt $Until -or (Test-KmcOwnMarker $row[0])) {
+            if ($row[0] -match ':([0-9a-f]{32})(?:#|$)' -and $casts -contains $Matches[1]) {
+                throw "Invalid timed cast $($row[0]) on $($unit.id)."
+            }
+            continue
+        }
         $buff = Get-KmcOwnBlueprint $row[0]
         if ($own -cnotcontains $buff) {
             if ($script:KmcOwnProtected.ContainsKey($buff)) { throw "Unexpected timed grant $($row[0]) on $($unit.id)." }
             if ($Ours) { continue }
         }
-        [pscustomobject]@{ unit = [string]$unit.id; buff = $buff; caster = [string]$row[1]; source = Get-KmcOwnBlueprint $row[2]; rank = $row[3]; end = [double]$row[4]; ours = $own -ccontains $buff; key = (@([string]$unit.id) + @($row[0..3] | ForEach-Object { [string]$_ })) -join '|' } } }
+        [pscustomobject]@{ unit = [string]$unit.id; buff = $buff; caster = [string]$row[1]; source = Get-KmcOwnBlueprint $row[2]; rank = $row[3]; end = [double]$row[4]; cast = $casts -ccontains $buff; ours = $own -ccontains $buff; key = (@([string]$unit.id) + @($row[0..3] | ForEach-Object { [string]$_ })) -join '|' } } }
 }
 
 # Compare permanent effect sources as well. Remove only the gifts whose expiry is checked separately.
@@ -157,7 +165,14 @@ function Assert-KmcOwnSame($Before, $After, [double]$Until, [string]$What, [swit
     foreach ($row in $a) { if (@($b | Where-Object { $_.key -ceq $row.key }).Count -eq 0) { throw "$What loses the effect $($row.key)." } }
     foreach ($row in $b) { if (@($a | Where-Object { $_.key -ceq $row.key }).Count -eq 0) { throw "$What gains the effect $($row.key)." } }
     if ($a.Count -ne $b.Count) { throw "$What has $($b.Count) timed effects, not $($a.Count)." }
-    for ($i = 0; $i -lt $a.Count; $i++) { if ([Math]::Abs($a[$i].end - $b[$i].end) -gt 0.002) { throw "$What ends $($a[$i].key) at $($b[$i].end), not $($a[$i].end)." } }
+    # Both snapshots expose the unrounded native end. Only the event writer
+    # projects to milliseconds. Keep the existing tolerance for unrelated timers.
+    for ($i = 0; $i -lt $a.Count; $i++) {
+        $delta = [Math]::Abs($a[$i].end - $b[$i].end)
+        if (($a[$i].cast -and $delta -ne 0) -or $delta -gt 0.002) {
+            throw "$What ends $($a[$i].key) at $($b[$i].end), not $($a[$i].end)."
+        }
+    }
 }
 
 # One unit's gifts, as they have to stand beside its effects at this moment: one reaction for a ward, its own effect exactly while it is on; one
@@ -207,7 +222,12 @@ function Assert-KmcOwnPair($State, [string]$What, $Pair, [switch]$Seated) {
 # that are there. Whether an end is late is judged by the mode's own clock.
 function Assert-KmcOwnRoster($State, $First, [double]$Until, [string]$What, [switch]$Whole) {
     $now = @(Get-KmcOwnTimed $State $Until -Ours); $had = @(Get-KmcOwnTimed $First $Until -Ours); $at = [double]$State.gameSeconds
-    foreach ($row in $now) { if (@($had | Where-Object { $_.key -ceq $row.key -and [Math]::Abs($_.end - $row.end) -le 0.002 }).Count -ne 1) { throw "$What holds $($row.key) until $($row.end), which the first record did not." } }
+    foreach ($row in $now) {
+        $slack = if ($row.cast) { 0.0 } else { 0.002 }
+        if (@($had | Where-Object { $_.key -ceq $row.key -and [Math]::Abs($_.end - $row.end) -le $slack }).Count -ne 1) {
+            throw "$What holds $($row.key) until $($row.end), which the first record did not."
+        }
+    }
     if (@($now | ForEach-Object { $_.key } | Select-Object -Unique).Count -ne $now.Count) { throw "$What holds one effect twice." }
     foreach ($row in $had) { if ($at -lt $row.end - 0.002 -and @($now | Where-Object { $_.key -ceq $row.key }).Count -ne 1) { throw "$What lacks $($row.key), which ends at $($row.end), at $at." } }
     foreach ($unit in $State.units) {
@@ -270,6 +290,9 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
         throw 'The turn-based and automatic-End preferences were not set and restored exactly.'
     }
     if ($rows.Count -lt 2) { throw 'The turn-based run recorded fewer than two turns.' }
+    # This fixture starts a new fight. A partial first round is observable,
+    # but silently losing the entire round would move the start of the proof.
+    if ($rows[0].turn.round -ne 1) { throw 'Missing opening round of the fresh fight.' }
     $ids = @($First.units | ForEach-Object { [string]$_.id }); $next = @{}; $seen = @{}; $before = $null
     # SortedUnits includes the mounted partner outside the UI tracker. The pair has only the rider's turn.
     $due = @($ids | Where-Object { $_ -cne [string]$Pair.mount } | Sort-Object)

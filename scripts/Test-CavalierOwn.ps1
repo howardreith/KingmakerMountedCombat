@@ -115,6 +115,21 @@ Refuse $readSave $saved 'For the King after the fight' 'For the King still spent
 Refuse $readSave $saved 'in the save is' 'a save with a Challenge given back' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { (Pool $s 'rider' 'CavalierChallenge')[1] = 5 } }
 # The same error in both records of the save run: every later comparison would agree with it.
 $both = { param($e) (Save-Of $e).atSave; (Save-Of $e).committed }
+foreach ($fault in 'permanent','past horizon','external marker') {
+    Refuse $readSave $saved 'Invalid timed cast' "extra Call on the hostile disguised as $fault in both records" {
+        param($e)
+        foreach ($s in & $both $e) {
+            $copy = (Effect $s 'main' 'LionCall').Clone()
+            switch ($fault) {
+                'permanent' { $copy[4] = $null }
+                'past horizon' { $copy[4] += 3600 }
+                'external marker' { $copy[0] += '#marker' }
+            }
+            $u = @($s.units | Where-Object { $_.id -ceq $e.game.cavalierIsolatedCold.combatFixture.foe.id })[0]
+            $u.buffs = @($u.buffs) + ,$copy
+        }
+    }
+}
 Refuse $readSave $saved 'one effect twice' 'duplicate Call in both save records' { param($e) foreach ($s in & $both $e) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,(Effect $s 'main' 'LionCall') } }
 Refuse $readSave $saved 'another source, caster or rank' 'another rank in both save records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'LionCall')[3] = 2 } }
 Refuse $readSave $saved 'malformed effect' 'a string rank that looks like one' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'LionCall')[3] = '1' } }
@@ -152,6 +167,18 @@ Refuse $readSave $plain 'without a save step carries a save' 'a checkpoint in a 
 
 # The loaded state: by itself, and against the save.
 $states = { param($e) $e.cold.party.first; $e.cold.party.settled; $e.cold.party.later }
+Refuse $readCross $real 'ends ' 'a millisecond of drift across the load' {
+    param($e)
+    foreach ($s in & $states $e) { $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 0.001 }
+}
+Refuse $readCold $real 'ends ' 'submillisecond change during settlement' {
+    param($e)
+    $r = Effect $e.cold.party.settled 'main' 'LionCall'; $r[4] = [double]$r[4] - 0.0001
+}
+Refuse $readCold $real 'which the first record did not' 'a millisecond of drift during combat' {
+    param($e)
+    $r = Effect $e.cold.party.expiries[0].world[0] 'main' 'LionCall'; $r[4] = [double]$r[4] + 0.001
+}
 Refuse $readCold $real 'shows no Danger Ward' 'a load without any ward' { param($e) foreach ($s in & $states $e) { foreach ($n in $everyone) { Without $s $n 'PawWard' } } }
 Refuse $readCold $real 'one effect twice' 'an effect that is there twice' { param($e) foreach ($s in & $states $e) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,(Effect $s 'main' 'LionCall') } }
 Refuse $readCold $real 'loses the effect' 'an effect lost while the world settles' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'main' 'LionCall' } }
@@ -396,6 +423,12 @@ Refuse $readCold $turns 'not in one of its holder or caster' 'an effect gone on 
 Refuse $readCold $turns 'lacks' 'a call that ends a round early' { param($e) $rows = @($e.cold.party.rounds); Without $rows[(First-Without $rows 'main' 'LionCall') - 8].state 'main' 'LionCall' }
 Refuse $readCold $turns 'another pair: its mount' 'another mount under the rider during a turn' { param($e) $e.cold.party.rounds[9].state.pairs[0].mount = $ids.secondMount.id }
 Refuse $readCold $turns 'another pair: its id' 'a new pair of the same two during a turn' { param($e) $e.cold.party.rounds[9].state.pairs[0].id = '8' * 32 }
+
+Refuse $readCold $turns 'opening round' 'an entire missing opening round' {
+    param($e)
+    $p = $e.cold.party
+    $p.rounds = @($p.rounds | Where-Object { $_.turn.round -gt 1 })
+}
 
 # ---- 4. the launcher's two admission blocks on a sandbox lab
 $lab = Join-Path ([IO.Path]::GetTempPath()) ('kmc-own-lab-' + [guid]::NewGuid().ToString('N')); $realSha = ${function:Get-KmcSha256}; $pinned = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
