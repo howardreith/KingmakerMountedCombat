@@ -566,6 +566,10 @@ if ($schemaVersion -eq 1) {
             $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount',
                 'registeredRelationshipShellCount','relationshipProcessBindingCount') })
         }
+        if ($request.scenario -ceq 'cavalier-own-cold' -and (Test-KmcLionReload $request.runId) -and $game.status -ceq 'PASS') {
+            Assert-KmcLionCommands $game
+            $zeroCounts = @($zeroCounts | Where-Object { $_ -cnotin @('nativeCastRequestCount','dispatchAcceptedCount','registeredRelationshipShellCount','relationshipProcessBindingCount') })
+        }
         # A native plan's counters reconcile with its own finished mounts and charges.
         if ($request.scenario -ceq 'cavalier-plan' -and $game.status -ceq 'PASS') {
             Assert-KmcPlanFinalControls $game $request

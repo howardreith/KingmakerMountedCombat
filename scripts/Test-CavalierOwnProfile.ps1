@@ -221,6 +221,17 @@ function Test-LionRide([scriptblock]$Change) {
     Assert-KmcLionRetirement @{plan=@{steps=@(@{id='retrain';result=@{mount=@('retired','h')}})}} $p
 }
 Test-LionRide {}
+$controls = @{runId=$rebuiltCold; scenario='cavalier-own-cold'; status='PASS'; relationshipState='Unmounted'
+    nativeCastRequestCount=3;dispatchAcceptedCount=3;registeredRelationshipShellCount=3;relationshipProcessBindingCount=3;dispatchRejectedCount=0}
+Assert-KmcLionCommands $controls
+foreach ($field in 'nativeCastRequestCount','dispatchAcceptedCount','registeredRelationshipShellCount','relationshipProcessBindingCount','dispatchRejectedCount') {
+    foreach ($offset in 1,-1) {
+        $wrongCount=$controls.Clone(); $wrongCount[$field]+=$offset
+        Deny-Example { Assert-KmcLionCommands $wrongCount } 'Wrong Lion command count'
+    }
+}
+$wrongRun=$controls.Clone(); $wrongRun.runId='cav08-own-cold-09'
+Deny-Example { Assert-KmcLionCommands $wrongRun } 'Wrong Lion command scope'
 Confirm-Condition $true 'new Lion pair, mounted walk and final dismount'
 Deny-Example { Test-LionRide { $rows[0].state.pairs = @($mounted) } } 'still seated'
 Deny-Example { Test-LionRide { $rows[0].state.bondTrace[0].mounted = $true } } 'still seated'

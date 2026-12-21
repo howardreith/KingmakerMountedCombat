@@ -681,6 +681,16 @@ function Get-KmcOwnControlOwners($Holder) {
     return $ids
 }
 
+function Assert-KmcLionCommands($Game) {
+    if ($Game.scenario -cne 'cavalier-own-cold' -or !(Test-KmcLionReload $Game.runId) -or
+        $Game.status -cne 'PASS' -or $Game.relationshipState -cne 'Unmounted') { throw 'Wrong Lion command scope.' }
+    # Two dismounts and one mount. A ground order adds no control cast.
+    foreach ($name in 'nativeCastRequestCount','dispatchAcceptedCount','registeredRelationshipShellCount','relationshipProcessBindingCount','dispatchRejectedCount') {
+        $expected = if ($name -ceq 'dispatchRejectedCount') { 0 } else { 3 }
+        if (!(Test-KmcPlanInteger $Game.$name) -or $Game.$name -ne $expected) { throw "Wrong Lion command count for $name." }
+    }
+}
+
 # The primary activation identity can persist until combat ends. The ordinary
 # absence check stays mandatory unless the two native terminal samples agree.
 function Assert-KmcOwnFinalActivation($Game, $Party) {
