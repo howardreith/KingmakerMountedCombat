@@ -97,6 +97,19 @@ function Assert-KmcOwnLines([string[]]$Before, [string[]]$After, [string]$What) 
         throw "$What`: $((@($new) + @($left | ForEach-Object { "<= $_" }) | Select-Object -First 3) -join '; ')."
     }
 }
+# These three alternative racial selections use the actual race suffix as
+# part of the serialized asset ID. Keep the full row in every comparison.
+function Test-KmcOwnRacialOrigin($Row) {
+    if ($Row[1] -ne 1 -or $Row[3] -isnot [array] -or $Row[3].Count) { return $false }
+    $expected = switch -CaseSensitive ($Row[0]) {
+        { [string]::Equals($_, 'GiantAncestery:d9969457005644ccb06bb6ee5e618f6c', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection0HumanRace:be2a58faae6f480cb2458d755548f4a00HumanRace' }
+        { [string]::Equals($_, 'FleetOfFoot:69729a2a79e640ffa238bb489d6b2eb0', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection0HalflingRace:be2a58faae6f480cb2458d755548f4a00HalflingRace' }
+        { [string]::Equals($_, 'FeyThoughtsBaseFeatureHalfling:e3a4d3b93a2c42d68d42c0b878abb2d3', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection1HalflingRace:be2a58faae6f480cb2458d755548f4a01HalflingRace' }
+        default { return $false }
+    }
+    return [string]::Equals($Row[2], $expected, [StringComparison]::Ordinal)
+}
+
 function Get-KmcOwnOrigins($Unit, [switch]$Returned) {
     if ($Unit.origins -isnot [array]) { throw "Missing grant sources on $($Unit.id)." }
     $facts = New-Object 'System.Collections.Generic.List[string]' (,[string[]]@($Unit.features))
@@ -104,7 +117,7 @@ function Get-KmcOwnOrigins($Unit, [switch]$Returned) {
     if ($Returned) { foreach ($pair in $Unit.loans) { if ($pair[1]) { $loans.Add("$($pair[0]):1") } } }
     foreach ($row in $Unit.origins) {
         if ($row -isnot [array] -or $row.Count -ne 4 -or $row[0] -isnot [string] -or -not (Test-KmcPlanInteger $row[1]) -or
-            ($null -ne $row[2] -and ($row[2] -isnot [string] -or $row[2] -cnotmatch ':[0-9a-f]{32}(#.+)?$')) -or
+            ($null -ne $row[2] -and ($row[2] -isnot [string] -or ($row[2] -cnotmatch ':[0-9a-f]{32}(#.+)?$' -and !(Test-KmcOwnRacialOrigin $row)))) -or
             $row[3] -isnot [array]) { throw "Malformed grant source on $($Unit.id)." }
         $key = "$($row[0]):$($row[1])"
         if (-not $facts.Remove($key)) { throw "Unmatched grant source for $key on $($Unit.id)." }
