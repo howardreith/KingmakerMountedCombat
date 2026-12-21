@@ -67,6 +67,15 @@ $script:KmcOwnRoutes = [ordered]@{
     'cav08-lion-cold-05' = 'cav08-plan-lion-keep-05'
 }
 function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
+
+# Only the cold Lion consumer resumes active orders inside its load-only scope.
+# Do not publish the class, replace an earlier file or adopt a stale authorization.
+function New-KmcLionLaunchPhase([string]$State, [string]$Scenario, [string]$RunId) {
+    if ($Scenario -cne 'cavalier-own-cold' -or !(Test-KmcLionReload $RunId)) { throw 'Not an admitted Lion reload.' }
+    if (Test-Path -LiteralPath (Join-Path $State 'cavalier-publication-authorization.json') -ErrorAction Stop) { throw 'Unexpected publication authorization on Lion reload.' }
+    $path = Join-Path $State 'cavalier-publication-live.lock'
+    return [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
+}
 function Test-KmcLionWriter([string]$RunId) { return $RunId -clike 'cav08-plan-lion-keep-*' -and (Test-KmcOwnWriter $RunId) }
 function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin $script:KmcOwnRoutes.Values }
 function Get-KmcOwnColdAttempts { return @($script:KmcOwnRoutes.Keys) }

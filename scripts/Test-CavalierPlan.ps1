@@ -169,7 +169,7 @@ $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-King
 Check ($launcher -match 'Write-KmcJsonAtomic \$requestPath \$request\n[^\n]*\n\s*\$validatedRequestHash=Get-KmcSha256 \$requestPath\n\s*& \(Join-Path \$repoRoot ''scripts\\runtime\\Test-RuntimeRequest\.ps1''\)' -and
     $launcher -match '\$requestHash=Get-KmcSha256 \$requestPath\n\s*if\(\$requestHash-cne\$validatedRequestHash\)\{throw') 'the launcher pins exactly the request bytes its reader validated'
 $host1 = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs')).Replace("`r", '')
-Check ([regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Z]').Count -eq [regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Za-z]+\([^;]*, PlanLive\)').Count -and $host1 -match 'if \(!PlanHeld\(\)\) throw [^\n]*\n\s*if \(!PlanWriting\(\)\) fixtureAdmission\.AssertLive\(\);' -and [regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierOwn.cs')), 'planSaving = (true|false);').Count -eq 2) 'every plan sequence runs under the launch phase, the lock and the whole admission; only the one write waits under its own bound authority'
+. (Join-Path $PSScriptRoot 'cavalier/CavalierLionCustodyCases.ps1')
 Check ($host1 -match 'yield return PlanStep\(game, graph, step, result\);\n[^\n]*\n[^\n]*\n\s*if \(planTrace\.Unused != 0\) throw') 'a declared value a step did not use ends the run at that step'
 
 # ---- 2. the readers on offline runs

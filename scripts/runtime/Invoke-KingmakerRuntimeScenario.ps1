@@ -441,6 +441,10 @@ $cavalierLivePath=Join-Path (Join-Path $labRoot 'runtime-state') 'cavalier-publi
 $cavalierLiveStream=$null
 $cavalierAuthorizationIssued=$false
 $cavalierLiveCreated=$false
+$lionColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcLionReload $RunId)
+if ($lionColdPhase -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
+    throw 'An earlier Cavalier launch phase or authorization needs verification before the Lion reload.'
+}
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
 # asked, so a refused shape is never recorded as a native attempt of the sprint batch.
 # The no-save schema-v1 scenarios: the mod-load smoke and the Cavalier's lab-only private publication (main menu only).
@@ -1421,6 +1425,10 @@ try{
         # The launch phase itself: held open with write access until settlement begins (closing a handle cannot fail).
         $cavalierAuthorizationIssued=$true
         $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
+        $cavalierLiveCreated=$true
+    } elseif ($lionColdPhase) {
+        # Same immediate revocation on failure and settlement. No publication token.
+        $cavalierLiveStream=New-KmcLionLaunchPhase $runtimeState $Scenario $actualRunId
         $cavalierLiveCreated=$true
     }
     $startSteam = { [void](Start-Process -FilePath $SteamPath -ArgumentList $arguments -WindowStyle Hidden -PassThru) }

@@ -88,6 +88,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Party cold custody");
         }
 
+        // The cold ride has the launcher's live phase and a read-only load scope.
+        // It never acquires the plan writer's publication or save authority.
+        private void LionRideLive(Game game)
+        {
+            if (!PlanHeld()) throw new InvalidOperationException("Lion cold action lost its launch phase or transaction lock");
+            PartyCustody(game);
+            if (game.Player.IsInCombat || SavesOutstanding(out _) != null)
+                throw new InvalidOperationException("Lion cold action encountered combat or a save");
+        }
+
         // Native Will saves (Banner probe contexts) and attack rolls (an ally target, never the hostile) for every party unit. A handler
         // with a lasting response skips its category for the whole party; into["probeGuard"] names each (unit:fact:component).
         private static JArray PartyProbes(CavalierClassGraph graph, UnitEntityData[] all, UnitEntityData main, UnitEntityData other, string hostile, JObject into)
@@ -240,11 +250,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var use = new JObject();
                 party["ride"] = use;
-                wait = PlanFlatten(LionRide(game, graph, use), () => {
-                    PartyCustody(game);
-                    if (game.Player.IsInCombat || SavesOutstanding(out _) != null)
-                        throw new InvalidOperationException("Lion cold action encountered combat or a save");
-                });
+                wait = PlanFlatten(LionRide(game, graph, use), () => LionRideLive(game));
                 try { while (wait.MoveNext()) yield return null; }
                 finally { (wait as IDisposable)?.Dispose(); }
             }

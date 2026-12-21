@@ -466,6 +466,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         var start = horse.Position;
                         var walk = PlanFlatten(PlanWalk(rider, LionGoal(game, rider, horse), result), () =>
                         {
+                            LionRideLive(game);
                             if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) ||
                                 !ReferenceEquals(current.Mount, horse) || !ReferenceEquals(current.Rider, rider))
                                 throw new InvalidOperationException("Lion lost its mounted pair during the order");
