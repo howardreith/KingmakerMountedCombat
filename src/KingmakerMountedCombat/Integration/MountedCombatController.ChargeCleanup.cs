@@ -42,6 +42,7 @@ namespace KingmakerMountedCombat.Integration
             internal string ProcessObservationError;
             internal bool Committed => Shell != null && Shell.IsActed;
             internal bool AdmittedTurnBased;
+            internal MountedChargeOpening Opening;
         }
 
         private ChargeOwner chargeOwner;
@@ -75,6 +76,7 @@ namespace KingmakerMountedCombat.Integration
                 })),
                 ["rider"] = owner.Rider?.UniqueId, ["mount"] = owner.Mount?.UniqueId, ["target"] = owner.Target?.UniqueId,
                 ["generation"] = owner.Generation, ["state"] = owner.Ownership.State.ToString(), ["admittedTurnBased"] = owner.AdmittedTurnBased,
+                ["opening"] = owner.Opening != null, ["joined"] = owner.Opening?.Joined == true,
                 ["cleanupRequested"] = owner.Ownership.CleanupRequested, ["attempts"] = owner.Ownership.AttemptCount,
                 ["committed"] = owner.Committed, ["commandTerminal"] = owner.Command == null || owner.Command.IsFinished,
                 ["riderSlotReleased"] = owner.Command == null || owner.RiderCommands.Standard != owner.Command,
@@ -198,6 +200,8 @@ namespace KingmakerMountedCombat.Integration
                 relationship.Mount.Commands, shell, relationship.MountedPairGeneration, Time.frameCount);
             chargeOwner.PairOwner = relationship.Ownership.FindActive(rider);
             chargeOwner.AdmittedTurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
+            if (!rider.IsInCombat && !chargeOwner.AdmittedTurnBased)
+                chargeOwner.Opening = new MountedChargeOpening(Kingmaker.Game.Instance.Player, shell);
         }
 
         // Native AddToQueue runs at once when the slot is free, and that Run interrupts the paired slot: for a live charge it would

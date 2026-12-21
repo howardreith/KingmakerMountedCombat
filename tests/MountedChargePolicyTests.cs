@@ -90,7 +90,80 @@ namespace KingmakerMountedCombat.Tests
                 Refuses(request => request.ExactPair = false, MountedCombatRejectionCode.RelationshipInvalidated, "a foreign pair");
                 Refuses(request => request.RiderDirectlyControllable = false, MountedCombatRejectionCode.WrongActorOrSelection, "an uncontrollable rider");
                 Refuses(request => request.LifecycleBoundary = true, MountedCombatRejectionCode.LifecycleBoundary, "a lifecycle boundary");
-                Refuses(request => request.InCombat = false, MountedCombatRejectionCode.NotInCombat, "a charge out of combat");
+                Refuses(request => request.InCombat = false, MountedCombatRejectionCode.NotInCombat, "no ready opening pair");
+            });
+
+            runner.Run("mounted real-time opener uses the ordinary target, actor, and route checks before initiative", () =>
+            {
+                System.Action<MountedChargeRequest> open = r =>
+                {
+                    r.InCombat = false;
+                    r.RiderCanActInCombat = false;
+                    r.OpeningReady = true;
+                };
+                TestRunner.True(Evaluate(open).IsAllowed, "Legal real-time opener refused.");
+                Refuses(r => { open(r); r.TurnBasedSetting = true; }, MountedCombatRejectionCode.NotInCombat, "initiative transition");
+                Refuses(r => { open(r); r.TurnBased = true; }, MountedCombatRejectionCode.NotInCombat, "inconsistent turn");
+                Refuses(r => { open(r); r.LifecycleBoundary = true; }, MountedCombatRejectionCode.LifecycleBoundary, "loading");
+                Refuses(r => { open(r); r.TargetVisible = false; }, MountedCombatRejectionCode.TargetNotVisible, "invisible enemy");
+                Refuses(r => { open(r); r.TargetHostile = false; }, MountedCombatRejectionCode.TargetNotHostile, "neutral");
+                Refuses(r => { open(r); r.StraightRoute = false; }, MountedCombatRejectionCode.NoPath, "blocked opener");
+                Refuses(r => { open(r); r.LandingBlocked = true; }, MountedCombatRejectionCode.NoPath, "occupied landing");
+                Refuses(r => { open(r); r.Distance = 4f; }, MountedCombatRejectionCode.OutsideSupportedRange, "short opener");
+                Refuses(r => { open(r); r.Distance = 31f; }, MountedCombatRejectionCode.OutsideSupportedRange, "long opener");
+                Refuses(r => { open(r); r.TargetAlreadyInReach = true; }, MountedCombatRejectionCode.OutsideSupportedRange, "in reach");
+                Refuses(r => { open(r); r.WeaponIsRanged = true; }, MountedCombatRejectionCode.MountedRangedUnsupported, "bow opener");
+                Refuses(r => { open(r); r.MountCanMove = false; }, MountedCombatRejectionCode.WrongActionState, "disabled mount");
+                Refuses(r => { open(r); r.MountHasMoved = true; }, MountedCombatRejectionCode.WrongActionState, "spent mount movement");
+                Refuses(r => { open(r); r.MountStandardSpent = true; }, MountedCombatRejectionCode.WrongActionState, "spent mount");
+                Refuses(r => { open(r); r.RiderMoveCooldown = 3f; }, MountedCombatRejectionCode.WrongActionState, "spent rider movement");
+                Refuses(r => { open(r); r.RiderStandardCooldown = 6f; }, MountedCombatRejectionCode.WrongActionState, "spent rider");
+                TestRunner.True(Evaluate(r => { open(r); r.DeliveringOwnShell = true; r.RiderStandardCooldown = 6f;
+                    r.RiderMoveCooldown = 3f; }).IsAllowed, "The exact paid shell was charged twice.");
+                foreach (var joined in new[] { false, true })
+                {
+                    System.Action<MountedChargeRequest> deliver = r =>
+                    {
+                        open(r);
+                        r.OpeningDelivery = r.DeliveringOwnShell = true;
+                        r.InCombat = r.RiderCanActInCombat = joined;
+                        r.RiderStandardCooldown = 6f;
+                    };
+                    TestRunner.True(Evaluate(deliver).IsAllowed, "Lost own paid delivery across entry.");
+                    Refuses(r => { deliver(r); r.MountHasMoved = true; }, MountedCombatRejectionCode.WrongActionState, "mount spent across entry");
+                    Refuses(r => { deliver(r); r.OpeningReady = false; }, MountedCombatRejectionCode.NotInCombat, "unrelated world");
+                    Refuses(r => { deliver(r); r.InCombat = true; r.RiderCanActInCombat = false; },
+                        MountedCombatRejectionCode.WrongActionState, "native initiative pending");
+                }
+                Refuses(r => { open(r); r.DeliveringOwnShell = true; r.TargetValid = false; },
+                    MountedCombatRejectionCode.TargetInvalid, "lost target after payment");
+            });
+
+            runner.Run("surprise restrictions also apply at shell targeting and delivery", () =>
+            {
+                foreach (var able in new[] { true, false })
+                    Refuses(r => { r.TurnBased = true; r.Surprising = true; r.RiderCanActInCombat = able; },
+                        MountedCombatRejectionCode.WrongActionState, "surprise without a native shell exemption");
+            });
+
+            runner.Run("real-time Charge may cross party entry once for the original player and shell only", () =>
+            {
+                var player = new object();
+                var shell = new object();
+                TestRunner.True(!MountedChargeOpening.CanContinue(false, false, false), "Queued shell survived unrelated combat entry.");
+                TestRunner.True(MountedChargeOpening.CanContinue(false, false, true), "Lost the active execution after shell termination.");
+                TestRunner.True(MountedChargeOpening.CanContinue(false, true, false), "Lost the starting shell.");
+                TestRunner.True(MountedChargeOpening.CanContinue(true, false, false), "Lost the delivered child.");
+                var opening = new MountedChargeOpening(player, shell);
+                TestRunner.True(!opening.TryJoin(new object(), shell), "Reused an opener after load.");
+                TestRunner.True(!opening.TryJoin(player, new object()), "Transferred the permission to a replacement cast.");
+                for (var frame = 0; frame < 4; frame++)
+                    TestRunner.True(opening.Pending(player, shell), "Pre-aggro update treated an opener as combat end.");
+                TestRunner.True(opening.TryJoin(player, shell) && opening.Joined, "Lost the opener on entry.");
+                TestRunner.True(opening.Matches(player, shell), "Late delivery lost its own context.");
+                TestRunner.True(!opening.Pending(player, shell), "Combat end retained a joined opener.");
+                TestRunner.True(!opening.TryJoin(player, shell), "Reused an opener on another boundary.");
+                TestRunner.True(!new MountedChargeOpening(player, null).TryJoin(player, null), "Missing shell counted as exact.");
             });
 
             runner.Run("mounted charge requires a living visible hostile attackable target", () =>

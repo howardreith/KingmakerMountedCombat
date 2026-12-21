@@ -2,6 +2,36 @@ using System.Globalization;
 
 namespace KingmakerMountedCombat.Domain
 {
+    // Per-owner, transient permission. It cannot be transferred to another shell or another game.
+    public sealed class MountedChargeOpening
+    {
+        private readonly object player;
+        private readonly object shell;
+        public bool Joined { get; private set; }
+
+        public MountedChargeOpening(object player, object shell)
+        {
+            this.player = player;
+            this.shell = shell;
+        }
+
+        public bool Matches(object currentPlayer, object currentShell) =>
+            player != null && shell != null &&
+            ReferenceEquals(player, currentPlayer) && ReferenceEquals(shell, currentShell);
+
+        public bool Pending(object currentPlayer, object currentShell) => !Joined && Matches(currentPlayer, currentShell);
+
+        public static bool CanContinue(bool residentChild, bool shellStartedInSlot, bool ownsLiveProcess) =>
+            residentChild || shellStartedInSlot || ownsLiveProcess;
+
+        public bool TryJoin(object currentPlayer, object currentShell)
+        {
+            if (!Pending(currentPlayer, currentShell)) return false;
+            Joined = true;
+            return true;
+        }
+    }
+
     // Chunk 6B increment 6B.2: the availability and targeting policy of the pair-owned Mounted Charge.
     // Pure: every input is a value read elsewhere from live native state, so the decision is unit-testable
     // and the same decision serves availability, prediction, targeting, click admission and execution
@@ -19,6 +49,10 @@ namespace KingmakerMountedCombat.Domain
         public bool RiderDirectlyControllable;
         public bool LifecycleBoundary;
         public bool InCombat;
+        public bool OpeningReady;
+        public bool OpeningDelivery;
+        public bool TurnBasedSetting;
+        public bool Surprising;
         public bool TurnBased;
         public bool RiderTurn;
         public bool TurnActingOrPreparing;
@@ -121,9 +155,22 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Mounted Charge is unavailable across a mounted lifecycle boundary.", MountedCombatRejectionCode.LifecycleBoundary);
             }
 
-            if (!request.InCombat)
+            if (request.Surprising)
             {
-                return Refuse("Mounted Charge requires combat.", MountedCombatRejectionCode.NotInCombat);
+                return Refuse(MountedChargeSafetyPolicy.SurpriseFeedback, MountedCombatRejectionCode.WrongActionState);
+            }
+
+            // Outside combat the native turn controller is inactive even when the setting is on.
+            // Do not let a paid real-time shell straddle initiative and the first native Prepare.
+            if (!request.InCombat || request.OpeningDelivery)
+            {
+                if (request.TurnBased || request.TurnBasedSetting)
+                    return Refuse("Mounted Charge must wait for the rider's turn in turn-based mode.", MountedCombatRejectionCode.NotInCombat);
+                if (!request.OpeningReady || request.OpeningDelivery && !request.DeliveringOwnShell)
+                    return Refuse("Mounted Charge requires a ready pair and the rider's Charge before combat.", MountedCombatRejectionCode.NotInCombat);
+                if (!request.DeliveringOwnShell && request.RiderMoveCooldown > 0.001f ||
+                    request.MountHasMoved || request.MountStandardSpent)
+                    return Refuse("Mounted Charge requires both the rider and mount to have their actions available.", MountedCombatRejectionCode.WrongActionState);
             }
 
             if (!request.TargetValid)
@@ -161,7 +208,7 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Mounted Charge requires an idle pair.", MountedCombatRejectionCode.AlreadyActiveCommand);
             }
 
-            if (!request.RiderCanActInCombat)
+            if (request.InCombat && !request.RiderCanActInCombat)
             {
                 return Refuse("Mounted Charge requires a rider who can act.", MountedCombatRejectionCode.WrongActionState);
             }

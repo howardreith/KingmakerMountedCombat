@@ -1058,7 +1058,7 @@ namespace KingmakerMountedCombat.Integration
             }
             else if (stockIntent.ObserveCombatEnded(IsPairInCombat()) ||
                 !HasStockAttackIntent && !IsPairInCombat() &&
-                (ArmedAction != MountedCombatActionKind.None || HasActiveCommand))
+                (ArmedAction != MountedCombatActionKind.None || HasActiveCommand && !HasPendingOpeningCharge()))
             {
                 Cancel("combat ended");
             }

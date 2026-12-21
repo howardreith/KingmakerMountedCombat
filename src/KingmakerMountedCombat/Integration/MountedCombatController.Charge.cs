@@ -97,6 +97,23 @@ namespace KingmakerMountedCombat.Integration
             relationship.Mount.Commands.InterruptAll(existing => true);
         }
 
+        // Pre-initiative CanActInCombat is false by definition. Read ordinary actor state
+        // and the active stock fact here, without querying availability recursively.
+        private static bool OpeningPairReady(UnitEntityData rider, UnitEntityData mount, bool delivering)
+        {
+            var game = Game.Instance;
+            if (game?.Player == null || !delivering && game.Player.IsInCombat ||
+                game.CurrentMode != Kingmaker.GameModes.GameModeType.Default && game.CurrentMode != Kingmaker.GameModes.GameModeType.Pause ||
+                rider?.Descriptor?.State == null || mount?.Descriptor?.State == null || !delivering && mount.IsInCombat ||
+                !rider.IsInState || !mount.IsInState || !rider.IsInGame || !mount.IsInGame ||
+                !rider.Descriptor.State.IsConscious || !mount.Descriptor.State.IsConscious ||
+                !rider.Descriptor.State.CanAct || !mount.Descriptor.State.CanAct ||
+                rider.Descriptor.State.Prone.Active || mount.Descriptor.State.Prone.Active ||
+                NativeActorCapability.Read(rider).CanNotAttack) return false;
+            return rider.Descriptor.Abilities.Enumerable.Any(fact => fact.Active &&
+                ReferenceEquals(fact.Data?.Caster?.Unit, rider) && MountedChargeSafetyService.IsExactNativeCharge(fact.Data));
+        }
+
         private MountedChargeRequest CaptureMountedChargeRequest(UnitEntityData caster, UnitEntityData target,
             AbilityExecutionContext context = null)
         {
@@ -106,6 +123,9 @@ namespace KingmakerMountedCombat.Integration
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             var weapon = rider?.GetFirstWeapon();
             var targetState = target?.Descriptor?.State;
+            var delivering = DeliveringOwnChargeShell(context, caster);
+            var openingDelivery = delivering && chargeOwner?.Opening != null;
+            var opening = rider != null && (!rider.IsInCombat || openingDelivery);
             var request = new MountedChargeRequest
             {
                 FeatureEnabled = settings.EnableMountedCharge && settings.EnableUnsafeMovementExperiment,
@@ -116,6 +136,12 @@ namespace KingmakerMountedCombat.Integration
                 LifecycleBoundary = relationship.State == RelationshipState.Faulted || ChargeAdmissionFenced || ChargeNativeWorldLoading ||
                     chargeOwner?.Ownership.CleanupRequested == true,
                 InCombat = rider != null && rider.IsInCombat,
+                TurnBasedSetting = opening && Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue,
+                OpeningDelivery = openingDelivery,
+                OpeningReady = opening && (!delivering || openingDelivery &&
+                    chargeOwner.Opening.Matches(Game.Instance?.Player, chargeOwner.Shell)) &&
+                    OpeningPairReady(rider, mount, openingDelivery),
+                Surprising = turnBased && rider != null && rider.IsSurprising(),
                 TurnBased = turnBased,
                 RiderTurn = turn != null && turn.Unit == rider,
                 TurnActingOrPreparing = turn != null &&
@@ -137,7 +163,7 @@ namespace KingmakerMountedCombat.Integration
                 AlreadyActiveCommand = HasActiveDoorInteraction || pendingDoorSettlement?.RecoveryMove != null || context == null && chargeOwner?.Command != null ||
                     chargeOwner != null && context != null && !OwnsChargeDelivery(context),
                 MountCommandsIdle = mount?.Commands != null && mount.Commands.Raw.All(command => command == null || command.IsInterruptible),
-                DeliveringOwnShell = DeliveringOwnChargeShell(context, caster),
+                DeliveringOwnShell = delivering,
                 MountCanMove = mount?.Descriptor?.State != null && mount.Descriptor.State.CanMove,
                 MountAddressable = !turnBased || unifiedTurn.CanAddressActor(mount, turn),
                 MountHasMoved = mount != null && (mount.CombatState.Cooldown.MoveAction > 0.001f ||
