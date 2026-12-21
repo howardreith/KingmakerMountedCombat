@@ -65,10 +65,56 @@ class UnitCommands
     public bool Locked;
     public bool HasUniterrapitble() => Locked;
     public bool Contains(UnitCommand c) => Standard == c;
+    public Controller Combat;
+    public UnitEntityData Owner;
+    public int Immediate, Promotions, Clears;
+    // Installed 060026BB -> B9. Only an occupied slot takes B8.
+    public void AddToQueueFirst(UnitCommand command) => AddToQueueOrRun(command,true);
+    public void AddToQueueOrRun(UnitCommand command, bool first)
+    {
+        if (!Combat.AdmitChargeEnqueueOrRun(this,command,first)) return;
+        if (GetCommand(command.Type) == null) { Run(command,false,false); return; }
+        if (!Combat.AdmitChargeCommand(this,command,MountedChargeRequestRoute.Enqueue)) return;
+        if (command.Executor == null) command.Init(Owner);
+        if (first) Queue.AddFirst(command); else Queue.AddLast(command);
+    }
+    // No previous command to merge, no special handler or slot lock.
+    void Run(UnitCommand command, bool fromQueue, bool doNotClearQueue)
+    {
+        var route = fromQueue ? MountedChargeRequestRoute.QueuePromotion : MountedChargeRequestRoute.Run;
+        if (!Combat.AdmitChargeCommand(this,command,route)) return;
+        if (!fromQueue)
+        {
+            Immediate++;
+            if (command.Executor == null) command.Init(Owner);
+            if (!doNotClearQueue) { Clears++; Queue.Clear(); }
+        }
+        else Promotions++;
+        Standard = command;
+    }
+    public void Promote()
+    {
+        if (Standard != null || Queue.Count == 0) return;
+        var command = Queue.First.Value;
+        Queue.RemoveFirst();
+        Run(command,true,false);
+    }
     public void InterruptAll(Func<UnitCommand,bool> match)
     {
         if (Standard != null && match(Standard)) { Standard.Interrupt(false); Standard = null; }
         foreach (var c in Queue.Where(match).ToArray()) { c.Interrupt(false); Queue.Remove(c); }
+    }
+}
+class OrdinaryFollowUp : UnitCommand
+{
+    public UnitEntityData Target;
+    public int Acts;
+    // Only the admitted command on its native slot can reach the act callback.
+    public void OnAct(UnitCommands commands)
+    {
+        if (commands.Standard != this || IsStarted || IsFinished || Executor != commands.Owner) return;
+        IsStarted = IsActed = true;
+        Acts++;
     }
 }
 class UnitCommand
@@ -194,9 +240,10 @@ class Controller
     {
         if (!OwnsChargeDelivery(context) || !MountedChargePolicy.Evaluate(CaptureMountedChargeRequest(rider,target,context)).IsAllowed)
             return false;
-        chargeOwner.Command = activeCommand = new MountedPairAttackCommand();
-        Rider.Commands.Queue.AddFirst(activeCommand);
-        return true;
+        var command = chargeOwner.Command = activeCommand = new MountedPairAttackCommand();
+        var queuedContainer = rider.Commands;
+        /*HANDOFF*/
+        return command.Executor == rider && (queuedContainer.Contains(command) || queuedContainer.Queue.Contains(command));
     }
     // Execute the stock prefix and Run gate. The facade models the installed
     // Run-before-decrement ordering and a later rule for accepted requests.
@@ -276,6 +323,10 @@ class Controller
     }
     void DeliveryCase(string which)
     {
+        var slots = Rider.Commands;
+        slots.Combat = this;
+        slots.Owner = Rider;
+        bool following = which == "successor" || which == "resident";
         var service = NativeMountedAbilityBridge.Service = new NativeMountedControlService(this);
         var shell = Shell();
         if (!AdmitChargeCommand(Rider.Commands,shell)) throw new Exception("Missing lawful opener");
@@ -311,9 +362,9 @@ class Controller
         }
         bool pending = iterator.MoveNext();
         bool valid = before || party || which == "rider" || which == "mount" || which == "both" || which == "pause" ||
-            which == "just-in-time" || which == "successor";
+            which == "just-in-time" || following;
         bool waited = pending && iterator.Current == null && service.Attempts == 0 && activeCommand == null;
-        var follower = new UnitCommand();
+        var follower = new OrdinaryFollowUp { Target = enemy };
         if (which == "started")
         {
             // Simulate Start with the command resident, before any displacement.
@@ -350,14 +401,13 @@ class Controller
             }
             if (which == "pause")
                 Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0, "paused simulation does not advance deadline");
-            if (which == "successor")
+            if (following)
             {
-                shell.IsFinished = true;
-                Rider.Commands.Standard = null;
-                Check(!AdmitChargeCommand(Rider.Commands,new UnitCommand()) && !AdmitsReaction(Rider.Commands),
-                    "retired shell still owns the pending process against Run and a paid reaction");
-                Check(!AdmitChargeEnqueueOrRun(Rider.Commands,follower,false) && Rider.Commands.Queue.Single() == follower,
-                    "explicit follower waits without replacing the pending process");
+                Check((slots.Standard == null) == (which == "successor") && !AdmitChargeCommand(slots,new UnitCommand()) &&
+                    !AdmitsReaction(slots), "committed shell owns the pending process " + which);
+                slots.AddToQueueOrRun(follower,false);
+                Check(slots.Queue.SingleOrDefault() == follower && follower.Executor == Rider && !follower.IsStarted,
+                    "explicit follower waits " + which);
             }
             if (which == "player") Game.Instance.Player = new object();
             if (which == "stop") TryDrainChargeOwnership("stop");
@@ -392,18 +442,34 @@ class Controller
             Game.Instance.GameTime = TimeSpan.FromMilliseconds(12010);
             Check(activeCommand != null && AllowChargeExecution(activeCommand), "ready child inherits no expired wait");
         }
+        if (following)
+        {
+            Check(slots.Queue.Count(c => c == follower) == 1 && slots.Queue.Last.Value == follower &&
+                !follower.IsStarted && service.Delivered == 1 && slots.Clears == 0,
+                "follow-up preserved through AddToQueueFirst " + which + " immediate=" + slots.Immediate);
+            if (slots.Standard == shell) { shell.IsFinished = true; slots.Standard = null; }
+            slots.Promote();
+            Check(slots.Standard == activeCommand && AllowChargeExecution(activeCommand), "one resident child " + which);
+            activeCommand.IsStarted = true;
+        }
         shell.ExecutionProcess.IsEnded = true;
         if (activeCommand != null) activeCommand.IsFinished = true;
         UpdateChargeCleanup();
-        Check(!HasChargeOwnership && (which == "successor" ? Rider.Commands.Queue.Single() == follower :
-            Rider.Commands.Queue.Count == 0), "settled " + which);
-        if (which == "successor")
+        Check(!HasChargeOwnership && (following ? slots.Queue.SingleOrDefault() == follower :
+            slots.Queue.Count == 0), "settled " + which);
+        if (following)
         {
-            Rider.Commands.Queue.RemoveFirst();
-            Check(AdmitChargeCommand(Rider.Commands,follower,MountedChargeRequestRoute.QueuePromotion) &&
-                StockRequest(Rider,enemy) && Rider.CombatState.AttackOfOpportunityCount == 0 &&
-                runs == 1 && rules == 1 && initiator == Rider && victim == enemy,
-                "follower and stock request progress after retirement");
+            if (slots.Standard == activeCommand) slots.Standard = null;
+            var promotions = slots.Promotions;
+            slots.Promote();
+            follower.OnAct(slots);
+            slots.Promote();
+            Check(slots.Promotions == promotions + 1 && slots.Standard == follower && slots.Queue.Count == 0 &&
+                follower.Acts == 1 && follower.Executor == Rider && follower.Target == enemy, "follow-up promoted exactly once " + which);
+            follower.IsFinished = true;
+            slots.Standard = null;
+            Check(StockRequest(Rider,enemy) && Rider.CombatState.AttackOfOpportunityCount == 0 &&
+                runs == 1 && rules == 1 && initiator == Rider && victim == enemy, "stock request after retirement " + which);
         }
     }
     static int Main()
@@ -415,7 +481,7 @@ class Controller
             new Controller().QueueCase(first,which);
         }
         foreach (var which in new[] { "before","started","stop-before","party","rider","mount","both","pause","stop","target","mode","save",
-            "dismount","interrupt","route","incapable","timeout","deadline","just-in-time","reversal","partial-reversal","successor","player","too-close" })
+            "dismount","interrupt","route","incapable","timeout","deadline","just-in-time","reversal","partial-reversal","successor","resident","player","too-close" })
         {
             Game.Instance = new Game();
             new Controller().DeliveryCase(which);

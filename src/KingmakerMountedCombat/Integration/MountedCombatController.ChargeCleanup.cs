@@ -225,8 +225,12 @@ namespace KingmakerMountedCombat.Integration
             if (!AdmitChargeCommand(container, command, MountedChargeRequestRoute.Enqueue)) return false;
             var current = chargeOwner;
             if (current == null || !ChargeLive(current) || !ReferenceEquals(container, current.RiderCommands) ||
-                ReferenceEquals(command, current.Shell) || ReferenceEquals(command, current.Command) ||
-                container.GetCommand(command.Type) != null) return true;
+                ReferenceEquals(command, current.Shell) || container.GetCommand(command.Type) != null) return true;
+            // With Standard free, native AddToQueueFirst calls Run(false, false)
+            // and discards the waiting rider order. Insert only the committed
+            // opener's child ahead of that order. Leave promotion to native.
+            if (ReferenceEquals(command, current.Command) &&
+                (current.Opening == null || !current.Committed || !first || container.Queue.Count == 0)) return true;
             if (command.Executor == null) command.Init(current.Rider);
             if (first) container.Queue.AddFirst(command); else container.Queue.AddLast(command);
             return false;

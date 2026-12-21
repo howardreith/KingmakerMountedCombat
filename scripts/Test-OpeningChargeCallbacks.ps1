@@ -24,6 +24,8 @@ $owner=(Segment $cleanup 'private sealed class ChargeOwner' 'internal JObject La
 $iterator=Segment $deliver 'public override IEnumerator<AbilityDeliveryTarget> Deliver' 'public override void Cleanup'
 $test=[IO.File]::ReadAllText((Join-Path $root 'tests/Chunk7Diagnostics/OpeningChargeCallbacks.cs'))
 $test=$test.Replace('/*OWNER*/',$owner).Replace('/*DELIVERY*/',$iterator)
+$handoff=Segment $charge 'queuedContainer.AddToQueueFirst(command);' 'queuedOnRider = true;'
+$test=$test.Replace('/*HANDOFF*/',$handoff)
 $prefix=Segment (IntegrationSource 'MountedPatchController') 'internal static bool AttackOfOpportunityPrefix(' '// Mounted ranged provocation: the helpers'
 $stock=Segment (IntegrationSource 'MountedCombatController') 'public bool ShouldSuppressStockOpportunityAttack(' 'public bool TryOverrideMountTurnMovement('
 $policy=Segment ([IO.File]::ReadAllText((Join-Path $domain 'MountedCombatAction.cs'))) 'public static class MountedOpportunityIsolationPolicy' 'public sealed class NativeSingleAttackSlotDecision'
