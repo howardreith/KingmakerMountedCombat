@@ -1,9 +1,8 @@
 # All coordinates are world metres. Only an open retreat has an outward
 # direction requirement. Never infer a usable retreat from net displacement.
-function Assert-KmcOrdinaryClick($Result, [bool]$TurnBased, [string]$Motion, [string]$Rider) {
+function Assert-KmcOrdinaryClick($Result, [bool]$TurnBased, [string]$Rider) {
     if ($Result.turnBased -isnot [bool] -or $Result.turnBased -ne $TurnBased -or
         ($Result.routed -and $Result.routed -cne $Result.assignedTarget)) { throw 'Foreign routed target or mode' }
-    Assert-KmcCrowdedPayment $Result $TurnBased $Motion
     if (!$TurnBased) { return }
     $preview = $Result.preview
     if ($Result.ignored -isnot [bool] -or $Result.ignored -or $Result.assignedTarget -isnot [string] -or !$Result.assignedTarget -or
@@ -37,13 +36,92 @@ function Assert-KmcCrowdedPayment($Result, [bool]$TurnBased, [string]$Motion) {
         if ($s.debt[1] -ne $m[0] -or $s.debt[3] -ne $m[1] -or $m[0] -gt $previous[0] -or
             ($TurnBased -and ($m[0] -ne $previous[0] -or $m[1] -lt $previous[1]))) { throw 'Unexpected Move owner or debt' }
         if ($m[1] -gt $previous[1]) {
+            # Both installed UnitMoveTo constructors ignore cooldown. The
+            # delegated Move charge is specific to paired turn-based travel.
+            if (!$TurnBased) { throw 'Unexpected Move increase in real time' }
             if ($Motion -ceq 'rest' -or !($wasLive -or $s.live)) { throw 'Unexpected Move outside mount travel' }
             $paid = $true
         }
         $previous = $m
         $wasLive = Get-KmcPlanField $s 'live'
     }
-    if ($Motion -cne 'rest' -and !$paid) { throw 'UNQUALIFIED. No observed mount Move debit' }
+    if ($TurnBased -and $Motion -cne 'rest' -and !$paid) { throw 'UNQUALIFIED. No observed mount Move debit' }
+}
+
+# Compare the attack-time observations with the last sample before release
+# and the first one after. Event cooldowns are rounded to three decimals.
+function Assert-KmcCrowdedEventPayment($Result, $Attack, $Act, [bool]$TurnBased) {
+    $rider = Get-KmcPlanField $Attack.standing 'rider'
+    $horse = Get-KmcPlanField $Attack.standing 'riderMount'
+    $paid = Get-KmcPlanField $Act 'paid'
+    $release = @($Result.samples | Where-Object { $_.release } | Select-Object -First 1)
+    $before = @($Result.samples | Where-Object { !$_.release -and $_.frame -le $Attack.f } | Select-Object -Last 1)
+    if ($rider -isnot [array] -or $horse -isnot [array] -or $rider.Count -lt 4 -or $horse.Count -lt 4 -or
+        $paid -isnot [array] -or $paid.Count -ne 3 -or $Act.command -ne $Attack.order -or
+        $Act.unit -cne 'rider' -or $Act.to -cne $Attack.to -or !(Test-KmcPlanInteger $Act.f) -or $Act.f -ne $Attack.f -or
+        $release.Count -ne 1 -or $before.Count -ne 1 -or $before[0].order -ne $Attack.order -or
+        $release[0].order -ne $Attack.order -or $release[0].frame -lt $Attack.f) {
+        throw 'UNQUALIFIED. Missing comparable standing, act or release'
+    }
+    foreach ($v in $rider[2],$rider[3],$horse[2],$horse[3],$paid[0],$paid[1]) {
+        if (!(Test-KmcPlanNumber $v) -or !($v -ge 0) -or [double]::IsInfinity($v)) { throw 'UNQUALIFIED. Invalid event cooldown' }
+    }
+    $margin = .00051
+    $at = @($rider[3],$horse[3])
+    foreach ($i in 0,1) {
+        $left = $before[0].movement[$i]
+        $right = $release[0].movement[$i]
+        # No more mount travel at the swing. In RT a timer may count down
+        # across the two samples, never increase. TB is frozen at the stop.
+        if ($at[$i] -gt $left + $margin -or $at[$i] -lt $right - $margin -or
+            ($TurnBased -and $left -ne $right)) { throw 'Contradictory standing Move debit' }
+    }
+    # The act is flushed after the rule. A running timer may already
+    # have decayed from standing, but cannot gain time or pass release.
+    if ($paid[1] -gt $rider[3] -or $paid[1] -lt $release[0].movement[0] - $margin -or
+        ($TurnBased -and $paid[1] -ne $rider[3])) { throw 'Contradictory act Move debit' }
+    if ($horse[2] -ne 0 -or $rider[2] -ne 0 -or $paid[0] -le 0 -or $paid[0] -gt 6 -or
+        ($TurnBased -and $paid[0] -ne 6)) { throw 'Unexpected Standard owner or price' }
+    # No timestamp for a delayed Flush. Only credit a comparable first
+    # release, then allow monotone decay in subsequent real-time samples.
+    if ($release[0].debt[0] -le 0 -or [math]::Abs($release[0].debt[0]-$paid[0]) -gt $margin) {
+        throw 'UNQUALIFIED. Contradictory Standard at first release'
+    }
+    $last = $release[0].debt[0]
+    foreach ($s in $Result.samples) {
+        if ($s.debt[2] -ne 0 -or (!$s.release -and $s.debt[0] -ne 0)) { throw 'Unexpected Standard before release or on mount' }
+        if (!$s.release) { continue }
+        if ($s.debt[0] -gt $last -or ($TurnBased -and [math]::Abs($s.debt[0]-$paid[0]) -gt $margin)) {
+            throw 'Contradictory Standard at release'
+        }
+        $last = $s.debt[0]
+    }
+}
+
+function Assert-KmcCrowdedOutcome($Result, $Attack, $Start, $Act, [bool]$TurnBased, $Motion, $Victim, [hashtable]$Checks = @{}) {
+    $stationary = $Victim -ceq 't-near' -and $Motion -ceq 'retreat' -and $Result.weaponGate.state -ceq 'Admitted'
+    if ($stationary) {
+        Assert-KmcCrowdedGate $Result 'Admitted'
+        $Motion = 'rest'
+    }
+    $issues = [Collections.Generic.List[string]]::new()
+    $Checks.payment = $false
+    try {
+        Assert-KmcCrowdedPayment $Result $TurnBased $Motion
+        Assert-KmcCrowdedEventPayment $Result $Attack $Act $TurnBased
+        if (!(Test-KmcPlanFirstSwing $Start $Act $Act.paid[0])) { throw 'Missing first payment' }
+        $Checks.payment = $true
+    } catch { $issues.Add($_.Exception.Message) }
+    try { Assert-KmcCrowdedTrajectory $Result $Attack $Motion $Victim $Checks }
+    catch { $issues.Add($_.Exception.Message) }
+    if ($issues.Count) {
+        $summary = foreach ($key in 'payment','movement','nominal','production','weapon') {
+            $value = if ($Checks.ContainsKey($key)) { $Checks[$key] } else { 'unmeasured' }
+            "$key=$value"
+        }
+        throw (($issues -join ' / ') + ' [' + ($summary -join ', ') + ']')
+    }
+    if ($stationary) { throw 'UNQUALIFIED D2. Confirmed stationary control, no initial reach rejection.' }
 }
 
 function Assert-KmcCrowdedPosition($Point) {
@@ -147,14 +225,17 @@ function Assert-KmcStrikeGate($Result, $Sample, $Attack, $Earliest) {
             $scale = ($g.radius + 1.1*($g.minimum-$d))/$d
             $point = @(foreach ($i in 0..2) { $Sample.rider[$i]+$scale*($Sample.rider[$i]-$Sample.target[$i]) })
         }
-        if ((Get-KmcCrowdedMechanics $Sample.rider $point) -gt $g.radius + .0001 -or
-            (Get-KmcCrowdedMechanics $Sample.rider $Sample.target) -gt $g.radius + .0001) { throw 'UNQUALIFIED. Outside final weapon gate' }
+        if ((Get-KmcCrowdedMechanics $Sample.rider $point) -gt $g.radius + .0001) { throw 'UNQUALIFIED. Outside final weapon gate' }
     }
     elseif (($g.adapter -cnotin 'unbound','disabled','exempt' -and !($g.adapter -ceq 'weapon' -and
         (Get-KmcPlanField $Attack 'category') -ceq 'Longsword')) -or !(Test-KmcPlanNumber $g.minimum) -or $g.minimum -ne 0 -or
         $g.shifted -isnot [bool] -or $g.shifted -or $g.directSight -isnot [bool] -or !$g.directSight -or
         $g.inRange -isnot [bool] -or !$g.inRange -or (Get-KmcCrowdedDistance $g.target $g.point -Spatial) -gt .001 -or
         (Get-KmcCrowdedMechanics $g.rider $g.point) -gt $g.radius + .0001) { throw 'UNQUALIFIED. Invalid unshifted strike' }
+    # Windup admission does not cover later drift for any adapter.
+    if ((Get-KmcCrowdedMechanics $Sample.rider $Sample.target) -gt $g.radius + .0001) {
+        throw 'UNQUALIFIED. Outside final weapon gate'
+    }
 }
 
 function Assert-KmcCrowdedTrajectory($Result, $Attack, [ValidateSet('approach','retreat','rest')][string]$Motion, [string]$Victim, [hashtable]$Checks = @{}) {

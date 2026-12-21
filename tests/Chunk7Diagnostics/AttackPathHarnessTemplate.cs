@@ -20801,7 +20801,7 @@ namespace Harness
                     ", delta=" + delta + ", requests=" + (c.Combat.StockAttackIntentStartCount - requests) + ", " + end);
             }
 
-            foreach (var path in new[] { "rear", "later", "sealed", "corridor", "clear-238", "clear-250" })
+            foreach (var path in new[] { "rear", "later", "sealed", "corridor", "clear-238", "clear-250", "negative-open", "positive-open" })
             foreach (bool ready in new[] { false, true })
             {
                 var rt = Reach(start, minimum);
@@ -20812,6 +20812,8 @@ namespace Harness
                 rt.RejectPath = move =>
                 {
                     if (move.Travelled.Count == 0) attempts.Add(move.Point);
+                    if (path == "negative-open") return move.Point.x > 1.90f && move.Point.z > -.25f;
+                    if (path == "positive-open") return move.Point.x > 1.90f && move.Point.z < .25f;
                     if (path == "clear-238") return move.Point.x < 2.38f;
                     if (path == "clear-250") return move.Point.x < 2.50f;
                     if (path == "corridor") return move.Point.x < 2.5f;
@@ -20834,6 +20836,14 @@ namespace Harness
                     early |= !rt.Ready[rt.Rider] && UnitAttack.StandardSpends != 0;
                 }
                 var label = "Crowded R2 path " + path + " ready=" + ready + " goals=" + string.Join(",", attempts);
+                if (path == "negative-open" || path == "positive-open")
+                {
+                    Check(!early && attempts.Count > 0 && attempts.Count <= MountedPairAttackCommand.MaximumFailedSightGoals &&
+                        rt.Horse.Position.x > start.x &&
+                        order.NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted &&
+                        UnitAttack.StandardSpends == 1 && UnitAttack.Acts(rt.Rider) == 1, label);
+                    continue;
+                }
                 if (path == "clear-238" || path == "clear-250")
                 {
                     var boundary = path == "clear-238" ? 2.38f : 2.50f;

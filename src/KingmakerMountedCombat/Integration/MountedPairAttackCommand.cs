@@ -882,6 +882,7 @@ namespace KingmakerMountedCombat.Integration
             var found = false;
             var repeated = false;
             var best = float.MaxValue;
+            var lastRetreat = retreat && failedSightGoals.Count + 1 == MaximumFailedSightGoals;
             if (retreat)
             {
                 // Search the gap between rings first, in arrival-radius increments.
@@ -895,13 +896,10 @@ namespace KingmakerMountedCombat.Integration
                     goal = candidate;
                     if (!RepeatsFailedHeading(candidate)) { SightGoalCount++; return true; }
                     repeated = true;
-                    best = GeometryUtils.MechanicsDistance(candidate, mount.Position);
+                    best = lastRetreat ? -OutwardProgress(candidate, away) : GeometryUtils.MechanicsDistance(candidate, mount.Position);
                     found = true;
-                    // Reserve the final trial for depth if the near retreat and
-                    // a lateral probe both failed. Keep the farthest legal edge.
-                    if (failedSightGoals.Count + 1 < MaximumFailedSightGoals) break;
+                    if (!lastRetreat) break;
                 }
-                if (found && failedSightGoals.Count + 1 == MaximumFailedSightGoals) { SightGoalCount++; return true; }
             }
             foreach (var factor in new[] { 0.95f, 0.75f, 0.5f })
                 for (var k = 0; k < 24; k++)
@@ -915,13 +913,20 @@ namespace KingmakerMountedCombat.Integration
                     var distance = GeometryUtils.MechanicsDistance(candidate, mount.Position);
                     if (distance <= SightGoalMinimumTravelMetres || NearFailedSightGoal(candidate)) continue;
                     var sameHeading = retreat && RepeatsFailedHeading(candidate);
-                    // Rank fresh headings first, then shortest travel within each
-                    // group. A longer route in a narrow side lane can still work.
-                    if (!found || (repeated && !sameHeading) || (repeated == sameHeading && distance < best))
-                    { best = distance; goal = candidate; found = true; repeated = sameHeading; }
+                    // After two failures use the deepest untried heading. A deeper
+                    // straight point still competes when sight rules out both sides.
+                    var score = lastRetreat ? -OutwardProgress(candidate, away) : distance;
+                    if (!found || (repeated && !sameHeading) || (repeated == sameHeading && score < best))
+                    { best = score; goal = candidate; found = true; repeated = sameHeading; }
                 }
             if (found) SightGoalCount++;
             return found;
+        }
+
+        private float OutwardProgress(Vector3 candidate, Vector3 away)
+        {
+            var travel = candidate - mount.Position;
+            return travel.x * away.x + travel.z * away.z;
         }
 
         private bool NearFailedSightGoal(Vector3 candidate)

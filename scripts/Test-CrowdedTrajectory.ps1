@@ -156,7 +156,8 @@ Write-Output 'PASS flat contradiction refused and elevated stationary admission 
 $click = [pscustomobject]@{ turnBased=$true; ignored=$false; assignedTarget='one'; routed='one'
     preview=@{highlighted='one';target='one';executor='rider';events=1;conflict=$false}; movementBefore=@(0,0,0,0)
     samples=@(@{movement=@(0,0,0,0);debt=@(6,0,0,0)}) }
-Assert-KmcOrdinaryClick $click $true rest rider
+Assert-KmcCrowdedPayment $click $true rest
+Assert-KmcOrdinaryClick $click $true rider
 foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','routed','missing-route','foreign','absent','conflict','bool-id','array-id') {
     $c = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 6 $click)
     switch ($bad) {
@@ -174,7 +175,7 @@ foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','rou
         bool-id { $c.preview.executor=$true }
         array-id { $c.preview.target=@() }
     }
-    try { Assert-KmcOrdinaryClick $c $true rest rider }
+    try { Assert-KmcCrowdedPayment $c $true rest; Assert-KmcOrdinaryClick $c $true rider }
     catch { if ($_.Exception.Message -notmatch 'Unexpected Move|UNQUALIFIED|Foreign routed') { throw }; continue }
     throw "Accepted contradictory $bad"
 }
@@ -200,13 +201,125 @@ foreach ($tb in $false,$true) {
             foreign-debt { $s.debt[3]=1 }
             bool-debt { $s.debt[3]=$true }
         }
-        $expected = $case -eq 'paid' -or (!$tb -and $case -eq 'decay')
-        try { Assert-KmcOrdinaryClick $c $tb $motion rider; $accepted=$true }
+        $expected = ($tb -and $case -eq 'paid') -or (!$tb -and $case -in 'free','decay')
+        try { Assert-KmcCrowdedPayment $c $tb $motion; $accepted=$true }
         catch { if ($expected -or $_.Exception.Message -notmatch 'Unexpected Move|UNQUALIFIED') { throw }; $accepted=$false }
         if ($accepted -ne $expected) { throw "Movement verdict $case TB=$tb was $accepted" }
         Write-Output "PASS movement $case TB=$tb"
     }
 }
+# Direct helper test. No path, payment or press is inferred from this row.
+foreach ($adapter in 'unbound','disabled','exempt','weapon','enabled') {
+  foreach ($dx in 0,.009,-.009) {
+    $r4 = New-CrowdedTrace
+    $release = $r4.samples[-1]
+    $startGate = $r4.strikeGate
+    $r4.attack | Add-Member NoteProperty category Longsword
+    $startGate.adapter = $r4.weaponGate.adapter = $adapter
+    $startGate.minimum = $r4.weaponGate.minimum = 0
+    if ($adapter -eq 'enabled') { $startGate.minimum = $r4.weaponGate.minimum = 1.9144 }
+    $startGate.radius = $release.pairRadius = 2.2096
+    $startGate.weapon = $r4.weaponGate.weapon = .6096
+    $release.horse = $startGate.horse = @(1.94,0,0)
+    $release.rider = $startGate.rider = @(2.205,0,0)
+    $release.eye = $startGate.eye = @(2.205,1,0)
+    $release.target = @($dx,0,0)
+    try { Assert-KmcStrikeGate $r4 $release $r4.attack 12 }
+    catch {
+        if ($dx -ge 0 -or $_.Exception.Message -notmatch 'Outside final weapon gate|Invalid unshifted strike') { throw }
+        continue
+    }
+    if ($dx -lt 0) { throw 'Accepted a release outside the recorded unshifted rider radius' }
+  }
+  Write-Output "PASS unshifted target drift at release $adapter"
+}
+
+# Independent attack and paid-event clocks. Retain the same order and pose
+# when mutating individual sources so the intended contradiction is decisive.
+foreach ($tb in $true,$false) {
+    foreach ($kind in 'matching','standing','paid','both','missing','frame','extra','late','free','step','rounding','decay','zero','mixed','after','missing-standard','wrong-age','underpaid','stationary') {
+        $t = New-CrowdedTrace
+        $ride = if ($tb -or $kind -eq 'zero') { 0 } else { 1 }
+        $step = if ($tb) { 0 }
+        $t | Add-Member NoteProperty movementBefore @($ride,$ride,$step,$step)
+        foreach ($s in $t.samples) {
+            $r = $h = $ride
+            if ($tb -and $s.frame -ge 12) { $h = .364918 }
+            if (!$tb -and $kind -eq 'decay') { $r = $h = 1 - ($s.frame - 10)*.1 }
+            $std = if ($s.release) { 6 } else { 0 }
+            $s | Add-Member NoteProperty movement @($r,$h,$step,$step)
+            $s | Add-Member NoteProperty debt @($std,$r,0,$h)
+        }
+        $rv = $hv = $ride
+        if ($tb) { $hv = .365 }
+        if (!$tb -and $kind -eq 'decay') { $rv = $hv = .65 }
+        $t.attack.standing.rider = @(2.17,0,0,$rv)
+        $t.attack.standing.riderMount = @(2,0,0,$hv)
+        $start = [pscustomobject]@{ turn=$(if ($tb) {1}); t=2; type='MountedPairAttackCommand' }
+        $act = [pscustomobject]@{ command=14; unit='rider'; to='t-near'; f=14; paid=@(6,$rv,0)
+            t=3; type='MountedPairAttackCommand'; attackAge=0 }
+        if (!$tb) {
+            $act.attackAge=.8
+            $act.paid[0]=5.2
+            $t.samples[-1].debt[0]=5.19998
+            if ($kind -eq 'decay') { $act.paid[1]=.6 }
+        }
+        if ($kind -in 'standing','both','mixed') {
+            $t.attack.standing.rider[3] = $rv + .365
+            $t.attack.standing.riderMount[3] = 0
+        }
+        if ($kind -in 'paid','both') { $act.paid[1] = $rv + .365 }
+        switch ($kind) {
+            missing { $t.attack.standing.riderMount = @(2,0) }
+            frame { $act.f++ }
+            extra { $t.samples[2].debt[2]=6 }
+            late { $t.samples[-1].movement[1] = $t.samples[-1].debt[3] = 2 }
+            free {
+                foreach ($s in $t.samples) { $s.movement[1]=$s.debt[3]=$ride }
+                $t.attack.standing.riderMount[3]=$ride
+            }
+            step { $t.samples[-1].movement[2]=.5 }
+            rounding { $t.attack.standing.riderMount[3] = $hv + .001 }
+            after { $t.samples[-1].debt[0] = 7 }
+            missing-standard { $t.samples[-1].debt[0] = 0 }
+            underpaid { $t.samples[-1].debt[0] = 1 }
+            wrong-age { $act.paid[0]=$t.samples[-1].debt[0]=3 }
+            stationary {
+                $t.samples = $t.samples[3..4]
+                foreach ($s in $t.samples) {
+                    $s.end=$null
+                    $s.movement[1]=$s.debt[3]=$ride
+                }
+                $t.attack.standing.riderMount[3]=$ride
+                $t.beforeClick.horse=$t.samples[0].horse
+                $t.beforeClick.rider=$t.samples[0].rider
+                $t.beforeClick.eye=$t.samples[0].eye
+                $t.weaponGate=$t.strikeGate.PSObject.Copy()
+            }
+            mixed {
+                $t.strikeGate = $null
+                $t.samples[-1].horse = $t.samples[3].horse = @(3.25,0,0)
+                $t.attack.standing.riderMount[0] = 3.25
+            }
+        }
+        $checks = @{}
+        $ok = $kind -in 'matching','zero','decay' -or (!$tb -and $kind -eq 'free')
+        try { Assert-KmcCrowdedOutcome $t $t.attack $start $act $tb retreat 't-near' $checks; $accepted=$true }
+        catch {
+            $accepted=$false
+            if ($kind -eq 'stationary') {
+                if ($_.Exception.Message -notlike '*Confirmed stationary control*' -or !$checks.payment) { throw }
+                Write-Output "PASS stationary D2 TB=$tb"
+                continue
+            }
+            if ($ok -or $_.Exception.Message -notlike '*payment=False*') { throw }
+            if ($kind -eq 'mixed' -and ($checks.nominal -ne $false -or !$checks.production -or $checks.weapon -ne $false)) { throw }
+        }
+        if ($ok -ne $accepted) { throw "Wrong combined evidence verdict $kind TB=$tb" }
+        Write-Output "PASS event $kind TB=$tb"
+    }
+}
+
 Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate=$null }
 Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate.order=9 }
 Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate.release=15 }

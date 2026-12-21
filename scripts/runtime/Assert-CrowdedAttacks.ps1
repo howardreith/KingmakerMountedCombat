@@ -21,7 +21,6 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
         Assert-KmcPlanEqual $event.command $strike.attack.order "$step attack identity"
         Assert-KmcPlanEqual $event.to ('t-' + $Id) "$step ordered target"
     }
-    Assert-KmcPlanTrue (Test-KmcPlanFirstSwing $begun[0] $acts[0] $acts[0].paid[0]) "$step first payment"
     if ($Id -ceq 'crowd') {
         $side = $strike.attack.standing.'t-side'
         $victim = $strike.attack.standing.'t-crowd'
@@ -32,22 +31,17 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
     if ($all.Count -ne 1 -or @(Get-KmcPlanEvents $Run $step 'aoo' @{}).Count) {
         throw "$step contains another attack or opportunity request"
     }
-    if ($Scope -cne 'ordinary') { Assert-KmcCrowdedPayment $r $Run.plan.steps[0].turnBased $Motion }
     if ($Id -ceq 'near') {
         $gate = Get-KmcPlanField $r 'weaponGate'
-        if ($gate -and $gate.state -ceq 'Admitted') {
-            Assert-KmcCrowdedGate $r 'Admitted'
-            Assert-KmcCrowdedTrajectory $r $strike.attack 'rest' ('t-' + $Id)
-            throw 'UNQUALIFIED D2. Confirmed stationary control, no initial reach rejection.'
-        }
-        Assert-KmcCrowdedGate $r 'OutsideNativeDistance'
+        if (!$gate -or $gate.state -cne 'Admitted') { Assert-KmcCrowdedGate $r 'OutsideNativeDistance' }
     }
     if ($Id -ceq 'legal') { Assert-KmcCrowdedGate $r 'Admitted' }
+    Assert-KmcCrowdedOutcome $r $strike.attack $begun[0] $acts[0] $Run.plan.steps[0].turnBased $Motion ('t-' + $Id)
     if ($Scope -ceq 'ordinary') {
         Assert-KmcPlanTrue ($r.handler -ceq 'ClickUnitHandler' -and $r.ignored -ne $true -and $r.riderDispatches -eq 1 -and
             $r.mountDispatches -eq 0) "$step exact handler and only one rider dispatch"
         $first = $r.weaponGate
-        Assert-KmcOrdinaryClick $r $Run.plan.steps[0].turnBased $Motion $Run.units.rider.id
+        Assert-KmcOrdinaryClick $r $Run.plan.steps[0].turnBased $Run.units.rider.id
         Assert-KmcPlanTrue ($first.minimum -eq 0 -and !$first.shifted -and $first.adapter -ceq 'unbound') "$step requires an unbound PF2 adapter"
         if ($Id -ceq 'band') {
             $native = $r.bodies[0] + $r.bodies[2] + $first.weapon
@@ -62,7 +56,6 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
             }
         }
     }
-    Assert-KmcCrowdedTrajectory $r $strike.attack $Motion ('t-' + $Id)
 }
 if ($Scope -cne 'reach') {
     Case 'B1 ordinary sword at rest' { Assert-CrowdedOrder 'open' 'Longsword' 'rest' }
