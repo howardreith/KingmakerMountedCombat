@@ -86,7 +86,7 @@ public static partial class CavalierChassisProbe
         JArray Pairs()
         {
             var rider = units["rider"]; var mount = units["riderMount"];
-            return new JArray(new JObject { { "id", new string('7', 32) }, { "generation", 3 }, { "rider", rider.UniqueId }, { "mount", mount.UniqueId }, { "state", "Mounted" }, { "seated", true }, { "riderAt", At(rider) }, { "mountAt", At(mount) } });
+            return new JArray(new JObject { { "id", "00000000000040008000000000000001" }, { "generation", 1 }, { "rider", rider.UniqueId }, { "mount", mount.UniqueId }, { "state", "Mounted" }, { "seated", true }, { "riderAt", At(rider) }, { "mountAt", At(mount) } });
         }
         Buff[] Timed(double until) { return (Buff[])host.GetMethod("OwnTimed", F).Invoke(null, new object[] { Everyone(), until }); }
         static string Picture(IEnumerable<Buff> all) { return string.Join(";", all.Select(b => b.Owner.Unit.UniqueId + b.Blueprint.AssetGuid + b.EndTime.Ticks).ToArray()); }

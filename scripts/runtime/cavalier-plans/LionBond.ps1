@@ -55,7 +55,10 @@ Case 'Q06 retrained as a Gendarme of the Lion the second has no share command an
         $retired = if ($before) { $new } else { $old }
         $one = @($row.animals | Where-Object { !$_.destroyed -and !$_.pendingDestroy })
         $live = $row.live
-        if ($one.Count -ne 1 -or $one[0].id -cne $expected -or $one[0].master -cne $rider -or $one[0].inState -ne $true -or
+        if ($row.ambiguous -isnot [bool] -or $row.mounted -isnot [bool] -or $row.controlSettled -isnot [bool] -or
+            !(Test-KmcPlanInteger $row.linked) -or !(Test-KmcPlanInteger $row.currentSource) -or
+            $row.animals -isnot [array] -or $live.sources -isnot [array] -or $live.claims -isnot [array] -or
+            $one.Count -ne 1 -or $one[0].id -cne $expected -or $one[0].master -cne $rider -or $one[0].inState -ne $true -or
             $one[0].type -cne '4016c7db400ab721ff125aef9e65e202' -or $one[0].ref -ne $row.linked -or $live.pet -cne $expected -or
             $row.resolvedPet.ref -ne $row.linked -or $row.resolvedPet.id -cne $expected -or $row.resolvedPet.master -cne $rider -or
             $row.ambiguous -ne $false -or $live.sources.Count -ne 1 -or $live.sources[0].Count -ne 4 -or

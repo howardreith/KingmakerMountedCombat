@@ -80,6 +80,22 @@ function K-Guid([string]$Name) { return [string]$kmc.GetType('KingmakerMountedCo
 function Save-Of($E) { return @($E.game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.do -ceq 'save' })[0].result }
 
 # The save run.
+foreach ($key in 'callbacks','nativeNumber','writes','loads','requestedFrame','completedFrame','saveAllowed','inCombat') {
+    Refuse $readSave $saved 'one declared checkpoint' "a non-scalar checkpoint $key" { param($e) $e.game.cavalierIsolatedCold.combatFixture.checkpoint.$key=@() }
+}
+Refuse $readSave $saved 'original mounted pair' 'a new generation between mounting and saving' {
+    param($e) $q=Save-Of $e; foreach($s in $q.atSave,$q.committed) { $s.pairs[0].generation=7 }
+}
+Refuse $readSave $saved 'original mounted pair' 'a replacement pair before saving' {
+    param($e) $q=Save-Of $e; foreach($s in $q.atSave,$q.committed) { $s.pairs[0].id='b'*32 }
+}
+Refuse $readCold $turns 'opening round' 'a missing turn in the first round' {
+    param($e) $p=$e.cold.party; $p.rounds=@($p.rounds[0]) + @($p.rounds | Select-Object -Skip 2)
+}
+$partial=Copy-Evidence $turns
+$partial.cold.party.rounds=@($partial.cold.party.rounds | Select-Object -Skip 1)
+$why=Reason { & $readCold $partial }
+Check (!$why) "a contiguous partial opening round passes $why"
 foreach ($row in @(@('save-loses','does not hold what the casts gave','Lion''s Call is lost while the save is written'), @('save-spends','the write changes','a use is spent while the save is written'))) { $bad = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer $row[0]); Refuse $readSave $bad $row[1] "a world where $($row[2])" { } }
 Refuse $readSave $saved 'belong together' 'the save run without its save step' { param($e) $e.request.cavalierPlan.text = $e.request.cavalierPlan.text.Replace('"do": "save"', '"do": "observe", "units": []') }
 Refuse $readSave $saved 'the record at the save is missing' 'a save without its record' { param($e) (Save-Of $e).atSave = $null }

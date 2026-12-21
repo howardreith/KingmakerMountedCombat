@@ -263,6 +263,13 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     # Every whole round holds a turn of each of them.
     for ($round = $rows[0].turn.round + 1; $round -lt $rows[-1].turn.round; $round++) { $had = @($rows | Where-Object { $_.turn.round -eq $round } | ForEach-Object { [string]$_.turn.unit } | Sort-Object); if (($had -join ',') -cne ($due -join ',')) { throw "Round $round has no turn of $(@($due | Where-Object { $had -cnotcontains $_ }) -join ', ')." } }
     if ($rows[-1].turn.round -lt $rows[0].turn.round + 2) { throw 'The turn-based run never passed two rounds.' }
+    # Native may already be partway through the opening round. Its observed tail
+    # must still be contiguous, in the order seen in the first complete round.
+    $opening = @($rows | Where-Object { $_.turn.round -eq $rows[0].turn.round } | ForEach-Object { $_.turn.unit })
+    $cycle = @($rows | Where-Object { $_.turn.round -eq $rows[0].turn.round + 1 } | ForEach-Object { $_.turn.unit })
+    if ($opening.Count -gt $cycle.Count -or ($opening -join ',') -cne (($cycle | Select-Object -Last $opening.Count) -join ',')) {
+        throw 'The opening round leaves out or adds a turn.'
+    }
     if ($before.turn.unit -ceq $Pair.rider) { throw 'The final turn must be outside the mounted pair.' }
     Assert-KmcOwnRecord $Final 'the final record' -Whole -Turns; Assert-KmcOwnSpaced $First $Until 'the first record'
     Assert-KmcOwnLines $ids $Final.roster 'The final record shows another combat roster'
@@ -442,15 +449,27 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
         foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted }
     } else {
+        $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount').result.pair
         Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save' $Request; Assert-KmcOwnBaseline $done $Run $until 'the record after the write' $Request
     }
     Assert-KmcOwnSame $at $done $until 'the write' -Whole
     $who = if ($lion) { 'second' } else { 'rider' }
     $pair = if (@($at.pairs).Count -eq 1) { @($at.pairs)[0] } else { $null }; if ($null -eq $pair -or [string]$pair.id -cnotmatch '^[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $pair.generation) -or $pair.rider -cne $Run.units.$who.id -or $pair.mount -cne $Run.units.($who+'Mount').id) { throw 'The record at the save does not hold its one mounted pair.' }
+    foreach ($field in 'id','generation','rider','mount') {
+        if ($pair.$field -is [array] -or $mounted.$field -is [array] -or [string]$pair.$field -cne [string]$mounted.$field) {
+            throw "The original mounted pair changed before the write ($field)."
+        }
+    }
     [void](Assert-KmcOwnPair $at 'the record at the save' $pair -Seated); [void](Assert-KmcOwnPair $done 'the record after the write' $pair -Seated)
     $kept = @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' -and (Get-KmcPlanField $_ 'peace') })
     if ($kept.Count -ne 1 -or $Fixture.foe.id -cne $Run.units.([string]$kept[0].as).id -or (@($at.units | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@((@($Run.party) + [string]$kept[0].as) | ForEach-Object { [string]$Run.units.$_.id } | Sort-Object) -join ',')) { throw 'The save does not hold the party and its one kept hostile.' }
-    if ($cp.manual.fileName -cne $script:KmcOwnLeaf -or $cp.manual.internalName -cne 'KMC_CAV_OWN' -or $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or -not (Test-KmcPlanInteger $cp.manual.length) -or $cp.manual.length -le 0 -or
+    foreach ($field in 'requestedFrame','completedFrame','nativeNumber','loads','writes','callbacks') {
+        if (!(Test-KmcPlanInteger $cp.$field) -or $cp.$field -lt 0) { throw "Invalid $field for the one declared checkpoint." }
+    }
+    if ($cp.inCombat -isnot [bool] -or $cp.saveAllowed -isnot [bool] -or !(Test-KmcPlanInteger $at.frame) -or !(Test-KmcPlanInteger $done.frame) -or
+        $cp.manual.fileName -isnot [string] -or $cp.manual.internalName -isnot [string] -or $cp.manual.sha256 -isnot [string] -or
+        $cp.manual.gameId -isnot [string] -or $cp.manual.area -isnot [string] -or $cp.inputSha256 -isnot [string] -or
+        $cp.manual.fileName -cne $script:KmcOwnLeaf -or $cp.manual.internalName -cne 'KMC_CAV_OWN' -or $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or -not (Test-KmcPlanInteger $cp.manual.length) -or $cp.manual.length -le 0 -or
         $cp.manual.gameId -cne $src.gameId -or $cp.manual.area -cne $src.area -or $cp.inputSha256 -cne $src.sha256 -or $cp.inCombat -ne $false -or $cp.saveAllowed -ne $true -or $cp.nativeNumber -ne 2 -or
         $cp.loads -ne 1 -or $cp.writes -ne 1 -or $cp.callbacks -ne 1 -or $cp.requestedFrame -ne $at.frame -or $cp.completedFrame -lt $cp.requestedFrame -or $done.frame -lt $cp.completedFrame) { throw 'The guarded Manual is not the one declared checkpoint, written on the frame of its record.' }
     if ((ConvertTo-Json $cp.before -Depth 8 -Compress) -cne (ConvertTo-Json $cp.after -Depth 8 -Compress)) { throw 'Saving changed the foundation owner.' }

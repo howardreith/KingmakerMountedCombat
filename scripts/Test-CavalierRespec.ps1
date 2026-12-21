@@ -36,6 +36,10 @@ Reject-Lion 'missing next frame' 'Incomplete Lion' { param($p,$r) $r.bondTrace =
 Reject-Lion 'preview replacing live descriptor' 'Unbound Lion' { param($p,$r) $r.bondTrace[2].live.ref = 22 }
 Reject-Lion 'regressed commit time' 'No post-commit' { param($p,$r) $r.bondTrace[4].frame = $r.bondTrace[3].frame }
 Reject-Lion 'old claim kept' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.claims[0][1] = $r.mount[0] }
+foreach ($flag in 'ambiguous','mounted','controlSettled') {
+    Reject-Lion "an array instead of $flag" 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].$flag = @() }
+    Reject-Lion "a string instead of $flag" 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].$flag = 'false' }
+}
 Reject-Lion 'live link gone' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.pet = $null }
 Reject-Lion 'wrong source' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-2].live.sources[0][3] = $r.mount[0] }
 Reject-Lion 'another surviving pet' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].animals += $r.bondTrace[0].old }
