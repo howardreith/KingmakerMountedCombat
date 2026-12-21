@@ -84,8 +84,11 @@ try {
     # The minimal installation has two files more; the rest of its folder is in the table of kinds below. Its loader inventory is exchanged as well.
     $bare = Get-RunName 'cavalier-public-base'; foreach ($leaf in @('base-game-isolation-admission.json','base-game-isolation-result.json')) { Lose 'the minimal installation' $leaf { param($b) Remove-One (Get-RunPath $bare $leaf); Set-Sealed $b $bare } }
     Lose 'the minimal installation' 'its own loader inventory, for that of another run' { param($b) $other = (Get-RunName 'cavalier-public-base') -replace '01$', '02'; $null = Add-Run $b 'cavalier-public-base' $other 'PASS' '2026-12-18T12:00:00Z' @(); $path = Get-RunPath $bare 'runtime-loader-inventory.json'; Save-Before $path; [IO.File]::Copy((Get-RunPath $other 'runtime-loader-inventory.json'), $path, $true); Set-Sealed $b $bare }
-    $side = @('isolated-campaign-root.json','profile-cache-changes.json','runtime-artifacts.json','runtime-loader-inventory.json','startup-smoke-quarantined-write.json'); $lost = @{ 'launcher-failure.json' = $still }; foreach ($leaf in $side) { $lost[$leaf] = 'a failure earns nothing that this file would have to show' }
+    # A settled failure or historical run still owes its original cache proof.
+    $expected['profile-cache-changes.json'] = 'its settlement has unverified native cache changes'
+    $side = @('isolated-campaign-root.json','runtime-artifacts.json','runtime-loader-inventory.json','startup-smoke-quarantined-write.json'); $lost = @{ 'launcher-failure.json' = $still }; foreach ($leaf in $side) { $lost[$leaf] = 'a failure earns nothing that this file would have to show' }
     Lose-Each 'the failed run' $failed $lost
+    $lost['profile-cache-changes.json'] = 'independent recovery proves restoration for this interrupted transaction'
     $lost['runtime-result.json'] = 'a launcher that crashed leaves none either, and the recovery itself shows that everything is back'; Lose-Each 'the recovered run' $recovered $lost
     $history = @{ 'runtime-game-result.json' = $earns; 'staging owner record' = $earns }; foreach ($leaf in $side) { $history[$leaf] = $earns }
     Lose-Each 'the older package, listed' $older $history
