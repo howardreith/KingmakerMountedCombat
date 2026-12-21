@@ -6500,8 +6500,11 @@ try {
             $commandSource.Contains('if (!childAttack.TryPrepareNativeStartAdmission())') -and
             $singleAttackSource.Contains('GeometryUtils.MechanicsDistance(mount.Position, target.Position)') -and
             $singleAttackSource.Contains('GeometryUtils.MechanicsDistance(rider.Position, target.Position)') -and
-            $singleAttackSource.Contains('GeometryUtils.SqrMechanicsDistance(ApproachPoint, Executor.Position)') -and
-            $singleAttackSource.Contains('LastNativeAdmissionState = IsUnitEnoughClose') -and
+            $singleAttackSource.Contains('var point = ApproachPoint;') -and
+            $singleAttackSource.Contains('GeometryUtils.SqrMechanicsDistance(point, Executor.Position) <= ApproachRadius * ApproachRadius;') -and
+            $singleAttackSource.Contains('LastNativeAdmissionState = !LastNativeDistanceSatisfied') -and
+            $singleAttackSource.Contains('? MountedPairNativeAdmissionState.OutsideNativeDistance') -and
+            $singleAttackSource.Contains(': IsUnitEnoughClose ? MountedPairNativeAdmissionState.Admitted : MountedPairNativeAdmissionState.BlockedLineOfSight;') -and
             $singleAttackSource.Contains('MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(') -and
             $patchControllerSource.Contains('attack.TryCalculateNativeApproachRadius(unit, out radius)') -and
             $spatialPolicySource.Contains('MaximumNativeExecutorRadiusAdjustment = 0.75f') -and
@@ -12938,7 +12941,11 @@ try {
             $spatialSource.Contains('CalculateDelegatedMoveApproachRadius(') -and
             $singleAttackSource.Contains('EvaluateCurrentNativeAdmission()') -and
             $singleAttackSource.Contains('MountedPairNativeAdmissionState.BlockedLineOfSight') -and
-            $singleAttackSource.Contains('LastNativeAdmissionState = IsUnitEnoughClose') -and
+            $singleAttackSource.Contains('var point = ApproachPoint;') -and
+            $singleAttackSource.Contains('GeometryUtils.SqrMechanicsDistance(point, Executor.Position) <= ApproachRadius * ApproachRadius;') -and
+            $singleAttackSource.Contains('LastNativeAdmissionState = !LastNativeDistanceSatisfied') -and
+            $singleAttackSource.Contains('? MountedPairNativeAdmissionState.OutsideNativeDistance') -and
+            $singleAttackSource.Contains(': IsUnitEnoughClose ? MountedPairNativeAdmissionState.Admitted : MountedPairNativeAdmissionState.BlockedLineOfSight;') -and
             $attackSource.Contains('NativeDistanceSatisfiedAtStart') -and
             -not $singleAttackSource.Contains('rider.HasLOS(target)') -and
             $attackSource.Contains('AttackWeaponTypeBlueprintId') -and

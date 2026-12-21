@@ -69,6 +69,8 @@ foreach ($other in 'cav08-plan-crowded-rt-03','cav08-plan-reach-tb-01','cav08-pl
     Expect-ProfileRefusal { Get-KmcCavalierColdSource '' $null $producer $pin -ConsumerRunId $other } 'Unbound minimal*'
 }
 Write-Output 'PASS minimal source, build identity, profile and foreign route refusals'
+& (Join-Path $PSScriptRoot 'Test-CrowdedReaction.ps1')
+if (!$?) { throw 'Crowded reaction controls failed.' }
 & (Join-Path $PSScriptRoot 'Test-CrowdedTrajectory.ps1')
 if (!$?) { throw 'Crowded trajectory controls failed.' }
 & (Join-Path $PSScriptRoot 'Test-CavalierPlan.ps1') -Configuration $Configuration -EngineContracts
