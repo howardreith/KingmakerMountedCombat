@@ -323,6 +323,49 @@ function Get-KmcVerdictAttempt([string]$LabRoot, [string]$RunId, $Launches = $nu
 #
 # A launch that left evidence and lacks a receipt stays open, also one that failed under its lock before it opened a transaction, for example on a
 # changed display. Its folder cannot prove that no receipt was lost, so the ledger lists it as a failure and the verdict stays HOLD.
+# Replay only changes whose admission can be proved from the preserved receipt
+# and snapshot. A newly empty cache needs timing proof absent from this schema.
+function Test-KmcVerdictCache($Cache, $Snapshot, [switch]$Recovery) {
+    try {
+        if ($Cache -isnot [pscustomobject] -or $Cache.acceptedNativeCacheChanges -isnot [array]) { return $false }
+        $rows = $Cache.acceptedNativeCacheChanges
+        if (!$Recovery -and ($Cache.profileBytesRestoredExactly -isnot [bool] -or $Cache.profileBytesRestoredExactly -ne ($rows.Count -eq 0))) { return $false }
+        if ($rows.Count -eq 0) { return $true }
+        if ($Snapshot.inventory.entries -isnot [array] -or $Snapshot.profile -isnot [string] -or !$Snapshot.profile) { return $false }
+        if (!$Recovery -and ($Cache.policy -isnot [string] -or $Cache.policy -cne 'native-achievement-cache-settled-size' -or
+            $Cache.profileRoot -isnot [string] -or $Cache.profileRoot -cne $Snapshot.profile)) { return $false }
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $hash = '^[0-9a-f]{64}\z'
+        foreach ($row in $rows) {
+            if ($row -isnot [pscustomobject] -or $row.path -isnot [string] -or !$seen.Add($row.path) -or
+                $row.change -isnot [string] -or $row.length -isnot [int] -and $row.length -isnot [long] -or $row.length -lt 0 -or
+                $row.beforeSha256 -isnot [string] -or $row.afterSha256 -isnot [string]) { return $false }
+            $old = @($Snapshot.inventory.entries | Where-Object { [string]::Equals($_.path,$row.path,[StringComparison]::OrdinalIgnoreCase) })
+            $achievement = $row.path -cmatch '^achievements\.dat[^/\\.\x00-\x1f:]{0,11}\z'
+            $analytics = $row.path -cmatch '^Unity/[0-9a-f-]{36}/Analytics/ArchivedEvents/[0-9]{1,20}\.[0-9a-f]{1,16}(/[a-z])?\z'
+            if (!$achievement -and !$analytics) { return $false }
+            $directory = $analytics -and $row.path -cnotmatch '/[a-z]\z'
+            $kind = if ($directory) { 'directory' } else { 'file' }
+            if ($directory -and $row.length -ne 0) { return $false }
+            if ($row.change -ceq 'created') {
+                if ($old.Count -ne 0 -or $row.beforeSha256.Length -ne 0 -or ($achievement -and $row.length -ne 12288)) { return $false }
+            } else {
+                if ($old.Count -ne 1 -or ![string]::Equals($old[0].path,$row.path,[StringComparison]::Ordinal) -or $old[0].kind -cne $kind -or
+                    $old[0].length -ne $row.length -or [string]$old[0].sha256 -cne $row.beforeSha256 -or
+                    (!$directory -and $row.beforeSha256 -cnotmatch $hash)) { return $false }
+                if ($analytics) {
+                    if ($row.change -cne 'dispatched' -or $row.afterSha256.Length) { return $false }
+                    continue
+                }
+                if ($row.change -cne 'rewritten' -or $row.afterSha256 -ceq $row.beforeSha256) { return $false }
+            }
+            if ($directory) { if ($row.afterSha256.Length) { return $false } }
+            elseif ($row.afterSha256 -cnotmatch $hash) { return $false }
+        }
+        return $true
+    } catch { return $false }
+}
+
 function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
     $debt = New-Object Collections.Generic.List[string]; $combined = Join-Path $LabRoot ('runtime-state\run-transactions\' + $Run + '.json'); $staged = Join-Path $LabRoot ('runtime-state\transactions\' + $Run + '.json')
     $folder = Join-Path $LabRoot ('runtime-evidence\' + $Run); $kept = Join-Path $LabRoot ('runtime-backups\profile-' + $Run + '\snapshot.json')
@@ -386,6 +429,7 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
         if ($null -ne $settled -or (Read-KmcVerdict $orchestration 'runId') -cne $Run -or (Read-KmcVerdict $recovery 'runId') -cne $Run -or (Read-KmcVerdict $recovery 'status') -cne 'PASS' -or (Read-KmcVerdict $recovery 'mode') -cne 'after-transaction-recovery' -or (Read-KmcVerdict $recovery 'nativeScenarioStatus') -cne 'FAIL' -or
             $held.Count -ne 0 -or $null -eq $at -or @($after | Where-Object { $null -eq $_ -or $_ -gt $at }).Count -ne 0) { $debt.Add('its profile, saves or mods are not recorded as put back, and no recovery of this run is') }
         elseif (-not $original) { $debt.Add('its recovery did not start from this run''s own snapshot and settings') }
+        elseif (!(Test-KmcVerdictCache $recovery $saved -Recovery)) { $debt.Add('its recovery has unverified native cache changes') }
     }
     return ,$debt
 }
@@ -585,6 +629,7 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         $snapshot = Join-Path $LabRoot ('runtime-backups\profile-' + $run + '\snapshot.json'); $digest = [string](Read-KmcVerdict $(if (Test-Path -LiteralPath $snapshot -PathType Leaf) { Read-KmcVerdictJson $snapshot }) 'profileDigest')
         if ($null -ne $cache -and ((Read-KmcVerdict $cache 'runId') -cne $run -or $digest -cnotmatch '^[0-9a-f]{64}$' -or (Read-KmcVerdict $cache 'snapshotProfileDigest') -cne $digest)) { $wrong.Add('profile-cache-changes.json is not of this run and its snapshot') }
         if ($null -ne $cache -and !(Test-KmcVerdictTrue $cache 'profileBytesRestoredExactly') -and @(Read-KmcVerdictList $cache 'acceptedNativeCacheChanges').Count -eq 0) { $wrong.Add('profile-cache-changes.json says neither that every byte is back nor what changed') }
+        if ($null -ne $cache -and (!(Test-Path -LiteralPath $snapshot -PathType Leaf) -or !(Test-KmcVerdictCache $cache (Read-KmcVerdictJson $snapshot)))) { $wrong.Add('profile-cache-changes.json has unverified native cache changes') }
         if ($null -ne $root -and ((Read-KmcVerdict $root 'runId') -cne $run -or ([string](Read-KmcVerdict $root 'root') -split '[\\/]')[-1] -cne ('persistence-' + $run) -or -not (Test-KmcVerdictNone $root 'unexpectedLeaves'))) { $wrong.Add('isolated-campaign-root.json is not of this run, or lists a save it should not hold') }
         if ($null -ne $rewrite -and (ConvertTo-Json -InputObject $rewrite -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject (Read-KmcVerdict $sum 'startupSmokeRewrite') -Depth 6 -Compress)) { $wrong.Add('startup-smoke-quarantined-write.json is not the record in its combined receipt') }
         $made = $doc['runtime-artifacts.json']; $loader = $doc['runtime-loader-inventory.json']

@@ -180,7 +180,7 @@ function Add-Unattributed($Book, [string]$Selection, [string]$Run, [string]$When
     Edit-Json (Get-RunPath $Run 'launcher-failure.json') { param($j) $j.launchIssued = $false; $j.errors = $errors }; Edit-Json (Get-RunPath $Run 'runtime-result.json') { param($j) $j.errors = $errors; $j.gameResultSha256 = $null }; Edit-Json (Get-RunPath $Run 'orchestration.json') { param($j) foreach ($name in @('kingmakerProcessId','cavalierDisplayReceiptSha256')) { $j.PSObject.Properties.Remove($name) } }
     $late = Get-KmcVerdictAttempt $lab $Run; $late.cause = $errors[0]; return $late
 }
-function New-Recovery([string]$Run, [string]$When) { return [ordered]@{ synthetic = $note; runId = $Run; status = 'PASS'; mode = 'after-transaction-recovery'; recoveredAtUtc = $When; snapshotSha256 = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); paramsSha256 = $b64; prefsSha256 = (Get-Text $prefs); nativeScenarioStatus = 'FAIL'; protectedSavesUnchanged = $true; foreignModsUnchanged = $true; gameAbsent = $true; lockReleased = $true } }
+function New-Recovery([string]$Run, [string]$When) { return [ordered]@{ synthetic = $note; runId = $Run; status = 'PASS'; mode = 'after-transaction-recovery'; recoveredAtUtc = $When; snapshotSha256 = (Get-KmcVerdictSha256 (Get-SnapshotPath $Run)); paramsSha256 = $b64; prefsSha256 = (Get-Text $prefs); nativeScenarioStatus = 'FAIL'; protectedSavesUnchanged = $true; foreignModsUnchanged = $true; gameAbsent = $true; lockReleased = $true; acceptedNativeCacheChanges = @() } }
 # The recovery of a run that could not settle its own profile, in the order of the real one: blocked at the launcher's end, never settled, then put
 # back from the run's own snapshot before anything else was launched.
 function Add-Recovery([string]$Run, [string]$When) {

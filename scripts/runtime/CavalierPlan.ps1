@@ -645,6 +645,51 @@ function Test-KmcPlanFirstSwing($Start, $Act, $Paid) {
     }
     return [Math]::Abs([double]$Paid - 6 + [double]$age) -le 0.3
 }
+# Only the typed outcomes emitted by CavalierPlanTrace.Outcome can be revised.
+# Read properties directly so a one-element JSON array never becomes a scalar.
+function Set-KmcPlanFinalOutcome($Event) {
+    $member = $Event.PSObject.Properties['final']
+    if ($null -eq $member) { return }
+    $final = $member.Value
+    $bad = 'Invalid final outcome in the native trace.'
+    if ($final -isnot [pscustomobject] -or $Event.k -isnot [string]) { throw $bad }
+    $fields = switch -CaseSensitive ($Event.k) {
+        'roll' { 'd20','result','hit','confirmed','threat','confirmRoll' }
+        'save' { 'd20','total','passed' }
+        'maneuver' { 'd20','success' }
+        'skill' { 'd20','total','passed' }
+        default { throw $bad }
+    }
+    $keys = @(Get-KmcPlanNames $final)
+    if ($keys.Count -ne $fields.Count) { throw $bad }
+    foreach ($name in $fields) {
+        if ($name -cnotin $keys -or !$Event.PSObject.Properties[$name]) { throw $bad }
+        $value = $final.$name
+        if ($name -cin 'd20','confirmRoll') {
+            if ($value -is [array] -and $value.Count -lt 3) { throw $bad }
+            if ($null -eq $value) { throw $bad }
+            foreach ($die in $value) { if (!(Test-KmcPlanInteger $die) -or $die -lt 0 -or $die -gt 20) { throw $bad } }
+        } elseif ($name -ceq 'total') { if (!(Test-KmcPlanInteger $value)) { throw $bad } }
+        elseif ($name -ceq 'result') { if ($value -isnot [string] -or !$value) { throw $bad } }
+        elseif ($value -isnot [bool]) { throw $bad }
+    }
+    foreach ($name in $fields) { $Event.$name = $final.$name }
+}
+
+function Assert-KmcPlanMountRecord($Pair, $Rider, $Pet) {
+    $key = [guid]::Empty
+    if ($Pair -isnot [pscustomobject] -or $Pair.rider -isnot [string] -or $Pair.mount -isnot [string] -or
+        $Rider -isnot [string] -or $Pet -isnot [string] -or $Pair.rider -cne $Rider -or $Pair.mount -cne $Pet -or
+        $Pair.id -isnot [string] -or ![guid]::TryParseExact($Pair.id,'D',[ref]$key) -or $key -eq [guid]::Empty -or
+        !(Test-KmcPlanInteger $Pair.generation) -or $Pair.generation -lt 1) { throw 'The mounted pair does not identify the declared rider and pet.' }
+}
+
+function Assert-KmcPlanPreference($Record, [bool]$Expected) {
+    if ($Record -isnot [pscustomobject] -or $Record.modeRestored -isnot [bool] -or !$Record.modeRestored -or
+        $Record.autoEndRestored -isnot [bool] -or !$Record.autoEndRestored -or
+        $Record.turnBased -isnot [bool] -or $Record.turnBased -ne $Expected) { throw 'The turn-based preference was not returned exactly.' }
+}
+
 function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot) {
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
@@ -654,7 +699,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
     $run = [pscustomobject]@{ plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = Get-KmcPlanField $p 'finish' }
 
-    # A rule's outcome as the game left it: a later native change (a reroll) replaces the one first recorded.
+    foreach ($e in $run.events) { Set-KmcPlanFinalOutcome $e }
     foreach ($e in $run.events) { $final = Get-KmcPlanField $e 'final'; if ($null -ne $final) { foreach ($field in $final.PSObject.Properties) { $e.($field.Name) = $field.Value } } }
 
     Step 'identity' {
@@ -691,7 +736,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             if (@($p.actors.$name.levels).Count -lt $want.level -or (@($sheet.orders) -join ',') -cne [string]$want.order -or @($sheet.archetypes).Count -ne [int]($null -ne (Get-KmcPlanField $want 'archetype'))) {
                 throw "$name is not the declared build." }
         }
-        if ($p.publication.withdrawnExact -ne $true -or $p.publication.autoLevelRestored -ne $true) { throw 'The private publication was not withdrawn exactly.' }
+        if ($p.publication -isnot [pscustomobject] -or $p.publication.withdrawnExact -isnot [bool] -or !$p.publication.withdrawnExact -or
+            $p.publication.autoLevelRestored -isnot [bool] -or !$p.publication.autoLevelRestored) { throw 'The private publication was not withdrawn exactly.' }
     }
     Step 'steps' {
         if ($run.steps.Count -ne $plan.steps.Count) { throw "$($run.steps.Count) of $($plan.steps.Count) steps were executed." }
@@ -700,15 +746,19 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $row = $run.steps[$i]; $want = $plan.steps[$i]
             if ($row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
             if ($want.do -ceq 'levelUp') {
-                $offer = Get-KmcPlanField $row.result 'publication'
+                $offer = $row.result.publication
                 foreach ($field in 'withdrawnExact','autoLevelRestored') {
-                    $restored = Get-KmcPlanField $offer $field
+                    $restored = $offer.$field
                     if ($restored -isnot [bool] -or !$restored) { throw "Level-up $($row.id) lacks exact restoration of $field." }
                 }
             }
             if ($null -eq (Get-KmcPlanField $row 'done') -or $row.events -ne $at -or $row.done.events -lt $at -or $row.f -lt $frame -or $row.done.f -lt $row.f -or $row.done.t -lt $row.t) { throw "Step $($row.id) is incomplete or out of order." }
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')
+            if ($want.do -ceq 'mount') {
+                $rider = [string]$want.actor; $pet = $rider + 'Mount'
+                Assert-KmcPlanMountRecord $row.result.pair $p.units.$rider.id $p.units.$pet.id
+            }
             if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
             if ($want.do -ceq 'charge') { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') (Test-KmcPlanRidden $plan $row.id) "Step $($row.id) mounted charge" }
             # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
@@ -825,13 +875,21 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'save' { Assert-KmcOwnSaveStep $Request $f $p $run }
     Step 'restored' {
-        if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
-        if ([string]$Request.runId -cnotlike 'cav04-*' -and (@($run.finish.drained) -join ',') -cne '0,0,0,0') { throw 'The plan ended with an order, a queue or a reaction still open.' }
-        if ($p.diceReleased -ne $true -or $null -ne (Get-KmcPlanField $p 'abortedMode')) { throw 'The dice patch or the mode was not released in order.' }
+        if ($run.finish -isnot [pscustomobject] -or $run.finish.peace -isnot [bool] -or !$run.finish.peace -or
+            $run.finish.selection -isnot [bool] -or !$run.finish.selection -or !(Test-KmcPlanInteger $run.finish.mounted) -or $run.finish.mounted -ne 0 -or
+            !(Test-KmcPlanInteger $run.finish.marks) -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
+        if ([string]$Request.runId -cnotlike 'cav04-*' -and ($run.finish.drained -isnot [array] -or $run.finish.drained.Count -ne 4 -or
+            @($run.finish.drained | Where-Object { !(Test-KmcPlanInteger $_) -or $_ -ne 0 }).Count)) { throw 'The plan ended with an order, a queue or a reaction still open.' }
+        if ($p.diceReleased -isnot [bool] -or !$p.diceReleased -or $null -ne $p.PSObject.Properties['abortedMode']) { throw 'The dice patch or the mode was not released in order.' }
         # Each mode step returns the one before it, and the finish the last: every one the plan set, in order.
-        $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' }); $ends = @(@($modes | Select-Object -Skip 1 | ForEach-Object { Get-KmcPlanField (Get-KmcPlanRow $run $_.id).result 'restored' }) + @(Get-KmcPlanField $run.finish 'mode') | Where-Object { $null -ne $_ })
-        if ($ends.Count -ne $modes.Count -or @($ends | Where-Object { $_.modeRestored -ne $true -or $_.autoEndRestored -ne $true }).Count -or
-            (@($ends | ForEach-Object { [bool]$_.turnBased }) -join ',') -cne (@($modes | ForEach-Object { [bool]$_.turnBased }) -join ',')) { throw 'The turn-based preference was not returned exactly.' }
+        $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' })
+        for ($i = 0; $i -lt $modes.Count; $i++) {
+            $result = (Get-KmcPlanRow $run $modes[$i].id).result
+            if ($i -eq 0) { if ($null -ne $result.PSObject.Properties['restored']) { throw 'Unexpected first turn-based preference return.' } }
+            else { Assert-KmcPlanPreference $result.restored $modes[$i-1].turnBased }
+        }
+        if ($modes.Count) { Assert-KmcPlanPreference $run.finish.mode $modes[-1].turnBased }
+        elseif ($null -ne $run.finish.PSObject.Properties['mode'] -and $null -ne $run.finish.mode) { throw 'Unexpected final turn-based preference return.' }
         $turns = $false
         foreach ($want in $plan.steps) { if ($want.do -ceq 'mode') { $turns = [bool]$want.turnBased }; if (-not $turns -and @($run.events | Where-Object { $_.step -ceq $want.id -and $null -ne (Get-KmcPlanField $_ 'turn') }).Count) { throw "Step $($want.id) ran in turn-based combat." } }
         $c = $f.cleanup; $fields = @('pairAiRestored','pauseRestored')

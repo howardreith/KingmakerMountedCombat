@@ -101,6 +101,30 @@ try {
     Check ($verdict.label -ceq $complete.label) 'the same inventory, whole and with other mods, stands'
     Refuse 'a pass whose launcher recorded a failure' 'its launcher recorded a failure' { param($b) Edit-Run $b $run 'orchestration.json' { param($j) $j | Add-Member -NotePropertyName launcherErrors -NotePropertyValue @('late') } }
     Refuse 'a profile that came back neither whole nor with a list' 'says neither that every byte is back nor what changed' { param($b) Edit-Run $b $run 'profile-cache-changes.json' { param($j) $j.profileBytesRestoredExactly = $false } }
+    Refuse 'a profile with an unexplained change' 'unverified native cache' { param($b) Edit-Run $b $run 'profile-cache-changes.json' { param($j) $j.profileBytesRestoredExactly = $false; $j.acceptedNativeCacheChanges = @('unexplained') } }
+    Refuse 'a profile with an exact claim and a change' 'unverified native cache' { param($b) Edit-Run $b $run 'profile-cache-changes.json' { param($j) $j.acceptedNativeCacheChanges = @('unexplained') } }
+    Refuse 'a profile with a scalar change list' 'unverified native cache' { param($b) Edit-Run $b $run 'profile-cache-changes.json' { param($j) $j.acceptedNativeCacheChanges = $null } }
+    Refuse 'a recovery with an unexplained change' 'unverified native cache' { param($b) Add-Recovered $b; Edit-Run $b $early 'profile-recovery.json' { param($j) $j | Add-Member -NotePropertyName acceptedNativeCacheChanges -NotePropertyValue @('unexplained') -Force } }
+    # The native receipt normalizes a missing hash to the empty string.
+    $priorCache = [pscustomobject]@{ path='achievements.dat'; kind='file'; length=12288; sha256=('a'*64) }
+    $snapCache = [pscustomobject]@{ profile='test'; inventory=[pscustomobject]@{entries=@($priorCache)} }
+    $cacheRow = [pscustomobject]@{ path='achievements.dat'; length=12288; change='rewritten'; beforeSha256=('a'*64); afterSha256=('b'*64) }
+    $proof = [pscustomobject]@{ profileRoot='test'; policy='native-achievement-cache-settled-size'; profileBytesRestoredExactly=$false; acceptedNativeCacheChanges=@($cacheRow) }
+    Check ((Test-KmcVerdictCache $proof $snapCache) -and (Test-KmcVerdictCache $proof $snapCache -Recovery)) 'same-length achievement rewrite tied to snapshot'
+    $cacheRow.beforeSha256=('e'*64)
+    Check (!(Test-KmcVerdictCache $proof $snapCache)) 'reject a stale achievement hash'
+    $cacheRow.beforeSha256=''; $cacheRow.change='created'
+    Check (!(Test-KmcVerdictCache $proof $snapCache)) 'cannot create an existing achievement'
+    $cacheRow.path='achievements.dat#1'
+    Check (Test-KmcVerdictCache $proof $snapCache) 'new settled native leaf'
+    $proof.acceptedNativeCacheChanges=@($cacheRow,$cacheRow)
+    Check (!(Test-KmcVerdictCache $proof $snapCache)) 'reject duplicate native changes'
+    $proof.acceptedNativeCacheChanges=@($cacheRow); $cacheRow.length=0
+    Check (!(Test-KmcVerdictCache $proof $snapCache)) 'do not infer empty-cache timing'
+    $cacheRow.path='Unity/11111111-1111-1111-1111-111111111111/Analytics/ArchivedEvents/42.f/a'; $cacheRow.length=20
+    Check (Test-KmcVerdictCache $proof $snapCache) 'new analytics leaf with a content digest'
+    $cacheRow.path='SaveGames/achievements.dat'; $cacheRow.length=12288
+    Check (!(Test-KmcVerdictCache $proof $snapCache)) 'refuse an achievement outside the profile root'
     Refuse 'a pass staged in another way' 'its staging receipt is of another way of staging' { param($b) Edit-Receipt $b $run { param($j) $j.stagingMode = 'base-game-only-kmc' } 'transactions' }
     Refuse 'a combined receipt of another scenario' 'its combined receipt is of another scenario' { param($b) Edit-Receipt $b $run { param($j) $j.startupSmokeScenario = 'mod-load-smoke' } }
     $sight = Get-RunName 'cavalier-removal-absent'

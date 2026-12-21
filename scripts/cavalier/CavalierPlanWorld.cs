@@ -300,7 +300,11 @@ public static partial class CavalierChargeProbe
                     switch (kind)
                     {
                         case "arena": case "mode": break;
-                        case "mount": Pair(units["rider"], units["riderMount"]); break;
+                        case "mount":
+                            Pair(units["rider"], units["riderMount"]);
+                            result["pair"] = new JObject { { "id", "00000000-0000-4000-8000-000000000001" }, { "generation", 1 },
+                                { "rider", units["rider"].UniqueId }, { "mount", units["riderMount"].UniqueId } };
+                            break;
                         case "equip": string item = (string)step["item"]; Hold(item.StartsWith("b0bd0c59") ? spear : item.StartsWith("308494ef") ? sword : item.StartsWith("6fd0a849") ? plain : null); break;
                         case "levelUp": Level((int)step["to"]); break;
                         case "toggle": Toggle(!(bool)step["on"] ? "Off" : ((string)step["ability"]).Contains("Trip") ? "Trip" : "BullRush"); result["acted"] = true; break;

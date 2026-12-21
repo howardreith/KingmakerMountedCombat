@@ -220,6 +220,23 @@ Refuse $mighty 'orders:' 'a command that acted twice' { param($p) $c = @($p.even
 Refuse $mighty 'orders:' 'the wrong actor' { param($p) (At $p 'charge-trip' 'command').unit = 'main' }
 Refuse $mighty 'orders:' 'an attack outside any order' { param($p) $e = At $p 'charge-trip' 'attack'; $e.step = 'spawn-trip' }
 Refuse $mighty 'orders:' 'a blow of the mount inside a charge' { param($p) $e = At $p 'charge-trip' 'attack'; $e.by = 'riderMount' }
+# Shared evidence boundaries on a complete run.
+Refuse $mighty 'mounted pair' 'another actor owns the mount' { param($p) (Row $p 'mount-11').result.pair.mount=$p.units.ownerMount.id }
+Refuse $mighty 'mounted pair' 'another rider' { param($p) (Row $p 'mount-11').result.pair.rider=$p.units.owner.id }
+Refuse $mighty 'mounted pair' 'a zero pair identity' { param($p) (Row $p 'mount-11').result.pair.id=[guid]::Empty.ToString() }
+Refuse $mighty 'mounted pair' 'array for a scalar generation' { param($p) (Row $p 'mount-11').result.pair.generation=@(1) }
+Refuse $mighty 'mounted pair' 'no generation' { param($p) (Row $p 'mount-11').result.pair.generation=0 }
+Refuse $mighty 'private publication' 'array withdrawal at hire' { param($p) $p.publication.withdrawnExact=@() }
+Refuse $mighty 'private publication' 'text for restored auto-level' { param($p) $p.publication.autoLevelRestored='true' }
+Refuse $mighty 'did not finish' 'array selection flag' { param($p) $p.finish.selection=@() }
+Refuse $mighty 'did not finish' 'array mark count' { param($p) $p.finish.marks=@(0) }
+Refuse $mighty 'did not finish' 'text mounted count' { param($p) $p.finish.mounted='0' }
+Refuse $mighty 'dice patch' 'text release flag' { param($p) $p.diceReleased='true' }
+Refuse $mighty 'turn-based preference' 'array restore flag' { param($p) $p.finish.mode.autoEndRestored=@() }
+Refuse $mighty 'turn-based preference' 'a wrapped preference' { param($p) $p.finish.mode=@($p.finish.mode) }
+Refuse $mighty 'final outcome' 'a reroll cannot restore the attacker' { param($p) $e=At $p 'charge-trip' 'attack'; $e.by='riderMount'; Put $e 'final' ([pscustomobject]@{by='rider'}) }
+Refuse $mighty 'final outcome' 'partial roll' { param($p) Put (At $p 'charge-trip' 'roll') 'final' ([pscustomobject]@{d20=20}) }
+Refuse $mighty 'final outcome' 'a wrapped roll outcome' { param($p) Put (At $p 'charge-trip' 'roll') 'final' @() }
 Refuse $mighty 'arithmetic:' 'an altered total' { param($p) (At $p 'charge-trip' 'deal').damage++ }
 Refuse $mighty 'arithmetic:' 'an altered chunk' { param($p) $c = (At $p 'charge-trip' 'calc').chunks[0]; $c.bonus++ }
 Refuse $mighty 'arithmetic:' 'a natural die counted down to nothing' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-trip' -and $_.k -ceq 'die' -and $_.roll -ceq 'damage' })[0].rolls = -1 }
