@@ -452,8 +452,41 @@ foreach ($case in @($real, $turns)) {
     Check ($took -cnotcontains $false -and $refused -cnotcontains $false -and $took.Count -eq 2) "both readers accept and refuse $($case.request.runId) by its own reader"
 }
 $bound = @{ calls = 0 }; function Assert-KmcStrikeProducerPackage { $bound.calls++ }
-$package = [pscustomobject]@{ dllMvid = 'm'; dllSha256 = 'd'; commit = 'c' }; function Read-KmcJson([string]$Path) { return $package }
-function Finally-Read([scriptblock]$Edit) { $e = Copy-Evidence $real; $e.request | Add-Member -NotePropertyMembers @{ dllMvid = 'm'; dllSha256 = 'd'; commit = 'c' }; & $Edit $e; return Reason { & $final $e.request ([pscustomobject]@{ cavalierIsolatedCold = $e.cold }) ([pscustomobject]@{ cavalierIsolatedCold = [pscustomobject]@{ combatFixture = $e.producer } }) 'package.zip' } }
+$package = [pscustomobject]@{ dllMvid = 'm'; dllSha256 = 'd'; commit = 'c' }
+function Read-KmcJson([string]$Path) {
+    if ($Path -ceq 'package.zip.manifest.json') { return $package }
+    if ($Path -ceq (Join-Path $producerDir 'runtime-loader-inventory.json')) { return $e.writerProof }
+    if ($Path -ceq (Join-Path (Split-Path -Parent $coldGameResult) 'runtime-loader-inventory.json')) { return $e.readerProof }
+    throw "Unexpected fixture read $Path"
+}
+function New-OwnProof([string]$Id,[string]$Scenario,[int]$ProcessId) {
+    [pscustomobject]@{ runId=$Id; scenario=$Scenario; commit='c'; dllMvid='m'; dllSha256='d'; branch='offline'
+        evidenceKind='runtime-loader-inventory'; status='PASS'
+        observations=[pscustomobject]@{ capturedInNativeProcess=$true; processId=$ProcessId
+            modEntries=@([pscustomobject]@{ id='KingmakerMountedCombat' }); loadedAssemblies=@() } }
+}
+function Finally-Read([scriptblock]$Edit) {
+    # The synthetic world adds no foreign grants. Exercise the actual minimal
+    # branch with separate writer and reader witnesses in the extracted dispatch.
+    $e = Copy-Evidence $real
+    $e.request | Add-Member -NotePropertyMembers @{ dllMvid='m'; dllSha256='d'; commit='c'; branch='offline' }
+    $e.request.runId = 'cav08-own-cold-09'
+    $e.producer.runId = $e.request.cavalierCold.producerRunId = 'cav08-plan-own-save-05'
+    $producerDir = Join-Path $PSScriptRoot 'synthetic-writer'
+    $coldGameResult = Join-Path $PSScriptRoot 'synthetic-reader/runtime-game-result.json'
+    $e | Add-Member -NotePropertyMembers @{ writerProof=(New-OwnProof $e.producer.runId 'cavalier-plan' 11); readerProof=(New-OwnProof $e.request.runId 'cavalier-own-cold' 12) }
+    $party = $e.cold.party
+    foreach ($state in $e.producer.plan.steps[0].result.atSave,$e.producer.plan.steps[0].result.committed,$party.first,$party.settled,$party.later,$party.final) {
+        foreach ($unit in $state.units) {
+            if ($unit.id -ceq $party.hostile) { $unit.blueprint = 'AnimalCompanionUnitMammoth:e7aa96d15a45238438ae4cfb476f6bb9' }
+        }
+        if (!$state.PSObject.Properties['grants']) { $state | Add-Member -NotePropertyName grants -NotePropertyValue @() }
+    }
+    & $Edit $e
+    return Reason { & $final $e.request ([pscustomobject]@{ processId=12; cavalierIsolatedCold = $e.cold }) ([pscustomobject]@{ processId=11; cavalierIsolatedCold = [pscustomobject]@{ combatFixture = $e.producer } }) 'package.zip' }
+}
 Check ((Finally-Read { }) -ceq '' -and $bound.calls -eq 1 -and (Finally-Read { param($e) $e.request.commit = 'x' }).Contains('Cold candidate changed') -and (Finally-Read { param($e) $e.cold.party.first.units[0].level = 3 }).Contains('changes')) 'the final reader binds the own cold run to its package and producer and compares the two'
+Check ((Finally-Read { param($e) $e.writerProof.observations.processId=12 }).Contains('Wrong OWN loader run or process')) 'the writer process must own its inventory'
+Check ((Finally-Read { param($e) $e.readerProof.observations.processId=11 }).Contains('Wrong OWN loader run or process')) 'the reader process must own its inventory'
 Write-Host "Cavalier own state over a save: PASS=$script:pass FAIL=$script:fail (offline and synthetic; not native evidence)"
 if ($script:fail) { exit 1 }
