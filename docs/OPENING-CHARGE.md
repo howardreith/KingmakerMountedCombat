@@ -1,5 +1,42 @@
 # Opening Charge on a mounted pair
 
+## Third review, 21 December 2026
+
+**Keep the draft open.** The installed queue contract and a paired callback test reproduce loss of a rider's queued follow-up. The source repair passes that model. Native payment, first travel and the reported opening failure remain unverified.
+
+### Exact handoff
+
+Installed Kingmaker 2.1.7b, Assembly-CSharp MVID `07fa1e4d-8618-41b3-9b8d-faa17d3b26f7`. With Standard free, `AddToQueueFirst` enters `AddToQueueOrRun` (060026B9), then public Run (060026B2), then internal Run (060026B3) with both fromQueue and doNotClearQueue false. That path clears the queue. An occupied Standard takes the insertion branch (060026B8). Ordinary promotion (060026BD) removes the head and enters internal Run with true and false. The fixture models an unlocked slot with no mergeable previous command.
+
+The correction handles the exact committed opener's child on its own rider with Standard free, a first insertion and a nonempty queue. It uses the existing guarded initialization and front insertion. The displaced shell stays retired and the original follower waits behind the child. With an occupied slot or no follower the native handoff remains in charge. No synthetic action, payment, initiative or preparation.
+
+### Offline reproduction
+
+`scripts/Test-OpeningChargeCallbacks.ps1` now extracts the production AddToQueueFirst call. The facade distinguishes the installed immediate, insertion and promotion paths and observes a follower's identity, position, executor, target and act. Both participants wait on the original process before the delivery check. The resident shell is the paired control.
+
+| Ledger entry | Source | Result | Seconds |
+| --- | --- | --- | ---: |
+| 141 | `29bcc69f` with only the updated fixture and extractor | 210 pass, 3 fail. Immediate Run lost the follower, settlement and promotion failed | 2 |
+| 142 | Combined tree below | 213 pass, no failures, both shell states retained the follower | 1 |
+
+The callback suite retains Stop, replacement before commitment, owner cleanup, pre-poll protection, partial clock reversal, the stock opportunity prefix, post-retirement request and a child already started before displacement. Independent source review found no further queue blocker. The modeled ordinary act proves no native spending. Integrated fixture SHA-256 `90c397996d7a25d32cce4074338971c1cc16831b6243f643f762a7ef0249bd34`, extractor `189b5c8bb4e622e24ba93760eed50c699b40571204f7fb831c6d103871c5a75d`.
+
+### Matched native comparison still required
+
+Use the identical stock Charge slot, actor, hostile, weapon, distance, visibility and clear straight lane on foot and mounted. Reset each to a separate qualified disposable scene. For each actor configuration compare running RT with initiation paused and one ordinary unpause. Record game time and real frame separately. Compare encounter entry before delivery, after delivery before child Start, after Start before the first significant displacement and during actual travel. Stagger rider and horse initiative in both orders. Include simultaneous readiness and party-only entry.
+
+Trace the exact shell, process, full-round commitment and first waiting frame. With Standard empty after shell retirement, queue one ordinary rider order with its own identity and intended target. Repeat with the shell resident. Confirm no premature promotion, one child, one movement carrier and one native attack routine. Observe actual slot and queue membership at delivery and on each promotion. Bind the follower's single execution and native cost after retirement. Measure the first physical displacement separately from child Start. Compare intentional Stop, cancellation and post-retirement reaction against their own controls. Require exact cleanup and unchanged unrelated actors. Retain precombat turn-based and surprise refusal pending stock parity.
+
+### Combined source and remaining work
+
+The detached integration index starts at `56479efc6fbdb613680542226b1b06c0482bd3ce`. From base `6bf83cbc` apply the complete `src`, `scripts` and `tests` diffs of [#118](https://github.com/howardreith/KingmakerMountedCombat/commit/fa88614d69cea7ad4833dec1bb70b677e5a77bea) then [#119](https://github.com/howardreith/KingmakerMountedCombat/commit/88a0e69b4b0676ca15f9894262cdb3e95ceddbf5). Both passed `git apply --check` and applied without conflict. `git diff --cached --check` passed. Tree `0f713c3a0091baf70131af9392f7c1699345b450` includes 59 changed files over the packaging base. The added #119 delta excluding the three shared size files matches the original stable patch ID `3e00cd647cdde020d64589e469dfed805dbac290`. Keep the two handoff documents separate until integration.
+
+Use the shared size approval once. The limits are 16 MiB for the DLL, 5 MiB compressed and 4 MiB for metadata. Both gameplay drafts still carry their original size policy. The previous 10,490,368-byte failure and the later private packaging pass on different bytes stand. No new product DLL, Candidate, packaging or launch. At #116 `12a6e790` the read-only comparison with #118 still finds eight conflicts in the plan, manifest, cold source, request, admission and protocol code. Resolve those deliberately before building a wider integration.
+
+Original ledger `crowded-attacks-20261221`, entries 139–146, used 29 of the remaining 33 seconds. Total 209 min 56 s of 210 min, 4 s left, no running or unsettled entries at handoff. Entry 140 started late at 23:29:48 UTC and invalidated Cavalier's concurrent 16.7-minute Paw WhatIf. No live transaction occurred. The final interval used an in-process time cutoff. Final settlement confirmed to Cavalier with no further shared writes. Preserve exhausted selections and every failure. The private worksheet now has 228 rows, SHA-256 `23428b55f503c97a14c8b13835bf871ae8a4cedb06a9e893510e223648b352dd`.
+
+The last production build alone took 46 seconds. Obtain new validation capacity and a fresh estimate before further tests. Independently review the final inputs, build and run the applicable Candidate and affected checks again before any native claim. Require declared disposable fixtures, exclusive access, matched guarded WhatIf and independent restoration. No entitlement, release or installation changes.
+
 ## Second review, 21 December 2026
 
 **Keep the draft open.** No physical opening Charge attempt is established in the report. These changes cover the interval after commitment and before an attack starts. The historical records below retain their original scope.

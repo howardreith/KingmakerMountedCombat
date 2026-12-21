@@ -1,3 +1,9 @@
+# Opening Charge review 3 - 21 December 2026
+
+**Draft #119 remains open.** [Evidence, commands and limits](docs/OPENING-CHARGE.md). Source `88a0e69b4b0676ca15f9894262cdb3e95ceddbf5`. The empty Standard path lost a queued follower in the paired regression. All 213 combined callback checks passed after the child insertion repair. A real paid follow-up, staggered initiative and post-Start movement still need native comparison.
+
+The shared size change stays separate. No fresh product build, Candidate, package or game. The original ledger closed this interval at 209 min 56 s of 210 min with four seconds remaining. No further shared writes or launches. Re-estimate and obtain authorization before qualification. The earlier records below are historical.
+
 # Opening Charge review 2 - 21 December 2026
 
 **Draft #119 remains open.** [Evidence, commands and limits](docs/OPENING-CHARGE.md). Source `bcd95c39082f489dd2e4abde78ae79af157a1fbf`. The committed opener is protected before its first delivery poll, including the stock opportunity prefix. Callback checks 196 passed. Admission, ownership and world checks passed 11, 178 and 8. Reaction spending and post-Start travel are still native questions.
