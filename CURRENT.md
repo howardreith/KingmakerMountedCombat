@@ -1,3 +1,11 @@
+# Opening Charge review 2 - 21 December 2026
+
+**Draft #119 remains open.** [Evidence, commands and limits](docs/OPENING-CHARGE.md). Source `bcd95c39082f489dd2e4abde78ae79af157a1fbf`. The committed opener is protected before its first delivery poll, including the stock opportunity prefix. Callback checks 196 passed. Admission, ownership and world checks passed 11, 178 and 8. Reaction spending and post-Start travel are still native questions.
+
+The common [16 MiB change](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) is separate. The private combined package passed at 4,450,419 bytes with a 10,490,880-byte DLL. The original 10 MiB failure stands. Independent review completed. The existing ledger is idle at 209.45/210 minutes. No new Candidate, game or deployment. Leave both failed crowded comparisons closed and coordinate with Cavalier before any shared work.
+
+The player report is open. The next separately authorized comparison starts with physical TB targeting without PF2, followed by a natural hostile reaction and stock versus mounted RT Charge. Retain guarded preflight, disposable inputs and verified restoration. Earlier checkpoints below remain historical.
+
 # Opening Charge review 1 - 21 December 2026
 
 **Draft #119 remains open.** [Findings, evidence and next checks](docs/OPENING-CHARGE.md). The player report remains unresolved. The notes below this checkpoint are historical.

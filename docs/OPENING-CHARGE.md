@@ -1,5 +1,44 @@
 # Opening Charge on a mounted pair
 
+## Second review, 21 December 2026
+
+**Keep the draft open.** No physical opening Charge attempt is established in the report. These changes cover the interval after commitment and before an attack starts. The historical records below retain their original scope.
+
+### Ownership and interruption
+
+At `55380386`, a committed shell with an observed live process, no child and an empty rider slot accepted a competing Run and permitted the reaction policy before its first delivery poll. A simulated 0 → 9 → 2 second clock also allowed delivery. With the supplied regressions `Test-OpeningChargeCallbacks.ps1` had 77 passes and these three failures (1 s).
+
+[The correction](https://github.com/howardreith/KingmakerMountedCombat/commit/bcd95c39082f489dd2e4abde78ae79af157a1fbf) follows the committed opening process independently of the wait timer. Before commitment a lawful replacement still passes. Once delivered the exact waiting child owns the interval. The wait checks the previous observation as well as the original 12-second deadline. A completed wait does not start the child's next wait with a stale timestamp.
+
+The callback run passed 196 checks in 2 s. It covers shell present and cleared before polling, after a wait, child handoff, both entry orders, both waiting, pause, partial reversal, Stop before and during delivery, queue promotion, invalidation, cleanup and a single delivery at most. The facade supplies an acted shell. It cannot establish a particular native out-of-combat action price.
+
+### Reaction and first travel
+
+The installed Kingmaker 2.1.7b `UnitCombatState.AttackOfOpportunity` (060093A1) asks `UnitCommands.Run` before updating its opportunity cooldown and count. A refusal at Run alone comes too late. The existing stock prefix consults the initiator's controller. That controller now checks its own opening Charge before the stock request can spend. Step suppression and legacy isolation remain in place.
+
+The harness extracts the production stock prefix, controller method, isolation policy and Charge admission. Its stock continuation models the Run call, allowance decrement and later rule outcome. Protected rider and mount requests reached neither Run nor debit. A ready hostile targeting the rider reached one modeled rule and spent 1 → 0. A second request did not spend. After retirement the queued follower and rider reaction could progress. This tests opposite directions. A natural threat exit and actual native rule chain remain unverified.
+
+Entry after child Start with the mount waiting left the started child running in the callback fixture. This is a characterization. The fixture sets Start before any simulated travel and has no moving native carrier. The production command can already have admitted a Move and applied a forced path at this boundary. No post-Start suspension was added without stock evidence.
+
+### Frozen inputs
+
+* Source `bcd95c39082f489dd2e4abde78ae79af157a1fbf`, Release DLL 10,471,936 bytes, SHA-256 `a514a988334c804dbb814ef4023b1bc5df5ed45bdaa006386b493f895eb5906b`. Local callback fixture SHA-256 `2cfb011ec571a524241bbc5882c03e23d4361a92906d31ab1a7231155ed7c245`.
+* The metered Release project build and `Test-Sprint7ChargeAdmission.ps1`, `Test-ChargeOwnershipContracts.ps1`, `Test-WorldBoundaryChargeContracts.ps1` passed in 54 s with 11, 178 and 8 checks respectively. The earlier Fast result applies to the earlier source.
+
+### Shared packaging and validation
+
+[Common packaging change](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) on `6bf83cbc` matches the three relevant files at Cavalier `4c622d93`, already in #116 at `9dd3b71d`. It is a separate review branch. Neither draft includes a second copy. Use the change once, skipping it if already present on the integration base. No Cavalier feature or evidence files were imported. Reconcile the eight reported #118 versus #116 conflicts before using that base, including plan, admission and protocol controls.
+
+* The earlier 10,490,368-byte build **failed** under the 10 MiB rule. With the approved 16 MiB rule, both readers accepted those same bytes and a padded 16,777,216-byte fixture, and rejected 16,777,217. The validator accepted 4 MiB metadata and refused one byte over, a 5 MiB plus one byte ZIP, extra and duplicate members. The candidate reader also refused the duplicate DLL. Twelve decisions in 9 s.
+* Local-only clean `7edcc312aa5900b45022df6e536c5227b5bd3cc8` used the shared branch plus the `src`, `scripts` and `tests` changes from #118 `1e6bd144` and seven #119 product files from `bcd95c39`. `Package.ps1 -ArtifactQualifier crowded-r4-7edcc312` and the second reader took 131 s. Source checks 159/159, package checks 12/12. The two permitted entries, pinned loader, hashes, assembly identity and manifest agreed.
+* Private `KingmakerMountedCombat-0.2.23-crowded-r4-7edcc312-diagnostic.zip`, 4,450,419 bytes, SHA-256 `7ebb88290d123adbc1f7367a5e58309223a630b2724de1c1f968c5831eedc02c`. DLL 10,490,880 bytes, SHA-256 `62eec17225b87c84f0a5456b8f891e7cb75b286810331c44d69f75a87d1a5798`, MVID `6e89d7bd-37c8-4973-b5fa-98f29e61e9dc`. No release or deployment.
+* Independent source review found no remaining blocker after timing and stationary-test corrections. Private `Regression-Worksheet-PR118-R4-PR119-R2.csv` retains 174 rows and appends 42, SHA-256 `20f8c078be20842a90cb2699f76b239a1829036a7f4ace5cc6853967a53a3bdb`. Logs and inputs remain in the lab's `analysis-cache/crowded-r4-20261221`.
+* Original ledger `crowded-attacks-20261221` moved from 204.47 to 209.45 of 210 minutes. Entries 125–138 took 299 s together. All 138 are settled. The last comparable Candidate took 783 s, 750 s beyond the remaining 33 s for even one such run. No new full Fast, Candidate or native qualification. Both exhausted crowded selections remain closed. Cavalier retained its reservation. No game, save or live installation was touched in this review.
+
+### Next comparison
+
+After separate authorization, adequate budget, exclusive access, fresh Candidate checks and guarded WhatIf, use disposable fixtures and verify restoration independently. First capture the no-PF2 TB sword hover and physical press in the same crowd from two angles, with assigned and on-foot controls. Bind intended, highlighted, predicted, stored handler, IgnoreClick, order, target, movement, costs and strike. Include refusal, spent and wrong-target cases. Compare a ready hostile's actual threat exit with a step, no departure and a spent enemy. Record request, veto, counter, actor, victim, attack flag and ordinary follow-up. Separately compare paused and running RT Charge from the same stock slot on foot and mounted. Measure entry order, initiative, commitment, first displacement, one routine and cleanup. TB initiation and surprise remain refused. Reach work still needs a naturally rejected pose and matched side-opening control.
+
 ## First review, 21 December 2026
 
 **Keep the draft open.** No Charge attempt appears in the two overlapping player logs. The following tests establish defects at specific callback boundaries. They cannot identify the reason for the report.
