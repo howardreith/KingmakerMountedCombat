@@ -286,7 +286,10 @@ Refuse $readCross $real 'does not read its own producer' 'another Manual' { para
 Refuse $readCross $real 'does not read its own producer' 'a producer without a save step' { param($e) $e.producer.plan.steps = @() }
 Refuse $readCross $real 'serialized game clock' 'a clock the save run never wrote' { param($e) $e.cold.party.savedGameSeconds = [double]$e.cold.party.savedGameSeconds - 2 }
 Refuse $readCross $real 'brought back another pair' 'the other cavalier in the saddle' { param($e) foreach ($q in $e.cold.party.first.pairs[0], $e.cold.party.pairSeen.pairs[0]) { $q.rider = $ids.second.id; $q.mount = $ids.secondMount.id } }
-Refuse $readCross $real 'brought back another pair' 'the same two as a new pair' { param($e) $e.cold.party.pairSeen.pairs[0].id = '8' * 32 }
+Refuse $readCross $real 'not one pair that came back' 'a first-frame pair different from the one observed' { param($e) $e.cold.party.pairSeen.pairs[0].id = '8' * 32 }
+Refuse $readCross $real 'brought back another pair' 'the same two as a new pair' {
+    param($e) foreach ($pair in $e.cold.party.first.pairs[0],$e.cold.party.pairSeen.pairs[0]) { $pair.id = '8' * 32 }
+}
 
 # Turn by turn.
 Refuse $readCold $turns 'not set and restored' 'a preference that was not returned' { param($e) $e.cold.party.mode[2] = $false }
