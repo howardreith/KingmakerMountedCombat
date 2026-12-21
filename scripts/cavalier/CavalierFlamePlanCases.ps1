@@ -45,6 +45,13 @@ Refuse $kills 't-far was not fit' 'a far foe that was not even in the fight' { p
 
 # Turns.
 Flame 'flame-turns' 'mount-twice' 'Extra or independent mount activation' 'the continuation prepares the mounted partner twice'
+foreach ($field in 'unit','phase','owner') {
+    Refuse $turns 'Invalid native turn' "a boolean as the mount start's $field" {
+        param($p)
+        $e = @($p.events | Where-Object { $_.step -ceq 'turn-three' -and $_.k -ceq 'turn' -and $_.unit -ceq 'riderMount' })[0]
+        if ($field -ceq 'owner') { $e.turn[1] = $true } else { $e.$field = $true }
+    }
+}
 Refuse $turns 'Extra or independent mount activation' 'an independent mount start on the continuation' {
     param($p)
     $e = @($p.events | Where-Object { $_.step -ceq 'turn-three' -and $_.k -ceq 'turn' -and $_.unit -ceq 'riderMount' })[0]

@@ -105,7 +105,8 @@ foreach ($row in @(@('save-loses','does not hold what the casts gave','Lion''s C
 Refuse $readSave $saved 'belong together' 'the save run without its save step' { param($e) $e.request.cavalierPlan.text = $e.request.cavalierPlan.text.Replace('"do": "save"', '"do": "observe", "units": []') }
 Refuse $readSave $saved 'the record at the save is missing' 'a save without its record' { param($e) (Save-Of $e).atSave = $null }
 Refuse $readSave $saved 'not a quiet real-time record' 'a save in a fight' { param($e) (Save-Of $e).atSave.inCombat = $true }
-Refuse $readSave $saved 'the seven of the party' 'a record of nobody' { param($e) (Save-Of $e).atSave.units = @() }
+Refuse $readSave $saved 'the record at the save does not hold all 8 actors, each once.' 'a record of nobody' { param($e) (Save-Of $e).atSave.units = @() }
+Refuse $readSave $saved 'the record at the save does not hold all 8 actors, each once.' 'a duplicate among eight actors' { param($e) $units = (Save-Of $e).atSave.units; $units[7] = $units[0] }
 Refuse $readSave $saved 'shows no Danger Ward' 'a save without the ward' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { foreach ($n in $everyone) { Without $s $n 'PawWard' } } }
 Refuse $readSave $saved 'not on for one' 'nobody who has agreed' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { (Choice $s 'main')[1] = $false } }
 Refuse $readSave $saved 'one mounted pair' 'a save on foot' { param($e) (Save-Of $e).atSave.pairs = @() }

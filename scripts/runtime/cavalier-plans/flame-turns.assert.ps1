@@ -66,12 +66,16 @@ Case 'Q10 the mounted pair has one rider turn per round through Daunting Success
     foreach ($event in $Run.events) {
         if ($event.k -cne 'turn' -or $event.n -le $from -or $event.n -gt $to) { continue }
         $who = $event.unit
+        if ($who -isnot [string] -or $event.phase -isnot [string] -or [string]::IsNullOrWhiteSpace($who) -or
+            $who -cnotin @('rider','riderMount','main','owner','ownerMount','t-mark','t-side')) {
+            throw 'Invalid native turn identity in the mounted chain.'
+        }
         if ($event.phase -ceq 'end') {
             if ($null -eq $open -or $open.unit -cne $who) { throw "Unmatched end for $who in the mounted chain." }
             $open.end = $event.n; $open = $null; continue
         }
         $stamp = @(Get-KmcPlanField $event 'turn')
-        if ($event.phase -cne 'start' -or $stamp.Count -ne 3 -or !(Test-KmcPlanInteger $stamp[0]) -or
+        if ($event.phase -cne 'start' -or $stamp.Count -ne 3 -or $stamp[1] -isnot [string] -or !(Test-KmcPlanInteger $stamp[0]) -or
             $stamp[0] -lt 1 -or !(Test-KmcPlanNumber $stamp[2]) -or !([double]$stamp[2] -ge 0 -and [double]$stamp[2] -lt [double]::PositiveInfinity)) {
             throw 'Invalid native turn in the mounted chain.'
         }
