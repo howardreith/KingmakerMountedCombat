@@ -34,6 +34,28 @@ if ($Ledger) {
 
 . (Join-Path $PSScriptRoot 'cavalier\CavalierVerdictFixture.ps1')
 
+# The Lion control uses the OWN launcher but can never fill an OWN observation.
+function Check-LionControls($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
+    $writer = @{runId='cav08-plan-lion-keep-03'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; ended=10}
+    $load = @{runId='cav08-lion-cold-03'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11}
+    $held = @{'plan/lion-keep'=@($writer); 'lion/reload'=@($load)}
+    $bad = New-Object Collections.Generic.List[string]
+    $open = New-Object Collections.Generic.List[string]
+    & $Change
+    Test-KmcVerdictLionControls $held $bad $open
+    Check ($bad.Count -eq $Wrong -and $open.Count -eq $Missing) "Supplementary Lion control $Name"
+}
+Check-LionControls {} 0 0 'complete'
+Check-LionControls { $held['lion/reload']=@() } 0 1 'missing reload'
+Check-LionControls { $held['plan/lion-keep']=@() } 1 0 'missing writer'
+Check-LionControls { $writer.result='FAIL' } 1 0 'failed writer'
+Check-LionControls { $writer.producer='cav08-minimal-horse-02' } 1 0 'minimal foundation'
+Check-LionControls { $load.producer='cav08-plan-lion-keep-02' } 1 0 'other producer'
+Check-LionControls { $load.inventory='b'*64 } 1 0 'different profile'
+Check-LionControls { $load.started=$writer.ended } 1 0 'no strict ordering'
+Check-LionControls { $load.runId='cav08-own-cold-07' } 1 0 'ordinary ownership observation'
+Check-LionControls { $held['lion/reload']+=$load } 1 0 'duplicate'
+
 # ---- 1. The contract against the charter: every point quotes its row, and nothing of a row's setup or pass signal is left unquoted.
 $charter = [IO.File]::ReadAllText((Join-Path $repo ([string]$contract.charter))); $matrix = @{}
 foreach ($line in ($charter -split "`r?`n")) { if ($line -cmatch '^\| (Q[0-9]{2}) \| (.+) \| (.+) \|$') { $matrix[$Matches[1]] = @($Matches[2], $Matches[3]) } }
