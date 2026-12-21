@@ -1,11 +1,12 @@
-# Mounted vendors and kingdom management · 20 December 2026
+# Mounted vendors and kingdom management · 21 December 2026
 
-[PR #115](https://github.com/howardreith/KingmakerMountedCombat/pull/115) on `codex/kmc-kingdom-vendor`,
-review fixes `72a5010c` following `6398215c`. Mounted NPC and table approaches keep the native interaction.
-Kingdom and settlement visits retain the pairs until local placement. Cold loads now preserve moved or
-removed shortcuts before autofill. All four reproduced cases and four controls passed. Windows Fast passed
-9/9 in 1.29 minutes including the installed scene and trigger checks and 41 detected toolbar mutations.
-In-game confirmation is pending. No release or install. See the [investigation, evidence, downgrade caveat and playtest steps](docs/MOUNTED-KINGDOM-VENDOR-HANDOFF.md).
+[PR #115](https://github.com/howardreith/KingmakerMountedCombat/pull/115) on `codex/kmc-kingdom-vendor`.
+Product and test checkpoint `095cca1c` passed the focused DATA playtests on disposable campaigns.
+One click took the selected mounted rider to the merchant or throne table. Trade, management Exit,
+saving and cold reload passed. Autofill preserved slot 9 on direct return and deliberate removal
+through a settlement. All 26 launch transactions restored. Windows Fast passed 9/9 and the
+attack harness passed 1,331 checks. See the [handoff and downgrade caveat](docs/MOUNTED-KINGDOM-VENDOR-HANDOFF.md).
+Recommended for merge. Merge, release and permanent installation remain with the owner.
 
 # Cavalier current status · 20 December 2026
 
