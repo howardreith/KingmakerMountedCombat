@@ -1098,11 +1098,68 @@ function Get-KmcComparisonInventory([string]$Folder,$Request,$Game) {
     return $loader
 }
 
+# Only the fresh non-Cavalier campaign lacks a crafting timer at the
+# save. CraftMagicItems 2.1.0 PlayerPostLoadPatch requests its timer for
+# the main character. Predict that single row, never filter the observed
+# effects. Buff rows do not include a callback stack like feature grants do.
+function Get-KmcMammothTimerBaseline($Expected,$Writer,$Reader,$Request,$Witness) {
+    $main = $Request.cavalierCold.mainId
+    if ($Request.scenario -cne 'cavalier-mammoth-cold' -or $main -isnot [string] -or !$main -or $main -ceq $Reader.hostile) {
+        throw 'Wrong crafting timer route or recipient.'
+    }
+    $name = 'CraftMagicItems'
+    $mvid = '7037fb10-06b7-47b8-8334-2127f6eccdb0'
+    $hash = 'f7c06f32f18932e67bd8e36fa380bf593ec1e88a262c9f9ddb0812bc1d8b209a'
+    foreach ($side in 'writer','reader') {
+        $world = if ($side -ceq 'writer') { $Writer } else { $Reader }
+        $obs = $Witness.$side.observations
+        $versions = @($world.modVersions | Where-Object { $_.id -eq $name })
+        $mods = @($obs.modEntries | Where-Object { $_.id -eq $name })
+        $dlls = @($obs.loadedAssemblies | Where-Object { $_.name -eq $name -or $_.mvid -eq $mvid -or $_.sha256 -eq $hash })
+        if ($versions.Count -ne 1 -or $versions[0].id -isnot [string] -or $versions[0].id -cne $name -or
+            $versions[0].version -isnot [string] -or $versions[0].version -cne '2.1.0' -or
+            $mods.Count -ne 1 -or $mods[0].id -isnot [string] -or $mods[0].id -cne $name -or
+            $mods[0].active -isnot [bool] -or !$mods[0].active -or $mods[0].enabled -isnot [bool] -or !$mods[0].enabled -or
+            $dlls.Count -ne 1 -or $dlls[0].name -isnot [string] -or $dlls[0].name -cne $name -or
+            $dlls[0].dynamic -isnot [bool] -or $dlls[0].dynamic -or $dlls[0].mvid -isnot [string] -or $dlls[0].mvid -cne $mvid -or
+            $dlls[0].sha256 -isnot [string] -or $dlls[0].sha256 -cne $hash) { throw "Wrong crafting timer inventory on $side." }
+    }
+    $key = 'GlitterdustBlindnessBuff(Clone):52e4be2ba79c8c94d907bdbaf23ec15f#CraftMagicItems(timer)'
+    foreach ($phase in 'atSave','committed','first','settled','later','final') {
+        $before = $phase -cin 'atSave','committed'
+        $state = if ($before) { $Writer.$phase } else { $Reader.$phase }
+        $actor = Get-KmcOwnUnit $state $main $phase
+        if ($actor.blueprint -isnot [string] -or $actor.blueprint -cne 'PregenFighterLevel1:b5625271e8820de42ae05f1e5d05ec9b') {
+            throw "Wrong crafting timer actor at $phase."
+        }
+        $count = 0
+        foreach ($unit in $state.units) {
+            foreach ($row in $unit.buffs) {
+                if ($row[0] -notlike '*#CraftMagicItems(timer)*') { continue }
+                if ($unit.id -cne $main -or $row -isnot [array] -or $row.Count -ne 5 -or
+                    $row[0] -isnot [string] -or ![string]::Equals($row[0],$key,[StringComparison]::Ordinal) -or
+                    $row[1] -isnot [string] -or ![string]::Equals($row[1],$main,[StringComparison]::Ordinal) -or
+                    $null -ne $row[2] -or !(Test-KmcPlanInteger $row[3]) -or $row[3] -ne 1 -or $null -ne $row[4]) {
+                    throw "Wrong crafting timer row at $phase."
+                }
+                $count++
+            }
+        }
+        if ($count -ne [int](!$before)) { throw "Wrong crafting timer count at $phase." }
+    }
+    $copy = $Expected | Select-Object -Property *
+    $owner = (Get-KmcOwnUnit $Expected $main 'comparison baseline') | Select-Object -Property *
+    $owner.buffs = @($owner.buffs) + ,@($key,$main,$null,1,$null)
+    $copy.units = @($Expected.units | ForEach-Object { if ($_.id -ceq $main) { $owner } else { $_ } })
+    return $copy
+}
+
 function Assert-KmcMammothLoad($Request,$Producer,$Game,$Witness) {
     $p = $Game.cavalierIsolatedCold.public
     $q = $Producer.cavalierIsolatedCreate.public
     Set-KmcOwnProtected $q.atSave 'comparison baseline'
     $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness
+    $expected = Get-KmcMammothTimerBaseline $expected $q $p $Request $Witness
     Assert-KmcOwnSame $expected $p.first ($q.atSave.gameSeconds + $script:KmcOwnHorizon) 'the non-Cavalier save and load' -Whole
 }
 

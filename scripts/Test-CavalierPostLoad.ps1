@@ -75,6 +75,55 @@ $req.runId='cav08-mammoth-cold-01'; $req.cavalierCold.producerRunId='cav08-mammo
 $proof.writer=New-Inventory $req.cavalierCold.producerRunId 'cavalier-mammoth-save' 1
 $proof.reader=New-Inventory $req.runId $req.scenario 2
 Exercise-Trace 'matched comparison' '' {}
+function Exercise-MammothTimer([string]$Label,[string]$Pattern,[scriptblock]$Change) {
+    $r=Copy-Sample $req
+    $r.cavalierCold | Add-Member -NotePropertyName mainId -NotePropertyValue 'other'
+    $w=Copy-Sample $proof
+    foreach ($obs in $w.writer.observations,$w.reader.observations) {
+        $obs.modEntries+=[pscustomobject]@{id='CraftMagicItems';enabled=$true;active=$true}
+        $obs.loadedAssemblies+=[pscustomobject]@{name='CraftMagicItems';dynamic=$false;mvid='7037fb10-06b7-47b8-8334-2127f6eccdb0'
+            sha256='f7c06f32f18932e67bd8e36fa380bf593ec1e88a262c9f9ddb0812bc1d8b209a'}
+    }
+    $version=[pscustomobject]@{id='CraftMagicItems';version='2.1.0'}
+    $q=[pscustomobject]@{atSave=Copy-Sample $saved;committed=Copy-Sample $saved;modVersions=@($version)}
+    $p=Copy-Sample $party
+    $p | Add-Member -NotePropertyName modVersions -NotePropertyValue @(Copy-Sample $version)
+    $mark='GlitterdustBlindnessBuff(Clone):52e4be2ba79c8c94d907bdbaf23ec15f#CraftMagicItems(timer)'
+    foreach ($state in $q.atSave,$q.committed,$p.first,$p.settled,$p.later,$p.final) {
+        $state.units[1].blueprint='PregenFighterLevel1:b5625271e8820de42ae05f1e5d05ec9b'
+    }
+    foreach ($state in $p.first,$p.settled,$p.later,$p.final) { $state.units[1].buffs=,@($mark,'other',$null,1,$null) }
+    & $Change
+    $original=ConvertTo-Json @($q,$p) -Depth 18 -Compress
+    $why=''
+    try {
+        $base=Get-KmcOwnExpectedLoad $q.atSave $p $r $w
+        $baseline=Get-KmcMammothTimerBaseline $base $q $p $r $w
+        Assert-KmcOwnSame $baseline $p.first 120 'comparison' -Whole
+    } catch { $why=$_.Exception.Message }
+    if (($original -cne (ConvertTo-Json @($q,$p) -Depth 18 -Compress)) -or
+        ($Pattern -and (!$why -or $why -notmatch $Pattern)) -or (!$Pattern -and $why)) { throw "Timer $Label ($Pattern) got '$why'." }
+    $script:passed++
+}
+Exercise-MammothTimer 'main timer and five grants' '' {}
+Exercise-MammothTimer 'foreign route' 'Wrong Mammoth comparison route' { $r.scenario='cavalier-own-cold' }
+Exercise-MammothTimer 'wrong writer' 'inventory on writer' { $w.writer.observations.loadedAssemblies[1].sha256='f'*64 }
+Exercise-MammothTimer 'wrong reader' 'inventory on reader' { $w.reader.observations.loadedAssemblies[1].mvid='other' }
+Exercise-MammothTimer 'wrong version' 'inventory on reader' { $p.modVersions[0].version='2.0.0' }
+Exercise-MammothTimer 'disabled writer' 'inventory on writer' { $w.writer.observations.modEntries[2].active=$false }
+Exercise-MammothTimer 'duplicate assembly' 'inventory on reader' { $w.reader.observations.loadedAssemblies+=$w.reader.observations.loadedAssemblies[1] }
+Exercise-MammothTimer 'wrong actor' 'timer actor' { $p.first.units[1].blueprint='other' }
+Exercise-MammothTimer 'wrong recipient' 'timer row' { $p.first.units[0].buffs=$p.first.units[1].buffs }
+Exercise-MammothTimer 'transferred' 'timer row' { $p.first.units[1].buffs[0][1]='kept' }
+Exercise-MammothTimer 'alias' 'timer row' { $p.settled.units[1].buffs[0][0]='other#CraftMagicItems(timer)' }
+Exercise-MammothTimer 'wrong source' 'timer row' { $p.later.units[1].buffs[0][2]='' }
+Exercise-MammothTimer 'wrong rank' 'timer row' { $p.first.units[1].buffs[0][3]='1' }
+Exercise-MammothTimer 'wrong deadline' 'timer row' { $p.final.units[1].buffs[0][4]=50 }
+Exercise-MammothTimer 'missing' 'timer count' { $p.first.units[1].buffs=@() }
+Exercise-MammothTimer 'duplicate' 'timer count' { $p.final.units[1].buffs+=,$p.final.units[1].buffs[0] }
+Exercise-MammothTimer 'already saved' 'timer count' { $q.committed.units[1].buffs=$p.first.units[1].buffs }
+Exercise-MammothTimer 'extra effect' 'comparison changes' { $p.first.units[1].buffs+=,@('Other:52e4be2ba79c8c94d907bdbaf23ec15f#other','other',$null,1,$null) }
+Exercise-MammothTimer 'changed toggle' 'comparison changes' { $p.first.units[0].toggles[0][1]=$true }
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('kmc-compare-' + [Guid]::NewGuid().ToString('N'))
 $artifact = Join-Path $dir 'runtime-loader-inventory.json'
 $index = Join-Path $dir 'runtime-artifacts.json'
