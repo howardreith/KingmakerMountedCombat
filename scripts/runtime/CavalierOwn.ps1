@@ -210,20 +210,27 @@ function Get-KmcOwnGone($Before, $After, [double]$Until) { $keys = @(Get-KmcOwnT
 
 # In real time each change is recorded on the frame it happens, beside the moment just before it.
 function Assert-KmcOwnExpiries($Rows, $Calm, $First, $Final, $Pair, [double]$Until) {
-    $rows = @($Rows); if ($rows.Count -eq 0) { throw 'No end of an effect is recorded.' }
-    if (@($Calm).Count -ne $rows.Count -or @(@($Calm) | Where-Object { $_ -ne $true }).Count) { throw 'An effect ended in combat.' }
+    $rows = @($Rows); if ($Rows -isnot [array] -or $rows.Count -eq 0) { throw 'No end of an effect is recorded.' }
+    if ($Calm -isnot [array] -or @($Calm).Count -ne $rows.Count -or @(@($Calm) | Where-Object { $_ -isnot [bool] -or !$_ }).Count) { throw 'An effect ended in combat.' }
     $last = $First; $number = 0
+    $gone = New-Object 'System.Collections.Generic.HashSet[string]'
+    if (!(Test-KmcPlanInteger $First.frame) -or !(Test-KmcPlanInteger $Final.frame)) { throw 'Missing frame in expiry sequence.' }
     foreach ($row in $rows) {
-        $number++; $what = "end $number"; $state = @($row.world); if ($state.Count -ne 1) { throw "$what holds no single record." }; $state = $state[0]
+        $number++; $what = "end $number"; $state = @($row.world); if ($row.world -isnot [array] -or $state.Count -ne 1) { throw "$what holds no single record." }; $state = $state[0]
+        if (!(Test-KmcPlanInteger $row.frame) -or !(Test-KmcPlanInteger $row.previousFrame) -or !(Test-KmcPlanInteger $state.frame) -or
+            $row.frame -le $last.frame -or $state.frame -ne $row.frame -or $row.previousFrame -ne $row.frame - 1 -or
+            (Get-KmcOwnNumber $row.previousGameSeconds "$what previous time") -lt [double]$last.gameSeconds -or
+            (Get-KmcOwnNumber $row.gameSeconds "$what time") -lt [double]$row.previousGameSeconds -or
+            (Get-KmcOwnNumber $state.gameSeconds "$what time") -lt [double]$last.gameSeconds) { throw "Invalid expiry sequence at $what." }
         Assert-KmcOwnRecord $state $what -Calm
         if ([Math]::Abs([double]$state.gameSeconds - (Get-KmcOwnNumber $row.gameSeconds "$what time")) -gt 0.002) { throw "$what is recorded at another time." }
         Assert-KmcOwnRoster $state $First $Until $what
-        foreach ($effect in @(Get-KmcOwnGone $last $state $Until)) { Assert-KmcTacticianLag $row.gameSeconds $effect.end "$what ($($effect.key))"; Assert-KmcTacticianBracket $script:KmcPartyRecord $row $effect.end "$what ($($effect.key))" }
-        foreach ($effect in @(Get-KmcOwnTimed $state $Until -Ours)) { if ([double]$state.gameSeconds -gt $effect.end + $script:KmcTacticianTickSeconds + $script:KmcTacticianClockSlack) { throw "$what still holds $($effect.key), which ended at $($effect.end)." } }
+        foreach ($effect in @(Get-KmcOwnGone $last $state $Until)) { [void]$gone.Add($effect.key); Assert-KmcTacticianLag $row.gameSeconds $effect.end "$what ($($effect.key))"; Assert-KmcTacticianBracket $script:KmcPartyRecord $row $effect.end "$what ($($effect.key))" }
+        foreach ($effect in @(Get-KmcOwnTimed $state $Until -Ours)) { if ($gone.Contains($effect.key)) { throw "$what still holds a previously expired $($effect.key)." }; if ([double]$state.gameSeconds -gt $effect.end + $script:KmcTacticianTickSeconds + $script:KmcTacticianClockSlack) { throw "$what still holds $($effect.key), which ended at $($effect.end)." } }
         [void](Assert-KmcOwnPair $state $what $Pair -Seated); $last = $state
     }
     if (@(Get-KmcOwnTimed $last $Until -Ours).Count) { throw 'The record stops before the last effect has ended.' }
-    if ([double]$Final.gameSeconds -lt [double]$last.gameSeconds) { throw 'The final record precedes the last end.' }
+    if ($Final.frame -lt $last.frame -or [double]$Final.gameSeconds -lt [double]$last.gameSeconds) { throw 'The final record precedes the last end.' }
 }
 
 # Turn by turn. Native ends an effect in a turn of its holder or its caster that starts at or after its end, and in no other, and the ends are
@@ -527,7 +534,14 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
     [void](Assert-KmcOwnPair $Answer.before 'the record before the failed save' $Pair -Seated)
     Assert-KmcOwnRecord $Answer.before 'the record before the failed save' -Calm; Assert-KmcOwnRecord $Answer.after 'the record after it' -Calm; Assert-KmcOwnSame $Later $Answer.before $Until 'the moment before the failed save'
     $unit = Get-KmcOwnUnit $Answer.before ([string]$Answer.unit) 'the record before the failed save'; if (@(Get-KmcOwnReaction $unit) -cnotcontains $true) { throw 'The save is another''s than the ally''s who agreed.' }
-    $saves = @($Answer.saves); for ($i = 0; $i -lt $saves.Count - 1; $i++) { if ($saves[$i].passed -ne $true -or $null -ne $saves[$i].reroll -or @($saves[$i].d20).Count -ne 1 -or [int]@($saves[$i].d20)[0] -ne 20) { throw 'A save before the last one was not a natural 20.' } }
+    $saves = @($Answer.saves)
+    if ($Answer.saves -isnot [array] -or $saves.Count -lt 1 -or $saves.Count -gt 6) { throw 'A malformed Ward roll list.' }
+    foreach ($one in $saves) {
+        if ($one.passed -isnot [bool] -or !(Test-KmcPlanInteger $one.stat) -or !(Test-KmcPlanInteger $one.own) -or
+            !(Test-KmcPlanInteger $one.dc) -or $one.dc -ne 100 -or $one.swift -isnot [array] -or
+            ($null -ne $one.reroll -and $one.reroll -isnot [string])) { throw 'A malformed Ward observation.' }
+    }
+    for ($i = 0; $i -lt $saves.Count - 1; $i++) { if ($saves[$i].passed -ne $true -or $null -ne $saves[$i].reroll -or !(Test-KmcPlanInteger $saves[$i].d20) -or $saves[$i].d20 -ne 20) { throw 'A save before the last one was not a natural 20.' } }
     foreach ($one in $saves) {
         foreach ($die in @($one.d20)) { if (-not (Test-KmcPlanInteger $die) -or $die -lt 1 -or $die -gt 20) { throw "A save shows $die on a d20." } }
         # Outside combat no cooldown counts: what the answer costs is the two effects alone.
@@ -535,7 +549,7 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
     }
     $save = $saves[-1]; $dice = @($save.d20)
     if ($save.reroll -cne 'Danger Ward: Will') { throw "The restored ward did not answer the failed save (reroll '$($save.reroll)', dice $($dice -join ','))." }
-    if ($dice.Count -ne 3 -or $dice[0] -ne $dice[2] -or [int]$dice[1] -eq 20 -or $save.stat -ne $save.own + 4 -or $save.dc -ne 100 -or $save.passed -ne ([int]$dice[0] -eq 20)) { throw "The answered save is not a second die at 4 more ($($dice -join ','), $($save.stat) for $($save.own))." }
+    if ($save.d20 -isnot [array] -or $dice.Count -ne 3 -or $dice[0] -ne $dice[2] -or [int]$dice[1] -eq 20 -or $save.stat -ne $save.own + 4 -or $save.dc -ne 100 -or $save.passed -ne ([int]$dice[0] -eq 20)) { throw "The answered save is not a second die at 4 more ($($dice -join ','), $($save.stat) for $($save.own))." }
     $had = @(Get-KmcOwnTimed $Answer.before $Until -Ours); $now = @(Get-KmcOwnTimed $Answer.after $Until -Ours); $cost = $script:KmcOwnWindow, $script:KmcOwnOwed; $owed = @($now | Where-Object { $cost -ccontains $_.buff })
     if (@($had | Where-Object { $cost -ccontains $_.buff }).Count) { throw 'An immediate action was owed before the failed save.' }
     if ((@($owed | ForEach-Object { $_.buff } | Sort-Object) -join ',') -cne (@($cost | Sort-Object) -join ',') -or @($owed | Where-Object { $_.unit -cne $Answer.unit -or $_.caster -cne $Answer.unit -or $_.source -cne '' -or $_.rank -ne 1 -or [Math]::Abs($_.end - [double]$Answer.after.gameSeconds - 6) -gt 0.01 }).Count -or

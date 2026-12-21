@@ -163,11 +163,24 @@ Refuse $readCold $real 'The clock stood still' 'a clock that stands' { param($e)
 Refuse $readCold $real 'guard was not held' 'a guard that was never held' { param($e) $e.cold.party.peace = @() }
 Refuse $readCold $real 'source, run or mode' 'a real-time run under a turn-based name' { param($e) $e.request.runId = 'cav08-own-cold-03' }
 Refuse $readCold $real 'source, run or mode' 'a load of the other save run' { param($e) $e.request.cavalierCold.producerRunId = 'cav08-plan-own-save-02' }
+# The expiry sequence and individual Ward results are evidence, including their JSON types.
+Refuse $readCold $real 'expiry sequence' 'a second copy of the expiry history' {
+    param($e) $p=$e.cold.party; $p.expiries += $p.expiries; $p.expiryCalm += $p.expiryCalm
+}
+Refuse $readCold $real 'expiry sequence' 'two ends at one frame' { param($e) $p=$e.cold.party; $p.expiries[1].frame = $p.expiries[0].frame }
+Refuse $readCold $real 'expiry sequence' 'an earlier clock after a later frame' {
+    param($e) $p=$e.cold.party; $p.expiries[1].previousGameSeconds = $p.expiries[0].gameSeconds - 1
+}
+Refuse $readCold $real 'ended in combat' 'a collection claiming no combat' { param($e) $e.cold.party.expiryCalm[0]=@() }
+foreach ($field in 'passed','stat','dc','own','reroll') {
+    Refuse $readCold $real 'malformed Ward' "an array in Ward $field" { param($e) $e.cold.party.answer.saves[-1].$field = @() }
+}
+Refuse $readCold $real 'malformed Ward' 'a string in the Ward roll result' { param($e) $e.cold.party.answer.saves[-1].passed='false' }
 Refuse $readCold $real 'No end of an effect' 'no recorded end' { param($e) $e.cold.party.expiries = @() }
 # The ends in real time: first the owed action, then the share, the ward and the call. The ally who agreed spent his ward already.
 Refuse $readCold $real 'stops before the last' 'a run that stops early' { param($e) $e.cold.party.expiries = @($e.cold.party.expiries | Select-Object -First 2); $e.cold.party.expiryCalm = @($true, $true) }
 Refuse $readCold $real 'lacks' 'a share that ends early' { param($e) $r = $e.cold.party.expiries[1]; $r.gameSeconds = [double]$r.gameSeconds - 3; $r.previousGameSeconds = [double]$r.previousGameSeconds - 3; $r.world[0].gameSeconds = [double]$r.world[0].gameSeconds - 3 }
-Refuse $readCold $real 'still holds' 'a ward that outlives its end' { param($e) $u = Row $e.cold.party.expiries[3].world[0] 'riderMount'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'riderMount' 'PawWard'); $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'riderMount') }
+Refuse $readCold $real 'still holds a previously expired' 'a ward that outlives its end' { param($e) $u = Row $e.cold.party.expiries[3].world[0] 'riderMount'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'riderMount' 'PawWard'); $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'riderMount') }
 Refuse $readCold $real 'which the first record did not' 'an effect with another end' { param($e) $r = Effect $e.cold.party.expiries[0].world[0] 'main' 'LionCall'; $r[4] = [double]$r[4] + 6 }
 Refuse $readCold $real '0 ward(s), 1 reaction(s)' 'a reaction that outlives its ward' { param($e) $u = Row $e.cold.party.expiries[2].world[0] 'riderMount'; $u.toggles = @($u.toggles) + ,(Choice $e.cold.party.later 'riderMount') }
 Refuse $readCold $real '1 applied reaction effect(s)' 'the reaction''s own effect that outlives its ward' { param($e) $u = Row $e.cold.party.expiries[2].world[0] 'riderMount'; $u.buffs = @($u.buffs) + ,(Effect $e.cold.party.later 'main' 'PawReactionBuff') }
@@ -237,7 +250,7 @@ Refuse $readCold $real 'did not cost the immediate action' 'an answer owed for t
 Refuse $readCold $real 'did not cost the immediate action' 'a window without the Swift action owed beside it' { param($e) Without (& $hit $e).after 'main' 'MountedCombatOwed' }
 Refuse $readCold $real 'did not cost the immediate action' 'a debt that ends later than its window' { param($e) $r = Effect (& $hit $e).after 'main' 'MountedCombatOwed'; $r[4] = [double]$r[4] + 0.5 }
 Refuse $readCold $real 'did not cost the immediate action' 'a debt of another caster' { param($e) $r = Effect (& $hit $e).after 'main' 'MountedCombatOwed'; $r[1] = $ids.second.id }
-Refuse $readCold $real 'still holds' 'a debt that outlives its six seconds' { param($e) $u = Row $e.cold.party.expiries[1].world[0] 'main'; $u.buffs = @($u.buffs) + ,(Effect (& $hit $e).after 'main' 'MountedCombatOwed') }
+Refuse $readCold $real 'still holds a previously expired' 'a debt that outlives its six seconds' { param($e) $u = Row $e.cold.party.expiries[1].world[0] 'main'; $u.buffs = @($u.buffs) + ,(Effect (& $hit $e).after 'main' 'MountedCombatOwed') }
 Refuse $readCold $real 'changed the Swift cooldown' 'a cooldown charged outside combat' { param($e) (& $hit $e).saves[0].swift[1] = 6 }
 Refuse $readCold $real 'shows 0 on a d20' 'a die of nought' { param($e) (& $hit $e).saves[0].d20 = @(2, 0, 2) }
 Refuse $readCold $real 'shows 21 on a d20' 'a die of twenty-one' { param($e) (& $hit $e).saves[0].d20 = @(21, 5, 21) }
