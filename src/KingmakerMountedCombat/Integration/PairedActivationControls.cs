@@ -246,9 +246,22 @@ namespace KingmakerMountedCombat.Integration
 
         private static readonly System.Reflection.FieldInfo NativeNeedNewPredictions =
             ResolveField(typeof(TurnController), "m_NeedNewPredictions", 0x04000691);
-        // The commands native IgnoreClick's simulated click ran (swapped back into this field when its Temporary disposed).
+        // Temporary points here only during the simulation. Disposal can empty the slot.
         private static readonly System.Reflection.FieldInfo NativePredictionCommands =
             ResolveField(typeof(TurnController), "m_PredictionCommands", 0x0400066E);
+
+        // IgnoreClick keeps the chosen command on the stack for its approach
+        // query, then disposes Temporary before the native path decision. Only
+        // that invocation's exact simulated Standard can support an override.
+        internal static UnitAttack CaptureClickAttack(UnitCommand command, TurnController context)
+        {
+            var attack = command as UnitAttack;
+            if (attack == null || attack.GetType() != typeof(UnitAttack) || context?.Unit == null ||
+                !ReferenceEquals(attack.Executor, context.Unit)) return null;
+            var commands = NativePredictionCommands.GetValue(context) as UnitCommands;
+            return commands != null && ReferenceEquals(commands, context.Unit.Commands) &&
+                ReferenceEquals(commands.GetCommand(UnitCommand.CommandType.Standard), attack) ? attack : null;
+        }
 
         // MMR-02 (reviews R1-F3, R3-F2). After native IgnoreClick on the rider's own paired context: when native dropped the
         // exact predicted plain melee UnitAttack of the selected, addressable rider on the highlighted hostile, KMC admits the
@@ -257,12 +270,14 @@ namespace KingmakerMountedCombat.Integration
         // mount's granted movement for the player's current step/single-move mode and whose endpoint admits the strike
         // (PairedAttackClickProbe). Every other drop keeps native's refusal, so the previous order is untouched. The step and
         // single-move flags are the player's input mode (mirrored onto the mount's context); the allowance is the mount's.
-        internal void AdmitPairedAttackClick(TurnController context, ref bool result)
+        internal void AdmitPairedAttackClick(TurnController context, ref bool result, UnitAttack predicted)
         {
             if (activation == null || context == null || !ReferenceEquals(context, activation.Boundary)) return;
             var combat = relationship.CombatOwner;
             // PR #70 R1-F7: a click native accepts carries native's own route; no earlier override proof may pass to it.
             if (!result) { combat?.DiscardPendingClickProof("native-accepted click"); return; }
+            combat?.DiscardPendingClickProof("new native click decision");
+            if (predicted == null) return;
             // PR #70 R4-F2 (round 5): an override is applied only inside an input dispatch that carries its proof to that dispatch's handler
             // (native PointerController.Tick, or the admission-aware direct input's own scoped dispatch). An unscoped IgnoreClick read keeps
             // native's result, so no handler can run an unbound order from it.
@@ -277,7 +292,7 @@ namespace KingmakerMountedCombat.Integration
                 LastAttackClickDecision = "NativeDecision:dispatch-target-mismatch";
                 return;
             }
-            var predicted = (NativePredictionCommands.GetValue(context) as UnitCommands)?.GetCommand(UnitCommand.CommandType.Standard) as UnitAttack;
+            // Never recover a prediction from the disposed container or a previous hover.
             var weapon = rider?.GetFirstWeapon();
             var meleeOnTarget = rider != null && mount != null && predicted != null && predicted.GetType() == typeof(UnitAttack) && target != null &&
                 predicted.TargetUnit == target && !target.Descriptor.State.IsDead && rider.IsEnemy(target) &&

@@ -89,7 +89,46 @@ try {
 finally { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
 
 $patches = KmcType 'KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods'
-Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null -ne $patches.GetMethod('PairedIgnoreClickPrefix', $any)) 'MMR-02: the product carries the IgnoreClick prefix and the read-only drop-diagnostic postfix'
+Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null -ne $patches.GetMethod('PairedIgnoreClickPrefix', $any)) 'MMR-02: the product carries the IgnoreClick prefix and decision helper'
+# Exercise the real temporary-command method under the installed Harmony in
+# this process only. Never invoke the click, simulate input or launch the game.
+$transpile = $patches.GetMethod('PairedIgnoreClickTranspiler',$any)
+$dropPrefix = [Activator]::CreateInstance($hm,@($patches.GetMethod('PairedIgnoreClickPrefix',$any)))
+$dropBody = [Activator]::CreateInstance($hm,@($transpile))
+try {
+    $patched = $isolated.Patch($ignore,$dropPrefix,$null,$dropBody)
+    Check ($null -ne $patched) 'Crowded: installed IgnoreClick accepts the command capture and native path decision under Harmony12'
+    $lib = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager/0Harmony.dll'))
+    $processor = $lib.GetType('HarmonyLib.PatchProcessor',$true)
+    $current = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetCurrentInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 3 })[0]
+    $body = @($current.Invoke($null,@($ignore,[int]::MaxValue,$null)))
+    $calls = @($body | Where-Object { $_.operand -is [Reflection.MethodInfo] } | ForEach-Object { $_.operand.Name })
+    Check (@($calls | Where-Object { $_ -ceq 'CaptureClickAttack' }).Count -eq 1 -and
+        @($calls | Where-Object { $_ -ceq 'PairedIgnoreClickPostfix' }).Count -eq 4 -and
+        ($calls -join ',') -cmatch 'SimulateClick,.*CaptureClickAttack,get_ApproachPoint,get_ApproachRadius,Dispose,.*IsCurrentPathForPoint,Log,PairedIgnoreClickPostfix') 'Crowded: read back one selected command before disposal, with the decision after native path validation'
+    $original = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetOriginalInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 2 })[0]
+    $source = @($original.Invoke($null,@($ignore,$null)))
+    $ci = $transpile.GetParameters()[0].ParameterType.GetGenericArguments()[0]
+    foreach ($mutation in 'none','foreign-veto','wrong-branch','duplicate-path') {
+        $list = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($ci))
+        $gen = [Reflection.Emit.DynamicMethod]::new('test',[void],[type[]]@()).GetILGenerator()
+        foreach ($ins in $source) {
+            $copy = [Activator]::CreateInstance($ci,@($ins.opcode,$ins.operand))
+            foreach ($label in $ins.labels) { $copy.labels.Add($label) }
+            if ($ins.operand -eq $pathCheck -and $mutation -ceq 'duplicate-path') { $list.Add($copy) }
+            if ($list.Count -eq $source.Count - 6 -and $mutation -ceq 'wrong-branch') { $copy.operand=$gen.DefineLabel(); $copy.opcode=[Reflection.Emit.OpCodes]::Brfalse }
+            if ($list.Count -eq $source.Count - 3 -and $mutation -ceq 'foreign-veto') {
+                $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Ldc_I4_0,$null)))
+                $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::And,$null)))
+            }
+            $list.Add($copy)
+        }
+        $result = @($transpile.Invoke($null,@($list,$gen)))
+        $captures = @($result | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Name -ceq 'CaptureClickAttack' }).Count
+        Check ($(if($mutation -ceq 'none') { $captures -eq 1 } else { $captures -eq 0 -and $result.Count -eq $list.Count })) "Crowded: exact path decision required ($mutation)"
+    }
+}
+finally { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
 # ---- PR-2 (review R7-F4): the installed movement-limit contract -----------------------------------------------------------
 $turnType = GameType 'TurnBased.Controllers.TurnController'
 $select = $turnType.GetMethod('TrySelectMovementLimit', $any)

@@ -1625,6 +1625,7 @@ namespace KingmakerMountedCombat.Integration
         /* PAIR_CAPTURE_ACTOR_PARTICIPATION */
         internal long RedundantMountTurnSkipCount { get; private set; }
         internal string LastTurnCandidateObservation { get; private set; }
+        /* PAIR_CAPTURE_CLICK */
         /* PAIR_ADMIT_CLICK */
         internal int AdmittedAttackClickCount { get; private set; }
         internal string LastAttackClickDecision { get; private set; }
@@ -8854,6 +8855,20 @@ namespace Harness
             world.Horse.CombatState.Cooldown.MoveAction = 3f - metres;
         }
 
+        // Model native's temporary command container, selection and cleanup.
+        // No predicted command remains in a slot when the path verdict arrives.
+        private static UnitAttack DisposePrediction(TurnController turn, UnitCommands commands, UnitAttack selected)
+        {
+            var restored = turn.Unit.Commands;
+            turn.Unit.Commands = commands;
+            try { return HarnessPairParticipant.CaptureClickAttack(selected, turn); }
+            finally
+            {
+                commands.Raw[(int)UnitCommand.CommandType.Standard] = null;
+                turn.Unit.Commands = restored;
+            }
+        }
+
         private sealed class ClickOutcome { public bool Admitted, NativeIgnoredAfterPostfix, RunPassedToNative; public string Decision; public MountedPairAttackCommand Order; }
 
         // One native PointerController.Tick on the target: IgnoreClick, whose ACTUAL postfix decides on a dropped click (a click native still
@@ -8873,7 +8888,8 @@ namespace Harness
             try
             {
                 var result = nativeIgnored;
-                c.Pair.AdmitPairedAttackClick(c.Context, ref result);
+                var selected = DisposePrediction(c.Context, predictions, predicted);
+                c.Pair.AdmitPairedAttackClick(c.Context, ref result, selected);
                 outcome.NativeIgnoredAfterPostfix = result;
                 outcome.Admitted = nativeIgnored && !result;
                 outcome.Decision = c.Pair.LastAttackClickDecision;
@@ -9172,7 +9188,7 @@ namespace Harness
                     cc.Context.SetNativeClick(w.Target, predictions, false);
                     var result = true;
                     cc.Combat.BeginPointerDispatch();   // round 5 (R4-F2): an override exists only inside an input dispatch
-                    cc.Pair.AdmitPairedAttackClick(cc.Context, ref result);
+                    cc.Pair.AdmitPairedAttackClick(cc.Context, ref result, DisposePrediction(cc.Context, predictions, predicted));
                     overridden = new ClickOutcome { Admitted = !result };
                     cc.Combat.Cancel("player cancelled");
                     cc.Combat.EndPointerDispatch();
@@ -20143,13 +20159,14 @@ namespace Harness
                 c.Context.SetNativeClick(world.Target, predictions, false);
                 var result = true;
                 var overridden = false;
-                if (kase.StartsWith("standalone")) { c.Pair.AdmitPairedAttackClick(c.Context, ref result); overridden = !result; }
+                var selected = DisposePrediction(c.Context, predictions, predicted);
+                if (kase.StartsWith("standalone")) { c.Pair.AdmitPairedAttackClick(c.Context, ref result, selected); overridden = !result; }
                 else
                 {
                     c.Combat.BeginPointerDispatch();
                     try
                     {
-                        c.Pair.AdmitPairedAttackClick(c.Context, ref result);
+                        c.Pair.AdmitPairedAttackClick(c.Context, ref result, selected);
                         overridden = !result && c.Combat.PendingClickProofForDiagnostics != null;
                         if (kase.Contains("threw")) throw new InvalidOperationException("simulated failure inside PointerController.Tick before its handler");
                     }
@@ -20348,7 +20365,12 @@ namespace Harness
                 predictions.Raw[(int)UnitCommand.CommandType.Standard] = predicted;
                 c.Context.SetNativeClick(a, predictions, false);
                 // Native IgnoreClick drops the click (its path check fails); the ACTUAL postfix decides on native's result.
-                c.Context.IgnoreClickHook = () => { var result = true; c.Pair.AdmitPairedAttackClick(c.Context, ref result); return result; };
+                c.Context.IgnoreClickHook = () =>
+                {
+                    var result = true;
+                    c.Pair.AdmitPairedAttackClick(c.Context, ref result, DisposePrediction(c.Context, predictions, predicted));
+                    return result;
+                };
                 var outcome = new ClickOutcome();
                 var handled = new List<string>();
                 var handler = new DelegateClickHandler { Handle = go =>
@@ -20504,6 +20526,47 @@ namespace Harness
 
         private static void CrowdedAttackGeometry()
         {
+            {
+                var w = Corner();
+                var pair = Connect(w, false);
+                var predictions = new UnitCommands(w.Rider);
+                var candidate = new UnitAttack(w.Target);
+                candidate.Init(w.Rider);
+                predictions.Raw[(int)UnitCommand.CommandType.Standard] = candidate;
+                pair.Context.SetNativeClick(w.Target, predictions, false);
+                pair.Combat.BeginPointerDispatch();
+                try
+                {
+                    var ignored = true;
+                    pair.Pair.AdmitPairedAttackClick(pair.Context, ref ignored, DisposePrediction(pair.Context, predictions, candidate));
+                    var pending = !ignored && pair.Combat.PendingClickProofForDiagnostics != null;
+                    ignored = true;
+                    pair.Pair.AdmitPairedAttackClick(pair.Context, ref ignored, null);
+                    Check(pending && ignored && pair.Combat.PendingClickProofForDiagnostics == null,
+                        "Crowded: second refusal without selection retires the first proof inside the same dispatch");
+                }
+                finally { pair.Combat.EndPointerDispatch(); }
+            }
+            foreach (var rejection in new[] { "other selection", "other container", "missing slot", "foreign owner" })
+            {
+                var world = NewWorld(new Vector3(1.90f, 0f, 0f), Vector3.zero, null, true);
+                var c = Connect(world, false);
+                var temporary = new UnitCommands(world.Rider);
+                var predicted = new UnitAttack(world.Target);
+                predicted.Init(rejection == "foreign owner" ? world.Horse : world.Rider);
+                var alternativeSelection = new UnitAttack(world.Target);
+                alternativeSelection.Init(world.Rider);
+                if (rejection != "missing slot")
+                    temporary.Raw[(int)UnitCommand.CommandType.Standard] = rejection == "other selection" ? alternativeSelection : predicted;
+                c.Context.SetNativeClick(world.Target, rejection == "other container" ? new UnitCommands(world.Rider) : temporary, false);
+                var capture = DisposePrediction(c.Context, temporary, predicted);
+                var ignored = true;
+                c.Combat.BeginPointerDispatch();
+                try { c.Pair.AdmitPairedAttackClick(c.Context, ref ignored, capture); }
+                finally { c.Combat.EndPointerDispatch(); }
+                Check(capture == null && ignored && c.Pair.AdmittedAttackClickCount == 0 &&
+                    c.Combat.PendingClickProofForDiagnostics == null, "Crowded prediction refused " + rejection);
+            }
             CrowdedIntentControls();
             const float minimum = 1.9144f;
             var start = new Vector3(1.50f, 0f, 0f);
