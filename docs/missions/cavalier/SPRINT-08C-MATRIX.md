@@ -1,6 +1,6 @@
 # Sprint 08C · What must have been seen
 
-The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 17 unmapped points each have a note that
+The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 16 unmapped points each have a note that
 names the missing evidence. Each row starts with the charter's wording.
 
 A point is shown when one of its ways is: the named run on the candidate passed, and its reader passed **every** assertion named here. `case ...` is a case of that plan; `identity`, `hires`, `steps`
@@ -295,7 +295,7 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q10.oneturn** (negative control, Gendarme Flame, turn-based): in a fight with the Rush, Blaze of Glory and the charge the pair has one turn a round and the mount none of its own.
   - plan `flame-pair`: case Q10 the pair has one turn a round in the whole fight, his, and the mount none of its own
 - **Q10.activation** (negative control, base Flame, turn-based): neither a continuation nor Daunting Success gives the pair a second turn in the round.
-  - **Open.** Plan flame-pair counts the turns of every unit, but with the Rush, Blaze of Glory and the charge only. Plan flame-turns plays the continuation and Daunting Success and does not count turns. Next: The same count over the whole of flame-turns: no unit has two turns in one round.
+  - plan `flame-turns`: case Q10 the mounted pair has one rider turn per round through Daunting Success, the continuation and their next turn
 - **Q10.expire** (negative control, base Flame, real time): an offer he does not use goes to nobody and runs out.
   - plan `flame-kills`: case C07A-1 an offer he does not use runs out after six seconds of game time, a pause costs it nothing, and the ability is refused then
 - **Q10.lasting** (negative control, base Flame, real time): after the kill the bonus and the penalty are gone, and a paid Challenge starts without them.

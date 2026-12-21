@@ -417,12 +417,6 @@
       "next": "One threat during Moment of Triumph against such a foe."
     },
     {
-      "point": "Q10.activation",
-      "cause": "technical",
-      "reason": "Plan flame-pair counts the turns of every unit, but with the Rush, Blaze of Glory and the charge only. Plan flame-turns plays the continuation and Daunting Success and does not count turns.",
-      "next": "The same count over the whole of flame-turns: no unit has two turns in one round."
-    },
-    {
       "point": "Q10.barrier",
       "cause": "technical",
       "reason": "Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls.",
