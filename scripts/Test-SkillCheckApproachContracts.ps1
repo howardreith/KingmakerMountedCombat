@@ -667,6 +667,30 @@ public static class KmcSkillCheckProbe
                     readTable(table,true,table.KingdomMarker,false)!=rejected) return false;
                 components=null;
                 if(readTable(table,true,table.KingdomMarker,false)!=carried) return false;
+                // In the mouse UI this table is an overtip. Its native OnClick does not set CreatedByPlayer.
+                var icon=native.GetType("Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController",true);
+                var click=Method(icon,"OnClick");
+                var methods=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic);
+                var original=read.Invoke(null,new object[]{click,null});
+                var patched=((IEnumerable)Method(methods,"InteractionIconTranspiler").Invoke(null,new[]{original})).Cast<object>().ToList();
+                var observe=Method(reader,"ObserveIconOrder");
+                Func<object,object> operand=i=>i.GetType().GetField("operand").GetValue(i);
+                var at=patched.FindIndex(i=>Equals(operand(i),observe));
+                if(click.MetadataToken!=0x06003795 || at<2 || at+1>=patched.Count ||
+                    (OpCode)patched[at-1].GetType().GetField("opcode").GetValue(patched[at-1])!=OpCodes.Dup ||
+                    ((ConstructorInfo)operand(patched[at-2])).DeclaringType!=interactType ||
+                    ((MethodInfo)operand(patched[at+1])).Name!="Run") return false;
+                if(readTable(table,false,true,false)!=rejected) return false;
+                observe.Invoke(null,new[]{playerArgs[0]});
+                if(readTable(table,false,true,false)!=carried || readTable(table,false,false,false)!=rejected) return false;
+                var marked=playerArgs;
+                playerArgs=build(table,false);
+                if(readTable(table,false,true,false)!=rejected) return false;
+                playerArgs=marked;
+                var aiField=interactType.BaseType.GetField("<AiAction>k__BackingField",All);
+                aiField.SetValue(playerArgs[0],blank(native.GetType("Kingmaker.Controllers.Brain.Blueprints.BlueprintAiFollow",true)));
+                if(readTable(table,false,true,false)!=rejected) return false;
+                playerArgs=build(table,false);
                 var changed=Interactions("level251",native).Single(a=>a.GameObject=="KingdomEnter" && a.Class==SkillCheck);
                 changed.Type=0;
                 if(readTable(changed,true,true,false)!=rejected) return false;

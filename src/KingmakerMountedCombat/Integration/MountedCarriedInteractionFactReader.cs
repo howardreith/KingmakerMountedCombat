@@ -23,6 +23,22 @@ namespace KingmakerMountedCombat.Integration
     // that failed is not cached (Codex round 1 F4).
     internal static class MountedCarriedInteractionFactReader
     {
+        // Unlike scenery clicks, the native interaction icon does not set CreatedByPlayer.
+        // Keep its origin only for the lifetime of this command and its original skill check.
+        private static readonly ConditionalWeakTable<UnitInteractWithObject, InteractionSkillCheck> IconOrders =
+            new ConditionalWeakTable<UnitInteractWithObject, InteractionSkillCheck>();
+
+        internal static void ObserveIconOrder(UnitInteractWithObject command)
+        {
+            if (command?.Interaction is InteractionSkillCheck check && check.GetType() == typeof(InteractionSkillCheck))
+                IconOrders.GetValue(command, _ => check);
+        }
+
+        internal static bool IsPlayerOrder(UnitCommand command) =>
+            ReferenceEquals(command.AiAction, null) && (command.CreatedByPlayer ||
+                command is UnitInteractWithObject order && IconOrders.TryGetValue(order, out var check) &&
+                ReferenceEquals(order.Interaction, check));
+
         private sealed class ScanResult
         {
             internal ActionsHolder Passed, Failed;
@@ -79,7 +95,7 @@ namespace KingmakerMountedCombat.Integration
             // Run. Native Init selects the interaction and radius later. Never select or execute it here.
             facts.ExactInteractWithUnit = commandType == typeof(UnitInteractWithUnit);
             if (facts.ExactUnitLootUnit || facts.ExactInteractWithUnit) facts.HasTargetUnit = command.TargetUnit != null;
-            facts.PlayerOrder = command.CreatedByPlayer && ReferenceEquals(command.AiAction, null);
+            facts.PlayerOrder = IsPlayerOrder(command);
             facts.ExactInteractWithObject = commandType == typeof(UnitInteractWithObject);
             var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
             if (ReferenceEquals(component, null)) return facts;

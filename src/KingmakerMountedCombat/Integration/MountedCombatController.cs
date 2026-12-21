@@ -5471,7 +5471,7 @@ namespace KingmakerMountedCombat.Integration
                 var firstTick = boundTravel != null;
                 var mountCommands = relationship.Mount?.Commands;
                 var mountMove = mountCommands?.GetCommand(UnitCommand.CommandType.Move);
-                if (MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, firstTick, CombatController.IsInTurnBasedCombat(), command.CreatedByPlayer,
+                if (MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, firstTick, CombatController.IsInTurnBasedCombat(), MountedCarriedInteractionFactReader.IsPlayerOrder(command),
                         mountMove != null && ReferenceEquals(mountMove, boundTravel) && !mountMove.IsFinished,
                         mountCommands != null && (mountCommands.Standard != null || mountCommands.GetCommand(UnitCommand.CommandType.Free) != null ||
                             mountCommands.GetCommand(UnitCommand.CommandType.Swift) != null),
@@ -5548,7 +5548,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var interaction = command as UnitInteractWithObject;
             if (disposed || command == null || container == null || container != relationship.Rider?.Commands ||
-                relationship.State != RelationshipState.Mounted || !command.CreatedByPlayer ||
+                relationship.State != RelationshipState.Mounted || !MountedCarriedInteractionFactReader.IsPlayerOrder(command) ||
                 !MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(command, interaction))))
                 return;
             var mountMove = relationship.Mount?.Commands?.GetCommand(UnitCommand.CommandType.Move);
