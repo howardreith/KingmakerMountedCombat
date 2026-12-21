@@ -2,7 +2,30 @@
 
 ## Reporter follow-up and second review, 21 December 2026
 
-**Keep #118 in draft.** The review found reproducible steering and evidence defects. The ordinary physical click and apparent reversed opportunity attack remain open. [Opening Charge is a separate draft](https://github.com/howardreith/KingmakerMountedCombat/pull/119). Earlier results and rejected attempts below are historical and unchanged.
+**Keep #118 in draft.** The repaired path refusal, optional reach behavior and assigned control evidence are distinct. The ordinary physical click and apparent reversed opportunity attack remain open. [Opening Charge is a separate draft](https://github.com/howardreith/KingmakerMountedCombat/pull/119). Earlier results and rejected attempts below are historical and unchanged.
+
+### Guarded assigned attacks on 694a05cd
+
+**Turn-based PASS. Real-time FAIL on the approach distance.** Keep the player report open. Neither run performed a physical click. The turn-based engine accepted every tested order, so the recovered path refusal is covered by the detached and controller tests only.
+
+Both used the same KMC-only 0.2.23 package, Longsword, read-only disposable Horse foundation and original `crowded-attacks-20261221:one-mount` batch. The arena selected different settled locations. In both modes each of the four inputs produced one rider request, one rider dispatch, one intended ordinary attack, no horse dispatch and no opportunity event. The PF2 adapter was unbound. A swing is counted regardless of whether the roll hit.
+
+| Assigned input | Turn-based order and outcome | Real-time order and outcome |
+| --- | --- | --- |
+| Open, 1.65 m | 17, miss | 17, hit |
+| Second hostile nearby, 1.65 m | 36, hit | 38, miss |
+| Mounted-only reach at dispatch | 55, armor stopped the hit | 55, hit |
+| Approach from 4 m | 72, move 73, critical hit | 74, move 75, armor stopped the hit, unqualified release |
+
+In both modes the first three orders left the horse stationary with no Move debit. The rider can turn during the attack. At band dispatch the rider was 2.16530 m away in turn-based and 2.13939 m in real time, outside 1.8096 m. The horse was at 1.94000 and 1.80868 m respectively, inside 2.2096 m.
+
+* **Turn-based** `cav08-plan-ordinary-tb-02`, PID 64412, 27 steps, completed 19:04:06 UTC. Each selected prediction had one event, matching rider, highlighted, assigned, routed and struck target, no conflict and no paired override. In the band, the native approach point matched the intended target. A two-point path spanned 1.56785 m. The sampled Move and step predictions were both zero. Path length alone does not measure a debit. Each attack paid rider Standard 6. The last moved the horse a net 1.85378 m, paid 0.364918 s of horse Move, and released at 2.14746 m. No step spent. The carrier recorded an in-range interruption. The loader inventory qualified, SHA-256 `e6f9c9613a61400ce0edd666633863033f78b6701ca0fe3547760c4996c9a751`.
+* **Real time** `cav08-plan-ordinary-rt-01`, PID 2104, 23 game steps, completed 19:07:47 UTC. The game reported PASS. The outer reader failed C1. The last carrier moved a net 1.79109 m, stopped with a recorded in-range interruption and released at 2.229944 m. The rider was at 1.75740 m with sight and native admission. The horse was 0.020344 m beyond the nominal radius, inside KMC's existing 0.05 m `MountedCombatSpatialPolicy.RangeTolerance`. The strict reader deliberately leaves this unqualified. No threshold changed and no retry. The original summary did not qualify native compatibility. A separate manifest-bound check verified 116 assemblies, only KMC active, inventory SHA-256 `a92744d160633c351dce0abbc28705b9a8bace464670413961ec88b79e6e7da0`. A supplemental print first assumed a TB-only preview field. Printing the measured RT release instead confirmed the same one failure.
+* The sampled end cause was still unrecorded at release. The fixture stops after the first rider attack. There is no proof here of a physical hover, free-running follow-through, natural threat crossing, screen presentation, requested movement charge on a rejected path, or drop behavior in the reporter's other mods.
+
+**Reproducibility and restoration.** `scripts/Package.ps1 -ArtifactQualifier ordinary-control-694a05cd` took 57 s, ZIP SHA-256 `9b0e935fe998d935d50e47946b9d4a43bf9b446bff5c2ade9eaba32c18dd27ff`. The repository's `Invoke-KingmakerRuntimeScenario.ps1` ran `cavalier-plan` with each listed ID, that package, `-BaseGameOnly`, `-PersistenceSourceRunId cav08-minimal-horse-02` and the exact source digest below. The manifest plan hashes appear under Builds and gates. Each matched development-scoped WhatIf consumed about 21 s before its controlled launch. Metered launch times were 148 s and 136 s excluding protected restoration. Display 1920 x 1080, logical 1280 x 720, on the console. The first diagnostic run used a different display. No pixel-matched or physical click comparison.
+
+Both transactions restored at 19:04:03 and 19:07:44 UTC. Independently verified game exit, exact current Mods, profile, display, preferences, baseline, working fixture, protected save inventory and closed transactions. All seven neighboring locks and journal clear at handoff. Released to Cavalier at 19:09 UTC. No permanent deployment, save writes or merge. Preserve all prior failed records. The original ledger had 102 settled entries, 188.88 of 210 minutes used, 21.12 left. No outstanding Crowded reservation. The private 133-row worksheet and immutable receipts stay outside Git.
 
 ### What the player evidence supports
 
@@ -18,7 +41,44 @@ With the shorter bite a single accepted rider click and an immediate same-target
 
 **Explicit Horse follow-up.** A stricter probe assumed that every order would be terminal after 20 simulated frames. Two cases failed on each version. An explicit out-of-reach Horse request had started its own approach. Extending the diagnostic on the draft to 100 frames showed a carrier with no progress and a bounded approach timeout. This artificial short-bite case is unresolved, and is separate from the rider's exhausted-action refusal. The permanent test checks that the pending approach is interruptible, that Stop releases it and that it never grants an extra strike. The original 20-frame failure records remain private. The 24 cases including two additional Stop checks passed 26/26 on both sources. The first 147/0 integrated result preceded these two additional checks. Final integrated result 149/0. No change to the frozen DLL or runtime plan.
 
-### Reproduction and results
+### Rejected turn-based clicks on a temporary prediction
+
+**Reproduced and repaired offline.** Kingmaker can reject a path preview for a legal mounted attack. The former override could then lose the order. This affects ordinary melee without PF2. It also affects the legal side route when native refuses the direct approach. It cannot explain a click already recorded as accepted on its own.
+
+In 2.1.7b, `TurnController.IgnoreClick` (06000C2F) selects an attack, obtains its approach point and radius, disposes the temporary commands, then asks `PathVisualizer.IsCurrentPathForPoint` (06007018). The temporary disposal (0600AA27) invokes `InterruptAll(false)` (060026C1), which can clear an interruptible unstarted attack from its slot. The old postfix reread that slot. The earlier 20-control result below used a simulated slot that was still populated.
+
+1. On `7a59e516`, clear the temporary Standard slot in `ClickTick` after selection and before deciding a native path refusal. The isolated crowded harness went from 149/0 to 130 passes and 19 failures. Sixteen failures span both initiative orders, two weapon reaches, contact, the mounted-only band, approach and a spent mount. Two mounted-only checks and one connected side route failed as well. At 1.90 m, with 0.6096 m sword reach and the rider offset from the horse, an ignored click started no request despite a legal stationary strike. An accepted click still worked. The real detached path test also rejects the rider-only radius of 1.6096 m from 2.07 m on an empty path, accepts 2.071 m there, and accepts the rider radius with a suitable last waypoint.
+2. `cbb931e7` keeps only the exact plain Standard attack in the active temporary container of this call. A local holds it across cleanup. The native result, turn, dispatch, target, actor, attack plan, sight and movement budget remain authoritative. Only a path refusal can enter the existing paired admission. A new decision clears pending evidence from an earlier decision in the same dispatch. An unrecognized path check leaves the original instructions intact.
+3. The matching offline run passed 153/0 including four wrong-selection and ownership controls. After a same-dispatch stale-proof regression the total was 154/0. Both initiative orders now strike once from rest in the mounted-only band without a Move or step debit. The stopped carrier and sight checks remain in force. A harness build with a colliding test variable was corrected before these results.
+4. The first Candidate for this change stopped on a Unity internal call in desktop CLR. `694a05cd` changed only the detached test. It keeps the game entry point disconnected, builds the real Harmony12 replacement, and reads back one capture before disposal and the decision after the native path check. The focused section passed 18 checks including a foreign veto, wrong branch and duplicated path call. This demonstrates replacement construction. A live control exercises the repaired override only when the per-click override delta is positive.
+
+Independent review covered the captured selection, method shape, guard and detached reader. The earlier assigned-click diagnostic Candidate `7a59e516` passed 8/8 in 7.31 minutes before this gameplay change. No package or game for that intermediate build.
+
+### First minimal assigned-click run
+
+`cav08-plan-ordinary-tb-01` on `8573cfae` is **FAIL**. The game completed all 27 steps. The outer reader rejected each sword row because the predicted executor and target were missing. An independent inspection also found the serialized move end contained only a reference ID. The standalone isolation summary stopped before binding its inventory, leaving native compatibility unqualified. A separate reader verified the immutable manifest, process and admission against the actual loader inventory and verified just the three stationary trajectories. Its approach check correctly failed on the missing terminal identity. No receipt was rewritten.
+
+* Package `7a519f4137b84c23b5feccfe73338c7a01011b03f68a62b01d58f5dfe938f9e0`. Private package 97 s, matched WhatIf 50 s, guarded attempt about 216 s including orchestration. PID 1596. Kingmaker 2.1.7b, UMM 0.33.0.0, Harmony 2.3.6.0 and only KMC active, no PF2. The independent manifest check bound 116 assemblies and the same DLL MVID. Disposable `cav08-minimal-horse-02` source SHA-256 `4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a`. Physical display 1920 x 1200, logical 1536 x 960. No human save. The native input adapter assigns the target.
+* Orders 17, 36 and 55 each produced one intended rider Longsword attack without travel, Move or step debit. Rider Standard reached 6. Order 72 showed a move with ID 73 and 1.831 m net displacement, mount Move 0.360385 s, one rider attack. No additional attack or opportunity request in those rows. This is partial evidence only.
+* At the mounted-only band the rider was at 2.1323 m against 1.8096 m and the horse at 1.9179 m against 2.2096 m. The path visualizer held two points spanning 1.5691 m. A retained path alone cannot prove a prediction for this target or an owed movement cost.
+* Independent restoration check after game exit verified the exact current installation, Mods, profile, protected saves, display and preferences, with no pending transaction, neighboring lock or journal. Restoration recorded at 18:16:40 UTC. The isolated comparison used the original ledger and batch.
+* `7a59e516` listens only during the existing prediction for the selected command published by `ICombatUpdateActionPredictions.ActionPrediction`. It records the current approach point, radius, movement predictions and the paired override count change across the existing click. The reader requires the actual rider and matching target, highlight and route. The move end now writes its three fields explicitly through the game's JSON library. No inferred command from hover and no extra simulation.
+
+### Qualifying build for the new comparison
+
+`694a05cd98b0a451aeda7bec97826e4fd76b3a65` passed 11/11 Candidate stages in 13.06 minutes on the original ledger. KMC 0.2.23, Release, 10,483,200 bytes, SHA-256 `037688f0ddd18ae745e24eac7943e806f1b9fbe4abbcd80284c8e6673ee51fde`, MVID `88062806-f6ff-4960-8987-2e30c5540f32`. Same DLL as `cbb931e7`. The build leaves 2,560 bytes below this branch's existing 10 MiB ceiling. Components 1,703, source 159, installed approach 115, lifecycle 116, attack harness 1,485, plan checks 262 including 132 engine checks, harness 287, Kingmaker 844. The reader, paired activation and artifact checks also passed. These are focused checks, with no release qualification.
+
+```powershell
+./scripts/Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -BudgetId crowded-attacks-20261221 -Focused Test-MmrTbApproachNativeContract.ps1,Test-MountedAlpha2LifecycleContract.ps1,Test-MountedAlpha2AttackPathHarness.ps1,Test-CrowdedAttackPlans.ps1
+```
+
+### Reaction attribution in both directions
+
+**Opposite direction and negative controls.** The same reader and the original hashed requests and results identify three Longsword reactions by the mounted rider against the marked enemy in `cav08-plan-shroud-l15-01` at `dbdcc2aa`. Orders 142, 157 and 172 correspond to rules 144, 159 and 174. In the first, enemy ordinary attack 136 preceded rider reaction 144. Rider order 65, rule 67 occurred before mounting in `cav07-plan-flame-turns-01` at `78b60d39`. Each reaction went from one to zero. The reader correctly rejected three ordinary Gore attacks on the horse in `cav08-plan-paw-reaction-01`. These are separate feature encounters including explicit reaction requests. They do not prove a natural threat exit. The original private archive checker stopped on an optional actor field. Restricting that read to mount and dismount steps preserved all identity and verdict checks.
+
+The compiled step policy passed all 256 flag combinations at seven distances (1,792 checks), including a spent ordinary move, other victim, overshoot and invalid distances. The legacy summary can display the boundary actor's step flag and metres while the actual decision uses the movement input and partner context. Read both directly in a future crossing experiment. No reaction entitlement changed.
+
+### Earlier reproduction and results
 
 | Case | Reviewed input and earlier result | Revised result |
 | --- | --- | --- |

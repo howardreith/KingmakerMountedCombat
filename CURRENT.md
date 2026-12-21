@@ -1,20 +1,31 @@
 # Crowded attacks continuation - 21 December 2026
 
-Read [the reporter investigation](docs/CROWDED-ATTACKS.md) and
-[physical input experiment](docs/CROWDED-INPUT-EXPERIMENT.md) before
-resuming #118. The PF2 steering defects and release reader were repaired.
-The assigned controls and independent reaction attribution reader cannot
-resolve the physical crowd or the reported reaction. The same spent-rider
-trace follows two different targets with an out-of-range Horse on both
-the 0.2.22 tag and this draft. Keep [Charge #119](https://github.com/howardreith/KingmakerMountedCombat/pull/119)
-separate. No approval to merge, install or release.
+[Draft #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118) remains open. See
+[reproductions and exact receipts](docs/CROWDED-ATTACKS.md) and the
+[physical input experiment](docs/CROWDED-INPUT-EXPERIMENT.md). A legal attack
+could be lost when native path rejection followed temporary command cleanup.
+The repair at `cbb931e7` retains the selected Standard for that call only.
+The new cleanup comparison went from 130/19 to 154/0 with extra negatives.
+The PF2 steering issues are separate. The player had no PF2.
 
-Frozen Candidate `8573cfae` passed 8/8. Its DLL matches the 1,454-check
-attack harness. The supplemental repeat tests change only the offline
-harness and bring the focused set to 149/0. The artificial short-bite
-Horse approach timeout remains open. Continue on the original
-`crowded-attacks-20261221` ledger with its authorized 210-minute ceiling.
-The three historical D2 failures and the equivalent retry guard stand.
+Frozen `694a05cd98b0a451aeda7bec97826e4fd76b3a65`, Candidate 11/11
+in 13.06 minutes, 1,485 attack checks. One KMC-only private package.
+`cav08-plan-ordinary-tb-02` passed. All four assigned attacks were
+accepted natively. The recovered refusal still needs an in-game example.
+`cav08-plan-ordinary-rt-01` failed the strict release check at 2.229944 m
+against 2.2096 m, within KMC's 5 cm tolerance. Keep this unqualified.
+Both transactions independently verified restored. Earlier failed TB
+diagnostics and three D2 failures preserved. No equivalent retries.
+Ledger `crowded-attacks-20261221` at 188.88/210 minutes, 102 settled
+entries. Released to Cavalier at 19:09 UTC. Coordinate afresh before any
+shared work. No release, merge or permanent installation.
+
+Outstanding work includes physical crowd targeting, matched threatened
+exits and attribution, the separate artificial short-bite timeout, and
+optional qualified PF2 geometry. The spent rider trace can follow more
+than one request sequence. Keep [Charge #119](https://github.com/howardreith/KingmakerMountedCombat/pull/119)
+separate. Real-time opener policy is offline only. Turn-based precombat
+and surprise are still unsupported.
 
 # Crowded attacks review corrections · 21 December 2026
 
