@@ -52,6 +52,13 @@ foreach ($field in 'unit','phase','owner') {
         if ($field -ceq 'owner') { $e.turn[1] = $true } else { $e.$field = $true }
     }
 }
+foreach ($slot in 0,1,2) {
+    Refuse $turns 'Inconsistent action stamp' "a continuation event with a different turn field $slot" {
+        param($p)
+        $mark = @($p.events | Where-Object { $_.step -ceq 'glorious-three' -and $_.k -ceq 'buff+' -and $_.buff -clike 'CavalierChallengeBuff:*' })[0]
+        $mark.turn[$slot] = @(2,'main',-1)[$slot]
+    }
+}
 Refuse $turns 'Extra or independent mount activation' 'an independent mount start on the continuation' {
     param($p)
     $e = @($p.events | Where-Object { $_.step -ceq 'turn-three' -and $_.k -ceq 'turn' -and $_.unit -ceq 'riderMount' })[0]

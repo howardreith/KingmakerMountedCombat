@@ -82,22 +82,31 @@ Case 'Q10 the mounted pair has one rider turn per round through Daunting Success
         if ($who -ceq 'riderMount') {
             if ($null -eq $open -or $open.unit -cne 'rider' -or $stamp[1] -cne 'rider' -or $open.mounts -ne 0 -or
                 $open.round -ne $stamp[0] -or $open.time -ne $stamp[2]) { throw 'Extra or independent mount activation during the chain.' }
-            $open.mounts++; continue
+            $open.mounts++; $open.prepared = $event.n; continue
         }
         if ($null -ne $open -or $who -cne $stamp[1] -or $stamp[0] -lt $previous -or $seen.ContainsKey("$who/$($stamp[0])")) {
             throw 'Overlapping, repeated or out-of-order starts during the chain.'
         }
         $previous = $stamp[0]; $seen["$who/$previous"] = $true
-        $open = [pscustomobject]@{ unit=$who; round=$previous; time=$stamp[2]; start=$event.n; end=$null; mounts=0 }
+        $open = [pscustomobject]@{ unit=$who; round=$previous; time=$stamp[2]; start=$event.n; end=$null; mounts=0; prepared=$null }
         if ($who -ceq 'rider') { $his += $open }
     }
     if ($null -ne $open -or $his.Count -ne 4) { throw 'Expected four complete rider turns during the chain.' }
     $steps = 'challenge-one','crit-two','glorious-three','after-chain'
     for ($i=0; $i -lt 4; $i++) {
         $now = $his[$i]; $step = $steps[$i]; $at = (Get-KmcPlanRow $Run $step).events
-        if ($now.round -ne ($i + 1) -or $now.mounts -ne 1 -or $now.start -gt $at -or $now.end -le $at -or
+        if ($now.round -ne ($i + 1) -or $now.mounts -ne 1 -or $now.prepared -gt $at -or $now.end -le $at -or
             @(Get-KmcPlanEvents $Run $step 'turn').Count -or ($i -gt 0 -and [Math]::Abs($now.time - $his[$i - 1].time - 6.0) -gt 0.002)) {
             throw "No unique mounted turn at $step in the expected round."
+        }
+        foreach ($action in $Run.events | Where-Object { $_.step -ceq $step }) {
+            $stamp = @(Get-KmcPlanField $action 'turn')
+            if ($action.n -le $now.prepared -or $action.n -ge $now.end -or $stamp.Count -ne 3 -or
+                !(Test-KmcPlanInteger $stamp[0]) -or $stamp[0] -ne $now.round -or
+                $stamp[1] -isnot [string] -or $stamp[1] -cne $now.unit -or
+                !(Test-KmcPlanNumber $stamp[2]) -or [double]$stamp[2] -ne [double]$now.time) {
+                throw "Inconsistent action stamp at $step during the chain."
+            }
         }
     }
 }
