@@ -174,6 +174,7 @@ namespace KingmakerMountedCombat.Integration
     using Kingmaker.UnitLogic.Abilities.Blueprints;
 
     // Substitute: the archive row DTO and actor-id check (MountedSaveData.cs).
+    internal sealed class MountedArchiveData { public string CampaignId, AreaId; public SavedMountedSlot[] Slots; }
     internal sealed class SavedMountedSlot { public string ActorId; public int Index; public int Kind; }
     internal static class MountedSaveData { internal static bool ActorId(string id) => !string.IsNullOrEmpty(id); }
 
@@ -397,6 +398,95 @@ namespace KingmakerMountedCombat.Tests
 
         public static int Main()
         {
+            // Both loads finish in management before Default presentation. The compiled contract
+            // checks that both header capture and departure reach this same placement decision.
+            foreach (var removed in new[] { false, true })
+            foreach (var settlement in new[] { false, true })
+            foreach (var occupied in new[] { false, true })
+            {
+                Check("management re-save " + (removed ? "removed" : "slot 9") + (settlement ? " via settlement" : " direct") +
+                    (occupied ? " occupied" : " free"), () =>
+                {
+                    var service = new NativeMountedControlService();
+                    var rider = ArrangedRider(NewWorld(), service, "R", 9);
+                    if (removed) { rider.UISettings.Slots[9] = null; service.Update(); }
+                    var expected = removed ? new int[0] : new[] { 9 };
+                    var carried = service.CapturePersistentSlots();
+                    service.SuspendAreaControls();
+                    service.ResumeAreaControls();
+                    Func<MountedArchiveData> save = () =>
+                    {
+                        var rows = service.CapturePersistentSlots(includeAbsentIntent: true);
+                        ValidArchive(rows, "management save");
+                        True(service.BeginSaveSerializationScope(), "could not begin serialization");
+                        True(Controls(rider).Length == 0, "native save contains a mounted binding");
+                        service.EndSaveSerializationScope();
+                        return new MountedArchiveData { CampaignId = "C", AreaId = "K", Slots = rows };
+                    };
+                    Action load = () =>
+                    {
+                        service.PlacementSettled = () => false;
+                        service.BeginSelectedLoad(new object());
+                        rider = Owner("R");
+                        NewWorld().PartyCharacters.Add(new UnitReference(rider));
+                        service.Update();
+                        True(Controls(rider).Length == 0, "autofill before presentation");
+                    };
+                    var first = save();
+                    True(first.Slots.Length == (removed ? 1 : 2), "bad initial archive");
+                    load();
+                    True(service.SeedLoadedPlacement(first, "C", "K"), "save boundary refused A");
+                    var second = save();
+                    True(Rows(second.Slots, "R", MountedControlSlotPolicy.SavedMountState).SequenceEqual(expected) &&
+                        Rows(second.Slots, "R", MountedControlSlotPolicy.SavedPlacementRecord).Length == 1, "B lost the selected arrangement");
+                    load();
+                    var ordinary = new MechanicActionBarSlot();
+                    if (occupied) { rider.UISettings.Slots[9] = ordinary; expected = new int[0]; }
+                    True(service.SeedLoadedPlacement(second, "C", "K"), "departure refused B");
+                    service.PlacementSettled = () => true;
+                    for (var hop = 0; hop < (settlement ? 2 : 1); hop++)
+                    {
+                        service.CapturePersistentSlots();
+                        service.SuspendAreaControls();
+                        service.ResumeAreaControls();
+                    }
+                    // Give the rider the entire original retained selection even if the new archive lost it.
+                    service.RestorePersistentSlots(carried, false);
+                    True(Controls(rider).SequenceEqual(expected), "second archive rows=" + second.Slots.Length +
+                        ", retained rows=" + carried.Length + ", expected=[" + string.Join(",", expected) +
+                        "], actual=[" + string.Join(",", Controls(rider)) + "]");
+                    True(second.Slots.Length == first.Slots.Length, "re-save lost rows");
+                    var third = save();
+                    True(Rows(third.Slots, "R", MountedControlSlotPolicy.SavedMountState).SequenceEqual(expected) &&
+                        Rows(third.Slots, "R", MountedControlSlotPolicy.SavedPlacementRecord).Length == 1, "third save changed");
+                    if (occupied) True(ReferenceEquals(ordinary, rider.UISettings.Slots[9]), "ordinary binding overwritten");
+                });
+            }
+            Check("kingdom departure seeds only the loaded area before resume and keeps a later edit", () =>
+            {
+                var service = new NativeMountedControlService();
+                ArrangedRider(NewWorld(), service, "R", 6);
+                service.BeginSelectedLoad(new object());
+                var player = NewWorld();
+                var rider = Owner("R");
+                player.PartyCharacters.Add(new UnitReference(rider));
+                var archive = new MountedArchiveData { CampaignId = "C", AreaId = "K", Slots = new[] {
+                    new SavedMountedSlot { ActorId = "R", Index = 9, Kind = MountedControlSlotPolicy.SavedMountState },
+                    new SavedMountedSlot { ActorId = "R", Index = 0, Kind = MountedControlSlotPolicy.SavedPlacementRecord } } };
+                service.SeedLoadedPlacement(archive, "other", "K");
+                service.SeedLoadedPlacement(archive, "C", "other");
+                True(service.CapturePersistentSlots(false, true).Length == 0, "A different campaign or area seeded the toolbar.");
+                service.SeedLoadedPlacement(archive, "C", "K");
+                True(!Controls(rider).Any(), "Seeding ran Update on the outgoing area.");
+                service.SuspendAreaControls();
+                service.ResumeAreaControls();
+                True(Controls(rider).SequenceEqual(new[] { 9 }), "Autofill ran before the saved rows.");
+                var slots = rider.UISettings.Slots;
+                slots[5] = slots[9]; slots[9] = null;
+                service.Update();
+                service.RestorePersistentSlots(archive.Slots, false);
+                True(Controls(rider).SequenceEqual(new[] { 5 }), "Retained replay erased a newer edit.");
+            });
             Check("a remote owner in pair custody and a detached owner: save and disable carry their slots and sanitize their pets", () =>
             {
                 foreach (var boundary in new[] { "save", "disable" })

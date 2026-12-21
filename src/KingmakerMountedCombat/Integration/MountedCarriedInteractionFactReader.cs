@@ -6,6 +6,7 @@ using Kingmaker.Blueprints.DirectSerialization;
 using Kingmaker.Designers.EventConditionActionSystem.Actions;
 using Kingmaker.Designers.EventConditionActionSystem.Events;
 using Kingmaker.ElementsSystem;
+using Kingmaker.UI.MapObjectOvertip;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.View.MapObjects;
@@ -22,11 +23,28 @@ namespace KingmakerMountedCombat.Integration
     // that failed is not cached (Codex round 1 F4).
     internal static class MountedCarriedInteractionFactReader
     {
+        // Unlike scenery clicks, the native interaction icon does not set CreatedByPlayer.
+        // Keep its origin only for the lifetime of this command and its original skill check.
+        private static readonly ConditionalWeakTable<UnitInteractWithObject, InteractionSkillCheck> IconOrders =
+            new ConditionalWeakTable<UnitInteractWithObject, InteractionSkillCheck>();
+
+        internal static void ObserveIconOrder(UnitInteractWithObject command)
+        {
+            if (command?.Interaction is InteractionSkillCheck check && check.GetType() == typeof(InteractionSkillCheck))
+                IconOrders.GetValue(command, _ => check);
+        }
+
+        internal static bool IsPlayerOrder(UnitCommand command) =>
+            ReferenceEquals(command.AiAction, null) && (command.CreatedByPlayer ||
+                command is UnitInteractWithObject order && IconOrders.TryGetValue(order, out var check) &&
+                ReferenceEquals(order.Interaction, check));
+
         private sealed class ScanResult
         {
             internal ActionsHolder Passed, Failed;
             internal List<ActionList> Triggers;
             internal bool NonOrdinary;
+            internal bool KingdomEntryActions;
             // The scan or the trigger lookup threw: reported as an unreadable component, never cached.
             internal bool ReadFailed;
             internal string Found;
@@ -53,7 +71,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
             if (!ReferenceEquals(component, null) && component == null) interaction = null;
-            return Read(command, interaction, LiveTriggerLists, out actionDetail);
+            return Read(command, interaction, LiveTriggerLists, check => check.GetComponent<KingdomEnterFlag>() != null, out actionDetail);
         }
 
         // triggerLists: the action lists of the map object's SkillCheckInteractionTrigger components (native OnInteract runs the
@@ -62,19 +80,22 @@ namespace KingmakerMountedCombat.Integration
             Func<InteractionSkillCheck, List<ActionList>> triggerLists)
         {
             string detail;
-            return Read(command, interaction, triggerLists, out detail);
+            return Read(command, interaction, triggerLists, null, out detail);
         }
 
         private static MountedCarriedInteractionFacts Read(UnitCommand command, UnitInteractWithObject interaction,
-            Func<InteractionSkillCheck, List<ActionList>> triggerLists, out string actionDetail)
+            Func<InteractionSkillCheck, List<ActionList>> triggerLists, Func<InteractionSkillCheck, bool> kingdomMarker, out string actionDetail)
         {
             actionDetail = null;
             var facts = new MountedCarriedInteractionFacts();
             if (ReferenceEquals(command, null)) return facts;
             var commandType = command.GetType();
             facts.ExactUnitLootUnit = commandType == typeof(UnitLootUnit);
-            // Read only for the corpse order, as the 0.2.21 classifier did.
-            if (facts.ExactUnitLootUnit) facts.HasTargetUnit = command.TargetUnit != null;
+            // The peaceful branch of ClickUnitHandler.OnClick sets the target and CreatedByPlayer before
+            // Run. Native Init selects the interaction and radius later. Never select or execute it here.
+            facts.ExactInteractWithUnit = commandType == typeof(UnitInteractWithUnit);
+            if (facts.ExactUnitLootUnit || facts.ExactInteractWithUnit) facts.HasTargetUnit = command.TargetUnit != null;
+            facts.PlayerOrder = IsPlayerOrder(command);
             facts.ExactInteractWithObject = commandType == typeof(UnitInteractWithObject);
             var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
             if (ReferenceEquals(component, null)) return facts;
@@ -99,7 +120,16 @@ namespace KingmakerMountedCombat.Integration
             // Codex round 2 F5: a failed read is an unreadable component, not a non-ordinary action.
             if (scan.ReadFailed) facts.Unreadable = true;
             else facts.NonOrdinaryAction = scan.NonOrdinary;
-            if (scan.Found != null) actionDetail = scan.Found;
+            if (scan.KingdomEntryActions && facts.PlayerOrder && kingdomMarker != null)
+            {
+                try { facts.KingdomEntry = kingdomMarker(check); }
+                catch (Exception error)
+                {
+                    facts.Unreadable = true;
+                    actionDetail = "<kingdom marker unreadable: " + error.GetType().Name + ">";
+                }
+            }
+            if (scan.Found != null && !facts.Unreadable) actionDetail = scan.Found;
             return facts;
         }
 
@@ -148,6 +178,10 @@ namespace KingmakerMountedCombat.Integration
                 string found;
                 result.NonOrdinary = MountedSkillCheckActionScan.FindNonOrdinary(roots, WrapperBranches, node => node.GetType().FullName, out found);
                 result.Found = found;
+                // No additional trigger trees are authored on the table. Never make an arbitrary scripted
+                // skill check ordinary just because one of its actions also enters kingdom management.
+                if (result.NonOrdinary && triggers.Count == 0)
+                    result.KingdomEntryActions = MountedSkillCheckActionScan.IsKingdomEntry(roots, WrapperBranches, node => node.GetType().FullName);
             }
             catch (Exception exception)
             {
@@ -167,11 +201,15 @@ namespace KingmakerMountedCombat.Integration
 
         private static List<ActionList> LiveTriggerLists(InteractionSkillCheck check)
         {
-            var lists = new List<ActionList>();
             var mapObject = check.MapObject;
             var holder = mapObject != null ? mapObject.FactHolder : null;
             var blueprint = holder != null ? holder.Blueprint : null;
-            var components = blueprint != null ? blueprint.ComponentsArray : null;
+            return TriggerLists(blueprint != null ? blueprint.ComponentsArray : null);
+        }
+
+        private static List<ActionList> TriggerLists(Kingmaker.Blueprints.BlueprintComponent[] components)
+        {
+            var lists = new List<ActionList>();
             if (components == null) return lists;
             foreach (var element in components)
             {

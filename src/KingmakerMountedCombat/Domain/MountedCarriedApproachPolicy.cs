@@ -22,13 +22,14 @@ namespace KingmakerMountedCombat.Domain
         // Mudleaf mission: the rider's ordinary skill-check order (an exact native InteractionSkillCheck of type Approach
         // that neither moves the party, opens a dialog nor plays a cutscene; MountedCarriedInteractionClassifier). The
         // native command keeps its skill, roll, rewards, damage and consumption; only the approach is the mount's.
-        SkillCheckInteraction
+        SkillCheckInteraction,
+        UnitInteraction,
+        KingdomInteraction
     }
 
-    // What a native UnitInteractWithObject targets, classified by its exact native interaction component type.
+    // The native interaction command and, for map objects, its exact component type.
     public enum MountedCarriedInteractionClass
     {
-        // Not an exact UnitInteractWithObject.
         NotInteraction,
         TrapDisarm,
         // Exact StandardChest or LootComponent: the chest/open/loot orders the owner reported.
@@ -42,7 +43,9 @@ namespace KingmakerMountedCombat.Domain
         // generalisation to all map objects.
         Other,
         // Mudleaf mission: an ordinary skill check (MountedCarriedInteractionClassifier.SkillCheckRefusal is null).
-        SkillCheck
+        SkillCheck,
+        UnitClick,
+        KingdomEntry
     }
 
     // What the native interaction component of a UnitInteractWithObject is, by its exact runtime type (derived chest,
@@ -65,6 +68,10 @@ namespace KingmakerMountedCombat.Domain
         // The command's exact runtime type is native UnitLootUnit (the corpse click).
         public bool ExactUnitLootUnit;
         public bool HasTargetUnit;
+        public bool ExactInteractWithUnit;
+        public bool PlayerOrder;
+        // Exact native table marker and verified entry actions. Never an ordinary skill check.
+        public bool KingdomEntry;
         // The command's exact runtime type is native UnitInteractWithObject.
         public bool ExactInteractWithObject;
         public MountedInteractionComponentKind Component;
@@ -93,6 +100,8 @@ namespace KingmakerMountedCombat.Domain
         {
             if (facts.ExactUnitLootUnit)
                 return facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitLoot : MountedCarriedInteractionClass.NotInteraction;
+            if (facts.ExactInteractWithUnit)
+                return facts.PlayerOrder && facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitClick : MountedCarriedInteractionClass.NotInteraction;
             if (!facts.ExactInteractWithObject || facts.Component == MountedInteractionComponentKind.None)
                 return MountedCarriedInteractionClass.NotInteraction;
             switch (facts.Component)
@@ -105,6 +114,9 @@ namespace KingmakerMountedCombat.Domain
                 case MountedInteractionComponentKind.ExactLoot:
                     return facts.ApproachType ? MountedCarriedInteractionClass.Container : MountedCarriedInteractionClass.Other;
                 case MountedInteractionComponentKind.ExactSkillCheck:
+                    if (facts.KingdomEntry)
+                        return facts.PlayerOrder && SkillCheckComponentRefusal(facts) == null
+                            ? MountedCarriedInteractionClass.KingdomEntry : MountedCarriedInteractionClass.Other;
                     return SkillCheckRefusal(facts) == null ? MountedCarriedInteractionClass.SkillCheck : MountedCarriedInteractionClass.Other;
                 default:
                     return MountedCarriedInteractionClass.Other;
@@ -118,6 +130,11 @@ namespace KingmakerMountedCombat.Domain
         // flags and objectives other scripts react to) makes it a scripted interaction with its own lifecycle.
         public static string SkillCheckRefusal(MountedCarriedInteractionFacts facts)
         {
+            return SkillCheckComponentRefusal(facts) ?? (facts.NonOrdinaryAction ? "non-ordinary action" : null);
+        }
+
+        private static string SkillCheckComponentRefusal(MountedCarriedInteractionFacts facts)
+        {
             if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck) return "not an exact skill check";
             if (!facts.ApproachType) return "not an approach interaction";
             if (facts.Unreadable) return "unreadable component";
@@ -125,7 +142,6 @@ namespace KingmakerMountedCombat.Domain
             if (facts.Dialog) return "dialog";
             if (facts.Trap) return "trap";
             if (facts.AfterInteractionCallback) return "after-interaction callback";
-            if (facts.NonOrdinaryAction) return "non-ordinary action";
             return null;
         }
     }
@@ -164,7 +180,22 @@ namespace KingmakerMountedCombat.Domain
         public static bool FindNonOrdinary(IEnumerable<object> roots, Func<object, IEnumerable<object>> nestedActions,
             Func<object, string> fullTypeName, out string found)
         {
+            return FindUnexpected(roots, nestedActions, fullTypeName, false, out _, out found);
+        }
+
+        // The table is deliberately outside the ordinary allowlist. Only its conditional branches and these
+        // exact actions qualify, with at least one actual entry. Keep the same traversal and bounds for both.
+        public static bool IsKingdomEntry(IEnumerable<object> roots, Func<object, IEnumerable<object>> nestedActions,
+            Func<object, string> fullTypeName)
+        {
+            return !FindUnexpected(roots, nestedActions, fullTypeName, true, out var enters, out _) && enters;
+        }
+
+        private static bool FindUnexpected(IEnumerable<object> roots, Func<object, IEnumerable<object>> nestedActions,
+            Func<object, string> fullTypeName, bool kingdom, out bool enters, out string found)
+        {
             found = null;
+            enters = false;
             if (roots == null) return false;
             var visited = new HashSet<object>(ReferenceComparer.Instance);
             var pending = new Stack<KeyValuePair<object, int>>();
@@ -182,8 +213,13 @@ namespace KingmakerMountedCombat.Domain
                 if (!visited.Add(entry.Key)) continue;
                 if (entry.Value > MaximumDepth) { found = "<scan bound>"; return true; }
                 var name = fullTypeName?.Invoke(entry.Key);
-                if (name != null && OrdinaryLeafActionTypes.Contains(name)) continue;
-                if (name == null || !OrdinaryWrapperActionTypes.Contains(name))
+                if (kingdom)
+                {
+                    if (name == Actions + "EnterKingdomArea") { enters = true; continue; }
+                    if (name == "Kingmaker.Kingdom.Actions.KingdomActionFoundKingdom" || name == Actions + "ShowBarkShared") continue;
+                }
+                else if (name != null && OrdinaryLeafActionTypes.Contains(name)) continue;
+                if (kingdom ? name != Actions + "Conditional" : name == null || !OrdinaryWrapperActionTypes.Contains(name))
                 {
                     found = name ?? "<unnamed action>";
                     return true;
@@ -251,18 +287,23 @@ namespace KingmakerMountedCombat.Domain
                     return MountedCarriedCommandKind.ContainerInteraction;
                 case MountedCarriedInteractionClass.SkillCheck:
                     return MountedCarriedCommandKind.SkillCheckInteraction;
+                case MountedCarriedInteractionClass.UnitClick:
+                    return MountedCarriedCommandKind.UnitInteraction;
+                case MountedCarriedInteractionClass.KingdomEntry:
+                    return MountedCarriedCommandKind.KingdomInteraction;
                 default:
                     return MountedCarriedCommandKind.None;
             }
         }
 
         // The one eligibility decision both travel sites use (the travel capture when the order runs and the replacement on
-        // its first approach tick): a rider's ordinary map-object order (chest, loot, corpse, ordinary skill check) is a
+        // its first approach tick): these rider interactions (including unit and kingdom clicks) use a
         // native Standard command, which native Run makes an unmounted unit's own earlier move yield to. Spells keep the
         // existing deferral; traps get the native group stop instead.
         public static bool ReplacesOwnPlayerTravel(MountedCarriedCommandKind kind)
         {
-            return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction;
+            return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction ||
+                kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction;
         }
 
         // Codex rounds 1 to 3: whether the rider's newer player order that the pair runs elsewhere (the ground order rewritten to the
@@ -380,6 +421,10 @@ namespace KingmakerMountedCombat.Domain
                     return "Mounted ability approach accepted: " + mountDisplayName + " approach, rider cast or delivery.";
                 case MountedCarriedCommandKind.ContainerInteraction:
                     return "Mounted interaction accepted: " + mountDisplayName + " approach, rider opens.";
+                case MountedCarriedCommandKind.UnitInteraction:
+                    return mountDisplayName + " is approaching for the rider to interact.";
+                case MountedCarriedCommandKind.KingdomInteraction:
+                    return mountDisplayName + " is approaching the kingdom table.";
                 case MountedCarriedCommandKind.SkillCheckInteraction:
                     return "Mounted skill check accepted: " + mountDisplayName + " approach, rider attempts.";
                 default:
@@ -390,7 +435,8 @@ namespace KingmakerMountedCombat.Domain
         public static string ExhaustedFeedback(MountedCarriedCommandKind kind, string mountDisplayName, string reason)
         {
             return (kind == MountedCarriedCommandKind.TrapInteraction ? "Mounted trap interaction"
-                    : kind == MountedCarriedCommandKind.ContainerInteraction ? "Mounted interaction"
+                    : kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.UnitInteraction ? "Mounted interaction"
+                    : kind == MountedCarriedCommandKind.KingdomInteraction ? "Kingdom table approach"
                     : kind == MountedCarriedCommandKind.SkillCheckInteraction ? "Mounted skill check" : "Mounted ability approach") +
                 " cancelled: " + mountDisplayName + " cannot reach the target (" + (reason ?? "no progress") + ").";
         }

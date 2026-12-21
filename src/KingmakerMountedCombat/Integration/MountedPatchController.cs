@@ -295,6 +295,8 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UI.ActionBar.QuickBarButton).GetNestedType("<>c__DisplayClass25_0", BindingFlags.NonPublic), "<InitAIToggle>b__1",
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
+                PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
+                    Type.EmptyTypes, null, null, nameof(PatchMethods.InteractionIconTranspiler));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
@@ -1343,6 +1345,26 @@ namespace KingmakerMountedCombat.Integration
                     foreach (var combat in ClickControllers()) combat.EndClickObservation(clicked, __result);
                 }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Manual-target click was not observed", error); }
+            }
+
+            // The mouse overtip's Approach branch constructs its own command and immediately runs it.
+            // Observe the exact object on the stack without changing the native command or Run call.
+            internal static IEnumerable<CodeInstruction> InteractionIconTranspiler(IEnumerable<CodeInstruction> instructions)
+            {
+                var code = instructions.ToList();
+                var ctor = typeof(UnitInteractWithObject).GetConstructor(new[] { typeof(InteractionComponent) });
+                var run = AccessTools.Method(typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) });
+                var observe = AccessTools.Method(typeof(MountedCarriedInteractionFactReader), nameof(MountedCarriedInteractionFactReader.ObserveIconOrder));
+                var sites = Enumerable.Range(1, Math.Max(0, code.Count - 1)).Where(index =>
+                    code[index - 1].opcode == OpCodes.Newobj && Equals(code[index - 1].operand, ctor) &&
+                    code[index].opcode == OpCodes.Callvirt && Equals(code[index].operand, run)).ToArray();
+                if (ctor == null || run == null || observe == null || sites.Length != 1)
+                {
+                    PatchBridge.Logger?.Error("Missing unique interaction icon command site. Keeping native behavior.");
+                    return code;
+                }
+                code.InsertRange(sites[0], new[] { new CodeInstruction(OpCodes.Dup), new CodeInstruction(OpCodes.Call, observe) });
+                return code;
             }
 
             // PR-1 review R1-F11 (round 8): installed ClickUnitHandler.OnClick has exactly one call to UnitCombatState.set_ManualTarget (IL_0363,
