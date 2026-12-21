@@ -32,9 +32,8 @@ So the narrow way in is the exact append-only lease the lab runs have used since
 - **The mod manager's own setting.** Unity Mod Manager (read in the installed 0.33.0) writes `Enabled` before it asks the mod and saves it at
   exit. After any refused switch-off `Main.OnToggle` sets it back, or the next start would skip the mod and its saves.
 - **An open level when the offer ends for another reason** (a lost patch, a rewritten list). Nothing waits, because the mod's feats stay. The
-  patch of `ApplyClassMechanics.Apply` lists the class for that one call, if the level is one of Cavalier.
-  The level is then complete as chosen, with its 11 hit points, after a lost patch or a replaced list. Sessions of other classes
-  never reach it.
+  two reads in `ApplyClassMechanics.ApplyHitPoints` include the selected Cavalier in their own view of the class list.
+  The level completes with its 11 hit points. Other classes see the original array.
 - **Class rows from an earlier offer.** The mouse window builds its rows once and keeps them, so a withdrawn class stayed selectable and a new
   offer stayed invisible. Each change of the offer empties both selectors; the game builds them again when they are next filled. The native
   check asks only for prerequisites, so a patch of `SelectClass.Check` refuses a new Cavalier level without an offer. The choice a player
@@ -44,7 +43,8 @@ So the narrow way in is the exact append-only lease the lab runs have used since
   offer begins shows the class the next time it opens.
 - **Only our own class.** These patches, and the one for the dungeon boon, know the class by the object this mod registered, never by its
   identity. A foreign class with that identity keeps the Cavalier from registering and stays fully usable itself.
-- The dungeon boon draws from the list without the class, by the same means. The draw is the native one and gives the same class as before.
+- The dungeon boon uses a local view that excludes the Cavalier. The native draw gives the same class as before.
+  Neither hook writes the global list, so an exception or nested draw leaves other mods' changes intact.
   `HideIfRestricted` would also keep the class out, but it would hide the reason why a character cannot take it.
 - Switching the mod off, a session stop and an unload withdraw the class. If that fails, the switch-off or unload is refused, as before.
 - A guarded automation run never uses the public offer. It keeps its own private lease, because every earlier scenario checks that the list

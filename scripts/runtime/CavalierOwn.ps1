@@ -283,7 +283,7 @@ function Assert-KmcOwnExpiries($Rows, $Calm, $First, $Final, $Pair, [double]$Unt
 # Turn by turn. Native ends an effect in a turn of its holder or its caster that starts at or after its end, and in no other, and the ends are
 # too far apart to wait for each other. The record has
 # every turn (the same units in the same order in every round, no round left out), so each end is bound to the first such turn.
-function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until) {
+function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until, $LastQuiet) {
     $rows = @($Rows); $m = @($Mode)
     if ($Mode -isnot [array] -or $m.Count -ne 4 -or $m[0] -isnot [bool] -or $m[1] -isnot [bool] -or
         $m[2] -isnot [bool] -or $m[3] -isnot [bool] -or !$m[1] -or !$m[2] -or !$m[3]) {
@@ -293,6 +293,12 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     # This fixture starts a new fight. A partial first round is observable,
     # but silently losing the entire round would move the start of the proof.
     if ($rows[0].turn.round -ne 1) { throw 'Missing opening round of the fresh fight.' }
+    $openingState = $rows[0].state
+    if (!(Test-KmcPlanInteger $LastQuiet.frame) -or !(Test-KmcPlanInteger $openingState.frame) -or
+        $openingState.frame -lt $LastQuiet.frame -or
+        (Get-KmcOwnNumber $openingState.gameSeconds 'opening turn') -lt (Get-KmcOwnNumber $LastQuiet.gameSeconds 'last quiet record')) {
+        throw 'The first combat sample predates the last quiet record.'
+    }
     $ids = @($First.units | ForEach-Object { [string]$_.id }); $next = @{}; $seen = @{}; $before = $null
     # SortedUnits includes the mounted partner outside the UI tracker. The pair has only the rider's turn.
     $due = @($ids | Where-Object { $_ -cne [string]$Pair.mount } | Sort-Object)
@@ -472,7 +478,7 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
         !(Test-KmcPlanInteger $trace[0].frame) -or !(Test-KmcPlanInteger $State.frame) -or $trace[0].frame -ne $State.frame -or
         !(Test-KmcPlanInteger $sheet.level) -or !(Test-KmcPlanInteger $sheet.cavalier) -or !(Test-KmcPlanInteger $rider.level) -or !(Test-KmcPlanInteger $horse.level) -or
         $rider.id -isnot [string] -or $horse.id -isnot [string] -or $rider.pet -isnot [string] -or $horse.master -isnot [string] -or
-        $sheet.level -ne 1 -or $sheet.cavalier -ne 1 -or $rider.level -ne 1 -or $horse.level -lt 1 -or
+        $sheet.level -ne 1 -or $sheet.cavalier -ne 1 -or $rider.level -ne 1 -or $horse.level -ne 2 -or
         $sheet.archetypes.Count -ne 1 -or (Get-KmcOwnBlueprint $sheet.archetypes[0]) -cne '25d03c8015ffc2c5485ec5a7251a176b' -or
         ($sheet.orders -join ',') -cne 'Lion' -or $rider.pet -cne $horse.id -or $horse.master -cne $rider.id -or
         (Get-KmcOwnBlueprint $horse.blueprint) -cne $type) { throw 'Wrong Lion, mount or archetype.' }
@@ -512,6 +518,12 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
             'd79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e') $live.controls 'Lion mounted controls'
         [void](Assert-KmcOwnPair $State $name $Pair -Seated)
     }
+}
+
+function Assert-KmcLionTransfer($Saved, $Loaded, $Pair) {
+    # Equality across the boundary cannot establish a correct companion level.
+    Assert-KmcLionSnapshot $Saved $Pair
+    Assert-KmcLionSnapshot $Loaded $Pair -First
 }
 
 function Assert-KmcLionCold($Request, $Cold) {
@@ -737,7 +749,7 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
         { if (!$turns) { Assert-KmcOwnAnswer $p.answer $p.later (Get-KmcOwnLoadedPair $p).pair (Get-KmcOwnUntil $p) } }
         { $until = Get-KmcOwnUntil $p; $pair = (Get-KmcOwnLoadedPair $p).pair; Assert-KmcOwnRecord $p.final 'the final record' -Whole -Calm:(!$turns)
           if ($turns) {
-              Assert-KmcOwnRounds $p.rounds $p.mode $p.first $p.final $pair $until
+              Assert-KmcOwnRounds $p.rounds $p.mode $p.first $p.final $pair $until $p.later
               $ended = $p.endedPair
               if ($ended -isnot [array] -or $ended.Count -ne 5 -or $ended[0] -isnot [string] -or $ended[0] -cne $pair.rider -or
                   $ended[1] -isnot [string] -or $ended[1] -cne $pair.mount -or !(Test-KmcPlanInteger $ended[2]) -or $ended[2] -lt 1 -or
@@ -851,6 +863,9 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
             $Request.cavalierCold.manual.sha256 -cne $Producer.checkpoint.manual.sha256) { throw 'The cold run does not read its own producer.' } }
         { Set-KmcOwnProtected $q.atSave 'the record at the save'; $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon
           $expected = $q.atSave
+          if ($Request.runId -cin 'cav08-lion-cold-01','cav08-lion-cold-03') {
+              Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0]
+          }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }
           Assert-KmcOwnSame $expected $p.first $until 'the save and load' -Whole }
         { $saved = Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock'

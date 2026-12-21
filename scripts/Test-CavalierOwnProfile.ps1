@@ -134,7 +134,7 @@ $horse = '4016c7db400ab721ff125aef9e65e202'
 $animal = @{id='h'; ref=1; master='r'; type=$horse; destroyed=$false; pendingDestroy=$false; inState=$true; controls=@()}
 $example = @{
     frame=7; pairs=@($mounted)
-    units=@(@{id='r'; master=$null; pet='h'; level=1; features=@($order); picks=@(); loans=@()},@{id='h'; level=1; blueprint="Horse:$horse"; master='r'})
+    units=@(@{id='r'; master=$null; pet='h'; level=1; features=@($order); picks=@(); loans=@()},@{id='h'; level=2; blueprint="Horse:$horse"; master='r'})
     lion=@{ level=1; cavalier=1; archetypes=@('Gendarme:25d03c8015ffc2c5485ec5a7251a176b'); orders=@('Lion'); features=@($order); resources=@(); abilities=@() }
     bondTrace=@(@{phase='settled'; frame=7; mounted=$true; controlSettled=$true; partyWithPets='r','h'; animals=@($animal); resolvedPet=$animal
         currentSource=2; linked=1; ambiguous=$false
@@ -177,6 +177,16 @@ function Test-Survivor([scriptblock]$Change) {
     Assert-KmcLionSnapshot $world $mounted
 }
 Test-Survivor {}
+foreach ($wrong in 1,3) {
+    Deny-Example { Test-Survivor { $world.units[1].level=$wrong } } 'Wrong Lion'
+    $savedLion = $example | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    $loadedLion = $example | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    Assert-KmcLionTransfer $savedLion $loadedLion $mounted
+    $loadedLion.units[1].level = $wrong
+    Deny-Example { Assert-KmcLionTransfer $savedLion $loadedLion $mounted } 'Wrong Lion'
+    $savedLion.units[1].level = $wrong
+    Deny-Example { Assert-KmcLionTransfer $savedLion $loadedLion $mounted } 'Wrong Lion'
+}
 Confirm-Condition $true 'one mounted rebuilt Lion'
 Deny-Example { Test-Survivor { $world.lion.abilities=$null } } 'incomplete'
 Deny-Example { Test-Survivor { $world.lion.resources=$null } } 'incomplete'

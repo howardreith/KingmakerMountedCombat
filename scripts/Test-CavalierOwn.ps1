@@ -402,6 +402,8 @@ Refuse $readCold $turns 'stops before' 'a run that stops early' {
     foreach ($f in 'inCombat','turnBased','peaceful','roster','turnStart','gameSeconds','frame') { $p.final.$f = $last.$f }
     $p.final | Add-Member -NotePropertyName turn -NotePropertyValue (Copy-Evidence $p.rounds[20].turn)
 }
+Refuse $readCold $turns 'predates the last quiet' 'combat before the final quiet frame' { param($e) $p=$e.cold.party; $p.rounds[0].state.frame = $p.later.frame - 1 }
+Refuse $readCold $turns 'predates the last quiet' 'combat before the final quiet time' { param($e) $p=$e.cold.party; $p.rounds[0].state.gameSeconds = $p.later.gameSeconds - 0.001 }
 Refuse $readCold $turns 'Missing final turn' 'no final actor sample' { param($e) $e.cold.party.final.PSObject.Properties.Remove('turn') }
 Refuse $readCold $turns 'last observed turn' 'final actor swapped at the same instant' { param($e) $e.cold.party.final.turn.unit = $ids.rider.id }
 Refuse $readCold $turns 'last observed turn' 'final round changed' { param($e) $e.cold.party.final.turn.round++ }
