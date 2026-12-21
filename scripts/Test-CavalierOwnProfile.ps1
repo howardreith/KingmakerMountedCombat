@@ -141,6 +141,17 @@ $example = @{
         live=@{unit='r'; pet='h'; sources=,(@(2,'b9cfcda10883b8e6a33f85f7ba829127',$horse,'h')); claims=,(@('cd7b831693c0f3947b019321c0510915','h'))
             controls='26151090ad4744ea96dbb7e0537a4a7f','27364df661b3c121eabb97a31aa73a83','3af2b81f4d72bbb30501fa730fcdf36e','d79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e'}})
 }
+$rankFact = 'AnimalCompanionRank:1670990255e4fe948a863bafd5dbda5d'
+$bondFact = 'CavalierMountProgression:a1762daa510ac89e28120399e864437e'
+$horseFact = 'CavalierMountHorse:b9cfcda10883b8e6a33f85f7ba829127'
+$grants = @($order, "${rankFact}:1", "${bondFact}:1", "${horseFact}:1")
+$example.units[0].features = $grants
+$example.lion.features = $grants
+$example.units[0].origins = @(
+    @($order.Substring(0,$order.Length-2),1,'CavalierProgression:61b188a84459c0b2da215abe64d116bf',@()),
+    @($rankFact,1,$null,@()), @($bondFact,1,$null,@()),
+    @($horseFact,1,$order.Substring(0,$order.Length-2),@())
+)
 $stepPair = @{ id='acfd7970-5391-4dc6-80bc-63a2804468d3'; generation=2; rider='r'; mount='h' }
 Assert-KmcLionSnapshot $example (Get-KmcLionSavedPair $stepPair)
 Confirm-Condition ($stepPair.id -ceq 'acfd7970-5391-4dc6-80bc-63a2804468d3') 'native plan D matched saved N without changing the trace'
@@ -160,6 +171,14 @@ function Test-Survivor([scriptblock]$Change) {
 }
 Test-Survivor {}
 Confirm-Condition $true 'one mounted rebuilt Lion'
+Deny-Example { Test-Survivor { $world.units[0].features[1]="${rankFact}:2"; $world.lion.features[1]="${rankFact}:2"; $world.units[0].origins[1][1]=2 } } 'rank'
+Deny-Example { Test-Survivor { $world.lion.features+= "${horseFact}:1" } } 'rank'
+Deny-Example { Test-Survivor { $world.units[0].features = @($order) } } 'rank'
+Deny-Example { Test-Survivor { $world.units[0].origins[3][2]=$null } } 'grant source'
+Deny-Example { Test-Survivor { $world.units[0].origins[1][1]='1' } } 'grant source'
+Deny-Example { Test-Survivor { $world.units[0].origins+=,$world.units[0].origins[3] } } 'grant source'
+Deny-Example { Test-Survivor { $world.units[0].origins[2][3]=,@('stale',$true) } } 'grant source'
+Deny-Example { Test-Survivor { $now.live.claims+=,@('cd7b831693c0f3947b019321c0510915','old') } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.live.claims[0][1]='old' } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.live.sources[0][3]='old' } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.currentSource=3 } } 'ambiguous'

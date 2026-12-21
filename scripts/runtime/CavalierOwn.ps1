@@ -449,7 +449,7 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
     $horse = Get-KmcOwnUnit $State $Pair.mount $name
     $sheet = $State.lion
     $trace = @($State.bondTrace)
-    $lion = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1'
+    $lion = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b'
     $type = '4016c7db400ab721ff125aef9e65e202'
     if ($State.bondTrace -isnot [array] -or $trace.Count -ne 1 -or $trace[0].phase -isnot [string] -or $trace[0].phase -cne 'settled' -or
         !(Test-KmcPlanInteger $trace[0].frame) -or !(Test-KmcPlanInteger $State.frame) -or $trace[0].frame -ne $State.frame -or
@@ -459,9 +459,28 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
         $sheet.archetypes.Count -ne 1 -or (Get-KmcOwnBlueprint $sheet.archetypes[0]) -cne '25d03c8015ffc2c5485ec5a7251a176b' -or
         ($sheet.orders -join ',') -cne 'Lion' -or $rider.pet -cne $horse.id -or $horse.master -cne $rider.id -or
         (Get-KmcOwnBlueprint $horse.blueprint) -cne $type) { throw 'Wrong Lion, mount or archetype.' }
-    foreach ($row in $rider,$sheet) {
-        $orders = @($row.features | Where-Object { $_ -clike '*:9f37dea49684ec447b506bb8cff9749b:*' })
-        if ($orders.Count -ne 1 -or $orders[0] -cne $lion) { throw 'Wrong Lion order rank or multiplicity.' }
+    # An unchanged save can still carry the wrong bond. Anchor both views and
+    # the actual grant sources to this level-one retraining fixture.
+    $expected = [ordered]@{
+        $lion = 'CavalierProgression:61b188a84459c0b2da215abe64d116bf'
+        'AnimalCompanionRank:1670990255e4fe948a863bafd5dbda5d' = $null
+        'CavalierMountProgression:a1762daa510ac89e28120399e864437e' = $null
+        'CavalierMountHorse:b9cfcda10883b8e6a33f85f7ba829127' = $lion
+    }
+    foreach ($fact in $expected.Keys) {
+        $guid = Get-KmcOwnBlueprint $fact
+        foreach ($row in $rider,$sheet) {
+            $found = @($row.features | Where-Object { $_ -like "*:${guid}:*" })
+            if ($found.Count -ne 1 -or $found[0] -isnot [string] -or $found[0] -cne "${fact}:1") {
+                throw "Wrong Lion rank or multiplicity for $fact."
+            }
+        }
+        $sources = @(foreach ($entry in $rider.origins) { if ($entry[0] -like "*:$guid") { ,$entry } })
+        if ($sources.Count -ne 1 -or $sources[0] -isnot [array] -or $sources[0].Count -ne 4 -or
+            $sources[0][0] -isnot [string] -or $sources[0][0] -cne $fact -or
+            !(Test-KmcPlanInteger $sources[0][1]) -or $sources[0][1] -ne 1 -or
+            ![object]::Equals($expected[$fact],$sources[0][2]) -or
+            $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "Wrong Lion grant source for $fact." }
     }
     $facts = @($rider.features) + @($rider.picks) + @($sheet.features) + @($sheet.abilities) + @($sheet.resources)
     if (@($facts | Where-Object { $_ -clike '*Tactician*' -or $_ -cmatch '0067e86b72d5971a30deeedbd6229b4e|6337b37f2a7c11b4ab0831d6780bce2a|7f5fd6c77bd7ac53d3446e43acb9f243|f7b00160924a01a3b4abe63e91a3b2d4|6fcc16a6de4db5a16f804dfad3dcc7d8|0cf3203cafa7ddf3508d3142c745e265|27c39c34084ff94c462cee0fa057445f' }).Count -or
