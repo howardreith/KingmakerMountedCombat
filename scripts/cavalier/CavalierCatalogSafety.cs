@@ -505,6 +505,21 @@ public static partial class CavalierChassisProbe
 
     // ---- 5 and 6. The action bars of a campaign that is being prepared for removal.
     [JsonObject(MemberSerialization.OptIn)] public sealed class SavedBar { [JsonProperty] public List<BlueprintAbility> Abilities; [JsonProperty] public List<BlueprintActivatableAbility> Toggles; }
+    // The offline managed host has no Unity LoadingProcess singleton.
+    static IEnumerable<HarmonyLib.CodeInstruction> CatalogNoLoader(IEnumerable<HarmonyLib.CodeInstruction> body)
+    {
+        foreach (var instruction in body)
+        {
+            var method = instruction.operand as MethodInfo;
+            if (method != null && method.IsStatic && method.Name == "get_Instance" &&
+                method.ReturnType == typeof(Kingmaker.EntitySystem.Persistence.LoadingProcess))
+            {
+                instruction.opcode = System.Reflection.Emit.OpCodes.Ldnull;
+                instruction.operand = null;
+            }
+            yield return instruction;
+        }
+    }
     static void CatalogBars(Natives n, object graph)
     {
         Type preparation = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); object removal = FormatterServices.GetUninitializedObject(preparation);
@@ -531,6 +546,89 @@ public static partial class CavalierChassisProbe
         }
         become("Saving"); InvokeOn(removal, "WriteWithoutLostAbilities", unit); var late = New<BlueprintAbility>("PlacedMeanwhile"); ((List<BlueprintAbility>)placed.GetValue(unit.UISettings)).Add(late); become("Ready");
         Check(ReferenceEquals(placed.GetValue(unit.UISettings), own) && own.Count == count + 1 && own.Last() == late, "C08A-3 an ability placed while the save is written is remembered too");
+
+        // Exercise the real removal poll with the persistence service owning the
+        // requested descriptor. Control only the native clock, scope and worker.
+        Type service = K("KingmakerMountedCombat.Integration.MountedPersistenceService");
+        Type scopeType = service.GetNestedType("SaveScope", F);
+        Type descriptorType = preparation.GetField("pendingSave", F).FieldType;
+        object root = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.CompositionRoot"));
+        var queue = new HarmonyLib.Harmony("probe.cleanup.queue");
+        try
+        {
+            queue.Patch(preparation.GetProperty("SaveBusy", F).GetGetMethod(true), null, null,
+                new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("CatalogNoLoader", F)));
+            foreach (string mode in new[] { "timeout", "guarded", "failed worker", "replacement", "refused" })
+            {
+                object owner = FormatterServices.GetUninitializedObject(service), scope = FormatterServices.GetUninitializedObject(scopeType);
+                object descriptor = FormatterServices.GetUninitializedObject(descriptorType);
+                var worker = new System.Threading.Tasks.TaskCompletionSource<bool>();
+                Put(removal, "persistence", owner); Put(removal, "pendingSave", descriptor);
+                Put(removal, "saveRequestedAtUtc", DateTime.UtcNow.AddMinutes(-3));
+                Put(removal, "saveCallback", false); Put(removal, "failedSavesAtRequest", 0);
+                become("Saving"); InvokeOn(removal, "WriteWithoutLostAbilities", unit);
+                var filtered = (List<BlueprintAbility>)placed.GetValue(unit.UISettings);
+                if (mode == "refused")
+                {
+                    InvokeOn(removal, "Fail", "pre-start refusal");
+                    Check(ReferenceEquals(placed.GetValue(unit.UISettings), own) && Get(removal, "pendingSave") == null &&
+                        Get(removal, "State").ToString() == "Failed", "C08A-3 a refused save with no scope restores immediately");
+                    continue;
+                }
+                Put(scope, "Requested", descriptor); Put(scope, "Worker", worker.Task);
+                Put(owner, "activeSave", scope);
+                if (mode != "timeout") Put(owner, "drainingSave", scope);
+                if (mode == "failed worker") Put(owner, "FailedSaveCount", 1);
+                Action update = () => preparation.GetMethod("Update", F).Invoke(removal, null);
+                Action poll = () => { if (mode == "guarded") InvokeOn(root, "Contained", update); else update(); };
+                var extra = New<BlueprintAbility>("DuringDrain" + mode);
+                filtered.Add(extra);
+                poll();
+                var reason = (string)Get(removal, "Status");
+                bool held = Get(removal, "State").ToString() == "Failed" && ReferenceEquals(Get(removal, "pendingSave"), descriptor) &&
+                    (bool)Get(removal, "CleanupSaveInFlight") && ReferenceEquals(placed.GetValue(unit.UISettings), filtered) && !own.Contains(extra);
+                Check(held, "C08A-3 " + mode + " preserves cleanup ownership while the worker can write");
+                if (!held) { placed.SetValue(unit.UISettings, own); continue; }
+                Check(!(bool)InvokeOn(removal, "Begin") && (string)Get(removal, "Status") == reason, "C08A-3 no second cleanup or lost failure during " + mode);
+                Put(scope, "Requested", FormatterServices.GetUninitializedObject(descriptorType));
+                Check(!(bool)Get(removal, "CleanupSaveInFlight"), "C08A-3 only the matching operation is suppressed during " + mode);
+                Put(scope, "Requested", descriptor);
+                if (mode == "failed worker") { worker.SetException(new IOException()); GC.KeepAlive(worker.Task.Exception); }
+                else { worker.SetResult(true); InvokeOn(removal, "OnSaved", descriptor); }
+                poll();
+                Check(!(bool)Get(removal, "saveCallback") && ReferenceEquals(placed.GetValue(unit.UISettings), filtered) && (bool)Get(removal, "CleanupSaveInFlight"),
+                    "C08A-3 " + mode + " holds through scope retirement after the worker ends");
+                var replacement = new List<BlueprintAbility> { extra };
+                if (mode == "replacement") placed.SetValue(unit.UISettings, replacement);
+                Put(owner, "drainingSave", null); Put(owner, "activeSave", null);
+                if (mode == "timeout")
+                {
+                    Put(owner, "admittedSave", FormatterServices.GetUninitializedObject(service.GetField("admittedSave", F).FieldType));
+                    poll();
+                    Check(ReferenceEquals(placed.GetValue(unit.UISettings), filtered), "C08A-3 an admission fence still blocks restoration");
+                    Put(owner, "admittedSave", null);
+                }
+                poll(); poll();
+                bool restored = mode == "replacement" ? ReferenceEquals(placed.GetValue(unit.UISettings), replacement) && !own.Contains(extra) :
+                    ReferenceEquals(placed.GetValue(unit.UISettings), own) && own.Count(a => ReferenceEquals(a, extra)) == 1;
+                Check(restored && ReferenceEquals(toggled.GetValue(unit.UISettings), ownToggles) &&
+                    ((IList)memories.GetValue(removal)).Count == 0 && Get(removal, "pendingSave") == null &&
+                    Get(removal, "State").ToString() == "Failed" && (string)Get(removal, "Status") == reason &&
+                    !(bool)Get(removal, "CleanupSaveInFlight"), "C08A-3 " + mode + " drains once without changing the failure");
+                placed.SetValue(unit.UISettings, own);
+            }
+        }
+        finally { queue.UnpatchAll("probe.cleanup.queue"); }
+
+        object requested = FormatterServices.GetUninitializedObject(descriptorType);
+        Put(removal, "pendingSave", requested); Put(removal, "saveCallback", false); become("Saving");
+        InvokeOn(removal, "WriteWithoutLostAbilities", unit);
+        InvokeOn(removal, "OnSaved", FormatterServices.GetUninitializedObject(descriptorType));
+        Check(!(bool)Get(removal, "saveCallback"), "C08A-3 a late callback cannot mark a subsequent cleanup as written");
+        InvokeOn(removal, "OnSaved", requested);
+        Check((bool)Get(removal, "saveCallback"), "C08A-3 the matching callback is accepted while the save is running");
+        Put(removal, "pendingSave", null); become("Ready");
+        Check(ReferenceEquals(placed.GetValue(unit.UISettings), own), "C08A-3 normal completion restores the same action bar");
 
         // A slot that outlived its ability, on a benched ally whose bar was never opened again.
         title.SetValue(null, (Func<BlueprintUnitFact, string>)Shown);

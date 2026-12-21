@@ -65,8 +65,16 @@ namespace KingmakerMountedCombat.Integration
         private DateTime saveRequestedAtUtc;
 
         private RemovalPreparationState state;
-        // Every way out of Saving gives the action bars their own memory back.
-        internal RemovalPreparationState State { get => state; private set { state = value; if (value != RemovalPreparationState.Saving) RestoreMemory(); } }
+        // A failure is a verdict. A timed-out archive can still be writing.
+        internal RemovalPreparationState State
+        {
+            get => state;
+            private set
+            {
+                state = value;
+                if (value != RemovalPreparationState.Saving && !CleanupPending) RestoreMemory();
+            }
+        }
         internal string Status { get; private set; } = "Not prepared. Prepare before disabling or removing KMC to write a clean save.";
         internal string CleanupSavePath { get; private set; }
         internal string CleanupSaveLeaf { get; private set; }
@@ -118,7 +126,8 @@ namespace KingmakerMountedCombat.Integration
             .Concat(CavalierBlueprintIds.Active.Select(identity => identity.Guid)).ToArray();
 
         // F2: while the cleanup save is being written, KMC writes no control rows: the archive must name no binding.
-        internal bool CleanupSaveInFlight => State == RemovalPreparationState.Saving && pendingSave != null &&
+        internal bool CleanupPending => pendingSave != null;
+        internal bool CleanupSaveInFlight => CleanupPending &&
             ReferenceEquals(persistence.ActiveSaveRequested, pendingSave);
 
         // Inspection only: nothing is dismounted, saved or mutated here. The
@@ -344,9 +353,9 @@ namespace KingmakerMountedCombat.Integration
         // native save. The result is reported only from the written archive.
         internal bool Begin()
         {
-            if (State == RemovalPreparationState.Saving)
+            if (CleanupPending || State == RemovalPreparationState.Saving)
             {
-                Status = "A cleanup save is already being written.";
+                if (State == RemovalPreparationState.Saving) Status = "A cleanup save is already being written.";
                 return false;
             }
             var assessment = Assess();
@@ -403,7 +412,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 foreach (var unit in LoadedUnits(game)) WriteWithoutLostAbilities(unit.Descriptor);
-                game.SaveGame(descriptor, () => saveCallback = true);
+                game.SaveGame(descriptor, () => OnSaved(descriptor));
             }
             catch (Exception exception)
             {
@@ -414,11 +423,32 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        private void OnSaved(SaveInfo requested)
+        {
+            if (State == RemovalPreparationState.Saving && ReferenceEquals(requested, pendingSave)) saveCallback = true;
+        }
+
+        // A deferred request can still start. Once a scope exists, persistence
+        // retains that scope until the worker and its release have settled.
+        private bool SaveBusy => persistence.HasActiveSaveScope || persistence.SaveDraining ||
+            persistence.HasSaveAdmissionFence || persistence.SaveSuspended ||
+            NativeDeferredSave.Waiting(LoadingProcess.Instance) || LoadingProcess.Instance?.IsLoadingInProcess == true ||
+            Game.Instance?.SaveManager?.CommitInProgress == true;
+
+        private void FinishFailedSave()
+        {
+            if (!CleanupPending || SaveBusy) return;
+            RestoreMemory();
+            pendingSave = null;
+        }
+
         // Polled every frame by the composition root. Only the archive on disk
         // decides readiness, and only the archive this operation requested.
         internal void Update()
         {
-            if (State != RemovalPreparationState.Saving || pendingSave == null) return;
+            if (!CleanupPending) return;
+            if (State == RemovalPreparationState.Failed) { FinishFailedSave(); return; }
+            if (State != RemovalPreparationState.Saving) return;
             if (persistence.FailedSaveCount != failedSavesAtRequest)
             {
                 Fail("the cleanup save failed; " + persistence.Feedback);
@@ -430,7 +460,7 @@ namespace KingmakerMountedCombat.Integration
                     Fail("the cleanup save did not complete within " + SaveTimeoutSeconds + " seconds.");
                 return;
             }
-            if (persistence.SaveSuspended || persistence.HasActiveSaveScope) return;
+            if (SaveBusy) return;
             var game = Game.Instance;
             RemovalWrittenArchiveFacts written;
             SaveInfo writtenSave;
@@ -553,9 +583,9 @@ namespace KingmakerMountedCombat.Integration
 
         private void Fail(string reason)
         {
-            pendingSave = null;
             State = RemovalPreparationState.Failed;
             Status = "Not prepared: " + reason;
+            FinishFailedSave();
             logger.Error(Status);
         }
 

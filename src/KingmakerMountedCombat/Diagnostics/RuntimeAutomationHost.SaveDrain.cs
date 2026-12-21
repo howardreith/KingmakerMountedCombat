@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (persistence != null && persistence.HasActiveSaveScope) return "the routine of a save has not ended";
             working = false;
             if (NativePersistenceIsolation.HasPendingWrites) return "a save is not closed";
-            if (removal != null && removal.State == RemovalPreparationState.Saving) return "the removal preparation checks its save";
+            if (removal != null && removal.CleanupPending) return "the removal preparation checks its save";
             return createStage == 3 && !createCallbackReturned || publicLoadPending ? "the main menu has not called back" : null;
         }
 
