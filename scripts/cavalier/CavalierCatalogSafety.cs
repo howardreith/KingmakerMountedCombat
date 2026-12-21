@@ -585,6 +585,20 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    static void ReachedTeardown() { throw new InvalidOperationException("test reached ordinary teardown"); }
+    static void CatalogTeardown(object root, bool pending, string moment)
+    {
+        bool disable = false, unload = false;
+        try { disable = !(bool)InvokeOn(root, "SetEnabled", false) && pending; }
+        catch (InvalidOperationException e) { disable = !pending && e.Message == "test reached ordinary teardown"; }
+        try { InvokeOn(root, "Dispose"); }
+        catch (InvalidOperationException e)
+        {
+            unload = pending ? e.Message.Contains("cleanup save still owns") : e.Message == "test reached ordinary teardown";
+        }
+        Check(disable && unload && (bool)Get(root, "IsEnabled"), "C08A-3 disable and unload " +
+            (pending ? "refused " : "reach ordinary teardown ") + moment);
+    }
     static void CatalogBars(Natives n, object graph)
     {
         Type preparation = K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"); object removal = FormatterServices.GetUninitializedObject(preparation);
@@ -613,16 +627,32 @@ public static partial class CavalierChassisProbe
         Check(ReferenceEquals(placed.GetValue(unit.UISettings), own) && own.Count == count + 1 && own.Last() == late, "C08A-3 an ability placed while the save is written is remembered too");
 
         // Exercise the real removal poll with the persistence service owning the
-        // requested descriptor. Control only the native clock, scope and worker.
+        // requested descriptor. Control the native clock, scope, worker and
+        // disk response. Stop at the unrelated world teardown boundary.
         Type service = K("KingmakerMountedCombat.Integration.MountedPersistenceService");
         Type scopeType = service.GetNestedType("SaveScope", F);
         Type descriptorType = preparation.GetField("pendingSave", F).FieldType;
         object root = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.CompositionRoot"));
+        Put(root, "logger", Recorder()); Put(root, "removal", removal); Put(root, "IsEnabled", true);
+        Type hostType = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost");
+        object host = FormatterServices.GetUninitializedObject(hostType);
+        var request = FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Diagnostics.RuntimeRequest"));
+        Put(request, "Scenario", "cavalier-plan"); Put(host, "request", request); Put(host, "removal", removal);
+        Put(root, "runtimeAutomation", host); InvokeOn(Get(host, "GuardedCleanup"), "UpdateFailed");
         var queue = new HarmonyLib.Harmony("probe.cleanup.queue");
         try
         {
             queue.Patch(preparation.GetProperty("SaveBusy", F).GetGetMethod(true), null, null,
                 new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("CatalogNoLoader", F)));
+            var sequence = K("KingmakerMountedCombat.Integration.MountedServiceTeardownSequence");
+            foreach (var method in new[] { sequence.GetMethod("BeginDisable", F), sequence.GetMethod("Unload", F) })
+                queue.Patch(method, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ReachedTeardown", F)));
+            foreach (var method in new[] { service.GetMethod("Update", F), hostType.GetMethod("ObserveStartupPreHostEnd", F),
+                hostType.GetMethod("Update", F), hostType.GetMethod("Abort", F), root.GetType().GetMethod("StepGuardedCleanup", F) })
+                queue.Patch(method, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Skipped", F)));
+            answer = 1;
+            queue.Patch(preparation.GetMethod("VerifyWrittenSave", F), null, null,
+                new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Answered", F)));
             foreach (string mode in new[] { "timeout", "guarded", "failed worker", "replacement", "refused" })
             {
                 object owner = FormatterServices.GetUninitializedObject(service), scope = FormatterServices.GetUninitializedObject(scopeType);
@@ -645,7 +675,8 @@ public static partial class CavalierChassisProbe
                 if (mode != "timeout") Put(owner, "drainingSave", scope);
                 if (mode == "failed worker") Put(owner, "FailedSaveCount", 1);
                 Action update = () => preparation.GetMethod("Update", F).Invoke(removal, null);
-                Action poll = () => { if (mode == "guarded") InvokeOn(root, "Contained", update); else update(); };
+                Put(root, "persistence", owner);
+                Action poll = () => { if (mode == "guarded") InvokeOn(root, "UpdateFailedGuardedRun", 0.05f); else update(); };
                 var extra = New<BlueprintAbility>("DuringDrain" + mode);
                 filtered.Add(extra);
                 poll();
@@ -654,6 +685,7 @@ public static partial class CavalierChassisProbe
                     (bool)Get(removal, "CleanupSaveInFlight") && ReferenceEquals(placed.GetValue(unit.UISettings), filtered) && !own.Contains(extra);
                 Check(held, "C08A-3 " + mode + " preserves cleanup ownership while the worker can write");
                 if (!held) { placed.SetValue(unit.UISettings, own); continue; }
+                if (mode == "guarded") CatalogTeardown(root, true, "during the failed save");
                 Check(!(bool)InvokeOn(removal, "Begin") && (string)Get(removal, "Status") == reason, "C08A-3 no second cleanup or lost failure during " + mode);
                 Put(scope, "Requested", FormatterServices.GetUninitializedObject(descriptorType));
                 Check(!(bool)Get(removal, "CleanupSaveInFlight"), "C08A-3 only the matching operation is suppressed during " + mode);
@@ -666,6 +698,7 @@ public static partial class CavalierChassisProbe
                 var replacement = new List<BlueprintAbility> { extra };
                 if (mode == "replacement") placed.SetValue(unit.UISettings, replacement);
                 Put(owner, "drainingSave", null); Put(owner, "activeSave", null);
+                if (mode == "guarded") CatalogTeardown(root, true, "after release and before the next poll");
                 if (mode == "timeout")
                 {
                     Put(owner, "admittedSave", FormatterServices.GetUninitializedObject(service.GetField("admittedSave", F).FieldType));
@@ -674,6 +707,7 @@ public static partial class CavalierChassisProbe
                     Put(owner, "admittedSave", null);
                 }
                 poll(); poll();
+                if (mode == "guarded") CatalogTeardown(root, false, "after the failed operation restores the bars");
                 bool restored = mode == "replacement" ? ReferenceEquals(placed.GetValue(unit.UISettings), replacement) && !own.Contains(extra) :
                     ReferenceEquals(placed.GetValue(unit.UISettings), own) && own.Count(a => ReferenceEquals(a, extra)) == 1;
                 Check(restored && ReferenceEquals(toggled.GetValue(unit.UISettings), ownToggles) &&
@@ -682,18 +716,24 @@ public static partial class CavalierChassisProbe
                     !(bool)Get(removal, "CleanupSaveInFlight"), "C08A-3 " + mode + " drains once without changing the failure");
                 placed.SetValue(unit.UISettings, own);
             }
+            object requested = FormatterServices.GetUninitializedObject(descriptorType);
+            object success = Get(removal, "persistence");
+            Put(removal, "pendingSave", requested); Put(removal, "saveCallback", false); become("Saving");
+            Put(success, "activeSave", FormatterServices.GetUninitializedObject(scopeType));
+            InvokeOn(removal, "WriteWithoutLostAbilities", unit);
+            InvokeOn(removal, "OnSaved", FormatterServices.GetUninitializedObject(descriptorType));
+            Check(!(bool)Get(removal, "saveCallback"), "C08A-3 a late callback cannot mark a subsequent cleanup as written");
+            InvokeOn(removal, "OnSaved", requested);
+            InvokeOn(removal, "Update");
+            Check((bool)Get(removal, "saveCallback") && !ReferenceEquals(placed.GetValue(unit.UISettings), own),
+                "C08A-3 the matching callback alone does not release a live save");
+            Put(success, "activeSave", null); InvokeOn(removal, "Update"); InvokeOn(removal, "Update");
+            Check(ReferenceEquals(placed.GetValue(unit.UISettings), own) && (int)Get(removal, "CleanupSaveCount") == 1 &&
+                Get(removal, "State").ToString() == "Ready" && !(bool)Get(removal, "CleanupPending"),
+                "C08A-3 normal completion restores the same action bar once after the archive verifies");
+            CatalogTeardown(root, false, "after a successful save");
         }
         finally { queue.UnpatchAll("probe.cleanup.queue"); }
-
-        object requested = FormatterServices.GetUninitializedObject(descriptorType);
-        Put(removal, "pendingSave", requested); Put(removal, "saveCallback", false); become("Saving");
-        InvokeOn(removal, "WriteWithoutLostAbilities", unit);
-        InvokeOn(removal, "OnSaved", FormatterServices.GetUninitializedObject(descriptorType));
-        Check(!(bool)Get(removal, "saveCallback"), "C08A-3 a late callback cannot mark a subsequent cleanup as written");
-        InvokeOn(removal, "OnSaved", requested);
-        Check((bool)Get(removal, "saveCallback"), "C08A-3 the matching callback is accepted while the save is running");
-        Put(removal, "pendingSave", null); become("Ready");
-        Check(ReferenceEquals(placed.GetValue(unit.UISettings), own), "C08A-3 normal completion restores the same action bar");
 
         // A slot that outlived its ability, on a benched ally whose bar was never opened again.
         title.SetValue(null, (Func<BlueprintUnitFact, string>)Shown);

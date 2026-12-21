@@ -270,6 +270,9 @@ namespace KingmakerMountedCombat
             // the refusal kinds ServiceLifecycleSequence.Disable reports with PR-4's messages.
             public ServiceTeardownStart BeginTeardown()
             {
+                // Keep the update that restores the action bars even between
+                // the worker's release and the next removal poll.
+                if (root.removal?.CleanupPending == true) return ServiceTeardownStart.RefusedSaveOrOwners;
                 if (CavalierLevelSessions.Pending()) return ServiceTeardownStart.RefusedOpenLevel;
                 switch (MountedServiceTeardownSequence.BeginDisable(root.teardownSteps))
                 {
@@ -536,6 +539,8 @@ namespace KingmakerMountedCombat
             {
                 return;
             }
+            if (removal?.CleanupPending == true)
+                throw new InvalidOperationException("A cleanup save still owns the action bars. Retry unload after restoration.");
             if (CavalierLevelSessions.Pending())
                 throw new InvalidOperationException("An open level-up holds a choice that needs Mounted Combat; complete or cancel that level, then unload.");
             // The Cavalier is withdrawn from the class list before anything is torn down; if it cannot be, the unload is refused and nothing

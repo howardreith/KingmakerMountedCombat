@@ -105,8 +105,10 @@ names all of them first: one line for each creature in the message, and the whol
 A second gap was in no live state at all. The native action bar saves the name of every ability it ever placed by itself
 (`UnitUISettings.m_AlreadyAutomaniclyAdded` and its toggle twin). `Player.RespecCompanion` keeps those settings, and the Danger Ward toggle is
 placed on allies. A campaign would have stayed tied to the mod after the last cavalier was retrained. While the cleanup save is written, each bar
-concerned holds a copy of that memory without the mod's abilities its character no longer has. The bar's own list is never changed. It comes
-back when the preparation leaves its saving state: ready, failed, refused, timed out or unconfirmed.
+concerned holds a copy of that memory without the mod's abilities its character no longer has. A timeout leaves the result failed. While
+the save can still write, the filtered lists stay in place and a second preparation, disable and unload are refused. After the save drains,
+each bar gets its original list back with any legitimate additions, unless another service has replaced the list. A refusal before a save
+starts releases the lists immediately.
 
 A slot that still shows such an ability is different: it belongs to the player's bar and goes when the character is next selected. The
 check names the character and the slot and refuses. A campaign with one save only is refused before anything else, as the game would

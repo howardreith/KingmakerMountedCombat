@@ -460,7 +460,18 @@ namespace KingmakerMountedCombat.Integration
                     Fail("the cleanup save did not complete within " + SaveTimeoutSeconds + " seconds.");
                 return;
             }
-            if (SaveBusy) return;
+            if (SaveBusy || !VerifyWrittenSave()) return;
+            CleanupSaveCount++;
+            pendingSave = null;
+            State = RemovalPreparationState.Ready;
+            Status = "Prepared: cleanup save " + CleanupSaveLeaf + " (campaign " + CleanupCampaignId + ") is the archive this operation wrote; " +
+                "it records no mounted pair, no combat participation and no KMC control binding, and none of its " + CleanupScannedMembers +
+                " members names a KMC blueprint. KMC can now be disabled or removed; load that save afterwards.";
+            logger.Info(Status);
+        }
+
+        private bool VerifyWrittenSave()
+        {
             var game = Game.Instance;
             RemovalWrittenArchiveFacts written;
             SaveInfo writtenSave;
@@ -493,7 +504,7 @@ namespace KingmakerMountedCombat.Integration
                     // completed yet: the worker may still be settling. Bounded.
                     if ((DateTime.UtcNow - saveRequestedAtUtc).TotalSeconds > SaveTimeoutSeconds)
                         Unconfirmed("the cleanup save reported completion but no KMC-wrapped save operation completed since the request (" + PendingDiagnostics + ")");
-                    return;
+                    return false;
                 }
                 written = new RemovalWrittenArchiveFacts
                 {
@@ -508,12 +519,12 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not read the written descriptor", exception);
                 Unconfirmed("the written save descriptor could not be read (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             // The operation has completed, so every binding fact is final: a
             // mismatch now is unconfirmed, never something to wait out.
             var binding = RemovalReadinessPolicy.BindingReason(written, CleanupSaveName, pendingGameId);
-            if (binding != null) { Unconfirmed(binding); return; }
+            if (binding != null) { Unconfirmed(binding); return false; }
             MountedSaveReadResult read = null;
             MountedArchiveReadResult archive = null;
             try
@@ -525,7 +536,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not read the cleanup archive", exception);
                 Unconfirmed("the cleanup archive could not be read back (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             var member = archive != null ? new RemovalMemberFacts {
                 Kind = archive.Kind.ToString(), Mounted = archive.Data?.Pairs?.Length > 0 || archive.Data?.Participations?.Length > 0,
@@ -541,7 +552,7 @@ namespace KingmakerMountedCombat.Integration
                 CampaignId = read.Data?.CampaignId
             };
             var memberReasons = RemovalReadinessPolicy.MemberReasons(member, pendingGameId);
-            if (memberReasons.Count != 0) { Fail(string.Join("; ", memberReasons) + "."); return; }
+            if (memberReasons.Count != 0) { Fail(string.Join("; ", memberReasons) + "."); return false; }
             List<string> hits;
             int scanned; long bytes;
             try { hits = NativeMountedSaveStorage.FindReferences(writtenSave.Saver, RegisteredBlueprintGuids, out scanned, out bytes); }
@@ -549,15 +560,15 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not scan the cleanup archive", exception);
                 Unconfirmed("the cleanup archive could not be scanned for KMC references (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             CleanupScannedMembers = scanned; CleanupScannedBytes = bytes; CleanupReferenceHits = hits.ToArray();
-            if (scanned == 0) { Unconfirmed("the cleanup archive exposed no member to scan"); return; }
+            if (scanned == 0) { Unconfirmed("the cleanup archive exposed no member to scan"); return false; }
             if (hits.Count != 0)
             {
                 Fail("the cleanup archive still carries KMC blueprint references (" + string.Join("; ", hits) +
                     "); a save with them cannot be opened without KMC, so this campaign must keep KMC installed.");
-                return;
+                return false;
             }
             string hash;
             try { hash = HashFile(written.Path); }
@@ -565,20 +576,14 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not hash the cleanup archive", exception);
                 Unconfirmed("the cleanup archive could not be hashed (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             CleanupSavePath = written.Path;
             CleanupSaveLeaf = writtenSave.FileName;
             CleanupSaveSha256 = hash;
             CleanupCampaignId = written.GameId;
             CleanupBinding = "bound";
-            CleanupSaveCount++;
-            pendingSave = null;
-            State = RemovalPreparationState.Ready;
-            Status = "Prepared: cleanup save " + CleanupSaveLeaf + " (campaign " + CleanupCampaignId + ") is the archive this operation wrote; " +
-                "it records no mounted pair, no combat participation and no KMC control binding, and none of its " + scanned +
-                " members names a KMC blueprint. KMC can now be disabled or removed; load that save afterwards.";
-            logger.Info(Status);
+            return true;
         }
 
         private void Fail(string reason)
