@@ -147,7 +147,7 @@ Refuse $readSave $saved 'another source, caster or rank' 'a call of two casters 
 Refuse $readSave $saved 'does not hold what the casts gave' 'a call with another end in both records' { param($e) foreach ($s in & $both $e) { $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 6 } }
 Refuse $readSave $saved 'shows second at level 7, not 8' 'another level in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').level = 7 } }
 Refuse $readSave $saved 'gives second another companion' 'another companion in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').pet = $ids.ownerMount.id } }
-Refuse $readSave $saved 'shows the Tactician choices' 'a lost Tactician choice in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'rider').picks = @() } }
+Refuse $readSave $saved 'shows the Tactician choices' 'a lost Tactician choice in both records' { param($e) foreach ($s in & $both $e) { $u = Row $s 'rider'; $u.picks = @($u.picks | Where-Object { $_ -cnotlike 'CavalierTacticianSelection:*' }) } }
 Refuse $readSave $saved 'who never made one' 'a Tactician choice of the foundation''s owner, who made none in the game' { param($e) foreach ($s in & $both $e) { (Row $s 'owner').picks = @((Row $s 'second').picks) } }
 Refuse $readSave $saved 'shows the Tactician choices' 'a lost choice of the second hire in both records' { param($e) foreach ($s in & $both $e) { (Row $s 'second').picks = @() } }
 $nine = 'CavalierTacticianSelection:0067e86b72d5971a30deeedbd6229b4e/9/'
@@ -279,7 +279,7 @@ Refuse $readCross $real 'changes' 'an active toggle on the wrong actor' { param(
 Refuse $readCross $real 'changes' 'an inactive toggle on the wrong actor' { param($e) $u = Row $e.cold.party.first 'main'; $u.toggles += ,@('RejectRageActivatableAbility:99ac2e97296b4cb8a616f2509ff84abc',$false) }
 Refuse $readCross $real 'changes grant sources' 'a stale source on an otherwise identical feature' { param($e) $u = Row $e.cold.party.first 'rider'; $u.origins[0][2] = 'WrongSource:0123456789abcdef0123456789abcdef' }
 Refuse $readCross $real 'Stale grant link' 'an unowned toggle link' { param($e) $u = Row $e.cold.party.first 'rider'; $u.origins[0][3] = ,@('RejectRageActivatableAbility:99ac2e97296b4cb8a616f2509ff84abc',$false) }
-Refuse $readCross $real 'Missing grant source' 'an omitted feature source' { param($e) $u = Row $e.cold.party.first 'rider'; $u.origins = @() }
+Refuse $readCross $real 'Missing grant source' 'an omitted feature source' { param($e) $u = Row $e.cold.party.first 'rider'; $u.origins = @($u.origins | Where-Object { $_[0] -cnotlike 'CavalierChallengeFeature:*' }) }
 Refuse $readCold $real 'changes' 'a lasting effect of this mod that nobody cast' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later, $e.cold.party.final) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,@('MountedCombatToggleBuff:e96b0d47c3a2485f8d21f07ea5c4193b', $u.id, $null, 1, $null) } }
 Refuse $readCold $real 'changes' 'a banner that is lost on the way' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'owner' 'CavalierBannerEffectBuff' } }
 # The order in which a unit's events are taken: the casts lie more than a round apart, and any order of initiative ends them in time.
@@ -324,7 +324,7 @@ foreach ($row in @(@('an effect lost over the load','loses the effect',{ param($
     @('a Challenge given back by the load','changes',{ param($s) (Pool $s 'rider' 'CavalierChallenge')[1] = 5 }), @('For the King spent by the load','changes',{ param($s) (Pool $s 'rider' 'CavalierLionKing')[1] = 0 }),
     @('a choice moved to another ally by the load','changes',{ param($s) (Choice $s 'main')[1] = $false; (Choice $s 'second')[1] = $true; $b = Effect $s 'main' 'PawReactionBuff'; Without $s 'main' 'PawReactionBuff'; $u = Row $s 'second'; $u.buffs = @($u.buffs) + ,$b }),
     @('a companion of somebody else','changes',{ param($s) (Row $s 'rider').pet = $ids.secondMount.id }), @('another level','changes',{ param($s) (Row $s 'second').level = 7 }), @('a feature doubled by the load','changes',{ param($s) $u = Row $s 'rider'; $u.features = @($u.features) + @($u.features[0]) }),
-    @('a feature lost over the load','changes',{ param($s) $u = Row $s 'rider'; $u.features = @($u.features | Select-Object -Skip 1) }), @('an earned choice lost over the load','changes',{ param($s) (Row $s 'rider').picks = @() }), @('another hit point total','changes',{ param($s) (Row $s 'owner').hp = 1 }))) {
+    @('a feature lost over the load','changes',{ param($s) $u = Row $s 'rider'; $u.features = @($u.features | Select-Object -Skip 1) }), @('an earned choice lost over the load','changes',{ param($s) $u = Row $s 'rider'; $u.picks = @($u.picks | Where-Object { $_ -cnotlike 'CavalierTacticianSelection:*' }) }), @('another hit point total','changes',{ param($s) (Row $s 'owner').hp = 1 }))) {
     Refuse $readCross $real $row[1] $row[0] { param($e) foreach ($s in & $states $e) { & $row[2] $s } }
 }
 Refuse $readCross $real 'does not read its own producer' 'another Manual' { param($e) $e.producer.checkpoint.manual.sha256 = 'e' * 64 }
@@ -548,7 +548,7 @@ function Finally-Read([scriptblock]$Edit) {
     & $Edit $e
     return Reason { & $final $e.request ([pscustomobject]@{ processId=12; cavalierIsolatedCold = $e.cold }) ([pscustomobject]@{ processId=11; cavalierIsolatedCold = [pscustomobject]@{ combatFixture = $e.producer } }) 'package.zip' }
 }
-Check ((Finally-Read { }) -ceq '' -and $bound.calls -eq 1 -and (Finally-Read { param($e) $e.request.commit = 'x' }).Contains('Cold candidate changed') -and (Finally-Read { param($e) $e.cold.party.first.units[0].level = 3 }).Contains('changes')) 'the final reader binds the own cold run to its package and producer and compares the two'
+Check ((Finally-Read { }) -ceq '' -and $bound.calls -eq 1 -and (Finally-Read { param($e) $e.request.commit = 'x' }).Contains('Cold candidate changed') -and (Finally-Read { param($e) (Row $e.cold.party.first 'second').level = 3 }).Contains('changes')) 'the final reader binds the own cold run to its package and producer and compares the two'
 Check ((Finally-Read { param($e) $e.writerProof.observations.processId=12 }).Contains('Wrong OWN loader run or process')) 'the writer process must own its inventory'
 Check ((Finally-Read { param($e) $e.readerProof.observations.processId=11 }).Contains('Wrong OWN loader run or process')) 'the reader process must own its inventory'
 Write-Host "Cavalier own state over a save: PASS=$script:pass FAIL=$script:fail (offline and synthetic; not native evidence)"
