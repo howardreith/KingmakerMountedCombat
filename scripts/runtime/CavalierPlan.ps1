@@ -1,7 +1,7 @@
 # Cavalier native plans (scenario cavalier-plan; docs/missions/cavalier/NATIVE-PLAN-ENGINE.md): the reviewed manifest, the plan's closed
 # vocabulary, admission, and the generic reader every plan's own assertions run on. The engine judges nothing; this file does.
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
-$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[01])|(?<=^cav08-plan-lion-keep-)05|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[56])$'
+$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-3])|(?<=^cav08-plan-lion-keep-)0[5-7]|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[56])$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.

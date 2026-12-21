@@ -33,13 +33,13 @@ foreach ($id in 'cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-ow
 }
 foreach ($id in @(Get-KmcOwnColdAttempts)) {
     $suffix = [int]$id.Substring($id.Length - 2)
-    $expected = if ($id -clike 'cav08-lion-cold-*') { 0 } elseif ($suffix -in 21,22) { 11 } elseif ($suffix -in 19,20) { 10 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
-    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10,20,22))) "$id package and mode"
-    foreach ($i in 1..11) {
+    $expected = if ($id -clike 'cav08-lion-cold-*') { 0 } elseif ($suffix -in 25,26) { 13 } elseif ($suffix -in 23,24) { 12 } elseif ($suffix -in 21,22) { 11 } elseif ($suffix -in 19,20) { 10 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
+    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10,20,22,24,26))) "$id package and mode"
+    foreach ($i in 1..13) {
         Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-{0:00}' -f $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
     }
-    foreach ($i in 1..5) { Confirm-Condition ((Test-KmcOwnPair $id "cav08-plan-lion-keep-0$i") -eq ($expected -eq 0 -and $suffix -eq $i)) "$id Lion pairing $i" }
-    $minimal = if ($expected) { $expected -in 3,5,10 } else { $suffix -in 1,4 }
+    foreach ($i in 1..7) { Confirm-Condition ((Test-KmcOwnPair $id "cav08-plan-lion-keep-0$i") -eq ($expected -eq 0 -and $suffix -eq $i)) "$id Lion pairing $i" }
+    $minimal = if ($expected) { $expected -in 3,5,10,12 } else { $suffix -in 1,4,6 }
     Confirm-Condition ((Test-KmcOwnMinimal $id) -eq $minimal) "$id loader profile"
 }
 Confirm-Condition ((Test-KmcPlanFoundation $writer $clean $pin) -and (Test-KmcPlanFoundation 'cav08-plan-own-save-02' $ordinary $old)) 'two distinct foundations'
@@ -113,6 +113,21 @@ Deny-Example { Invoke-ReceiptExample { $sample.observations.processId=14 } } 'in
 Deny-Example { Invoke-ReceiptExample { $result.runtimeLoaderInventorySha256='6' * 64 } } 'inventory differs'
 # Exercise the Lion checkpoint independently from the timed OWN controls.
 . (Join-Path $PSScriptRoot 'runtime/CavalierOwn.ps1')
+foreach ($runId in 'cav08-plan-own-save-12','cav08-own-cold-23','cav08-own-cold-24','cav08-plan-lion-keep-06','cav08-lion-cold-06',
+        'cav08-plan-own-save-13','cav08-own-cold-25','cav08-own-cold-26','cav08-plan-lion-keep-07','cav08-lion-cold-07') {
+    $grant = 'cd7b831693c0f3947b019321c0510915'
+    $minimal = $runId -cmatch '(save-12|own-cold-2[34]|lion-(keep|cold)-06)$'
+    $state = [pscustomobject]@{ donor=[pscustomobject]@{ selection='ee63330662126374e8785cc901941ac7'; benefits=@() } }
+    if (!$minimal) { $state.donor.benefits = @($grant) }
+    Assert-KmcOwnDonor $runId $state
+    Deny-Example { $state.donor.selection='f'*32; Assert-KmcOwnDonor $runId $state } 'native companion donor'
+    $state.donor.selection='ee63330662126374e8785cc901941ac7'
+    Deny-Example { $state.donor.benefits=@($grant); if (!$minimal) { $state.donor.benefits=@() }; Assert-KmcOwnDonor $runId $state } 'native companion donor'
+    Deny-Example { $state.donor.benefits=@($grant,$grant); Assert-KmcOwnDonor $runId $state } 'native companion donor'
+    Deny-Example { $state.donor.benefits=@(('e'*32)); Assert-KmcOwnDonor $runId $state } 'native companion donor'
+    Deny-Example { $state.donor.benefits=$grant; Assert-KmcOwnDonor $runId $state } 'native companion donor'
+    Deny-Example { $state.donor.benefits=$null; Assert-KmcOwnDonor $runId $state } 'native companion donor'
+}
 $keeper='cav08-plan-lion-keep-01'
 $reload='cav08-lion-cold-01'
 $rebuilt='cav08-plan-lion-keep-03'

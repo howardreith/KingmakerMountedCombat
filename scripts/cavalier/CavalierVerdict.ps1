@@ -51,7 +51,8 @@ $KmcVerdictFiles = @(
 # and profile-recovery.json are records of a failure, and a pass has neither.
 function Test-KmcVerdictMinimalOwn([string]$Run) {
     return $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10',
-        'cav08-plan-own-save-10','cav08-own-cold-19','cav08-own-cold-20','cav08-plan-lion-keep-04','cav08-lion-cold-04'
+        'cav08-plan-own-save-10','cav08-own-cold-19','cav08-own-cold-20','cav08-plan-lion-keep-04','cav08-lion-cold-04',
+        'cav08-plan-own-save-12','cav08-own-cold-23','cav08-own-cold-24','cav08-plan-lion-keep-06','cav08-lion-cold-06'
 }
 function Get-KmcVerdictNeeds([string]$Selection, [bool]$Rewrite, [string]$Run = '') {
     $kinds = @('launch') + @(if ($Selection -cne 'cavalier-isolated-paladin') { 'display' }) + @(if ($Selection -ceq $KmcVerdictObserved) { 'absent' } else { 'mod' }) + @(if ($Selection -ceq 'cavalier-public-base' -or (Test-KmcVerdictMinimalOwn $Run)) { 'base' }) + @(if ($Rewrite) { 'rewrite' })
@@ -92,7 +93,7 @@ function Test-KmcVerdictControls($Held, $Refusals, $Gaps, [switch]$Comparison) {
     } else {
         $label = 'Lion'
         $write = 'plan/lion-keep'; $read = 'lion/reload'
-        $pairs = @{ 'cav08-plan-lion-keep-03'='cav08-lion-cold-03'; 'cav08-plan-lion-keep-04'='cav08-lion-cold-04'; 'cav08-plan-lion-keep-05'='cav08-lion-cold-05' }
+        $pairs = @{ 'cav08-plan-lion-keep-03'='cav08-lion-cold-03'; 'cav08-plan-lion-keep-04'='cav08-lion-cold-04'; 'cav08-plan-lion-keep-05'='cav08-lion-cold-05'; 'cav08-plan-lion-keep-06'='cav08-lion-cold-06'; 'cav08-plan-lion-keep-07'='cav08-lion-cold-07' }
     }
     $writers = @($Held[$write] | Where-Object { $null -ne $_ } | Sort-Object started)
     $loads = @($Held[$read] | Where-Object { $null -ne $_ } | Sort-Object started)
@@ -1066,7 +1067,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             }
             if ($null -eq $candidate) { $refusals.Add($name + 'an attempt without a sound candidate proves nothing.'); continue }
             $scenarioSelection = if ($selection -ceq 'lion/reload') { 'cavalier-own-cold' } else { $selection }
-            if ($selection -ceq 'cavalier-own-cold' -and $run -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[012])$') {
+            if ($selection -ceq 'cavalier-own-cold' -and $run -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[0-6])$') {
                 $refusals.Add($name + 'not a scored ownership run.'); $sound = $false
             }
             $check = $(if ($manual) { Test-KmcVerdictPlay $attempt $selection $candidate $LabRoot $ValidatorTest $launches (Read-KmcVerdict $contract 'manualSession') } else { Test-KmcVerdictRun $attempt $scenarioSelection $candidate $LabRoot $ValidatorTest $launches })
@@ -1136,7 +1137,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $writers = @{}
         # The first matched controls and the separate freeze share the same four
         # requirements. The latest writer and both latest loads must agree.
-        foreach ($suffix in '(?:0[127]|21)','(?:0[348]|22)','(?:0[59]|19)','(?:06|10|20)') {
+        foreach ($suffix in '(?:0[127]|21|25)','(?:0[348]|22|26)','(?:0[59]|19|23)','(?:06|10|20|24)') {
             $mode = @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') } | Sort-Object started)
             if (-not $mode.Count -or $mode[-1].result -cne 'PASS') {
                 $gaps.Add('OWN needs both real-time and turn-based cold passes for each profile. Next: run ' + $suffix + ' from its qualified producer.')
@@ -1158,9 +1159,9 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             $shown['cavalier-own-cold'] = @($shown['cavalier-own-cold'] | Where-Object { $_ -cin $last.shown })
         }
         foreach ($cold in @($runs | Where-Object { $_.result -ceq 'PASS' })) {
-            if ($cold.runId -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[012])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
+            if ($cold.runId -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[0-6])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
             $n = [int]$Matches[1]
-            $writerId = if ($n -in 19,20) { 10 } elseif ($n -in 21,22) { 11 } else { @(1,2,1,2,3,3,4,4,5,5)[$n - 1] }
+            $writerId = if ($n -in 19,20) { 10 } elseif ($n -in 21,22) { 11 } elseif ($n -in 23,24) { 12 } elseif ($n -in 25,26) { 13 } else { @(1,2,1,2,3,3,4,4,5,5)[$n - 1] }
             $producer = 'cav08-plan-own-save-{0:00}' -f $writerId
             $foundation = if (Test-KmcVerdictMinimalOwn $producer) { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }
             if ($cold.producer -cne $producer -or

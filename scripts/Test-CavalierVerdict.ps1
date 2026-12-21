@@ -49,6 +49,9 @@ Check-LionControls {} 0 0 'complete'
 Check-LionControls { $held.Clear() } 0 1 'entirely omitted'
 Check-LionControls { $writer.runId='cav08-plan-lion-keep-04'; $writer.producer='cav08-minimal-horse-02'; $load.runId='cav08-lion-cold-04'; $load.producer=$writer.runId } 0 0 'matched minimal'
 Check-LionControls { $writer.runId='cav08-plan-lion-keep-04'; $writer.producer='cav08-minimal-horse-02'; $load.producer=$writer.runId } 1 1 'crossed suffix'
+Check-LionControls { $writer.runId='cav08-plan-lion-keep-06'; $writer.producer='cav08-minimal-horse-02'; $load.runId='cav08-lion-cold-06'; $load.producer=$writer.runId } 0 0 'minimal donor'
+Check-LionControls { $writer.runId='cav08-plan-lion-keep-07'; $load.runId='cav08-lion-cold-07'; $load.producer=$writer.runId } 0 0 'present donor'
+Check-LionControls { $writer.runId='cav08-plan-lion-keep-06'; $load.runId='cav08-lion-cold-06'; $load.producer=$writer.runId } 1 0 'wrong donor foundation'
 function Check-Comparison($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
     $writer = @{runId='cav08-mammoth-save-01'; result='PASS'; producer=''; inventory='a'*64; started=1; ended=10}
     $load = @{runId='cav08-mammoth-cold-01'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11}
@@ -278,7 +281,8 @@ try {
     if ($freezeVerdict.refusals.Count) { Write-Output $freezeVerdict.refusals }
     $book=Get-Book
     $minute=0
-    foreach ($id in 'plan-own-save-10','own-cold-20','own-cold-19','plan-own-save-11','own-cold-22','own-cold-21') {
+    foreach ($id in 'plan-own-save-10','own-cold-20','own-cold-19','plan-own-save-11','own-cold-22','own-cold-21',
+        'plan-own-save-12','own-cold-24','own-cold-23','plan-own-save-13','own-cold-26','own-cold-25') {
         $sel = if ($id -clike 'plan-*') { 'plan/own-save' } else { 'cavalier-own-cold' }
         $case = Get-Case $book $sel
         $case.attempts += Add-Run $book $sel ('cav08-'+$id) 'PASS' (([DateTimeOffset]'2026-12-19T15:00:00Z').AddMinutes($minute++).ToString('o')) $wanted[$sel]

@@ -114,12 +114,14 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string PresentLion = "cav08-plan-lion-keep-03", PresentLionCold = "cav08-lion-cold-03";
         private const string ReviewMinimal = "cav08-plan-own-save-10", ReviewPresent = "cav08-plan-own-save-11";
         private const string ReviewLionMinimal = "cav08-plan-lion-keep-04", ReviewLionPresent = "cav08-plan-lion-keep-05";
-        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent;
+        private const string SkillsMinimal = "cav08-plan-own-save-12", SkillsPresent = "cav08-plan-own-save-13";
+        private const string DonorMinimal = "cav08-plan-lion-keep-06", DonorPresent = "cav08-plan-lion-keep-07";
+        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent || run == DonorMinimal || run == DonorPresent;
         internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
-        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal;
-        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent || KeepsLion(run) || CleanWriter(run);
+        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal || run == SkillsMinimal || run == DonorMinimal;
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent || run == SkillsPresent || KeepsLion(run) || CleanWriter(run);
         internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10" ||
-            run == "cav08-own-cold-20" || run == "cav08-own-cold-22";
+            run == "cav08-own-cold-20" || run == "cav08-own-cold-22" || run == "cav08-own-cold-24" || run == "cav08-own-cold-26";
         internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
             run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" :
             run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter :
@@ -128,6 +130,9 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-own-cold-19" || run == "cav08-own-cold-20" ? ReviewMinimal :
             run == "cav08-own-cold-21" || run == "cav08-own-cold-22" ? ReviewPresent :
             run == "cav08-lion-cold-04" ? ReviewLionMinimal : run == "cav08-lion-cold-05" ? ReviewLionPresent :
+            run == "cav08-own-cold-23" || run == "cav08-own-cold-24" ? SkillsMinimal :
+            run == "cav08-own-cold-25" || run == "cav08-own-cold-26" ? SkillsPresent :
+            run == "cav08-lion-cold-06" ? DonorMinimal : run == "cav08-lion-cold-07" ? DonorPresent :
             run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";

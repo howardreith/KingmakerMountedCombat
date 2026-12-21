@@ -181,6 +181,22 @@ Refuse 'PUB' 'chosen feat' 'the feat chosen and not there, also in the save' { p
 Refuse 'PUB' 'class skill' 'the skill of the order missing, also in the save' { param($p) foreach ($row in @($p.paw.created,$p.paw.advanced,$p.saved.paw)) { $row.skills = @($row.skills | Where-Object { $_ -cne 'SkillLoreNature' }) } }
 Refuse 'PUB' 'does not follow the order' 'a skill of the Paw that stays with the Sword' { param($p) $p.paw.switch[1].skillGrants.SkillLoreNature = 1 }
 Refuse 'PUB' 'does not follow the order' 'a Sword without his skill in the preview' { param($p) $p.paw.switch[1].skillGrants.SkillLoreReligion = 0 }
+$samples['SKILL'] = (ConvertTo-Json -InputObject $samples.PUB -Depth 30 -Compress).Replace('cav08-public-create-01','cav08-public-create-04') | ConvertFrom-Json
+$producers['SKILL'] = $null
+$why = Why { Assert-KmcPublicGame $samples.SKILL.request $samples.SKILL.game $null }
+Check ($why -ceq '') ("exact class skill sets and native counters on both sheets " + $why)
+foreach ($edit in @(
+    { param($p) $p.sword.created.skills += 'SkillLoreNature' }
+    { param($p) $p.paw.created.skillGrants.SkillLoreNature = 0 }
+    { param($p) $p.paw.advanced.skillGrants.SkillLoreReligion = 1 }
+    { param($p) $p.saved.sword.skillGrants.SkillLoreReligion = '1' }
+    { param($p) $p.saved.paw.skills[1] = @('SkillLoreNature') }
+    { param($p) $p.saved.paw.skillGrants.PSObject.Properties.Remove('SkillLoreReligion') }
+)) {
+    Refuse 'SKILL' 'class skill' 'skill inventory corruption' $edit
+}
+$samples.Remove('SKILL')
+$producers.Remove('SKILL')
 Refuse 'COLD' 'pet.classLevel' 'a dog that came back with two of its three class levels' { param($p) $p.paw.loaded.pet.classLevel = 2 }
 Refuse 'COLD' 'lost featureIds' 'a native feature lost by the load' { param($p) $own = @($p.world.held | ForEach-Object { $_.has }) -join '|'; $native = @($p.sword.loaded.featureIds | Where-Object { -not $own.Contains($_.Split(':')[0]) }); $p.sword.loaded.featureIds = @($p.sword.loaded.featureIds | Where-Object { $_ -cne $native[0] }) }
 Refuse 'COLD' 'By My Honor' 'By My Honor filled with another thing' { param($p) $p.sword.builder[0].choices = @($p.sword.builder[0].choices | ForEach-Object { $_ -creplace '=CavalierHonorLawful.*$', '=CavalierHonorReflex' }) }
@@ -656,7 +672,7 @@ $version = [string](Read-KmcJson (Join-Path $repoRoot 'version.json')).productVe
 function Full-Request([string]$Scenario, [string]$Run, $Source) { $full = [ordered]@{ schemaVersion = 1; runId = $Run; scenario = $Scenario; branch = 'codex/mounted-combat-cavalier-sprint08-0123abcd'; commit = ('c' * 40); productVersion = $version; dllSha256 = ('d' * 64); dllMvid = '07fa1e4d-8618-41b3-9b8d-faa17d3b26f7'; transactionToken = $token
     evidenceRoot = (Join-Path $labReal ('runtime-evidence\' + $Run)); saveAccessAllowed = $false; saveName = $null }; if ($null -ne $Source) { $full.cavalierCold = $Source }; $path = Join-Path $files 'runtime-request.json'; Write-KmcJsonAtomic $path $full; return $path }
 function Read-Request([string]$Path) { return (Why { & (Join-Path $runtime 'Test-RuntimeRequest.ps1') -RequestPath $Path *> $null }) }
-$why = @((Read-Request (Full-Request 'cavalier-public-create' 'cav08-public-create-02' $null)), (Read-Request (Full-Request 'cavalier-removal' 'cav08-removal-02' $found.request)), (Read-Request (Full-Request 'cavalier-removal-absent' 'cav08-removal-absent-01' $gone.request)))
+$why = @((Read-Request (Full-Request 'cavalier-public-create' 'cav08-public-create-04' $null)), (Read-Request (Full-Request 'cavalier-public-create' 'cav08-public-create-02' $null)), (Read-Request (Full-Request 'cavalier-removal' 'cav08-removal-02' $found.request)), (Read-Request (Full-Request 'cavalier-removal-absent' 'cav08-removal-absent-01' $gone.request)))
 Check (($why -join '') -ceq '') ('the request script accepts a creating, a loading and an observing run' + ($why -join ' / '))
 $cmp = Copy-Record $found.request
 $cmp.producerRunId = 'cav08-mammoth-save-01'

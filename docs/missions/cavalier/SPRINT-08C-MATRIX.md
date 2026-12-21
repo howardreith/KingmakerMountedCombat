@@ -1,6 +1,6 @@
 # Sprint 08C · What must have been seen
 
-The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 16 unmapped points each have a note that
+The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 15 unmapped points each have a note that
 names the missing evidence. Each row starts with the charter's wording.
 
 A point is shown when one of its ways is: the named run on the candidate passed, and its reader passed **every** assertion named here. `case ...` is a case of that plan; `identity`, `hires`, `steps`
@@ -21,6 +21,7 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q01.paw** (Gendarme Paw): a halfling Gendarme of the Paw with one Riding Dog.
   - `cavalier-public-create`: the halfling Gendarme of the Paw
 - **Q01.skills**: the class skills of both, by name, on their own sheets.
+  - `cavalier-public-create` verifies the exact class skills on both sheets at creation and save, including the Paw after leveling. The new creation also compares the native grant counts for all eleven skills to those names. The human check still covers presentation.
   - step M1: the skills of both
 - **Q01.hire**: the other one recruited in the same campaign through the game's own hiring.
   - step M1: the other one hired
@@ -340,7 +341,7 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q11.timed**: a running effect comes back with the time it had left, and ends at that time.
   - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; ends
 - **Q11.mark**: a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart.
-  - **Open.** Nothing records the game's own refusal to save with a running mark on the new build. Next: Ask for a save with a running mark, keep the refusal or the save, then the nearest legal save; the serializer is tested offline.
+  - **Open.** The new ownership writers sample native save permission on the same frame as the active mark. That observation by itself proves neither a save refusal nor restoration. Retain the nearest legal save, test serialization, and obtain a guarded pending-mark round trip where permitted.
 - **Q11.respec**: two Cavaliers retrained by the game leave nothing of the class behind.
   - `cavalier-removal`: both retrained
 - **Q11.bench**: a Cavalier and his animal left behind and taken back.
@@ -379,7 +380,7 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q12.mounted** (negative control): an ordinary mounted pair on the candidate.
   - `cavalier-strike-ranger`: an ordinary rider
 - **Q12.unmounted** (negative control): an ordinary fighter on foot on the candidate.
-  - **Open.** Plans marks-l12 and shroud-l15 have an ordinary fighter on foot as their control, but only beside Cavaliers. No run on the candidate looks at Mounted Combat's own rules for an ordinary pair that has dismounted. Next: One existing control of Mounted Combat on foot, on the candidate.
+  - `plan/marks-l12` checks the ordinary foundation fighter before and after both native attacks. He must have zero Cavalier levels, no active pair, unchanged attack and damage bonuses, and only the expected target AC change. A separate earlier mounted rider dismounting would be additional coverage.
 
 ## C12 · every pair of path and order played once
 

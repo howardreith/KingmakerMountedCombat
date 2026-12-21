@@ -192,6 +192,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["before"] = PlanStates(observed);
                     var result = new JObject();
                     row["result"] = result;
+                    var foot = selected.Name == "marks-l12" && (string)step["actor"] == "main" && (string)step["do"] == "attack";
+                    if (foot) result["footBefore"] = PlanFootControl(graph, PlanUnit(step["actor"]));
                     // Any step may declare its own dice: the roller ("*" for any), the roll, its exact formula and the values in order.
                     foreach (var dice in step["dice"] ?? new JArray())
                         planTrace.Declare((string)dice["unit"] == "*" ? null : PlanUnit(dice["unit"]), (string)dice["roll"], (string)dice["die"], dice["values"].Select(value => (int)value).ToArray());
@@ -200,6 +202,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     // A value the step did not use would steer a later case.
                     if (planTrace.Unused != 0) throw new InvalidOperationException("Plan step " + step["id"] + " left " + planTrace.Unused + " declared dice unused");
                     row["after"] = PlanStates(observed);
+                    if (foot) result["footAfter"] = PlanFootControl(graph, PlanUnit(step["actor"]));
+                    // Ask only for the native permission at this frame. No write or save override.
+                    if (selected.Name == "own-save" && (string)step["id"] == "challenge")
+                        result["markPermission"] = new JObject {
+                            ["frame"] = Time.frameCount, ["inCombat"] = game.Player.IsInCombat,
+                            ["allowed"] = game.SaveManager.IsSaveAllowed()
+                        };
                     row["done"] = new JObject { ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                 }
                 planTrace.Step = "finish";
@@ -357,6 +366,12 @@ namespace KingmakerMountedCombat.Diagnostics
             var owner = relationship.World.Registry.FindActive(unit);
             return owner == null ? null : ReferenceEquals(owner.Rider, unit) ? owner.Mount : owner.Rider;
         }
+
+        private JObject PlanFootControl(CavalierClassGraph graph, UnitEntityData actor) => new JObject {
+            ["id"] = actor.UniqueId, ["blueprint"] = actor.Blueprint.AssetGuid, ["frame"] = Time.frameCount,
+            ["cavalier"] = actor.Descriptor.Progression.GetClassLevel(graph.Class),
+            ["paired"] = relationship.World.Registry.FindActive(actor) != null
+        };
 
         private bool PlanMounted(UnitEntityData unit) => relationship.World.Registry.FindActive(unit)?.Boundary.State == RelationshipState.Mounted;
 

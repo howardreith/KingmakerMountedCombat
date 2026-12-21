@@ -65,6 +65,12 @@ $script:KmcOwnRoutes = [ordered]@{
     'cav08-own-cold-22' = 'cav08-plan-own-save-11'
     'cav08-lion-cold-04' = 'cav08-plan-lion-keep-04'
     'cav08-lion-cold-05' = 'cav08-plan-lion-keep-05'
+    'cav08-own-cold-23' = 'cav08-plan-own-save-12'
+    'cav08-own-cold-24' = 'cav08-plan-own-save-12'
+    'cav08-own-cold-25' = 'cav08-plan-own-save-13'
+    'cav08-own-cold-26' = 'cav08-plan-own-save-13'
+    'cav08-lion-cold-06' = 'cav08-plan-lion-keep-06'
+    'cav08-lion-cold-07' = 'cav08-plan-lion-keep-07'
 }
 function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 
@@ -79,8 +85,8 @@ function New-KmcLionLaunchPhase([string]$State, [string]$Scenario, [string]$RunI
 function Test-KmcLionWriter([string]$RunId) { return $RunId -clike 'cav08-plan-lion-keep-*' -and (Test-KmcOwnWriter $RunId) }
 function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin $script:KmcOwnRoutes.Values }
 function Get-KmcOwnColdAttempts { return @($script:KmcOwnRoutes.Keys) }
-function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10','cav08-own-cold-20','cav08-own-cold-22') }
-function Test-KmcCleanWriter([string]$RunId) { return $RunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-lion-keep-01','cav08-plan-lion-keep-04' }
+function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10','cav08-own-cold-20','cav08-own-cold-22','cav08-own-cold-24','cav08-own-cold-26') }
+function Test-KmcCleanWriter([string]$RunId) { return $RunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-lion-keep-01','cav08-plan-lion-keep-04','cav08-plan-own-save-12','cav08-plan-lion-keep-06' }
 function Test-KmcOwnMinimal([string]$RunId) {
     if ($RunId -cin $script:KmcOwnRoutes.Keys) { return Test-KmcCleanWriter $script:KmcOwnRoutes[$RunId] }
     return Test-KmcCleanWriter $RunId

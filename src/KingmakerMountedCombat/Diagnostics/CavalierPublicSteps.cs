@@ -162,7 +162,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static JObject Identity(UnitDescriptor unit, CavalierClassGraph graph) => new JObject {
             ["id"] = unit.Unit.UniqueId, ["level"] = unit.Progression.CharacterLevel, ["experience"] = unit.Progression.Experience, ["race"] = unit.Progression.Race?.RaceId.ToString(),
             ["classes"] = Classes(unit), ["classIds"] = new JArray(unit.Progression.Classes.Select(data => data.CharacterClass.AssetGuid + ":" + data.Level + string.Concat(data.Archetypes.Select(archetype => "/" + archetype.AssetGuid).ToArray())).ToArray()), ["orders"] = Orders(unit, graph), ["bonds"] = Bonds(unit, graph), ["ofMod"] = OfMod(unit),
-            ["features"] = Features(unit), ["featureIds"] = Names(unit.Progression.Features.Enumerable.Select(fact => fact.Blueprint?.AssetGuid + ":" + fact.GetRank())), ["skills"] = Skills(unit), ["selections"] = Selections(unit),
+            ["features"] = Features(unit), ["featureIds"] = Names(unit.Progression.Features.Enumerable.Select(fact => fact.Blueprint?.AssetGuid + ":" + fact.GetRank())), ["skills"] = Skills(unit), ["skillGrants"] = SkillGrants(unit), ["selections"] = Selections(unit),
             ["pools"] = Names(Pools(unit).Where(MountedRemovalPreparation.IsRegistered)
                 .Select(pool => pool.name + ":" + unit.Resources.GetResourceAmount(pool) + "/" + pool.GetMaxAmount(unit))),
             ["abilities"] = Names(unit.Abilities.Enumerable.Where(fact => MountedRemovalPreparation.IsCharacterContent(fact.Blueprint)).Select(fact => fact.Blueprint.name)),

@@ -8,6 +8,11 @@ function Wide([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { Refu
 function Stops([string]$Plan, [string]$Fault, [string]$Step, [string]$Name) { Refused (Reason { New-KmcPlanSample $kmc "cav08-plan-$Plan-01" $Fault }) "Step $Step waited in vain" "a world where $Name" }
 function Alter([string]$Plan, [string]$Why, [string]$Name, [scriptblock]$Edit) { Refuse $breadth[$Plan] $Why $Name $Edit }
 function Seen($Plan, [string]$Step, [string]$Unit, [string]$When = 'after') { return @((Row $Plan $Step).$When | Where-Object { $_.unit -ceq $Unit })[0] }
+Alter 'marks-l12' 'on-foot fighter' 'paired control' { param($p) (Row $p 'main-before').result.footBefore.paired = $true }
+Alter 'marks-l12' 'on-foot fighter' 'swapped control' { param($p) (Row $p 'main-before').result.footAfter.id = $p.units.rider.id }
+Alter 'marks-l12' 'on-foot fighter' 'stale control' { param($p) (Row $p 'main-both').result.footBefore.frame++ }
+Alter 'marks-l12' 'on-foot fighter' 'control gained Cavalier' { param($p) (Row $p 'main-both').result.footAfter.cavalier = 1 }
+Alter 'marks-l12' 'on-foot fighter' 'wrong fighter blueprint' { param($p) (Row $p 'main-both').result.footAfter.blueprint = 'c'*32 }
 Wide 'marks-l12' 'marks-double' 'armor class over the foe''s own' 'two casters near give the penalty twice'
 Wide 'marks-l12' 'marks-pair' 'main-single armor class over the foe''s own' 'one mark alone costs no armor class'
 Wide 'marks-l12' 'marks-far' 'main-fallen armor class over the foe''s own' 'a mark without a caster near still costs armor class'

@@ -66,10 +66,20 @@ Check ((Get-KmcCavalierPlannedScenario 'cav08-own-cold-11') -ceq '' -and -not (T
 function Copy-Evidence($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 40 -Compress) }
 $saved = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer); $real = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-01'); $turns = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03')
 $readSave = { param($e) Assert-KmcCavalierPlanEvidence $e.request $e.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $e.game $e.request }
-foreach ($fresh in 'cav08-plan-own-save-10','cav08-plan-own-save-11') {
+foreach ($fresh in 'cav08-plan-own-save-10','cav08-plan-own-save-11','cav08-plan-own-save-12','cav08-plan-own-save-13') {
     $sample = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $fresh)
     $got = Reason { & $readSave $sample }
     Check ($got -ceq '' -and @($sample.reports).Count -eq 0) "OFFLINE $fresh committed Weapon Focus on its own foundation $got"
+    if ($fresh -cin 'cav08-plan-own-save-12','cav08-plan-own-save-13') {
+        $challenge = @($sample.game.cavalierIsolatedCold.combatFixture.plan.steps | Where-Object { $_.id -ceq 'challenge' })[0]
+        $challenge.result.markPermission.allowed = $true
+        Check ((Reason { & $readSave $sample }) -ceq '') 'a permitted mark save is an observation only'
+        $challenge.result.markPermission.allowed = 'false'
+        Check ((Reason { & $readSave $sample }) -clike '*active mark save permission*') 'no text permission'
+        $challenge.result.markPermission.allowed = $false
+        $challenge.result.markPermission.frame++
+        Check ((Reason { & $readSave $sample }) -clike '*active mark save permission*') 'no permission from a different frame'
+    }
 }
 $readCold = { param($e) Assert-KmcCavalierOwnColdEvidence $e.request $e.cold }; $readCross = { param($e) Assert-KmcCavalierOwnCold $e.request $e.cold $e.producer }
 foreach ($case in @(@('the save run',$readSave,$saved), @('the cold run in real time',$readCold,$real), @('that run against its save run',$readCross,$real), @('the cold run turn by turn',$readCold,$turns), @('that run against its save run too',$readCross,$turns))) { $got = Reason { & $case[1] (Copy-Evidence $case[2]) }; Check ($got -ceq '' -and @($case[2].reports).Count -eq 0) "OFFLINE $($case[0]) is accepted$(if ($got) { ' -- ' + $got })" }

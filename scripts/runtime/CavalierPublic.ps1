@@ -1,6 +1,6 @@
 # Cavalier Sprint 08B: the guarded runs that use the class as the public offer gives it. Dot-sourced by the launcher, its readers, the recovery
 # tools and the gates; it sets no strict mode of its own. Functions that read files need RuntimeHarness.Common.ps1.
-# Explicit and case-sensitive: the scenarios, two declared run ids for each, and what each one reads.
+# Explicit and case-sensitive: the scenarios, declared run ids for each, and what each one reads.
 
 function Get-KmcPublicScenarios([ValidateSet('All','Create','Cold','Game')][string]$Kind = 'All') {
     $create = @('cavalier-public-create','cavalier-public-base','cavalier-mammoth-save'); $cold = @('cavalier-public-cold','cavalier-removal','cavalier-public-pre','cavalier-mammoth-cold')
@@ -9,6 +9,7 @@ function Get-KmcPublicScenarios([ValidateSet('All','Create','Cold','Game')][stri
 function Test-KmcPublicScenario([string]$Scenario, [string]$Kind = 'All') { return $Scenario -cin @(Get-KmcPublicScenarios $Kind) }
 
 function Get-KmcPublicPlannedScenario([string]$RunId) {
+    if ($RunId -ceq 'cav08-public-create-04') { return 'cavalier-public-create' }
     if ($RunId -cin 'cav08-mammoth-save-01','cav08-mammoth-save-02') { return 'cavalier-mammoth-save' }
     if ($RunId -cin 'cav08-mammoth-cold-01','cav08-mammoth-cold-02') { return 'cavalier-mammoth-cold' }
     foreach ($row in @(@('public-create','cavalier-public-create'),@('public-base','cavalier-public-base'),@('public-cold','cavalier-public-cold'),@('removal','cavalier-removal'),@('public-pre','cavalier-public-pre'),@('removal-absent','cavalier-removal-absent'))) {
@@ -407,9 +408,30 @@ function Get-KmcPublicRows($Public) {
     return 'proved'
 }
 
+function Assert-KmcPublicSkills($Public) {
+    $all = @('SkillAthletics','SkillMobility','SkillPersuasion','SkillThievery','SkillLoreNature','SkillPerception',
+        'SkillStealth','SkillUseMagicDevice','SkillLoreReligion','SkillKnowledgeWorld','SkillKnowledgeArcana')
+    foreach ($path in 'sword.created','paw.created','paw.advanced','saved.sword','saved.paw') {
+        $row = Read-KmcPublic $Public $path
+        $order = if ($path -clike '*sword*') { 'Sword' } else { 'Paw' }
+        $expected = @($KmcPublicSkills.Base + $KmcPublicSkills[$order] | Sort-Object)
+        $skills = Read-KmcPublic $row 'skills'
+        $grants = Read-KmcPublic $row 'skillGrants'
+        Assert-KmcPublic ((Test-KmcPublicList $skills $expected) -and
+            !@($skills | Where-Object { $_ -isnot [string] }).Count -and $grants -is [pscustomobject] -and
+            @($grants.PSObject.Properties).Count -eq $all.Count) ($path + ' has the wrong class skill set or inventory')
+        foreach ($name in $all) {
+            $grant = $grants.PSObject.Properties[$name]
+            Assert-KmcPublic ($null -ne $grant -and $grant.Name -ceq $name -and (Test-KmcManifestJsonInteger $grant.Value) -and
+                $grant.Value -ge 0 -and (($grant.Value -gt 0) -eq ($expected -ccontains $name))) ($path + ' has an inconsistent class skill grant for ' + $name)
+        }
+    }
+}
+
 function Assert-KmcPublicCreated($Request, $Holder) {
     $public = Read-KmcPublic $Holder 'public'
     Assert-KmcPublicOffer $public
+    if ($Request.runId -ceq 'cav08-public-create-04') { Assert-KmcPublicSkills $public }
     $base = [string]$Request.scenario -ceq 'cavalier-public-base'; $mods = @(Read-KmcPublicRows $public 'mods')
     if ($base) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $public 'mods') @('KingmakerMountedCombat')) ('another mod was active: ' + ($mods -join ', ')) }
     else { foreach ($mod in @('CallOfTheWild','KingmakerGunslinger','KingmakerMountedCombat','ProperFlanking2')) { Assert-KmcPublic ($mods -ccontains $mod) ($mod + ' was not active') } }

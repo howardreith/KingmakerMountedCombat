@@ -135,11 +135,13 @@ public static partial class CavalierChassisProbe
         Func<object, bool> admits = o => (bool)InvokeOn(o, "Admits"); Func<object, string> refusal = o => (string)InvokeOn(o, "Refusal");
         object whole = offer("cavalier-public-create", "cav08-public-create-01", new[] { true, true, true }); bool before = admits(whole); InvokeOn(whole, "Open"); bool during = admits(whole); InvokeOn(whole, "Close");
         Check(!before && during && !admits(whole), "08B the offer is admitted only between the stage that opens it and the one that closes it");
+        object skills = offer("cavalier-public-create", "cav08-public-create-04", new[] { true, true, true }); InvokeOn(skills, "Open");
+        Check(admits(skills), "08B the declared skill profile is a creation"); InvokeOn(skills, "Close");
         var words = new[] { "not the private candidate", "isolated save root", "launcher" }; bool each = true;
         for (int i = 0; i < 3; i++) { var held = new[] { true, true, true }; object one = offer("cavalier-public-create", "cav08-public-create-01", held); InvokeOn(one, "Open"); held[i] = false; each &= !admits(one) && refusal(one).Contains(words[i]); held[i] = true; each &= admits(one); }
         Check(each, "08B losing the switch, the isolated saves or the launcher ends it at the next question, and names which");
         object unreadable = offer("cavalier-public-create", "cav08-public-create-01", new[] { true, true, true, true }); InvokeOn(unreadable, "Open"); Check(!admits(unreadable) && refusal(unreadable).Contains("could not be read"), "08B a condition that cannot be read is a missing one");
-        var strangers = new[] { new[] { "cavalier-public-create", "cav08-public-create-03" }, new[] { "cavalier-public-create", "cav08-public-cold-01" }, new[] { "cavalier-public-create", "" }, new[] { "cavalier-isolated-create", "cav08-public-create-01" }, new[] { "mod-load-smoke", "cav08-public-create-01" }, new[] { null, (string)null }, new[] { "Cavalier-Public-Create", "cav08-public-create-01" } };
+        var strangers = new[] { new[] { "cavalier-public-base", "cav08-public-create-04" }, new[] { "cavalier-public-create", "CAV08-PUBLIC-CREATE-04" }, new[] { "cavalier-public-create", "cav08-public-create-03" }, new[] { "cavalier-public-create", "cav08-public-cold-01" }, new[] { "cavalier-public-create", "" }, new[] { "cavalier-isolated-create", "cav08-public-create-01" }, new[] { "mod-load-smoke", "cav08-public-create-01" }, new[] { null, (string)null }, new[] { "Cavalier-Public-Create", "cav08-public-create-01" } };
         Check(strangers.All(s => { object one = offer(s[0], s[1], new[] { true, true, true }); InvokeOn(one, "Open"); return !admits(one) && refusal(one).Contains("not declared"); }), "08B no other scenario, run id or spelling gets it");
 
         // The one write of the removal run belongs to that run, the Manual of a public campaign, and the preparation's own name.

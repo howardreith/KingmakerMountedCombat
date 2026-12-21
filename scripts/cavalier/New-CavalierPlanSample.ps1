@@ -7,6 +7,17 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     $orders = $RunId -cnotlike 'cav04-*'
     $played = ConvertFrom-Json -InputObject $(if ($orders) { [CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault, '', (Test-KmcCleanWriter $RunId)) } else { [CavalierChargeProbe]::PlayPlan($Product, $selection.text, $Fault) })
     $units = $played.units; $gendarme = $null -ne $plan.actors.rider.PSObject.Properties['archetype']
+    if ($selection.name -ceq 'marks-l12') {
+        # The offline plans have no runtime relationship registry. Supply the two unpaired snapshots.
+        foreach ($row in @($played.steps | Where-Object { $_.id -cin 'main-before','main-both' })) {
+            foreach ($phase in 'footBefore','footAfter') {
+                $frame = if ($phase -ceq 'footBefore') { $row.f } else { $row.done.f }
+                $row.result | Add-Member -NotePropertyName $phase -NotePropertyValue ([pscustomobject]@{
+                    frame=$frame; id=$units.main.id; blueprint='b5625271e8820de42ae05f1e5d05ec9b'; cavalier=0; paired=$false
+                })
+            }
+        }
+    }
     $source = [ordered]@{ producerRunId = 'cav02-foundation-horse-01'; manual = [ordered]@{ sha256 = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' }; mainId = $units.main.id; ownerId = $units.owner.id; petId = $units.ownerMount.id }
     if (Test-KmcCleanWriter $RunId) {
         $source.producerRunId = 'cav08-minimal-horse-02'
@@ -100,6 +111,16 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     # A plan with the save step: the Manual's receipt and the peace around it are SYNTHETIC; the two records are the world's.
     if (Test-KmcOwnWriter $RunId) {
         $source.manual['gameId'] = '11111111-1111-4111-8111-111111111111'; $source.manual['area'] = 'c' * 32; $save = @($played.steps | Where-Object { $_.do -ceq 'save' })[0]; $at = $save.result.atSave; $owner = [ordered]@{ resourceLeft = 1; marks = 0 }
+        # The detached world has no game library. Model the two donor inventories explicitly.
+        $grants = @()
+        if (!(Test-KmcCleanWriter $RunId)) { $grants += 'cd7b831693c0f3947b019321c0510915' }
+        foreach ($sample in $at,$save.result.committed) {
+            $sample | Add-Member donor ([pscustomobject]@{ selection='ee63330662126374e8785cc901941ac7'; benefits=$grants })
+        }
+        if ($selection.name -ceq 'own-save') {
+            $markStep = @($played.steps | Where-Object { $_.id -ceq 'challenge' })[0]
+            $markStep.result | Add-Member markPermission ([pscustomobject]@{ frame=$markStep.done.f; inCombat=$true; allowed=$false })
+        }
         $fixture['foe'] = [ordered]@{ id = $units.'t-kept'.id; blueprint = 'e7aa96d15a45238438ae4cfb476f6bb9' }; $fixture.plan['peace'] = @(0, 1, 1, 0)
         $fixture['checkpoint'] = [ordered]@{ before = $owner; after = $owner; saveAllowed = $true; inCombat = $false; nativeNumber = 2; inputSha256 = $source.manual.sha256; requestedFrame = $at.frame; completedFrame = $save.result.committed.frame
             manual = [ordered]@{ fileName = $script:KmcOwnLeaf; internalName = 'KMC_CAV_OWN'; gameId = $source.manual.gameId; gameName = 'Synthetic'; area = $source.manual.area; sha256 = 'd' * 64; length = 1000 }; callbacks = 1; loads = 1; writes = 1 }

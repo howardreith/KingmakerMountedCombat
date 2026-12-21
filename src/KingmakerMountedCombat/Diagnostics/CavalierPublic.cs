@@ -22,9 +22,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool IsCold(string scenario) => scenario == Cold || scenario == Removal || scenario == Older || scenario == CompareCold;
         internal static bool Is(string scenario) => IsCreate(scenario) || IsCold(scenario);
 
-        // Two attempts each.
+        // The reviewed skills experiment is a new creation only.
         internal static bool Declared(string scenario, string run)
         {
+            if (scenario == Create && run == "cav08-public-create-04") return true;
             var name = scenario == Comparison ? "mammoth-save" : scenario == CompareCold ? "mammoth-cold" :
                 scenario == Create ? "public-create" : scenario == Base ? "public-base" : scenario == Cold ? "public-cold" :
                 scenario == Removal ? "removal" : scenario == Older ? "public-pre" : null;

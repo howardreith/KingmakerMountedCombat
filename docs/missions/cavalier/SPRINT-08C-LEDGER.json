@@ -425,8 +425,8 @@
     {
       "point": "Q11.mark",
       "cause": "technical",
-      "reason": "Nothing records the game's own refusal to save with a running mark on the new build.",
-      "next": "Ask for a save with a running mark, keep the refusal or the save, then the nearest legal save; the serializer is tested offline."
+      "reason": "The new writer observes the native save permission with a running mark. Permission alone cannot establish a refusal or a round trip.",
+      "next": "Retain the refusal and nearest legal save with a separate serializer test, or verify the pending mark through a supported isolated save and reload."
     },
     {
       "point": "Q11.bench",
@@ -469,12 +469,6 @@
       "cause": "time",
       "reason": "SPRINT-08B-DESIGN.md plans no load orders beyond the manager's own.",
       "next": "Name the orders that can differ and run cavalier-public-create in each."
-    },
-    {
-      "point": "Q12.unmounted",
-      "cause": "technical",
-      "reason": "Plans marks-l12 and shroud-l15 have an ordinary fighter on foot as their control, but only beside Cavaliers. No run on the candidate looks at Mounted Combat's own rules for an ordinary pair that has dismounted.",
-      "next": "One existing control of Mounted Combat on foot, on the candidate."
     }
   ],
   "earlier": [

@@ -64,17 +64,20 @@ public static class CavalierOwnProbe
         Check(errors(observe(comparisonRead, comparisonName, saved, null)) != "" && errors(observe(comparisonRead, comparisonName, "cav08-mammoth-save-02", foe)) != "" &&
             errors(observe(comparisonRead, comparisonName, "cav08-public-create-01", foe)) != "" &&
             errors(observe("cavalier-public-cold","cav08-public-cold-01",saved,foe)) != "", "comparison is separate from PUB");
-        var more = new[] { "cav08-own-cold-19", "cav08-own-cold-20", "cav08-own-cold-21", "cav08-own-cold-22", "cav08-lion-cold-04", "cav08-lion-cold-05" };
-        var producers = new[] { "cav08-plan-own-save-10", "cav08-plan-own-save-10", "cav08-plan-own-save-11", "cav08-plan-own-save-11", "cav08-plan-lion-keep-04", "cav08-plan-lion-keep-05" };
+        var more = new[] { "cav08-own-cold-19", "cav08-own-cold-20", "cav08-own-cold-21", "cav08-own-cold-22", "cav08-lion-cold-04", "cav08-lion-cold-05",
+            "cav08-own-cold-23", "cav08-own-cold-24", "cav08-own-cold-25", "cav08-own-cold-26", "cav08-lion-cold-06", "cav08-lion-cold-07" };
+        var producers = new[] { "cav08-plan-own-save-10", "cav08-plan-own-save-10", "cav08-plan-own-save-11", "cav08-plan-own-save-11", "cav08-plan-lion-keep-04", "cav08-plan-lion-keep-05",
+            "cav08-plan-own-save-12", "cav08-plan-own-save-12", "cav08-plan-own-save-13", "cav08-plan-own-save-13", "cav08-plan-lion-keep-06", "cav08-plan-lion-keep-07" };
         for (int i = 0; i < more.Length; i++)
         {
             string run = more[i], producer = producers[i];
+            var route = i % 6;
             Check(errors(cold("cavalier-own-cold", run, producer, "KMC_CAV_OWN", own, foe)) == "" &&
                 errors(cold("cavalier-own-cold", run, producers[(i+2)%more.Length], "KMC_CAV_OWN", own, foe)) != "" &&
-                (bool)Call(request, "OwnTurns", run) == (i == 1 || i == 3) &&
+                (bool)Call(request, "OwnTurns", run) == (route == 1 || route == 3) &&
                 (bool)Call(request, "IsPlanRun", producer) && (bool)Call(request, "OwnWriter", producer) &&
-                (bool)Call(request, "LoadsLion", run) == (i >= 4) &&
-                ((string)Call(request, "FoundationHash", producer) == Foundation) == (i == 2 || i == 3 || i == 5),
+                (bool)Call(request, "LoadsLion", run) == (route >= 4) &&
+                ((string)Call(request, "FoundationHash", producer) == Foundation) == (route == 2 || route == 3 || route == 5),
                 run + " loads only " + producer + " with the declared mode and foundation");
         }
         for (int i = 0; i < runs.Length; i++)

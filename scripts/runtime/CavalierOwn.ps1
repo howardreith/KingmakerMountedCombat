@@ -649,6 +649,20 @@ function Assert-KmcLionRetirement($Producer,$Party) {
     }
 }
 
+# This freeze observes the native Ranger donor independently of the bond copy.
+# An empty list is evidence only with a resolved donor and a minimal profile.
+function Assert-KmcOwnDonor([string]$RunId, $State) {
+    if ($RunId -cnotin 'cav08-plan-lion-keep-06','cav08-plan-lion-keep-07','cav08-lion-cold-06','cav08-lion-cold-07',
+        'cav08-plan-own-save-12','cav08-plan-own-save-13','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26') { return }
+    $donor = $State.donor
+    $minimal = Test-KmcOwnMinimal $RunId
+    if ($donor -isnot [pscustomobject] -or $donor.selection -isnot [string] -or $donor.selection -cne 'ee63330662126374e8785cc901941ac7' -or
+        $donor.benefits -isnot [array] -or ($minimal -and $donor.benefits.Count -ne 0) -or
+        (!$minimal -and ($donor.benefits.Count -ne 1 -or $donor.benefits[0] -isnot [string] -or $donor.benefits[0] -cne 'cd7b831693c0f3947b019321c0510915'))) {
+        throw 'The native companion donor or its benefits differ from the declared profile.'
+    }
+}
+
 function Assert-KmcLionCold($Request, $Cold) {
     $p = $Cold.party
     if ($p -isnot [pscustomobject] -or $Request.runId -isnot [string] -or $Request.scenario -isnot [string] -or
@@ -666,6 +680,7 @@ function Assert-KmcLionCold($Request, $Cold) {
     foreach ($key in 'first','settled','later','final') {
         $state = $p.$key
         Assert-KmcOwnRecord $state $key -Whole -Calm
+        Assert-KmcOwnDonor $Request.runId $state
         Assert-KmcLionSnapshot $state $back.pair -First:($key -ceq 'first') -Minimal:(Test-KmcOwnMinimal $Request.runId)
         if ($previous) { Assert-KmcOwnSame $previous $state $until $key -Whole }
         $previous = $state
@@ -675,6 +690,7 @@ function Assert-KmcLionCold($Request, $Cold) {
     Assert-KmcLionRide $p $back.pair -Minimal:(Test-KmcOwnMinimal $Request.runId)
     foreach ($row in $p.ride.steps) {
         Assert-KmcOwnRecord $row.state $row.action -Whole -Calm
+        Assert-KmcOwnDonor $Request.runId $row.state
         Assert-KmcOwnSame $previous $row.state $until $row.action -Whole
         $previous = $row.state
     }
@@ -716,6 +732,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     if ($steps.Count -eq 0) { if ($null -ne (Get-KmcPlanField $Fixture 'checkpoint') -or $null -ne (Get-KmcPlanField $Fixture 'foe') -or $null -ne (Get-KmcPlanField $Plan 'peace')) { throw 'A plan without a save step carries a save.' }; return }
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
+    foreach ($sample in $at,$done) { Assert-KmcOwnDonor $Request.runId $sample }
     $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
     $lion = Test-KmcLionWriter $Request.runId
     if ($lion) {
@@ -726,7 +743,18 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
         }
     } else {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount').result.pair
-        if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
+        if ($Request.runId -cin 'cav08-plan-own-save-12','cav08-plan-own-save-13') {
+            $step = Get-KmcPlanRow $Run 'challenge'
+            $permission = $step.result.markPermission
+            $target = Get-KmcPlanState $Run 'challenge' 't-mark'
+            $marks = @(Get-KmcPlanBuffs $target 'CavalierChallengeBuff')
+            if ($permission -isnot [pscustomobject] -or !(Test-KmcPlanInteger $permission.frame) -or $permission.frame -ne $step.done.f -or
+                $permission.inCombat -isnot [bool] -or !$permission.inCombat -or $permission.allowed -isnot [bool] -or
+                $marks.Count -ne 1 -or $marks[0].caster -isnot [string] -or $marks[0].caster -cne 'rider') {
+                throw 'Missing or unbound active mark save permission.'
+            }
+        }
+        if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11','cav08-plan-own-save-12','cav08-plan-own-save-13' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
             Assert-KmcOwnWeaponFocus $Plan @($at,$done)
         }
         Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save' $Request; Assert-KmcOwnBaseline $done $Run $until 'the record after the write' $Request
@@ -915,6 +943,7 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
             $Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $p.hostile -cne $Request.cavalierCold.chargeTargetId -or
             $null -ne (Get-KmcPlanField $Cold 'combatFixture') -or ($null -ne (Get-KmcPlanField $p 'rounds')) -ne $turns -or ($null -ne (Get-KmcPlanField $p 'expiries')) -eq $turns -or ($null -ne (Get-KmcPlanField $p 'answer')) -eq $turns) { throw 'The own cold source, run or mode differs.' } }
         { foreach ($name in 'first','settled','later') { Assert-KmcOwnRecord $p.$name $name -Whole -Calm }
+          foreach ($name in 'first','settled','later','final') { Assert-KmcOwnDonor $Request.runId $p.$name }
           Set-KmcOwnProtected $p.first 'the first record'
           if ((Get-KmcOwnNumber $p.first.gameSeconds 'load time') -lt (Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock') - 0.001) { throw 'The first loaded record precedes the serialized game clock.' }
           Assert-KmcOwnMix $p.first (Get-KmcOwnUntil $p) 'the first record' }
@@ -1219,7 +1248,7 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
               Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0] -Minimal:(Test-KmcOwnMinimal $Request.runId)
               Assert-KmcLionRetirement $Producer $p
           }
-          elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {
+          elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {
               Assert-KmcOwnWeaponFocus $Producer.plan @($q.atSave,$q.committed,$p.first,$p.settled,$p.later,$p.final)
           }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }

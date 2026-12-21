@@ -51,8 +51,8 @@ foreach ($row in $manifest.plans) {
     $expectedIds = switch -CaseSensitive ($row.name) {
         'marks-l12' { '01','02','03','04','05','06' }
         'lion-share' { '01','02','03','04','05','06' }
-        'lion-keep' { '01','03','04','05' }
-        'own-save' { '01','02','03','04','05','10','11' }
+        'lion-keep' { '01','03','04','05','06','07' }
+        'own-save' { '01','02','03','04','05','10','11','12','13' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"

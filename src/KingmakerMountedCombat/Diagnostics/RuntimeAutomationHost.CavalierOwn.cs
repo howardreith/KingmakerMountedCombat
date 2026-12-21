@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.EntitySystem.Entities;
@@ -229,6 +231,15 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject OwnLook(Game game, CavalierClassGraph graph, UnitEntityData[] all, bool whole)
         {
             var state = OwnState(game, all, whole);
+            if (whole)
+            {
+                // Read the native donor independently of the copied components and the pet's grants.
+                var donor = ResourcesLibrary.TryGetBlueprint<BlueprintFeatureSelection>(HorseCompanionBlueprintService.RangerSelectionGuid);
+                state["donor"] = new JObject {
+                    ["selection"] = donor.AssetGuid,
+                    ["benefits"] = new JArray(donor.ComponentsArray.OfType<AddFeatureToCompanion>().Select(c => c.Feature.AssetGuid).ToArray())
+                };
+            }
             if (whole && !RuntimeRequest.KeepsLion(request.RunId) && !RuntimeRequest.LoadsLion(request.RunId))
             {
                 state["weaponFocus"] = OwnFocus(all.Where(u => u.Descriptor.Progression.GetClassLevel(graph.Class) == 15));

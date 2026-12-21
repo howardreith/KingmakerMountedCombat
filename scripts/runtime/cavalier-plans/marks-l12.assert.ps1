@@ -37,6 +37,20 @@ Case 'Q03 each adds 12 damage against the shared mark, the Sword''s rider 4 to h
     Adds $r1 $r0 12; Adds $s1 $s0 12; Blow $r1 $r0 0 0; Blow $s1 $s0 4 4; Assert-KmcPlanModifier $s0.roll.modifiers $riding 0 '' 'The attack roll before the mark'
 }
 Case 'Q03 with both marks and both casters near, a third attacker meets one penalty of 2 and gains nothing else, and before the challenges none' {
+    # Q12 also needs an ordinary unmounted attacker. Check the foundation fighter
+    # on both sides of each native strike, before and after the marks appear.
+    foreach ($id in 'main-before','main-both') {
+        $attackRow = Get-KmcPlanRow $Run $id
+        foreach ($phase in 'footBefore','footAfter') {
+            $foot = $attackRow.result.$phase
+            $frame = if ($phase -ceq 'footBefore') { $attackRow.f } else { $attackRow.done.f }
+            if ($foot -isnot [pscustomobject] -or $foot.id -isnot [string] -or $foot.id -cne $Run.units.main.id -or
+                $foot.blueprint -isnot [string] -or $foot.blueprint -cne 'b5625271e8820de42ae05f1e5d05ec9b' -or
+                !(Test-KmcPlanInteger $foot.frame) -or $foot.frame -ne $frame -or
+                !(Test-KmcPlanInteger $foot.cavalier) -or $foot.cavalier -ne 0 -or
+                $foot.paired -isnot [bool] -or $foot.paired) { throw "Invalid on-foot fighter at $id $phase." }
+        }
+    }
     $s = Hit 'main-before' 'main' 't-foe' 0 @() @(); foreach ($unit in 'rider','second') { if (@($s.attack.threats) -cnotcontains $unit) { throw "$unit did not threaten the foe before the challenges." } }; $t = Hit 'main-both' 'main' 't-foe' 0 @('rider','second') @('rider','second'); Adds $t $s 0; Blow $t $s 0 0
 }
 Case 'Q03 on foot his mark and its damage stay and his riding bonus goes, and his own horse has nothing of either' {
