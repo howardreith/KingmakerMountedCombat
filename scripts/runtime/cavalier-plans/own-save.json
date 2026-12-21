@@ -10,7 +10,7 @@
     "Q11 every effect goes on after the save and ends at its own time, the reaction with its ward"
   ],
   "actors": {
-    "rider": {"level": 15, "order": "Lion", "mount": "Horse", "choices": {"1": {"Tactician.Selection": "6337b37f2a7c11b4ab0831d6780bce2a"}}},
+    "rider": {"level": 15, "order": "Lion", "mount": "Horse", "choices": {"1": {"Tactician.Selection": "6337b37f2a7c11b4ab0831d6780bce2a"}, "15": {"247a4068296e8be42890143f451b4b45": "1e1f627d26ad36f43bbd26cc2bf8ac7e"}}},
     "second": {"level": 8, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
   },
   "targets": {
