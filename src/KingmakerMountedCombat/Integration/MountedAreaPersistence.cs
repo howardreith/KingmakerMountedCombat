@@ -178,6 +178,12 @@ namespace KingmakerMountedCombat.Integration
             CancelAreaTransition();
             if (restoreLoad != null && (!restoreLoad.World.NativeCompleted || presentationPending))
             {
+                // Leaving management can precede the first Default frame. Preserve the selected world's
+                // placement records before this boundary releases autofill, even on a settlement hop.
+                var archive = RestorableArchive;
+                if (Enabled && presentationPending && restoreLoad.Sequence == loadSequence && archive != null &&
+                    archive.CampaignId == selectedCampaign && restoreLoad.World.CanPresent(world))
+                    controls.SeedDepartingLoad(archive, world.GameId, Game.Instance.CurrentlyLoadedArea?.AssetGuidThreadSafe);
                 FenceAbandonedCombat(); restoreLoad.World.Close(); restoreLoad = null;
                 presentationPending = false; restoredActors.Clear(); loaded = null; ClearArchiveRestoration(); loadSequence++;
             }

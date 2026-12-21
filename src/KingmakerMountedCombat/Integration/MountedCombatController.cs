@@ -379,6 +379,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal void ObserveCommandInterrupt(UnitCommand command)
         {
+            ForgetContainerOrder(command);
             if (ReferenceEquals(command, activeCommand) && !command.IsStarted)
             {
                 activeCommand.ObservePreStartInterrupt();
@@ -1000,6 +1001,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
+            // Native completion or dequeue need not interrupt the command or tick its approach.
+            if (containerOrderCommand != null) CheckContainerOrder(containerOrderCommand, relationship.Rider?.Commands);
             // The ground click is synchronous; one that threw never reached its postfix.
             groundOrderOpen = false;
             automaticGate.Tick(relationship.MountedPairGeneration, relationship.State == RelationshipState.Mounted,
@@ -2748,6 +2751,7 @@ namespace KingmakerMountedCombat.Integration
             ArmedAction = MountedCombatActionKind.None;
             ClearProjectedNativeMountTurnGroundMove();
             overlayWorldInputGuard.Clear();
+            ForgetContainerOrder(containerOrderCommand);
             ReleaseCarriedApproach(reason);
             var doorInteraction = activeDoorInteraction;
             activeDoorInteraction = null;
@@ -4167,6 +4171,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal void ObserveGroundOrderRun(UnitCommands commands, UnitCommand command)
         {
+            // This postfix also observes native Run refusing the rider order after admission.
+            CheckContainerOrder(command, commands);
             if (!groundOrderOpen || disposed || relationship.State != RelationshipState.Mounted) return;
             if (!MountedPlayerMoveWatch.IsExplicitGroundMove(groundOrderOpen, command != null && command.GetType() == typeof(UnitMoveTo),
                 IsPairPlayerOrder(command), command?.AiAction != null,
@@ -5431,6 +5437,7 @@ namespace KingmakerMountedCombat.Integration
                 Kingmaker.Controllers.Clicks.PointerController.SimulatingClick);
             if (disposition != MountedCarriedApproachDisposition.Carry)
             {
+                if (!Kingmaker.Controllers.Clicks.PointerController.SimulatingClick) ForgetContainerOrder(command);
                 // Codex round 1 F4: the bound command no longer qualifies (its object changed, the pair dismounted, ...): the
                 // carrier releases its own delegated move instead of driving on while native ticks the command.
                 if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, command) && !command.IsStarted && !command.IsFinished &&
@@ -5460,9 +5467,8 @@ namespace KingmakerMountedCombat.Integration
                 // makes an unmounted unit's own move yield to its new Standard command (and as a door click does). Only the
                 // exact travel the mount held when this order ran (ObserveContainerOrderRun), once, so a later player move,
                 // a pair operation's delegated move or a charge carrier is never cancelled for an older waiting order.
-                var boundTravel = ReferenceEquals(containerOrderCommand, command) ? containerOrderTravel : null;
+                var boundTravel = TakeContainerTravel(command);
                 var firstTick = boundTravel != null;
-                containerOrderTravel = null;
                 var mountCommands = relationship.Mount?.Commands;
                 var mountMove = mountCommands?.GetCommand(UnitCommand.CommandType.Move);
                 if (MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, firstTick, CombatController.IsInTurnBasedCombat(), command.CreatedByPlayer,
@@ -5548,13 +5554,34 @@ namespace KingmakerMountedCombat.Integration
             var mountMove = relationship.Mount?.Commands?.GetCommand(UnitCommand.CommandType.Move);
             var ownTravel = mountMove is UnitMoveTo && IsPairPlayerOrder(mountMove) && !mountMove.IsFinished && !(mountMove is MountedDoorApproachMove) &&
                 !HasActiveCommand && !HasActiveDoorInteraction && chargeOwner == null && !OwnsExactPairedNativeCommand(mountMove);
-            containerOrderCommand = command;
-            containerOrderTravel = ownTravel ? mountMove : null;
+            CaptureContainerTravel(command, ownTravel ? mountMove : null);
         }
 
         private UnitCommand containerOrderCommand, containerOrderTravel;
 
-        // Codex round 8 (P3): a retired rider order leaves the travel tracker, so neither it nor the travel it recorded stays referenced.
+        private void CaptureContainerTravel(UnitCommand command, UnitCommand travel)
+        {
+            containerOrderCommand = travel == null ? null : command;
+            containerOrderTravel = travel;
+        }
+
+        private UnitCommand TakeContainerTravel(UnitCommand command)
+        {
+            if (!ReferenceEquals(containerOrderCommand, command)) return null;
+            var travel = containerOrderTravel;
+            ForgetContainerOrder(command);
+            return travel;
+        }
+
+        private void CheckContainerOrder(UnitCommand command, UnitCommands commands)
+        {
+            if (command == null || !ReferenceEquals(containerOrderCommand, command)) return;
+            if (commands == null || command.IsFinished || containerOrderTravel.IsFinished ||
+                (!commands.Contains(command) && !commands.Queue.Contains(command)))
+                ForgetContainerOrder(command);
+        }
+
+        // A late interrupt or tick of the previous rider order cannot consume the newer order's move.
         private void ForgetContainerOrder(UnitCommand retired)
         {
             if (retired == null || !ReferenceEquals(containerOrderCommand, retired)) return;

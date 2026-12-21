@@ -1086,7 +1086,9 @@ namespace KingmakerMountedCombat.Integration
                 var rows = MountedRetainedIntentCapture.PendingRows(ToRecords(retained?.Pairs, true), ToRecords(transfer?.Pairs, false),
                     !transferPending);
                 var kind = MountedRetainedIntentCapture.Kind(retainedIntentKind, transferPending && transfer.Pairs.Length != 0,
-                    transfer?.NonPhysicalDestination, transfer?.CarriedKind ?? MountedRetainedIntentKind.WorldMapTravel);
+                    transfer?.NonPhysicalDestination, transfer?.CarriedKind ?? MountedRetainedIntentKind.WorldMapTravel,
+                    savingDepartureMap: transferPending && transfer.NonPhysicalDestination == MountedRetainedIntentKind.KingdomManagement &&
+                        transfer.DepartureAreaId == area.AssetGuidThreadSafe && IsWorldMapArea(area));
                 var mounted = new HashSet<string>(WorldRelationships.Where(r => r.State == RelationshipState.Mounted)
                     .SelectMany(r => new[] { r.Rider?.UniqueId, r.Mount?.UniqueId }).Where(id => id != null), StringComparer.Ordinal);
                 // Second owner review finding 3: the retained pairs' own control rows travel with their intent.

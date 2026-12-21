@@ -79,9 +79,14 @@ namespace KingmakerMountedCombat.Domain
         }
 
         public static MountedRetainedIntentKind Kind(MountedRetainedIntentKind retainedKind, bool transferPending,
-            MountedRetainedIntentKind? destination, MountedRetainedIntentKind transferCarriedKind)
+            MountedRetainedIntentKind? destination, MountedRetainedIntentKind transferCarriedKind, bool savingDepartureMap = false)
         {
-            return transferPending ? TransferKind(destination, transferCarriedKind) : retainedKind;
+            if (!transferPending) return retainedKind;
+            // A save still owned by the departure map must resume the journey, even after a kingdom
+            // request. Once the loaded area changes, the ordinary management rules apply.
+            if (savingDepartureMap && destination == MountedRetainedIntentKind.KingdomManagement &&
+                transferCarriedKind == MountedRetainedIntentKind.WorldMapTravel) return transferCarriedKind;
+            return TransferKind(destination, transferCarriedKind);
         }
 
         public static MountedRetainedIntentKind TransferKind(MountedRetainedIntentKind? destination, MountedRetainedIntentKind transferCarriedKind)

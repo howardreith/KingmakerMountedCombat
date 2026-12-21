@@ -196,6 +196,10 @@ public static class KmcPostLoadViewReadinessProbe
         throw new InvalidOperationException("the array length is not a constant");
     }
 
+    // Detached reader only. The asset is alive and the controller is a mouse. Keep the installed
+    // scene getters, normalizer and the complete production BlueprintArea decision executable.
+    public static bool DetachedTrue(ref bool __result) { __result=true; return false; }
+
     public static int Run(string managed, string productPath)
     {
         ResolveEventHandler resolver=(sender,args)=>{
@@ -464,6 +468,59 @@ public static class KmcPostLoadViewReadinessProbe
                     retain<One(arrival,"GameMountedRelationshipService","RestoreSavedPair") &&
                     One(retryBody,"MountedPersistenceService","NonPhysicalDestination")<One(retryBody,"MountedRetainedIntentPolicy","Decide");
             });
+        Check("PRODUCT the completed selected world seeds its archive before departure releases placement or captures transfer rows",
+            ()=>{
+                var begin=Body(Method(persistence,"BeginAreaTransition",4));
+                var seed=One(begin,"NativeMountedControlService","SeedDepartingLoad");
+                var clear=begin.FindIndex(i=>i.Op==OpCodes.Stfld && i.Field!=null && i.Field.Name=="presentationPending");
+                var controlsType=product.GetType("KingmakerMountedCombat.Integration.NativeMountedControlService",true);
+                var adapter=Body(Method(controlsType,"SeedDepartingLoad",3));
+                return One(begin,null,"CanPresent")<seed && One(begin,null,"get_RestorableArchive")<seed &&
+                    seed<clear && seed<One(begin,null,"ClearArchiveRestoration") &&
+                    seed<One(begin,null,"CapturePersistentSlots") && One(adapter,null,"PlacementRows")<One(adapter,null,"SeedDepartingLoad") &&
+                    Find(adapter,null,"Update").Count==0;
+            });
+        object kingdomDestination=null;
+        Check("PRODUCT raw kingdom and settlement scenes enter management and hold through Default, map travels and local areas remain physical",
+            ()=>{
+                const string id="KingmakerMountedCombat.DetachedManagementScenes";
+                var harmony=modern.GetType("HarmonyLib.Harmony",true);
+                var patcher=Activator.CreateInstance(harmony,new object[]{id});
+                var prefix=Activator.CreateInstance(modern.GetType("HarmonyLib.HarmonyMethod",true),
+                    new object[]{typeof(KmcPostLoadViewReadinessProbe).GetMethod("DetachedTrue")});
+                var areaType=native.GetType("Kingmaker.Blueprints.Area.BlueprintArea",true);
+                var unity=areaType;
+                while(unity.FullName!="UnityEngine.Object") unity=unity.BaseType;
+                try
+                {
+                    foreach(var getter in new[]{Method(native.GetType("Kingmaker.SceneName",true),"get_PC",0),Method(unity,"IsNativeObjectAlive",1)})
+                        harmony.GetMethod("Patch").Invoke(patcher,new object[]{getter,prefix,null,null,null});
+                    var route=Method(persistence,"NonPhysicalDestination",1);
+                    Func<bool,string,object> classify=(custom,raw)=>{
+                        var area=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(areaType);
+                        var scene=areaType.GetField("CustomUIScene",All);
+                        var reference=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(scene.FieldType);
+                        scene.FieldType.GetField("m_SceneName",All).SetValue(reference,raw);
+                        scene.SetValue(area,reference);
+                        areaType.GetField("HasCustomUI",All).SetValue(area,custom);
+                        var result=route.Invoke(null,new[]{area});
+                        Console.WriteLine("INFO custom="+custom+" scene="+raw+" destination="+(result??"physical"));
+                        return result;
+                    };
+                    foreach(var raw in new[]{"UI_Kingdom_Scene_Console","CityBuilderUI","UI_Kingdom_Scene","UI_CityBuilder_Scene_Console"})
+                    {
+                        var result=classify(true,raw);
+                        if(Convert.ToString(result)!="KingdomManagement") return false;
+                        var managementRetry=Method(intent,"Decide",9).Invoke(null,new object[]{result,true,false,result!=null,"Default",false,false,false,false});
+                        if(managementRetry.ToString()!="Hold") return false;
+                        if(raw=="UI_Kingdom_Scene_Console") kingdomDestination=result;
+                    }
+                    return Convert.ToString(classify(true,"UI_Globalmap_Scene"))=="WorldMapTravel" &&
+                        classify(false,"CityBuilderUI")==null && classify(false,null)==null &&
+                        classify(true,"UI_Kingdom_Scene_extra")==null && classify(true,null)==null;
+                }
+                finally { harmony.GetMethod("UnpatchAll").Invoke(patcher,new object[]{id}); }
+            });
         Check("PRODUCT a direct rider and a carried pair cross management with exact owners, participation and controls, no unrelated slot or fresh travel, local placement stays physical",
             ()=>{
                 var method=Method(persistence,"TryRetainNonPhysicalArrival",1);
@@ -481,7 +538,8 @@ public static class KmcPostLoadViewReadinessProbe
                 kind.SetValue(transfer,Enum.Parse(kind.FieldType,"WorldMapTravel"));
                 source.SetValue(service,transfer);
                 if((bool)method.Invoke(service,new[]{transfer}) || source.GetValue(service)!=transfer || held.GetValue(service)!=null) return false;
-                destination.SetValue(transfer,Enum.Parse(kind.FieldType,"KingdomManagement"));
+                if(kingdomDestination==null) return false;
+                destination.SetValue(transfer,kingdomDestination);
                 var a=Row(pairType,"r1","m1"); var b=Row(pairType,"r2","m2");
                 var participation=pairType.GetField("Participation",All);
                 var state=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(participation.FieldType);

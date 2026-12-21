@@ -185,11 +185,15 @@ namespace KingmakerMountedCombat.Integration
 
         private static List<ActionList> LiveTriggerLists(InteractionSkillCheck check)
         {
-            var lists = new List<ActionList>();
             var mapObject = check.MapObject;
             var holder = mapObject != null ? mapObject.FactHolder : null;
             var blueprint = holder != null ? holder.Blueprint : null;
-            var components = blueprint != null ? blueprint.ComponentsArray : null;
+            return TriggerLists(blueprint != null ? blueprint.ComponentsArray : null);
+        }
+
+        private static List<ActionList> TriggerLists(Kingmaker.Blueprints.BlueprintComponent[] components)
+        {
+            var lists = new List<ActionList>();
             if (components == null) return lists;
             foreach (var element in components)
             {

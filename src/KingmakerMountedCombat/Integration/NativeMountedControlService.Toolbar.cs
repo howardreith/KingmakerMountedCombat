@@ -278,13 +278,19 @@ namespace KingmakerMountedCombat.Integration
             return fact != null && fact.Active && ReferenceEquals(fact.Data, ability) && ability.Caster?.Unit == unit;
         }
 
+        private static IEnumerable<MountedToolbarRow> PlacementRows(SavedMountedSlot[] bindings) =>
+            bindings.Select(row => new MountedToolbarRow { ActorId = row.ActorId, Index = row.Index, Kind = row.Kind });
+
+        internal void SeedDepartingLoad(MountedArchiveData archive, string campaign, string area) =>
+            toolbar.SeedDepartingLoad(archive.CampaignId, archive.AreaId, campaign, area, PlacementRows(archive.Slots));
+
         // loadedWorld: the rows of a freshly loaded save, which initialise the arrangements. Otherwise the rows replay a
         // capture made earlier in this same world (area transfer, retained remount): an arrangement observed since wins.
         // The public control returns through the lifecycle's update; the other exact KMC rows are restored here as before.
         internal void RestorePersistentSlots(SavedMountedSlot[] bindings, bool loadedWorld)
         {
             bindings = bindings ?? new SavedMountedSlot[0];
-            toolbar.SeedFromRows(bindings.Select(row => new MountedToolbarRow { ActorId = row.ActorId, Index = row.Index, Kind = row.Kind }), loadedWorld);
+            toolbar.SeedFromRows(PlacementRows(bindings), loadedWorld);
             restoringSlots = true;
             try
             {

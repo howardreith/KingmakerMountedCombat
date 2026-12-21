@@ -97,6 +97,7 @@ public sealed class KmcSkillUnityFile
 public sealed class KmcAuthoredInteraction
 {
     public bool KingdomMarker;
+    public readonly List<string> Siblings=new List<string>();
     public string GameObject, Class; public int Type; public float Radius; public string Dialog; public bool Trap;
     // InteractionSkillCheck only.
     public int Skill, Dc; public string DisplayName, DisplayKey; public string TeleportOnSuccess, TeleportOnFail;
@@ -167,13 +168,19 @@ public static class KmcSkillCheckProbe
             var t=native.GetType(cls,false);
             if(t==null || !baseType.IsAssignableFrom(t)) continue;
             var a=new KmcAuthoredInteraction { Class=cls, GameObject=scene.GameObjectName(scene.GameObject(pair.Key)) };
-            if(level=="level251" && cls==SkillCheck)
+            if(level=="level251" && cls==SkillCheck && a.GameObject=="KingdomEnter")
             {
                 var go=scene.GameObject(pair.Key);
                 scene.O=scene.Objects[go][0];
                 foreach(var p in PPtrs(scene))
-                    if(p[0]==0 && scene.Objects[p[1]][2]==114 && scene.Behaviour(p[1],out ignored)=="Kingmaker.UI.MapObjectOvertip.KingdomEnterFlag")
-                        a.KingdomMarker=true;
+                {
+                    if(p[0]!=0) throw new InvalidDataException("Nonlocal table component");
+                    if(scene.Objects[p[1]][2]!=114) continue;
+                    var sibling=scene.Behaviour(p[1],out ignored);
+                    if(scene.GameObject(p[1])!=go) throw new InvalidDataException("Foreign table component");
+                    a.Siblings.Add(sibling);
+                    if(sibling=="Kingmaker.UI.MapObjectOvertip.KingdomEnterFlag") a.KingdomMarker=true;
+                }
             }
             scene.Behaviour(pair.Key,out ignored);
             if(scene.I32()!=0) throw new InvalidDataException(a.GameObject+": after-interaction callbacks are not decoded");
@@ -337,6 +344,27 @@ public static class KmcSkillCheckProbe
                     table.Passed.Flat().Contains("EnterKingdomArea") && table.Passed.Flat()==table.Failed.Flat() &&
                     table.TeleportOnSuccess.Length==0 && table.TeleportOnFail.Length==0 && table.Dialog.Length==0 && !table.Trap;
             });
+        Check("ASSET and NATIVE the table resolves one MapObjectView and no FactHolder or derived holder, so no blueprint can supply triggers",
+            ()=>{
+                var owner=native.GetType("Kingmaker.View.MapObjects.MapObjectComponent",true);
+                var view=native.GetType("Kingmaker.View.MapObjects.MapObjectView",true);
+                var fact=native.GetType("Kingmaker.Blueprints.Area.FactHolder",true);
+                Func<Type,string,string,Type,bool> siblingLookup=(type,getter,field,result)=>{
+                    var cache=type.GetField(field,BindingFlags.Instance|BindingFlags.NonPublic);
+                    var body=Body(Method(type,getter));
+                    var get=Calls(body,"Component","GetComponent").Single();
+                    return cache.IsPrivate && cache.FieldType==result &&
+                        !cache.GetCustomAttributesData().Any(attr=>attr.AttributeType.Name=="SerializeField") &&
+                        body[get].Call.GetGenericArguments().Single()==result &&
+                        body.Take(get).Any(i=>i.Op==OpCodes.Ldfld && i.Field==cache) &&
+                        body.Skip(get).Any(i=>i.Op==OpCodes.Stfld && i.Field==cache);
+                };
+                Console.WriteLine("INFO KingdomEnter components="+string.Join(",",table.Siblings.ToArray()));
+                var firstPass=Assembly.LoadFrom(Path.Combine(managed,"Assembly-CSharp-firstpass.dll"));
+                var siblings=table.Siblings.Select(name=>native.GetType(name,false)??firstPass.GetType(name,true)).ToArray();
+                return siblingLookup(owner,"get_MapObject","m_MapObject",view) && siblingLookup(view,"get_FactHolder","m_FactHolder",fact) &&
+                    siblings.Count(view.IsAssignableFrom)==1 && !siblings.Any(fact.IsAssignableFrom);
+            });
         Check("ASSET the actual kingdom, capital settlement and global map have three distinct custom UI scenes",
             ()=>ManagementScenes(KmcSkillUnityFile.Load("sharedassets1.assets")));
         Check("ASSET Oleg and Bokken have vendor inventory and a click dialogue using the default interaction distance",
@@ -452,7 +480,7 @@ public static class KmcSkillCheckProbe
 
         // ---- PRODUCT ----
         // The product's own reader runs on the engine's own objects: uninitialized native components, references, holders, lists
-        // and actions, with the fields the scene decoded. Only the trigger lookup (the engine's GetComponent) is passed in empty.
+        // and actions, with the fields the scene decoded. The table uses the verified sibling lookup above.
         var reader=product.GetType("KingmakerMountedCombat.Integration.MountedCarriedInteractionFactReader",false);
         var classifier=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedInteractionClassifier",false);
         var policy=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedApproachPolicy",true);
@@ -532,6 +560,61 @@ public static class KmcSkillCheckProbe
             }
             return cmd;
         };
+        Check("PRODUCT-EXECUTED earlier travel lasts through slot or queue until consumption, refusal, dequeue or completion, late callbacks spare a successor",
+            ()=>{
+                var owner=blank(controller);
+                var capture=Method(controller,"CaptureContainerTravel");
+                var consume=Method(controller,"TakeContainerTravel");
+                var reject=Method(controller,"CheckContainerOrder");
+                var forget=Method(controller,"ForgetContainerOrder");
+                var order=controller.GetField("containerOrderCommand",All);
+                var travel=controller.GetField("containerOrderTravel",All);
+                Func<bool> empty=()=>order.GetValue(owner)==null && travel.GetValue(owner)==null;
+                var first=blank(unitClick);
+                var second=blank(interactType);
+                var moveType=native.GetType("Kingmaker.UnitLogic.Commands.UnitMoveTo",true);
+                var move=blank(moveType);
+                capture.Invoke(owner,new[]{first,null});
+                if(!empty()) return false;
+                var commandsType=reject.GetParameters()[1].ParameterType;
+                var commands=blank(commandsType);
+                var commandBase=native.GetType("Kingmaker.UnitLogic.Commands.Base.UnitCommand",true);
+                var queue=Activator.CreateInstance(commandsType.GetProperty("Queue").PropertyType);
+                var slot=Convert.ToInt32(commandBase.GetProperty("Type").GetValue(first,null));
+                var slots=Array.CreateInstance(commandBase,slot+1);
+                setField(commands,"m_Queue",queue);
+                setField(commands,"m_Commands",slots);
+                Action sweep=()=>reject.Invoke(owner,new[]{first,commands});
+                capture.Invoke(owner,new[]{first,move});
+                sweep();
+                if(!empty()) return false;
+                queue.GetType().GetMethod("AddLast",new[]{commandBase}).Invoke(queue,new[]{first});
+                capture.Invoke(owner,new[]{first,move});
+                sweep();
+                if(order.GetValue(owner)!=first || travel.GetValue(owner)!=move) return false;
+                queue.GetType().GetMethod("Clear").Invoke(queue,null);
+                sweep();
+                if(!empty()) return false;
+                slots.SetValue(first,slot);
+                capture.Invoke(owner,new[]{first,move});
+                sweep();
+                if(order.GetValue(owner)!=first || travel.GetValue(owner)!=move) return false;
+                setField(first,"<IsFinished>k__BackingField",true);
+                sweep();
+                if(!empty()) return false;
+                setField(first,"<IsFinished>k__BackingField",false);
+                capture.Invoke(owner,new[]{first,move});
+                var successor=blank(moveType);
+                capture.Invoke(owner,new[]{second,successor});
+                forget.Invoke(owner,new[]{first});
+                reject.Invoke(owner,new[]{first,null});
+                if(consume.Invoke(owner,new[]{first})!=null || consume.Invoke(owner,new[]{second})!=successor ||
+                    !empty() || consume.Invoke(owner,new[]{second})!=null) return false;
+                return Calls(Body(Method(controller,"ObserveContainerOrderRun")),null,"CaptureContainerTravel").Count==1 &&
+                    Calls(Body(Method(controller,"TryTickCarriedApproach")),null,"TakeContainerTravel").Count==1 &&
+                    new[]{"ObserveCommandInterrupt","CancelCore","TryTickCarriedApproach"}.All(n=>Calls(Body(Method(controller,n)),null,"ForgetContainerOrder").Count==1) &&
+                    new[]{"ObserveGroundOrderRun","Update"}.All(n=>Calls(Body(Method(controller,n)),null,"CheckContainerOrder").Count==1);
+            });
         Check("PRODUCT-EXECUTED the live NPC classifier and redirect decision require the native player click and a target",
             ()=>{
                 var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
@@ -544,19 +627,33 @@ public static class KmcSkillCheckProbe
                 return result(player)=="UnitClick/True" && result(scripted)=="NotInteraction/False" &&
                     result(missing)=="NotInteraction/False" && result(ai)=="NotInteraction/False";
             });
-        Check("PRODUCT-EXECUTED only the flagged player table click is carried, rejecting another action, direct use, callbacks and missing marker",
+        Check("PRODUCT-EXECUTED only the flagged player table click is carried, rejecting an extra empty trigger, another action, direct use, callbacks and missing marker",
             ()=>{
                 var core=reader.GetMethods(BindingFlags.NonPublic|BindingFlags.Static).SingleOrDefault(m=>m.Name=="Read" && m.GetParameters().Length==5);
                 if(core==null) {
                     Console.WriteLine("INFO legacy KingdomEnter: "+classify(table,false));
                     return false;
                 }
+                var live=Body(Method(reader,"LiveTriggerLists"));
+                var path=new[]{"get_MapObject","get_FactHolder","get_Blueprint","get_ComponentsArray","TriggerLists"};
+                var order=path.Select(name=>Calls(live,null,name).Single()).ToArray();
+                if(!order.SequenceEqual(order.OrderBy(i=>i))) return false;
+                var triggerReader=(MethodInfo)Method(reader,"TriggerLists");
+                var componentType=triggerReader.GetParameters()[0].ParameterType;
+                var triggerType=native.GetType("Kingmaker.Designers.EventConditionActionSystem.Events.SkillCheckInteractionTrigger",true);
+                var extra=Array.CreateInstance(componentType.GetElementType(),1);
+                extra.SetValue(blank(triggerType),0); // Both branches are empty. They still disqualify the table.
+                var playerArgs=build(table,false);
+                Array components=null; // The verified absence of a holder supplies no blueprint components.
                 Func<KmcAuthoredInteraction,bool,bool,bool,string> readTable=(a,player,marker,callback)=>{
-                    var args=build(a,callback); setField(args[0],"CreatedByPlayer",player);
+                    var args=a==table && !callback ? playerArgs : build(a,callback);
+                    setField(args[0],"CreatedByPlayer",player);
                     var p=System.Linq.Expressions.Expression.Parameter(skillType,"check");
                     var flag=System.Linq.Expressions.Expression.Lambda(typeof(Func<,>).MakeGenericType(skillType,typeof(bool)),
                         System.Linq.Expressions.Expression.Constant(marker),p).Compile();
-                    var facts=core.Invoke(null,new object[]{args[0],args[1],null,flag,null});
+                    var lookup=System.Linq.Expressions.Expression.Lambda(core.GetParameters()[2].ParameterType,
+                        System.Linq.Expressions.Expression.Call(triggerReader,System.Linq.Expressions.Expression.Constant(components,componentType)),p).Compile();
+                    var facts=core.Invoke(null,new object[]{args[0],args[1],lookup,flag,null});
                     var cls=classifier.GetMethod("Classify").Invoke(null,new[]{facts});
                     return cls+"/"+policy.GetMethod("Classify").Invoke(null,new object[]{false,cls});
                 };
@@ -565,6 +662,11 @@ public static class KmcSkillCheckProbe
                 const string rejected="Other/None";
                 if(carried!="KingdomEntry/KingdomInteraction" || readTable(table,false,true,false)!=rejected ||
                     readTable(table,true,false,false)!=rejected || readTable(table,true,true,true)!=rejected) return false;
+                components=extra;
+                if(((IList)triggerReader.Invoke(null,new object[]{components})).Count!=2 ||
+                    readTable(table,true,table.KingdomMarker,false)!=rejected) return false;
+                components=null;
+                if(readTable(table,true,table.KingdomMarker,false)!=carried) return false;
                 var changed=Interactions("level251",native).Single(a=>a.GameObject=="KingdomEnter" && a.Class==SkillCheck);
                 changed.Type=0;
                 if(readTable(changed,true,true,false)!=rejected) return false;

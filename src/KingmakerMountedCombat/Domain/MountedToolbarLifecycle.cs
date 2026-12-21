@@ -264,6 +264,15 @@ namespace KingmakerMountedCombat.Domain
             SyncWorld();
         }
 
+        // A completed load may leave its area before presentation. Initialise placement only, without
+        // updating controls or restoring other bindings against the departing world's actors.
+        public void SeedDepartingLoad(string savedCampaign, string savedArea, string campaign, string area,
+            IEnumerable<MountedToolbarRow> rows)
+        {
+            if (string.IsNullOrEmpty(campaign) || campaign != savedCampaign || string.IsNullOrEmpty(area) || area != savedArea) return;
+            SeedFromRows(rows, true);
+        }
+
         // Diagnostics only: forget the current world's placement records, as a freshly loaded world starts.
         public void ResetPlacementRecords() => records?.Clear();
 

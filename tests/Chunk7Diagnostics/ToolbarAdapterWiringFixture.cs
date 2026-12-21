@@ -174,6 +174,7 @@ namespace KingmakerMountedCombat.Integration
     using Kingmaker.UnitLogic.Abilities.Blueprints;
 
     // Substitute: the archive row DTO and actor-id check (MountedSaveData.cs).
+    internal sealed class MountedArchiveData { public string CampaignId, AreaId; public SavedMountedSlot[] Slots; }
     internal sealed class SavedMountedSlot { public string ActorId; public int Index; public int Kind; }
     internal static class MountedSaveData { internal static bool ActorId(string id) => !string.IsNullOrEmpty(id); }
 
@@ -397,6 +398,31 @@ namespace KingmakerMountedCombat.Tests
 
         public static int Main()
         {
+            Check("kingdom departure seeds only the loaded area before resume and keeps a later edit", () =>
+            {
+                var service = new NativeMountedControlService();
+                ArrangedRider(NewWorld(), service, "R", 6);
+                service.BeginSelectedLoad(new object());
+                var player = NewWorld();
+                var rider = Owner("R");
+                player.PartyCharacters.Add(new UnitReference(rider));
+                var archive = new MountedArchiveData { CampaignId = "C", AreaId = "K", Slots = new[] {
+                    new SavedMountedSlot { ActorId = "R", Index = 9, Kind = MountedControlSlotPolicy.SavedMountState },
+                    new SavedMountedSlot { ActorId = "R", Index = 0, Kind = MountedControlSlotPolicy.SavedPlacementRecord } } };
+                service.SeedDepartingLoad(archive, "other", "K");
+                service.SeedDepartingLoad(archive, "C", "other");
+                True(service.CapturePersistentSlots(false, true).Length == 0, "A different campaign or area seeded the toolbar.");
+                service.SeedDepartingLoad(archive, "C", "K");
+                True(!Controls(rider).Any(), "Seeding ran Update on the outgoing area.");
+                service.SuspendAreaControls();
+                service.ResumeAreaControls();
+                True(Controls(rider).SequenceEqual(new[] { 9 }), "Autofill ran before the saved rows.");
+                var slots = rider.UISettings.Slots;
+                slots[5] = slots[9]; slots[9] = null;
+                service.Update();
+                service.RestorePersistentSlots(archive.Slots, false);
+                True(Controls(rider).SequenceEqual(new[] { 5 }), "Retained replay erased a newer edit.");
+            });
             Check("a remote owner in pair custody and a detached owner: save and disable carry their slots and sanitize their pets", () =>
             {
                 foreach (var boundary in new[] { "save", "disable" })

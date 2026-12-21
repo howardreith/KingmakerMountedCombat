@@ -13,6 +13,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("exploration E1/C1 only native scripted-event modes suspend with retained intent; other boundaries keep the clean dismount", EventModesSuspend);
             runner.Run("exploration issue 7 the world map is recognised only by its native global-map UI scene", WorldMapRecognition);
             runner.Run("kingdom and settlement destinations hold a mounted pair until physical placement, even during Default", KingdomPlacement);
+            runner.Run("a pending map to kingdom save still on the departure map resumes travel only for riders", PendingKingdomSave);
             runner.Run("a kingdom save keeps the exact owners and controls without qualifying a fresh encounter", KingdomRoundTrip);
             runner.Run("exploration E3 restoration waits for settled ordinary play and cancels for a changed world or combat", RestorationGate);
             runner.Run("exploration E3 a retained pair restores once eligible, retries while transient and drops when invalidated or separated", PairDecision);
@@ -74,6 +75,26 @@ namespace KingmakerMountedCombat.Tests
                 false, false, false, false), "Intent survived a replaced world.");
             TestRunner.Equal(MountedRetainedIntentDecision.Cancel, MountedRetainedIntentPolicy.Decide(kind, true, true, false, "Default",
                 false, false, false, false), "Management restored into combat.");
+        }
+
+        private static void PendingKingdomSave()
+        {
+            const string area = "123456789abcdef0123456789abcdef0";
+            const MountedRetainedIntentKind map = MountedRetainedIntentKind.WorldMapTravel;
+            foreach (var carried in new[] { map, MountedRetainedIntentKind.Camp, MountedRetainedIntentKind.ScriptedEvent })
+            {
+                var kind = MountedRetainedIntentCapture.Kind(carried, true, MountedRetainedIntentKind.KingdomManagement,
+                    carried, savingDepartureMap: true);
+                var active = new System.Collections.Generic.HashSet<string>();
+                var saved = MountedRetainedIntentCapture.SaveText(Campaign, area, 32L, kind,
+                    new[] { PairRecord(RiderA, MountA, OwnerA, 3) }, active, new MountedRetainedIntentSlotRecord[0]);
+                var record = MountedRetainedIntentRecord.Decode(saved);
+                var pairs = MountedRetainedIntentAdoption.Pairs(record, Campaign, area, 32L, active);
+                TestRunner.Equal(1, pairs.Length, "Departure save lost the pair.");
+                TestRunner.Equal(carried, record.Kind, "Visit request changed the departure kind.");
+                TestRunner.Equal(carried == map, MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(true, true, record.Kind,
+                    true, true, false, false), "Wrong encounter eligibility after a pending visit.");
+            }
         }
 
         private static void KingdomRoundTrip()

@@ -28,6 +28,11 @@ namespace KingmakerMountedCombat.Tests
 
         internal static void Register(TestRunner runner)
         {
+            foreach (var removed in new[] { false, true })
+                foreach (var settlement in new[] { false, true })
+                    foreach (var delayed in new[] { false, true })
+                        runner.Run("toolbar: cold kingdom load " + (removed ? "off-bar" : "slot 9") + (settlement ? " via settlement" : " direct") +
+                            (delayed ? " delayed remount" : " immediate remount"), () => KingdomToolbar(removed, settlement, delayed));
             runner.Run("toolbar: chosen nondefault slot survives repeated city visits, mounted and dismounted arrival and interior transitions", SurvivesTransitions);
             runner.Run("toolbar: save and load inside and outside the city keep the chosen slot (one slot row, one record)", SaveLoadInsideAndOutsideCity);
             runner.Run("toolbar: a deliberate removal survives a reserve save and load as a record only and is never re-added", RemovalSurvivesReserveSaveLoad);
@@ -81,6 +86,55 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("toolbar: archived R17-F2 an aborted native call immediately followed by a successful GetSlot stays recoverable", ArchivedR17F2AbortedThenSuccessfulRead);
             runner.Run("toolbar: archived R19-F3 a replacement companion's fresh placement invalidated before its first observation is kept", ArchivedR19F3ReplacementPlacementInvalidated);
             runner.Run("toolbar: review R6-F1 a former instance never supplies what predates the current rider's unread retirement", FormerInstanceNeverPinsRetirement);
+        }
+
+        private static void KingdomToolbar(bool removed, bool settlement, bool delayed)
+        {
+            const string riderId = "11111111-1111-1111-1111-111111111111";
+            const string mountId = "22222222-2222-2222-2222-222222222222";
+            const string campaign = "6f9619ff-8b86-d011-b42d-00cf4fc964ff";
+            const string area = "123456789abcdef0123456789abcdef0";
+            var game = new Game();
+            var rider = Rider(game, riderId, pet: mountId);
+            Update(game);
+            Move(rider, 0, 9);
+            Update(game);
+            if (removed) { Remove(rider, 9); Update(game); }
+            var expected = removed ? new int[0] : new[] { 9 };
+            Equal(expected, Controls(rider), "player choice");
+            var carried = game.Toolbar.CaptureRows(false);
+            game.Toolbar.SuspendArea();
+            Update(game);
+            var saved = Save(game);
+            ExpectRows(saved.Rows, riderId, expected, 1, "management save");
+            game.Settled = false;
+            Load(game, saved, beforeRestore: incoming =>
+            {
+                Update(incoming);
+                Equal(new int[0], Controls(Find(incoming, riderId)), "awaiting presentation");
+                incoming.Toolbar.SeedDepartingLoad(campaign, area, campaign, area, saved.Rows);
+                incoming.Settled = true;
+                for (var hop = 0; hop < (settlement ? 2 : 1); hop++)
+                {
+                    incoming.Toolbar.CaptureRows(false);
+                    incoming.Toolbar.SuspendArea();
+                    Update(incoming); // ResumeAreaControls invokes Update, including on a nonphysical hop.
+                }
+                var loadedRider = Find(incoming, riderId);
+                Equal(expected, Live(incoming, loadedRider), "first eligible update before pair restoration");
+                if (delayed)
+                {
+                    loadedRider.Desired = false;
+                    Update(incoming);
+                    Update(incoming);
+                    loadedRider.Desired = true;
+                }
+                incoming.Toolbar.SeedFromRows(carried, false);
+                Update(incoming);
+                Equal(expected, Controls(Find(incoming, riderId)), "after resume and replay");
+            }, presentArchive: false);
+            Equal(expected, Live(game, Find(game, riderId)), "live controls");
+            ExpectRows(Save(game).Rows, riderId, expected, 1, "next save");
         }
 
         // ---- thin fakes of the game -------------------------------------------------------------------------------
@@ -397,7 +451,7 @@ namespace KingmakerMountedCombat.Tests
         // beforeRestore: runs once the incoming world is current, before its archive rows are restored (for example a native
         // read of an incoming bar, or a bar that is not available yet).
         private static void Load(Game game, SaveFile file, Func<string, bool> desired = null, Action<Game> beforeRestore = null,
-            Action<Game> afterSeed = null)
+            Action<Game> afterSeed = null, bool presentArchive = true)
         {
             var scope = new object();
             game.Toolbar.BeginSelectedLoad(scope);
@@ -431,6 +485,7 @@ namespace KingmakerMountedCombat.Tests
                 }
             game.Current = world;
             beforeRestore?.Invoke(game);
+            if (!presentArchive) return;
             game.Toolbar.SeedFromRows(file.Rows, true);
             afterSeed?.Invoke(game);
             Update(game);
