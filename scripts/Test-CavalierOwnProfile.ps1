@@ -223,4 +223,10 @@ Deny-Example { Get-KmcOwnCastEnd ([double]::NaN) } 'Nonfinite'
 Deny-Example { Get-KmcOwnCastEnd ([double]::PositiveInfinity) } 'Nonfinite'
 Deny-Example { Get-KmcOwnCastEnd '43277.135' -Event } 'not a number'
 
+# Constructed R2 examples, independent of the actual native midpoint above.
+Confirm-Condition ([Math]::Round(43208.125,2) -ne [Math]::Round(43208.1251,2)) 'old comparison rejects the same expiry'
+Confirm-Condition ((Get-KmcOwnCastEnd 43208.125 -Event) -ceq (Get-KmcOwnCastEnd 43208.1251)) 'one millisecond projection agrees'
+Confirm-Condition ([Math]::Round(43208.121,2) -eq [Math]::Round(43208.124,2)) 'old comparison hides drift'
+Deny-Example { Assert-KmcOwnLines @((Get-KmcOwnCastEnd 43208.121 -Event)) @((Get-KmcOwnCastEnd 43208.124)) 'three milliseconds' } 'three milliseconds'
+
 Write-Output "OWN PROFILE PASS=$script:passed FAIL=0"

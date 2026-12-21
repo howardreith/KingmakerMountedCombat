@@ -343,6 +343,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 // Before the preferences are restored: leaving turn-based mode in combat runs the native combat end (CombatController
                 // HandleCombatEnd sets IsAIEnabled on every directly controllable unit, cancels commands and pauses).
                 party["final"] = PartyLook(game, graph, all);
+                // Same synchronous sample, before any mode restoration or End input.
+                // A turn start can be shared by different actors.
+                if (OwnReload) party["final"]["turn"] = TacticianTurn(game);
             }
             finally
             {

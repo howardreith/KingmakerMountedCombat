@@ -115,6 +115,10 @@ Refuse $readSave $saved 'For the King after the fight' 'For the King still spent
 Refuse $readSave $saved 'in the save is' 'a save with a Challenge given back' { param($e) foreach ($s in (Save-Of $e).atSave,(Save-Of $e).committed) { (Pool $s 'rider' 'CavalierChallenge')[1] = 5 } }
 # The same error in both records of the save run: every later comparison would agree with it.
 $both = { param($e) (Save-Of $e).atSave; (Save-Of $e).committed }
+Refuse $readSave $saved 'one effect twice' 'duplicate Call in both save records' { param($e) foreach ($s in & $both $e) { $u = Row $s 'main'; $u.buffs = @($u.buffs) + ,(Effect $s 'main' 'LionCall') } }
+Refuse $readSave $saved 'another source, caster or rank' 'another rank in both save records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'LionCall')[3] = 2 } }
+Refuse $readSave $saved 'malformed effect' 'a string rank that looks like one' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'LionCall')[3] = '1' } }
+Refuse $readSave $saved 'does not hold what the casts gave' 'three milliseconds of drift in both save records' { param($e) foreach ($s in & $both $e) { $r = Effect $s 'main' 'LionCall'; $r[4] = [double]$r[4] + 0.003 } }
 Refuse $readSave $saved 'does not hold what the casts gave' 'a share missing from one ally in both records' { param($e) foreach ($s in & $both $e) { Without $s 'main' 'ShakeItOff'; (Row $s 'main').loans = @() } }
 Refuse $readSave $saved 'Unexpected timed grant CavalierTacticianShareOutflank' 'another share in its place in both records' { param($e) foreach ($s in & $both $e) { (Effect $s 'main' 'ShakeItOff')[0] = 'CavalierTacticianShareOutflank:d43627e1ca57cb5b9cd47bd854b277e2' } }
 Refuse $readSave $saved '0 share(s) and 1 loan(s)' 'a loan left without its share in both records' { param($e) foreach ($s in & $both $e) { Without $s 'main' 'ShakeItOff' } }
@@ -364,7 +368,26 @@ Refuse $readCold $turns 'has no turn of' 'the main character without a turn in a
 Refuse $readCold $turns 'another combat roster' 'the same with him left out of the game''s own list too' { param($e) & $quiet $e; foreach ($row in $e.cold.party.rounds) { $row.state.roster = @($row.state.roster | Where-Object { $_ -cne $ids.main.id }) } }
 Refuse $readCold $turns 'another combat roster' 'a duplicate ridden horse in the combat roster' { param($e) foreach ($row in $e.cold.party.rounds) { $row.state.roster = @($row.state.roster) + $ids.riderMount.id } }
 Refuse $readCold $turns 'outlived the turn' 'a call that first goes a round late' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'main' 'ShakeItOff'; $round = $rows[$at].turn.round; $from = $rows[$at - 1].state; foreach ($row in $rows) { if ($row.turn.round -in @($round, ($round + 1)) -and $null -eq (Effect $row.state 'main' 'ShakeItOff')) { $u = Row $row.state 'main'; $u.buffs = @($u.buffs) + ,(Effect $from 'main' 'ShakeItOff'); $u.loans = @((Row $from 'main').loans) } } }
-Refuse $readCold $turns 'stops before' 'a run that stops early' { param($e) $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 21); $last = $p.rounds[20].state; $p.final = Copy-Evidence $p.later; foreach ($f in 'inCombat','turnBased') { $p.final.$f = $true }; $p.final.peaceful = $false; $p.final.roster = $last.roster; $p.final.turnStart = $last.turnStart; $p.final.gameSeconds = $last.gameSeconds }
+Refuse $readCold $turns 'stops before' 'a run that stops early' {
+    param($e)
+    $p = $e.cold.party; $p.rounds = @($p.rounds | Select-Object -First 21); $last = $p.rounds[20].state
+    $p.final = Copy-Evidence $p.later
+    foreach ($f in 'inCombat','turnBased','peaceful','roster','turnStart','gameSeconds','frame') { $p.final.$f = $last.$f }
+    $p.final | Add-Member -NotePropertyName turn -NotePropertyValue (Copy-Evidence $p.rounds[20].turn)
+}
+Refuse $readCold $turns 'Missing final turn' 'no final actor sample' { param($e) $e.cold.party.final.PSObject.Properties.Remove('turn') }
+Refuse $readCold $turns 'last observed turn' 'final actor swapped at the same instant' { param($e) $e.cold.party.final.turn.unit = $ids.rider.id }
+Refuse $readCold $turns 'last observed turn' 'final round changed' { param($e) $e.cold.party.final.turn.round++ }
+Refuse $readCold $turns 'last observed turn' 'final controller replaced' { param($e) $e.cold.party.final.turn.token++ }
+Refuse $readCold $turns 'last observed turn' 'string controller token' { param($e) $e.cold.party.final.turn.token = [string]$e.cold.party.final.turn.token }
+Refuse $readCold $turns 'last observed turn' 'wrapped terminal turn' { param($e) $e.cold.party.final.turn = @($e.cold.party.final.turn) }
+Refuse $readCold $turns 'last observed turn' 'different final turn start' { param($e) $e.cold.party.final.turnStart -= 0.0001 }
+Refuse $readCold $turns 'last observed turn' 'final frame before last observation' { param($e) $e.cold.party.final.frame = $e.cold.party.rounds[-1].state.frame - 1 }
+Refuse $readCold $turns 'comes back on turn' 'an expired Call reappears' {
+    param($e)
+    $p = $e.cold.party; $at = First-Without $p.rounds 'main' 'LionCall'
+    $u = Row $p.rounds[$at + 1].state 'main'; $u.buffs = @($u.buffs) + ,(Effect $p.later 'main' 'LionCall')
+}
 # The lent feat of the rider's own mount ends in the rider's turn; here it is already gone two turns before, on a stranger's.
 Refuse $readCold $turns 'not in one of its holder or caster' 'an effect gone on a stranger''s turn' { param($e) $rows = @($e.cold.party.rounds); $at = First-Without $rows 'riderMount' 'ShakeItOff'
     # It stays through the rider's turn and the next one, and is first gone in the turn after that, whose unit is neither of the two.

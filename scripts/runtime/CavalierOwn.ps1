@@ -58,11 +58,16 @@ function Assert-KmcOwnRecord($State, [string]$What, [switch]$Whole, [switch]$Cal
     $units = @($State.units)
     if ($units.Count -ne 8 -or @($units | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count -ne 8) { throw "$What does not hold the seven of the party and the hostile, each once." }
     foreach ($unit in $units) {
-        if ([string]$unit.id -cnotmatch '^[0-9a-f-]{36}$' -or [string]$unit.blueprint -cnotmatch ':[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $unit.level) -or -not (Test-KmcPlanInteger $unit.hp)) { throw "$What names a unit without its identity." }
+        if ($unit.id -isnot [string] -or $unit.id -cnotmatch '^[0-9a-f-]{36}$' -or [string]$unit.blueprint -cnotmatch ':[0-9a-f]{32}$' -or -not (Test-KmcPlanInteger $unit.level) -or -not (Test-KmcPlanInteger $unit.hp)) { throw "$What names a unit without its identity." }
         foreach ($list in @('pools','toggles','buffs','loans') + @(if ($Whole) { 'features','picks' })) { if ($unit.$list -isnot [array]) { throw "$What lacks $list of $($unit.id)." } }
         foreach ($row in $unit.pools) { if (@($row).Count -ne 2 -or -not (Test-KmcPlanInteger $row[1])) { throw "$What has a malformed pool." } }
         foreach ($row in @($unit.toggles) + @($unit.loans)) { if (@($row).Count -ne 2 -or $row[1] -isnot [bool]) { throw "$What has a malformed toggle or loan." } }
-        foreach ($row in $unit.buffs) { if (@($row).Count -ne 5 -or [string]$row[0] -cnotmatch ':[0-9a-f]{32}(#.+)?$') { throw "$What has a malformed effect." }; if ($null -ne $row[4]) { [void](Get-KmcOwnNumber $row[4] "$What effect end") } }
+        foreach ($row in $unit.buffs) {
+            if ($row -isnot [array] -or $row.Count -ne 5 -or $row[0] -isnot [string] -or $row[0] -cnotmatch ':[0-9a-f]{32}(#.+)?$' -or
+                ($null -ne $row[1] -and $row[1] -isnot [string]) -or ($null -ne $row[2] -and $row[2] -isnot [string]) -or
+                !(Test-KmcPlanInteger $row[3])) { throw "$What has a malformed effect." }
+            if ($null -ne $row[4]) { [void](Get-KmcOwnNumber $row[4] "$What effect end") }
+        }
     }
 }
 
@@ -295,9 +300,24 @@ function Assert-KmcOwnRounds($Rows, $Mode, $First, $Final, $Pair, [double]$Until
     if ($before.turn.unit -ceq $Pair.rider) { throw 'The final turn must be outside the mounted pair.' }
     Assert-KmcOwnRecord $Final 'the final record' -Whole -Turns; Assert-KmcOwnSpaced $First $Until 'the first record'
     Assert-KmcOwnLines $ids $Final.roster 'The final record shows another combat roster'
-    if ([double]$Final.gameSeconds -lt [double]$before.state.gameSeconds -or [Math]::Abs([double]$Final.turnStart - [double]$before.state.turnStart) -gt 0.001) { throw 'The final record is not of the last turn.' }
+    # This observer stops before advancing. The last turn and the final sample both read
+    # the native turn start in full seconds. Never assign an unobserved turn.
+    if ($null -eq $Final.PSObject.Properties['turn']) { throw 'Missing final turn.' }
+    $terminal = $Final.turn
+    if ($terminal -is [array] -or $terminal -isnot [pscustomobject] -or $terminal.turnBased -isnot [bool] -or !$terminal.turnBased -or
+        $terminal.unit -isnot [string] -or $terminal.unit -cne $before.turn.unit -or
+        !(Test-KmcPlanInteger $terminal.round) -or $terminal.round -ne $before.turn.round -or
+        !(Test-KmcPlanInteger $terminal.token) -or $terminal.token -ne $before.turn.token -or
+        !(Test-KmcPlanInteger $Final.frame) -or !(Test-KmcPlanInteger $before.state.frame) -or $Final.frame -lt $before.state.frame -or
+        [double]$Final.gameSeconds -lt [double]$before.state.gameSeconds -or [double]$Final.turnStart -ne [double]$before.state.turnStart) {
+        throw 'The final record is not of the last observed turn.'
+    }
+    $closing = @($rows | Where-Object { $_.turn.round -eq $terminal.round } | ForEach-Object { $_.turn.unit })
+    if (($closing -join ',') -cne (($cycle | Select-Object -First $closing.Count) -join ',')) {
+        throw 'The closing round leaves out or adds a turn.'
+    }
     # A change is seen in the record of the turn that made it, or, when that record was taken first, in the next one.
-    $states = @($rows | ForEach-Object { $_.state }) + @($Final); $turns = @($rows | ForEach-Object { [string]$_.turn.unit }) + @([string]$before.turn.unit)
+    $states = @($rows | ForEach-Object { $_.state }) + @($Final); $turns = @($rows | ForEach-Object { [string]$_.turn.unit }) + @($terminal.unit)
     $may = {
         param($Effect, [int]$At)
         $who = @($Effect.unit, $Effect.caster)

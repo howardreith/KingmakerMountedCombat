@@ -105,6 +105,7 @@ public static partial class CavalierChassisProbe
             own = new JObject { { "peace", new JArray(0, 1, 1, 0) }, { "savedGameSeconds", saved } }; double until = Clock + 120; own["first"] = Own(true); own["pairSeen"] = new JObject { { "frame", frame }, { "pairs", Pairs() } };
             // Native may mount the loaded pair some frames after the first eligible one.
             if (orderFault == "pair-later") { own["first"]["pairs"] = new JArray(); own["pairSeen"]["frame"] = frame + 4; } Pass(0.9); own["settled"] = Own(true); Pass(3); own["later"] = Own(true);
+            int token = 1;
             if (Loaded == "real")
             {
                 // The product's own failed save of the ally who agreed; the dice are the trace's seeded ones or a plain 2.
@@ -119,7 +120,7 @@ public static partial class CavalierChassisProbe
             }
             else
             {
-                own["mode"] = new JArray(false, true, true, true); var rows = new JArray(); own["rounds"] = rows; OrderStubs.TurnBased = true; Fight(true); Enlist(); int token = 1;
+                own["mode"] = new JArray(false, true, true, true); var rows = new JArray(); own["rounds"] = rows; OrderStubs.TurnBased = true; Fight(true); Enlist();
                 // Another order of initiative: the same one begun with somebody else, or the other way round.
                 bool stopOnRider = orderFault.StartsWith("stop-order-", StringComparison.Ordinal);
                 string initiative = stopOnRider ? orderFault.Substring(5) : orderFault;
@@ -134,6 +135,9 @@ public static partial class CavalierChassisProbe
             }
             if (Loaded != "real") own["endedPair"] = new JArray(units["rider"].UniqueId, units["riderMount"].UniqueId, 1, true, true);
             own["final"] = Own(true);
+            if (Loaded != "real") own["final"]["turn"] = new JObject {
+                { "turnBased", true }, { "round", game.TurnBasedCombatController.RoundNumber },
+                { "unit", OrderStubs.Current.UniqueId }, { "token", token }, { "status", "Acting" }, { "acting", false } };
         }
     }
 }
