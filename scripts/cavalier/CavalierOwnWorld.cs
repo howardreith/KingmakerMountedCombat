@@ -46,6 +46,22 @@ public static partial class CavalierChassisProbe
             if (Get(progression, "m_Selections") == null) Field(progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
             if (from <= 1) { progression.AddSelection((BlueprintFeatureSelection)Print("Tactician.Selection"), 1, feat); progression.Features.AddFeature(feat); progression.Features.AddFeature((BlueprintFeature)Print("Tactician.Feature")); }
             if (from <= 9 && to >= 9) progression.Features.AddFeature((BlueprintFeature)Print("GreaterTactician.Feature"));
+            if (name == "rider" && from <= 15 && to >= 15 && plan["actors"][name]["choices"]["15"] != null && (string)plan["actors"][name]["choices"]["15"]["247a4068296e8be42890143f451b4b45"] == "1e1f627d26ad36f43bbd26cc2bf8ac7e")
+            {
+                var feats = New<BlueprintFeatureSelection>("BasicFeatSelection");
+                feats.AssetGuid = "247a4068296e8be42890143f451b4b45";
+                var source = New<BlueprintProgression>("BasicFeatsProgression");
+                source.AssetGuid = "5b72dd2ca2cb73b49903806ee8986325";
+                var focus = New<BlueprintParametrizedFeature>("WeaponFocus");
+                focus.AssetGuid = "1e1f627d26ad36f43bbd26cc2bf8ac7e";
+                focus.Ranks = 1;
+                focus.ParameterType = FeatureParameterType.WeaponCategory;
+                progression.AddSelection(feats, 15, focus);
+                using (new Kingmaker.UnitLogic.Feature.ParamContextData(new FeatureParam(Kingmaker.Enums.WeaponCategory.Longsword)))
+                    progression.Features.AddFeature(focus);
+                var fact = progression.Features.Enumerable.Single(f => ReferenceEquals(f.Blueprint, focus));
+                CavalierChassisProbe.Put(fact, "Source", source);
+            }
         }
 
         // The hires' and the foundation's bonds, and what the first native records show on them beside the plan's own effects: the Lion's second
@@ -59,6 +75,17 @@ public static partial class CavalierChassisProbe
             {
                 Field(units[name].Descriptor, "m_Pet", Ref(units[name + "Mount"], units[name + "Mount"].UniqueId)); Field(units[name + "Mount"].Descriptor, "Master", Ref(units[name], units[name].UniqueId));
                 var progression = units[name].Descriptor.Progression; var selection = (BlueprintFeatureSelection)Print("Tactician.Selection"); if (Get(progression, "m_Selections") == null) Field(progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
+                if (name == "owner" && minimalOwner)
+                {
+                    var defense = New<BlueprintFeature>("CoordinatedDefense");
+                    defense.AssetGuid = "992fd59da1783de49b135ad89142c6d7";
+                    defense.Ranks = 1;
+                    var grant = New<BlueprintProgression>("CavalierProgression");
+                    grant.AssetGuid = "61b188a84459c0b2da215abe64d116bf";
+                    progression.AddSelection(selection, 1, defense);
+                    progression.Features.AddFeature(defense);
+                    CavalierChassisProbe.Put(progression.Features.Enumerable.Single(f => ReferenceEquals(f.Blueprint, defense)), "Source", grant);
+                }
                 if (name == "rider" && plan["actors"]["rider"]["level"].Value<int>() >= 9) { var outflank = (BlueprintFeature)Print("422dab7309e1ad343935f33a4d6e9f11"); progression.AddSelection(selection, 9, outflank); progression.Features.AddFeature(outflank); }
                 if (name != "second") continue; progression.Features.AddFeature((BlueprintFeature)Print("Tactician.Feature")); var feat = units["rider"].Descriptor.Progression.GetSelections(selection, 1).Single(); progression.AddSelection(selection, 1, feat); progression.Features.AddFeature(feat);
             }
@@ -81,6 +108,7 @@ public static partial class CavalierChassisProbe
             foreach (var unit in Everyone().Where(u => Get(u.Descriptor.Progression, "m_Selections") == null)) Field(unit.Descriptor.Progression, "m_Selections", Activator.CreateInstance(typeof(Kingmaker.UnitLogic.UnitProgressionData).GetField("m_Selections", F).FieldType));
             return new JObject { { "frame", frame }, { "gameSeconds", Clock }, { "inCombat", OrderStubs.Fighting }, { "paused", false }, { "peaceful", !OrderStubs.Fighting }, { "turnBased", OrderStubs.TurnBased }, { "roster", OrderStubs.TurnBased ? new JArray(order.Select(u => (object)u.UniqueId).ToArray()) : null }, { "registered", whole ? new JArray((string[])K("KingmakerMountedCombat.Integration.MountedRemovalPreparation").GetProperty("RegisteredBlueprintGuids", F).GetValue(null, null)) : null }, { "turnStart", OrderStubs.TurnBased ? (double?)OrderStubs.TurnStart.TotalSeconds : null },
                 { "units", new JArray(Everyone().Select(u => (object)host.GetMethod("OwnUnit", F).Invoke(null, new object[] { u, whole })).ToArray()) },
+                { "weaponFocus", whole ? (JArray)host.GetMethod("OwnFocus", F).Invoke(null, new object[] { new[] { units["rider"] } }) : null },
                 { "pairs", Pairs() } };
         }
         JArray Pairs()

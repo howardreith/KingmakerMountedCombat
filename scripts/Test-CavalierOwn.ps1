@@ -66,6 +66,11 @@ Check ((Get-KmcCavalierPlannedScenario 'cav08-own-cold-11') -ceq '' -and -not (T
 function Copy-Evidence($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 40 -Compress) }
 $saved = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $writer); $real = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-01'); $turns = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-03')
 $readSave = { param($e) Assert-KmcCavalierPlanEvidence $e.request $e.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $e.game $e.request }
+foreach ($fresh in 'cav08-plan-own-save-10','cav08-plan-own-save-11') {
+    $sample = ConvertFrom-Json -InputObject (New-KmcPlanSample $kmc $fresh)
+    $got = Reason { & $readSave $sample }
+    Check ($got -ceq '' -and @($sample.reports).Count -eq 0) "OFFLINE $fresh committed Weapon Focus on its own foundation $got"
+}
 $readCold = { param($e) Assert-KmcCavalierOwnColdEvidence $e.request $e.cold }; $readCross = { param($e) Assert-KmcCavalierOwnCold $e.request $e.cold $e.producer }
 foreach ($case in @(@('the save run',$readSave,$saved), @('the cold run in real time',$readCold,$real), @('that run against its save run',$readCross,$real), @('the cold run turn by turn',$readCold,$turns), @('that run against its save run too',$readCross,$turns))) { $got = Reason { & $case[1] (Copy-Evidence $case[2]) }; Check ($got -ceq '' -and @($case[2].reports).Count -eq 0) "OFFLINE $($case[0]) is accepted$(if ($got) { ' -- ' + $got })" }
 $shown = @(& $readCold (Copy-Evidence $real) 6>&1 | ForEach-Object { [string]$_ } | Where-Object { $_ -clike 'OWN first frame after the load: pair Mounted, seated True, rider at *, mount at * m apart' }); Check ($shown.Count -eq 1) 'the cold reader prints the pair on the first frame after the load'

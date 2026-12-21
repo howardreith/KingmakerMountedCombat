@@ -205,6 +205,25 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the cold run
 
+        private static JArray OwnFocus(IEnumerable<UnitEntityData> riders)
+        {
+            // Read the committed fact anew on each side of serialization.
+            // The builder's preview and the saved pick do not carry its weapon.
+            var focus = new JArray();
+            foreach (var unit in riders)
+                foreach (var fact in unit.Descriptor.Progression.Features.Enumerable.Where(
+                    f => f.Blueprint.AssetGuid == "1e1f627d26ad36f43bbd26cc2bf8ac7e"))
+                {
+                    var weapon = fact.Param?.WeaponCategory;
+                    focus.Add(new JObject {
+                        ["owner"] = unit.UniqueId, ["feature"] = CavalierPlanTrace.Of(fact.Blueprint),
+                        ["source"] = CavalierPlanTrace.Of(fact.Source), ["rank"] = fact.GetRank(),
+                        ["weapon"] = weapon.HasValue && Enum.IsDefined(typeof(Kingmaker.Enums.WeaponCategory), weapon.Value)
+                            ? weapon.Value.ToString() : null });
+                }
+            return focus;
+        }
+
         // Only the Lion persistence probe has one Gendarme. Resolve it again
         // from the loaded party, even on a frame before the pair is seated.
         private JObject OwnLook(Game game, CavalierClassGraph graph, UnitEntityData[] all, bool whole)
@@ -212,21 +231,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var state = OwnState(game, all, whole);
             if (whole && !RuntimeRequest.KeepsLion(request.RunId) && !RuntimeRequest.LoadsLion(request.RunId))
             {
-                // Read the committed fact anew on each side of serialization.
-                // The builder's preview and the saved pick do not carry its weapon.
-                var focus = new JArray();
-                foreach (var unit in all.Where(u => u.Descriptor.Progression.GetClassLevel(graph.Class) == 15))
-                    foreach (var fact in unit.Descriptor.Progression.Features.Enumerable.Where(
-                        f => f.Blueprint.AssetGuid == "1e1f627d26ad36f43bbd26cc2bf8ac7e"))
-                    {
-                        var weapon = fact.Param?.WeaponCategory;
-                        focus.Add(new JObject {
-                            ["owner"] = unit.UniqueId, ["feature"] = CavalierPlanTrace.Of(fact.Blueprint),
-                            ["source"] = CavalierPlanTrace.Of(fact.Source), ["rank"] = fact.GetRank(),
-                            ["weapon"] = weapon.HasValue && Enum.IsDefined(typeof(Kingmaker.Enums.WeaponCategory), weapon.Value)
-                                ? weapon.Value.ToString() : null });
-                    }
-                state["weaponFocus"] = focus;
+                state["weaponFocus"] = OwnFocus(all.Where(u => u.Descriptor.Progression.GetClassLevel(graph.Class) == 15));
             }
             if (RuntimeRequest.KeepsLion(request.RunId) || RuntimeRequest.LoadsLion(request.RunId))
             {

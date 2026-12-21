@@ -266,8 +266,10 @@ public static partial class CavalierChassisProbe
         readonly OrderMeddler meddler = new OrderMeddler(); readonly OrderBanner banner = new OrderBanner(); readonly List<string> learned = new List<string>();
         object trace; int frame = 500, level, fights; UnitAttack delivering; string holding;
 
-        public OrderPlay(JObject plan, Natives natives, Game game)
+        readonly bool minimalOwner;
+        public OrderPlay(JObject plan, Natives natives, Game game, bool minimalOwner)
         {
+            this.minimalOwner = minimalOwner;
             this.plan = plan; this.natives = natives; this.game = game;
             foreach (string name in new[] { "rider", "second" }.Where(n => plan["actors"][n] != null)) { int at = (int)plan["actors"][name]["level"]; Add(name, 0.5f, name == "rider" ? 0f : -5f, at); Add(name + "Mount", 0.9f, name == "rider" ? 0f : -6f, 0); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, plan["actors"][name]); Grow(name, 0, 1); Rest(name); foreach (var trait in new[] { anatomist, birthmark }) units[name].Descriptor.Progression.Features.AddFeature(trait); Grow(name, 1, at); }
             Add("owner", 0.5f, -7f, 1); Add("ownerMount", 0.9f, -8f, 0); Add("main", 0.5f, -9f, 0);
@@ -282,7 +284,10 @@ public static partial class CavalierChassisProbe
         }
         void Add(string name, float body, float x, int cavalier, int number = 0)
         {
-            var d = Unit(natives.Human, false, cavalier > 0 ? (BlueprintCharacterClass)Get(cockatriceGraph, "Class") : null, cavalier); var unit = Entity(d, "00000000-0000-4000-8000-" + (number == 0 ? units.Count + 1 : number).ToString("d12")); d.Progression.Features.RawFacts.Clear();
+            string id = minimalOwner && name == "owner" ? "377f3bb9-e8c9-4631-906e-0623822b06a7" :
+                minimalOwner && name == "ownerMount" ? "4d5ec21a-2c23-40ea-86cf-ab0509a26582" :
+                "00000000-0000-4000-8000-" + (number == 0 ? units.Count + 1 : number).ToString("d12");
+            var d = Unit(natives.Human, false, cavalier > 0 ? (BlueprintCharacterClass)Get(cockatriceGraph, "Class") : null, cavalier); var unit = Entity(d, id); d.Progression.Features.RawFacts.Clear();
             CavalierChassisProbe.Put(d, typeof(BuffCollection), new BuffCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitState), new UnitState(d)); CavalierChassisProbe.Put(d, typeof(CharacterStats), new CharacterStats(d)); CavalierChassisProbe.Put(d, typeof(UnitPartsManager), new UnitPartsManager(d));
             CavalierChassisProbe.Put(d, typeof(AbilityCollection), new AbilityCollection(d)); CavalierChassisProbe.Put(d, typeof(UnitAbilityResourceCollection), new UnitAbilityResourceCollection(d)); var faction = New<BlueprintFaction>("Faction"); faction.IsDirectlyControllable = !name.StartsWith("t-"); CavalierChassisProbe.Put(d, typeof(BlueprintFaction), faction); CavalierChassisProbe.Field(d, "UISettings", Blank(typeof(UnitDescriptor).GetField("UISettings", F).FieldType)); var kind = New<BlueprintUnit>("Unit"); kind.AssetGuid = new string('0', 32); kind.Size = Size.Medium; SetMember(d, "Blueprint", kind);
             CavalierChassisProbe.Put(d, typeof(ActivatableAbilityCollection), new ActivatableAbilityCollection(d)); var alignment = new UnitAlignment(d); alignment.Initialize(Alignment.LawfulGood); CavalierChassisProbe.Put(d, typeof(UnitAlignment), alignment); SetMember(d.Progression, "CharacterLevel", Math.Max(1, cavalier));
@@ -712,6 +717,8 @@ public static partial class CavalierChassisProbe
     // One plan (its JSON text) played to its end. fault names one deliberate defect for the readers to refuse, or is empty.
     public static string PlayOrderPlan(Assembly product, string text, string fault) { return PlayOrderPlan(product, text, fault, ""); }
     public static string PlayOrderPlan(Assembly product, string text, string fault, string loaded)
+    { return PlayOrderPlan(product, text, fault, loaded, false); }
+    public static string PlayOrderPlan(Assembly product, string text, string fault, string loaded, bool minimalOwner)
     {
         CockatriceStart(product); orderFault = fault ?? ""; unseenAt = ""; OrderStubs.Unseeing.Clear(); OrderStubs.Slope = orderFault == "slope" ? 0.5f : 0f; OrderStubs.Chance = null; if (orderFault.Contains("@")) { unseenAt = orderFault.Split('@')[1]; orderFault = orderFault.Split('@')[0]; } if (orderFault.StartsWith("seed-")) { OrderStubs.Chance = new Random(int.Parse(orderFault.Substring(5))); orderFault = ""; } reported.Clear(); CockatriceStubs.Faults.Clear(); swordLog.Clear(); field.Clear(); const string owner = "kmc.test.cavalier.orderworld"; var plan = JObject.Parse(text);
         OrderStubs.TurnBased = OrderStubs.Fighting = false; OrderStubs.Current = null; OrderStubs.Hands.Clear(); OrderStubs.Party.Clear(); OrderStubs.Kits.Clear(); OrderStubs.Bodies.Clear(); Ground.Clear(); double heading = orderFault.StartsWith("lane-") ? int.Parse(orderFault.Substring(5)) * Math.PI / 180 : 0; OrderStubs.Along = new UnityEngine.Vector3((float)Math.Sin(heading), 0f, (float)Math.Cos(heading)); ridden = ridingIt = null;
@@ -780,7 +787,7 @@ public static partial class CavalierChassisProbe
             var session = new object(); var reader = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(cockatriceGraph.GetType()).Invoke(null, new[] { cockatriceGraph });
             Invoke(service, "Start", new object[] { new Action<string>(reported.Add), reader, new Func<object>(() => session), new Func<IEnumerable<UnitEntityData>>(() => field), new Action<Buff>(b => b.Remove()) });
             Func<UnitEntityData, UnitEntityData> mountOf = unit => ReferenceEquals(unit, ridingIt) ? ridden : null; liege.GetField("MountOf", F).SetValue(null, mountOf); cockatrice.GetField("MountOf", F).SetValue(null, mountOf);
-            return new OrderPlay(plan, cockatriceNatives, game) { Loaded = loaded }.Play().ToString(Newtonsoft.Json.Formatting.None);
+            return new OrderPlay(plan, cockatriceNatives, game, minimalOwner) { Loaded = loaded }.Play().ToString(Newtonsoft.Json.Formatting.None);
         }
         finally
         {

@@ -645,7 +645,9 @@ function Assert-KmcOwnWeaponFocus($Plan, $States) {
     $pick = 'BasicFeatSelection:247a4068296e8be42890143f451b4b45/15/' + $feat
     $level = @($Plan.actors.rider.levels | Where-Object { $_.nextLevel -eq 15 })
     $sheet = $Plan.actors.rider.sheet
+    $focus = @($sheet.features | Where-Object { $_ -is [string] -and $_.StartsWith($feat+':',[StringComparison]::Ordinal) })
     if ($level.Count -ne 1 -or @($level[0].choices | Where-Object { $_ -ceq 'BasicFeatSelection=WeaponFocus' }).Count -ne 1 -or
+        @($level[0].choices | Where-Object { $_ -ceq 'WeaponFocus=WeaponFocus' }).Count -ne 1 -or $focus.Count -ne 1 -or
         $sheet.cavalier -ne 15 -or $sheet.orders -cnotcontains 'Lion' -or @($States).Count -notin 2,6) {
         throw 'The level 15 Lion did not choose Weapon Focus.'
     }
@@ -659,7 +661,7 @@ function Assert-KmcOwnWeaponFocus($Plan, $States) {
             $actor.level -ne 15 -or @($actor.picks | Where-Object { $_ -ceq $pick }).Count -ne 1 -or
             @($actor.features | Where-Object { $_ -ceq ($feat+':1') }).Count -ne 1 -or
             @($actor.origins | Where-Object { $_[0] -ceq $feat -and $_[1] -eq 1 -and $_[2] -ceq $source }).Count -ne 1 -or
-            @($sheet.features | Where-Object { $_ -ceq ($feat+':1:'+$fact.weapon) }).Count -ne 1) {
+            $focus[0] -cne ($feat+':1:'+$fact.weapon)) {
             throw 'Weapon Focus differs from the committed choice, owner, grant, rank or parameter.'
         }
     }

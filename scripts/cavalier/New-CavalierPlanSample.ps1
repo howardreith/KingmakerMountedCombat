@@ -5,9 +5,13 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     $selection = Get-KmcCavalierPlanSelection $RunId
     $plan = ConvertFrom-Json -InputObject $selection.text
     $orders = $RunId -cnotlike 'cav04-*'
-    $played = ConvertFrom-Json -InputObject $(if ($orders) { [CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault) } else { [CavalierChargeProbe]::PlayPlan($Product, $selection.text, $Fault) })
+    $played = ConvertFrom-Json -InputObject $(if ($orders) { [CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault, '', (Test-KmcCleanWriter $RunId)) } else { [CavalierChargeProbe]::PlayPlan($Product, $selection.text, $Fault) })
     $units = $played.units; $gendarme = $null -ne $plan.actors.rider.PSObject.Properties['archetype']
     $source = [ordered]@{ producerRunId = 'cav02-foundation-horse-01'; manual = [ordered]@{ sha256 = 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' }; mainId = $units.main.id; ownerId = $units.owner.id; petId = $units.ownerMount.id }
+    if (Test-KmcCleanWriter $RunId) {
+        $source.producerRunId = 'cav08-minimal-horse-02'
+        $source.manual.sha256 = '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
+    }
     function Sheet([int]$Level, [bool]$gendarme = $gendarme) {
         $features = @('CavalierChargeFeature:x:1'); if (-not $gendarme) { $features += 'CavalierTacticianFeature:x:1' }
         if ([string]$plan.actors.rider.order -ceq 'Sword' -and $Level -ge 8) { $features += 'CavalierMountedMasteryFeature:736c725e71be0b2aa099faf413b5fc9c:1' }
@@ -37,6 +41,9 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
                 $open = @($feats.Keys | Select-Object -First 3 | Where-Object { $known -cnotcontains $_ }); $illegal = @($feats.Keys | Where-Object { if ($open.Count) { $open -cnotcontains $_ } else { $known -ccontains $_ } } | ForEach-Object { [ordered]@{ name = $feats[$_]; accepted = $false } })
                 $rows[[int]$level - 1].choices = @('CavalierBonusMountedFeatSelection=' + $key) + $(if ($key -ceq 'WeaponFocus') { 'WeaponFocus=WeaponFocus' }); $rows[[int]$level - 1] | Add-Member -NotePropertyMembers ([ordered]@{ CavalierBonusMountedFeatSelectionIllegalAttempts = $illegal; CavalierBonusMountedFeatSelectionDuplicateAccepted = $false; CavalierBonusMountedFeatSelectionRankBefore = 0
                     CavalierBonusMountedFeatSelectionOffered = @($feats.Keys | Where-Object { $feats[$_] -cnotin @($illegal | ForEach-Object { $_.name }) } | Where-Object { -not $open.Count -or $_ -ceq $value } | ForEach-Object { $feats[$_] }) })
+            }
+            if ($choice.Name -ceq '247a4068296e8be42890143f451b4b45' -and $key -ceq 'WeaponFocus') {
+                $rows[[int]$level - 1].choices = @('BasicFeatSelection=WeaponFocus','WeaponFocus=WeaponFocus')
             }
             if ($choice.Name -ceq 'Tactician.Selection') { $key = if ($value -ceq '6337b37f2a7c11b4ab0831d6780bce2a') { 'ShakeItOff' } else { 'TandemTrip' } }
             $known += $value; $sheet.features += $key + ':' + $(if ($feats.Contains($value) -or $choice.Name -ceq 'Tactician.Selection') { $value } else { 'x' }) + ':1' + $(if ($key -ceq 'WeaponFocus') { ':Longsword' }) } }
@@ -107,6 +114,8 @@ function New-KmcOwnColdSample($Product, [string]$RunId, [string]$Fault = '') {
     $units = $played.units; $party = $played.own; $party | Add-Member -NotePropertyName hostile -NotePropertyValue $units.'t-kept'.id
     $save = @($played.steps | Where-Object { $_.do -ceq 'save' })[0]
     $producer = [ordered]@{ runId = $writer; foe = [ordered]@{ id = $units.'t-kept'.id }; checkpoint = [ordered]@{ manual = [ordered]@{ sha256 = 'd' * 64 } }; plan = [ordered]@{ units = $units; steps = @($save) } }
+    $hire = (ConvertFrom-Json -InputObject (New-KmcPlanSample $Product $writer)).game.cavalierIsolatedCold.combatFixture.plan.actors.rider
+    $producer.plan['actors'] = [ordered]@{ rider=$hire }
     $source = [ordered]@{ producerRunId = $writer; manual = [ordered]@{ sha256 = 'd' * 64 }; mainId = $units.main.id; ownerId = $units.owner.id; petId = $units.ownerMount.id; chargeTargetId = $units.'t-kept'.id }
     return (ConvertTo-Json -InputObject ([ordered]@{ synthetic = $true; reports = @($played.reports); request = [ordered]@{ runId = $RunId; scenario = 'cavalier-own-cold'; cavalierCold = $source }; cold = [ordered]@{ party = $party }; producer = $producer }) -Depth 30 -Compress)
 }

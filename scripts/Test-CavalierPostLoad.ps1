@@ -159,6 +159,11 @@ Check-OwnWeapon 'exact' {} $true
 Check-OwnWeapon 'wrong at save' { $states[0].weaponFocus[0].weapon='Dagger' }
 Check-OwnWeapon 'missing at commit' { $states[1].weaponFocus=@() }
 Check-OwnWeapon 'wrong after load' { $states[2].weaponFocus[0].weapon='Dagger' }
+Check-OwnWeapon 'two sheet choices mask drift' {
+    $plan.actors.rider.sheet.features+=($feature+':1:Dagger')
+    $states[2].weaponFocus[0].weapon='Dagger'
+}
+Check-OwnWeapon 'no native parameter' { $plan.actors.rider.levels[0].choices=@('BasicFeatSelection=WeaponFocus') }
 Check-OwnWeapon 'wrong grant' { $states[3].weaponFocus[0].source=$feature }
 Check-OwnWeapon 'substitution' { $states[4].weaponFocus[0].owner='pet' }
 Check-OwnWeapon 'duplicate' { $states[5].weaponFocus+=$states[5].weaponFocus[0] }
