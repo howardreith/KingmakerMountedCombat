@@ -638,6 +638,33 @@ function Assert-KmcLionCold($Request, $Cold) {
     Assert-KmcPartyPeace $p.peace
 }
 
+function Assert-KmcOwnWeaponFocus($Plan, $States) {
+    $id = $Plan.units.rider.id
+    $feat = 'WeaponFocus:1e1f627d26ad36f43bbd26cc2bf8ac7e'
+    $source = 'BasicFeatsProgression:5b72dd2ca2cb73b49903806ee8986325'
+    $pick = 'BasicFeatSelection:247a4068296e8be42890143f451b4b45/15/' + $feat
+    $level = @($Plan.actors.rider.levels | Where-Object { $_.nextLevel -eq 15 })
+    $sheet = $Plan.actors.rider.sheet
+    if ($level.Count -ne 1 -or @($level[0].choices | Where-Object { $_ -ceq 'BasicFeatSelection=WeaponFocus' }).Count -ne 1 -or
+        $sheet.cavalier -ne 15 -or $sheet.orders -cnotcontains 'Lion' -or @($States).Count -notin 2,6) {
+        throw 'The level 15 Lion did not choose Weapon Focus.'
+    }
+    foreach ($state in $States) {
+        $actor = Get-KmcOwnUnit $state $id 'Weapon Focus'
+        if ($state.weaponFocus -isnot [array] -or $state.weaponFocus.Count -ne 1) { throw 'Expected one Weapon Focus parameter.' }
+        $fact = $state.weaponFocus[0]
+        if ($fact.owner -isnot [string] -or $fact.owner -cne $id -or $fact.feature -isnot [string] -or $fact.feature -cne $feat -or
+            $fact.source -isnot [string] -or $fact.source -cne $source -or !(Test-KmcPlanInteger $fact.rank) -or $fact.rank -ne 1 -or
+            $fact.weapon -isnot [string] -or $fact.weapon -cnotmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $fact.weapon -ceq 'None' -or
+            $actor.level -ne 15 -or @($actor.picks | Where-Object { $_ -ceq $pick }).Count -ne 1 -or
+            @($actor.features | Where-Object { $_ -ceq ($feat+':1') }).Count -ne 1 -or
+            @($actor.origins | Where-Object { $_[0] -ceq $feat -and $_[1] -eq 1 -and $_[2] -ceq $source }).Count -ne 1 -or
+            @($sheet.features | Where-Object { $_ -ceq ($feat+':1:'+$fact.weapon) }).Count -ne 1) {
+            throw 'Weapon Focus differs from the committed choice, owner, grant, rank or parameter.'
+        }
+    }
+}
+
 function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $steps = @($Run.plan.steps | Where-Object { $_.do -ceq 'save' })
     if ((Test-KmcOwnWriter ([string]$Request.runId)) -ne ($steps.Count -eq 1) -or $steps.Count -gt 1) { throw 'The declared writer and the save step do not belong together.' }
@@ -652,6 +679,9 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
         foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted }
     } else {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount').result.pair
+        if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
+            Assert-KmcOwnWeaponFocus $Plan @($at,$done)
+        }
         Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save' $Request; Assert-KmcOwnBaseline $done $Run $until 'the record after the write' $Request
     }
     Assert-KmcOwnSame $at $done $until 'the write' -Whole
@@ -1084,6 +1114,9 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
           if (Test-KmcLionReload $Request.runId) {
               Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0]
               Assert-KmcLionRetirement $Producer $p
+          }
+          elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {
+              Assert-KmcOwnWeaponFocus $Producer.plan @($q.atSave,$q.committed,$p.first,$p.settled,$p.later,$p.final)
           }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }
           Assert-KmcOwnSame $expected $p.first $until 'the save and load' -Whole }

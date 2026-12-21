@@ -1,6 +1,6 @@
 # Sprint 08C · What must have been seen
 
-The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 18 unmapped points each have a note that
+The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 17 unmapped points each have a note that
 names the missing evidence. Each row starts with the charter's wording.
 
 A point is shown when one of its ways is: the named run on the candidate passed, and its reader passed **every** assertion named here. `case ...` is a case of that plan; `identity`, `hires`, `steps`
@@ -330,7 +330,7 @@ plan `own-save` are written and wait for their last review, for being merged and
   - `cavalier-public-cold`: nothing lost over the load
   - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; continuity
 - **Q11.parameter**: what a chosen feat was chosen for, for example the weapon of Weapon Focus, is the same after a cold start.
-  - **Open.** The cold runs compare every feature by identity and rank and every choice by selection, level and feature. None of them records the parameter of a feat, such as its weapon. Next: Record the parameter of each chosen feat before the save and after the load, with one Cavalier who has such a feat.
+  - `cavalier-own-cold` requires persistence and the weapon parameter. Check the level 15 Lion's Weapon Focus against the committed character sheet, the Manual write and all four cold samples. Both modes on each profile must agree with their own producer.
 - **Q11.bond**: order, bond and animal of a new save after a cold start.
   - `cavalier-public-cold`: both pairs after a cold load
 - **Q11.uses**: spent uses stay spent.

@@ -429,12 +429,6 @@
       "next": "One charge past a wall under Blaze of Glory, and its refusal."
     },
     {
-      "point": "Q11.parameter",
-      "cause": "technical",
-      "reason": "The cold runs compare every feature by identity and rank and every choice by selection, level and feature. None of them records the parameter of a feat, such as its weapon.",
-      "next": "Record the parameter of each chosen feat before the save and after the load, with one Cavalier who has such a feat."
-    },
-    {
       "point": "Q11.mark",
       "cause": "technical",
       "reason": "Nothing records the game's own refusal to save with a running mark on the new build.",

@@ -84,7 +84,7 @@ The case names in the matrix are the plans' own, at the commit it names. If a pl
 
 ## 3 · Coverage
 
-This template starts with no run credit. The last column lists the 18 points without a mapped assertion. The ledger gives the reason and next step for each.
+This template starts with no run credit. The last column lists the 17 points without a mapped assertion. The ledger gives the reason and next step for each.
 
 | Row | Status | Points shown | Can be shown by | Nothing written can show yet |
 | --- | --- | --- | --- | --- |
@@ -98,7 +98,7 @@ This template starts with no run credit. The last column lists the 18 points wit
 | Q08 Shroud | NOT RUN | 0 of 8 | `shroud-l15`, `marks-l12` | - |
 | Q09 Paw | NOT RUN | 0 of 11 | `paw-l15`, `paw-turns`, `paw-reaction`, `paw-base` | - |
 | Q10 Flame | BLOCKED | 0 of 16 | `flame-l15`, `flame-kills`, `flame-l5`, `flame-pair`, `flame-blaze`, `flame-turns` | neither a continuation nor Daunting Success gives the pair a second turn in the round; a wall in the way still refuses the charge under Blaze of Glory |
-| Q11 saves, removal | BLOCKED | 0 of 16 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `cavalier-removal`, `cavalier-removal-absent` | what a chosen feat was chosen for, for example the weapon of Weapon Focus, is the same after a cold start; a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart; a Cavalier and his animal left behind and taken back; the pair through a change of area; the pair after an interrupted session |
+| Q11 saves, removal | BLOCKED | 0 of 16 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `cavalier-removal`, `cavalier-removal-absent` | a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart; a Cavalier and his animal left behind and taken back; the pair through a change of area; the pair after an interrupted session |
 | Q12 other mods | BLOCKED | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `cavalier-strike-ranger` | a pet and a charge on Call of the Wild's own paths beside the Cavalier's; the pair's own cover and opportunity attacks under Proper Flanking 2; cover from a unit that is no partner is the same as without a Cavalier; the applicable load orders of the installed partners; an ordinary fighter on foot on the candidate |
 | C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `glory-pair`, `paw-l15`, `flame-pair` | - |
 

@@ -136,4 +136,34 @@ $plain=Copy-Sample $saved
 $plain | Add-Member -NotePropertyName grants -NotePropertyValue @()
 $party=[pscustomobject]@{hostile='kept';first=$plain;settled=$plain;later=$plain;final=$plain}
 Exercise-Trace 'unchanged minimal' '' {}
+function Check-OwnWeapon([string]$Name, [scriptblock]$Change, [bool]$Expected=$false) {
+    $feature = 'WeaponFocus:1e1f627d26ad36f43bbd26cc2bf8ac7e'
+    $source = 'BasicFeatsProgression:5b72dd2ca2cb73b49903806ee8986325'
+    $actor = @{ level=15; id='rider'; picks=@('BasicFeatSelection:247a4068296e8be42890143f451b4b45/15/'+$feature)
+        origins=,@($feature,1,$source,@()); features=@($feature+':1') }
+    $plan = Copy-Sample @{units=@{rider=@{id='rider'}};actors=@{rider=@{
+        levels=@(@{nextLevel=15;choices=@('BasicFeatSelection=WeaponFocus','WeaponFocus=WeaponFocus')})
+        sheet=@{cavalier=15;orders=@('Lion');features=@($feature+':1:Longsword')}}}}
+    $record = @{units=@($actor);weaponFocus=@(@{owner='rider';feature=$feature;rank=1;source=$source;weapon='Longsword'})}
+    $states = @(1..6 | ForEach-Object { Copy-Sample $record })
+    & $Change
+    $why = ''
+    try {
+        Assert-KmcOwnWeaponFocus $plan $states[0..1]
+        Assert-KmcOwnWeaponFocus $plan $states
+    } catch { $why=$_.Exception.Message }
+    if ($Expected -eq [bool]$why) { throw "Parameter $Name got '$why'." }
+    $script:passed++
+}
+Check-OwnWeapon 'exact' {} $true
+Check-OwnWeapon 'wrong at save' { $states[0].weaponFocus[0].weapon='Dagger' }
+Check-OwnWeapon 'missing at commit' { $states[1].weaponFocus=@() }
+Check-OwnWeapon 'wrong after load' { $states[2].weaponFocus[0].weapon='Dagger' }
+Check-OwnWeapon 'wrong grant' { $states[3].weaponFocus[0].source=$feature }
+Check-OwnWeapon 'substitution' { $states[4].weaponFocus[0].owner='pet' }
+Check-OwnWeapon 'duplicate' { $states[5].weaponFocus+=$states[5].weaponFocus[0] }
+Check-OwnWeapon 'same wrong choice' { foreach ($s in $states) { $s.weaponFocus[0].weapon='Dagger' } }
+Check-OwnWeapon 'wrong rank' { $states[2].weaponFocus[0].rank=2 }
+Check-OwnWeapon 'missing selection' { $states[0].units[0].picks=@() }
+Check-OwnWeapon 'no native choice' { $plan.actors.rider.levels[0].choices=@() }
 "POST LOAD PASS=$script:passed FAIL=0"

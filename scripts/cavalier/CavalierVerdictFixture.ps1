@@ -243,7 +243,17 @@ $NewSet = {
     }
     foreach ($selection in @($plans | Where-Object { $null -eq (Read-KmcVerdict $contract ('plans.' + $_.Substring(5))) })) { $actors = [ordered]@{}; $n = 0; foreach ($build in $builds[$selection]) { $n++; $actors['a' + $n] = $build }; $steps = @(foreach ($turns in $modes[$selection]) { [ordered]@{ do = 'mode'; turnBased = $turns } })
         Write-Json (Join-Path $source ('scripts\runtime\cavalier-plans\' + $selection.Substring(5) + '.json')) ([ordered]@{ synthetic = $note; name = $selection.Substring(5); actors = $actors; cases = @($wanted[$selection] | Where-Object { $_ -clike 'case *' } | ForEach-Object { $_.Substring(5) }); steps = $steps }) }
-    Write-Json (Join-Path $source 'scripts\runtime\cavalier-plans\manifest.json') ([ordered]@{ schema = 1; plans = @($plans | ForEach-Object { [ordered]@{ name = $_.Substring(5); sha256 = (Get-Text $_); runs = @((Get-RunName $_), ((Get-RunName $_) -replace '01$', '02')) + @(if ($_ -ceq 'plan/own-save') { 'cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-11' }) } }) })
+    $planRows = foreach ($selection in $plans) {
+        $first = Get-RunName $selection
+        $runs = @($first, ($first -replace '01$', '02'))
+        if ($selection -ceq 'plan/lion-keep') {
+            $runs = @('cav08-plan-lion-keep-01','cav08-plan-lion-keep-03','cav08-plan-lion-keep-04','cav08-plan-lion-keep-05')
+        } elseif ($selection -ceq 'plan/own-save') {
+            $runs += 'cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-11'
+        }
+        [ordered]@{ name = $selection.Substring(5); sha256 = (Get-Text $selection); runs = $runs }
+    }
+    Write-Json (Join-Path $source 'scripts\runtime\cavalier-plans\manifest.json') ([ordered]@{ schema = 1; plans = @($planRows) })
     Write-Text (Join-Path $source 'scripts\runtime\RuntimeHarness.Common.ps1') ("# $note`nfunction Read-KmcJson([string]`$Path) { return ([IO.File]::ReadAllText(`$Path) | ConvertFrom-Json) }`nfunction Get-KmcSha256([string]`$Path) { return (Get-FileHash -Algorithm SHA256 -LiteralPath `$Path).Hash.ToLowerInvariant() }`n")
     Write-Text (Join-Path $source 'scripts\runtime\Test-KmcObserverResult.ps1') ("# $note`nparam(`$ObserverResultPath,`$RequestPath,`$ObserverRequestPath,`$GameResultPath,[int]`$ExpectedProcessId,`$NotBeforeUtc,`$SourceArchivePath)`n. (Join-Path `$PSScriptRoot 'RuntimeHarness.Common.ps1')`n`$result = Read-KmcJson `$ObserverResultPath`nif (`$result.processId -ne `$ExpectedProcessId -or @(`$result.checks).Count -ne 2 -or `$result.kmcAssemblyLoaded -ne `$false) { throw 'The stand-in observer reader refuses the observer.' }`n" +
         "`$game = `$result.record; foreach (`$row in @(@('observerResultSha256',(Get-KmcSha256 `$ObserverResultPath)),@('observerRequestSha256',(Get-KmcSha256 `$ObserverRequestPath)),@('archiveMembers',[pscustomobject]@{ sourcePath = `$SourceArchivePath }))) { `$game | Add-Member -NotePropertyName `$row[0] -NotePropertyValue `$row[1] }`n[IO.File]::WriteAllText(`$GameResultPath, (ConvertTo-Json -InputObject `$game -Depth 20))`n")
