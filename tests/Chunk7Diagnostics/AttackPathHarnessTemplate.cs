@@ -2273,6 +2273,8 @@ namespace Harness
         }
         internal bool StationaryAdmissible(UnitEntityData target) => StationaryStrikeAdmissible(target);
         internal int MoveInterrupts => relationship.Runtime.MoveInterrupts;
+        /* CONTROLLER_CONTAINER_FIELDS */
+        /* CONTROLLER_FORGET_CONTAINER */
         /* CONTROLLER_CANCEL_CORE */
         /* CONTROLLER_MOUNT_LEFT */
         /* CONTROLLER_IF_INVALID */

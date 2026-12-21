@@ -468,16 +468,23 @@ public static class KmcPostLoadViewReadinessProbe
                     retain<One(arrival,"GameMountedRelationshipService","RestoreSavedPair") &&
                     One(retryBody,"MountedPersistenceService","NonPhysicalDestination")<One(retryBody,"MountedRetainedIntentPolicy","Decide");
             });
-        Check("PRODUCT the completed selected world seeds its archive before departure releases placement or captures transfer rows",
+        Check("PRODUCT the completed selected world seeds its archive before a second save or departure can capture or release placement",
             ()=>{
                 var begin=Body(Method(persistence,"BeginAreaTransition",4));
-                var seed=One(begin,"NativeMountedControlService","SeedDepartingLoad");
+                var seed=One(begin,"MountedPersistenceService","EnsureLoadedPlacement");
+                var header=Body(Method(persistence,"BeforeNativeHeader",2));
+                var beforeSave=One(header,"MountedPersistenceService","EnsureLoadedPlacement");
+                var ensure=Body(Method(persistence,"EnsureLoadedPlacement",1));
+                var apply=One(ensure,"NativeMountedControlService","SeedLoadedPlacement");
                 var clear=begin.FindIndex(i=>i.Op==OpCodes.Stfld && i.Field!=null && i.Field.Name=="presentationPending");
                 var controlsType=product.GetType("KingmakerMountedCombat.Integration.NativeMountedControlService",true);
-                var adapter=Body(Method(controlsType,"SeedDepartingLoad",3));
-                return One(begin,null,"CanPresent")<seed && One(begin,null,"get_RestorableArchive")<seed &&
+                var adapter=Body(Method(controlsType,"SeedLoadedPlacement",3));
+                return One(ensure,null,"CanPresent")<apply && One(ensure,null,"get_RestorableArchive")<apply &&
+                    ensure.FindIndex(i=>i.Op==OpCodes.Stfld && i.Field!=null && i.Field.Name=="PlacementSeeded")>apply &&
+                    Find(header,"NativeMountedSaveFormat","CaptureOrPreserve").Count==2 &&
+                    beforeSave<Find(header,"NativeMountedSaveFormat","CaptureOrPreserve")[0] &&
                     seed<clear && seed<One(begin,null,"ClearArchiveRestoration") &&
-                    seed<One(begin,null,"CapturePersistentSlots") && One(adapter,null,"PlacementRows")<One(adapter,null,"SeedDepartingLoad") &&
+                    seed<One(begin,null,"CapturePersistentSlots") && One(adapter,null,"PlacementRows")<One(adapter,null,"SeedLoadedPlacement") &&
                     Find(adapter,null,"Update").Count==0;
             });
         object kingdomDestination=null;

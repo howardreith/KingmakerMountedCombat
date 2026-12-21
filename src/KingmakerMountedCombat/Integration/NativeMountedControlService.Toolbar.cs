@@ -281,8 +281,8 @@ namespace KingmakerMountedCombat.Integration
         private static IEnumerable<MountedToolbarRow> PlacementRows(SavedMountedSlot[] bindings) =>
             bindings.Select(row => new MountedToolbarRow { ActorId = row.ActorId, Index = row.Index, Kind = row.Kind });
 
-        internal void SeedDepartingLoad(MountedArchiveData archive, string campaign, string area) =>
-            toolbar.SeedDepartingLoad(archive.CampaignId, archive.AreaId, campaign, area, PlacementRows(archive.Slots));
+        internal bool SeedLoadedPlacement(MountedArchiveData archive, string campaign, string area) =>
+            toolbar.SeedLoadedPlacement(archive.CampaignId, archive.AreaId, campaign, area, PlacementRows(archive.Slots));
 
         // loadedWorld: the rows of a freshly loaded save, which initialise the arrangements. Otherwise the rows replay a
         // capture made earlier in this same world (area transfer, retained remount): an arrangement observed since wins.

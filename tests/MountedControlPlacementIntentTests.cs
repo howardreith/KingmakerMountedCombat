@@ -112,7 +112,7 @@ namespace KingmakerMountedCombat.Tests
             {
                 Update(incoming);
                 Equal(new int[0], Controls(Find(incoming, riderId)), "awaiting presentation");
-                incoming.Toolbar.SeedDepartingLoad(campaign, area, campaign, area, saved.Rows);
+                incoming.Toolbar.SeedLoadedPlacement(campaign, area, campaign, area, saved.Rows);
                 incoming.Settled = true;
                 for (var hop = 0; hop < (settlement ? 2 : 1); hop++)
                 {
