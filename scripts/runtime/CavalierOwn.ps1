@@ -443,6 +443,23 @@ function Get-KmcLionSavedPair($Mounted) {
     return [pscustomobject]@{ id=$key.ToString('N'); generation=$Mounted.generation; rider=$Mounted.rider; mount=$Mounted.mount }
 }
 
+function Assert-KmcLionGrant($Unit, [string]$Fact, $Source, $Sheet = $null) {
+    $guid = Get-KmcOwnBlueprint $Fact
+    foreach ($row in $Unit,$Sheet) {
+        if ($null -eq $row) { continue }
+        $found = @($row.features | Where-Object { $_ -like "*:${guid}:*" })
+        if ($row.features -isnot [array] -or $found.Count -ne 1 -or $found[0] -isnot [string] -or $found[0] -cne "${Fact}:1") {
+            throw "Wrong Lion rank or multiplicity for $Fact."
+        }
+    }
+    $sources = @(foreach ($entry in $Unit.origins) { if ($entry[0] -like "*:$guid") { ,$entry } })
+    if ($Unit.origins -isnot [array] -or $sources.Count -ne 1 -or $sources[0] -isnot [array] -or $sources[0].Count -ne 4 -or
+        $sources[0][0] -isnot [string] -or $sources[0][0] -cne $Fact -or
+        !(Test-KmcPlanInteger $sources[0][1]) -or $sources[0][1] -ne 1 -or
+        ![object]::Equals($Source,$sources[0][2]) -or
+        $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "Wrong Lion grant source for $Fact." }
+}
+
 function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
     $name = 'Lion bond'
     $rider = Get-KmcOwnUnit $State $Pair.rider $name
@@ -467,28 +484,22 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
         'CavalierMountProgression:a1762daa510ac89e28120399e864437e' = $null
         'CavalierMountHorse:b9cfcda10883b8e6a33f85f7ba829127' = $lion
     }
-    foreach ($fact in $expected.Keys) {
-        $guid = Get-KmcOwnBlueprint $fact
-        foreach ($row in $rider,$sheet) {
-            $found = @($row.features | Where-Object { $_ -like "*:${guid}:*" })
-            if ($found.Count -ne 1 -or $found[0] -isnot [string] -or $found[0] -cne "${fact}:1") {
-                throw "Wrong Lion rank or multiplicity for $fact."
-            }
-        }
-        $sources = @(foreach ($entry in $rider.origins) { if ($entry[0] -like "*:$guid") { ,$entry } })
-        if ($sources.Count -ne 1 -or $sources[0] -isnot [array] -or $sources[0].Count -ne 4 -or
-            $sources[0][0] -isnot [string] -or $sources[0][0] -cne $fact -or
-            !(Test-KmcPlanInteger $sources[0][1]) -or $sources[0][1] -ne 1 -or
-            ![object]::Equals($expected[$fact],$sources[0][2]) -or
-            $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "Wrong Lion grant source for $fact." }
-    }
-    $facts = @($rider.features) + @($rider.picks) + @($sheet.features) + @($sheet.abilities) + @($sheet.resources)
+    foreach ($fact in $expected.Keys) { Assert-KmcLionGrant $rider $fact $expected[$fact] $sheet }
+    # Require evidence from both inventories before excluding Tactician.
+    # This rebuilt level-one rider still has Challenge on both sheets.
+    $challenge = 'CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f'
+    if ($sheet.abilities -isnot [array] -or $sheet.resources -isnot [array] -or $rider.pools -isnot [array] -or
+        @($sheet.abilities | Where-Object { $_ -ceq 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5' }).Count -ne 1 -or
+        @($sheet.resources | Where-Object { $_ -clike "${challenge}:*" }).Count -ne 1 -or
+        @($rider.pools | Where-Object { $_[0] -ceq $challenge }).Count -ne 1) { throw 'Lion has incomplete ability or resource evidence.' }
+    $facts = @($rider.features) + @($rider.picks) + @($sheet.features) + @($sheet.abilities) + @($sheet.resources) + @($rider.pools | ForEach-Object { $_[0] })
     if (@($facts | Where-Object { $_ -clike '*Tactician*' -or $_ -cmatch '0067e86b72d5971a30deeedbd6229b4e|6337b37f2a7c11b4ab0831d6780bce2a|7f5fd6c77bd7ac53d3446e43acb9f243|f7b00160924a01a3b4abe63e91a3b2d4|6fcc16a6de4db5a16f804dfad3dcc7d8|0cf3203cafa7ddf3508d3142c745e265|27c39c34084ff94c462cee0fa057445f' }).Count -or
         $rider.loans.Count -or @($State.units | Where-Object { $_.master -ceq $rider.id }).Count -ne 1) { throw 'Retained Tactician or extra pet.' }
     $t = $trace[0]
     $live = $t.live
     if (!(Test-KmcLionSource $live $t.currentSource $rider.id $horse.id) -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
         $t.animals -isnot [array] -or $t.animals.Count -ne 1 -or !(Test-KmcPlanInteger $t.linked) -or $t.linked -le 0) { throw 'Stale or ambiguous Lion source or claim.' }
+    Assert-KmcLionGrant $horse 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915' $null
     foreach ($pet in $t.animals[0],$t.resolvedPet) {
         if (!(Test-KmcLionHorse $pet $t.linked $rider.id $horse.id) -or $pet.controls -isnot [array] -or $pet.controls.Count) { throw 'Invalid surviving Lion horse.' }
     }

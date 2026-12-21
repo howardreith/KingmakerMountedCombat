@@ -144,6 +144,13 @@ $example = @{
 $rankFact = 'AnimalCompanionRank:1670990255e4fe948a863bafd5dbda5d'
 $bondFact = 'CavalierMountProgression:a1762daa510ac89e28120399e864437e'
 $horseFact = 'CavalierMountHorse:b9cfcda10883b8e6a33f85f7ba829127'
+$benefit = 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915'
+$example.units[1].features = @("${benefit}:1")
+$example.units[1].origins = ,@($benefit,1,$null,@())
+$challenge = 'CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f'
+$example.lion.abilities = @('CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5')
+$example.lion.resources = @("${challenge}:1")
+$example.units[0].pools = ,@($challenge,1)
 $grants = @($order, "${rankFact}:1", "${bondFact}:1", "${horseFact}:1")
 $example.units[0].features = $grants
 $example.lion.features = $grants
@@ -171,6 +178,18 @@ function Test-Survivor([scriptblock]$Change) {
 }
 Test-Survivor {}
 Confirm-Condition $true 'one mounted rebuilt Lion'
+Deny-Example { Test-Survivor { $world.lion.abilities=$null } } 'incomplete'
+Deny-Example { Test-Survivor { $world.lion.resources=$null } } 'incomplete'
+Deny-Example { Test-Survivor { $world.lion.abilities=@() } } 'incomplete'
+Deny-Example { Test-Survivor { $world.units[0].pools=@() } } 'incomplete'
+Deny-Example { Test-Survivor { $world.units[0].pools+=,@('CavalierTacticianResource:6337b37f2a7c11b4ab0831d6780bce2a',0) } } 'Retained'
+Deny-Example { Test-Survivor { $world.units[0].pools+=,@('CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f',1) } } 'incomplete'
+Deny-Example { Test-Survivor { $world.units[1].features=@(); $world.units[1].origins=@() } } 'rank'
+Deny-Example { Test-Survivor { $world.units[1].features+="${benefit}:1"; $world.units[1].origins+=,$world.units[1].origins[0] } } 'rank'
+Deny-Example { Test-Survivor { $world.units[1].features[0]="${benefit}:2"; $world.units[1].origins[0][1]=2 } } 'rank'
+Deny-Example { Test-Survivor { $world.units[1].origins[0][2]=$horseFact } } 'grant source'
+Deny-Example { Test-Survivor { $world.units[1].origins=@() } } 'grant source'
+Deny-Example { Test-Survivor { $world.units[1].origins+=,$world.units[1].origins[0] } } 'grant source'
 Deny-Example { Test-Survivor { $world.units[0].features[1]="${rankFact}:2"; $world.lion.features[1]="${rankFact}:2"; $world.units[0].origins[1][1]=2 } } 'rank'
 Deny-Example { Test-Survivor { $world.lion.features+= "${horseFact}:1" } } 'rank'
 Deny-Example { Test-Survivor { $world.units[0].features = @($order) } } 'rank'
