@@ -342,6 +342,17 @@ function Assert-KmcOwnFoundationChoice($Row, $Request, [string]$What) {
         $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "$What has a missing, duplicate or foreign Coordinated Defense grant." }
 }
 
+# CavalierPlanTrace records an event to the nearest millisecond. The save
+# records the raw EndTime.TotalSeconds. Compare at the trace precision once,
+# without rounding the two representations independently to centiseconds.
+function Get-KmcOwnCastEnd($End, [switch]$Event) {
+    $seconds = Get-KmcOwnNumber $End 'Cast expiry'
+    if ([double]::IsNaN($seconds) -or [double]::IsInfinity($seconds)) { throw 'Nonfinite cast expiry.' }
+    $trace = [Math]::Round($seconds, 3)
+    if ($Event -and $seconds -ne $trace) { throw 'Cast expiry exceeds trace precision.' }
+    return $trace.ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+}
+
 # The save run's records against the casts that made them and the sheets of the hires: who got what, from whom, from which ability, until when.
 function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What, $Request) {
     $name = { param([string]$Id) [string](@(Get-KmcPlanNames $Run.units | Where-Object { $Run.units.$_.id -ceq $Id })[0]) }; $expected = @()
@@ -349,9 +360,9 @@ function Assert-KmcOwnBaseline($State, $Run, [double]$Until, [string]$What, $Req
         $cast = $script:KmcOwnCasts[$kind]; $given = @($Run.events | Where-Object { $_.k -ceq 'buff+' -and (Get-KmcOwnBlueprint $_.buff) -ceq $cast.buff }); $acts = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and (Get-KmcOwnBlueprint $_.ability) -ceq $cast.source })
         if ($acts.Count -ne 1 -or $acts[0].step -cne $cast.step -or $acts[0].unit -cne $cast.caster -or $acts[0].result -cne 'Success') { throw "$kind was not cast exactly once, in its own step, by $($cast.caster)." }
         if ($given.Count -eq 0 -or @($given | Where-Object { $_.step -cne $cast.step -or $_.caster -cne $cast.caster -or (Get-KmcOwnBlueprint $_.source) -cne $cast.source }).Count -or @($given | ForEach-Object { $_.unit } | Select-Object -Unique).Count -ne $given.Count) { throw "$kind was not given once to each recipient by its own cast." }
-        $expected += @($given | ForEach-Object { "$($_.unit) $($cast.buff) $($cast.caster) $($cast.source) 1 $([Math]::Round([double]$_.end, 2))" })
+        $expected += @($given | ForEach-Object { "$($_.unit) $($cast.buff) $($cast.caster) $($cast.source) 1 $(Get-KmcOwnCastEnd $_.end -Event)" })
     }
-    $all = @(Get-KmcOwnTimed $State $Until -Ours); Assert-KmcOwnLines $expected @($all | ForEach-Object { "$(& $name $_.unit) $($_.buff) $(& $name $_.caster) $($_.source) $($_.rank) $([Math]::Round($_.end, 2))" }) "$What does not hold what the casts gave"; Assert-KmcOwnSpaced $State $Until $What
+    $all = @(Get-KmcOwnTimed $State $Until -Ours); Assert-KmcOwnLines $expected @($all | ForEach-Object { "$(& $name $_.unit) $($_.buff) $(& $name $_.caster) $($_.source) $($_.rank) $(Get-KmcOwnCastEnd $_.end)" }) "$What does not hold what the casts gave"; Assert-KmcOwnSpaced $State $Until $What
     foreach ($who in 'rider','second','owner') {
         $row = Get-KmcOwnUnit $State ([string]$Run.units.$who.id) $What; $mate = Get-KmcOwnUnit $State ([string]$Run.units.($who + 'Mount').id) $What; $level = if ($who -ceq 'owner') { 1 } else { [int]$Run.actors.$who.sheet.level }
         if ($row.level -ne $level -or ($who -cne 'owner' -and $level -ne [int]$Run.plan.actors.$who.level)) { throw "$What shows $who at level $($row.level), not $level." }

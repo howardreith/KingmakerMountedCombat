@@ -208,4 +208,19 @@ Deny-Example { Test-FoundationPick { $u.origins[0][1]=2 } } 'foreign Coordinated
 Deny-Example { Test-FoundationPick { $u.origins[0][2]='stale' } } 'foreign Coordinated'
 Deny-Example { Test-FoundationPick { $u.origins[0][3]=@('stale') } } 'foreign Coordinated'
 
+# The Tactician event and its raw save row straddle a centisecond midpoint.
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+$expiry = Get-KmcOwnCastEnd 43277.135 -Event
+$rawEnd = [double]::Parse('43277.134999999995', [Globalization.CultureInfo]::InvariantCulture)
+Confirm-Condition ([Math]::Round($rawEnd, 2) -ne [Math]::Round(43277.135, 2)) 'reproduce the original disagreement'
+Confirm-Condition ($expiry -ceq (Get-KmcOwnCastEnd $rawEnd)) 'same expiry at the observed millisecond'
+Confirm-Condition ($expiry -ceq (Get-KmcOwnCastEnd 43277.13500000001)) 'same expiry above midpoint'
+foreach ($changed in 43277.134,43277.136) {
+    Deny-Example { Assert-KmcOwnLines @($expiry) @((Get-KmcOwnCastEnd $changed)) 'expiry mismatch' } 'expiry mismatch'
+}
+Deny-Example { Get-KmcOwnCastEnd 43277.1351 -Event } 'trace precision'
+Deny-Example { Get-KmcOwnCastEnd ([double]::NaN) } 'Nonfinite'
+Deny-Example { Get-KmcOwnCastEnd ([double]::PositiveInfinity) } 'Nonfinite'
+Deny-Example { Get-KmcOwnCastEnd '43277.135' -Event } 'not a number'
+
 Write-Output "OWN PROFILE PASS=$script:passed FAIL=0"
