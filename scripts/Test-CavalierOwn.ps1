@@ -153,6 +153,12 @@ Refuse $readCold $real 'one effect twice' 'an effect that is there twice' { para
 Refuse $readCold $real 'loses the effect' 'an effect lost while the world settles' { param($e) foreach ($s in $e.cold.party.settled, $e.cold.party.later) { Without $s 'main' 'LionCall' } }
 $later = ConvertFrom-Json -InputObject (New-KmcOwnColdSample $kmc 'cav08-own-cold-01' 'pair-later'); $said = @(& $readCold (Copy-Evidence $later) 6>&1 | ForEach-Object { [string]$_ } | Where-Object { $_ -clike 'OWN first frame*no mounted pair yet, it came back 4 frame(s) later; then: pair Mounted*' })
 Check ($said.Count -eq 1 -and (Reason { & $readCross (Copy-Evidence $later) }) -ceq '') 'a pair that native presents four frames after the first one is accepted, and the reader says so'
+Refuse $readCold $real 'source, run or mode' 'unexpected failed turn mode' { param($e) $e.cold.party | Add-Member -NotePropertyName mode -NotePropertyValue @($false,$true,$false,$false) -Force }
+Refuse $readCold $real 'source, run or mode' 'unexpected terminal pair' { param($e) $e.cold.party | Add-Member -NotePropertyName endedPair -NotePropertyValue @() -Force }
+Refuse $readCold $later 'not one pair that came back' 'wrapped delayed generation' { param($e) $r=$e.cold.party.pairSeen.pairs[0]; $r.generation=@($r.generation) }
+Refuse $readCold $later 'not one pair that came back' 'text delayed generation' { param($e) $r=$e.cold.party.pairSeen.pairs[0]; $r.generation=[string]$r.generation }
+Refuse $readCold $real 'another pair' 'wrapped final mount' { param($e) $r=$e.cold.party.final.pairs[0]; $r.mount=@($r.mount) }
+Refuse $readCold $real 'another pair' 'wrapped settled identity' { param($e) $r=$e.cold.party.settled.pairs[0]; $r.id=@($r.id) }
 Refuse $readCold $real 'No mounted pair came back' 'a pair that never came back' { param($e) $e.cold.party.first.pairs = @(); $e.cold.party.pairSeen = $null }
 Refuse $readCold $real 'not one pair that came back' 'a pair that came back after the world had settled' { param($e) $e.cold.party.first.pairs = @(); $e.cold.party.pairSeen.frame = [long]$e.cold.party.settled.frame + 1 }
 Refuse $readCold $real 'one mounted pair' 'a pair unmounted after the first frame' { param($e) $e.cold.party.settled.pairs[0].state = 'Unmounted' }

@@ -702,6 +702,11 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     foreach ($e in $run.events) { Set-KmcPlanFinalOutcome $e }
 
     Step 'identity' {
+        if ($Request -isnot [pscustomobject] -or $f -isnot [pscustomobject] -or $src -isnot [pscustomobject] -or $src.manual -isnot [pscustomobject]) { throw 'Missing identity record.' }
+        foreach ($value in $Request.scenario,$Request.runId,$Request.commit,$Request.dllSha256,$f.runId,$f.candidate,$f.dll,
+            $f.sourceRun,$f.sourceSha256,$src.producerRunId,$src.manual.sha256,$f.rider,$f.horse,$f.control,$src.ownerId,$src.petId,$src.mainId) {
+            if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value)) { throw 'Missing scalar source, candidate or actor.' }
+        }
         if ($Request.scenario -cne 'cavalier-plan' -or $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
             $f.sourceRun -cne $src.producerRunId -or $f.sourceSha256 -cne $src.manual.sha256 -or
             !(Test-KmcPlanFoundation $Request.runId $f.sourceRun $f.sourceSha256) -or
@@ -711,19 +716,20 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'plan hash' {
         $tracked = Get-KmcCavalierPlanSelection ([string]$Request.runId) $Root
-        foreach ($field in $tracked.Keys) { if ([string]$Request.cavalierPlan.$field -cne [string]$tracked[$field]) { throw "The request's plan $field is not the reviewed one." } }
+        foreach ($field in $tracked.Keys) { if ($Request.cavalierPlan.$field -isnot [string] -or ![string]::Equals($Request.cavalierPlan.$field,$tracked[$field],[StringComparison]::Ordinal)) { throw "The request's plan $field is not the reviewed one." } }
         foreach ($field in 'name','sha256','manifestSha256') { Assert-KmcPlanEqual $p.identity.$field $tracked[$field] "executed plan $field" }
         Assert-KmcPlanEqual $p.identity.version 1 'engine version'
         Assert-KmcPlanEqual $p.identity.steps $plan.steps.Count 'planned steps'
     }
     Step 'control identity' {
-        foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) { if ($control.id -cne $f.control -or $control.hasPet -ne $false -or $control.cavalierLevel -ne 0) { throw 'The ordinary control is incomplete.' } }
+        foreach ($control in @($f.controlIdentityBefore,$f.controlIdentityAfter)) { if ($control -isnot [pscustomobject] -or $control.id -isnot [string] -or $control.hasPet -isnot [bool] -or !(Test-KmcPlanInteger $control.cavalierLevel) -or $control.id -cne $f.control -or $control.hasPet -ne $false -or $control.cavalierLevel -ne 0) { throw 'The ordinary control is incomplete.' } }
         if (-not (Test-KmcCavalierControlUnchanged $f.controlIdentityBefore $f.controlIdentityAfter)) { throw 'The ordinary control changed.' }
     }
     Step 'units' {
         $expected = $party + @($plan.steps | Where-Object { $_.do -ceq 'spawn' } | ForEach-Object { [string]$_.as })
         $names = @(Get-KmcPlanNames $p.units)
         if ((@($names | Sort-Object) -join ',') -cne (@($expected | Sort-Object) -join ',')) { throw 'The named units are not the plan''s.' }
+        foreach ($name in $names) { if ($p.units.$name -isnot [pscustomobject] -or $p.units.$name.id -isnot [string]) { throw 'Missing native unit identity.' } }
         $ids = @($names | ForEach-Object { [string]$p.units.$_.id })
         if (@($ids | Select-Object -Unique).Count -ne $ids.Count -or @($ids | Where-Object { $_ -cnotmatch '^[0-9a-f-]{36}$' }).Count) { throw 'The units are not distinct native identities.' }
         if ($p.units.owner.id -cne $f.rider -or $p.units.ownerMount.id -cne $f.horse -or $p.units.main.id -cne $f.control) { throw 'The foundation''s units are misnamed.' }
@@ -743,7 +749,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $at = 0; $frame = 0
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
-            if ($row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
+            if ($row -isnot [pscustomobject] -or $row.id -isnot [string] -or $row.do -isnot [string] -or $row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
             if ($want.do -ceq 'levelUp') {
                 $offer = $row.result.publication
                 foreach ($field in 'withdrawnExact','autoLevelRestored') {
@@ -751,7 +757,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                     if ($restored -isnot [bool] -or !$restored) { throw "Level-up $($row.id) lacks exact restoration of $field." }
                 }
             }
-            if ($null -eq (Get-KmcPlanField $row 'done') -or $row.events -ne $at -or $row.done.events -lt $at -or $row.f -lt $frame -or $row.done.f -lt $row.f -or $row.done.t -lt $row.t) { throw "Step $($row.id) is incomplete or out of order." }
+            if ($null -eq (Get-KmcPlanField $row 'done') -or $row.done -isnot [pscustomobject] -or
+                !(Test-KmcPlanInteger $row.events) -or !(Test-KmcPlanInteger $row.done.events) -or !(Test-KmcPlanInteger $row.f) -or
+                !(Test-KmcPlanInteger $row.done.f) -or !(Test-KmcPlanNumber $row.t) -or !(Test-KmcPlanNumber $row.done.t) -or $row.events -ne $at -or $row.done.events -lt $at -or $row.f -lt $frame -or $row.done.f -lt $row.f -or $row.done.t -lt $row.t) { throw "Step $($row.id) is incomplete or out of order." }
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')
             if ($want.do -ceq 'mount') {
@@ -868,9 +876,14 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     Step 'hostiles' {
         foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'spawn' })) {
             $t = (Get-KmcPlanRow $run $want.id).result.target
-            if ($t.name -cne $want.as -or $t.id -cne $p.units.($want.as).id -or $t.hostile -ne $true -or $t.noLoot -ne $true -or $t.noXp -ne $true) { throw "$($want.as) is not a disposable hostile." }
+            if ($t -isnot [pscustomobject] -or $t.name -isnot [string] -or $t.name -cne $want.as -or
+                $t.id -isnot [string] -or $t.id -cne $p.units.($want.as).id -or $t.hostile -isnot [bool] -or !$t.hostile -or
+                $t.noLoot -isnot [bool] -or !$t.noLoot -or $t.noXp -isnot [bool] -or !$t.noXp) { throw "$($want.as) is not a disposable hostile." }
         }
-        foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'remove' })) { if ((Get-KmcPlanRow $run $want.id).result.removed -ne $true) { throw "$($want.unit) was not removed exactly." } }
+        foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'remove' })) {
+            $removed = (Get-KmcPlanRow $run $want.id).result.removed
+            if ($removed -isnot [bool] -or !$removed) { throw "$($want.unit) was not removed exactly." }
+        }
     }
     Step 'save' { Assert-KmcOwnSaveStep $Request $f $p $run }
     Step 'restored' {

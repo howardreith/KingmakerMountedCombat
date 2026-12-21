@@ -221,6 +221,13 @@ Refuse $mighty 'orders:' 'the wrong actor' { param($p) (At $p 'charge-trip' 'com
 Refuse $mighty 'orders:' 'an attack outside any order' { param($p) $e = At $p 'charge-trip' 'attack'; $e.step = 'spawn-trip' }
 Refuse $mighty 'orders:' 'a blow of the mount inside a charge' { param($p) $e = At $p 'charge-trip' 'attack'; $e.by = 'riderMount' }
 # Shared evidence boundaries on a complete run.
+foreach ($key in 'runId','candidate','dll','sourceRun','sourceSha256','rider','horse','control') {
+    Refuse $mighty 'identity:' ("array for " + $key) { param($p,$f) $f.$key=@() }
+}
+foreach ($key in 'hostile','noLoot','noXp') {
+    Refuse $mighty 'disposable hostile' ("array for " + $key) { param($p) (Row $p 'spawn-trip').result.target.$key=@() }
+}
+Refuse $mighty 'removed exactly' 'array for disposal' { param($p) (Row $p 'clear-trip').result.removed=@() }
 Refuse $mighty 'mounted pair' 'another actor owns the mount' { param($p) (Row $p 'mount-11').result.pair.mount=$p.units.ownerMount.id }
 Refuse $mighty 'mounted pair' 'another rider' { param($p) (Row $p 'mount-11').result.pair.rider=$p.units.owner.id }
 Refuse $mighty 'mounted pair' 'a zero pair identity' { param($p) (Row $p 'mount-11').result.pair.id=[guid]::Empty.ToString() }

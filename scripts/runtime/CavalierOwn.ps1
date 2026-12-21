@@ -180,8 +180,16 @@ function Assert-KmcOwnMix($State, [double]$Until, [string]$What) {
 }
 
 # The one mounted pair: this pair and no other, each the other's companion, and whether the rider is where his mount is.
+function Test-KmcOwnPairIdentity($Pair) {
+    return $Pair -is [pscustomobject] -and $Pair.rider -is [string] -and ![string]::IsNullOrWhiteSpace($Pair.rider) -and
+        $Pair.mount -is [string] -and ![string]::IsNullOrWhiteSpace($Pair.mount) -and $Pair.mount -cne $Pair.rider -and
+        $Pair.id -is [string] -and $Pair.id -cmatch '^[0-9a-f]{32}\z' -and $Pair.id -cne ('0'*32) -and
+        (Test-KmcPlanInteger $Pair.generation) -and $Pair.generation -gt 0
+}
+
 function Assert-KmcOwnPair($State, [string]$What, $Pair, [switch]$Seated) {
     $pairs = @($State.pairs); if ($State.pairs -isnot [array] -or $pairs.Count -ne 1 -or $pairs[0].state -isnot [string] -or $pairs[0].state -cne 'Mounted') { throw "$What does not hold its one mounted pair." }; $one = $pairs[0]
+    if (!(Test-KmcOwnPairIdentity $one) -or !(Test-KmcOwnPairIdentity $Pair)) { throw "$What holds another pair with malformed identity." }
     foreach ($field in 'rider','mount','id','generation') { if ([string]$one.$field -ceq '' -or [string]$one.$field -cne [string]$Pair.$field) { throw "$What holds another pair: its $field is $($one.$field), not $($Pair.$field)." } }
     if ((Get-KmcOwnUnit $State ([string]$one.rider) $What).pet -cne $one.mount -or (Get-KmcOwnUnit $State ([string]$one.mount) $What).master -cne $one.rider) { throw "$What mounts a rider on another's companion." }
     $gap = 0.0; foreach ($i in 0,1,2) { $gap += [Math]::Pow((Get-KmcOwnNumber $one.riderAt[$i] "$What rider's place") - (Get-KmcOwnNumber $one.mountAt[$i] "$What mount's place"), 2) }; $gap = [Math]::Sqrt($gap)
@@ -427,10 +435,12 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
 
 function Assert-KmcLionCold($Request, $Cold) {
     $p = $Cold.party
-    if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or
+    if ($p -isnot [pscustomobject] -or $Request.runId -isnot [string] -or $Request.scenario -isnot [string] -or
+            $Request.cavalierCold.producerRunId -isnot [string] -or $Request.cavalierCold.chargeTargetId -isnot [string] -or $p.hostile -isnot [string] -or
+            $Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or
         $p.hostile -cne $Request.cavalierCold.chargeTargetId -or $null -ne (Get-KmcPlanField $Cold 'combatFixture')) { throw 'Wrong Lion source.' }
-    foreach ($key in 'rounds','mode','expiries','answer','probes') {
-        if ($null -ne (Get-KmcPlanField $p $key)) { throw 'The Lion reload cannot substitute for an ownership clock.' }
+    foreach ($key in 'rounds','mode','endedPair','expiryCalm','expiries','answer','probes') {
+        if ($null -ne $p.PSObject.Properties[$key]) { throw 'The Lion reload cannot substitute for an ownership clock.' }
     }
     $back = Get-KmcOwnLoadedPair $p
     Set-KmcOwnProtected $p.first 'Lion first'
@@ -542,16 +552,17 @@ function Get-KmcOwnUntil($Party) { return (Get-KmcOwnNumber $Party.first.gameSec
 # The loaded pair from its first mounted frame on. Native may present it some frames after the first eligible one; that is recorded and shown,
 # and is not the same as a pair that never comes.
 function Get-KmcOwnLoadedPair($Party) {
-    $seen = Get-KmcPlanField $Party 'pairSeen'; if ($null -eq $seen) { throw 'No mounted pair came back after the load.' }
+    $seen = $Party.PSObject.Properties['pairSeen']; if ($null -eq $seen -or $null -eq $seen.Value) { throw 'No mounted pair came back after the load.' }
+    $seen = $seen.Value
     $invalid = 'The loaded pair is not one pair that came back before the world had settled.'
-    if ($seen.pairs -isnot [array] -or $Party.first.pairs -isnot [array] -or
+    if ($seen -isnot [pscustomobject] -or $seen.pairs -isnot [array] -or $Party.first.pairs -isnot [array] -or
         !(Test-KmcPlanInteger $seen.frame) -or !(Test-KmcPlanInteger $Party.first.frame) -or !(Test-KmcPlanInteger $Party.settled.frame)) { throw $invalid }
     $pairs = @($seen.pairs); $now = @($Party.first.pairs); $late = [long]$seen.frame - [long]$Party.first.frame
-    if ($pairs.Count -ne 1 -or $pairs[0].state -isnot [string] -or $pairs[0].state -cne 'Mounted' -or
+    if ($pairs.Count -ne 1 -or !(Test-KmcOwnPairIdentity $pairs[0]) -or $pairs[0].state -isnot [string] -or $pairs[0].state -cne 'Mounted' -or
         $now.Count -gt 1 -or $late -lt 0 -or $seen.frame -gt $Party.settled.frame -or
         ($late -eq 0) -ne ($now.Count -eq 1 -and $now[0].state -ceq 'Mounted')) { throw $invalid }
     if ($now.Count -eq 1) {
-        if ($now[0].state -isnot [string] -or $now[0].state -cnotin 'Mounted','Unmounted','Validating','Mounting') { throw $invalid }
+        if (!(Test-KmcOwnPairIdentity $now[0]) -or $now[0].state -isnot [string] -or $now[0].state -cnotin 'Mounted','Unmounted','Validating','Mounting') { throw $invalid }
         foreach ($field in 'rider','mount','id','generation') {
             if ($now[0].$field -is [array] -or $pairs[0].$field -is [array] -or [string]$now[0].$field -cne [string]$pairs[0].$field) { throw $invalid }
         }
@@ -602,7 +613,11 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
     if ($Request.runId -ceq 'cav08-lion-cold-01') { Assert-KmcLionCold $Request $Cold; return }
     $p = $Cold.party; $turns = Test-KmcOwnTurns $Request.runId
     Invoke-KmcPartySteps @(
-        { if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $p.hostile -cne $Request.cavalierCold.chargeTargetId -or
+        { if ($p -isnot [pscustomobject] -or $Request.runId -isnot [string] -or $Request.scenario -isnot [string] -or
+            $Request.cavalierCold.producerRunId -isnot [string] -or $Request.cavalierCold.chargeTargetId -isnot [string] -or $p.hostile -isnot [string] -or
+            (!$turns -and ($null -ne $p.PSObject.Properties['mode'] -or $null -ne $p.PSObject.Properties['endedPair'] -or $null -ne $p.PSObject.Properties['rounds'])) -or
+            ($turns -and ($null -ne $p.PSObject.Properties['answer'] -or $null -ne $p.PSObject.Properties['expiryCalm'] -or $null -ne $p.PSObject.Properties['expiries'])) -or
+            $Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $p.hostile -cne $Request.cavalierCold.chargeTargetId -or
             $null -ne (Get-KmcPlanField $Cold 'combatFixture') -or ($null -ne (Get-KmcPlanField $p 'rounds')) -ne $turns -or ($null -ne (Get-KmcPlanField $p 'expiries')) -eq $turns -or ($null -ne (Get-KmcPlanField $p 'answer')) -eq $turns) { throw 'The own cold source, run or mode differs.' } }
         { foreach ($name in 'first','settled','later') { Assert-KmcOwnRecord $p.$name $name -Whole -Calm }
           Set-KmcOwnProtected $p.first 'the first record'
@@ -735,6 +750,6 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
         { $saved = Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock'
           if ($saved -lt [double]$q.atSave.gameSeconds - 0.001 -or $saved -gt [double]$q.committed.gameSeconds + 0.001) { throw 'The serialized game clock is not the producer''s write.' }
           if ([double]$p.first.gameSeconds - $saved -gt 2) { throw 'The first record is later than the load explains.' } }
-        { $pair = $(if (@($q.atSave.pairs).Count -eq 1) { @($q.atSave.pairs)[0] } else { throw 'The save run holds no single pair.' }); $back = Get-KmcOwnLoadedPair $p; foreach ($field in 'rider','mount','id','generation') { if ([string]$back.pair.$field -cne [string]$pair.$field) { throw "The load brought back another pair: its $field is $($back.pair.$field), not $($pair.$field)." } } }
+        { $pair = $(if ($q.atSave.pairs -is [array] -and $q.atSave.pairs.Count -eq 1 -and (Test-KmcOwnPairIdentity $q.atSave.pairs[0])) { @($q.atSave.pairs)[0] } else { throw 'The save run holds no single pair.' }); $back = Get-KmcOwnLoadedPair $p; foreach ($field in 'rider','mount','id','generation') { if ([string]$back.pair.$field -cne [string]$pair.$field) { throw "The load brought back another pair: its $field is $($back.pair.$field), not $($pair.$field)." } } }
     ) @('lineage','persistence','clock','pair')
 }
