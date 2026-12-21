@@ -132,6 +132,7 @@ public static partial class CavalierChassisProbe
                     rows.Add(new JObject { { "turn", new JObject { { "turnBased", true }, { "round", game.TurnBasedCombatController.RoundNumber }, { "unit", OrderStubs.Current.UniqueId }, { "status", "Acting" }, { "token", ++token }, { "acting", false } } }, { "real", frame / 60.0 }, { "state", Own(false) } });
                 }
             }
+            if (Loaded != "real") own["endedPair"] = new JArray(units["rider"].UniqueId, units["riderMount"].UniqueId, 1, true, true);
             own["final"] = Own(true);
         }
     }

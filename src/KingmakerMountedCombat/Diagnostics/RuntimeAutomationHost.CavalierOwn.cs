@@ -144,8 +144,24 @@ namespace KingmakerMountedCombat.Diagnostics
             do
             {
                 var before = unit.CombatState.Cooldown.SwiftAction;
-                var save = Rulebook.Trigger(new RuleSavingThrow(unit, SavingThrowType.Will, 100));
+                var save = new RuleSavingThrow(unit, SavingThrowType.Will, 100);
+                if (CavalierSaveReroll.Observed != null) throw new InvalidOperationException("Nested Ward probe.");
+                int? prior;
+                var sheet = unit.Stats.SaveWill.ModifiedValue;
+                CavalierSaveReroll.BeforeWard = null;
+                CavalierSaveReroll.Observed = save;
+                try
+                {
+                    Rulebook.Trigger(save);
+                    prior = CavalierSaveReroll.BeforeWard;
+                }
+                finally
+                {
+                    CavalierSaveReroll.Observed = null;
+                    CavalierSaveReroll.BeforeWard = null;
+                }
                 saves.Add(new JObject { ["d20"] = CavalierPlanTrace.Dice(save.D20), ["reroll"] = save.D20.RerollSource, ["stat"] = save.StatValue, ["own"] = unit.Stats.SaveWill.ModifiedValue, ["dc"] = save.DifficultyClass,
+                    ["sheet"] = sheet, ["beforeWard"] = prior,
                     ["passed"] = save.IsPassed, ["swift"] = new JArray(before, unit.CombatState.Cooldown.SwiftAction) });
                 if (save.D20.RerollSource != null || !save.IsPassed) break;
             }

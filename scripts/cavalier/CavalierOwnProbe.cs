@@ -177,6 +177,8 @@ public static class CavalierOwnProbe
         {
             var finish = (bool)Call(host, "OwnTurnComplete", (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0);
             Check(finish == (mask == 6), "OWN cold turn finish with effects, settled, participant, paired mask " + mask);
+            var ended = (bool)Call(host, "OwnActorsEnded", (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0);
+            Check(ended == (mask == 13), "OWN finalized, split, rider ended, mount ended mask " + mask);
         }
         Console.WriteLine("  Cavalier own-state guard: PASS=" + passed + " FAIL=" + failed); return failed;
     }

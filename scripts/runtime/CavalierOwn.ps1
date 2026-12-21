@@ -570,10 +570,11 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
     if ($Answer.saves -isnot [array] -or $saves.Count -lt 1 -or $saves.Count -gt 6) { throw 'A malformed Ward roll list.' }
     foreach ($one in $saves) {
         if ($one.passed -isnot [bool] -or !(Test-KmcPlanInteger $one.stat) -or !(Test-KmcPlanInteger $one.own) -or
+            !(Test-KmcPlanInteger $one.sheet) -or $one.sheet -ne $one.own -or
             !(Test-KmcPlanInteger $one.dc) -or $one.dc -ne 100 -or $one.swift -isnot [array] -or
             ($null -ne $one.reroll -and $one.reroll -isnot [string])) { throw 'A malformed Ward observation.' }
     }
-    for ($i = 0; $i -lt $saves.Count - 1; $i++) { if ($saves[$i].passed -ne $true -or $null -ne $saves[$i].reroll -or !(Test-KmcPlanInteger $saves[$i].d20) -or $saves[$i].d20 -ne 20) { throw 'A save before the last one was not a natural 20.' } }
+    for ($i = 0; $i -lt $saves.Count - 1; $i++) { if ($null -ne $saves[$i].beforeWard -or $saves[$i].passed -ne $true -or $null -ne $saves[$i].reroll -or !(Test-KmcPlanInteger $saves[$i].d20) -or $saves[$i].d20 -ne 20) { throw 'A save before the last one was not a natural 20.' } }
     foreach ($one in $saves) {
         foreach ($die in @($one.d20)) { if (-not (Test-KmcPlanInteger $die) -or $die -lt 1 -or $die -gt 20) { throw "A save shows $die on a d20." } }
         # Outside combat no cooldown counts: what the answer costs is the two effects alone.
@@ -581,7 +582,7 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
     }
     $save = $saves[-1]; $dice = @($save.d20)
     if ($save.reroll -cne 'Danger Ward: Will') { throw "The restored ward did not answer the failed save (reroll '$($save.reroll)', dice $($dice -join ','))." }
-    if ($save.d20 -isnot [array] -or $dice.Count -ne 3 -or $dice[0] -ne $dice[2] -or [int]$dice[1] -eq 20 -or $save.stat -ne $save.own + 4 -or $save.dc -ne 100 -or $save.passed -ne ([int]$dice[0] -eq 20)) { throw "The answered save is not a second die at 4 more ($($dice -join ','), $($save.stat) for $($save.own))." }
+    if ($save.d20 -isnot [array] -or $dice.Count -ne 3 -or $dice[0] -ne $dice[2] -or [int]$dice[1] -eq 20 -or !(Test-KmcPlanInteger $save.beforeWard) -or $save.stat -ne $save.beforeWard + 4 -or $save.dc -ne 100 -or $save.passed -ne ([int]$dice[0] -eq 20)) { throw "The answered save is not a second die at 4 more ($($dice -join ','), $($save.stat) on $($save.beforeWard) with sheet $($save.own))." }
     $had = @(Get-KmcOwnTimed $Answer.before $Until -Ours); $now = @(Get-KmcOwnTimed $Answer.after $Until -Ours); $cost = $script:KmcOwnWindow, $script:KmcOwnOwed; $owed = @($now | Where-Object { $cost -ccontains $_.buff })
     if (@($had | Where-Object { $cost -ccontains $_.buff }).Count) { throw 'An immediate action was owed before the failed save.' }
     if ((@($owed | ForEach-Object { $_.buff } | Sort-Object) -join ',') -cne (@($cost | Sort-Object) -join ',') -or @($owed | Where-Object { $_.unit -cne $Answer.unit -or $_.caster -cne $Answer.unit -or $_.source -cne '' -or $_.rank -ne 1 -or [Math]::Abs($_.end - [double]$Answer.after.gameSeconds - 6) -gt 0.01 }).Count -or
@@ -614,7 +615,13 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
           Write-Host ("OWN first frame after the load: " + $(if ($back.late) { "no mounted pair yet, it came back $($back.late) frame(s) later; then: " }) + "pair $($shown.state), seated $($shown.seated), rider at $(@($shown.riderAt) -join ' '), mount at $(@($shown.mountAt) -join ' ')" + $(if ($null -ne $gap) { ", {0:0.00} m apart" -f $gap })) }
         { if (!$turns) { Assert-KmcOwnAnswer $p.answer $p.later (Get-KmcOwnLoadedPair $p).pair (Get-KmcOwnUntil $p) } }
         { $until = Get-KmcOwnUntil $p; $pair = (Get-KmcOwnLoadedPair $p).pair; Assert-KmcOwnRecord $p.final 'the final record' -Whole -Calm:(!$turns)
-          if ($turns) { Assert-KmcOwnRounds $p.rounds $p.mode $p.first $p.final $pair $until } else { Assert-KmcOwnExpiries $p.expiries $p.expiryCalm $p.answer.after $p.final $pair $until }
+          if ($turns) {
+              Assert-KmcOwnRounds $p.rounds $p.mode $p.first $p.final $pair $until
+              $ended = $p.endedPair
+              if ($ended -isnot [array] -or $ended.Count -ne 5 -or $ended[0] -isnot [string] -or $ended[0] -cne $pair.rider -or
+                  $ended[1] -isnot [string] -or $ended[1] -cne $pair.mount -or !(Test-KmcPlanInteger $ended[2]) -or $ended[2] -lt 1 -or
+                  $ended[3] -isnot [bool] -or !$ended[3] -or $ended[4] -isnot [bool] -or !$ended[4]) { throw 'Missing finalized pair or live partner context.' }
+          } else { Assert-KmcOwnExpiries $p.expiries $p.expiryCalm $p.answer.after $p.final $pair $until }
           if (@(Get-KmcOwnTimed $p.final $until -Ours).Count) { throw 'The final record still holds an effect.' }
           Assert-KmcOwnRoster $p.final $p.first $until 'the final record' -Whole; Assert-KmcOwnReturned $p.first $p.final; [void](Assert-KmcOwnPair $p.final 'the final record' $pair -Seated:(!$turns)) }
         { Assert-KmcPartyPeace $p.peace }

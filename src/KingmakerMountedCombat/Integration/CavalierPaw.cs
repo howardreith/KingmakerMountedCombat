@@ -467,10 +467,17 @@ namespace KingmakerMountedCombat.Integration
             return history != null && history.Count == 1 && Imposed.GetValue(die) == null && ReferenceEquals(save.D20.RollHistory, history);
         }
 
+        // The isolated save probe targets one rule by reference. Observe the
+        // live Will value before adding competence, while other bonuses still
+        // apply. The sheet after the event has lost temporary modifiers.
+        [ThreadStatic] internal static RuleSavingThrow Observed;
+        [ThreadStatic] internal static int? BeforeWard;
+
         // The save's own statistic with the bonus, which stands on the recipient only while it is read.
         internal static int Statistic(RuleSavingThrow save, int competence, GameLogicComponent source)
         {
             var stat = save.Initiator.Stats.GetStat(save.StatType);
+            if (ReferenceEquals(Observed, save)) BeforeWard = stat.ModifiedValueWithDisabledBonuses();
             var bonus = stat.AddModifier(competence, source, ModifierDescriptor.Competence);
             try { return stat.ModifiedValueWithDisabledBonuses(); }
             finally { bonus.Remove(); }

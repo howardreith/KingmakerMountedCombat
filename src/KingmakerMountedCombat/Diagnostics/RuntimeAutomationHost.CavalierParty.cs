@@ -237,9 +237,38 @@ namespace KingmakerMountedCombat.Diagnostics
             // The turn-based run records its final state itself, before its preferences are restored.
             if (party["final"] == null) party["final"] = PartyLook(game, graph, all);
             // A mounted pair's turn and controls settle before the finish reads them.
-            wait = OwnReload ? PlanWait(PlanControlsSettled, 20, "the settled pair") : null;
+            wait = OwnReload ? PlanWait(RuntimeRequest.OwnTurns(request.RunId) ? (Func<bool>)OwnAfterTurns : PlanControlsSettled, 20, "the settled pair") : null;
             while (wait?.MoveNext() == true) { PartyCustody(game); yield return null; }
         }
+
+        // FinishPairedActivation retires the partner context but retains the finalized
+        // identity until combat ends. Never wait for exploration during a native turn.
+        private static bool OwnActorsEnded(bool final, bool split, bool rider, bool mount)
+            => final && !split && rider && mount;
+
+        private bool OwnPairEnded(bool record)
+        {
+            var world = relationship.World;
+            if (nativeControls.HasUnsettledRelationshipTransition || nativeControls.PoisonedExecutionContextCount != 0 ||
+                world.UnifiedTurn.HasUnsettledPreparation || pairedPartnerContextPresentProvider()) return false;
+            MountedPairServices ended = null;
+            foreach (var pair in world.Pairs)
+            {
+                var participant = pair.Participant;
+                if (participant == null || participant.PartnerContext != null) return false;
+                if (participant.ActivationIdentity == null) continue;
+                if (ended != null || !OwnActorsEnded(participant.ActivationFinalized, participant.ActivationSplit,
+                    participant.PairedActorEnded(pair.Relationship.Rider), participant.PairedActorEnded(pair.Relationship.Mount))) return false;
+                ended = pair;
+            }
+            if (ended == null) return false;
+            if (record) party["endedPair"] = new JArray(ended.Relationship.Rider.UniqueId, ended.Relationship.Mount.UniqueId,
+                ended.Participant.ActivationSequence, ended.Participant.ActivationFinalized, ended.Participant.PartnerContext == null);
+            return true;
+        }
+
+        private bool OwnAfterTurns() => PlanControlsSettled() ||
+            (Game.Instance.Player.IsInCombat && Game.Instance.IsPaused && OwnPairEnded(false));
 
         private static bool OwnTurnComplete(bool effects, bool settled, bool participant, bool paired)
             => !effects && settled && participant && !paired;
@@ -291,8 +320,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     // The last effect can expire on the rider's turn while the pair is still active.
                     // Pausing there strands the activation. Stay inside the bounded native End loop
                     // through a recorded non-pair turn, before restoring mode or pausing combat.
-                    if (OwnReload && OwnTurnComplete(PartyEffects(all), PlanControlsSettled(),
-                        unit != null && all.Contains(unit), unit != null && relationship.World.ForActor(unit) != null))
+                    if (OwnReload && OwnTurnComplete(PartyEffects(all), OwnPairEnded(false),
+                        unit != null && all.Contains(unit), unit != null && relationship.World.ForActor(unit) != null) && OwnPairEnded(true))
                         break;
                     if (unit != null && !ReferenceEquals(turn, ended) && unit.IsDirectlyControllable && unit.Commands.Empty && !unit.AreHandsBusyWithAnimation &&
                         turn.CanEndTurnAndNoActing() && !controller.WaitingForUI && Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) == null)

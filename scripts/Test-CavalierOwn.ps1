@@ -260,7 +260,10 @@ Refuse $readCold $real 'The answer changes a feat loan' 'another borrowed feat i
     (Row $e.cold.party.answer.after 'main').loans[0][0] = 'Outflank:flipped'
 }
 Refuse $readCold $real 'did not answer' 'a restored ward that stays silent' { param($e) $a = & $hit $e; $a.saves[0].reroll = $null; $a.saves[0].d20 = 10; $a.after = Copy-Evidence $a.before }
-Refuse $readCold $real 'a second die at 4 more' 'an answer without its bonus' { param($e) $a = & $hit $e; $a.saves[0].stat = $a.saves[0].own }
+Refuse $readCold $real 'a second die at 4 more' 'an answer without its bonus' { param($e) $a = & $hit $e; $a.saves[0].stat = $a.saves[0].beforeWard }
+Refuse $readCold $real 'a second die at 4 more' 'the Ward statistic is not an array' { param($e) $s = (& $hit $e).saves[-1]; $s.beforeWard=@($s.beforeWard) }
+Refuse $readCold $real 'a second die at 4 more' 'a fifth point from the Ward' { param($e) $s = (& $hit $e).saves[-1]; $s.stat=$s.beforeWard+5 }
+Refuse $readCold $real 'malformed Ward' 'the roll changed the sheet' { param($e) $s = (& $hit $e).saves[-1]; $s.sheet++ }
 Refuse $readCold $real 'did not cost the immediate action' 'an answer that costs nothing' { param($e) Without (& $hit $e).after 'main' 'Window' }
 Refuse $readCold $real 'did not cost the immediate action' 'an answer owed for twelve seconds' { param($e) $r = Effect (& $hit $e).after 'main' 'Window'; $r[4] = [double]$r[4] + 6 }
 Refuse $readCold $real 'did not cost the immediate action' 'a window without the Swift action owed beside it' { param($e) Without (& $hit $e).after 'main' 'MountedCombatOwed' }
@@ -292,6 +295,10 @@ Refuse $readCross $real 'brought back another pair' 'the same two as a new pair'
 }
 
 # Turn by turn.
+Refuse $readCold $turns 'finalized pair' 'a third party activation' { param($e) $e.cold.party.endedPair[0]=$ids.main.id }
+Refuse $readCold $turns 'finalized pair' 'no final activation' { param($e) $e.cold.party.endedPair[2]=0 }
+Refuse $readCold $turns 'finalized pair' 'still active' { param($e) $e.cold.party.endedPair[3]=$false }
+Refuse $readCold $turns 'finalized pair' 'partner context left' { param($e) $e.cold.party.endedPair[4]=$false }
 Refuse $readCold $turns 'not set and restored' 'a preference that was not returned' { param($e) $e.cold.party.mode[2] = $false }
 foreach ($slot in 0..3) {
     Refuse $readCold $turns 'not set and restored' "an empty preference array in slot $slot" { param($e) $e.cold.party.mode[$slot] = @() }
