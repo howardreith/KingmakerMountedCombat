@@ -721,8 +721,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
                             if (turn != null)
                             {
-                                input.Predict(turn);
-                                result["preview"] = NativeOrdinaryAttackTrace.CapturePreview(turn);
+                                result["preview"] = NativeOrdinaryAttackTrace.CapturePreview(turn, input);
                                 result["predictionRadius"] = turn.ActionsStates.ApproachRadius;
                                 result["step"] = turn.EnabledFiveFootStep;
                                 result["full"] = turn.EnabledFullAttack;
@@ -741,9 +740,14 @@ namespace KingmakerMountedCombat.Diagnostics
                             MountedPairSingleAttack.ObservedTarget = target.UniqueId;
                         }
                         var issued = pair.StockAttackIntentStartCount;
+                        var participant = crowd ? relationship.World.UnifiedTurn.Find(actor) : null;
+                        var overrides = participant?.AdmittedAttackClickCount;
                         result["clicked"] = input.Click();
                         if (crowd)
                         {
+                            result["overrides"] = participant?.AdmittedAttackClickCount - overrides;
+                            if (participant?.AdmittedAttackClickCount > overrides)
+                                result["overrideReason"] = participant.LastAttackClickDecision;
                             result["inputKind"] = "assigned";
                             result["ignored"] = input.Ignored;
                             result["handler"] = input.Handler;
@@ -788,7 +792,7 @@ namespace KingmakerMountedCombat.Diagnostics
                                 ["heading"] = mount.Orientation, ["target"] = StrikeXYZ(target.Position),
                                 ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
                                 ["slot"] = CavalierPlanTrace.Id(slot), ["live"] = live,
-                                ["end"] = terminal == null ? null : JObject.FromObject(terminal),
+                                ["end"] = terminal,
                                 ["movement"] = Movement(),
                                 ["debt"] = new JArray(actor.CombatState.Cooldown.StandardAction, actor.CombatState.Cooldown.MoveAction,
                                     mount.CombatState.Cooldown.StandardAction, mount.CombatState.Cooldown.MoveAction),

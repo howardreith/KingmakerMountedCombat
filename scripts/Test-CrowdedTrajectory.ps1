@@ -6,10 +6,13 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CrowdedTrajectory.ps1')
 
 # Serialize the producer's actual end record with controlled lifecycle inputs.
-$type = Add-Type -Path (Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/CrowdedMoveEnd.cs') -PassThru
+$paths = [xml](Get-Content -Raw (Join-Path $PSScriptRoot '../LocalGamePaths.props'))
+$json = Join-Path $paths.Project.PropertyGroup.KingmakerInstallDir 'Kingmaker_Data/Managed/Newtonsoft.Json.dll'
+[void][Reflection.Assembly]::LoadFrom($json)
+$type = Add-Type -Path (Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/CrowdedMoveEnd.cs') -ReferencedAssemblies $json -PassThru
 function New-CrowdedEnd([string]$Status='Success', [bool]$InRange=$false) {
     $end = $type::Capture(15,$true,$Status,$InRange)
-    ConvertFrom-Json -InputObject (ConvertTo-Json $end -Compress)
+    ConvertFrom-Json -InputObject $end.ToString()
 }
 if ($null -ne $type::Capture(15,$false,'Success',$false)) { throw 'Unfinished carrier recorded a result' }
 # Synthetic geometry only. Keep the order, ownership, timing and frame
@@ -143,10 +146,10 @@ Assert-KmcCrowdedGate $flat Admitted
 Write-Output 'PASS flat contradiction refused and elevated stationary admission recognized'
 
 $click = [pscustomobject]@{ turnBased=$true; ignored=$false; assignedTarget='one'; routed='one'
-    preview=@{highlighted='one';target='one'}; movementBefore=@(0,0,0,0)
+    preview=@{highlighted='one';target='one';executor='rider';events=1;conflict=$false}; movementBefore=@(0,0,0,0)
     samples=@(@{movement=@(0,0,0,0);debt=@(6,0,0,0)}) }
-Assert-KmcOrdinaryClick $click $true rest
-foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','routed') {
+Assert-KmcOrdinaryClick $click $true rest rider
+foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','routed','missing-route','foreign','absent','conflict','bool-id','array-id') {
     $c = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 6 $click)
     switch ($bad) {
         debt { $c.samples[0].debt[3]=6 }
@@ -156,8 +159,14 @@ foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','rou
         missing { $c.preview.target=$null }
         ignored { $c.ignored=$null }
         routed { $c.routed='two' }
+        missing-route { $c.routed=$null }
+        foreign { $c.preview.executor='horse' }
+        absent { $c.preview.events=0 }
+        conflict { $c.preview.conflict=$true }
+        bool-id { $c.preview.executor=$true }
+        array-id { $c.preview.target=@() }
     }
-    try { Assert-KmcOrdinaryClick $c $true rest }
+    try { Assert-KmcOrdinaryClick $c $true rest rider }
     catch { if ($_.Exception.Message -notmatch 'Unexpected Move|UNQUALIFIED|Foreign routed') { throw }; continue }
     throw "Accepted contradictory $bad"
 }

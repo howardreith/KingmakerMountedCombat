@@ -1,12 +1,17 @@
 # All coordinates are world metres. Only an open retreat has an outward
 # direction requirement. Never infer a usable retreat from net displacement.
-function Assert-KmcOrdinaryClick($Result, [bool]$TurnBased, [string]$Motion) {
+function Assert-KmcOrdinaryClick($Result, [bool]$TurnBased, [string]$Motion, [string]$Rider) {
     if ($Result.turnBased -isnot [bool] -or $Result.turnBased -ne $TurnBased -or
         ($Result.routed -and $Result.routed -cne $Result.assignedTarget)) { throw 'Foreign routed target or mode' }
     if (!$TurnBased) { return }
-    if ($Result.ignored -isnot [bool] -or $Result.ignored -or !$Result.assignedTarget -or
-        $Result.preview.highlighted -cne $Result.assignedTarget -or $Result.preview.target -cne $Result.assignedTarget) {
-        throw 'UNQUALIFIED. Need a matching hover, prediction and accepted TB click.'
+    $preview = $Result.preview
+    if ($Result.ignored -isnot [bool] -or $Result.ignored -or $Result.assignedTarget -isnot [string] -or !$Result.assignedTarget -or
+        $preview.highlighted -isnot [string] -or $preview.target -isnot [string] -or
+        $preview.executor -isnot [string] -or $Result.routed -isnot [string] -or
+        $preview.highlighted -cne $Result.assignedTarget -or $preview.target -cne $Result.assignedTarget -or
+        !$Rider -or $preview.executor -cne $Rider -or !(Test-KmcPlanInteger $preview.events) -or $preview.events -lt 1 -or
+        $preview.conflict -isnot [bool] -or $preview.conflict -or $Result.routed -cne $Result.assignedTarget) {
+        throw 'UNQUALIFIED. Need a matching hover, predicted rider and target, and accepted TB click.'
     }
     if ($Motion -cne 'rest') { return }
     $before = $Result.movementBefore
