@@ -671,7 +671,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         result["samples"] = samples;
                         result["assignedTarget"] = target.UniqueId;
-                        result["dispatchFrame"] = Time.frameCount;
+                        result["dispatchFrame"] = planTrace.Frame;
                         result["bodies"] = new JArray(actor.View.Corpulence, mount.View.Corpulence, target.View.Corpulence);
                         var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
                         if (turn != null)
@@ -693,7 +693,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         var move = command?.DelegatedMove;
                         samples.Add(new JObject
                         {
-                            ["frame"] = Time.frameCount, ["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move),
+                            ["frame"] = planTrace.Frame, ["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move),
                             ["rider"] = StrikeXYZ(actor.Position), ["eye"] = StrikeXYZ(actor.EyePosition), ["horse"] = StrikeXYZ(mount.Position),
                             ["heading"] = mount.Orientation, ["target"] = StrikeXYZ(target.Position),
                             ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
