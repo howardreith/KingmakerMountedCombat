@@ -373,9 +373,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
         // order's movement is one entry of walks.
-        private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
+        private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result) =>
+            PlanWalk(actor, PlanOnSurface(PlanLanePoint(lane)), result);
+
+        private IEnumerator PlanWalk(UnitEntityData actor, Vector3 goal, JObject result)
         {
-            var goal = PlanOnSurface(PlanLanePoint(lane));
             result["goal"] = StrikeXYZ(goal);
             var mover = PlanMountOf(actor) ?? actor;
             var walks = new JArray();
@@ -401,6 +403,95 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);
+        }
+
+        // A cold run has no arena or displacement permission. Find a clear
+        // five-metre stretch from the actual restored horse on the navmesh.
+        private static Vector3 LionGoal(Game game, UnitEntityData rider, UnitEntityData horse)
+        {
+            var start = horse.Position;
+            var width = horse.View.Corpulence + .4f;
+            var others = game.State.Units.Where(u => u != rider && u != horse && u.IsInGame && u.View != null).ToArray();
+            for (int angle = 0; angle < 360; angle += 15)
+            {
+                var along = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+                var side = Vector3.Cross(Vector3.up, along);
+                Vector3 end;
+                if (!PlanGround(start + along * 5f, out end) || ObstacleAnalyzer.TraceAlongNavmesh(start, end) != end) continue;
+                if (others.Any(u => {
+                    var delta = PlanFlat(u.Position - start);
+                    return (delta - along * Mathf.Clamp(Vector3.Dot(delta, along), 0f, 5f)).magnitude <= width + u.View.Corpulence;
+                })) continue;
+                if (Enumerable.Range(0, 6).All(i => {
+                    var p = Vector3.Lerp(start, end, i / 5f);
+                    return new[] { width, -width }.All(w => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(p, p + side * w), p + side * w) < .05f);
+                })) return PlanOnSurface(end);
+            }
+            throw new InvalidOperationException("No clear Lion ground order from the restored location");
+        }
+
+        // Keep the untouched terminal restoration sample. Only now may the
+        // diagnostic issue controls. Bind each order to the original objects.
+        private IEnumerator LionRide(Game game, CavalierClassGraph graph, JObject use)
+        {
+            var loaded = relationship.World.Registry.Owners.Single();
+            var rider = loaded.Rider;
+            var horse = loaded.Mount;
+            if (!ReferenceEquals(horse, rider.Descriptor.Pet) || !ReferenceEquals(horse.Descriptor.Master.Value, rider) ||
+                !rider.Descriptor.Progression.Classes.Any(c => c.Archetypes.Any(a => a.AssetGuid == "25d03c8015ffc2c5485ec5a7251a176b")) ||
+                loaded.Boundary.Runtime?.MovementAgent?.RiderOnSaddle() != true)
+                throw new InvalidOperationException("No restored Lion on its own horse");
+            var rows = new JArray();
+            use["steps"] = rows;
+            planSelection = SelectionManager.Instance.SelectedUnits.ToArray();
+            var current = loaded;
+            try
+            {
+                foreach (var action in new[] { "down", "remount", "move", "finish" })
+                {
+                    yield return PlanFrames(1);
+                    var result = new JObject();
+                    var row = new JObject { ["action"] = action, ["frame"] = Time.frameCount, ["rider"] = rider.UniqueId,
+                        ["horse"] = horse.UniqueId, ["result"] = result };
+                    rows.Add(row);
+                    if (action == "remount")
+                    {
+                        if (relationship.World.Registry.Owners.Any()) throw new InvalidOperationException("Stale Lion seat");
+                        yield return PlanMount(rider, result);
+                        current = relationship.World.Registry.Owners.Single();
+                        if (current.Id == loaded.Id) throw new InvalidOperationException("Stale Lion relationship");
+                    }
+                    else if (action == "move")
+                    {
+                        var start = horse.Position;
+                        var walk = PlanFlatten(PlanWalk(rider, LionGoal(game, rider, horse), result), () =>
+                        {
+                            if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) ||
+                                !ReferenceEquals(current.Mount, horse) || !ReferenceEquals(current.Rider, rider))
+                                throw new InvalidOperationException("Lion lost its mounted pair during the order");
+                            if (result["moving"] == null && CavalierMoverSpeed.Walks(horse) && BannerDistance(start, horse.Position) > 1f)
+                                result["moving"] = new JObject { ["frame"] = Time.frameCount, ["pairs"] = OwnPairs() };
+                        });
+                        yield return walk;
+                        if (result["moving"] == null) throw new InvalidOperationException("No mounted Lion path observed");
+                    }
+                    else
+                    {
+                        if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) || !ReferenceEquals(current.Mount, horse))
+                            throw new InvalidOperationException("Lion dismount targets another pair");
+                        yield return PlanDismount(rider, result);
+                    }
+                    yield return PlanFrames(2);
+                    bool down = action == "down" || action == "finish";
+                    yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && horse.Commands.Empty &&
+                        (down ? !relationship.World.Registry.Owners.Any() : ReferenceEquals(relationship.World.Registry.FindActive(rider), current) &&
+                            current.Boundary.Runtime?.MovementAgent?.RiderOnSaddle() == true), 20, "settled Lion controls after " + action);
+                    if (!ReferenceEquals(rider.Descriptor.Pet, horse) || !ReferenceEquals(horse.Descriptor.Master.Value, rider))
+                        throw new InvalidOperationException("Lion companion changed");
+                    row["state"] = OwnLook(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId), true);
+                }
+            }
+            finally { use["reselected"] = PlanReselect(); }
         }
 
         // ---- injected setup

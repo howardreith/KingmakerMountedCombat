@@ -3,6 +3,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierOwn.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierStrikeAttempts.ps1')
 
 # Synthetic controls only. Read identities from the same service the diagnostic host uses.
 $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Integration/NativeMountedControlService.cs'))
@@ -38,6 +39,15 @@ function Verify([string]$Name, [scriptblock]$Change, [bool]$Accept = $false) {
     "PASS $Name $errorText"
 }
 Verify 'exact owners and mounted rider' {} $true
+function Set-LionEnd($f,$r) {
+    $f.game | Add-Member -NotePropertyMembers @{runId='cav08-lion-cold-03';relationshipState='Unmounted'}
+    $f.holder.party | Add-Member -NotePropertyName ride -NotePropertyValue @{steps=@(1,2,3,@{action='finish';state=@{pairs=@()}})}
+    $r.facts = (Owner A $onFoot).facts
+}
+Verify 'Lion ends on foot' { param($f,$r) Set-LionEnd $f $r } $true
+Verify 'Lion stale final pair' { param($f,$r) Set-LionEnd $f $r; $f.holder.party.ride.steps[3].state.pairs=$f.holder.party.final.pairs }
+Verify 'Lion stale controls' { param($f,$r) Set-LionEnd $f $r; $r.facts=(Owner A $riding).facts }
+Verify 'Lion stale game state' { param($f,$r) Set-LionEnd $f $r; $f.game.relationshipState='Mounted' }
 Verify 'reordered controls' { param($f,$r) [array]::Reverse($r.facts) } $true
 foreach ($kind in $riding) {
     Verify "missing $kind" { param($f,$r) $r.facts = @($r.facts | Where-Object kind -CNE $kind) }
@@ -53,7 +63,6 @@ Verify 'wrong rider' { param($f) $f.holder.party.final.pairs[0].rider = 'B' }
 Verify 'paired controls off' { param($f) $f.game.shippedPairedActivationEnabled = $false }
 Verify 'movement off' { param($f) $f.game.movementExperimentEnabled = $false }
 # A retained identity at finish is legitimate only for the same finalized turn.
-. (Join-Path $PSScriptRoot 'runtime/CavalierStrikeAttempts.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 function Verify-Terminal([string]$Name, [scriptblock]$Change, [bool]$Accept = $false) {
     $g = [pscustomobject]@{scenario='cavalier-own-cold';runId='cav08-own-cold-10';relationshipState='Mounted'

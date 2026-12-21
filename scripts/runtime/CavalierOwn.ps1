@@ -466,7 +466,7 @@ function Assert-KmcLionGrant($Unit, [string]$Fact, $Source, $Sheet = $null) {
         $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "Wrong Lion grant source for $Fact." }
 }
 
-function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
+function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down) {
     $name = 'Lion bond'
     $rider = Get-KmcOwnUnit $State $Pair.rider $name
     $horse = Get-KmcOwnUnit $State $Pair.mount $name
@@ -512,7 +512,13 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
     foreach ($id in $rider.id,$horse.id) {
         if (@($t.partyWithPets | Where-Object { $_ -ceq $id }).Count -ne 1) { throw 'Missing Lion party member.' }
     }
-    if (!$First) {
+    if ($Down) {
+        if ($First -or $State.pairs -isnot [array] -or $State.pairs.Count -or
+            $t.mounted -isnot [bool] -or $t.mounted -or $t.controlSettled -isnot [bool] -or !$t.controlSettled) {
+            throw 'Lion still seated or not settled after dismount.'
+        }
+        Assert-KmcOwnLines @('f053faad986631688defa003cd7bda0e','26151090ad4744ea96dbb7e0537a4a7f') $live.controls 'Lion dismounted controls'
+    } elseif (!$First) {
         if ($t.mounted -isnot [bool] -or !$t.mounted -or $t.controlSettled -isnot [bool] -or !$t.controlSettled) { throw 'Lion is not mounted with settled controls.' }
         Assert-KmcOwnLines @('26151090ad4744ea96dbb7e0537a4a7f','27364df661b3c121eabb97a31aa73a83','3af2b81f4d72bbb30501fa730fcdf36e',
             'd79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e') $live.controls 'Lion mounted controls'
@@ -524,6 +530,76 @@ function Assert-KmcLionTransfer($Saved, $Loaded, $Pair) {
     # Equality across the boundary cannot establish a correct companion level.
     Assert-KmcLionSnapshot $Saved $Pair
     Assert-KmcLionSnapshot $Loaded $Pair -First
+}
+
+function Get-KmcLionDistance($A,$B) {
+    foreach ($point in $A,$B) {
+        if ($point -isnot [array] -or $point.Count -ne 3) { throw 'Missing Lion coordinates.' }
+        foreach ($value in $point) { [void](Get-KmcOwnNumber $value 'Lion position') }
+    }
+    return [Math]::Sqrt([Math]::Pow($A[0]-$B[0],2) + [Math]::Pow($A[2]-$B[2],2))
+}
+
+function Assert-KmcLionRide($Party,$Original) {
+    $ride = $Party.ride
+    if ($ride -isnot [pscustomobject] -or $ride.reselected -isnot [bool] -or !$ride.reselected -or
+        $ride.steps -isnot [array] -or $ride.steps.Count -ne 4) { throw 'Missing Lion cold controls or selection restoration.' }
+    $frame = $Party.final.frame
+    $pair = $Original
+    for ($i = 0; $i -lt 4; $i++) {
+        $row = $ride.steps[$i]; $result = $row.result; $state = $row.state
+        if ($row.action -isnot [string] -or $row.action -cne @('down','remount','move','finish')[$i] -or
+            $row.rider -isnot [string] -or $row.horse -isnot [string] -or $row.rider -cne $Original.rider -or $row.horse -cne $Original.mount -or
+            !(Test-KmcPlanInteger $row.frame) -or !(Test-KmcPlanInteger $state.frame) -or $row.frame -le $frame -or $state.frame -le $row.frame) {
+            throw 'Wrong Lion cold action, actor or frame.'
+        }
+        $frame = $state.frame
+        $down = $i -in 0,3
+        if ($down -and ($result.dismounted -isnot [bool] -or !$result.dismounted)) { throw 'Missing Lion dismount.' }
+        if ($i -eq 1) {
+            $pair = Get-KmcLionSavedPair $result.pair
+            if (!(Test-KmcOwnPairIdentity $pair) -or $pair.rider -cne $Original.rider -or $pair.mount -cne $Original.mount -or
+                $pair.id -ceq $Original.id) { throw 'Stale or substituted Lion remount.' }
+        }
+        Assert-KmcLionSnapshot $state $pair -Down:$down
+        if ($i -ne 2) { continue }
+        $start = $ride.steps[1].state.pairs[0]; $end = $state.pairs[0]; $moving = $result.moving
+        if (!(Test-KmcPlanInteger $moving.frame) -or $moving.frame -le $row.frame -or $moving.frame -ge $state.frame -or
+            !(Test-KmcPlanInteger $result.orders) -or $result.orders -lt 1 -or $result.orders -gt 3 -or
+            $result.walks -isnot [array] -or $result.walks.Count -ne $result.orders) { throw 'Missing Lion ground order.' }
+        # During the walk the observer captures only the moving pair. Check
+        # its identity and saddle against the same actors as the arrival.
+        [void](Assert-KmcOwnPair ([pscustomobject]@{ pairs=$moving.pairs; units=$state.units }) 'during Lion movement' $pair -Seated)
+        $walked = 0.0; $frames = 0
+        foreach ($walk in $result.walks) {
+            if ($walk -isnot [array]) { throw 'Malformed Lion walk.' }
+            foreach ($part in $walk) {
+                if ($part -isnot [array] -or $part.Count -ne 5 -or !(Test-KmcPlanInteger $part[3]) -or
+                    !(Test-KmcPlanInteger $part[4]) -or $part[4] -gt $part[3] -or $part[4] -lt 0 -or
+                    (Get-KmcOwnNumber $part[0] 'walk distance') -le 0) { throw 'Malformed Lion pace.' }
+                $walked += $part[0]; $frames += $part[4]
+            }
+        }
+        $gap = Get-KmcLionDistance $result.goal $end.mountAt
+        if ($walked -lt 3 -or $frames -lt 2 -or $gap -ge 1 -or [Math]::Abs($gap - (Get-KmcOwnNumber $result.gap 'Lion arrival')) -gt 0.01 -or
+            (Get-KmcLionDistance $start.mountAt $moving.pairs[0].mountAt) -lt 0.9 -or
+            (Get-KmcLionDistance $start.mountAt $end.mountAt) -lt 3 -or (Get-KmcLionDistance $start.riderAt $end.riderAt) -lt 3) {
+            throw 'No verified Lion mounted movement.'
+        }
+    }
+}
+
+function Assert-KmcLionRetirement($Producer,$Party) {
+    $respec = @($Producer.plan.steps | Where-Object id -ceq 'retrain')
+    if ($respec.Count -ne 1 -or $respec[0].result.mount -isnot [array] -or $respec[0].result.mount.Count -ne 2) { throw 'Missing Lion replacement.' }
+    $old,$new = $respec[0].result.mount
+    if ($old -isnot [string] -or !$old -or $old -ceq $new -or $new -isnot [string] -or $new -cne $Party.final.pairs[0].mount) {
+        throw 'Wrong Lion replacement.'
+    }
+    foreach ($state in @($Party.first,$Party.settled,$Party.later,$Party.final) + @($Party.ride.steps.state)) {
+        if ($state.worldIds -isnot [array] -or $old -cin $state.worldIds -or $new -cnotin $state.worldIds -or
+            $old -cin $state.units.id -or $old -cin $state.bondTrace[0].partyWithPets) { throw 'Retired Lion horse or missing replacement in the loaded world.' }
+    }
 }
 
 function Assert-KmcLionCold($Request, $Cold) {
@@ -549,6 +625,12 @@ function Assert-KmcLionCold($Request, $Cold) {
     }
     if ($p.first.gameSeconds -lt (Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock') - 0.001 -or
         $p.later.gameSeconds - $p.settled.gameSeconds -lt 1) { throw 'Inconsistent Lion reload clock.' }
+    Assert-KmcLionRide $p $back.pair
+    foreach ($row in $p.ride.steps) {
+        Assert-KmcOwnRecord $row.state $row.action -Whole -Calm
+        Assert-KmcOwnSame $previous $row.state $until $row.action -Whole
+        $previous = $row.state
+    }
     Assert-KmcPartyPeace $p.peace
 }
 
@@ -630,6 +712,10 @@ function Assert-KmcOwnFinalActivation($Game, $Party) {
 function Assert-KmcOwnControlLeases($Game, $Holder) {
     $ids = @(Get-KmcOwnControlOwners $Holder)
     $pairs = @($Holder.party.final.pairs)
+    $lion = $null -ne $Game.PSObject.Properties['runId'] -and (Test-KmcLionReload $Game.runId)
+    if ($lion -and ($Game.relationshipState -cne 'Unmounted' -or $Holder.party.ride.steps.Count -ne 4 -or
+        $Holder.party.ride.steps[3].action -cne 'finish' -or $Holder.party.ride.steps[3].state.pairs -isnot [array] -or
+        $Holder.party.ride.steps[3].state.pairs.Count)) { throw 'OWN Lion controls need the final dismount.' }
     if ($Game.movementExperimentEnabled -ne $true -or $Game.shippedPairedActivationEnabled -ne $true -or
         $pairs.Count -ne 1 -or $pairs[0].state -cne 'Mounted' -or $pairs[0].rider -cnotin $ids) {
         throw 'OWN needs its paired control preset and one mounted Cavalier.'
@@ -647,7 +733,7 @@ function Assert-KmcOwnControlLeases($Game, $Holder) {
         $id = [string]$row.unit
         if ($seen.ContainsKey($id)) { throw 'Duplicate OWN control owner row.' }
         $seen[$id] = $true
-        $wanted = @(if ($id -ceq $pairs[0].rider) {
+        $wanted = @(if (!$lion -and $id -ceq $pairs[0].rider) {
             'Dismount','MountState','RiderPrimary','MountPrimary','MountedCharge'
         } elseif ($id -cin $ids) { 'MountCompanion','MountState' })
         $actual = @(foreach ($fact in $row.facts) {
@@ -865,6 +951,7 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
           $expected = $q.atSave
           if ($Request.runId -cin 'cav08-lion-cold-01','cav08-lion-cold-03') {
               Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0]
+              Assert-KmcLionRetirement $Producer $p
           }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }
           Assert-KmcOwnSame $expected $p.first $until 'the save and load' -Whole }

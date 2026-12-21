@@ -215,6 +215,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var rider = all.Single(u => u.Descriptor.Progression.Classes.Any(c =>
                     c.Archetypes.Any(a => a.AssetGuid == "25d03c8015ffc2c5485ec5a7251a176b")));
                 state["lion"] = PlanSheet(rider, graph);
+                state["worldIds"] = new JArray(game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>())
+                    .Distinct().Select(u => u.UniqueId).ToArray());
                 new RespecTrace(this, rider, state).Read("settled");
             }
             return state;

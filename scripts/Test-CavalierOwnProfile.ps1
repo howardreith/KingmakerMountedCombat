@@ -188,6 +188,55 @@ foreach ($wrong in 1,3) {
     Deny-Example { Assert-KmcLionTransfer $savedLion $loadedLion $mounted } 'Wrong Lion'
 }
 Confirm-Condition $true 'one mounted rebuilt Lion'
+# Synthetic snapshots of a restored relationship, followed by a new one.
+function New-LionState([int]$Frame, [int]$Distance, [switch]$Down) {
+    $s = $example | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    $s | Add-Member -NotePropertyName worldIds -NotePropertyValue @('r','h')
+    $s.frame = $Frame; $s.bondTrace[0].frame = $Frame
+    if ($Down) {
+        $s.bondTrace[0].mounted = $false
+        $s.bondTrace[0].live.controls = @('f053faad986631688defa003cd7bda0e','26151090ad4744ea96dbb7e0537a4a7f')
+        $s.pairs = @()
+    } elseif ($Frame -gt 7) {
+        $s.pairs[0].id = 'fbcd797053914dc680bc63a2804468d3'
+        $s.pairs[0].riderAt[0] += $Distance; $s.pairs[0].mountAt[0] += $Distance
+    }
+    return $s
+}
+$actions = @(
+    @{action='down';frame=8;rider='r';horse='h';result=@{dismounted=$true};state=New-LionState 10 0 -Down}
+    @{action='remount';frame=12;rider='r';horse='h';state=New-LionState 20 0
+      result=@{pair=@{id='fbcd7970-5391-4dc6-80bc-63a2804468d3';generation=2;rider='r';mount='h'}}}
+    @{action='move';frame=21;rider='r';horse='h';state=New-LionState 30 5
+      result=@{orders=1;goal=@(6,2,3);gap=0;walks=,(,@(5,1,30,6,5));moving=New-LionState 25 2}}
+    @{action='finish';frame=31;rider='r';horse='h';result=@{dismounted=$true};state=New-LionState 40 5 -Down}
+)
+$rideData = @{first=New-LionState 1 0;settled=New-LionState 3 0;later=New-LionState 5 0;final=New-LionState 7 0
+    ride=@{reselected=$true;steps=$actions}} | ConvertTo-Json -Depth 18
+function Test-LionRide([scriptblock]$Change) {
+    $p = $rideData | ConvertFrom-Json
+    $rows = $p.ride.steps
+    & $Change
+    Assert-KmcLionRide $p $mounted
+    Assert-KmcLionRetirement @{plan=@{steps=@(@{id='retrain';result=@{mount=@('retired','h')}})}} $p
+}
+Test-LionRide {}
+Confirm-Condition $true 'new Lion pair, mounted walk and final dismount'
+Deny-Example { Test-LionRide { $rows[0].state.pairs = @($mounted) } } 'still seated'
+Deny-Example { Test-LionRide { $rows[0].state.bondTrace[0].mounted = $true } } 'still seated'
+Deny-Example { Test-LionRide { $rows[1].result.pair.id = $stepPair.id } } 'Stale'
+Deny-Example { Test-LionRide { $rows[1].result.pair.mount = 'other' } } 'substituted'
+Deny-Example { Test-LionRide { $rows[1].state.pairs[0].seated = $false } } 'off his saddle'
+Deny-Example { Test-LionRide { $rows[2].result.moving.pairs[0].rider = 'other' } } 'another pair'
+Deny-Example { Test-LionRide { $rows[2].result.moving.pairs = @() } } 'one mounted pair'
+Deny-Example { Test-LionRide { $rows[2].result.moving.pairs[0].seated = $false } } 'off his saddle'
+Deny-Example { Test-LionRide { $rows[2].result.walks[0][0][4] = 0 } } 'No verified'
+Deny-Example { Test-LionRide { $rows[2].state.pairs[0].riderAt[0] = 3.8 } } 'No verified'
+Deny-Example { Test-LionRide { $rows[3].state.units[1].master = 'other' } } 'Wrong Lion'
+Deny-Example { Test-LionRide { $rows[3].state.bondTrace[0].live.controls = @() } } 'dismounted controls'
+Deny-Example { Test-LionRide { $p.first.worldIds += 'retired' } } 'Retired Lion'
+Deny-Example { Test-LionRide { $rows[3].state.worldIds += 'retired' } } 'Retired Lion'
+Deny-Example { Test-LionRide { $p.ride.steps = @($rows[0],$rows[1],$rows[2]) } } 'Missing Lion cold'
 Deny-Example { Test-Survivor { $world.lion.abilities=$null } } 'incomplete'
 Deny-Example { Test-Survivor { $world.lion.resources=$null } } 'incomplete'
 Deny-Example { Test-Survivor { $world.lion.abilities=@() } } 'incomplete'

@@ -236,6 +236,18 @@ namespace KingmakerMountedCombat.Diagnostics
             finally { (wait as IDisposable)?.Dispose(); }
             // The turn-based run records its final state itself, before its preferences are restored.
             if (party["final"] == null) party["final"] = PartyLook(game, graph, all);
+            if (lion)
+            {
+                var use = new JObject();
+                party["ride"] = use;
+                wait = PlanFlatten(LionRide(game, graph, use), () => {
+                    PartyCustody(game);
+                    if (game.Player.IsInCombat || SavesOutstanding(out _) != null)
+                        throw new InvalidOperationException("Lion cold action encountered combat or a save");
+                });
+                try { while (wait.MoveNext()) yield return null; }
+                finally { (wait as IDisposable)?.Dispose(); }
+            }
             // A mounted pair's turn and controls settle before the finish reads them.
             wait = OwnReload ? PlanWait(RuntimeRequest.OwnTurns(request.RunId) ? (Func<bool>)OwnAfterTurns : PlanControlsSettled, 20, "the settled pair") : null;
             while (wait?.MoveNext() == true) { PartyCustody(game); yield return null; }
