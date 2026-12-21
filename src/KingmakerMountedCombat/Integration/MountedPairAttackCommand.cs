@@ -869,15 +869,40 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
+        // PF2 pushes even an unbounded attack's point just beyond its radius. That can
+        // prevent ShouldStartCommand from ever ticking the approach coordinator.
+        // Only its scheduling pose is unbounded. PreStartStrikeAdmissible and the
+        // actual native strike both restore weapon range and use the original point.
+        protected override Vector3 GetTargetPoint()
+        {
+            var point = base.GetTargetPoint();
+            if (IsStarted || IsFinished || NeedLoS || ApproachRadius != InfiniteRange) return point;
+            return IsReachRetreat(point) ? attackTarget.Position : point;
+        }
+
+        private bool IsReachRetreat(Vector3 point)
+        {
+            if (chargeMode || rider == null || actionActor != rider || Executor != rider ||
+                attackTarget == null || attackTarget != Target || point.Equals(attackTarget.Position)) return false;
+            var minimum = ProperFlankingReach.MinimumDistance(this, attackTarget);
+            return minimum > 0f && point.Equals(ReachPointAt(rider.Position, attackTarget.Position, ApproachRadius, minimum));
+        }
+
         private UnitMoveTo NewApproachMove(float radius)
         {
             Vector3 goal;
             currentSightGoal = null;
-            if (!chargeMode && PointArrivalWithoutStrike(radius) && TryRiderSightGoal(out goal))
+            // Inside minimum reach, even short of body contact, steering to the
+            // enemy makes the problem worse. Reuse the bounded rider-goal search.
+            // A bound TB order instead revalidates its own complete path below.
+            bool retreat = !chargeMode && actionActor == rider &&
+                !(RouteBound && TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) && IsReachRetreat(base.GetTargetPoint());
+            if (!chargeMode && PointArrivalWithoutStrike(radius, retreat) && TryRiderSightGoal(out goal))
             {
                 currentSightGoal = goal;
                 return new UnitMoveTo(goal, SightGoalArrivalMetres) { CreatedByPlayer = true, ShowTargetMarker = false, NeedLoS = false };
             }
+            if (retreat) return null;
             return new UnitMoveTo(targetSnapshot, radius)
             {
                 CreatedByPlayer = true,
@@ -905,9 +930,9 @@ namespace KingmakerMountedCombat.Integration
         internal bool StrikeAdmissibleNow() =>
             !IsFinished && (IsStarted ? childAttack.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted : PreStartStrikeAdmissible());
 
-        private bool PointArrivalWithoutStrike(float radius)
+        private bool PointArrivalWithoutStrike(float radius, bool retreat)
         {
-            if (GeometryUtils.SqrMechanicsDistance(targetSnapshot, mount.Position) > radius * radius) return false;
+            if (!retreat && GeometryUtils.SqrMechanicsDistance(targetSnapshot, mount.Position) > radius * radius) return false;
             return !(IsStarted ? childAttack.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted : PreStartStrikeAdmissible());
         }
 
@@ -930,6 +955,7 @@ namespace KingmakerMountedCombat.Integration
             delegatedMoveApproachRadius = radius;
             targetSnapshot = attackTarget.Position;
             var move = NewApproachMove(radius);
+            if (move == null) return false;
             delegatedMove = move;
             AnnounceOwnMove(move);
             delegatedMoveStartCount++;
@@ -2454,6 +2480,7 @@ namespace KingmakerMountedCombat.Integration
             }
             delegatedMoveApproachRadius = childAttack.DelegatedMoveApproachRadius;
             delegatedMove = NewApproachMove(delegatedMoveApproachRadius);
+            if (delegatedMove == null) throw new ApproachFailure("No admissible mounted reach destination.");
             if (chargeMode)
             {
                 // The native turn-based approach would request its own path and so drop the forced line, the cause of the

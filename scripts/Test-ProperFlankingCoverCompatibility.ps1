@@ -251,6 +251,37 @@ else {
     Call $compat 'Start'
     Check ((Prop $compat 'Bound') -and (Prop $compat 'Status') -ceq 'bound' -and (Prop $compat 'BoundMethod') -eq $hasCover -and
         @($log | Where-Object { $_.StartsWith('INFO Proper Flanking 2 compatibility bound (ProperFlanking20 ') }).Count -eq 1 -and @($log | Where-Object { $_.StartsWith('WARN') }).Count -eq 0) ('Proper Flanking already loaded: the product binds at Start (load order: Proper Flanking first) and logs one line: ' + ($log -join ' | '))
+    # Crowded melee. Register the installed PF2 target-point postprocessor exactly as a loader would,
+    # then prove that another owner touching the same method disqualifies the shortcut.
+    if ($pf2.ManifestModule.ModuleVersionId -eq $compatType.GetField('QualifiedMvid', $any).GetValue($null)) {
+        $pointMethod = $game.ManifestModule.ResolveMethod(0x060027A8)
+        $reachPatch = $pf2.ManifestModule.ResolveMethod(0x0600006C)
+        $readRule = $kmc.GetType('KingmakerMountedCombat.Integration.ProperFlankingReach',$true).GetMethod('ReachRule',$any)
+        Check ($pointMethod.Name -ceq 'GetTargetPoint' -and $reachPatch.Name -ceq 'Postfix' -and
+            $reachPatch.DeclaringType.Name -ceq 'Patch_UnitCommand__GetTargetPoint__Patch') 'Crowded: installed reach and target-point methods'
+        $reach = $readRule.DeclaringType
+        $settingsType = $pf2.GetType('ProperFlanking20.Main',$true).GetField('settings',$any).FieldType
+        $options = [Runtime.Serialization.FormatterServices]::GetUninitializedObject($settingsType)
+        foreach ($value in @($false,$true)) {
+            $settingsType.GetField('<reach_weapons_dead_zone>k__BackingField',$any).SetValue($options,$value)
+            Check ($reach.GetMethod('Enabled',$any).Invoke($null,@($options)) -eq $value) "Crowded: installed minimum setting reads $value"
+        }
+        $part = $reach.GetMethod('ExemptionGetter',$any).Invoke($null,@($pf2)).ReturnType
+        Check ($part.Name -ceq 'UnitPartIgnoreReachDeadZone' -and $part.GetMethod('active').ReturnType -eq [bool] -and
+            $reach.GetMethod('DeadRange',$any).Invoke($null,@($pf2)).MetadataToken -eq 0x06000068) 'Crowded: installed exemption and size rule resolve'
+        $reader = $compatType.GetProperty('BoundHarmony',$any).GetValue($null,$null)
+        $reachId = 'kmc.check.pf2-reach'
+        $installer = $hiType.GetMethod('Create').Invoke($null,@($reachId))
+        try {
+            [void]$patchMethod.Invoke($installer,@($pointMethod,$null,[Activator]::CreateInstance($hmType,@($reachPatch)),$null))
+            Check ($readRule.Invoke($null,@($reader)) -eq $pf2) 'Crowded: the active installed PF2 target-point contract qualifies'
+            Add-Type -TypeDefinition 'public static class OtherReachOwner { public static void Prefix() {} }'
+            [void]$patchMethod.Invoke($installer,@($pointMethod,[Activator]::CreateInstance($hmType,@([OtherReachOwner].GetMethod('Prefix'))),$null,$null))
+            Check ($null -eq $readRule.Invoke($null,@($reader))) 'Crowded: a competing target-point patch preserves the opaque native point'
+        }
+        finally { $installer.UnpatchAll($reachId) }
+        Check (@(Owners $pointMethod).Count -eq 0) 'Crowded: detached reach patches removed'
+    }
     $original = Shape @($getOriginal.Invoke($null, @($hasCover, $null))); $current = Shape @($getCurrent.Invoke($null, @($hasCover, [int]::MaxValue, $null)))
     $site = [Array]::IndexOf([string[]]$original, 'call providesCoverToFrom')
     $expected = @($original[0..$site]) + @('ldloc L10', 'ldarg.0', 'ldarg.1', 'call Contribution') + @($original[($site + 1)..($original.Count - 1)])

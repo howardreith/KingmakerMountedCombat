@@ -746,6 +746,7 @@
     <Compile Include="Integration\MountedRangedProvocationBridge.cs" />
     <Compile Include="Integration\MountedRangedProvocationSeam.cs" />
     <Compile Include="Integration\ProperFlankingCoverCompatibility.cs" />
+    <Compile Include="Integration\ProperFlankingReach.cs" />
     <Compile Include="Integration\MountedReactionTrace.cs" />
     <Compile Include="Integration\MountedFeatSelectorRefreshService.cs" />
     <Compile Include="Integration\NativeMountedDismissInventorySafety.cs" />

@@ -22,6 +22,14 @@ namespace UnityEngine
         public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
         public static Vector3 zero => new Vector3(0f, 0f, 0f);
         public static Vector3 right => new Vector3(1f, 0f, 0f);
+        public Vector3 normalized
+        {
+            get
+            {
+                var length = Distance(this, zero);
+                return length > 0.00001f ? new Vector3(x / length, y / length, z / length) : zero;
+            }
+        }
         public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x, a.y - b.y, a.z - b.z);
         public static Vector3 operator *(Vector3 a, float f) => new Vector3(a.x * f, a.y * f, a.z * f);
@@ -396,6 +404,8 @@ namespace Kingmaker.EntitySystem.Entities
         // Native UnitEntityData.Orientation: yaw in degrees (0 faces +Z, 90 faces +X).
         public float Orientation;
         public float WeaponRange = 1.5f;
+        public float MinimumAttackDistance;
+        public Vector3? FixedAttackPoint;
         // PR #70 R12-F4 (round 16): native Corpulence and Translocate (rider placement after cleanup).
         public float Corpulence => View.Corpulence;
         public int TranslocateCount;
@@ -797,7 +807,18 @@ namespace Kingmaker.UnitLogic.Commands
         // The native UnitAttack.set_Target write (production SetNativeAttackTarget invokes the exact private setter by token).
         internal void SetNativeTargetForHarness(UnitEntityData target) { Target = target; }
         public override CommandType Type => CommandType.Standard;
-        public override Vector3 ApproachPoint => Target.Position;
+        // A live point supplied by the engine or an optional reach rule, independent of the projection under test.
+        public override Vector3 ApproachPoint => GetTargetPoint();
+        protected virtual Vector3 GetTargetPoint()
+        {
+            if (Executor?.FixedAttackPoint != null) return Executor.FixedAttackPoint.Value;
+            if (Executor == null || Executor.MinimumAttackDistance <= 0f) return Target.Position;
+            var distance = Vector3.Distance(Executor.Position, Target.Position);
+            if (distance >= Executor.MinimumAttackDistance ||
+                Kingmaker.Utility.GeometryUtils.SqrMechanicsDistance(Target.Position, Executor.Position) > (double)ApproachRadius * ApproachRadius) return Target.Position;
+            var shift = ApproachRadius + 1.1f * (Executor.MinimumAttackDistance - distance);
+            return Executor.Position + (Executor.Position - Target.Position).normalized * shift;
+        }
         public bool IsSingleAttack;
         public bool IsFullAttack;
         public bool IsCharge;
@@ -1067,6 +1088,12 @@ namespace KingmakerMountedCombat.Integration
     using Harness;
 
     /* ADMISSION_ENUM */
+
+    // Only the optional mod binding is substituted. The mounted gate and route search are production code.
+    internal static class ProperFlankingReach
+    {
+        internal static float MinimumDistance(UnitAttack attack, UnitEntityData target) => attack.Executor.MinimumAttackDistance;
+    }
 
     /* CHILD_ATTACK_CLASS */
 
@@ -20379,8 +20406,161 @@ namespace Harness
             finally { printed.Flush(); printed.WriteLine("PRINTED PASS=" + printed.PassLines + " FAIL=" + printed.FailLines); printed.Flush(); }
         }
 
+        private static void CrowdedAttackGeometry()
+        {
+            const float minimum = 1.9144f;
+            var start = new Vector3(1.50f, 0f, 0f);
+            var side = new Vector3(1.50f, 0f, 1.65f);
+            var offset = new Vector3(0.17f, 0f, 0f);
+            World Reach(Vector3 position, float limit, bool blind = false)
+            {
+                var w = NewWorld(position, Vector3.zero, (eye, point) => blind && point.x == 0f, true);
+                w.Rider.Position = position + offset;
+                w.Rider.View.Corpulence = 0.5f;
+                w.Rider.WeaponRange = 1.8288f;
+                w.Rider.MinimumAttackDistance = limit;
+                return w;
+            }
+            MountedPairSingleAttack Strike(World w)
+            {
+                var strike = new MountedPairSingleAttack(w.Target, w.Rider, w.Horse, true, false);
+                strike.Init(w.Rider);
+                return strike;
+            }
+
+            // Compare independent poses with the same heading (+Z), never reposition a live executor for projection.
+            var initial = Reach(start, minimum);
+            var probe = Strike(initial);
+            Check(Math.Abs(probe.ApproachPoint.x - 5.16764f) < 0.00001f && !probe.IsPairEnoughClose,
+                "Crowded D2: a reach weapon still requires retreat from inside the minimum");
+            var projected = probe.EvaluateNativeAdmissionAtMountPosition(side, side - start);
+            var fresh = Strike(Reach(side, minimum)).EvaluateCurrentNativeAdmission();
+            Check(projected == fresh && fresh == MountedPairNativeAdmissionState.Admitted &&
+                initial.Rider.Position.x == 1.67f && initial.Horse.Position.z == 0f && !probe.IsPairEnoughClose,
+                "Crowded D3: side projection " + projected + " agrees with fresh " + fresh + " without changing the live attack");
+            Check(Strike(Reach(start, minimum, true)).EvaluateNativeAdmissionAtMountPosition(side, side - start) ==
+                MountedPairNativeAdmissionState.BlockedLineOfSight, "Crowded D3: projected sight must reach the actual hostile");
+            foreach (var limit in new[] { 0f, minimum, 2.524f })
+            foreach (var x in new[] { 1.6f, limit - 0.171f, limit - 0.17f, limit - 0.169f, 3.2288f, 3.24f, 3.28f })
+            {
+                if (x < 1.4f) continue;
+                var test = new Vector3(x, 0f, 0f);
+                var source = Reach(side, limit);
+                var from = Strike(source);
+                var prediction = from.EvaluateNativeAdmissionAtMountPosition(test, Vector3.zero);
+                var occupied = Reach(test, limit);
+                occupied.Rider.Position = test + (source.Rider.Position - source.Horse.Position);
+                var actual = Strike(occupied).EvaluateCurrentNativeAdmission();
+                Check(prediction == actual, "Crowded D5: minimum " + limit + ", mount x=" + x.ToString("R") +
+                    " projected " + prediction + ", occupied " + actual);
+            }
+            var other = Reach(start, minimum);
+            other.Rider.FixedAttackPoint = new Vector3(8f, 0f, 0f);
+            Check(Strike(other).EvaluateNativeAdmissionAtMountPosition(side, side - start) == MountedPairNativeAdmissionState.OutsideNativeDistance,
+                "Crowded D4: an unrelated approach point retains authority");
+            var changed = Reach(side, minimum);
+            var retained = Strike(changed);
+            var previouslyExcluded = retained.EvaluateNativeAdmissionAtMountPosition(start, Vector3.zero);
+            changed.Rider.MinimumAttackDistance = 0f;
+            Check(previouslyExcluded == MountedPairNativeAdmissionState.OutsideNativeDistance &&
+                retained.IsPairEnoughClose && retained.EvaluateNativeAdmissionAtMountPosition(start, Vector3.zero) ==
+                    MountedPairNativeAdmissionState.Admitted, "Crowded D5: another search on this order observes an exemption");
+            var slope = new Vector3(1.6f, 0.6f, 0f);
+            var uphill = Strike(Reach(side, minimum)).EvaluateNativeAdmissionAtMountPosition(slope, Vector3.zero);
+            var settled = Strike(Reach(slope, minimum));
+            Check(settled.ApproachPoint.y > slope.y && uphill == settled.EvaluateCurrentNativeAdmission(),
+                "Crowded D5: the native gate tests the projected steering point on a slope");
+
+            foreach (var ready in new[] { false, true })
+            {
+                var rt = Reach(start, minimum);
+                TurnBased.Controllers.CombatController.TurnBased = false;
+                var order = Order(rt, MountedCombatActionKind.RiderMelee, false);
+                order.AllowPreStartApproach();
+                rt.Ready[rt.Rider] = ready;
+                rt.Rider.Commands.Run(order);
+                var eligible = order.StrikeAdmissibleNow();
+                NativeTick(rt, rt.Rider);
+                var move = order.DelegatedMove;
+                Check(!eligible && UnitAttack.NativeAttackStarts == 0 && move != null && move.Point.x >= start.x &&
+                    !move.Point.Equals(start) && order.SightGoalCount == 1,
+                    "Crowded E2: first destination is outward, ready=" + ready + ", goal=" + move?.Point);
+                for (int k = 0; k < 30 && UnitAttack.NativeAttackStarts == 0 && !order.IsFinished; k++)
+                {
+                    NativeTick(rt, rt.Horse);
+                    if (k == 3) rt.Ready[rt.Rider] = true;
+                    NativeTick(rt, rt.Rider);
+                }
+                Check(UnitAttack.NativeAttackStarts == 1 && order.NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted &&
+                    Vector3.Distance(rt.Rider.Position, rt.Target.Position) >= minimum && rt.NativeApproachSteps == 0,
+                    "Crowded E2: rider waits for readiness and minimum range, ready=" + ready + ", horse=" + rt.Horse.Position);
+            }
+
+            var blocked = Reach(start, minimum, true);
+            TurnBased.Controllers.CombatController.TurnBased = false;
+            var trapped = Order(blocked, MountedCombatActionKind.RiderMelee, false);
+            blocked.Rider.Commands.Run(trapped);
+            NativeTick(blocked, blocked.Rider);
+            Check(trapped.IsFinished && trapped.DelegatedMove == null && UnitAttack.NativeAttackStarts == 0 &&
+                blocked.Horse.Position.Equals(start), "Crowded E2: no legal retreat goal ends without driving inward or striking");
+
+            // Only one side query returns a complete path. Require sight beyond a five-foot step.
+            foreach (float grant in new[] { 0.2f, 4f })
+            {
+                var w = Reach(start, minimum);
+                LineOfSightGeometry.Instance.Blocked = (eye, point) => eye.z < 1.55f;
+                var agent = w.Horse.View.AgentASP;
+                agent.Outcome = (a, b) => b.z > 2f && b.x > 2f ? PathCompleteState.Complete : PathCompleteState.Error;
+                agent.Route = (a, b) => new List<Vector3> { a, side, b };
+                var route = PairedAttackClickProbe.Evaluate(w.Rider, w.Horse, w.Target, grant);
+                // A provisional terrain stop still needs first-tick proof. Its endpoint cannot authorize a strike here.
+                bool rejected = NoOrdinaryRoute(route) && (!route.RouteProven ||
+                    route.RouteMetres <= grant && Strike(w).EvaluateNativeAdmissionAtMountPosition(route.Route.Last(), side - start)
+                        != MountedPairNativeAdmissionState.Admitted);
+                Check(route.LateralQueries > 0 && route.LateralQueries <= PairedAttackClickProbe.MaxLateralQueries &&
+                    (grant < 1f ? rejected : !NoOrdinaryRoute(route) && route.Lateral && route.RouteMetres > 1.524f && route.RouteMetres <= grant),
+                    "Crowded D3: sole side path grant=" + grant + ", queries=" + route.LateralQueries + ", " + route.Detail);
+                var c = Connect(w, false);
+                c.Context.EnabledFiveFootStep = grant < 1f;
+                w.RotateConnectedRider = true;
+                var before = Observe(c);
+                var click = ClickTick(c, w.Target);
+                RunToStrike(c, click.Order, out var release, out var after, out var admission);
+                var spent = Observe(c);
+                Check(grant < 1f
+                    ? UnitAttack.NativeAttackStarts == 0 && spent.RiderStandard && spent.MountMove == before.MountMove &&
+                        spent.MountStepped == before.MountStepped && LiveMountCarrier(c) == null
+                    : click.Admitted && click.Order.RouteBound && admission == MountedPairNativeAdmissionState.Admitted &&
+                        w.Horse.Position.z >= 1.55f && release.MountMove > before.MountMove && release.RiderStandard &&
+                        !after.RiderStandard && after.MountMove == release.MountMove && after.MountStepped == before.MountStepped &&
+                        UnitAttack.NativeAttackStarts == 1 && UnitAttack.StandardSpends == 1 && click.Order.StruckTargets.Single() == w.Target,
+                    "Crowded D3: connected side path step=" + c.Context.EnabledFiveFootStep + ", " + click.Decision +
+                    ", stopped at " + w.Horse.Position + ", " + spent + ", proof=" + c.Combat.LastClickProofDisposition +
+                    ", revalidation=" + c.Combat.LastRouteRevalidation + ", first tick=" + c.Combat.LastFirstTickDecision + ", " + LastLine(c));
+            }
+            foreach (bool mountFirst in new[] { false, true })
+            foreach (bool ignored in new[] { false, true })
+            {
+                var w = NewWorld(new Vector3(1.90f, 0f, 0f), Vector3.zero, null, true);
+                w.Rider.View.Corpulence = 0.50f;
+                w.Rider.Position = w.Horse.Position + offset;
+                w.Rider.WeaponRange = 0.6096f;
+                var c = Connect(w, mountFirst);
+                var before = Observe(c);
+                var click = ClickTick(c, w.Target, ignored);
+                RunToStrike(c, click.Order, out var release, out var strike, out var admission);
+                Check(click.Admitted == ignored && !click.NativeIgnoredAfterPostfix && admission == MountedPairNativeAdmissionState.Admitted &&
+                    click.Order.StruckTargets.Count == 1 && click.Order.StruckTargets[0] == w.Target && UnitAttack.NativeAttackStarts == 1 &&
+                    w.Horse.Position.x == 1.90f && w.NativeApproachSteps == 0 && before.MountMove == strike.MountMove &&
+                    before.MountStepped == strike.MountStepped && before.RiderStandard && !strike.RiderStandard,
+                    "Crowded B2: mounted-only sword reach, nativeIgnored=" + ignored + ", mountFirst=" + mountFirst +
+                    ", decision=" + click.Decision + ", " + Spent(before, release, strike));
+            }
+        }
+
         private static int Run()
         {
+            try { CrowdedAttackGeometry(); } catch (Exception exception) { Check(false, "Crowded geometry threw " + exception); }
             try { R3F1(); } catch (Exception exception) { Check(false, "R3-F1 threw " + exception); }
             try { R4F2(); } catch (Exception exception) { Check(false, "R4-F2 threw " + exception); }
             try { PR1R1F4(); } catch (Exception exception) { Check(false, "PR-1 R1-F4 threw " + exception); }

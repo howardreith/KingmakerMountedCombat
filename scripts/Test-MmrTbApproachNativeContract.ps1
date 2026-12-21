@@ -55,6 +55,39 @@ $pathCheck = MemberAt 0x06007018
 Check ($pathCheck.Name -ceq 'IsCurrentPathForPoint' -and $pathCheck.DeclaringType.Name -ceq 'PathVisualizer') 'MMR-02: 06007018 is PathVisualizer.IsCurrentPathForPoint'
 $ignoreTokens = IlTokens $ignore
 Check ($ignoreTokens.ContainsKey(0x06007018)) 'MMR-02: native IgnoreClick drops a click whose visualized path does not end within the predicted approach radius'
+# Execute the installed last decision in IgnoreClick. A non-forced, in-budget path with no points
+# uses the supplied unit position. A nonempty path uses the final waypoint.
+$visual = New-Native $pathCheck.DeclaringType
+$vector = $pathCheck.GetParameters()[0].ParameterType
+$point = [Activator]::CreateInstance($vector)
+$rider = [Activator]::CreateInstance($vector)
+$rider.x = 2.07
+$points = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($vector))
+$pathType = $pathCheck.DeclaringType.GetField('m_CurrentPath',$any).FieldType
+$ordinary = New-Native ($pathType.Assembly.GetType('Pathfinding.ABPath',$true))
+SetField $ordinary $pathType 'vectorPath' $points
+SetField $visual $pathCheck.DeclaringType 'm_CurrentPath' $ordinary
+# The rejection calls a Unity-only diagnostic sink. Suppress only that void log in this detached test process.
+$log = $module.ResolveMethod([BitConverter]::ToInt32($pathCheck.GetMethodBody().GetILAsByteArray(),158))
+Check ($log.DeclaringType.Name -ceq 'UberDebug' -and $log.Name -ceq 'Log' -and $log.ReturnType -eq [void]) 'Crowded: refusal diagnostic sink'
+$h12 = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager\0Harmony12.dll'))
+$hi = $h12.GetType('Harmony12.HarmonyInstance',$true)
+$hm = $h12.GetType('Harmony12.HarmonyMethod',$true)
+$isolated = $hi.GetMethod('Create').Invoke($null,@('kmc.detached.path-diagnostic'))
+Add-Type -TypeDefinition 'public static class DetachedPathLog { public static int Calls; public static bool Skip() { Calls++; return false; } }'
+$prefix = [Activator]::CreateInstance($hm, @([DetachedPathLog].GetMethod('Skip')))
+[void]$isolated.Patch($log,$prefix,$null,$null)
+try {
+    function Current-Path([single]$Radius) { $pathCheck.Invoke($visual, @($rider,$point,$Radius)) }
+    Check (-not (Current-Path 1.6096) -and [DetachedPathLog]::Calls -eq 1) 'Crowded B2: native path gate rejects the rider radius on an empty path'
+    Check (Current-Path 2.071) 'Crowded B2: native path gate accepts the supported mounted executor radius at the same pose'
+    $end = [Activator]::CreateInstance($vector)
+    $end.x = 1.5
+    $points.Add($end)
+    Check ((Current-Path 1.6096) -and [DetachedPathLog]::Calls -eq 1) 'Crowded B2: a path ending inside rider reach passes native even from the same origin'
+}
+finally { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
+
 $patches = KmcType 'KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods'
 Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null -ne $patches.GetMethod('PairedIgnoreClickPrefix', $any)) 'MMR-02: the product carries the IgnoreClick prefix and the read-only drop-diagnostic postfix'
 # ---- PR-2 (review R7-F4): the installed movement-limit contract -----------------------------------------------------------
