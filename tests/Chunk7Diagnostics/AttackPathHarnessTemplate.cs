@@ -1439,6 +1439,8 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal sealed class HandlerSlot { public IClickEventHandler Handler; public object GetValue(object owner) => Handler; }
         private readonly HandlerSlot SimulatedHandler = new HandlerSlot();
+        internal bool? Ignored { get; private set; }
+        internal string Handler { get; private set; }
         private readonly object pointer = new object();
         private readonly UnitEntityData target;
         private readonly Vector3 point;
@@ -20509,15 +20511,18 @@ namespace Harness
                     ", delta=" + delta + ", requests=" + (c.Combat.StockAttackIntentStartCount - requests) + ", " + end);
             }
 
-            foreach (var path in new[] { "rear", "later", "sealed" })
+            foreach (var path in new[] { "rear", "later", "sealed", "corridor" })
             foreach (bool ready in new[] { false, true })
             {
                 var rt = Reach(start, minimum);
                 rt.Rider.AttackCount = 1;
                 var attempts = new List<Vector3>();
+                if (path == "corridor") LineOfSightGeometry.Instance.Blocked = (eye, point) =>
+                    eye.x < 2.18f || eye.x > 2.82f || eye.z < 1f || eye.z > 1.48f;
                 rt.RejectPath = move =>
                 {
                     if (move.Travelled.Count == 0) attempts.Add(move.Point);
+                    if (path == "corridor") return move.Point.x < 2.5f;
                     return path == "sealed" || move.Point.x > start.x && Math.Abs(move.Point.z) < .35f &&
                         (path != "later" || move.Travelled.Count != 0);
                 };
@@ -20533,11 +20538,13 @@ namespace Harness
                     if (order.Transaction.ChildAttackStartCount > 0 && !order.IsActed) order.ActEventDue = true;
                     NativeTick(rt, rt.Rider);
                     NativeTick(rt, rt.Horse);
+                    Kingmaker.Game.Instance.TimeController.GameTime += TimeSpan.FromSeconds(.4);
                     early |= !rt.Ready[rt.Rider] && UnitAttack.StandardSpends != 0;
                 }
                 var label = "Crowded R2 path " + path + " ready=" + ready + " goals=" + string.Join(",", attempts);
                 Check(!early && attempts.Count <= MountedPairAttackCommand.MaximumFailedSightGoals &&
-                    attempts.Count >= 2 && Math.Abs(attempts[0].x - 2.10f) < .001f &&
+                    attempts.Count >= 2 && (path == "corridor" ? attempts[0].x < 2.5f && attempts[1].x > 2.5f :
+                        Math.Abs(attempts[0].x - 2.10f) < .001f) &&
                     (path == "sealed" ? order.IsFinished && order.EndCause == MountedAttackEndCause.ApproachFailed &&
                         rt.Horse.Position.Equals(start) && UnitAttack.NativeAttackStarts == 0 && UnitAttack.StandardSpends == 0 :
                         Math.Abs(attempts[1].z) >= .35f && rt.Horse.Position.x >= start.x && rt.FailedDestinations == 1 &&

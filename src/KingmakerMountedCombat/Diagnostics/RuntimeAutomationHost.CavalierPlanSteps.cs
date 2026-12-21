@@ -704,6 +704,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 UnitMoveTo lastCarrier = null;
                 var riderDispatches = pair.StockAttackRiderDispatchCount;
                 var mountDispatches = pair.StockAttackMountDispatchCount;
+                JArray Movement() => new JArray(actor.CombatState.Cooldown.MoveAction, mount.CombatState.Cooldown.MoveAction,
+                    Game.Instance.TurnBasedCombatController.CurrentTurn?.MetersMovedByFiveFootStep, pair.PairedPartnerContext?.MetersMovedByFiveFootStep);
                 UnitCommand previousSlot = null;
                 bool slotLive = false;
                 Vector3? stopped = null;
@@ -728,6 +730,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             origin = mount.Position;
                             victim = target.Position;
                             result["dispatchFrame"] = planTrace.Frame;
+                            result["movementBefore"] = Movement();
+                            result["turnBased"] = turn != null;
                             result["beforeClick"] = new JObject
                             {
                                 ["horse"] = StrikeXYZ(origin), ["target"] = StrikeXYZ(victim), ["rider"] = StrikeXYZ(actor.Position),
@@ -785,6 +789,7 @@ namespace KingmakerMountedCombat.Diagnostics
                                 ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
                                 ["slot"] = CavalierPlanTrace.Id(slot), ["live"] = live,
                                 ["end"] = terminal == null ? null : JObject.FromObject(terminal),
+                                ["movement"] = Movement(),
                                 ["debt"] = new JArray(actor.CombatState.Cooldown.StandardAction, actor.CombatState.Cooldown.MoveAction,
                                     mount.CombatState.Cooldown.StandardAction, mount.CombatState.Cooldown.MoveAction),
                                 ["exact"] = command != null && command.Target == target && command.ActionActor == actor && command.Mount == mount,

@@ -1,5 +1,25 @@
 # All coordinates are world metres. Only an open retreat has an outward
 # direction requirement. Never infer a usable retreat from net displacement.
+function Assert-KmcOrdinaryClick($Result, [bool]$TurnBased, [string]$Motion) {
+    if ($Result.turnBased -isnot [bool] -or $Result.turnBased -ne $TurnBased -or
+        ($Result.routed -and $Result.routed -cne $Result.assignedTarget)) { throw 'Foreign routed target or mode' }
+    if (!$TurnBased) { return }
+    if ($Result.ignored -isnot [bool] -or $Result.ignored -or !$Result.assignedTarget -or
+        $Result.preview.highlighted -cne $Result.assignedTarget -or $Result.preview.target -cne $Result.assignedTarget) {
+        throw 'UNQUALIFIED. Need a matching hover, prediction and accepted TB click.'
+    }
+    if ($Motion -cne 'rest') { return }
+    $before = $Result.movementBefore
+    foreach ($s in $Result.samples) {
+        if ($s.movement.Count -ne 4 -or $s.debt.Count -ne 4 -or $before.Count -ne 4) { throw 'Missing movement counters' }
+        foreach ($i in 0..3) {
+            if (!(Test-KmcPlanNumber $before[$i]) -or !(Test-KmcPlanNumber $s.movement[$i]) -or
+                $before[$i] -ne $s.movement[$i]) { throw 'Unexpected Move or step debit at rest' }
+        }
+        if ($s.debt[1] -ne $before[0] -or $s.debt[3] -ne $before[1]) { throw 'Unexpected Move or step debit at rest' }
+    }
+}
+
 function Assert-KmcCrowdedPosition($Point) {
     if ($Point -isnot [array] -or $Point.Count -ne 3) { throw 'Missing crowded position' }
     foreach ($n in $Point) {

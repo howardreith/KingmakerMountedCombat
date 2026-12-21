@@ -880,6 +880,7 @@ namespace KingmakerMountedCombat.Integration
             var away = mount.Position - attackTarget.Position;
             away.y = 0f;
             var found = false;
+            var repeated = false;
             var best = float.MaxValue;
             if (retreat)
             {
@@ -893,6 +894,8 @@ namespace KingmakerMountedCombat.Integration
                     if (!RetreatGoal(candidate, away)) continue;
                     goal = candidate;
                     if (!RepeatsFailedHeading(candidate)) { SightGoalCount++; return true; }
+                    repeated = true;
+                    best = GeometryUtils.MechanicsDistance(candidate, mount.Position);
                     found = true;
                     break;
                 }
@@ -908,8 +911,11 @@ namespace KingmakerMountedCombat.Integration
                         continue;
                     var distance = GeometryUtils.MechanicsDistance(candidate, mount.Position);
                     if (distance <= SightGoalMinimumTravelMetres || NearFailedSightGoal(candidate)) continue;
-                    if (distance < best && (!retreat || !RepeatsFailedHeading(candidate)))
-                    { best = distance; goal = candidate; found = true; }
+                    var sameHeading = retreat && RepeatsFailedHeading(candidate);
+                    // Rank fresh headings first, then shortest travel within each
+                    // group. A longer route in a narrow side lane can still work.
+                    if (!found || (repeated && !sameHeading) || (repeated == sameHeading && distance < best))
+                    { best = distance; goal = candidate; found = true; repeated = sameHeading; }
                 }
             if (found) SightGoalCount++;
             return found;

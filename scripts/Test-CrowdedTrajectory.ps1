@@ -141,3 +141,24 @@ $flat.weaponGate.radius=3.4288
 $flat.weaponGate.point=@(3.9562,3.9566,0)
 Assert-KmcCrowdedGate $flat Admitted
 Write-Output 'PASS flat contradiction refused and elevated stationary admission recognized'
+
+$click = [pscustomobject]@{ turnBased=$true; ignored=$false; assignedTarget='one'; routed='one'
+    preview=@{highlighted='one';target='one'}; movementBefore=@(0,0,0,0)
+    samples=@(@{movement=@(0,0,0,0);debt=@(6,0,0,0)}) }
+Assert-KmcOrdinaryClick $click $true rest
+foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','routed') {
+    $c = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 6 $click)
+    switch ($bad) {
+        debt { $c.samples[0].debt[3]=6 }
+        step { $c.samples[0].movement[3]=.25 }
+        highlight { $c.preview.highlighted='two' }
+        prediction { $c.preview.target='two' }
+        missing { $c.preview.target=$null }
+        ignored { $c.ignored=$null }
+        routed { $c.routed='two' }
+    }
+    try { Assert-KmcOrdinaryClick $c $true rest }
+    catch { if ($_.Exception.Message -notmatch 'Unexpected Move|UNQUALIFIED|Foreign routed') { throw }; continue }
+    throw "Accepted contradictory $bad"
+}
+Write-Output 'PASS assigned TB prediction, movement and step contradictions refused'

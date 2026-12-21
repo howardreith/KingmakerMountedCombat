@@ -46,14 +46,15 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
         Assert-KmcPlanTrue ($r.handler -ceq 'ClickUnitHandler' -and $r.ignored -ne $true -and $r.riderDispatches -eq 1 -and
             $r.mountDispatches -eq 0) "$step exact handler and only one rider dispatch"
         $first = $r.weaponGate
+        Assert-KmcOrdinaryClick $r $Run.plan.steps[0].turnBased $Motion
         Assert-KmcPlanTrue ($first.minimum -eq 0 -and !$first.shifted -and $first.adapter -ceq 'unbound') "$step requires an unbound PF2 adapter"
         if ($Id -ceq 'band') {
             $native = $r.bodies[0] + $r.bodies[2] + $first.weapon
             $paired = $r.bodies[1] + $r.bodies[2] + $first.weapon
             $before = $r.beforeClick
-            if ($Run.plan.steps[0].turnBased -and ($r.preview.highlighted -cne $r.assignedTarget -or
-                ($r.preview.target -and $r.preview.target -cne $r.assignedTarget) -or
-                [math]::Abs($r.predictionRadius - $native) -gt .001)) { throw 'UNQUALIFIED B2. Prediction does not match the intended enemy and weapon.' }
+            if ($Run.plan.steps[0].turnBased -and [math]::Abs($r.predictionRadius - $native) -gt .001) {
+                throw 'UNQUALIFIED B2. Prediction does not match the weapon.'
+            }
             if ((Get-KmcCrowdedMechanics $before.rider $before.target) -le $native -or
                 (Get-KmcCrowdedMechanics $before.horse $before.target) -gt $paired -or $first.state -cne 'Admitted') {
                 throw 'UNQUALIFIED B2. Settled pose did not isolate mounted-only reach.'
