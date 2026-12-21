@@ -1,3 +1,11 @@
+# Crowded mounted attacks · draft checkpoint, 21 December 2026
+
+Read [the current handoff](CURRENT.md) and [the investigation](docs/CROWDED-ATTACKS.md)
+before resuming PR #118. Preserve the frozen evidence and the failed D2 verdicts.
+The game reservation was released. Do not retry the exhausted batch. The next
+experiment needs a measured initial reach rejection and an independently
+controlled endpoint. Physical pointer selection is still untested.
+
 # Release 0.2.19 (2026-12-11, owner authorization)
 
 Read CURRENT.md's first section. PR #84 (mounted ranged attacks provoke attacks of opportunity) merged as `1fb7d0a3`;

@@ -1,3 +1,17 @@
+# Crowded mounted attacks · 21 December 2026
+
+[Draft PR #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118) on
+`codex/kmc-crowded-attacks` corrects three PF2 reach failures in the attack harness
+(22 passed and 15 failed on main, 37 passed after repair). Both focused Candidate
+builds passed. The [investigation and evidence](docs/CROWDED-ATTACKS.md) identify
+the tested repair at `20d4d8dd` and the matching baseline at `ed945ec0`.
+
+**Gameplay verification remains open.** Both turn-based builds and the real-time
+baseline delivered the assigned sword attacks. All three failed the required
+longspear retreat check. The batch limit blocked the real-time repair run.
+No physical selection, preview or reaction fix is claimed. All transactions
+were restored and independently checked. No release or permanent install.
+
 # Release 0.2.23 · 21 December 2026
 
 PR #115 merged as `16292f6e`. The release tag `v0.2.23` identifies `dd0bdbdd`.
