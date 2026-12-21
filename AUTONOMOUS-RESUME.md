@@ -1,3 +1,21 @@
+# Crowded attacks continuation - 21 December 2026
+
+Read [the reporter investigation](docs/CROWDED-ATTACKS.md) and
+[physical input experiment](docs/CROWDED-INPUT-EXPERIMENT.md) before
+resuming #118. The PF2 steering defects and release reader were repaired.
+The assigned controls and independent reaction attribution reader cannot
+resolve the physical crowd or the reported reaction. The same spent-rider
+trace follows two different targets with an out-of-range Horse on both
+the 0.2.22 tag and this draft. Keep [Charge #119](https://github.com/howardreith/KingmakerMountedCombat/pull/119)
+separate. No approval to merge, install or release.
+
+Frozen Candidate `8573cfae` passed 8/8. Its DLL matches the 1,454-check
+attack harness. The supplemental repeat tests change only the offline
+harness and bring the focused set to 149/0. The artificial short-bite
+Horse approach timeout remains open. Continue on the original
+`crowded-attacks-20261221` ledger with its authorized 210-minute ceiling.
+The three historical D2 failures and the equivalent retry guard stand.
+
 # Crowded attacks review corrections · 21 December 2026
 
 Read [the revised handoff](docs/CROWDED-ATTACKS.md) before resuming draft

@@ -1,5 +1,51 @@
 # Crowded mounted attacks
 
+## Reporter follow-up and second review, 21 December 2026
+
+**Keep #118 in draft.** The review found reproducible steering and evidence defects. The ordinary physical click and apparent reversed opportunity attack remain open. [Opening Charge is a separate draft](https://github.com/howardreith/KingmakerMountedCombat/pull/119). Earlier results and rejected attempts below are historical and unchanged.
+
+### What the player evidence supports
+
+The excerpts describe one timeline on Kingmaker 2.1.7b, UMM 0.33.0.0 and KMC 0.2.22. The supplied comparison reports six extra rows in the longer file. We received excerpts and the comparison, not the original logs or a save. PF2 was absent. The earlier encounter's cancellation precedes a successful manual save. In the later encounter a rider melee click was accepted and one child sequence started successfully without repathing. Animation is not a movement measurement. There is no recorded Charge request, distance, hit, opportunity flag or second press.
+
+The suppressed refusal shows Standard/Move cooldowns of 6/0 for the rider and 0/2.056137 for the mount. Completion and feedback code suggest an undispatched intent. Neither target identity nor a second input is established. A ready Standard alone does not give the Horse a legal follow-up. Existing stock-intent regressions distinguish continuation, a new spent request, replacement, target switch, automatic proposals, explicit mount selection and out-of-reach follow-through. No change to feedback or reaction entitlement. The KingdomEnter failure matches the pre-0.2.23 failure addressed by #115. ExplorationRepairTests retains failure and restoration controls. No new evidence reopens it.
+
+Installed contract inspection found the matching Call of the Wild 1.14.4c-2.1 transpilations of opportunity threat-hand selection and KingmakerBugfixes 1.3.3 patches to path visualization and surprise timing at combat start. The older installed Gunslinger was 0.0.140 against the reporter's 0.0.201. These are candidate differences, with no evidence of a causal conflict or a matching runtime Harmony order.
+
+**Controlled reproduction of the refusal.** The same 24 additional controller cases pass on the exact 0.2.22 tag and this draft, including both initiative orders. In the offline command facade use a sword of 0.6096 m, a stationary target 1.80 m away, a 0.10 m test bite outside reach or a 0.6096 m bite in reach, and a previously used 2.056137 seconds of mount Move. The fixture mirrors the native Standard debit as 6 seconds on delivery. These inputs were chosen to test the reported state. They do not recover the player's weapon, geometry or press history.
+
+With the shorter bite a single accepted rider click and an immediate same-target repeat each produced just one intent, one rider strike and no refusal. A deliberate post-terminal request for **either** the same victim **or** a different victim also 1.80 m away produced a second intent, no second strike, no warning, and the identical rider 6/0, mount 0/2.056137 refusal. A new enemy at 1.45 m instead allowed the unspent horse's one attack. Explicit horse selection was checked independently. The command path can explain the recorded state but cannot identify an extra physical press, target or automatic input. These tests start at assigned dispatch with native input accepted. No live cooldowns changed.
+
+**Explicit Horse follow-up.** A stricter probe assumed that every order would be terminal after 20 simulated frames. Two cases failed on each version. An explicit out-of-reach Horse request had started its own approach. Extending the diagnostic on the draft to 100 frames showed a carrier with no progress and a bounded approach timeout. This artificial short-bite case is unresolved, and is separate from the rider's exhausted-action refusal. The permanent test checks that the pending approach is interruptible, that Stop releases it and that it never grants an extra strike. The original 20-frame failure records remain private. The 24 cases including two additional Stop checks passed 26/26 on both sources. The first 147/0 integrated result preceded these two additional checks. Final integrated result 149/0. No change to the frozen DLL or runtime plan.
+
+### Reproduction and results
+
+| Case | Reviewed input and earlier result | Revised result |
+| --- | --- | --- |
+| Ordinary assigned input | PF2 absent. Contact, mounted-only band, just beyond, blocked and spent mount, both initiative orders, weapon ranges 0.6096 and 1.8288 m. | All 20 controls pass on both trees. At rest one request pays the rider without travel or added movement debit, including a mount already at 6 seconds. Beyond contact, 0.45 m and 0.05 seconds of Move. No complete route gives zero requests and no new debit. This is the offline harness. |
+| R2-1 | Horse (1.50, 0), rider X offset +0.17, minimum 1.9144, radius 3.2288 m. Refuse rear paths with X above 1.50 and absolute Z below 0.35. Goals 2.10, 2.40, 2.70 exhausted the attempts on one ray. | With no progress the second goal is (2.339, 0.627). The late obstruction also reaches the side. Sealed alternatives fail cleanly. A narrower corridor that rejects (2.097, 1.211) still admits (2.656, 1.534). Both ready and cooling. The bound turn-based route remains authoritative. |
+| R2-2 | Same pose with rider Y 0.80. Block only point X above 3. Effective distance 2.97410 m passed, sight failed, the original goal was the origin and the first tick reduced separation to 1.25 m. | Recheck direct sight only as needed to distinguish a verified shift. First goal X 1.90, admissible arrival edge 1.80, first tick 1.75. One eligible paid strike. Actual obstruction and unrelated steering retain their native decision. |
+| R2-3 | The prior reader rejected a successful stopped move 15 with either slot 15 or 0 and accepted a 4 m strike outside a 3.2288 m radius. | Actual delegated stop status, identity, settled pose, pair radius and attack-frame positions now bind release. Both terminal handoffs accepted. Impossible release, slot theft, early loss and later travel fail. Real serialized stop observation is exercised. |
+| R2-4 | A 0.70 m rise blocked all arena setup. The supplied arithmetic gives a possible 3.59680 m shift for 0.40 m of rise. | Ordinary controls have their own arena. Optional reach cases rank terrain. The actual settled rider, active non-exempt rule, in-range and visible real target, shifted point and first OutsideNativeDistance decide qualification. An admitted control cannot pass mandatory retreat. |
+
+The independent attribution reader is separate from the ordinary reader. The latter still refuses extra attacks. On archived build `dbdcc2aa` a different encounter had an enemy attacking the rider with Gore, accepted event 259, command 172, attack 174, roll 175 and one reaction spent (1 to 0). The rider's ordinary Longsword order 171 struck a different enemy. This proves the reader distinguishes actors on real events. It cannot establish the original provocation, presentation or a crossing in the player's encounter. The reader also accepted a synthetic miss alongside rider and horse swings and rejected 19 mutations.
+
+See the [reviewed physical and reaction design](CROWDED-INPUT-EXPERIMENT.md). Physical input is unobserved. The assigned control explicitly supplies the pointer target. The native comparison still needs matched camera angles, true mixed crowds, foot, step, threat crossing and veto controls, and an independent reset at the projected side pose with matched eye, heading and budget.
+
+### Builds and gates
+
+* Baseline `abab2e71`, code `0125b6ce`, split experiments `66cc0dad`, narrow corridor and observation `6690bf43`, reader and source assertions `8573cfae`. The focused movement comparison went from 108 passes and 10 failures to 120 passes and zero failures. The narrow corridor went from 121/2 to 123/0. The supplied check_evidence.py geometry passed without original files.
+* The first Candidate stopped on missing diagnostic stub fields (99 s). The next ran the complete attack harness (1,454/0), PF2 compatibility (129/0) and focused plans, then stopped on stale literal source checks (285/2, 918 s total). Both pinned checks now assert the captured point, native distance and native sight sequence. Both passed individually. Independent review checked those pins, the production changes, narrow fallback and the strict disposable profile. The secondary reader now binds the weapon and roll back to the same attack.
+* Fresh Candidate at `8573cfae0d0c304a3504fe1eef98be85c9a6230b`, 8/8 in 5.84 minutes with `scripts/Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -BudgetId crowded-attacks-20261221 -Focused Test-CrowdedAttackPlans.ps1`. Components 1,703, source 159, harness 287, Kingmaker contracts 844. Release DLL 0.2.23, 10,480,128 bytes, SHA-256 `175abf6dc394d859438fb6fc3cb9b5f0ba2fede532f983950f9b751fd0c48830`, MVID `b3a07a1f-fe7e-49d6-b056-55d2e458a70f`. Identical DLL to the previous focused run. Only scripts changed between those revisions.
+* The minimal loader exception is confined to four ordinary comparison IDs and the verified disposable Horse producer. The original mixed-profile failures and the exhausted equivalent attempts remain closed. No fresh ledger. Owner allowance 210 cumulative minutes. Guarded game evidence is reported separately from these offline checks.
+
+| Plan | SHA-256 |
+| --- | --- |
+| ordinary-tb | `bf9ef5a560ee0aedc057ef3227f5973df671dae45555f6465390e189e8bd4d82` |
+| ordinary-rt | `d413a365a3669836e39d9185f70fae4a2d4ff5386d8dcdb37de46dfbf5440679` |
+| reach-tb | `b86a56bac7359fbd5c1370c99fe6aa4090bbb7214b981b65ee5008b91c39dfc7` |
+| reach-rt | `e0eb9fb9ce4e8a327ff2f9f63b7bc0651441070f0b2febaaa74b65be2b288437` |
+
 ## Independent review corrections · 21 December 2026
 
 **Offline checkpoint after [23699beb](https://github.com/howardreith/KingmakerMountedCombat/commit/23699beb85d8ce8e38ea02427eaa4765ac571411).** The original investigation below describes that revision and its frozen runs. Their verdicts stand. No game, package, new batch, allowance change or new reservation was used for these corrections. The reported crowded click remains unresolved.

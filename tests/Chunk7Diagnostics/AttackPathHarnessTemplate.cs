@@ -20416,8 +20416,95 @@ namespace Harness
             finally { printed.Flush(); printed.WriteLine("PRINTED PASS=" + printed.PassLines + " FAIL=" + printed.FailLines); printed.Flush(); }
         }
 
+        // The reported cooldowns describe a state, not a prior travel distance or proof
+        // of a second click. Keep the actual paired controller separate from world picking.
+        private static void CrowdedIntentControls()
+        {
+            foreach (var mountFirst in new[] { false, true })
+            foreach (var scene in new[] { "single", "during", "after", "other", "other far", "horse" })
+            foreach (var near in new[] { false, true })
+            {
+                var w = NewWorld(Vector3.zero, new Vector3(1.8f, 0f, 0f), null, true);
+                w.Rider.AttackCount = w.Horse.AttackCount = 1;
+                w.Rider.WeaponRange = .6096f;
+                w.Horse.WeaponRange = near ? .6096f : .1f;
+                var c = Connect(w, mountFirst);
+                var alternate = new UnitEntityData("hostile-2") { Position = new Vector3(0f, 0f, scene == "other far" ? 1.8f : 1.45f) };
+                alternate.View.Corpulence = .5f;
+                w.Horse.CombatState.Cooldown.MoveAction = 2.056137f;
+                // The facade tracks HasStandard. Mirror its first debit numerically only
+                // at the delivered rule so the second input sees the reported cooldowns.
+                UnitEntityData riderVictim = null, horseVictim = null;
+                UnitAttack.AttackRuleSite = hit =>
+                {
+                    hit.Executor.CombatState.Cooldown.StandardAction = 6f;
+                    if (hit.Executor == w.Rider) riderVictim = hit.Target;
+                    if (hit.Executor == w.Horse) horseVictim = hit.Target;
+                };
+                ClickTick(c, w.Target, nativeIgnored: false);
+                if (scene == "during") ClickTick(c, w.Target, nativeIgnored: false);
+                for (var n = 0; n < 20; n++) Frame(c);
+                var priorRefusal = c.Combat.LastStandardRefusalTrace;
+                var before = c.Combat.StockAttackIntentStartCount;
+                var first = UnitAttack.Acts(w.Rider) == 1 && UnitAttack.Acts(w.Horse) == (near ? 1 : 0) &&
+                    w.Rider.CombatState.Cooldown.StandardAction == 6f && w.Rider.CombatState.Cooldown.MoveAction == 0f &&
+                    w.Horse.CombatState.Cooldown.StandardAction == (near ? 6f : 0f) && !c.Combat.HasStockAttackIntent;
+                if (scene == "after" || scene == "other" || scene == "other far" || scene == "horse")
+                {
+                    if (scene == "horse")
+                    {
+                        Harness.SelectionManager.Instance.SelectedUnits.Clear();
+                        Harness.SelectionManager.Instance.SelectedUnits.Add(w.Horse);
+                        Request(c, w.Target, principal: w.Horse);
+                    }
+                    else ClickTick(c, scene == "other" || scene == "other far" ? alternate : w.Target, nativeIgnored: false);
+                    for (var n = 0; n < 20; n++) Frame(c);
+                    // An explicit out-of-reach Horse order is a new approach. It is
+                    // still live in this facade. Exercise Stop before any release.
+                    if (scene == "horse" && !near)
+                    {
+                        Check(c.Combat.HasStockAttackIntent && LiveMountCarrier(c) != null &&
+                            UnitAttack.Acts(w.Horse) == 0 && w.Horse.HasStandard,
+                            "Explicit Horse approach remains interruptible before release");
+                        c.Combat.Cancel("player cancelled");
+                        Frame(c);
+                    }
+                }
+                UnitAttack.AttackRuleSite = null;
+                var rider = UnitAttack.Acts(w.Rider);
+                var horse = UnitAttack.Acts(w.Horse);
+                var label = "Crowded intent " + scene + ", near=" + near + ", mountFirst=" + mountFirst +
+                    ", first=" + first + ", intents=" + before + "/" + c.Combat.StockAttackIntentStartCount +
+                    ", rider/horse=" + rider + "/" + horse + ", spends=" + UnitAttack.StandardSpends +
+                    ", dispatches=" + c.Combat.StockAttackRiderDispatchCount + "/" + c.Combat.StockAttackMountDispatchCount +
+                    ", refusal=" + priorRefusal + "/" + c.Combat.LastStandardRefusalTrace + ", warnings=" + c.Combat.Warnings.Count +
+                    ", suppressed=" + c.Combat.SuppressedExhaustionNoticeCount + ", pending=" + c.Combat.HasStockAttackIntent +
+                    ", cooldowns=" + w.Rider.CombatState.Cooldown.StandardAction + "/" + w.Horse.CombatState.Cooldown.MoveAction;
+                var expectedHorseTarget = near ? w.Target : scene == "other" ? alternate : null;
+                var requests = scene == "single" || scene == "during" ? 1 : 2;
+                var refusal = c.Combat.LastStandardRefusalTrace;
+                var riderSpent = scene == "after" || scene == "other far" || scene == "other" && near;
+                var horseSpent = scene == "horse" && near;
+                var expected = riderSpent || horseSpent
+                    ? "actor=" + (horseSpent ? "horse" : "rider") + ";riderStandard=6;riderMove=0;mountStandard=" +
+                        (near ? "6" : "0") + ";mountMove=" + 2.056137f.ToString("R")
+                    : null;
+                var mountDispatches = scene == "horse" && !near ? 1 : horse;
+                Check(!c.Combat.HasStockAttackIntent && LiveMountCarrier(c) == null &&
+                    c.Combat.StockAttackMountDispatchCount == mountDispatches &&
+                    c.Combat.SuppressedExhaustionNoticeCount == (expected == null ? 0 : 1) &&
+                    string.IsNullOrEmpty(priorRefusal) && c.Combat.Warnings.Count == 0 &&
+                    (expected == null ? string.IsNullOrEmpty(refusal) : refusal == expected) && first && before == 1 && c.Combat.StockAttackIntentStartCount == requests &&
+                    c.Combat.StockAttackRiderDispatchCount == 1 && rider == 1 && riderVictim == w.Target &&
+                    horse == (expectedHorseTarget == null ? 0 : 1) && horseVictim == expectedHorseTarget &&
+                    UnitAttack.StandardSpends == rider + horse && w.Horse.Position.Equals(Vector3.zero) &&
+                    w.Horse.CombatState.Cooldown.MoveAction == 2.056137f, label);
+            }
+        }
+
         private static void CrowdedAttackGeometry()
         {
+            CrowdedIntentControls();
             const float minimum = 1.9144f;
             var start = new Vector3(1.50f, 0f, 0f);
             var side = new Vector3(1.50f, 0f, 1.65f);
