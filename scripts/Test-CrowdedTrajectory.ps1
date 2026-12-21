@@ -88,6 +88,54 @@ foreach($s in $approach.samples){$s.horse[0]=4.0-$s.horse[0]; $s.destination=@(0
 $approach.beforeClick.horse=@(2.4,0,0)
 Assert-KmcCrowdedTrajectory $approach $approach.attack approach 't-near'
 Write-Output 'PASS retreat, late transition, admitted stationary control and approach'
+
+# Compare an unshifted stationary sample to independent rounded event XZ.
+# This checks qualification. It does not rule on the legality of the attack.
+$unexpected = @()
+foreach ($who in 'rider','riderMount') {
+    foreach ($eventX in 0,.009,-.009) {
+        $trace = New-CrowdedTrace
+        $trace.samples = $trace.samples[3..4]
+        $trace.bodies[1] = 1.10
+        $horseX = if ($who -eq 'riderMount') { 2.205 } else { 1.94 }
+        $riderX = if ($who -eq 'rider') { 2.205 } else { 1.94 }
+        $trace.attack | Add-Member NoteProperty category Longsword
+        $trace.beforeClick.horse = @($horseX,0,0)
+        $trace.beforeClick.rider = @($riderX,0,0)
+        $trace.beforeClick.eye = @($riderX,1,0)
+        foreach ($sample in $trace.samples) {
+            $sample.end = $null
+            $sample.horse = @($horseX,0,0)
+            $sample.rider = @($riderX,0,0)
+            $sample.eye = @($riderX,1,0)
+            $sample.pairRadius = 2.2096
+        }
+        $gate = $trace.strikeGate
+        $gate.horse = @($horseX,0,0)
+        $gate.rider = @($riderX,0,0)
+        $gate.eye = @($riderX,1,0)
+        $gate.adapter = 'unbound'
+        $gate.minimum = 0
+        $gate.weapon = .6096
+        $gate.radius = 2.2096
+        $trace.weaponGate = $gate.PSObject.Copy()
+        $trace.attack.standing.riderMount = @($horseX,0)
+        $trace.attack.standing.rider = @($riderX,0)
+        $trace.attack.standing.'t-near' = @($eventX,0)
+        $checks = @{}
+        try { Assert-KmcCrowdedTrajectory $trace $trace.attack rest 't-near' $checks }
+        catch {
+            if ($eventX -ge 0 -or $_.Exception.Message -notmatch 'standing|event|nominal radius|weapon gate') { throw }
+            $limit = if ($who -ceq 'rider') { 'weapon' } else { 'nominal' }
+            if (!$checks.nominal -or !$checks.production -or !$checks.weapon -or
+                $checks.eventRange[$limit] -cne 'outside' -or $checks.eventRange.production -cne 'inside') { throw }
+            continue
+        }
+        if ($eventX -lt 0) { $unexpected += $who }
+    }
+}
+if ($unexpected.Count) { throw "Credited an inconsistent event distance for $unexpected" }
+Write-Output 'PASS attack-event standing controls'
 foreach ($slot in 0,15) {
     $done = New-CrowdedTrace
     $done.samples[3].move=15
@@ -381,8 +429,10 @@ foreach ($case in @(
     if (!$valid) { $t.attack.standing.rider=@(1.4,0) }
     $checks=@{}
     try { Assert-KmcCrowdedTrajectory $t $t.attack retreat 't-near' $checks; $ok=$true }
-    catch { $ok=$false; if ($_.Exception.Message -notmatch 'nominal radius|Outside release radius') { throw } }
-    if ($ok -ne $case[2] -or $checks.nominal -ne $case[2] -or $checks.production -ne $case[3] -or
+    catch { $ok=$false; if ($_.Exception.Message -notmatch 'nominal radius|Outside release radius|Post-rule standing event') { throw } }
+    $ambiguous = $case[0] -eq (2.2096+.0001)
+    if (($ambiguous -and $checks.eventRange.nominal -cne 'unknown') -or
+        $ok -ne ($case[2] -and !$ambiguous) -or $checks.nominal -ne $case[2] -or $checks.production -ne $case[3] -or
         $checks.standing -ne $valid -or !$checks.direction -or !$checks.movement -or $checks.weapon -ne $case[3]) {
         throw "Incorrect release comparison $case $($checks | ConvertTo-Json -Compress)"
     }

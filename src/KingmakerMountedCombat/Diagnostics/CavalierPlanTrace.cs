@@ -205,7 +205,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static string Of(Fact fact) => Of(fact?.Blueprint);
         private static double Round(double value) => Math.Round(value, 3);
         internal static double Now => Round(Game.Instance.TimeController.GameTime.TotalSeconds);
-        private string Who(UnitEntityData unit) => name(unit) ?? unit?.UniqueId;
+        internal string Who(UnitEntityData unit) => name(unit) ?? unit?.UniqueId;
         private bool Known(RulebookEvent rule) => name(rule.Initiator) != null || name(rule.GetRuleTarget()) != null;
 
         private JObject Add(string kind)

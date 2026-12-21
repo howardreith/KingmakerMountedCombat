@@ -238,6 +238,21 @@ function Assert-KmcStrikeGate($Result, $Sample, $Attack, $Earliest) {
     }
 }
 
+# Attack events are post-rule and store rounded XZ only. Bound the
+# horizontal separation, allowing half a millimetre per coordinate per actor.
+function Get-KmcStandingRange($From, $To, $Limit) {
+    if (!(Test-KmcPlanNumber $Limit) -or !($Limit -gt 0) -or [double]::IsInfinity($Limit)) { return 'unknown' }
+    $low = $high = 0.0
+    foreach ($axis in 0,1) {
+        $delta = [Math]::Abs([double]$From[$axis] - [double]$To[$axis])
+        $low += [Math]::Pow([Math]::Max(0.0, $delta - .001), 2)
+        $high += [Math]::Pow($delta + .001, 2)
+    }
+    if ([Math]::Sqrt($low) -gt $Limit) { return 'outside' }
+    if ([Math]::Sqrt($high) -le $Limit) { return 'inside' }
+    'unknown'
+}
+
 function Assert-KmcCrowdedTrajectory($Result, $Attack, [ValidateSet('approach','retreat','rest')][string]$Motion, [string]$Victim, [hashtable]$Checks = @{}) {
     $issues = [Collections.Generic.List[string]]::new()
     $nominal = $production = $standing = $weapon = $true
@@ -331,6 +346,20 @@ function Assert-KmcCrowdedTrajectory($Result, $Attack, [ValidateSet('approach','
                 $pose = if ($key -ceq 'rider') { $s.rider } elseif ($key -ceq 'riderMount') { $s.horse } else { $s.target }
                 if ($xz -isnot [array] -or $xz.Count -lt 2 -or
                     (Get-KmcCrowdedDistance @($xz[0],0,$xz[1]) $pose) -gt .01) { $standing = $false }
+            }
+            $eventRange = @{ nominal='unknown'; production='unknown'; weapon='unknown' }
+            if ($standing) {
+                $victimXZ = Get-KmcPlanField $Attack.standing $Victim
+                $horseXZ = $Attack.standing.riderMount
+                $eventRange.nominal = Get-KmcStandingRange $horseXZ $victimXZ ($s.pairRadius + .0001)
+                $eventRange.production = Get-KmcStandingRange $horseXZ $victimXZ ($s.pairRadius + .05)
+                if ($weapon) {
+                    $eventRange.weapon = Get-KmcStandingRange $Attack.standing.rider $victimXZ ($Result.strikeGate.radius + .0001)
+                }
+            }
+            $Checks.eventRange = $eventRange
+            if (@($eventRange.Values | Where-Object { $_ -cne 'inside' }).Count) {
+                $issues.Add('UNQUALIFIED. Post-rule standing event cannot confirm all three range limits')
             }
             $released = $true
         } elseif ($released) { throw 'Lost strike release' }

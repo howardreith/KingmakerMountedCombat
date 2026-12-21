@@ -74,6 +74,11 @@ namespace KingmakerMountedCombat.Integration
         internal string LastLine { get; private set; }
 
         private bool Full => disposed || lines >= MaximumLines;
+        // Only a scoped lab observer subscribes. A missing pair of request
+        // callbacks must never count as evidence of a non-provoking move.
+        internal event Action<int, UnitEntityData, UnitEntityData, int, int, bool, string> ObservedRequest;
+        private bool requestGap;
+        internal bool RequestCoverage => installed == this && !Full && !requestGap && requests.Count == 0;
 
         // The request observer runs first and last around everything else on the method (whatever another mod's load order), so it
         // sees the reactions before any prefix and the final answer after every postfix.
@@ -132,6 +137,7 @@ namespace KingmakerMountedCombat.Integration
             var now = Safe(frame);
             if (now == openFrame) return;
             openFrame = now;
+            if (requests.Count != 0) requestGap = true;
             requests.Clear();
             decisions.Clear();
             covers.Clear();
@@ -219,7 +225,7 @@ namespace KingmakerMountedCombat.Integration
                 ForgetEarlierFrames();
                 var attacker = state.Unit;
                 if (roleOf(attacker) == null && roleOf(target) == null) return;
-                if (requests.Count >= MaximumOpen) requests.RemoveAt(0);
+                if (requests.Count >= MaximumOpen) { requestGap = true; requests.RemoveAt(0); }
                 // A preview (simulated request) has a silent scope of its own, so Proper Flanking's answer to it is never taken
                 // for an enclosing real request's.
                 requests.Add(simulate
@@ -234,7 +240,7 @@ namespace KingmakerMountedCombat.Integration
             }
             catch (Exception)
             {
-                // Observation only.
+                requestGap = true;
             }
         }
 
@@ -251,7 +257,11 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (Full) return;
                 var request = Open(state, target, simulate);
-                if (request == null) return;
+                if (request == null)
+                {
+                    if (roleOf(state?.Unit) != null || roleOf(target) != null) requestGap = true;
+                    return;
+                }
                 requests.Remove(request);
                 if (simulate) return;
                 var after = Safe(() => state.AttackOfOpportunityCount);
@@ -261,6 +271,8 @@ namespace KingmakerMountedCombat.Integration
                 else if (request.DecisionObserved && !request.ProperFlankingRunsNative) refusedBy = "proper-flanking-cover";
                 else if (request.MountedCombatRefused) refusedBy = "mounted-combat-guard";
                 else refusedBy = "native-eligibility-or-another-patch";
+                ObservedRequest?.Invoke(request.Number, request.Attacker, request.Target,
+                    request.ReactionsBefore, after, accepted, refusedBy);
                 Write("request #" + request.Number + ": attacker=" + Name(request.Attacker) + "; target=" + Name(request.Target) +
                     "; reactionsBefore=" + request.ReactionsBefore + "/" + request.PerRound + "; " + request.Readings +
                     "; properFlankingCover=" + (request.CoverAsked ? MountedCoverPartnerPolicy.Describe(request.Cover) : request.DecisionObserved ? "not-asked" : "not-observed") +
@@ -270,7 +282,7 @@ namespace KingmakerMountedCombat.Integration
             }
             catch (Exception)
             {
-                // Observation only.
+                requestGap = true;
             }
         }
 
