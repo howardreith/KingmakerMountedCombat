@@ -5,7 +5,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration='Release',[string]$
 # Four kinds of evidence, none of which launches anything. Each check's label names its kind:
 #   ASSET             the installed Narlmarches scene (level342/sharedassets342.assets) and the Candlemere scene (level348/
 #                     sharedassets348.assets), Unity 2018.4, serialized format 17, no type trees, are READ in place with a
-#                     minimal reader (the Candlemere contract's): which component the Mudleaf is, what it checks, what its
+#                     minimal reader (the Candlemere contract's), also level251 (kingdom table) and sharedassets1.assets
+#                     (two merchant blueprints and the management scenes): which component the Mudleaf is, what it checks, what its
 #                     action lists hold; which components the bridge passages and "Wade through" are. Nothing is copied.
 #   NATIVE-IL         the installed Assembly-CSharp is READ: how a map-object click chooses the actor and issues the order,
 #                     the order's approach radius, and that the check rolls once inside the order's one native action.
@@ -95,6 +96,7 @@ public sealed class KmcSkillUnityFile
 // One authored interaction component, decoded to its exact end.
 public sealed class KmcAuthoredInteraction
 {
+    public bool KingdomMarker;
     public string GameObject, Class; public int Type; public float Radius; public string Dialog; public bool Trap;
     // InteractionSkillCheck only.
     public int Skill, Dc; public string DisplayName, DisplayKey; public string TeleportOnSuccess, TeleportOnFail;
@@ -165,6 +167,14 @@ public static class KmcSkillCheckProbe
             var t=native.GetType(cls,false);
             if(t==null || !baseType.IsAssignableFrom(t)) continue;
             var a=new KmcAuthoredInteraction { Class=cls, GameObject=scene.GameObjectName(scene.GameObject(pair.Key)) };
+            if(level=="level251" && cls==SkillCheck)
+            {
+                var go=scene.GameObject(pair.Key);
+                scene.O=scene.Objects[go][0];
+                foreach(var p in PPtrs(scene))
+                    if(p[0]==0 && scene.Objects[p[1]][2]==114 && scene.Behaviour(p[1],out ignored)=="Kingmaker.UI.MapObjectOvertip.KingdomEnterFlag")
+                        a.KingdomMarker=true;
+            }
             scene.Behaviour(pair.Key,out ignored);
             if(scene.I32()!=0) throw new InvalidDataException(a.GameObject+": after-interaction callbacks are not decoded");
             scene.I32(); scene.Bool(); scene.Bool(); a.Radius=scene.F32(); scene.Bool(); scene.Bool(); a.Type=scene.I32(); scene.F32(); scene.I32();
@@ -213,6 +223,66 @@ public static class KmcSkillCheckProbe
         return action;
     }
 
+    // Look for the serialized HasCustomUI, SceneReference (asset pointer, scene name) field sequence
+    // inside each named BlueprintArea. The PC build ships the console spelling for the management UI.
+    private static bool ManagementScenes(KmcSkillUnityFile file)
+    {
+        var found=new HashSet<string>();
+        foreach(var e in file.Objects)
+        {
+            if(e.Value[2]!=114) continue;
+            string name,cls;
+            try { cls=file.Behaviour(e.Key,out name); } catch { continue; }
+            if(cls!="Kingmaker.Blueprints.Area.BlueprintArea" || (name!="KingdomArea" && name!="Capital" && name!="GlobalMapArea")) continue;
+            var scene=name=="KingdomArea"?"UI_Kingdom_Scene_Console":name=="Capital"?"CityBuilderUI":"UI_Globalmap_Scene";
+            var start=file.O; var end=file.End(e.Key);
+            for(int i=start;i+20+scene.Length<=end;i+=4)
+            {
+                file.O=i;
+                if(file.I32()!=1) continue;
+                file.PPtr();
+                if(file.I32()==scene.Length && Encoding.ASCII.GetString(file.B,file.O,scene.Length)==scene)
+                {
+                    Console.WriteLine("INFO "+name+" custom UI "+scene);
+                    if(!found.Add(name)) return false;
+                }
+            }
+        }
+        return found.SetEquals(new[]{"KingdomArea","Capital","GlobalMapArea"});
+    }
+
+    // The shipped vendors at Oleg's Trading Post carry both a store and a click dialogue. Read only the
+    // unit's component list and the interaction fields. The rest of the unit stays in the asset.
+    private static bool MerchantClicks(KmcSkillUnityFile file)
+    {
+        var merchants=new HashSet<string>();
+        foreach(var e in file.Objects)
+        {
+            if(e.Value[2]!=114) continue;
+            string name,cls;
+            try { cls=file.Behaviour(e.Key,out name); } catch { continue; }
+            if(cls!="Kingmaker.Blueprints.BlueprintUnit" || (name!="OTP_Oleg" && name!="OTP_Bokken")) continue;
+            file.PPtr(); // prototype
+            var components=PPtrs(file);
+            if(file.AString().Length!=32) return false;
+            bool vendor=false,dialogue=false;
+            foreach(var ptr in components)
+            {
+                var owner=file.Resolve(ptr[0]); string ignored;
+                var component=owner.Behaviour(ptr[1],out ignored);
+                if(component=="Kingmaker.UnitLogic.FactLogic.AddVendorItems") vendor=true;
+                if(component!="Kingmaker.UnitLogic.Interaction.DialogOnClick") continue;
+                owner.PPtr(); var distance=owner.F32(); owner.I32(); var conditions=PPtrs(owner);
+                var auto=owner.Bool(); owner.Bool(); owner.F32(); var dialog=owner.PPtr(); var fallback=PPtrs(owner);
+                if(owner.O!=owner.End(ptr[1]) || distance!=0f || conditions.Count!=0 || auto || dialog[1]==0 || fallback.Count!=0) return false;
+                dialogue=owner.Resolve(dialog[0]).Behaviour(dialog[1],out ignored)=="Kingmaker.DialogSystem.Blueprints.BlueprintDialog";
+            }
+            if(!vendor || !dialogue || !merchants.Add(name)) return false;
+            Console.WriteLine("INFO "+name+" has AddVendorItems and DialogOnClick with default distance and TriggerOnApproach off");
+        }
+        return merchants.SetEquals(new[]{"OTP_Oleg","OTP_Bokken"});
+    }
+
     public static int Run(string managed, string dataDir, string productPath)
     {
         AppDomain.CurrentDomain.AssemblyResolve+=(s,a)=>{
@@ -258,6 +328,45 @@ public static class KmcSkillCheckProbe
             });
 
         // ---- NATIVE-IL ----
+        KmcAuthoredInteraction table=null;
+        Check("ASSET the throne room KingdomEnter is a flagged four-metre Approach check with kingdom entry on both outcomes",
+            ()=>{
+                table=Interactions("level251",native).Single(a=>a.GameObject=="KingdomEnter" && a.Class==SkillCheck);
+                Console.WriteLine("INFO KingdomEnter: marker="+table.KingdomMarker+" actions="+table.Passed.Flat());
+                return table.KingdomMarker && table.Type==1 && table.Radius==4f && table.Skill==0 && table.Dc==0 &&
+                    table.Passed.Flat().Contains("EnterKingdomArea") && table.Passed.Flat()==table.Failed.Flat() &&
+                    table.TeleportOnSuccess.Length==0 && table.TeleportOnFail.Length==0 && table.Dialog.Length==0 && !table.Trap;
+            });
+        Check("ASSET the actual kingdom, capital settlement and global map have three distinct custom UI scenes",
+            ()=>ManagementScenes(KmcSkillUnityFile.Load("sharedassets1.assets")));
+        Check("ASSET Oleg and Bokken have vendor inventory and a click dialogue using the default interaction distance",
+            ()=>MerchantClicks(KmcSkillUnityFile.Load("sharedassets1.assets")));
+        Check("NATIVE-IL blueprint interactions supply click selection, the default distance is two metres and dialogue is started by the native action",
+            ()=>{
+                var part=native.GetType("Kingmaker.UnitLogic.Parts.UnitPartInteractions",true);
+                var interaction=native.GetType("Kingmaker.Blueprints.UnitInteractionComponent",true);
+                var dialogue=native.GetType("Kingmaker.UnitLogic.Interaction.DialogOnClick",true);
+                var distance=Body(Method(interaction,"get_Distance"));
+                var select=Body(Method(part,"SelectClickInteraction"));
+                return Calls(Body(Method(part,"SetupBlueprintInteractions")),null,"GetComponents").Count==1 &&
+                    Calls(select,"IUnitInteraction","get_IsApproach").Single()<Calls(select,"IUnitInteraction","IsAvailable").Single() &&
+                    distance.Any(i=>i.Field!=null && i.Field.Name=="m_OverrideDistance") &&
+                    distance[distance.Count-2].Op==OpCodes.Ldc_R4 && (float)distance[distance.Count-2].Operand==2f &&
+                    Calls(Body(Method(dialogue,"Interact")),"DialogController","StartDialogWithUnit").Count==1;
+            });
+        var unitClick=native.GetType("Kingmaker.UnitLogic.Commands.UnitInteractWithUnit",true);
+        Check("NATIVE-IL peaceful clicks submit a player UnitInteractWithUnit whose Init uses the chosen interaction distance and whose action interacts once",
+            ()=>{
+                var click=Body(Method(native.GetType("Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler",true),"OnClick"));
+                var create=Calls(click,"UnitInteractWithUnit",".ctor").Single();
+                var init=Body(Method(unitClick,"Init"));
+                return Calls(click,"UnitEntityData","SelectClickInteraction").Single()<create &&
+                    click[create+2].Op==OpCodes.Ldc_I4_1 && click[create+3].Op==OpCodes.Stfld && click[create+3].Field.Name=="CreatedByPlayer" &&
+                    Calls(click,"UnitCommands","Run").Contains(create+4) &&
+                    Calls(init,"UnitEntityData","SelectClickInteraction").Single()<Calls(init,"IUnitInteraction","get_Distance").Single() &&
+                    Calls(init,"IUnitInteraction","get_Distance").Single()<Calls(init,"UnitCommand","set_ApproachRadius").Single() &&
+                    Calls(Body(Method(unitClick,"OnAction")),"IUnitInteraction","Interact").Count==1;
+            });
         var handler=native.GetType("Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler",true);
         var skillType=native.GetType(SkillCheck,true);
         var interactType=native.GetType("Kingmaker.UnitLogic.Commands.UnitInteractWithObject",true);
@@ -413,6 +522,56 @@ public static class KmcSkillCheckProbe
             var refusal=(string)classifier.GetMethod("SkillCheckRefusal").Invoke(null,new[]{facts});
             return cls+"/"+kind+(refusal!=null && a.Class==SkillCheck?" ("+refusal+")":"");
         };
+        Func<bool,bool,object> npc=(player,hasTarget)=>{
+            var cmd=blank(unitClick);
+            setField(cmd,"CreatedByPlayer",player);
+            if(hasTarget){
+                var target=blank(native.GetType("Kingmaker.Utility.TargetWrapper",true));
+                setField(target,"Unit",blank(native.GetType("Kingmaker.EntitySystem.Entities.UnitEntityData",true)));
+                setField(cmd,"<Target>k__BackingField",target);
+            }
+            return cmd;
+        };
+        Check("PRODUCT-EXECUTED the live NPC classifier and redirect decision require the native player click and a target",
+            ()=>{
+                var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
+                var displace=controller.GetMethod("DisplacedByNewerOrder",BindingFlags.Static|BindingFlags.NonPublic);
+                Func<object,string> result=cmd=>live.Invoke(null,new object[]{cmd,null})+"/"+displace.Invoke(null,new[]{cmd});
+                var player=npc(true,true); var scripted=npc(false,true); var missing=npc(true,false); var ai=npc(true,true);
+                var aiField=unitClick.BaseType.GetField("<AiAction>k__BackingField",All);
+                aiField.SetValue(ai,blank(native.GetType("Kingmaker.Controllers.Brain.Blueprints.BlueprintAiFollow",true)));
+                Console.WriteLine("INFO unit click/redirect: "+result(player)+" scripted="+result(scripted)+" missing="+result(missing));
+                return result(player)=="UnitClick/True" && result(scripted)=="NotInteraction/False" &&
+                    result(missing)=="NotInteraction/False" && result(ai)=="NotInteraction/False";
+            });
+        Check("PRODUCT-EXECUTED only the flagged player table click is carried, rejecting another action, direct use, callbacks and missing marker",
+            ()=>{
+                var core=reader.GetMethods(BindingFlags.NonPublic|BindingFlags.Static).SingleOrDefault(m=>m.Name=="Read" && m.GetParameters().Length==5);
+                if(core==null) {
+                    Console.WriteLine("INFO legacy KingdomEnter: "+classify(table,false));
+                    return false;
+                }
+                Func<KmcAuthoredInteraction,bool,bool,bool,string> readTable=(a,player,marker,callback)=>{
+                    var args=build(a,callback); setField(args[0],"CreatedByPlayer",player);
+                    var p=System.Linq.Expressions.Expression.Parameter(skillType,"check");
+                    var flag=System.Linq.Expressions.Expression.Lambda(typeof(Func<,>).MakeGenericType(skillType,typeof(bool)),
+                        System.Linq.Expressions.Expression.Constant(marker),p).Compile();
+                    var facts=core.Invoke(null,new object[]{args[0],args[1],null,flag,null});
+                    var cls=classifier.GetMethod("Classify").Invoke(null,new[]{facts});
+                    return cls+"/"+policy.GetMethod("Classify").Invoke(null,new object[]{false,cls});
+                };
+                var carried=readTable(table,true,table.KingdomMarker,false);
+                Console.WriteLine("INFO KingdomEnter: "+carried);
+                const string rejected="Other/None";
+                if(carried!="KingdomEntry/KingdomInteraction" || readTable(table,false,true,false)!=rejected ||
+                    readTable(table,true,false,false)!=rejected || readTable(table,true,true,true)!=rejected) return false;
+                var changed=Interactions("level251",native).Single(a=>a.GameObject=="KingdomEnter" && a.Class==SkillCheck);
+                changed.Type=0;
+                if(readTable(changed,true,true,false)!=rejected) return false;
+                changed.Type=1;
+                changed.Failed.Nested.Add(new KmcAuthoredAction{Class="Kingmaker.Designers.EventConditionActionSystem.Actions.RunCommand"});
+                return readTable(changed,true,true,false)==rejected;
+            });
         Check("PRODUCT-EXECUTED the product's reader and classifier, run on the engine's own objects built from each authored Mudleaf, carry it as an ordinary skill check (SkillCheck/SkillCheckInteraction)",
             ()=>{ var r=narlmarches.Where(isMudleaf).Select(a=>classify(a,false)).ToList(); Console.WriteLine("INFO Mudleaf: "+string.Join(",",r.Distinct().ToArray())); return r.Count==6 && r.All(x=>x=="SkillCheck/SkillCheckInteraction"); });
         Check("PRODUCT-EXECUTED the same reader leaves every authored passage native: the six bridges (component teleport) and Candlemere's FindWay (a TeleportParty inside a Conditional, and its flags) are Other/None",
@@ -477,7 +636,7 @@ public static class KmcSkillCheckProbe
                 Console.WriteLine("INFO P3: ifFalse="+rows[0][0]+" / control "+rows[0][1]+"; failed list="+rows[1][0]+" / control "+rows[1][1]+"; holder="+rows[2][0]+" / control "+rows[2][1]);
                 return rows.All(r=>r[0]=="Other/None (non-ordinary action)" && r[1]=="SkillCheck/SkillCheckInteraction");
             });
-        Check("PRODUCT-EXECUTED (owner review of PR #93, P2) on a genuine rider UnitCommands container built without the game, the product's RetireRiderOrders, stick capture and decisions: (1) a stick takeover before the first approach tick ends the older distant plant in the rider's slot and nothing else; (2) a stick admission that fails leaves the slot and the queued interaction; (3) an in-range chest under a held stick is not captured and survives; (4) a ground redirect or accepted attack ends the eligible slot and queued object orders and leaves unrelated slot and queued work",
+        Check("PRODUCT-EXECUTED (owner review of PR #93, P2) on a genuine rider UnitCommands container built without the game, the product's RetireRiderOrders, stick capture and decisions: (1) a stick takeover before the first approach tick ends the older distant plant in the rider's slot and nothing else; (2) a stick admission that fails leaves the slot and the queued interaction; (3) an in-range chest under a held stick is not captured and survives; (4) a ground redirect or accepted attack ends the eligible slot and queued object orders and leaves unrelated slot and queued work, (5) redirects also retire a player NPC click in the slot and queue while a scripted one stays",
             ()=>{
                 var unitType=native.GetType("Kingmaker.EntitySystem.Entities.UnitEntityData",true); var descriptorType=native.GetType("Kingmaker.UnitLogic.UnitDescriptor",true);
                 var stateType=native.GetType("Kingmaker.UnitLogic.UnitState",true); var commandsType=native.GetType("Kingmaker.UnitLogic.Commands.UnitCommands",true);
@@ -554,6 +713,12 @@ public static class KmcSkillCheckProbe
                 var r4=run(c4,eligible,eligible);
                 ok&=r4.Count==2 && interrupted.Count==1 && ReferenceEquals(interrupted[0],plant4) && queued(c4).Count==1 && ReferenceEquals(queued(c4)[0],walk) &&
                     ReferenceEquals(((Array)rawField.GetValue(c4)).GetValue(swift),ability); outcomes.Add("redirect retired="+r4.Count+" queue left="+queued(c4).Count);
+                var c5=newContainer(); var vendor=npc(true,true); var queuedVendor=npc(true,true); var scriptedNpc=npc(false,true);
+                putSlot(c5,standard,vendor); enqueue(c5,queuedVendor); enqueue(c5,scriptedNpc);
+                var r5=run(c5,eligible,eligible);
+                ok&=r5.Count==2 && interrupted.Count==1 && ReferenceEquals(interrupted[0],vendor) &&
+                    queued(c5).Count==1 && ReferenceEquals(queued(c5)[0],scriptedNpc);
+                outcomes.Add("NPC redirect retired="+r5.Count+" queue left="+queued(c5).Count);
                 Console.WriteLine("INFO P2 containers: "+string.Join("; ",outcomes.ToArray())+" (native Interrupt is recorded through the interrupt seam: it needs the engine)");
                 return ok;
             });
@@ -569,7 +734,7 @@ public static class KmcSkillCheckProbe
                 return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/None"}) && others.SequenceEqual(new[]{"Other/None"}) &&
                     destroyed.SequenceEqual(new[]{"NotInteraction"});
             });
-        Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, and the same kinds alone are ended by the pair's admitted ground order",
+        Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, with unit and kingdom clicks sharing exactly the same redirect rules",
             ()=>{
                 var commandKind=product.GetType("KingmakerMountedCombat.Domain.MountedCarriedCommandKind",true);
                 var replaces=policy.GetMethod("ReplacesOwnPlayerTravel"); var newOrder=policy.GetMethod("NewOrderReplacesOwnTravel"); var displaces=policy.GetMethod("NewerOrderDisplacesRiderOrder");
@@ -577,7 +742,8 @@ public static class KmcSkillCheckProbe
                 var yes=new List<string>(); var ended=new List<string>();
                 foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false})) ended.Add(k.ToString()); }
                 var skill=Enum.Parse(commandKind,"SkillCheckInteraction");
-                return string.Join(",",yes.ToArray())=="ContainerInteraction,SkillCheckInteraction" && string.Join(",",ended.ToArray())=="ContainerInteraction,SkillCheckInteraction" &&
+                const string expected="ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction";
+                return string.Join(",",yes.ToArray())==expected && string.Join(",",ended.ToArray())==expected &&
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
             });

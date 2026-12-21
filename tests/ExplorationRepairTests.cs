@@ -12,6 +12,8 @@ namespace KingmakerMountedCombat.Tests
         {
             runner.Run("exploration E1/C1 only native scripted-event modes suspend with retained intent; other boundaries keep the clean dismount", EventModesSuspend);
             runner.Run("exploration issue 7 the world map is recognised only by its native global-map UI scene", WorldMapRecognition);
+            runner.Run("kingdom and settlement destinations hold a mounted pair until physical placement, even during Default", KingdomPlacement);
+            runner.Run("a kingdom save keeps the exact owners and controls without qualifying a fresh encounter", KingdomRoundTrip);
             runner.Run("exploration E3 restoration waits for settled ordinary play and cancels for a changed world or combat", RestorationGate);
             runner.Run("exploration E3 a retained pair restores once eligible, retries while transient and drops when invalidated or separated", PairDecision);
             runner.Run("exploration issue 7 a carried arrival restores, retains a transient refusal for retry and drops only an invalidated pair", CarriedArrival);
@@ -49,6 +51,57 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!MountedRetainedIntentPolicy.IsWorldMapArea(false, "UI_GlobalMap", "UI_GlobalMap"), "An area without a custom UI is a local area.");
             TestRunner.True(!MountedRetainedIntentPolicy.IsWorldMapArea(true, "UI_Kingdom", "UI_GlobalMap"), "Another custom UI scene is not the world map.");
             TestRunner.True(!MountedRetainedIntentPolicy.IsWorldMapArea(true, null, "UI_GlobalMap"), "A missing scene name is not the world map.");
+        }
+
+        private static void KingdomPlacement()
+        {
+            const string kingdom = "UI_Kingdom_Scene", city = "CityBuilderUI";
+            foreach (var scene in new[] { kingdom, city })
+            {
+                TestRunner.True(MountedRetainedIntentPolicy.IsKingdomArea(scene, kingdom, city), "Management scene missed.");
+                TestRunner.True(!MountedRetainedIntentPolicy.IsWorldMapArea(true, scene, "UI_Globalmap_Scene"), "Wrong travel route.");
+            }
+            foreach (var scene in new[] { null, "", "UI_Kingdom_Scene_extra", "citybuilderui", "UI_Globalmap_Scene", "CapitalThroneRoom" })
+                TestRunner.True(!MountedRetainedIntentPolicy.IsKingdomArea(scene, kingdom, city), "Physical or unrelated scene treated as management.");
+
+            const MountedRetainedIntentKind kind = MountedRetainedIntentKind.KingdomManagement;
+            foreach (var mode in new[] { "Kingdom", "KingdomSettlement", "Default" })
+                TestRunner.Equal(MountedRetainedIntentDecision.Hold, MountedRetainedIntentPolicy.Decide(kind, true, false, true, mode,
+                    false, false, false, false), "A management area attempted to remount.");
+            TestRunner.Equal(MountedRetainedIntentDecision.Restore, MountedRetainedIntentPolicy.Decide(kind, true, false, false, "Default",
+                false, false, false, false), "Local restoration stayed held.");
+            TestRunner.Equal(MountedRetainedIntentDecision.Cancel, MountedRetainedIntentPolicy.Decide(kind, false, false, true, "Kingdom",
+                false, false, false, false), "Intent survived a replaced world.");
+            TestRunner.Equal(MountedRetainedIntentDecision.Cancel, MountedRetainedIntentPolicy.Decide(kind, true, true, false, "Default",
+                false, false, false, false), "Management restored into combat.");
+        }
+
+        private static void KingdomRoundTrip()
+        {
+            const MountedRetainedIntentKind kingdom = MountedRetainedIntentKind.KingdomManagement, map = MountedRetainedIntentKind.WorldMapTravel;
+            var pending = MountedRetainedIntentCapture.Kind(MountedRetainedIntentKind.Camp, true, kingdom, map);
+            TestRunner.Equal(kingdom, pending, "A pending management visit was saved as map travel.");
+            TestRunner.Equal(kingdom, MountedRetainedIntentCapture.TransferKind(kingdom, kingdom), "Settlement hop lost the kind.");
+            foreach (var kind in new[] { MountedRetainedIntentKind.ScriptedEvent, MountedRetainedIntentKind.Camp })
+                TestRunner.Equal(kind, MountedRetainedIntentCapture.TransferKind(kingdom, kind), "A walker became a traveller.");
+            var rows = new[] { PairRecord(RiderA, MountA, OwnerA, 3), PairRecord(RiderB, MountB, OwnerB, 7) };
+            var slots = new[] {
+                new MountedRetainedIntentSlotRecord { ActorId = RiderA, Index = 9, Kind = MountedControlSlotPolicy.SavedMountState },
+                new MountedRetainedIntentSlotRecord { ActorId = RiderB, Index = 0, Kind = MountedControlSlotPolicy.SavedPlacementRecord },
+                new MountedRetainedIntentSlotRecord { ActorId = RiderC, Index = 4, Kind = MountedControlSlotPolicy.SavedMountState } };
+            const string area = "123456789abcdef0123456789abcdef0";
+            var record = MountedRetainedIntentRecord.Decode(MountedRetainedIntentCapture.SaveText(Campaign, area, 32L, pending, rows,
+                new System.Collections.Generic.HashSet<string>(), slots));
+            var adopted = MountedRetainedIntentAdoption.Pairs(record, Campaign, area, 32L, new System.Collections.Generic.HashSet<string>());
+            var controls = MountedRetainedIntentAdoption.Slots(record, adopted);
+            TestRunner.True(adopted.Length == 2 && adopted[0].OwnerId == OwnerA && adopted[0].Generation == 3 &&
+                adopted[1].OwnerId == OwnerB && adopted[1].Generation == 7, "Kingdom cold adoption changed the owners.");
+            TestRunner.True(controls.Length == 2 && controls.Any(s => s.ActorId == RiderA && s.Index == 9) &&
+                controls.Any(s => s.ActorId == RiderB && s.Kind == MountedControlSlotPolicy.SavedPlacementRecord), "Incorrect slot rows.");
+            TestRunner.True(record.Kind == kingdom && MountedRetainedIntentCapture.RodeMounted(record.Kind), "Save lost rider provenance.");
+            TestRunner.True(!MountedTravelEncounterPolicy.DepartsFreshWorldMapTravel(true, true, record.Kind, true, true, false, false),
+                "Kingdom custody impersonated an encounter departure.");
+            TestRunner.Equal(map, MountedRetainedIntentCapture.TransferKind(map, record.Kind), "Returning to the map did not resume travel.");
         }
 
         private static void RestorationGate()
@@ -325,9 +378,9 @@ namespace KingmakerMountedCombat.Tests
             var beforeExit = MountedRetainedIntentRecord.Recordable(
                 MountedRetainedIntentCapture.PendingRows(new MountedRetainedIntentPairRecord[0], transfer, false), new System.Collections.Generic.HashSet<string>());
             TestRunner.Equal(4, beforeExit.Length, "A before-exit save lost travelling intent.");
-            TestRunner.Equal(MountedRetainedIntentKind.WorldMapTravel, MountedRetainedIntentCapture.Kind(MountedRetainedIntentKind.ScriptedEvent, true, true,
+            TestRunner.Equal(MountedRetainedIntentKind.WorldMapTravel, MountedRetainedIntentCapture.Kind(MountedRetainedIntentKind.ScriptedEvent, true, MountedRetainedIntentKind.WorldMapTravel,
                 MountedRetainedIntentKind.Camp), "A pending world-map transfer was not recorded as world-map travel.");
-            TestRunner.Equal(MountedRetainedIntentKind.Camp, MountedRetainedIntentCapture.Kind(MountedRetainedIntentKind.Camp, false, true,
+            TestRunner.Equal(MountedRetainedIntentKind.Camp, MountedRetainedIntentCapture.Kind(MountedRetainedIntentKind.Camp, false, MountedRetainedIntentKind.WorldMapTravel,
                 MountedRetainedIntentKind.WorldMapTravel), "After arrival the retained kind was not authoritative.");
         }
 

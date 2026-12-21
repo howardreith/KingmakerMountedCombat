@@ -243,7 +243,7 @@ namespace KingmakerMountedCombat.Integration
                 Pairs = departing.Concat(carriedPairs).ToArray(),
                 TurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat(),
                 Slots = mergedSlots,
-                WorldMap = IsWorldMapArea(area),
+                NonPhysicalDestination = NonPhysicalDestination(area),
                 CarriedKind = carried != null ? retainedIntentKind : MountedRetainedIntentKind.WorldMapTravel,
                 FreshWorldMapTravel = freshWorldMapTravel
             };
@@ -334,6 +334,22 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // A non-physical destination keeps the same suspended rows as a save taken in flight. Only
+        // these actors' control rows travel. A missing unrelated actor must not block the return load.
+        private bool TryRetainNonPhysicalArrival(AreaTransfer transfer)
+        {
+            if (!transfer.NonPhysicalDestination.HasValue) return false;
+            var actors = new HashSet<string>(transfer.Pairs.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
+            retainedIntent = new AreaTransfer { World = transfer.World, CampaignId = transfer.CampaignId, AreaId = transfer.AreaId,
+                Pairs = transfer.Pairs.Select(p => p.CarriedCopy()).ToArray(),
+                Slots = transfer.Slots.Where(s => actors.Contains(s.ActorId)).ToArray() };
+            retainedIntentKind = MountedRetainedIntentCapture.TransferKind(transfer.NonPhysicalDestination, transfer.CarriedKind);
+            ResetRetainedSettle();
+            areaTransfer = null;
+            RetainedSuspensionCount++;
+            return true;
+        }
+
         internal void RestoreAreaPair()
         {
             var transfer = areaTransfer;
@@ -344,24 +360,14 @@ namespace KingmakerMountedCombat.Integration
                 if (!Enabled || transfer.World.Target != game?.Player || game.Player.GameId != transfer.CampaignId ||
                     game.CurrentlyLoadedArea?.AssetGuidThreadSafe != transfer.AreaId)
                     throw new InvalidOperationException("Area world changed before mounted restoration.");
-                // Exploration repair (issue 7): the world map has no physical rider-and-mount placement (native
-                // GlobalMapRules enters GlobalMap mode during scene init, so attachment is never admitted there).
-                // The suspended pairs travel as retained intent and restore at the next local area's arrival;
-                // nothing is latched, so saving and area entry stay admitted.
-                if (transfer.WorldMap)
+                // Management, settlements and the world map put the party to sleep. Retain before resolving
+                // any local actor or attempting a physical restore, after the same world and placement checks.
+                if (TryRetainNonPhysicalArrival(transfer))
                 {
-                    // Review finding 2: only the carried pairs' own control rows travel; another unit's row that later
-                    // fails to resolve must never be able to latch the all-pair failure at the next arrival.
-                    var pairActors = new HashSet<string>(transfer.Pairs.SelectMany(p => new[] { p.RiderId, p.MountId }), StringComparer.Ordinal);
-                    retainedIntent = new AreaTransfer { World = transfer.World, CampaignId = transfer.CampaignId, AreaId = transfer.AreaId,
-                        Pairs = transfer.Pairs.Select(p => p.CarriedCopy()).ToArray(),
-                        Slots = transfer.Slots.Where(s => pairActors.Contains(s.ActorId)).ToArray() };
-                    retainedIntentKind = MountedRetainedIntentKind.WorldMapTravel;
-                    ResetRetainedSettle();
-                    areaTransfer = null;
-                    RetainedSuspensionCount++;
                     Report(transfer.Pairs.Length + " mounted relationship" + (transfer.Pairs.Length == 1 ? "" : "s") +
-                        " carried across the world map; the pair remounts on arrival in the next area.", true);
+                        (transfer.NonPhysicalDestination == MountedRetainedIntentKind.KingdomManagement
+                            ? " suspended during kingdom management. Eligible pairs remount on return to a local area."
+                            : " carried across the world map; the pair remounts on arrival in the next area."), true);
                     return;
                 }
                 var carriedDropped = new List<string>();
@@ -698,7 +704,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 TraceAreaTransfer(transfer, "no native dispatch; restoring in the departure area");
                 // Travel-encounter repair: a transfer the native never dispatched brought nobody into a new area.
-                transfer.AreaId = transfer.DepartureAreaId; transfer.WorldMap = false; transfer.FreshWorldMapTravel = false;
+                transfer.AreaId = transfer.DepartureAreaId;
+                transfer.NonPhysicalDestination = NonPhysicalDestination(Game.Instance.CurrentlyLoadedArea);
+                transfer.FreshWorldMapTravel = false;
                 RestoreAreaPair();
             }
             else if (decision != MountedAreaTransferIdleDecision.Finish)
@@ -853,8 +861,8 @@ namespace KingmakerMountedCombat.Integration
             internal MountedAreaTransferLifecycle Lifecycle = new MountedAreaTransferLifecycle(MountedAreaTransferRoute.Requested);
             internal long Sequence;
             internal string DepartureAreaId, EnterPointId;
-            // Exploration repair (issue 7): the destination is the world map, so arrival keeps retained intent.
-            internal bool WorldMap;
+            // Null for physical destinations. Separate from evidence of a world-map encounter.
+            internal MountedRetainedIntentKind? NonPhysicalDestination;
             // The kind of the retained intent this transfer carries (its carried pairs restore under its rules).
             internal MountedRetainedIntentKind CarriedKind;
             // Travel-encounter repair: this transfer departed the world map carrying this world's world-map travel custody

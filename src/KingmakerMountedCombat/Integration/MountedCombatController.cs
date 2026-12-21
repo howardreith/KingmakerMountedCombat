@@ -5476,7 +5476,8 @@ namespace KingmakerMountedCombat.Integration
                     // Codex round 1 note: a successor the interrupt or the sweep installed keeps its path.
                     if (!MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mountCommands, null)) relationship.Mount.View?.StopMoving();
                     CarriedApproachReplacedTravelCount++;
-                    logger.Info("Mounted " + (kind == MountedCarriedCommandKind.SkillCheckInteraction ? "skill check" : "container") +
+                    logger.Info("Mounted " + (kind == MountedCarriedCommandKind.SkillCheckInteraction ? "skill check" :
+                        kind == MountedCarriedCommandKind.ContainerInteraction ? "container" : "interaction") +
                         " order replaced the " + MountDisplayName + " travel: command=" + command.GetType().Name + ".");
                 }
                 // Review correction B: any other live or queued command of the mount owns its movement; it is never

@@ -79,10 +79,22 @@ namespace KingmakerMountedCombat.Domain
         }
 
         public static MountedRetainedIntentKind Kind(MountedRetainedIntentKind retainedKind, bool transferPending,
-            bool transferToWorldMap, MountedRetainedIntentKind transferCarriedKind)
+            MountedRetainedIntentKind? destination, MountedRetainedIntentKind transferCarriedKind)
         {
-            if (!transferPending) return retainedKind;
-            return transferToWorldMap ? MountedRetainedIntentKind.WorldMapTravel : transferCarriedKind;
+            return transferPending ? TransferKind(destination, transferCarriedKind) : retainedKind;
+        }
+
+        public static MountedRetainedIntentKind TransferKind(MountedRetainedIntentKind? destination, MountedRetainedIntentKind transferCarriedKind)
+        {
+            // Management must not turn a staged or camping pair into a mounted traveller on reload.
+            if (destination == MountedRetainedIntentKind.KingdomManagement && !RodeMounted(transferCarriedKind))
+                return transferCarriedKind;
+            return destination ?? transferCarriedKind;
+        }
+
+        public static bool RodeMounted(MountedRetainedIntentKind kind)
+        {
+            return kind == MountedRetainedIntentKind.WorldMapTravel || kind == MountedRetainedIntentKind.KingdomManagement;
         }
 
         // Known issues S02 review R1: one custody row as a save row. The arrival placement travels only with a row of

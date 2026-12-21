@@ -437,6 +437,80 @@ public static class KmcPostLoadViewReadinessProbe
         // The actual compiled release and notification, driven on a detached service with real custody rows.
         var transferType=persistence.GetNestedType("AreaTransfer",BindingFlags.NonPublic);
         var pairType=persistence.GetNestedType("AreaPair",BindingFlags.NonPublic);
+        Check("NATIVE kingdom entry and return use LoadArea and both UI scene aliases normalize to their platform scenes",
+            ()=>{
+                var helper=native.GetType("Kingmaker.Designers.GameHelper",true);
+                var scenes=native.GetType("Kingmaker.SceneName",true);
+                var normalize=Body(Method(scenes,"GetCustomUIName",1));
+                var names=new HashSet<string>();
+                foreach(var ins in normalize) if(ins.Op==OpCodes.Ldstr) names.Add((string)ins.Operand);
+                return One(Body(Method(helper,"EnterKingdomArea",1)),"Game","LoadArea")>=0 &&
+                    One(Body(Method(helper,"LeaveKingdomArea",0)),"Game","LoadArea")>=0 &&
+                    names.IsSupersetOf(new[]{"UI_Kingdom_Scene","UI_Kingdom_Scene_Console","CityBuilderUI","UI_CityBuilder_Scene_Console"}) &&
+                    One(normalize,"SceneName","get_KingdomUi")>=0 && One(normalize,"SceneName","get_CityBuilderUi")>=0;
+            });
+        Check("PRODUCT area admission uses normalized kingdom and settlement scenes, with retention before local lookup and hold during retries",
+            ()=>{
+                var route=Body(Method(persistence,"NonPhysicalDestination",1));
+                var arrival=Body(Method(persistence,"RestoreAreaPair",0));
+                var retain=One(arrival,"MountedPersistenceService","TryRetainNonPhysicalArrival");
+                var retryBody=Body(Method(persistence,"RestoreRetainedIntentCore",1));
+                var stateRead=arrival.FindIndex(i=>i.Op==OpCodes.Ldfld && i.Field!=null && i.Field.DeclaringType==game && i.Field.Name=="State");
+                return route.Exists(i=>i.Field!=null && i.Field.Name=="HasCustomUI") &&
+                    One(route,"SceneName","GetCustomUIName")<One(route,"MountedRetainedIntentPolicy","IsKingdomArea") &&
+                    One(route,"SceneName","get_KingdomUi")>=0 && One(route,"SceneName","get_CityBuilderUi")>=0 &&
+                    One(Body(Method(persistence,"BeginAreaTransition",4)),"MountedPersistenceService","NonPhysicalDestination")>=0 &&
+                    One(arrival,"MountedAreaTransferLifecycle","BeginRestore")<retain && retain<stateRead &&
+                    retain<One(arrival,"GameMountedRelationshipService","RestoreSavedPair") &&
+                    One(retryBody,"MountedPersistenceService","NonPhysicalDestination")<One(retryBody,"MountedRetainedIntentPolicy","Decide");
+            });
+        Check("PRODUCT a direct rider and a carried pair cross management with exact owners, participation and controls, no unrelated slot or fresh travel, local placement stays physical",
+            ()=>{
+                var method=Method(persistence,"TryRetainNonPhysicalArrival",1);
+                if(method==null) return false;
+                var service=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(persistence);
+                var transfer=Activator.CreateInstance(transferType,true);
+                var source=persistence.GetField("areaTransfer",All);
+                var held=persistence.GetField("retainedIntent",All);
+                var destination=transferType.GetField("NonPhysicalDestination",All);
+                var kind=transferType.GetField("CarriedKind",All);
+                var world=new WeakReference(new object());
+                transferType.GetField("World",All).SetValue(transfer,world);
+                transferType.GetField("CampaignId",All).SetValue(transfer,"campaign");
+                transferType.GetField("AreaId",All).SetValue(transfer,"management");
+                kind.SetValue(transfer,Enum.Parse(kind.FieldType,"WorldMapTravel"));
+                source.SetValue(service,transfer);
+                if((bool)method.Invoke(service,new[]{transfer}) || source.GetValue(service)!=transfer || held.GetValue(service)!=null) return false;
+                destination.SetValue(transfer,Enum.Parse(kind.FieldType,"KingdomManagement"));
+                var a=Row(pairType,"r1","m1"); var b=Row(pairType,"r2","m2");
+                var participation=pairType.GetField("Participation",All);
+                var state=System.Runtime.Serialization.FormatterServices.GetUninitializedObject(participation.FieldType);
+                participation.SetValue(a,state);
+                pairType.GetField("OwnerId",All).SetValue(a,"owner");
+                pairType.GetField("Generation",All).SetValue(a,8L);
+                pairType.GetField("RodeMounted",All).SetValue(a,true);
+                pairType.GetField("Carried",All).SetValue(b,true);
+                pairType.GetField("FreshTravelTransfer",All).SetValue(b,12L);
+                var pairs=transferType.GetField("Pairs",All);
+                var rows=Array.CreateInstance(pairType,2); rows.SetValue(a,0); rows.SetValue(b,1); pairs.SetValue(transfer,rows);
+                var slotsField=transferType.GetField("Slots",All);
+                var slotType=slotsField.FieldType.GetElementType();
+                var slots=Array.CreateInstance(slotType,3);
+                slots.SetValue(Slot(slotType,"r1"),0); slots.SetValue(Slot(slotType,"other"),1); slots.SetValue(Slot(slotType,"m2"),2);
+                slotsField.SetValue(transfer,slots);
+                if(!(bool)method.Invoke(service,new[]{transfer})) return false;
+                var custody=held.GetValue(service);
+                var kept=(Array)pairs.GetValue(custody); var controls=(Array)slotsField.GetValue(custody);
+                var first=kept.GetValue(0); var second=kept.GetValue(1);
+                return source.GetValue(service)==null && persistence.GetField("areaRestoreFailure",All).GetValue(service)==null &&
+                    persistence.GetField("retainedIntentKind",All).GetValue(service).ToString()=="KingdomManagement" &&
+                    transferType.GetField("World",All).GetValue(custody)==world && (string)transferType.GetField("CampaignId",All).GetValue(custody)=="campaign" &&
+                    kept.Length==2 && first!=a && second!=b && (bool)pairType.GetField("Carried",All).GetValue(first) &&
+                    (bool)pairType.GetField("Carried",All).GetValue(second) && (bool)pairType.GetField("RodeMounted",All).GetValue(first) &&
+                    !(bool)pairType.GetField("RodeMounted",All).GetValue(second) && (long)pairType.GetField("FreshTravelTransfer",All).GetValue(second)==-1L &&
+                    (string)pairType.GetField("OwnerId",All).GetValue(first)=="owner" && (long)pairType.GetField("Generation",All).GetValue(first)==8L &&
+                    participation.GetValue(first)==state && controls.Length==2 && controls.GetValue(0)==slots.GetValue(0) && controls.GetValue(1)==slots.GetValue(2);
+            });
         var loggerType=product.GetType("KingmakerMountedCombat.Logging.IModLogger",true);
         var triggerType=product.GetType("KingmakerMountedCombat.Domain.CleanupTrigger",true);
         var handler=Method(persistence,"ObservePairDismounting",2);
@@ -682,7 +756,7 @@ public static class KmcPostLoadViewReadinessProbe
                     throw new InvalidOperationException("scanned "+scanned+" methods; written by "+names);
                 return true;
             });
-        Check("PRODUCT R1 a row carried into a newer transfer, the world-map custody or a deferral is a new row without the arrival placement, and those three sites copy through it",
+        Check("PRODUCT R1 a row carried into a newer transfer, world-map or kingdom custody, or a deferral is a new row without the arrival placement, and those three sites copy through it",
             ()=>{
                 var copy=Method(pairType,"CarriedCopy",0);
                 var row=custodyRow(SavedArea);
@@ -706,7 +780,7 @@ public static class KmcPostLoadViewReadinessProbe
                     throw new InvalidOperationException("the carried row kept transient state");
                 var types=new List<Type>{persistence};
                 types.AddRange(persistence.GetNestedTypes(BindingFlags.Public|BindingFlags.NonPublic));
-                int departure=0, arrival=0;
+                int departure=0, arrival=0, suspended=0;
                 foreach(var type in types)
                     foreach(var member in type.GetMembers(All))
                     {
@@ -715,10 +789,12 @@ public static class KmcPostLoadViewReadinessProbe
                         var copies=Find(Body(method),"AreaPair","CarriedCopy").Count;
                         if(method.Name.IndexOf("BeginAreaTransition",StringComparison.Ordinal)>=0) departure+=copies;
                         else if(method.Name.IndexOf("RestoreAreaPair",StringComparison.Ordinal)>=0) arrival+=copies;
+                        else if(method.Name.IndexOf("TryRetainNonPhysicalArrival",StringComparison.Ordinal)>=0) suspended+=copies;
                         else if(copies!=0) throw new InvalidOperationException("an unexpected site copies a carried row: "+method.Name);
                     }
-                // The departure of a newer transfer; the world-map custody and the deferred departing pair at arrival.
-                if(departure!=1 || arrival!=2) throw new InvalidOperationException("carried copies: departure "+departure+", arrival "+arrival);
+                // One departure, one non-physical arrival and one deferred physical arrival.
+                if(departure!=1 || suspended!=1 || arrival!=1)
+                    throw new InvalidOperationException("carried copies: departure "+departure+", suspended "+suspended+", arrival "+arrival);
                 return true;
             });
         Check("PRODUCT R1 the retained-intent member and its bound are unchanged: kmc-retained-intent, 4096 bytes in storage and 4096 characters in the record",

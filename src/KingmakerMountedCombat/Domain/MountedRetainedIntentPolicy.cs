@@ -14,7 +14,9 @@ namespace KingmakerMountedCombat.Domain
         // and its saved encoding are unchanged, so an older save's dialog suspension restores under these rules.
         ScriptedEvent,
         Camp,
-        WorldMapTravel
+        WorldMapTravel,
+        // The kingdom table and the settlement builder have no local party placement.
+        KingdomManagement
     }
 
     public enum MountedRetainedIntentDecision
@@ -188,12 +190,20 @@ namespace KingmakerMountedCombat.Domain
                 string.Equals(customUiSceneName, globalMapSceneName, StringComparison.Ordinal);
         }
 
+        // Compare native platform-normalized names. The installed KingdomArea actually stores the console
+        // scene name even on PC. A custom UI alone is not evidence that placement can be skipped.
+        public static bool IsKingdomArea(string scene, string kingdom, string settlement)
+        {
+            return !string.IsNullOrEmpty(scene) && (string.Equals(scene, kingdom, StringComparison.Ordinal) ||
+                string.Equals(scene, settlement, StringComparison.Ordinal));
+        }
+
         // Whether the retained intent may be restored inside the current area now.
         public static MountedRetainedIntentDecision Decide(
             MountedRetainedIntentKind kind,
             bool sameWorld,
             bool partyInCombat,
-            bool onWorldMap,
+            bool nonPhysicalArea,
             string currentModeName,
             bool eventModeStillActive,
             bool loading,
@@ -208,8 +218,8 @@ namespace KingmakerMountedCombat.Domain
             // An ordinary hostile dialog never reaches here: its pair stayed attached and entered the fight mounted.
             if (partyInCombat)
                 return kind == MountedRetainedIntentKind.ScriptedEvent ? MountedRetainedIntentDecision.Hold : MountedRetainedIntentDecision.Cancel;
-            // World-map travel restores only through the next local area's arrival.
-            if (onWorldMap) return MountedRetainedIntentDecision.Hold;
+            // Even a transient Default tick in a map or management area must leave the pair suspended.
+            if (nonPhysicalArea) return MountedRetainedIntentDecision.Hold;
             if (!string.Equals(currentModeName, "Default", StringComparison.Ordinal) || eventModeStillActive || loading ||
                 saveOrAreaBoundaryOwned || campAssemblyPending)
                 return MountedRetainedIntentDecision.Hold;
