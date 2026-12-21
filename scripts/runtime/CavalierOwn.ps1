@@ -994,6 +994,11 @@ function Assert-KmcMammothState($State, $Writer, [string]$Phase) {
     }
 }
 
+function Assert-KmcComparisonClock($Before,$State,[string]$Phase) {
+    if ($State.frame -le $Before.frame) { throw "Wrong Mammoth sequence at $Phase." }
+    if ($Phase -ceq 'later' -and $State.gameSeconds - $Before.gameSeconds -lt 1) { throw 'The Mammoth comparison clock stood still.' }
+}
+
 function Assert-KmcMammothGame($Request,$Holder,$Producer) {
     $writer = $Request.scenario -ceq 'cavalier-mammoth-save'
     $w = if ($writer) { $Holder } else { $Producer.cavalierIsolatedCreate }
@@ -1035,20 +1040,35 @@ function Assert-KmcMammothGame($Request,$Holder,$Producer) {
         $state = $p.$phase
         Assert-KmcMammothState $state $w $phase
         if ($null -ne $before) {
-            if ($state.frame -lt $before.frame -or ($phase -cne 'final' -and $state.frame -eq $before.frame)) { throw "Wrong Mammoth sequence at $phase." }
+            Assert-KmcComparisonClock $before $state $phase
             Assert-KmcOwnSame $before $state $until $phase -Whole
         }
         $before = $state
     }
 }
 
+function Get-KmcComparisonInventory([string]$Folder,$Request,$Game) {
+    $run = $Request.runId; $scene = $Request.scenario
+    $manifestPath = Join-Path $Folder 'runtime-artifacts.json'
+    Assert-KmcNotReparsePoint $manifestPath 'comparison manifest'
+    Assert-KmcNotHardLink $manifestPath 'comparison manifest'
+    Assert-KmcManifestJsonMembersUnique $manifestPath 'comparison manifest'
+    $manifest = Read-KmcJson $manifestPath
+    if ($scene -cnotin 'cavalier-mammoth-save','cavalier-mammoth-cold' -or (Get-KmcPublicPlannedScenario $run) -cne $scene -or
+        [IO.Path]::GetFullPath($Request.evidenceRoot) -cne [IO.Path]::GetFullPath($Folder) -or
+        $manifest.runId -cne $run -or $manifest.scenario -cne $scene -or $Game.runId -cne $run -or $Game.scenario -cne $scene -or
+        $manifest.artifacts -isnot [array] -or $manifest.artifacts.Count -ne 1) { throw 'Wrong comparison manifest.' }
+    $loader = Read-KmcChunk7ManifestArtifact $Request $manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
+    Assert-KmcOwnLoader $loader $Request $run $scene $Game.processId $false
+    $p = if ($scene -ceq 'cavalier-mammoth-save') { $Game.cavalierIsolatedCreate.public } else { $Game.cavalierIsolatedCold.public }
+    $ids = @($loader.observations.modEntries | Where-Object { $_.active -eq $true } | ForEach-Object { $_.id } | Sort-Object)
+    if (($ids -join '|') -cne (@($p.mods | Sort-Object) -join '|')) { throw 'Wrong Mammoth loader roster.' }
+    return $loader
+}
+
 function Assert-KmcMammothLoad($Request,$Producer,$Game,$Witness) {
     $p = $Game.cavalierIsolatedCold.public
     $q = $Producer.cavalierIsolatedCreate.public
-    foreach ($row in @(@($q,$Witness.writer),@($p,$Witness.reader))) {
-        $ids = @($row[1].observations.modEntries | Where-Object { $_.active -eq $true } | ForEach-Object { $_.id } | Sort-Object)
-        if (($ids -join '|') -cne (@($row[0].mods | Sort-Object) -join '|')) { throw 'Wrong Mammoth loader roster.' }
-    }
     Set-KmcOwnProtected $q.atSave 'comparison baseline'
     $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness
     Assert-KmcOwnSame $expected $p.first ($q.atSave.gameSeconds + $script:KmcOwnHorizon) 'the non-Cavalier save and load' -Whole

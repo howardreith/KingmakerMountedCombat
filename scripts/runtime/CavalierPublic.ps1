@@ -881,7 +881,10 @@ function Assert-KmcPublicResult($Request, $Result) {
     $settledPath = Join-Path $evidence 'cavalier-profile-settled.json'; Assert-KmcPublic (Test-Path -LiteralPath $settledPath -PathType Leaf) 'the record of the restored profile is missing'
     $settled = Read-KmcJson $settledPath; Assert-KmcPublic ([string]$settled.runId -ceq [string]$Request.runId -and $settled.profileRestoredAndVerified -eq $true -and $Result.modsRestored -eq $true -and $Result.saveProtectionPassed -eq $true) 'the profile, the mods or the saves were not restored'
     foreach ($note in $script:KmcPublicNotes) { Write-Host ('PUBLIC CAVALIER not shown: ' + $note) }
-    if ($create) {
+    if ($scenario -ceq 'cavalier-mammoth-save') {
+        [void](Get-KmcComparisonInventory $evidence $Request $game)
+    }
+    elseif ($create) {
         $inventory = Read-KmcJson $inventoryPath; if ($null -ne $inventory.PSObject.Properties['observations']) { $inventory = $inventory.observations }
         $active = @($inventory.modEntries | Where-Object { $_.active -eq $true } | ForEach-Object { [string]$_.id } | Sort-Object)
         Assert-KmcPublic (($active -join '|') -ceq (@($game.cavalierIsolatedCreate.public.mods | Sort-Object) -join '|')) 'the loader lists other mods than the run'

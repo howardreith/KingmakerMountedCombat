@@ -69,7 +69,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (publicOffer != null)
                 {
                     publicOffer.Close();
-                    evidence["public"] = publicEvidence;
+                    BindPublicEvidence(evidence);
                     if (!WithdrawCreatePublication(service)) failures.Add("The class could not be taken back at the end.");
                 }
             }

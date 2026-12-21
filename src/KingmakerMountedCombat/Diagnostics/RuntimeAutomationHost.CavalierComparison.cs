@@ -81,6 +81,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 return;
             }
             if (createStage != 60) throw new InvalidOperationException("Unknown comparison stage");
+            if (SavesOutstanding(out _) != null) return;
             if (publicEvidence["committed"] == null) RecordComparison(game, "committed");
             if (!FinishComparison() || createFailures.Count != 0) return;
             PublicAssert((bool)publicEvidence["removed"], "the kept Mammoth and its leases were released");
@@ -88,31 +89,47 @@ namespace KingmakerMountedCombat.Diagnostics
             FinishCavalierIsolatedCreate(service);
         }
 
+        private void ReleaseComparisonOnDispose()
+        {
+            if (!MammothComparison || comparisonTarget == null && !partyPeaceHeld) return;
+            if (SavesOutstanding(out _) != null || !FinishComparison())
+                throw new InvalidOperationException("Comparison retains custody until save and target cleanup finish.");
+            if (request.Scenario == CavalierPublic.CompareCold) Game.Instance.IsPaused = true;
+        }
+
         private bool FinishComparison()
         {
             if (comparisonTarget != null)
             {
                 if (!comparisonCleanupStart.HasValue) comparisonCleanupStart = elapsedSeconds;
+                var t = comparisonTarget;
+                bool clean = false;
                 try
                 {
-                    if (!comparisonTarget.DestroyAndVerify())
+                    clean = t.DestroyAndVerify();
+                    if (!clean)
                     {
                         if (elapsedSeconds - comparisonCleanupStart.Value < 30) return false;
                         throw new InvalidOperationException("Mammoth cleanup did not finish");
                     }
-                    var t = comparisonTarget;
-                    t.Dispose();
-                    publicEvidence["removed"] = t.TargetEntityRemoved && t.RuntimeGroupRemoved && t.RuntimeFactionRemoved &&
-                        t.CombatMemoryRemoved && t.TargetBrainLeaseReleased && t.TargetSleeplessLeaseReleased &&
-                        t.TargetDurabilityLeaseReleased && t.NonPairPartyAiLeaseRestored;
-                    if (!(bool)publicEvidence["removed"]) throw new InvalidOperationException("Mammoth residue");
                 }
                 catch (Exception e)
                 {
                     createFailures.Add("Mammoth removal: " + e.Message);
-                    Game.Instance.IsPaused = true;
                 }
                 comparisonTarget = null;
+                // Only a pending retry retains the service. Dispose also
+                // unwinds its subscription and AI lease on a failed destroy.
+                try { t.Dispose(); }
+                catch (Exception e) { clean = false; createFailures.Add("Mammoth disposal: " + e.Message); }
+                publicEvidence["removed"] = clean && t.TargetEntityRemoved && t.RuntimeGroupRemoved && t.RuntimeFactionRemoved &&
+                    t.CombatMemoryRemoved && t.TargetBrainLeaseReleased && t.TargetSleeplessLeaseReleased &&
+                    t.TargetDurabilityLeaseReleased && t.NonPairPartyAiLeaseRestored;
+                if (!(bool)publicEvidence["removed"])
+                {
+                    createFailures.Add("Mammoth residue or cleanup failure");
+                    Game.Instance.IsPaused = true;
+                }
             }
             PartyPeace(false);
             return true;

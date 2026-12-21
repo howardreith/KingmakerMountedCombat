@@ -75,6 +75,53 @@ $req.runId='cav08-mammoth-cold-01'; $req.cavalierCold.producerRunId='cav08-mammo
 $proof.writer=New-Inventory $req.cavalierCold.producerRunId 'cavalier-mammoth-save' 1
 $proof.reader=New-Inventory $req.runId $req.scenario 2
 Exercise-Trace 'matched comparison' '' {}
+$dir = Join-Path ([IO.Path]::GetTempPath()) ('kmc-compare-' + [Guid]::NewGuid().ToString('N'))
+$artifact = Join-Path $dir 'runtime-loader-inventory.json'
+$index = Join-Path $dir 'runtime-artifacts.json'
+try {
+    [void][IO.Directory]::CreateDirectory($dir)
+    foreach ($origin in $proof.writer,$proof.reader) {
+        $created = $origin.scenario -ceq 'cavalier-mammoth-save'
+        $info = Copy-Sample $origin
+        $info | Add-Member -NotePropertyName productVersion -NotePropertyValue 'synthetic'
+        $info | Add-Member -NotePropertyName evidenceRoot -NotePropertyValue $dir
+        $game = @{runId=$info.runId;scenario=$info.scenario;processId=$origin.observations.processId}
+        $key = if ($created) { 'cavalierIsolatedCreate' } else { 'cavalierIsolatedCold' }
+        $game[$key] = @{public=@{mods=@('KingmakerMountedCombat','CallOfTheWild')}}
+        foreach ($change in 'unchanged','status','hash','pid','assembly','manifest','roster') {
+            $inv = Copy-Sample $origin
+            $inv | Add-Member -NotePropertyMembers @{schemaVersion=1;productVersion='synthetic';createdAtUtc='2026-12-21T10:00:00Z';errors=@()}
+            switch ($change) {
+                'status' { $inv.status='FAIL'; $inv.errors=@('assembly') }
+                'pid' { $inv.observations.processId=99 }
+                'assembly' { $inv.observations.loadedAssemblies[0].sha256='b'*64 }
+                'roster' { $inv.observations.modEntries += [pscustomobject]@{id='Extra';active=$true} }
+            }
+            [IO.File]::WriteAllText($artifact,(ConvertTo-Json $inv -Depth 10))
+            $row = @{relativePath='runtime-loader-inventory.json';kind='runtime-loader-inventory';sha256=(Get-KmcSha256 $artifact);length=(Get-Item $artifact).Length}
+            $catalog = @{runId=$info.runId;scenario=$info.scenario;artifacts=@($row)}
+            if ($change -eq 'hash') { $row.sha256='0'*64 }
+            if ($change -eq 'manifest') { $catalog.runId='foreign' }
+            [IO.File]::WriteAllText($index,(ConvertTo-Json $catalog -Depth 6))
+            $why=''
+            try { [void](Get-KmcComparisonInventory $dir $info $game) } catch { $why=$_.Exception.Message }
+            if (($change -eq 'unchanged') -eq [bool]$why) { throw "Inventory $key $change got '$why'." }
+            $script:passed++
+        }
+    }
+} finally {
+    foreach ($path in $artifact,$index) { if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
+    if ([IO.Directory]::Exists($dir)) { [IO.Directory]::Delete($dir) }
+}
+foreach ($phase in 'later','final') {
+    $a=@{frame=10;gameSeconds=10}; $b=@{frame=11;gameSeconds=11}
+    Assert-KmcComparisonClock $a $b $phase
+    if ($phase -eq 'later') { $b.gameSeconds=10 } else { $b.frame=10 }
+    $why=''
+    try { Assert-KmcComparisonClock $a $b $phase } catch { $why=$_.Exception.Message }
+    if (!$why) { throw "No comparison clock check on $phase." }
+    $script:passed++
+}
 Exercise-Trace 'wrong loader scenario' 'loader' {param($p,$w) $w.writer.scenario='cavalier-plan'}
 Exercise-Trace 'wrong comparison toggle' 'changes kept' {param($p) $p.first.units[0].toggles[0][1]=$true}
 $req.cavalierCold.producerRunId='cav08-mammoth-save-02'

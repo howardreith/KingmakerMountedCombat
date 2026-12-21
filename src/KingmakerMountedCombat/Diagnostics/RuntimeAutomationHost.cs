@@ -1537,6 +1537,7 @@ namespace KingmakerMountedCombat.Diagnostics
             finalizeF1Timing?.Dispose();
             if (disposed) return;
             RequireWorkingObserverReleasedForDispose();
+            ReleaseComparisonOnDispose();
             createProbe?.Dispose();
             SettleChallengeFixture();
             if (IsChunk7NativeFamily && !chunk7Completion.Settled)

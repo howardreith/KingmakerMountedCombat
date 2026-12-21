@@ -175,9 +175,10 @@ if ($schemaVersion -eq 1) {
         Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $writer $PackagePath $manifest -Comparison
         $prior = Get-KmcPublicProducerGame $request
         $observed = Read-KmcJson (Join-Path $request.evidenceRoot 'runtime-game-result.json')
+        $writerFolder = Join-Path (Get-KmcLabRoot) "runtime-evidence/$writer"
         $proof = @{
-            writer = Read-KmcJson (Join-Path (Get-KmcLabRoot) "runtime-evidence/$writer/runtime-loader-inventory.json")
-            reader = Read-KmcJson (Join-Path $request.evidenceRoot 'runtime-loader-inventory.json')
+            writer = Get-KmcComparisonInventory $writerFolder (Read-KmcJson (Join-Path $writerFolder 'runtime-request.json')) $prior
+            reader = Get-KmcComparisonInventory $request.evidenceRoot $request $observed
             writerProcess = $prior.processId
             readerProcess = $observed.processId
         }

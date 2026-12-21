@@ -56,6 +56,13 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Opens the admission and waits for the offer the composition root makes; true once it is there.
+        // Reassigning an already parented JObject can copy the row and
+        // strand observations made after drain, including lease release.
+        private void BindPublicEvidence(JObject evidence)
+        {
+            if (!ReferenceEquals(evidence["public"], publicEvidence)) evidence["public"] = publicEvidence;
+        }
+
         private bool PublicOffered(CavalierClassService service, JObject evidence)
         {
             var root = BlueprintRoot.Instance.Progression;
@@ -63,7 +70,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 publicClassesBefore = root.CharacterClasses.ToArray();
                 publicEvidence["classesBefore"] = CavalierPublicSteps.Ids(publicClassesBefore);
-                evidence["public"] = publicEvidence;
+                BindPublicEvidence(evidence);
                 PublicMay("the offer");
                 publicOffer.Open();
             }

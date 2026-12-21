@@ -104,6 +104,7 @@ function Assert-KmcStrikeProducerPackage($LabRoot,$Consumer,$Writer,$PackagePath
     $raw=Read-KmcJson (Join-Path $base 'runtime-game-result.json')
     $final=Read-KmcJson (Join-Path $base 'runtime-result.json')
     Assert-KmcStrikeProducerIdentity $Manifest $req $raw $final $mods $combined $settled -Party:$party -Own:$own -Comparison:$Comparison
+    if ($Comparison) { [void](Get-KmcComparisonInventory $base $req $raw) }
     $frozen=Join-Path $LabRoot "runtime-staging/$Writer/package.zip"
     Assert-KmcNotReparsePoint $frozen 'checkpoint producer ZIP'
     if ($mods.frozenPackage -cne $frozen -or (Get-KmcSha256 $frozen) -cne $Manifest.packageSha256 -or

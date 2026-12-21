@@ -40,6 +40,16 @@ public static class CavalierOwnProbe
         Func<string, string, string, string, string, string, object> cold = (scenario, run, producer, slot, leaf, mark) => new { Scenario = scenario, RunId = run, CavalierCold = new { ProducerRunId = producer, MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = mark,
             Manual = new { FileName = leaf, InternalName = slot, Length = 13, GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522", Area = new string('f', 32), Sha256 = new string('d', 64) } } };
         const string foe = "c720d987-8286-4ab2-9d18-346802bf7521", own = "Manual_2_KMC_CAV_OWN.zks"; string[] runs = { "cav08-own-cold-01", "cav08-own-cold-02", "cav08-own-cold-03", "cav08-own-cold-04", "cav08-own-cold-05", "cav08-own-cold-06", "cav08-lion-cold-01", "cav08-own-cold-07", "cav08-own-cold-08", "cav08-own-cold-09", "cav08-own-cold-10", "cav08-lion-cold-03" }, writers = { First, "cav08-plan-own-save-02", First, "cav08-plan-own-save-02", "cav08-plan-own-save-03", "cav08-plan-own-save-03", "cav08-plan-lion-keep-01", "cav08-plan-own-save-04", "cav08-plan-own-save-04", "cav08-plan-own-save-05", "cav08-plan-own-save-05", "cav08-plan-lion-keep-03" };
+        var attached = new JObject();
+        var guardRecord = new JObject { ["peace"] = new JArray(0, 1) };
+        var holder = Blank(host);
+        Set(holder, "publicEvidence", guardRecord);
+        Call(holder, "BindPublicEvidence", attached);
+        Call(holder, "BindPublicEvidence", attached);
+        ((JArray)guardRecord["peace"]).Add(1);
+        ((JArray)guardRecord["peace"]).Add(0);
+        Check(ReferenceEquals(guardRecord, attached["public"]) && JToken.DeepEquals(attached["public"]["peace"], new JArray(0, 1, 1, 0)),
+            "the result still observes the guard release after the final save drain");
         Func<string, string, string, string, object> observe = (scenario, run, producer, mark) => new {
             Scenario = scenario, RunId = run, CavalierCold = new { ProducerRunId = producer, MainId = "main",
                 OwnerId = "owner", PetId = "horse", PawOwnerId = "second", PawPetId = "dog", ChargeTargetId = mark,
