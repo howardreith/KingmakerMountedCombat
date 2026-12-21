@@ -1,3 +1,11 @@
+# Crowded attacks review corrections · 21 December 2026
+
+Read [the revised handoff](docs/CROWDED-ATTACKS.md) before resuming draft
+PR #118. Offline corrections at `d26e8afa` have passed focused validation.
+The three original D2 failures remain. No further game run is authorized
+by this checkpoint. A future comparison needs a reviewed changed experiment,
+sufficient budget, exclusive access and fresh guarded qualification.
+
 # Crowded mounted attacks · draft checkpoint, 21 December 2026
 
 Read [the current handoff](CURRENT.md) and [the investigation](docs/CROWDED-ATTACKS.md)

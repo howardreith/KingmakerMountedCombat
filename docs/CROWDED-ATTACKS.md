@@ -1,5 +1,47 @@
 # Crowded mounted attacks
 
+## Independent review corrections · 21 December 2026
+
+**Offline checkpoint after [23699beb](https://github.com/howardreith/KingmakerMountedCombat/commit/23699beb85d8ce8e38ea02427eaa4765ac571411).** The original investigation below describes that revision and its frozen runs. Their verdicts stand. No game, package, new batch, allowance change or new reservation was used for these corrections. The reported crowded click remains unresolved.
+
+### Retreat search and ownership
+
+A confirmed minimum-range rejection now checks outward from the mount in 0.10 m increments, bounded by the current reach and 32 increments. The first candidate must clear the existing minimum-travel threshold. Each candidate and the point one arrival radius short must pass the rider's projected weapon and sight tests with the travel heading. The existing three rings remain available for side openings. A proposed retreat whose straight first leg heads inward is excluded. Native pathing chooses the actual route. This bounded geometric search cannot prove that an obstacle-free path exists or guarantee that a detour starts outward.
+
+A live contact move can become obsolete when only the rider changes pose. The waiting coordinator reissues through its existing ownership policy. The running command uses the bounded repath and termination checks. A bound turn-based route keeps its own revalidation. A trapped started order ends with `ApproachFailed`, without a move or standard spend.
+
+The attack harness gave **52 passes and 16 failures** on the reviewed logic, then **68 passes and no failures** with the identical scenarios after repair. Adding checks for admission at the arrival edge, readiness before the act and the trapped terminal cause gave **83 passes and no failures**. The first two test drafts omitted the facade's animation act or armed it after delivery. The retained comparison supplies the act only after a native attack start, with one eligible rider swing. Each case ran ready and cooling down.
+
+| Case | Reviewed logic | Corrected behavior in the harness |
+| --- | --- | --- |
+| Narrow sight lane | Goal x = −2.422 m. Separation fell from 1.50 to 1.25 m. | Goal x = 2.10 m. First step to 1.75 m. |
+| Short visible retreat | No destination or attack. | Same outward goal and first step. |
+| Pose change during contact approach | Continued to enemy centre without reconsidering the stationary target. | Released the old move and selected 2.10 m. |
+| Side, clear and trapped controls | Side and clear routes admitted. Trapped order stopped. | Each available route led to one paid rider swing. Trapped order remained stationary and unspent. |
+
+### Native evidence contract for a future experiment
+
+* The crowded arena now searches for a natural rise under the disposable target and a clear rear segment. The rise is a fixture filter only. No vertical coordinate is forced and no modeled height cutoff changes gameplay. With the old assumed minimum and radius, maximizing the shifted mechanics distance across horizontal spacings at the measured heights gives about 2.9514, 2.9527 and 3.0498 m. Each is below 3.4288 m. Changing spacing alone at those heights would be inconclusive.
+* The plan records the pose and independent visibility immediately before dispatch. The actual attack records its first exact weapon gate, effective point, unshifted target, weapon and native radii, rider body and eye, mount, resolved minimum and adapter outcome. The outcome distinguishes disabled, exempt, unknown or unreadable inputs. A first admission at rest can establish a stationary control only. It leaves the mandatory retreat **UNQUALIFIED**. A qualifying attempt needs the active non-exempt shift, the direct target in range, and an observed initial `OutsideNativeDistance`. The reader checks the measured point using the 3D PF2 shift and the installed game's mechanics distance.
+* The trace retains order, carrier, actual Move slot, first gate, first movement and release transitions beyond the first 96 samples. An overflow at 128 samples fails. The reader requires the assigned target and exact paying order through release. It checks both the first goal and first significant displacement for an outward component, rejects early inward travel, foreign movement, travel after the carrier stops, moving targets and extra attacks or reaction requests. A lateral opening needs its own control.
+* The existing plan files and manifest have not been reassigned to new runs. These diagnostics change the DLL and the evidence contract. Earlier samples lack the required pre-dispatch and first-gate observations. No old verdict is promoted. Before any future native run, review the changed experiment, obtain sufficient budget and authorization, reserve the shared surfaces and repeat guarded preflight.
+
+### Validation of `d26e8afa6e53288e13afd0cecef0c2fc01db81d2`
+
+The same `crowded-attacks-20261221` ledger now records 125.93 of 135 minutes spent, 9.07 left, and 52 entries with none active or unsettled. This is below the native admission reserve. Neither the failure limit nor the rejected batch proposal was revisited. All new work was offline. The Cavalier job retained its reservation.
+
+* The [regression harness](../tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs) uses the existing runner. The private `review118-original/only.log`, `review118-search/only.log` and `review118-observed/only.log` hold the 52/16, 68/0 and 83/0 results. The harness still substitutes the minimum, so the separate installed adapter test matters.
+* After inspecting `-Plan`, ran `scripts/Test-Tiers.ps1 -Tier Fast -BudgetId crowded-attacks-20261221 -Focused Test-ProperFlankingCoverCompatibility.ps1,Test-MountedAlpha2AttackPathHarness.ps1,Test-CrowdedAttackPlans.ps1`. The first run stopped on missing worktree-local compiler paths. After restoring those ignored paths, source validation caught a separate re-path call without the shared termination checks. The correction shares the guarded call. No validator was relaxed. Both failure logs remain in the private analysis cache.
+* `review118-fast3.log` records 6/6 in 4.09 min. Release build 32.5 s, components 1,703/0 in 3.5 s, source 159/0 in 18.3 s, PF2 compatibility 127/0 in 7.7 s, attack harness 1,399 counted and 1,414 printed with zero failures in 150.2 s, crowded plans in 32.6 s including 230/0 contracts and 132/0 engine probe. [Trajectory tests](../scripts/Test-CrowdedTrajectory.ps1) include the 1.60 → 1.50 → 1.61 m counterexample, a smaller inward step, a lateral step with inward component, inconsistent height and point claims, long traces, missing transitions, lost ownership and foreign orders. These synthetic reader tests do not exercise the live sampler.
+* The [installed compatibility test](../scripts/Test-ProperFlankingCoverCompatibility.ps1) now builds a detached reach weapon and synthetic actors. Early fixture attempts exposed PowerShell field resolution, a missing UMM settings root and Unity's detached asset null check. With the real PF2 postfix registered in the test process, the product resolved 0 m disabled and 1.9144 m enabled for two 0.5 m bodies and a Medium rider. The fixture uses a temporary UMM path, restores it and removes the test files. No installed settings change. After another plan check, the same Fast command with `-SkipBuild -Focused Test-ProperFlankingCoverCompatibility.ps1` passed 4/4 in 0.52 min (`review118-pf-final.log`). Reuse 1.1 s, components 3.6 s, source 18.4 s and PF2 129/0 in 7.6 s.
+* Release DLL SHA-256 `bfe6f9a6d7eea2ff9ab11ec0c175f7eaa2a31ba592aff48a5d0c6515219d3152`, MVID `179e4ac3-593e-4492-ba05-be6f6e1f27ca`. A separate read-only reviewer identified missing trajectory and gate checks. The corrected reader verifies the first order identity, actual slot, displacement through release, effective point and admission geometry. The reviewer found no remaining critical defect and separately checked fixture isolation. The previous Candidate and native results do not qualify this DLL.
+
+### Remaining gameplay evidence
+
+Prove the initial reach rejection and actual first leg in a matched before/after game comparison. Independently reset a legal projected side opening and compare the same settled pose, heading, eye and action eligibility. Verify the real pointer at two camera angles against the assigned-target control, including measured mounted-only range and exhausted mount movement. Test a legal step and an uncovered ready enemy's threat exit with attributed request, veto, rule and reaction count. The original evidence, failed experiments and limits follow.
+
+## Original investigation at 23699beb
+
 **Draft [PR #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118).** The attack harness reproduced three reach failures and passed after correction. In the game, the original and repaired builds both attacked from rest in the crowded sword control. Neither retreated in the near longspear control. The final reader rejected both runs. Real-time evidence covers the original logic only. The player's exact failure and the effect of the repair in game are unresolved.
 
 Working branch `codex/kmc-crowded-attacks` from `6bf83cbc3e464e26f9d213eab76ec578c01579a9` (main, 0.2.23). This is an investigation of a 0.2.22 report with unknown weapon, profile, turn mode and attacker. An assigned target cannot establish which object a physical click hit. The report does not establish that a reaction fired or identify its source.

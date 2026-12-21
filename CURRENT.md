@@ -1,3 +1,17 @@
+# Crowded attacks review corrections · 21 December 2026
+
+[Draft PR #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118)
+remains open for gameplay evidence. The [review corrections](docs/CROWDED-ATTACKS.md)
+at `d26e8afa` cover short outward and side retreats, stale contact moves,
+the first weapon gate and exact movement ownership. The identical movement
+comparison improved from 52/16 to 68/0. Expanded coverage passed 83/0.
+Fast passed 6/6. The final detached adapter test passed with PF2 both
+enabled and disabled. No live rerun, package or new reservation.
+
+The earlier D2 failures remain failed. The same ledger has 9.07 minutes
+remaining, below the native admission reserve. Do not retry the exhausted
+batch. The physical crowded click and reaction attribution are unresolved.
+
 # Crowded mounted attacks · 21 December 2026
 
 [Draft PR #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118) on
