@@ -57,8 +57,9 @@ $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $s
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
 Check ($engine.Count -eq 21 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
-Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 7 -and
-    $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move)')) 'every identity including both crowded order and carrier comes from the trace''s own numbers'
+Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 8 -and
+    $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move)') -and
+    $steps.Contains('["slot"] = CavalierPlanTrace.Id(slot)')) 'every identity including crowded order, carrier and Move slot comes from the trace''s own numbers'
 $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("([a-z+-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotin @('start','act','end') } | Select-Object -Unique | Sort-Object)
 Check (($kinds -join ',') -ceq (@($script:KmcPlanEventKinds | Sort-Object) -join ',')) 'the reader knows exactly the event kinds the trace writes'
 

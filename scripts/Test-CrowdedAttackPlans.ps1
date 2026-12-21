@@ -21,5 +21,7 @@ foreach ($mode in 'tb','rt') {
     $common = $shape
 }
 Write-Output 'PASS crowded modes and ordinary orders match'
+& (Join-Path $PSScriptRoot 'Test-CrowdedTrajectory.ps1')
+if (!$?) { throw 'Crowded trajectory controls failed.' }
 & (Join-Path $PSScriptRoot 'Test-CavalierPlan.ps1') -Configuration $Configuration -EngineContracts
 if (!$?) { throw 'Crowded engine contracts failed.' }

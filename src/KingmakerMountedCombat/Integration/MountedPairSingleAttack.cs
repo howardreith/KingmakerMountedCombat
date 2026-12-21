@@ -167,6 +167,7 @@ namespace KingmakerMountedCombat.Integration
         internal MountedPairNativeAdmissionState LastNativeAdmissionState { get; private set; }
 
         internal bool LastNativeDistanceSatisfied { get; private set; }
+        protected bool ReachRejected { get; private set; }
 
         internal bool PairRangeSatisfiedAtNativeStart { get; private set; }
 
@@ -356,21 +357,47 @@ namespace KingmakerMountedCombat.Integration
             NativeDistanceSatisfiedAtStart = LastNativeDistanceSatisfied;
             return NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted;
         }
+        // The isolated plan opts in for one target. Preserve the inputs and the
+        // result of the first real weapon gate even if a later tick is admitted.
+        [ThreadStatic] internal static string ObservedTarget;
+        internal sealed class GateSample
+        {
+            internal UnityEngine.Vector3 Rider, Eye, Horse, Target, Point;
+            internal float Radius, Weapon, Minimum;
+            internal bool InRange, Shifted;
+            internal string Decision;
+            internal MountedPairNativeAdmissionState State;
+        }
+        internal GateSample FirstGate { get; private set; }
 
         private MountedPairNativeAdmissionState EvaluateExactNativeGate()
         {
+            var point = ApproachPoint;
+            var capture = usesMountedRiderReach && FirstGate == null && ObservedTarget != null && Target.UniqueId == ObservedTarget;
             LastNativeDistanceSatisfied =
-                GeometryUtils.SqrMechanicsDistance(ApproachPoint, Executor.Position) <=
-                ApproachRadius * ApproachRadius;
-            if (!LastNativeDistanceSatisfied)
+                GeometryUtils.SqrMechanicsDistance(point, Executor.Position) <= ApproachRadius * ApproachRadius;
+            var decision = "unused";
+            var minimum = 0f;
+            var shifted = false;
+            if (capture || (!LastNativeDistanceSatisfied && usesMountedRiderReach && !point.Equals(Target.Position)))
             {
-                LastNativeAdmissionState = MountedPairNativeAdmissionState.OutsideNativeDistance;
-                return LastNativeAdmissionState;
+                minimum = ProperFlankingReach.Resolve(this, Target, out decision);
+                shifted = minimum > 0f && !point.Equals(Target.Position) &&
+                    point.Equals(ReachPointAt(rider.Position, Target.Position, ApproachRadius, minimum));
+                if (shifted) projectionMinimum = minimum;
             }
-
-            LastNativeAdmissionState = IsUnitEnoughClose
-                ? MountedPairNativeAdmissionState.Admitted
-                : MountedPairNativeAdmissionState.BlockedLineOfSight;
+            ReachRejected = !LastNativeDistanceSatisfied && shifted;
+            LastNativeAdmissionState = !LastNativeDistanceSatisfied
+                ? MountedPairNativeAdmissionState.OutsideNativeDistance
+                : IsUnitEnoughClose ? MountedPairNativeAdmissionState.Admitted : MountedPairNativeAdmissionState.BlockedLineOfSight;
+            if (capture)
+                FirstGate = new GateSample
+                {
+                    Rider = rider.Position, Eye = rider.EyePosition, Horse = mount.Position, Target = Target.Position, Point = point,
+                    Radius = ApproachRadius, Weapon = PlannedAttack.WeaponRange, Minimum = minimum, Decision = decision,
+                    InRange = GeometryUtils.SqrMechanicsDistance(Target.Position, rider.Position) <= ApproachRadius * ApproachRadius,
+                    Shifted = shifted, State = LastNativeAdmissionState
+                };
             return LastNativeAdmissionState;
         }
 

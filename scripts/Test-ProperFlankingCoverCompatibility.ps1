@@ -275,6 +275,87 @@ else {
         try {
             [void]$patchMethod.Invoke($installer,@($pointMethod,$null,[Activator]::CreateInstance($hmType,@($reachPatch)),$null))
             Check ($readRule.Invoke($null,@($reader)) -eq $pf2) 'Crowded: the active installed PF2 target-point contract qualifies'
+            & {
+                # A detached native reach plan with the real registered postfix.
+                # Only the in-memory fixture sees the temporary settings.
+                function New-CrowdedShell([string]$Name) {
+                    [Runtime.Serialization.FormatterServices]::GetUninitializedObject($game.GetType("Kingmaker.$Name",$true))
+                }
+                $attack = New-CrowdedShell 'UnitLogic.Commands.UnitAttack'
+                $hand = New-CrowdedShell 'UnitLogic.Commands.AttackHandInfo'
+                $slot = New-CrowdedShell 'Items.Slots.WeaponSlot'
+                $item = New-CrowdedShell 'Items.ItemEntityWeapon'
+                $bp = New-CrowdedShell 'Blueprints.Items.Weapons.BlueprintItemWeapon'
+                $kind = New-CrowdedShell 'Blueprints.Items.Weapons.BlueprintWeaponType'
+                $range = New-CrowdedShell 'Utility.Feet'
+                $range.GetType().GetField('m_Value',$any).SetValue($range,[single]10)
+                $game.GetType('Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType').GetField('m_AttackRange',$any).SetValue($kind,$range)
+                $game.GetType('Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType').GetField('m_AttackType',$any).SetValue($kind,[Enum]::Parse($attackTypeType,'Melee'))
+                $game.GetType('Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon').GetField('m_Type',$any).SetValue($bp,$kind)
+                $game.GetType('Kingmaker.Items.ItemEntity').GetField('m_Blueprint',$any).SetValue($item,$bp)
+                $baseSlot = $game.GetType('Kingmaker.Items.Slots.ItemSlot')
+                $baseSlot.GetField('m_Item',$any).SetValue($slot,$item)
+                $baseSlot.GetField('m_Active',$any).SetValue($slot,$true)
+                $game.GetType('Kingmaker.UnitLogic.Commands.AttackHandInfo').GetField('Hand',$any).SetValue($hand,$slot)
+                $list = $game.GetType('Kingmaker.UnitLogic.Commands.UnitAttack').GetField('m_AllAttacks',$any)
+                $entries = [Activator]::CreateInstance($list.FieldType)
+                $entries.Add($hand)
+                $list.SetValue($attack,$entries)
+                # PF2's type initializer reads its settings from the process's UMM path.
+                $ummType = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager\UnityModManager.dll')).GetType('UnityModManagerNet.UnityModManager',$true)
+                $path = $ummType.GetProperty('modsPath',$any)
+                $originalPath = $path.GetValue($null,$null)
+                $fixture = Join-Path ([IO.Path]::GetTempPath()) ('kmc-reach-' + [Guid]::NewGuid().ToString('N'))
+                $settingsDir = Join-Path $fixture 'ProperFlanking2'
+                $configFile = Join-Path $settingsDir 'settings.json'
+                [void][IO.Directory]::CreateDirectory($settingsDir)
+                try {
+                    [IO.File]::WriteAllText($configFile,'{"soft_cover_ac_bonus":4,"partial_soft_cover_ac_bonus":2,"reach_weapons_dead_zone":false}')
+                    $path.SetValue($null,$fixture,$null)
+                    # As in CavalierPlanWorld, give the two detached assets Unity's non-null marker.
+                    $unity = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityEngine.CoreModule.dll')).GetType('UnityEngine.Object',$true)
+                    $marker = $unity.GetField('m_CachedPtr',$any)
+                    $marker.SetValue($bp,[IntPtr]1)
+                    $marker.SetValue($kind,[IntPtr]1)
+                    $inputs = [object[]]@($attack,$null,$null)
+                    $minimum = $reach.GetMethod('Resolve',$any).Invoke($null,$inputs)
+                    Check ($minimum -eq 0 -and $inputs[2] -ceq 'disabled') "Crowded: production adapter returned $minimum ($($inputs[2])) with reach disabled"
+                    $field = $pf2.GetType('ProperFlanking20.Main').GetField('settings',$any)
+                    $local = $field.GetValue($null)
+                    $toggle = $settingsType.GetField('<reach_weapons_dead_zone>k__BackingField',$any)
+                    try {
+                        $toggle.SetValue($local,$true)
+                        $actor = New-CrowdedShell 'EntitySystem.Entities.UnitEntityData'
+                        $victim = New-CrowdedShell 'EntitySystem.Entities.UnitEntityData'
+                        $descriptor = New-CrowdedShell 'UnitLogic.UnitDescriptor'
+                        $state = New-CrowdedShell 'UnitLogic.UnitState'
+                        $parts = New-CrowdedShell 'UnitLogic.UnitPartsManager'
+                        $entriesField = $game.GetType('Kingmaker.UnitLogic.UnitPartsManager').GetField('m_Parts',$any)
+                        $entriesField.SetValue($parts,[Activator]::CreateInstance($entriesField.FieldType))
+                        $game.GetType('Kingmaker.UnitLogic.UnitDescriptor').GetField('m_Parts',$any).SetValue($descriptor,$parts)
+                        $game.GetType('Kingmaker.UnitLogic.UnitState').GetField('m_Size',$any).SetValue($state,[Enum]::Parse($game.GetType('Kingmaker.Enums.Size'),'Medium'))
+                        $game.GetType('Kingmaker.UnitLogic.UnitDescriptor').GetField('State',$any).SetValue($descriptor,$state)
+                        $unitType.GetField('<Descriptor>k__BackingField',$any).SetValue($actor,$descriptor)
+                        $game.GetType('Kingmaker.UnitLogic.Commands.Base.UnitCommand').GetField('<Executor>k__BackingField',$any).SetValue($attack,$actor)
+                        $viewType = $game.GetType('Kingmaker.View.UnitEntityView')
+                        foreach ($u in $actor,$victim) {
+                            $view = New-CrowdedShell 'View.UnitEntityView'
+                            $marker.SetValue($view,[IntPtr]1)
+                            $viewType.GetField('<DisableSizeScaling>k__BackingField',$any).SetValue($view,$true)
+                            $viewType.GetField('m_Corpulence',$any).SetValue($view,[single]0.5)
+                            $game.GetType('Kingmaker.EntitySystem.EntityDataBase').GetField('<View>k__BackingField',$any).SetValue($u,$view)
+                        }
+                        $inputs = [object[]]@($attack,$victim,$null)
+                        $minimum = $reach.GetMethod('Resolve',$any).Invoke($null,$inputs)
+                        Check ([Math]::Abs($minimum-1.9144) -lt 0.0001 -and $inputs[2] -ceq 'enabled') "Crowded: production adapter returned $minimum ($($inputs[2])) for detached Medium reach"
+                    } finally { $toggle.SetValue($local,$false) }
+                } finally {
+                    $path.SetValue($null,$originalPath,$null)
+                    [IO.File]::Delete($configFile)
+                    [IO.Directory]::Delete($settingsDir)
+                    [IO.Directory]::Delete($fixture)
+                }
+            }
             Add-Type -TypeDefinition 'public static class OtherReachOwner { public static void Prefix() {} }'
             [void]$patchMethod.Invoke($installer,@($pointMethod,[Activator]::CreateInstance($hmType,@([OtherReachOwner].GetMethod('Prefix'))),$null,$null))
             Check ($null -eq $readRule.Invoke($null,@($reader))) 'Crowded: a competing target-point patch preserves the opaque native point'

@@ -131,6 +131,17 @@ namespace KingmakerMountedCombat.Diagnostics
                     var side = Vector3.Cross(Vector3.up, along);
                     Vector3 end, back;
                     if (!PlanGround(home + along * length, out end) || ObstacleAnalyzer.TraceAlongNavmesh(home, end) != end || !PlanGround(home - along * 2.2f, out back)) continue;
+                    // On the crowded plans prefer a rise under the disposable
+                    // enemy and a walkable rear lane. This is setup only. The
+                    // first measured weapon gate decides whether a retreat is required.
+                    var crowded = (string)planDocument["name"] == "crowded-tb" || (string)planDocument["name"] == "crowded-rt";
+                    if (crowded)
+                    {
+                        Vector3 near;
+                        if (!PlanGround(home + along * 1.6f, out near) ||
+                            PlanOnSurface(near).y - PlanOnSurface(home).y < .7f ||
+                            BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(home, back), back) > .05f) continue;
+                    }
                     // The same flank test as the product's charge policy (MountedChargeGeometry.FootprintClear), over the whole lane.
                     if (!Enumerable.Range(0, 12).All(m =>
                     {
@@ -159,6 +170,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["end"] = StrikeXYZ(end);
                     return PlanFrames(10);
                 }
+            if ((string)planDocument["name"] == "crowded-tb" || (string)planDocument["name"] == "crowded-rt")
+                throw new InvalidOperationException("UNQUALIFIED D2. No clear uphill lane and retreat on this surface.");
             throw new InvalidOperationException("No clear lane for the plan's arena");
         }
 
@@ -665,47 +678,107 @@ namespace KingmakerMountedCombat.Diagnostics
                 var name = (string)planDocument["name"];
                 var crowd = name == "crowded-tb" || name == "crowded-rt";
                 var samples = crowd ? new JArray() : null;
-                using (var input = new NativeOrdinaryAttackInput(target))
+                var origin = mount.Position;
+                var victim = target.Position;
+                var previousTarget = MountedPairSingleAttack.ObservedTarget;
+                bool displaced = false, released = false;
+                MountedPairAttackCommand observed = null;
+                UnitMoveTo carrier = null;
+                UnitCommand previousSlot = null;
+                bool slotLive = false;
+                Vector3? stopped = null;
+                try
                 {
-                    if (crowd)
+                    using (var input = new NativeOrdinaryAttackInput(target))
                     {
-                        result["samples"] = samples;
-                        result["assignedTarget"] = target.UniqueId;
-                        result["dispatchFrame"] = planTrace.Frame;
-                        result["bodies"] = new JArray(actor.View.Corpulence, mount.View.Corpulence, target.View.Corpulence);
-                        var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
-                        if (turn != null)
+                        if (crowd)
                         {
-                            input.Predict(turn);
-                            result["predictionRadius"] = turn.ActionsStates.ApproachRadius;
-                            result["step"] = turn.EnabledFiveFootStep;
-                            result["full"] = turn.EnabledFullAttack;
+                            result["samples"] = samples;
+                            result["assignedTarget"] = target.UniqueId;
+                            result["bodies"] = new JArray(actor.View.Corpulence, mount.View.Corpulence, target.View.Corpulence);
+                            var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+                            if (turn != null)
+                            {
+                                input.Predict(turn);
+                                result["predictionRadius"] = turn.ActionsStates.ApproachRadius;
+                                result["step"] = turn.EnabledFiveFootStep;
+                                result["full"] = turn.EnabledFullAttack;
+                            }
+                            origin = mount.Position;
+                            victim = target.Position;
+                            result["dispatchFrame"] = planTrace.Frame;
+                            result["beforeClick"] = new JObject
+                            {
+                                ["horse"] = StrikeXYZ(origin), ["target"] = StrikeXYZ(victim), ["rider"] = StrikeXYZ(actor.Position),
+                                ["eye"] = StrikeXYZ(actor.EyePosition), ["heading"] = mount.Orientation,
+                                ["visible"] = actor.IsUnitInRange(victim, 1000f, true)
+                            };
+                            MountedPairSingleAttack.ObservedTarget = target.UniqueId;
                         }
+                        result["clicked"] = input.Click();
                     }
-                    result["clicked"] = input.Click();
-                }
-                yield return PlanWait(() =>
-                {
-                    bool done = PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty;
-                    if (crowd && (done || samples.Count < 96))
+                    yield return PlanWait(() =>
                     {
+                        bool done = PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty;
+                        if (!crowd) return done;
                         var command = pair.CurrentPairCommand;
                         var move = command?.DelegatedMove;
-                        samples.Add(new JObject
+                        var slot = mount.Commands.GetCommand(UnitCommand.CommandType.Move);
+                        var live = slot != null && !slot.IsFinished;
+                        var first = command?.FirstGate;
+                        var captureGate = first != null && result["weaponGate"] == null;
+                        var moved = BannerDistance(origin, mount.Position) > .05f;
+                        var release = command?.StrikeReleased == true;
+                        // Keep transitions after the dense window. An overflow is a failed observation.
+                        var transition = command != observed || carrier != move || slot != previousSlot || slotLive != live ||
+                            captureGate || (!displaced && moved) || (!released && release);
+                        if (!displaced && BannerDistance(mount.Position, victim) < BannerDistance(origin, victim) - .001f)
+                            result["inwardFirst"] = true;
+                        if (carrier != null && move == null) stopped = mount.Position;
+                        if (stopped.HasValue && BannerDistance(mount.Position, stopped.Value) > .01f)
+                            result["unownedTravel"] = true;
+                        if (Vector3.Distance(victim, target.Position) > .01f)
+                            result["targetMoved"] = true;
+                        if (samples.Count < 96 || transition || done)
                         {
-                            ["frame"] = planTrace.Frame, ["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move),
-                            ["rider"] = StrikeXYZ(actor.Position), ["eye"] = StrikeXYZ(actor.EyePosition), ["horse"] = StrikeXYZ(mount.Position),
-                            ["heading"] = mount.Orientation, ["target"] = StrikeXYZ(target.Position),
-                            ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
-                            ["started"] = command?.IsStarted, ["radius"] = command?.ApproachRadius, ["pairRadius"] = command?.PairApproachRadius,
-                            ["gate"] = command?.LastNativeAdmissionState.ToString(), ["release"] = command?.StrikeReleased
-                        });
-                        result["proof"] = pair.LastClickProofDisposition;
-                        result["route"] = pair.LastRouteRevalidation;
-                        result["firstTick"] = pair.LastFirstTickDecision;
-                    }
-                    return done;
-                }, 30, "the mounted attack");
+                            if (samples.Count >= 128) throw new InvalidOperationException("Crowded trajectory transition overflow");
+                            samples.Add(new JObject
+                            {
+                                ["frame"] = planTrace.Frame, ["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move),
+                                ["rider"] = StrikeXYZ(actor.Position), ["eye"] = StrikeXYZ(actor.EyePosition), ["horse"] = StrikeXYZ(mount.Position),
+                                ["heading"] = mount.Orientation, ["target"] = StrikeXYZ(target.Position),
+                                ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
+                                ["slot"] = CavalierPlanTrace.Id(slot), ["live"] = live,
+                                ["exact"] = command != null && command.Target == target && command.ActionActor == actor && command.Mount == mount,
+                                ["started"] = command?.IsStarted, ["radius"] = command?.ApproachRadius, ["pairRadius"] = command?.PairApproachRadius,
+                                ["gate"] = command?.LastNativeAdmissionState.ToString(), ["release"] = release
+                            });
+                            result["proof"] = pair.LastClickProofDisposition;
+                            result["route"] = pair.LastRouteRevalidation;
+                            result["firstTick"] = pair.LastFirstTickDecision;
+                        }
+                        if (captureGate)
+                            result["weaponGate"] = new JObject
+                            {
+                                ["order"] = (int)samples.Last["order"],
+                                ["rider"] = StrikeXYZ(first.Rider), ["eye"] = StrikeXYZ(first.Eye), ["horse"] = StrikeXYZ(first.Horse),
+                                ["target"] = StrikeXYZ(first.Target), ["point"] = StrikeXYZ(first.Point), ["radius"] = first.Radius,
+                                ["weapon"] = first.Weapon, ["minimum"] = first.Minimum, ["adapter"] = first.Decision,
+                                ["inRange"] = first.InRange, ["shifted"] = first.Shifted, ["state"] = first.State.ToString()
+                            };
+                        previousSlot = slot;
+                        slotLive = live;
+                        observed = command;
+                        carrier = move;
+                        displaced |= moved;
+                        released |= release;
+                        return done;
+                    }, 30, "the mounted attack");
+                }
+                finally
+                {
+                    if (crowd) MountedPairSingleAttack.ObservedTarget = previousTarget;
+                }
                 if (!hold) yield return PlanStop(actor, result);
             }
             else

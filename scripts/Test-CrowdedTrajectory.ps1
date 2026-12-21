@@ -1,0 +1,107 @@
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CrowdedTrajectory.ps1')
+
+# Synthetic geometry only. Keep the order, ownership, timing and frame
+# transitions independent so one good sample cannot rescue unrelated travel.
+function New-CrowdedTrace {
+    function Sample([int]$Frame, [double]$X, [int]$Move, [string]$Gate, [bool]$Release) {
+        [pscustomobject]@{ frame=$Frame; horse=@($X,0,0); target=@(0,0,0); move=$Move; slot=$Move; live=($Move -gt 0)
+            destination=@(2.1,0,0); order=14; exact=$true; gate=$Gate; release=$Release }
+    }
+    [pscustomobject]@{
+        dispatchFrame=10
+        beforeClick=[pscustomobject]@{ horse=@(1.6,0,0); target=@(0,0,0); rider=@(1.77,0,0); eye=@(1.77,1,0); visible=$true }
+        weaponGate=[pscustomobject]@{ horse=@(1.6,0,0); target=@(0,0,0); rider=@(1.77,0,0); eye=@(1.77,1,0)
+            order=14; adapter='enabled'; minimum=1.9144; radius=3.2288; weapon=1.8288; inRange=$true
+            shifted=$true; point=@(5.15764,0,0); state='OutsideNativeDistance' }
+        samples=@(
+            Sample 10 1.60 0 Unavailable $false
+            Sample 11 1.60 15 OutsideNativeDistance $false
+            Sample 12 1.75 15 OutsideNativeDistance $false
+            Sample 13 2.00 0 Admitted $false
+            Sample 14 2.00 0 Admitted $true
+        )
+    }
+}
+
+function Test-CrowdedRetreat($Trace) {
+    Assert-KmcCrowdedGate $Trace OutsideNativeDistance
+    Assert-KmcCrowdedTrajectory $Trace 14 14 retreat
+}
+function Reject-CrowdedTrace([string]$Reason, [scriptblock]$Change) {
+    $trace = New-CrowdedTrace
+    & $Change $trace
+    try { Test-CrowdedRetreat $trace }
+    catch {
+        if ($_.Exception.Message -notlike "*$Reason*") { throw }
+        Write-Output "PASS refused $Reason"
+        return
+    }
+    throw "Reader accepted $Reason"
+}
+Test-CrowdedRetreat (New-CrowdedTrace)
+$late = New-CrowdedTrace
+$late.samples = @(10..105 | ForEach-Object { $s=$late.samples[0].PSObject.Copy(); $s.frame=$_; $s }) + $late.samples[1..4]
+foreach ($s in $late.samples[96..99]) { $s.frame+=95 }
+Assert-KmcCrowdedGate $late OutsideNativeDistance
+Assert-KmcCrowdedTrajectory $late 14 109 retreat
+$rest = New-CrowdedTrace
+$rest.weaponGate.state = 'Admitted'
+$rest.weaponGate.shifted = $false
+$rest.beforeClick.rider = $rest.weaponGate.rider = @(2.1,0,0)
+$rest.beforeClick.eye = $rest.weaponGate.eye = @(2.1,1,0)
+$rest.weaponGate.point = @(0,0,0)
+foreach($s in $rest.samples){$s.horse=@(1.6,0,0);$s.move=0;$s.slot=0;$s.live=$false;$s.gate='Admitted';$s.destination=$null}
+Assert-KmcCrowdedGate $rest Admitted
+Assert-KmcCrowdedTrajectory $rest 14 14 rest
+$approach = New-CrowdedTrace
+foreach($s in $approach.samples){$s.horse[0]=4.0-$s.horse[0]; $s.destination=@(0,0,0)}
+$approach.beforeClick.horse=@(2.4,0,0)
+Assert-KmcCrowdedTrajectory $approach 14 14 approach
+Write-Output 'PASS retreat, late transition, admitted stationary control and approach'
+Reject-CrowdedTrace 'First retreat goal' { param($t) $t.samples[1].destination=@(-2.42,0,0) }
+Reject-CrowdedTrace 'First retreat displacement' { param($t)
+    $t.samples[2].horse[0]=1.50; $t.samples[3].horse[0]=1.61; $t.samples[4].horse[0]=1.61 }
+Reject-CrowdedTrace 'Foreign crowded order' { param($t) $t.samples[2].order=19 }
+Reject-CrowdedTrace 'Foreign crowded order' { param($t) $t.samples[2].exact=$false }
+Reject-CrowdedTrace 'unexpected mounted move' { param($t) $t.samples[2].move=19; $t.samples[2].slot=19 }
+Reject-CrowdedTrace 'unexpected mounted move' { param($t) $t.samples[2].live=$false }
+Reject-CrowdedTrace 'target moved' { param($t) $t.samples[2].target[0]=0.2 }
+Reject-CrowdedTrace 'target moved' { param($t) $t | Add-Member NoteProperty targetMoved $true }
+Reject-CrowdedTrace 'Missing first destination' { param($t) $t.samples[1].move=0; $t.samples[1].live=$false; $t.samples[1].slot=0 }
+Reject-CrowdedTrace 'lacks its live move' { param($t) $t.samples[2].move=0; $t.samples[2].live=$false; $t.samples[2].slot=0 }
+Reject-CrowdedTrace 'Missing strike release' { param($t) $t.samples[-1].release=$false }
+Reject-CrowdedTrace 'Invalid strike release' { param($t) $t.samples[1].release=$true }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate=$null }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.state='Admitted' }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.shifted=$false }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.inRange=$false }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.rider[1]=1.2 }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.beforeClick.visible=$false }
+foreach ($reason in 'exempt','disabled','unreadable') {
+    Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.adapter=$reason }
+}
+Reject-CrowdedTrace 'Foreign live Move slot' { param($t) $t.samples[2].slot=72 }
+Reject-CrowdedTrace 'Foreign live Move slot' { param($t) $t.samples[3].slot=31; $t.samples[3].live=$true }
+Reject-CrowdedTrace 'Travel after move ended' { param($t) $t.samples[4].horse[0]=2.15 }
+Reject-CrowdedTrace 'First retreat displacement' { param($t) $t.samples[2].horse=@(1.59,0,0.20) }
+Reject-CrowdedTrace 'First retreat displacement' { param($t) $t.samples[2].horse[0]=1.56 }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.point=$t.weaponGate.rider }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.point=@(-2.0,0,0) }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.weaponGate.order=42 }
+$flat = New-CrowdedTrace
+$flat.weaponGate.state = $flat.samples[1].gate = 'Admitted'
+try { Assert-KmcCrowdedGate $flat Admitted; throw 'Reader accepted impossible flat admission' }
+catch { if ($_.Exception.Message -notlike 'UNQUALIFIED*') { throw } }
+# Same non-exempt shift, but elevation brings the effective point inside mechanics distance.
+$flat.beforeClick.rider = $flat.weaponGate.rider = @(1.1265,1.1266,0)
+$flat.beforeClick.eye = $flat.weaponGate.eye = @(1.1265,2.1266,0)
+$flat.weaponGate.minimum=2.1144
+$flat.weaponGate.radius=3.4288
+$flat.weaponGate.point=@(3.9562,3.9566,0)
+Assert-KmcCrowdedGate $flat Admitted
+Write-Output 'PASS flat contradiction refused and elevated stationary admission recognized'

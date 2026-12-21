@@ -1093,6 +1093,12 @@ namespace KingmakerMountedCombat.Integration
     internal static class ProperFlankingReach
     {
         internal static float MinimumDistance(UnitAttack attack, UnitEntityData target) => attack.Executor.MinimumAttackDistance;
+        internal static float Resolve(UnitAttack attack, UnitEntityData target, out string decision)
+        {
+            var minimum = MinimumDistance(attack, target);
+            decision = minimum > 0f ? "enabled" : "disabled";
+            return minimum;
+        }
     }
 
     /* CHILD_ATTACK_CLASS */
@@ -20471,9 +20477,22 @@ namespace Harness
             Check(settled.ApproachPoint.y > slope.y && uphill == settled.EvaluateCurrentNativeAdmission(),
                 "Crowded D5: the native gate tests the projected steering point on a slope");
 
+            foreach (var lane in new[] { "open", "narrow", "short", "contact", "side", "trapped" })
             foreach (var ready in new[] { false, true })
             {
                 var rt = Reach(start, minimum);
+                rt.Rider.AttackCount = 1;
+                if (lane == "narrow") LineOfSightGeometry.Instance.Blocked = (eye, point) =>
+                    eye.x > 2.20f || Math.Abs(eye.z) > 0.35f;
+                if (lane == "short") LineOfSightGeometry.Instance.Blocked = (eye, point) =>
+                    eye.x * eye.x + eye.z * eye.z > 2.20f * 2.20f;
+                if (lane == "contact")
+                {
+                    rt.Rider.Position = new Vector3(2.30f, 0f, 0f);
+                    LineOfSightGeometry.Instance.Blocked = (eye, point) => eye.x > 2.20f;
+                }
+                if (lane == "side") LineOfSightGeometry.Instance.Blocked = (eye, point) => eye.z < 1.0f;
+                if (lane == "trapped") LineOfSightGeometry.Instance.Blocked = (eye, point) => true;
                 TurnBased.Controllers.CombatController.TurnBased = false;
                 var order = Order(rt, MountedCombatActionKind.RiderMelee, false);
                 order.AllowPreStartApproach();
@@ -20481,28 +20500,59 @@ namespace Harness
                 rt.Rider.Commands.Run(order);
                 var eligible = order.StrikeAdmissibleNow();
                 NativeTick(rt, rt.Rider);
-                var move = order.DelegatedMove;
-                Check(!eligible && UnitAttack.NativeAttackStarts == 0 && move != null && move.Point.x >= start.x &&
-                    !move.Point.Equals(start) && order.SightGoalCount == 1,
-                    "Crowded E2: first destination is outward, ready=" + ready + ", goal=" + move?.Point);
-                for (int k = 0; k < 30 && UnitAttack.NativeAttackStarts == 0 && !order.IsFinished; k++)
+                var label = "Crowded E2 " + lane + ", ready=" + ready;
+                if (lane == "contact")
                 {
-                    NativeTick(rt, rt.Horse);
-                    if (k == 3) rt.Ready[rt.Rider] = true;
+                    var contact = order.DelegatedMove;
+                    Check(contact != null && contact.Point.Equals(Vector3.zero) && order.IsStarted == ready,
+                        label + ": initial live contact order");
+                    rt.Rider.Position = start + offset;
                     NativeTick(rt, rt.Rider);
+                    Check(contact != null && contact.IsFinished && !ReferenceEquals(contact, order.DelegatedMove),
+                        label + ": rider-only pose change retires contact");
+                }
+                var move = order.DelegatedMove;
+                if (lane == "trapped")
+                {
+                    if (!ready) { rt.Ready[rt.Rider] = true; NativeTick(rt, rt.Rider); }
+                    Check(order.IsFinished && order.EndCause == MountedAttackEndCause.ApproachFailed &&
+                        move == null && order.DelegatedMove == null &&
+                        UnitAttack.NativeAttackStarts == 0 && UnitAttack.StandardSpends == 0 && rt.Horse.Position.Equals(start),
+                        label + ": no goal, travel, spend or strike");
+                    continue;
+                }
+                bool lateral = lane == "side";
+                Check(!eligible && UnitAttack.NativeAttackStarts == 0 && move != null && order.SightGoalCount == 1 &&
+                    move.Point.x >= start.x && (lateral ? move.Point.z > 1f : move.Point.x > start.x && Math.Abs(move.Point.z) < 0.001f),
+                    label + ": first retreat destination " + move?.Point);
+                if (move != null && move.Point.x >= start.x)
+                {
+                    var leg = move.Point - start;
+                    var probeGoal = Strike(rt);
+                    Check(probeGoal.EvaluateNativeAdmissionAtMountPosition(move.Point, leg) == MountedPairNativeAdmissionState.Admitted &&
+                        probeGoal.EvaluateNativeAdmissionAtMountPosition(move.Point - leg.normalized * move.ApproachRadius, leg) ==
+                            MountedPairNativeAdmissionState.Admitted, label + ": destination and arrival edge both admit");
+                }
+                NativeTick(rt, rt.Horse);
+                Check(rt.Horse.Position.x >= start.x && (lateral ? rt.Horse.Position.z > 0f : rt.Horse.Position.x > start.x),
+                    label + ": first displacement to " + rt.Horse.Position);
+                for (int k = 0; k < 40 && !order.IsFinished; k++)
+                {
+                    if (k == 3 && !ready)
+                    {
+                        Check(!order.IsStarted && rt.Rider.HasStandard && UnitAttack.NativeAttackStarts == 0 &&
+                            UnitAttack.StandardSpends == 0, label + ": no attack before readiness");
+                        rt.Ready[rt.Rider] = true;
+                    }
+                    if (order.Transaction.ChildAttackStartCount > 0 && !order.IsActed) order.ActEventDue = true;
+                    NativeTick(rt, rt.Rider);
+                    NativeTick(rt, rt.Horse);
                 }
                 Check(UnitAttack.NativeAttackStarts == 1 && order.NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted &&
+                    UnitAttack.StandardSpends == 1 && UnitAttack.Acts(rt.Rider) == 1 && !rt.Rider.HasStandard &&
                     Vector3.Distance(rt.Rider.Position, rt.Target.Position) >= minimum && rt.NativeApproachSteps == 0,
-                    "Crowded E2: rider waits for readiness and minimum range, ready=" + ready + ", horse=" + rt.Horse.Position);
+                    label + ": one paid swing after admission, horse=" + rt.Horse.Position + ", spends=" + UnitAttack.StandardSpends);
             }
-
-            var blocked = Reach(start, minimum, true);
-            TurnBased.Controllers.CombatController.TurnBased = false;
-            var trapped = Order(blocked, MountedCombatActionKind.RiderMelee, false);
-            blocked.Rider.Commands.Run(trapped);
-            NativeTick(blocked, blocked.Rider);
-            Check(trapped.IsFinished && trapped.DelegatedMove == null && UnitAttack.NativeAttackStarts == 0 &&
-                blocked.Horse.Position.Equals(start), "Crowded E2: no legal retreat goal ends without driving inward or striking");
 
             // Only one side query returns a complete path. Require sight beyond a five-foot step.
             foreach (float grant in new[] { 0.2f, 4f })

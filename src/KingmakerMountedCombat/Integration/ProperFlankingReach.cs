@@ -15,34 +15,45 @@ namespace KingmakerMountedCombat.Integration
         private const string Namespace = "ProperFlanking20.ReachWeapons.";
         private const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-        internal static float MinimumDistance(UnitAttack attack, UnitEntityData target)
+        internal static float MinimumDistance(UnitAttack attack, UnitEntityData target) =>
+            Resolve(attack, target, out _);
+
+        internal static float Resolve(UnitAttack attack, UnitEntityData target, out string decision)
         {
+            decision = "unbound";
             try
             {
                 var harmony = ProperFlankingCoverCompatibility.BoundHarmony;
                 if (harmony == null) return 0f;
+                decision = "weapon";
                 var weapon = attack.PlannedAttack?.Weapon;
                 var blueprint = weapon?.Blueprint;
                 if (blueprint == null || !blueprint.IsMelee || !(blueprint.Type.AttackRange > GameConsts.MinWeaponRange))
                     return 0f;
 
+                decision = "unqualified";
                 var assembly = ReachRule(harmony);
                 if (assembly == null) return 0f;
                 var settings = assembly.GetType("ProperFlanking20.Main", true).GetField("settings", Static).GetValue(null);
+                decision = "disabled";
                 if (!Enabled(settings)) return 0f;
 
                 var rider = attack.Executor;
                 var getPart = ExemptionGetter(assembly);
                 var part = getPart.Invoke(rider, null);
+                decision = "exempt";
                 if (part != null && (bool)getPart.ReturnType.GetMethod("active").Invoke(part, null)) return 0f;
 
                 // Use PF2's size rule, including any current size change. Its distance uses all
                 // three coordinates, independently of the engine's mechanics distance to the body.
                 var dead = (float)DeadRange(assembly).Invoke(null, new object[] { rider, weapon });
-                return rider.View.Corpulence + dead + target.View.Corpulence;
+                var minimum = rider.View.Corpulence + dead + target.View.Corpulence;
+                decision = "enabled";
+                return minimum;
             }
             catch (Exception)
             {
+                decision = "unreadable";
                 // Missing or unreadable optional contract. Preserve the engine-supplied point.
                 return 0f;
             }
