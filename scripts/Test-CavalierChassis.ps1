@@ -80,8 +80,16 @@ if (Test-Path -LiteralPath $createFile) {
 $pawFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs'
 if (Test-Path -LiteralPath $pawFile) {
     $pawText = Get-Content -Raw -LiteralPath $pawFile
+    # The comparison has its own guarded Paladin stages and ordinary class offer.
+    $comparison = Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierComparison.cs')
+    if ($comparison -cmatch 'PublishPrivately' -or
+        !$comparison.Contains('private bool MammothComparison => request?.Scenario == CavalierPublic.Comparison || request?.Scenario == CavalierPublic.CompareCold;') -or
+        [regex]::Matches($hostText + $createText, 'UpdateComparison\(').Count -ne 2 -or
+        $createText -cnotmatch 'case 40: case 41: case 60:\s*if \(MammothComparison\) UpdateComparison\(service, game\);\s*else UpdateCavalierPublicCreate\(service, game\);\s*return;') {
+        $publicationCallers += 'MISSING: the Mammoth comparison dispatch is not confined to its public case'
+    }
     if ([regex]::Matches($pawText, 'PublishPrivately\(').Count -ne 1 -or $pawText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
-        $createText -notmatch 'default:\s*if \(CreatePaladinCase && createStage >= 20\) \{ UpdateCavalierPaladin\(service, game\); return; \}\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
+        $createText -cnotmatch 'default:\s*if \(MammothComparison && createStage >= 20 && createStage <= 28\) \{ UpdateComparison\(service, game\); return; \}\s*if \(CreatePaladinCase && createStage >= 20\) \{ UpdateCavalierPaladin\(service, game\); return; \}\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
         $publicationCallers += 'MISSING: the Paw stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
 }
