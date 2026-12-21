@@ -1,0 +1,334 @@
+// Offline facades supply native slots, game time, a paid execution process and geometry.
+// The owner, shell iterator, admission policy, queue decisions, compensation and
+// update callbacks are extracted from the reviewed sources by Test-OpeningChargeCallbacks.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KingmakerMountedCombat.Domain;
+using Kingmaker.Controllers.Combat;
+using TurnBased.Controllers;
+using Kingmaker;
+
+namespace KingmakerMountedCombat.Domain
+{
+    public enum MountedCombatRejectionCode
+    {
+        FeatureDisabled, RelationshipInvalidated, WrongActorOrSelection, LifecycleBoundary, WrongActionState,
+        NotInCombat, TargetInvalid, TargetNotVisible, TargetNotHostile, TargetNotAttackable, NoEligibleWeapon,
+        MountedRangedUnsupported, AlreadyActiveCommand, WrongTurn, OutsideSupportedRange, NoPath
+    }
+    static class MountedChargeSafetyPolicy { public const string SurpriseFeedback = "surprise"; }
+}
+namespace Kingmaker.Controllers.Combat
+{
+    class UnitCombatState
+    {
+        public UnitEntityData ManualTarget;
+        public bool CanActInCombat;
+    }
+}
+namespace TurnBased.Controllers { static class CombatController { public static bool IsInTurnBasedCombat() => Game.Instance.Turn; } }
+namespace Kingmaker.GameModes { enum GameModeType { Default, Pause } }
+namespace Kingmaker
+{
+    class Game
+    {
+        public static Game Instance;
+        public object Player = new object();
+        public bool Turn;
+        public GameModes.GameModeType CurrentMode;
+        public Game TimeController => this;
+        public TimeSpan GameTime;
+    }
+}
+class Time { public static int frameCount; }
+class UnitEntityData
+{
+    public UnitCommands Commands = new UnitCommands();
+    public UnitCombatState CombatState = new UnitCombatState();
+    public UnitEntityData Unit => this;
+    public bool IsInState = true, IsVisibleForPlayer = true, IsConscious = true, IsInCombat;
+    public UnitEntityData Descriptor => this;
+    public UnitEntityData State => this;
+    public bool IsEnemy(UnitEntityData target) => true;
+    public bool CanAttack(UnitEntityData target) => IsConscious;
+}
+class UnitCommands
+{
+    public LinkedList<UnitCommand> Queue = new LinkedList<UnitCommand>();
+    public UnitCommand Standard;
+    public bool Empty => Standard == null;
+    public UnitCommand GetCommand(int type) => Standard;
+    public bool Locked;
+    public bool HasUniterrapitble() => Locked;
+    public bool Contains(UnitCommand c) => Standard == c;
+    public void InterruptAll(Func<UnitCommand,bool> match)
+    {
+        if (Standard != null && match(Standard)) { Standard.Interrupt(false); Standard = null; }
+        foreach (var c in Queue.Where(match).ToArray()) { c.Interrupt(false); Queue.Remove(c); }
+    }
+}
+class UnitCommand
+{
+    public enum ResultType { None, Interrupt }
+    public object AiAction;
+    public bool IsStarted, IsActed, IsFinished;
+    public int Type;
+    public UnitEntityData Executor;
+    public ResultType Result;
+    public void Interrupt(bool unused) { IsFinished = true; Result = ResultType.Interrupt; }
+    public void Init(UnitEntityData actor) { Executor = actor; }
+}
+class UnitUseAbility : UnitCommand
+{
+    public UnitUseAbility Spell => this;
+    public UnitUseAbility Blueprint => this;
+    public string AssetGuid => NativeMountedControlService.MountedChargeAbilityGuid;
+    public UnitEntityData Caster => Executor;
+    public TargetWrapper Target;
+    public AbilityExecutionProcess ExecutionProcess;
+}
+class AbilityExecutionProcess { public AbilityExecutionContext Context; public bool IsEnded; }
+class RuleCastSpell : AbilityExecutionProcess { public AbilityExecutionProcess ExecutionProcess; }
+class AbilityExecutionController { }
+class AbilityExecutionContext { public UnitEntityData Caster; }
+class TargetWrapper { public UnitEntityData Unit; }
+class AbilityDeliveryTarget { public AbilityDeliveryTarget(TargetWrapper target) { } }
+enum MountedAttackEndCause { Replaced, Cancelled }
+class MountedPairAttackCommand : UnitCommand
+{
+    public bool OwnsChargeCarrier(UnitCommand command) => false;
+    public bool ChargeCarrierDrained = true, ChargeCleanupComplete = true, ChargeLeaseRestored = true;
+    public string ChargeCleanupDebt;
+    public void RecordEndCause(MountedAttackEndCause cause, string text) { }
+    public void RequestChargeCleanup() { }
+    public void TryDrainChargeCarrier() { }
+    public void TryDischargeChargeCleanupDebt() { }
+}
+class NativeSaveEffectBoundary
+{
+    public static AbilityExecutionProcess[] CaptureAbilities(object executor, object context) => new AbilityExecutionProcess[0];
+}
+class MountedChargeAdmissionFault { public static void FireCleanup(string step) { } }
+enum MountedPairOwnershipState { Active }
+class MountedPairOwner<T,U> { public MountedPairOwnershipState State; }
+class GameMountedRelationshipService
+{
+    public UnitEntityData Rider = new UnitEntityData(), Mount = new UnitEntityData();
+    public long MountedPairGeneration = 1;
+    public GameMountedRelationshipService Ownership => this;
+    readonly MountedPairOwner<UnitEntityData,GameMountedRelationshipService> registration = new MountedPairOwner<UnitEntityData,GameMountedRelationshipService>();
+    public bool IsExactActivePairUnit(UnitEntityData unit) => unit == Rider;
+    public bool Owns(object owner) => owner == registration;
+    public MountedPairOwner<UnitEntityData,GameMountedRelationshipService> FindActive(UnitEntityData unit) => registration;
+}
+abstract class Ability { public abstract IEnumerator<AbilityDeliveryTarget> Deliver(AbilityExecutionContext context, TargetWrapper target); }
+class Delivery : Ability { /*DELIVERY*/ }
+enum NativeMountedControlKind { MountedCharge }
+class NativeMountedAbilityBridge { public static NativeMountedControlService Service; }
+
+class NativeMountedControlService
+{
+    public const string MountedChargeAbilityGuid = "shell";
+    readonly Controller owner;
+    public NativeMountedControlService(Controller controller) { owner = controller; }
+    public int Attempts, Delivered;
+    public bool WaitForOpeningCharge(UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context) =>
+        owner.WaitForOpeningCharge(rider,target,context);
+    public bool TryDispatch(NativeMountedControlKind kind, UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context)
+    {
+        if (Attempts++ != 0 || !owner.Dispatch(rider,target,context)) return false;
+        Delivered++;
+        return true;
+    }
+}
+class Controller
+{
+    /*OWNER*/
+    readonly GameMountedRelationshipService relationship = new GameMountedRelationshipService();
+    Controller settings => this;
+    Controller pairedCommandScheduler => this;
+    bool ChargeSerializationBusy, ChargeNativeBoundaryPending, ChargeNativeWorldLoading, disposed;
+    bool EnableMountedCharge = true, EnableUnsafeMovementExperiment = true, routeClear = true;
+    bool LastChargeCompensationComplete, LastChargeCompensationCommandResident, LastChargeCompensationLeaseRestored, LastChargeCompensationActiveCommandCleared;
+    string LastFeedback, LastChargeCompensation, LastChargeCompensationUnmet;
+    object LastDrainedChargeOwnership;
+    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep;
+    void TryLog(Func<string> message) { }
+    void TryLogException(string message, Exception ex) { }
+    void ResumeChargeNativeBoundaries() { }
+    object DescribeChargeOwner(ChargeOwner owner) => null;
+    void AbandonRegistration(object command, string reason) { }
+    bool HasRegistration(object command) => false;
+    void ReleaseCarriedApproach(string reason) { }
+    void InterruptOwnedCommand(UnitCommand c, MountedAttackEndCause cause, string message) { c.Interrupt(false); }
+    UnitEntityData Rider => relationship.Rider;
+    UnitEntityData Horse => relationship.Mount;
+    float distance = 10f;
+    readonly UnitEntityData enemy = new UnitEntityData();
+    MountedChargeRequest CaptureMountedChargeRequest(UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context = null, bool startingChild = false)
+    {
+        var delivering = startingChild || context != null && OwnsChargeDelivery(context);
+        return new MountedChargeRequest
+        {
+            FeatureEnabled = true, RelationshipMounted = true, ExactPair = rider == Rider && target == enemy,
+            RiderDirectlyControllable = true, InCombat = Rider.IsInCombat, TurnBased = Game.Instance.Turn,
+            RiderCanActInCombat = Rider.CombatState.CanActInCombat,
+            OpeningReady = Rider.IsConscious && Horse.IsConscious && (!delivering ||
+                HasLiveOpeningCharge(chargeOwner) && chargeOwner.Opening.Matches(Game.Instance.Player,chargeOwner.Shell)),
+            OpeningDelivery = delivering, DeliveringOwnShell = delivering, RiderStandardCooldown = delivering ? 6 : 0,
+            OpeningInitiativePending = delivering && OpeningPending(Rider,Horse),
+            TargetValid = target.IsConscious, TargetVisible = target.IsVisibleForPlayer, TargetHostile = true,
+            TargetAttackable = true, WeaponPresent = true, MountCommandsIdle = true,
+            Distance = distance, MinimumRange = 4, MaximumRange = 30, StraightRoute = routeClear
+        };
+    }
+    static MountedChargeAvailability EvaluateMountedChargeRequest(MountedChargeRequest request, UnitEntityData rider) =>
+        MountedChargePolicy.Evaluate(request);
+    public bool Dispatch(UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context)
+    {
+        if (!OwnsChargeDelivery(context) || !MountedChargePolicy.Evaluate(CaptureMountedChargeRequest(rider,target,context)).IsAllowed)
+            return false;
+        chargeOwner.Command = activeCommand = new MountedPairAttackCommand();
+        Rider.Commands.Queue.AddFirst(activeCommand);
+        return true;
+    }
+    UnitUseAbility Shell() => new UnitUseAbility { Executor = Rider, Target = new TargetWrapper { Unit = enemy } };
+    static int failures, passed;
+    static void Check(bool valid, string label)
+    {
+        if (valid) passed++; else failures++;
+        Console.WriteLine((valid ? "PASS " : "FAIL ") + label);
+    }
+    void QueueCase(bool first, string which)
+    {
+        var shell = Shell();
+        var commands = Rider.Commands;
+        var prior = new UnitCommand();
+        var busy = new UnitCommand();
+        if (which.Contains("older")) commands.Queue.AddLast(prior);
+        if (which.Contains("busy")) commands.Standard = busy;
+        if (which == "mount") Horse.Commands.Standard = busy;
+        commands.Locked = which == "locked";
+        var admitted = commands.Locked ? AdmitChargeCommand(commands,shell) : AdmitChargeEnqueueOrRun(commands, shell, first);
+        if (admitted && commands.Standard != null && AdmitChargeCommand(commands, shell, MountedChargeRequestRoute.Enqueue))
+        {
+            if (first) commands.Queue.AddFirst(shell); else commands.Queue.AddLast(shell);
+        }
+        var clean = !admitted && chargeOwner == null && !busy.IsFinished && !shell.IsActed &&
+            (!which.Contains("older") || commands.Queue.Single() == prior) &&
+            (which != "mount" || Horse.Commands.Standard == busy);
+        if (commands.Standard == busy) commands.Standard = null;
+        for (int n = 0; n < 3 && commands.Queue.Count != 0; n++)
+        {
+            var next = commands.Queue.First.Value;
+            commands.Queue.RemoveFirst();
+            if (AdmitChargeCommand(commands,next,MountedChargeRequestRoute.QueuePromotion)) { next.IsStarted = true; break; }
+        }
+        Check((which == "idle" ? admitted && OwnedChargeShell == shell : clean) &&
+            (!which.Contains("older") || prior.IsStarted), "queue " + which + " first=" + first + " predecessor=" + prior.IsStarted);
+        Check(TryDrainChargeOwnership("stop") && !HasChargeOwnership && !shell.IsActed, "unstarted retirement");
+    }
+    void DeliveryCase(string which)
+    {
+        var service = NativeMountedAbilityBridge.Service = new NativeMountedControlService(this);
+        var shell = Shell();
+        if (!AdmitChargeCommand(Rider.Commands,shell)) throw new Exception("Missing lawful opener");
+        Rider.Commands.Standard = shell;
+        shell.IsStarted = true;
+        var close = BeginChargeNativeAction(shell);
+        var context = new AbilityExecutionContext { Caster = Rider };
+        CaptureChargeNativeRule(shell,new RuleCastSpell { Context = context },new AbilityExecutionController());
+        shell.ExecutionProcess = new AbilityExecutionProcess { Context = context };
+        shell.IsActed = true; // one native full-round commitment at the facade boundary
+        close(true);
+        var iterator = new Delivery().Deliver(context,shell.Target);
+        bool before = which == "before" || which == "too-close", party = which == "party";
+        if (!before && !KeepOpeningCharge()) throw new Exception("Entry lost exact shell");
+        Rider.IsInCombat = !before && !party && which != "mount" && which != "pause";
+        Horse.IsInCombat = !before && !party && which != "rider" && which != "pause";
+        if (which == "pause") Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Pause;
+        bool pending = iterator.MoveNext();
+        bool valid = before || party || which == "rider" || which == "mount" || which == "both" || which == "pause" ||
+            which == "just-in-time" || which == "successor";
+        bool waited = pending && iterator.Current == null && service.Attempts == 0 && activeCommand == null;
+        var follower = new UnitCommand();
+        if (before && !KeepOpeningCharge()) throw new Exception("Entry lost resident follow-up");
+        if (before)
+        {
+            Horse.IsInCombat = true;
+            Check(!AllowChargeExecution(activeCommand) && !activeCommand.IsStarted && service.Delivered == 1,
+                "pre-entry child cannot start a forced path while the mount waits");
+            Horse.CombatState.CanActInCombat = true;
+            if (which == "too-close") distance = 3f;
+            Check(AllowChargeExecution(activeCommand) == (which != "too-close") && service.Delivered == 1,
+                "rechecked child distance " + distance);
+        }
+        if (waited)
+        {
+            UpdateChargeCleanup();
+            if (which == "both")
+            {
+                Rider.CombatState.CanActInCombat = true;
+                Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0, "still waiting on mount");
+            }
+            if (which == "pause")
+                Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0, "paused simulation does not advance deadline");
+            if (which == "successor")
+            {
+                shell.IsFinished = true;
+                Rider.Commands.Standard = null;
+                Check(!AdmitChargeCommand(Rider.Commands,new UnitCommand()) && !AdmitsReaction(Rider.Commands),
+                    "retired shell still owns the pending process against Run and a paid reaction");
+                Check(!AdmitChargeEnqueueOrRun(Rider.Commands,follower,false) && Rider.Commands.Queue.Single() == follower,
+                    "explicit follower waits without replacing the pending process");
+            }
+            if (which == "player") Game.Instance.Player = new object();
+            if (which == "stop") TryDrainChargeOwnership("stop");
+            if (which == "target") enemy.IsConscious = false;
+            if (which == "mode") Game.Instance.Turn = true;
+            if (which == "save") AcquireChargeSaveFence(new object());
+            if (which == "dismount") relationship.MountedPairGeneration++;
+            if (which == "interrupt") shell.Interrupt(false);
+            if (which == "route") routeClear = false;
+            if (which == "incapable") Horse.IsConscious = false;
+            Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Default;
+            if (which == "just-in-time") Game.Instance.GameTime = TimeSpan.FromMilliseconds(11999);
+            if (which == "deadline") Game.Instance.GameTime = TimeSpan.FromSeconds(12);
+            if (which == "reversal") Game.Instance.GameTime = TimeSpan.FromSeconds(-1);
+            if (which == "timeout") Game.Instance.GameTime = TimeSpan.FromSeconds(13);
+            else Rider.CombatState.CanActInCombat = Horse.CombatState.CanActInCombat = true;
+            pending = iterator.MoveNext();
+        }
+        Check((before || party || waited) && (valid ? pending && iterator.Current != null && service.Delivered == 1 :
+            !pending && service.Delivered == 0) && !iterator.MoveNext() && service.Attempts <= 1 && shell.IsActed,
+            "paid " + which + " waited=" + waited + " attempts=" + service.Attempts + " delivered=" + service.Delivered);
+        if (which == "just-in-time")
+        {
+            Game.Instance.GameTime = TimeSpan.FromMilliseconds(12010);
+            Check(activeCommand != null && AllowChargeExecution(activeCommand), "ready child inherits no expired wait");
+        }
+        shell.ExecutionProcess.IsEnded = true;
+        if (activeCommand != null) activeCommand.IsFinished = true;
+        UpdateChargeCleanup();
+        Check(!HasChargeOwnership && (which == "successor" ? Rider.Commands.Queue.Single() == follower :
+            Rider.Commands.Queue.Count == 0), "settled " + which);
+    }
+    static int Main()
+    {
+        foreach (bool first in new[] { false,true })
+        foreach (var which in new[] { "idle","busy","older","busy older","mount","locked" })
+        {
+            Game.Instance = new Game();
+            new Controller().QueueCase(first,which);
+        }
+        foreach (var which in new[] { "before","party","rider","mount","both","pause","stop","target","mode","save",
+            "dismount","interrupt","route","incapable","timeout","deadline","just-in-time","reversal","successor","player","too-close" })
+        {
+            Game.Instance = new Game();
+            new Controller().DeliveryCase(which);
+        }
+        Console.WriteLine("Opening callbacks PASS=" + passed + " FAIL=" + failures);
+        return failures == 0 ? 0 : 1;
+    }
+}

@@ -99,6 +99,39 @@ namespace KingmakerMountedCombat.Integration
 
         // Pre-initiative CanActInCombat is false by definition. Read ordinary actor state
         // and the active stock fact here, without querying availability recursively.
+        private static bool OpeningPending(UnitEntityData rider, UnitEntityData mount) =>
+            Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.Pause ||
+            rider.IsInCombat && !rider.CombatState.CanActInCombat || mount.IsInCombat && !mount.CombatState.CanActInCombat;
+
+        private static bool OpeningExpired(ChargeOwner owner)
+        {
+            if (!owner.WaitStarted.HasValue) return false;
+            var elapsed = Game.Instance.TimeController.GameTime.TotalSeconds - owner.WaitStarted.Value;
+            return !(elapsed >= 0d && elapsed < 12d);
+        }
+
+        internal bool WaitForOpeningCharge(UnitEntityData caster, UnitEntityData target, AbilityExecutionContext context)
+        {
+            var owner = chargeOwner;
+            if (owner?.Opening == null || caster != owner.Rider || target != owner.Target || !OwnsChargeDelivery(context))
+                return false;
+            // Simulation time stands still in Pause. A broken transition cannot
+            // hold the process forever or turn a timeout into another attempt.
+            if (OpeningExpired(owner))
+            {
+                owner.Ownership.Retire();
+                return false;
+            }
+            var request = CaptureMountedChargeRequest(caster, target, context);
+            if (!MountedChargePolicy.Evaluate(request).WaitForInitiative)
+            {
+                owner.WaitStarted = null;
+                return false;
+            }
+            if (!owner.WaitStarted.HasValue) owner.WaitStarted = Game.Instance.TimeController.GameTime.TotalSeconds;
+            return true;
+        }
+
         private static bool OpeningPairReady(UnitEntityData rider, UnitEntityData mount, bool delivering)
         {
             var game = Game.Instance;
@@ -115,7 +148,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private MountedChargeRequest CaptureMountedChargeRequest(UnitEntityData caster, UnitEntityData target,
-            AbilityExecutionContext context = null)
+            AbilityExecutionContext context = null, bool startingChild = false)
         {
             var rider = relationship.Rider;
             var mount = relationship.Mount;
@@ -123,7 +156,7 @@ namespace KingmakerMountedCombat.Integration
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             var weapon = rider?.GetFirstWeapon();
             var targetState = target?.Descriptor?.State;
-            var delivering = DeliveringOwnChargeShell(context, caster);
+            var delivering = startingChild || DeliveringOwnChargeShell(context, caster);
             var openingDelivery = delivering && chargeOwner?.Opening != null;
             var opening = rider != null && (!rider.IsInCombat || openingDelivery);
             var request = new MountedChargeRequest
@@ -138,7 +171,8 @@ namespace KingmakerMountedCombat.Integration
                 InCombat = rider != null && rider.IsInCombat,
                 TurnBasedSetting = opening && Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue,
                 OpeningDelivery = openingDelivery,
-                OpeningReady = opening && (!delivering || openingDelivery &&
+                OpeningInitiativePending = openingDelivery && OpeningPending(rider, mount),
+                OpeningReady = opening && (!delivering || openingDelivery && HasLiveOpeningCharge(chargeOwner) &&
                     chargeOwner.Opening.Matches(Game.Instance?.Player, chargeOwner.Shell)) &&
                     OpeningPairReady(rider, mount, openingDelivery),
                 Surprising = turnBased && rider != null && rider.IsSurprising(),
@@ -160,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
                 TargetAttackable = rider != null && target != null && rider.CanAttack(target),
                 // Like the stock charge, a new charge replaces the pair's ordinary attack or move. The native brain has one running
                 // most of the time in real-time combat. A door, a running charge or a mount's swing already released cannot be replaced.
-                AlreadyActiveCommand = HasActiveDoorInteraction || pendingDoorSettlement?.RecoveryMove != null || context == null && chargeOwner?.Command != null ||
+                AlreadyActiveCommand = HasActiveDoorInteraction || pendingDoorSettlement?.RecoveryMove != null || !startingChild && context == null && chargeOwner?.Command != null ||
                     chargeOwner != null && context != null && !OwnsChargeDelivery(context),
                 MountCommandsIdle = mount?.Commands != null && mount.Commands.Raw.All(command => command == null || command.IsInterruptible),
                 DeliveringOwnShell = delivering,

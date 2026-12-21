@@ -134,6 +134,10 @@ namespace KingmakerMountedCombat.Tests
                     Refuses(r => { deliver(r); r.OpeningReady = false; }, MountedCombatRejectionCode.NotInCombat, "unrelated world");
                     Refuses(r => { deliver(r); r.InCombat = true; r.RiderCanActInCombat = false; },
                         MountedCombatRejectionCode.WrongActionState, "native initiative pending");
+                    var pending = Evaluate(r => { deliver(r); r.OpeningInitiativePending = true; });
+                    TestRunner.True(!pending.IsAllowed && pending.WaitForInitiative, "Pending initiative consumed the opening.");
+                    var invalid = Evaluate(r => { deliver(r); r.OpeningInitiativePending = true; r.StraightRoute = false; });
+                    TestRunner.True(!invalid.IsAllowed && !invalid.WaitForInitiative, "Invalidated path kept a paid opening.");
                 }
                 Refuses(r => { open(r); r.DeliveringOwnShell = true; r.TargetValid = false; },
                     MountedCombatRejectionCode.TargetInvalid, "lost target after payment");
@@ -198,6 +202,8 @@ namespace KingmakerMountedCombat.Tests
                 System.Action<MountedChargeRequest> tb = request => request.TurnBased = true;
                 var lawful = Evaluate(tb);
                 TestRunner.True(lawful.IsAllowed, "The lawful turn-based charge was refused: " + lawful.Reason);
+                TestRunner.True(Evaluate(r => { tb(r); r.TurnActing = false; }).IsAllowed,
+                    "Preparing is eligible for the existing rider turn check.");
                 Refuses(request => { tb(request); request.RiderTurn = false; }, MountedCombatRejectionCode.WrongTurn, "another actor's turn");
                 Refuses(request => { tb(request); request.TurnActingOrPreparing = false; }, MountedCombatRejectionCode.WrongTurn, "an ending turn");
                 Refuses(request => { tb(request); request.RiderMoveCooldown = 1f; }, MountedCombatRejectionCode.WrongActionState, "a rider whose Move is spent");

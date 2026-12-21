@@ -51,6 +51,7 @@ namespace KingmakerMountedCombat.Domain
         public bool InCombat;
         public bool OpeningReady;
         public bool OpeningDelivery;
+        public bool OpeningInitiativePending;
         public bool TurnBasedSetting;
         public bool Surprising;
         public bool TurnBased;
@@ -112,6 +113,7 @@ namespace KingmakerMountedCombat.Domain
         public string Reason { get; }
 
         public MountedCombatRejectionCode? RejectionCode { get; }
+        public bool WaitForInitiative { get; internal set; }
     }
 
     public static class MountedChargePolicy
@@ -208,7 +210,8 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Mounted Charge requires an idle pair.", MountedCombatRejectionCode.AlreadyActiveCommand);
             }
 
-            if (request.InCombat && !request.RiderCanActInCombat)
+            var pending = request.OpeningDelivery && request.DeliveringOwnShell && request.OpeningInitiativePending;
+            if (request.InCombat && !request.RiderCanActInCombat && !pending)
             {
                 return Refuse("Mounted Charge requires a rider who can act.", MountedCombatRejectionCode.WrongActionState);
             }
@@ -279,6 +282,11 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Another creature blocks the charge landing point.", MountedCombatRejectionCode.NoPath);
             }
 
+            // Still a refusal at the dispatch boundary. Only the original paid
+            // iterator may wait, after every other admission check passed.
+            if (pending)
+                return new MountedChargeAvailability(false, "Waiting for mounted initiative.", MountedCombatRejectionCode.WrongActionState)
+                    { WaitForInitiative = true };
             return new MountedChargeAvailability(true, AllowedReason, null);
         }
     }
