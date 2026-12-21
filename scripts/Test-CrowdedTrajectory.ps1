@@ -20,7 +20,7 @@ if ($null -ne $type::Capture(15,$false,'Success',$false)) { throw 'Unfinished ca
 function New-CrowdedTrace {
     function Sample([int]$Frame, [double]$X, [int]$Move, [string]$Gate, [bool]$Release) {
         [pscustomobject]@{ frame=$Frame; horse=@($X,0,0); target=@(0,0,0); move=$Move; slot=$Move; live=($Move -gt 0)
-            rider=@(2.17,0,0); pairRadius=3.2288; end=$(if ($Frame -ge 13) { New-CrowdedEnd })
+            eye=@(2.17,1,0); rider=@(2.17,0,0); pairRadius=3.2288; end=$(if ($Frame -ge 13) { New-CrowdedEnd })
             destination=@(2.1,0,0); order=14; exact=$true; gate=$Gate; release=$Release }
     }
     [pscustomobject]@{
@@ -29,6 +29,9 @@ function New-CrowdedTrace {
         attack=[pscustomobject]@{ order=14; f=14; by='rider'; to='t-near'
             standing=[pscustomobject]@{rider=@(2.17,0); riderMount=@(2.0,0); 't-near'=@(0,0)} }
         beforeClick=[pscustomobject]@{ horse=@(1.6,0,0); target=@(0,0,0); rider=@(1.77,0,0); eye=@(1.77,1,0); visible=$true }
+        strikeGate=[pscustomobject]@{ horse=@(2.0,0,0); target=@(0,0,0); rider=@(2.17,0,0); eye=@(2.17,1,0)
+            order=14; frame=13; release=14; adapter='enabled'; directSight=$true; minimum=1.9144; radius=3.2288; weapon=1.8288; inRange=$true
+            shifted=$false; point=@(0,0,0); state='Admitted' }
         weaponGate=[pscustomobject]@{ horse=@(1.6,0,0); target=@(0,0,0); rider=@(1.77,0,0); eye=@(1.77,1,0)
             order=14; adapter='enabled'; directSight=$true; minimum=1.9144; radius=3.2288; weapon=1.8288; inRange=$true
             shifted=$true; point=@(5.15764,0,0); state='OutsideNativeDistance' }
@@ -62,6 +65,8 @@ $late = New-CrowdedTrace
 $late.samples = @(10..105 | ForEach-Object { $s=$late.samples[0].PSObject.Copy(); $s.frame=$_; $s }) + $late.samples[1..4]
 foreach ($s in $late.samples[96..99]) { $s.frame+=95 }
 $late.attack.f=109
+$late.strikeGate.frame=108
+$late.strikeGate.release=109
 Assert-KmcCrowdedGate $late OutsideNativeDistance
 Assert-KmcCrowdedTrajectory $late $late.attack retreat 't-near'
 $rest = New-CrowdedTrace
@@ -73,6 +78,9 @@ $rest.weaponGate.point = @(0,0,0)
 foreach($s in $rest.samples){$s.horse=@(1.6,0,0);$s.move=0;$s.slot=0;$s.live=$false;$s.gate='Admitted';$s.destination=$null;$s.end=$null;$s.rider=@(2.10,0,0)}
 $rest.attack.standing.riderMount=@(1.6,0)
 $rest.attack.standing.rider=@(2.1,0)
+$rest.strikeGate.horse=@(1.6,0,0)
+$rest.strikeGate.rider=@(2.1,0,0)
+$rest.samples[-1].eye=$rest.strikeGate.eye=@(2.1,1,0)
 Assert-KmcCrowdedGate $rest Admitted
 Assert-KmcCrowdedTrajectory $rest $rest.attack rest 't-near'
 $approach = New-CrowdedTrace
@@ -171,3 +179,99 @@ foreach ($bad in 'debt','step','highlight','prediction','missing','ignored','rou
     throw "Accepted contradictory $bad"
 }
 Write-Output 'PASS assigned TB prediction, movement and step contradictions refused'
+
+foreach ($tb in $false,$true) {
+    foreach ($case in 'paid','free','swap','step','stationary','decay','late','foreign-debt','bool-debt') {
+        $c = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 6 $click)
+        $c.turnBased=$tb
+        $step = if ($tb) { 0 }
+        $c.movementBefore=@(1,1,$step,$step)
+        $c.samples=@([pscustomobject]@{movement=@(1,1,$step,$step);debt=@(0,1,0,1);live=$true},
+                     [pscustomobject]@{movement=@(1,2,$step,$step);debt=@(0,1,0,2);live=$false})
+        $s=$c.samples[-1]
+        $motion='approach'
+        switch ($case) {
+            free { $s.movement[1]=$s.debt[3]=1 }
+            swap { $s.movement[1]=$s.debt[3]=1; $s.movement[0]=$s.debt[1]=2 }
+            step { $s.movement[3]=1 }
+            stationary { $motion='rest'; $c.samples[0].live=$false }
+            decay { $motion='rest'; $c.samples[0].live=$false; $s.movement[0]=$s.debt[1]=$s.movement[1]=$s.debt[3]=.5 }
+            late { $c.samples[0].live=$false }
+            foreign-debt { $s.debt[3]=1 }
+            bool-debt { $s.debt[3]=$true }
+        }
+        $expected = $case -eq 'paid' -or (!$tb -and $case -eq 'decay')
+        try { Assert-KmcOrdinaryClick $c $tb $motion rider; $accepted=$true }
+        catch { if ($expected -or $_.Exception.Message -notmatch 'Unexpected Move|UNQUALIFIED') { throw }; $accepted=$false }
+        if ($accepted -ne $expected) { throw "Movement verdict $case TB=$tb was $accepted" }
+        Write-Output "PASS movement $case TB=$tb"
+    }
+}
+Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate=$null }
+Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate.order=9 }
+Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate.release=15 }
+Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate.frame=10 }
+Reject-CrowdedTrace 'crossed minimum' { param($t)
+    $t.strikeGate.rider=@(1.9194,0,0)
+    $t.samples[-1].rider=@(1.9104,0,0)
+    $t.attack.standing.rider=@(1.9104,0)
+}
+Reject-CrowdedTrace 'final weapon gate' { param($t) $t.strikeGate.adapter='exempt' }
+Reject-CrowdedTrace 'adjusted radius' { param($t) $t.strikeGate.radius=4.0 }
+Reject-CrowdedTrace 'UNQUALIFIED' { param($t) $t.strikeGate.directSight=$false }
+Reject-CrowdedTrace 'Final rider' { param($t)
+    $t.samples[3].rider=$t.samples[4].rider=@(1.77,0,0)
+    $t.attack.standing.rider=@(1.77,0)
+}
+Reject-CrowdedTrace 'contradicts' { param($t)
+    $t.samples[3].rider=$t.samples[4].rider=$t.strikeGate.rider=@(1.77,0,0)
+    $t.attack.standing.rider=@(1.77,0)
+    $t.strikeGate.shifted=$true
+    $t.strikeGate.point=@(5.15764,0,0)
+}
+$elevated=New-CrowdedTrace
+$elevated.weaponGate.minimum=$flat.weaponGate.minimum
+$elevated.bodies[1]=1.1
+$elevated.samples[-1].pairRadius=$flat.weaponGate.radius
+$elevated.samples[-1].rider=$flat.weaponGate.rider
+$elevated.samples[-1].eye=$flat.weaponGate.eye
+$elevated.attack.standing.rider=@(1.1265,0)
+foreach ($key in 'minimum','radius','point','eye','rider','shifted') { $elevated.strikeGate.$key=$flat.weaponGate.$key }
+Assert-KmcCrowdedTrajectory $elevated $elevated.attack retreat 't-near'
+Write-Output 'PASS elevated shifted strike'
+$mixed=New-CrowdedTrace
+$mixed.weaponGate.minimum=$mixed.strikeGate.minimum=0
+$mixed.weaponGate.adapter=$mixed.strikeGate.adapter='weapon'
+$mixed.attack | Add-Member NoteProperty category Longsword
+Assert-KmcCrowdedTrajectory $mixed $mixed.attack retreat 't-near'
+$mixed.attack.category='Longspear'
+try { Assert-KmcCrowdedTrajectory $mixed $mixed.attack retreat 't-near'; throw 'Wrong weapon accepted' }
+catch { if ($_.Exception.Message -notlike '*Invalid unshifted strike*') { throw } }
+
+foreach ($case in @(
+    @(2.2146,.009,$true,$true), @(2.2046,-.009,$false,$true),
+    @(2.2646,.009,$false,$true), @(2.2546,-.009,$false,$false),
+    @((2.2096+.0001),0,$true,$true), @(2.209701,0,$false,$true),
+    @((2.2096+.05),0,$false,$true), @(2.259601,0,$false,$false),
+    @(2.229944,0,$false,$true,'bad-pose'))) {
+    $t=New-CrowdedTrace
+    $s=$t.samples[-1]
+    $g=$t.strikeGate
+    $s.pairRadius=$g.radius=2.2096
+    $t.bodies[1]=.9
+    $g.weapon=$t.weaponGate.weapon=.8096
+    $s.horse=$t.samples[3].horse=$g.horse=@($case[0],0,0)
+    $s.target=$g.target=$g.point=@($case[1],0,0)
+    $t.attack.standing.riderMount=@($case[0],0)
+    $t.attack.standing.'t-near'=@($case[1],0)
+    $valid=$case.Count -eq 4
+    if (!$valid) { $t.attack.standing.rider=@(1.4,0) }
+    $checks=@{}
+    try { Assert-KmcCrowdedTrajectory $t $t.attack retreat 't-near' $checks; $ok=$true }
+    catch { $ok=$false; if ($_.Exception.Message -notmatch 'nominal radius|Outside release radius') { throw } }
+    if ($ok -ne $case[2] -or $checks.nominal -ne $case[2] -or $checks.production -ne $case[3] -or
+        $checks.standing -ne $valid -or !$checks.direction -or !$checks.movement -or $checks.weapon -ne $case[3]) {
+        throw "Incorrect release comparison $case $($checks | ConvertTo-Json -Compress)"
+    }
+    Write-Output "PASS paired limits $case"
+}

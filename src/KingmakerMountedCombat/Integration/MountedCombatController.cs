@@ -1255,12 +1255,14 @@ namespace KingmakerMountedCombat.Integration
             pointerDispatch++;
             inPointerDispatch = true;
             dispatchTargetBound = false; dispatchTarget = null; dispatchTurn = null;
+            dispatchOverride = null;
         }
 
         internal void EndPointerDispatch()
         {
             inPointerDispatch = false;
             dispatchTargetBound = false; dispatchTarget = null; dispatchTurn = null;
+            dispatchOverride = null;
             if (pendingClickProof != null) DiscardClickProof("its pointer dispatch ended without its click taking it");
         }
 
@@ -1278,6 +1280,21 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool DispatchCarriesOverrideFor(UnitEntityData target, object turn) => inPointerDispatch &&
             (!dispatchTargetBound || target != null && ReferenceEquals(dispatchTarget, target) && turn != null && ReferenceEquals(dispatchTurn, turn));
+
+        // An unbound Tick learns the target from the successful override. Keep
+        // this constraint even if cancellation discards the pending route.
+        private ClickProof dispatchOverride;
+        internal bool HasPointerOverride => dispatchOverride != null;
+        internal void NewPointerDecision() => dispatchOverride = null;
+
+        internal bool AllowsPointerTarget(UnitEntityData target)
+        {
+            var p = dispatchOverride;
+            return p == null || (p.Dispatch == pointerDispatch && ReferenceEquals(p.Target, target) &&
+                CombatController.IsInTurnBasedCombat() && p.Turn != null &&
+                ReferenceEquals(p.Turn, Game.Instance?.TurnBasedCombatController?.CurrentTurn) &&
+                Time.frameCount == p.Frame && ReferenceEquals(p, pendingClickProof) && p.ClickSerial < 0);
+        }
 
         internal void BeginClickObservation(IEnumerable<UnitEntityData> selected, bool simulated)
         {
@@ -1377,6 +1394,7 @@ namespace KingmakerMountedCombat.Integration
             public long ClickSerial = -1;
             // PR #70 R1-F7 (round 4): the pointer dispatch that produced it (-1: produced outside any dispatch, never claimable).
             public long Dispatch = -1;
+            public bool Routed;
             public List<Vector3> Route;
             public PairedAttackClickProbe.PlanIdentity Plan;
             public PairedAttackClickProbe.Approach EstablishedChoice;
@@ -1483,6 +1501,7 @@ namespace KingmakerMountedCombat.Integration
                 Dispatch = inPointerDispatch ? pointerDispatch : -1, ArrivalRadius = arrivalRadius, FirstTick = firstTick,
                 RestrictedSingleTick = restrictedSingleTick, EstablishedChoice = establishedChoice
             };
+            if (inPointerDispatch) dispatchOverride = pendingClickProof;
             LastClickProofDisposition = "pending:#" + pendingClickProof.Sequence;
         }
 
@@ -2545,6 +2564,9 @@ namespace KingmakerMountedCombat.Integration
         // A provisional request this same click refused (at its installation) leaves no target either: the click is not an accepted order.
         internal bool DefersClickTargetAssignment(Kingmaker.Controllers.Combat.UnitCombatState combatState, UnitEntityData target)
         {
+            if (dispatchOverride != null && (combatState == relationship.Rider?.CombatState || combatState == relationship.Mount?.CombatState) &&
+                (!ReferenceEquals(dispatchOverride.Target, target) || !dispatchOverride.Routed || activeClick != dispatchOverride.ClickSerial))
+                return true;
             var p = LastFirstTickProposal;
             if (disposed || p == null || !p.Replacement || activeClick < 0 || p.ClickSerial != activeClick || relationship.Rider == null ||
                 !ReferenceEquals(relationship.Rider.CombatState, combatState) || !ReferenceEquals(target, p.Target) ||
@@ -2879,6 +2901,12 @@ namespace KingmakerMountedCombat.Integration
             // PR #70 R1-F7: the click's own handling takes the click's proof once, whatever its disposition.
             var clickProof = playerCommand ? TakeValidatedClickProof(target, turn) : null;
             if (!turnBased || ownerIsMount) clickProof = null;
+            if (dispatchOverride != null && playerCommand)
+            {
+                if (!ReferenceEquals(clickProof, dispatchOverride) || !exactObservedRequest || Time.frameCount != clickProof.Frame)
+                    return false;
+                clickProof.Routed = true;
+            }
             if (!exactObservedRequest && !playerCommand && stockAttack.AiAction != null)
             {
                 // A native brain proposal, never a click: it goes through its own admission. Native Run is refused

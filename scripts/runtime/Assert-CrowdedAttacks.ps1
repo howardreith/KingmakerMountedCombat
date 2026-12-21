@@ -32,6 +32,7 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
     if ($all.Count -ne 1 -or @(Get-KmcPlanEvents $Run $step 'aoo' @{}).Count) {
         throw "$step contains another attack or opportunity request"
     }
+    if ($Scope -cne 'ordinary') { Assert-KmcCrowdedPayment $r $Run.plan.steps[0].turnBased $Motion }
     if ($Id -ceq 'near') {
         $gate = Get-KmcPlanField $r 'weaponGate'
         if ($gate -and $gate.state -ceq 'Admitted') {

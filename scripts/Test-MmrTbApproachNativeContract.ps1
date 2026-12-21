@@ -118,12 +118,38 @@ try {
     $original = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetOriginalInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 2 })[0]
     $source = @($original.Invoke($null,@($ignore,$null)))
     $ci = $transpile.GetParameters()[0].ParameterType.GetGenericArguments()[0]
-    foreach ($mutation in 'none','foreign-veto','wrong-branch','duplicate-path') {
+    $tick = (GameType 'Kingmaker.Controllers.Clicks.PointerController').GetMethod('Tick',$any)
+    $stored = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($ci))
+    foreach ($instruction in $original.Invoke($null,@($tick,$null))) {
+        $stored.Add([Activator]::CreateInstance($ci,@($instruction.opcode,$instruction.operand)))
+    }
+    $gen = [Reflection.Emit.DynamicMethod]::new('tick',[void],[type[]]@()).GetILGenerator()
+    $physical = @($patches.GetMethod('PointerTickTranspiler',$any).Invoke($null,@($stored,$gen)))
+    Check (@($physical | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Name -ceq 'DispatchStoredClick' }).Count -eq 1) 'Crowded: installed physical Tick checks its actual stored handler and target'
+    foreach ($mutation in 'none','short-circuit','foreign-veto','wrong-branch','duplicate-path') {
         $list = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($ci))
         $gen = [Reflection.Emit.DynamicMethod]::new('test',[void],[type[]]@()).GetILGenerator()
+        # Synthetic labels must not alias those read from the installed method.
+        for ($j=0; $j -lt $source.Count; $j++) { [void]$gen.DefineLabel() }
+        $checkPath=$gen.DefineLabel()
+        $veto=$gen.DefineLabel()
         foreach ($ins in $source) {
             $copy = [Activator]::CreateInstance($ci,@($ins.opcode,$ins.operand))
             foreach ($label in $ins.labels) { $copy.labels.Add($label) }
+            if ($mutation -ceq 'short-circuit') {
+                if ($ins.operand -eq $pathCheck) {
+                    # Leave the original receiver and arguments on the fall-through check.
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Ldc_I4_0,$null)))
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Brtrue,$checkPath)))
+                    for ($j=0; $j -le $pathCheck.GetParameters().Count; $j++) {
+                        $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Pop,$null)))
+                    }
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Ldc_I4_1,$null)))
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Br,$veto)))
+                    $copy.labels.Add($checkPath)
+                }
+                if ([object]::ReferenceEquals($ins,$source[-1])) { $copy.labels.Add($veto) }
+            }
             if ($ins.operand -eq $pathCheck -and $mutation -ceq 'duplicate-path') { $list.Add($copy) }
             if ($list.Count -eq $source.Count - 6 -and $mutation -ceq 'wrong-branch') { $copy.operand=$gen.DefineLabel(); $copy.opcode=[Reflection.Emit.OpCodes]::Brfalse }
             if ($list.Count -eq $source.Count - 3 -and $mutation -ceq 'foreign-veto') {

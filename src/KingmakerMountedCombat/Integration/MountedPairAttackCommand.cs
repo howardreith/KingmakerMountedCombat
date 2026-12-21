@@ -897,8 +897,11 @@ namespace KingmakerMountedCombat.Integration
                     repeated = true;
                     best = GeometryUtils.MechanicsDistance(candidate, mount.Position);
                     found = true;
-                    break;
+                    // Reserve the final trial for depth if the near retreat and
+                    // a lateral probe both failed. Keep the farthest legal edge.
+                    if (failedSightGoals.Count + 1 < MaximumFailedSightGoals) break;
                 }
+                if (found && failedSightGoals.Count + 1 == MaximumFailedSightGoals) { SightGoalCount++; return true; }
             }
             foreach (var factor in new[] { 0.95f, 0.75f, 0.5f })
                 for (var k = 0; k < 24; k++)
@@ -1763,6 +1766,7 @@ namespace KingmakerMountedCombat.Integration
 
         protected override ResultType OnAction()
         {
+            if (!strikeDelivered && StrikeGate != null) StrikeGate.Release = UnityEngine.Time.frameCount;
             strikeDelivered = true;
             deliveredStrikeTargets.Add(attackTarget);
             ObserveHorseStrike();

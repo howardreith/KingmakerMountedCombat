@@ -275,6 +275,7 @@ namespace KingmakerMountedCombat.Integration
             if (activation == null || context == null || !ReferenceEquals(context, activation.Boundary)) return;
             var combat = relationship.CombatOwner;
             // PR #70 R1-F7: a click native accepts carries native's own route; no earlier override proof may pass to it.
+            combat?.NewPointerDecision();
             if (!result) { combat?.DiscardPendingClickProof("native-accepted click"); return; }
             combat?.DiscardPendingClickProof("new native click decision");
             if (predicted == null) return;

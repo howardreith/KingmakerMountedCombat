@@ -1288,14 +1288,35 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception error) { PatchBridge.Logger?.Exception("Pointer dispatch end was not observed", error); }
             }
 
+            // Tick calls the stored mouse-down handler, which can differ from
+            // the simulation's handler. Check the actual arguments before any Run.
+            internal static bool DispatchStoredClick(IClickEventHandler handler, UnityEngine.GameObject hit,
+                UnityEngine.Vector3 point, int button, bool a, bool simulate)
+            {
+                foreach (var combat in ClickControllers())
+                    if (combat.HasPointerOverride && (!(handler is ClickUnitHandler) || hit == null ||
+                        !combat.AllowsPointerTarget(hit.GetComponent<Kingmaker.View.UnitEntityView>()?.EntityData))) return false;
+                return handler.OnClick(hit, point, button, a, simulate);
+            }
+
             internal static IEnumerable<CodeInstruction> PointerTickTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
             {
+                var code = instructions.ToList();
+                var click = typeof(IClickEventHandler).GetMethod("OnClick");
+                var sites = code.Where(i => i.opcode == OpCodes.Callvirt && Equals(i.operand, click)).ToArray();
+                // A foreign replacement of the physical call must not open an override scope.
+                if (sites.Length != 1 && code.Any(i => i.operand is MethodInfo m && m.Name == "IgnoreClick")) return code;
+                if (sites.Length == 1)
+                {
+                    sites[0].opcode = OpCodes.Call;
+                    sites[0].operand = typeof(PatchMethods).GetMethod(nameof(DispatchStoredClick), BindingFlags.Static | BindingFlags.NonPublic);
+                }
                 var done = generator.DefineLabel();
                 var output = new List<CodeInstruction> { new CodeInstruction(OpCodes.Call, typeof(PatchMethods).GetMethod(nameof(PointerTickPrefix), BindingFlags.Static | BindingFlags.NonPublic)) };
                 var begin = new CodeInstruction(OpCodes.Nop);
                 begin.blocks.Add(new Harmony12.ILCopying.ExceptionBlock(Harmony12.ILCopying.ExceptionBlockType.BeginExceptionBlock, null));
                 output.Add(begin);
-                foreach (var instruction in instructions)
+                foreach (var instruction in code)
                 {
                     if (instruction.opcode != OpCodes.Ret) { output.Add(instruction); continue; }
                     var leave = new CodeInstruction(OpCodes.Leave, done);
@@ -2069,6 +2090,13 @@ namespace KingmakerMountedCombat.Integration
                     code[path + 3].opcode != OpCodes.Ldstr || code[path + 4].opcode != OpCodes.Call || !Native(code[path + 4], 0x0600702A) ||
                     code[path + 5].opcode != OpCodes.Ldc_I4_0 || code[path + 6].opcode != OpCodes.Ceq || code.Last().opcode != OpCodes.Ret)
                     return code;
+                // The predicate must dominate the rejection. A foreign branch
+                // (including a switch) must not supply the value at the return.
+                for (var i = path + 1; i < code.Count; i++)
+                    if (code[i].blocks.Count != 0 || code[i].labels.Count != (i == path + 5 ? 1 : 0)) return code;
+                foreach (var edge in code)
+                    if (edge != code[path + 2] && (label.Equals(edge.operand) ||
+                        edge.operand is Label[] labels && labels.Contains(label))) return code;
 
                 var local = generator.DeclareLocal(typeof(UnitAttack));
                 var flags = BindingFlags.NonPublic | BindingFlags.Static;

@@ -353,7 +353,7 @@ namespace KingmakerMountedCombat.Integration
             NativeAdmissionRadiusAtStart = nativeAdmissionRadius;
             NativeAdmissionAdjustedAtStart = nativeAdmissionRadius > pairApproachRadius;
             ApproachRadius = nativeAdmissionRadius;
-            NativeAdmissionStateAtStart = EvaluateExactNativeGate();
+            NativeAdmissionStateAtStart = EvaluateExactNativeGate(true);
             NativeDistanceSatisfiedAtStart = LastNativeDistanceSatisfied;
             return NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted;
         }
@@ -364,16 +364,18 @@ namespace KingmakerMountedCombat.Integration
         {
             internal UnityEngine.Vector3 Rider, Eye, Horse, Target, Point;
             internal float Radius, Weapon, Minimum;
+            internal int Frame, Release;
             internal bool InRange, Shifted, DirectSight;
             internal string Decision;
             internal MountedPairNativeAdmissionState State;
         }
         internal GateSample FirstGate { get; private set; }
 
-        private MountedPairNativeAdmissionState EvaluateExactNativeGate()
+        internal GateSample StrikeGate;
+        private MountedPairNativeAdmissionState EvaluateExactNativeGate(bool starting = false)
         {
             var point = ApproachPoint;
-            var capture = usesMountedRiderReach && FirstGate == null && ObservedTarget != null && Target.UniqueId == ObservedTarget;
+            var capture = usesMountedRiderReach && (starting || FirstGate == null) && ObservedTarget != null && Target.UniqueId == ObservedTarget;
             LastNativeDistanceSatisfied =
                 GeometryUtils.SqrMechanicsDistance(point, Executor.Position) <= ApproachRadius * ApproachRadius;
             var decision = "unused";
@@ -396,13 +398,17 @@ namespace KingmakerMountedCombat.Integration
                 !LineOfSightGeometry.Instance.HasObstacle(rider.EyePosition, Target.Position, GetTargetLOSObjectId());
             ReachRejected = shifted && (!LastNativeDistanceSatisfied || (blocked && directSight));
             if (capture)
-                FirstGate = new GateSample
+            {
+                var sample = new GateSample
                 {
-                    Rider = rider.Position, Eye = rider.EyePosition, Horse = mount.Position, Target = Target.Position, Point = point,
+                    Frame = UnityEngine.Time.frameCount, Rider = rider.Position, Eye = rider.EyePosition, Horse = mount.Position, Target = Target.Position, Point = point,
                     Radius = ApproachRadius, Weapon = PlannedAttack.WeaponRange, Minimum = minimum, Decision = decision,
                     InRange = GeometryUtils.SqrMechanicsDistance(Target.Position, rider.Position) <= ApproachRadius * ApproachRadius,
                     Shifted = shifted, DirectSight = directSight, State = LastNativeAdmissionState
                 };
+                if (FirstGate == null) FirstGate = sample;
+                if (starting) StrikeGate = sample;
+            }
             return LastNativeAdmissionState;
         }
 

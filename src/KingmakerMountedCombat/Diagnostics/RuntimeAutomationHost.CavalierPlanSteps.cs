@@ -704,8 +704,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 UnitMoveTo lastCarrier = null;
                 var riderDispatches = pair.StockAttackRiderDispatchCount;
                 var mountDispatches = pair.StockAttackMountDispatchCount;
-                JArray Movement() => new JArray(actor.CombatState.Cooldown.MoveAction, mount.CombatState.Cooldown.MoveAction,
-                    Game.Instance.TurnBasedCombatController.CurrentTurn?.MetersMovedByFiveFootStep, pair.PairedPartnerContext?.MetersMovedByFiveFootStep);
+                // Keep current/partner step counters attached to the same actors as Move.
+                JArray Movement()
+                {
+                    var current = Game.Instance.TurnBasedCombatController.CurrentTurn;
+                    var partner = pair.PairedPartnerContext;
+                    var r = current?.Unit == actor ? current : partner;
+                    var h = current?.Unit == mount ? current : partner;
+                    return new JArray(actor.CombatState.Cooldown.MoveAction, mount.CombatState.Cooldown.MoveAction,
+                        r?.Unit == actor ? r.MetersMovedByFiveFootStep : (float?)null,
+                        h?.Unit == mount ? h.MetersMovedByFiveFootStep : (float?)null);
+                }
                 UnitCommand previousSlot = null;
                 bool slotLive = false;
                 Vector3? stopped = null;
@@ -808,16 +817,17 @@ namespace KingmakerMountedCombat.Diagnostics
                             result["route"] = pair.LastRouteRevalidation;
                             result["firstTick"] = pair.LastFirstTickDecision;
                         }
-                        if (captureGate)
-                            result["weaponGate"] = new JObject
+                        JObject Gate(MountedPairSingleAttack.GateSample firstGate) => new JObject
                             {
-                                ["order"] = (int)samples.Last["order"],
-                                ["rider"] = StrikeXYZ(first.Rider), ["eye"] = StrikeXYZ(first.Eye), ["horse"] = StrikeXYZ(first.Horse),
-                                ["target"] = StrikeXYZ(first.Target), ["point"] = StrikeXYZ(first.Point), ["radius"] = first.Radius,
-                                ["weapon"] = first.Weapon, ["minimum"] = first.Minimum, ["adapter"] = first.Decision,
-                                ["directSight"] = first.DirectSight,
-                                ["inRange"] = first.InRange, ["shifted"] = first.Shifted, ["state"] = first.State.ToString()
+                                ["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release,
+                                ["rider"] = StrikeXYZ(firstGate.Rider), ["eye"] = StrikeXYZ(firstGate.Eye), ["horse"] = StrikeXYZ(firstGate.Horse),
+                                ["target"] = StrikeXYZ(firstGate.Target), ["point"] = StrikeXYZ(firstGate.Point), ["radius"] = firstGate.Radius,
+                                ["weapon"] = firstGate.Weapon, ["minimum"] = firstGate.Minimum, ["adapter"] = firstGate.Decision,
+                                ["directSight"] = firstGate.DirectSight,
+                                ["inRange"] = firstGate.InRange, ["shifted"] = firstGate.Shifted, ["state"] = firstGate.State.ToString()
                             };
+                        if (captureGate) result["weaponGate"] = Gate(first);
+                        if (release && !released && command.StrikeGate != null) result["strikeGate"] = Gate(command.StrikeGate);
                         previousSlot = slot;
                         slotLive = live;
                         observed = command;
