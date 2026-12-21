@@ -1,3 +1,11 @@
+# Crowded attacks review 4 - 21 December 2026
+
+**Draft #118 remains open.** [Evidence, commands and limits](docs/CROWDED-ATTACKS.md). Source `1e6bd144e140a2a286e0fdf14a1a54fe382b5907`. The mirrored lanes and depth controls pass in 190 attack checks. The trajectory reader separates TB and RT payment and checks standing, act and release. All eight older assigned attacks lack a final weapon gate. The 20.344 mm nominal RT miss remains.
+
+The common [16 MiB change](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) is separate. The private combined package passed at 4,450,419 bytes with a 10,490,880-byte DLL. The original 10 MiB failure stands. Independent review completed. The existing ledger is idle at 209.45/210 minutes. No new Candidate, game or deployment. Leave both failed crowded comparisons closed and coordinate with Cavalier before any shared work.
+
+The player report is open. The next separately authorized comparison starts with physical TB targeting without PF2, followed by a natural hostile reaction and stock versus mounted RT Charge. Retain guarded preflight, disposable inputs and verified restoration. Earlier checkpoints below remain historical.
+
 # Crowded attacks review 3 - 21 December 2026
 
 **Draft #118 remains open.** [Findings, evidence and next checks](docs/CROWDED-ATTACKS.md). The player report remains unresolved. The notes below this checkpoint are historical.

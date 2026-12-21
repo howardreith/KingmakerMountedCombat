@@ -1,5 +1,52 @@
 # Crowded mounted attacks
 
+## Fourth review, 21 December 2026
+
+**The report is still open.** The supplied encounter had no PF2. The retreat repair below addresses a separate minimum-reach problem. The player logs still cannot establish a second physical press or the actor responsible for a reaction. This checkpoint supersedes the earlier size and movement recommendations. Historical results stand.
+
+### Retreat and input
+
+The kit's Python 3 model reproduced both missed depth cutoffs on `9b4c1721` and the lost negative side on `901dc1c1`. We then ran the actual `CrowdedAttackGeometry` group through `Test-MountedAlpha2AttackPathHarness.ps1`, using the same refusal predicates in each revision's own template. The prior revision needed the depth and side cases ported together. The supplied test patches applied directly to the reviewed heads.
+
+| Runtime surrogate | Prior | Reviewed | [Corrected](https://github.com/howardreith/KingmakerMountedCombat/commit/1e6bd144e140a2a286e0fdf14a1a54fe382b5907) |
+| --- | --- | --- | --- |
+| Depth 2.38 and 2.50 m, ready and cooling | Four failures | Passed | Passed |
+| Negative opening, ready and cooling | Passed | Two failures | Passed |
+| Mirrored positive opening, rear and late obstruction, masked corridor, sealed path | Passed | Passed | Passed |
+| Focused group | 158 pass, 4 fail in 5 s | 188 pass, 2 fail in 7 s including model | 190 pass in 10 s |
+
+The last trial ranks fresh headings first and then greatest outward progress. A deeper repeated heading remains available when sight excludes new ones. In the negative opening the goals were (2.100, 0), (2.339, 0.627), (2.963, −0.794) metres. Both arrival edge and endpoint still require native admission. No fourth attempt, new movement budget or change to a bound TB route. Sealed paths terminated without an attack. Openings produced one eligible attack and one Standard payment. The group retains both initiative arrangements, stored-handler mismatch, a foreign veto, matching override and the short bite controls. It supplies deterministic carrier refusals. No live navmesh or physical hit test was run.
+
+### What the evidence now measures
+
+Both installed 2.1.7b `UnitMoveTo` constructors (060026FE and 060026FF) call `IgnoreCooldown`. `UnitActionController.UpdateCooldowns` (06009120) checks that flag. Paired movement accounting requires turn-based combat. See [movement investigation](CHUNK6A-COMBAT-MOUNT.md#L405) and [earlier real-time controls](PHASE-2-QUALIFICATION.md#L237). The reader accepts zero, unchanged and decaying RT Move timers. It refuses increases. TB still requires observed mount Move for travel and preserves rider Move and both step counters. Both modes need the exact live carrier, its stop and the paid rider attack. An admitted near pose is priced as stationary and cannot qualify a mandatory retreat.
+
+The reader compares each actor's Move in attack standing to the bracketing order samples, and the rider's flushed act to standing and release. Events round to three decimals. The first Standard at release must agree within rounding and remain positive. A delay without comparable observations is unqualified. The recorded windup and the sampled release are evaluated separately for all five adapter outcomes. A 9 mm change that leaves the unshifted rider 4.4 mm outside its recorded radius passed the old helper (2 s failing reproduction) and now fails the evidence check. The reader cannot determine the legality of a live strike from this crossing alone.
+
+* `Test-CrowdedTrajectory.ps1` emitted 127 PASS lines in 7 s and again in 7 s after independent review tightened the stationary test. RT exercises actual attack age without a turn. Both stationary cases now require the specific explanation and valid payment.
+* The full ordinary case reader compared 16 results in 6 s. On **synthetic copies only**, adding a matching final gate to TB order 72 allowed the original reader to accept a matching row and three contradictory rows. The corrected reader accepted only the match. Changes to standing alone, act alone and both together each failed on payment while movement, nominal range, production range and weapon passed.
+* All eight untouched assigned orders on `694a05cd` pass the new payment and movement checks and **lack the final weapon gate**. Seven meet nominal distance. RT 74 still missed nominal by 20.344 mm and was inside the production allowance by 29.656 mm. Preserve the TB PASS, RT FAIL, prediction failure, and earlier D2 failures. No older observation qualifies a changed binary.
+
+### Frozen inputs
+
+* Source `1e6bd144e140a2a286e0fdf14a1a54fe382b5907`, Release project build 46 s, 10,485,760 bytes exactly at the old cap. SHA-256 `5b1e457525e1bc91a7973f8faa73e92dff10d4f8fca84a063f48881ba9f78a81`.
+* Local SHA-256 for `CrowdedTrajectory.ps1` was `a1a4ac3514c3098ca9568596a9f7224f1aa1cf28dbcdb84b8ca494deccb641b4`. For `Assert-CrowdedAttacks.ps1` it was `478f5378a318775a1a418676c8d45809b5b6b50d93fd93c07904c4ecbcb9ca65`. Plan manifest `3035e53bf2ba44732ad8510c00a12dc50ae03b715fa8be9d1931151c1b93b0d3`. No observer or scenario control changes in this round.
+* `Test-CrowdedReaction.ps1` separated the ordinary rider and horse from one modeled opportunity and rejected 19 negatives. Installed contract checks `Test-MmrTbApproachNativeContract.ps1` and `Test-MountedAlpha2LifecycleContract.ps1` passed 117 and 116 respectively. These three took 12 s together.
+
+### Shared packaging and validation
+
+[Common packaging change](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) on `6bf83cbc` matches the three relevant files at Cavalier `4c622d93`, already in #116 at `9dd3b71d`. It is a separate review branch. Neither draft includes a second copy. Use the change once, skipping it if already present on the integration base. No Cavalier feature or evidence files were imported. Reconcile the eight reported #118 versus #116 conflicts before using that base, including plan, admission and protocol controls.
+
+* The earlier 10,490,368-byte build **failed** under the 10 MiB rule. With the approved 16 MiB rule, both readers accepted those same bytes and a padded 16,777,216-byte fixture, and rejected 16,777,217. The validator accepted 4 MiB metadata and refused one byte over, a 5 MiB plus one byte ZIP, extra and duplicate members. The candidate reader also refused the duplicate DLL. Twelve decisions in 9 s.
+* Local-only clean `7edcc312aa5900b45022df6e536c5227b5bd3cc8` used the shared branch plus the `src`, `scripts` and `tests` changes from #118 `1e6bd144` and seven #119 product files from `bcd95c39`. `Package.ps1 -ArtifactQualifier crowded-r4-7edcc312` and the second reader took 131 s. Source checks 159/159, package checks 12/12. The two permitted entries, pinned loader, hashes, assembly identity and manifest agreed.
+* Private `KingmakerMountedCombat-0.2.23-crowded-r4-7edcc312-diagnostic.zip`, 4,450,419 bytes, SHA-256 `7ebb88290d123adbc1f7367a5e58309223a630b2724de1c1f968c5831eedc02c`. DLL 10,490,880 bytes, SHA-256 `62eec17225b87c84f0a5456b8f891e7cb75b286810331c44d69f75a87d1a5798`, MVID `6e89d7bd-37c8-4973-b5fa-98f29e61e9dc`. No release or deployment.
+* Independent source review found no remaining blocker after timing and stationary-test corrections. Private `Regression-Worksheet-PR118-R4-PR119-R2.csv` retains 174 rows and appends 42, SHA-256 `20f8c078be20842a90cb2699f76b239a1829036a7f4ace5cc6853967a53a3bdb`. Logs and inputs remain in the lab's `analysis-cache/crowded-r4-20261221`.
+* Original ledger `crowded-attacks-20261221` moved from 204.47 to 209.45 of 210 minutes. Entries 125–138 took 299 s together. All 138 are settled. The last comparable Candidate took 783 s, 750 s beyond the remaining 33 s for even one such run. No new full Fast, Candidate or native qualification. Both exhausted crowded selections remain closed. Cavalier retained its reservation. No game, save or live installation was touched in this review.
+
+### Next comparison
+
+After separate authorization, adequate budget, exclusive access, fresh Candidate checks and guarded WhatIf, use disposable fixtures and verify restoration independently. First capture the no-PF2 TB sword hover and physical press in the same crowd from two angles, with assigned and on-foot controls. Bind intended, highlighted, predicted, stored handler, IgnoreClick, order, target, movement, costs and strike. Include refusal, spent and wrong-target cases. Compare a ready hostile's actual threat exit with a step, no departure and a spent enemy. Record request, veto, counter, actor, victim, attack flag and ordinary follow-up. Separately compare paused and running RT Charge from the same stock slot on foot and mounted. Measure entry order, initiative, commitment, first displacement, one routine and cleanup. TB initiation and surprise remain refused. Reach work still needs a naturally rejected pose and matched side-opening control.
+
 ## Third review, 21 December 2026
 
 **Keep the report open.** The two 0.2.22 logs describe the same PF2-absent encounter. The extra six rows show an accepted rider attack and a later suppressed refusal. They cannot establish a second press, an opportunity attack or a Charge attempt. The fixes below address demonstrated failure modes. The historical results below this checkpoint retain their original scope.
