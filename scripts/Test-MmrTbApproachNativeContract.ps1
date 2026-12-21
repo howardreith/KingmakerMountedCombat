@@ -95,10 +95,19 @@ Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null
 $transpile = $patches.GetMethod('PairedIgnoreClickTranspiler',$any)
 $dropPrefix = [Activator]::CreateInstance($hm,@($patches.GetMethod('PairedIgnoreClickPrefix',$any)))
 $dropBody = [Activator]::CreateInstance($hm,@($transpile))
+# The unpatched method calls Unity internal calls that cannot be JIT-compiled
+# in desktop CLR. As for TickApproaching below, build and read the replacement
+# while keeping the original entry point untouched in this detached process.
+$lib = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager/0Harmony.dll'))
+$boundary = $hi.GetMethod('Create').Invoke($null,@('kmc.detached.ignore-boundary'))
+Add-Type -TypeDefinition 'public static class KmcIgnoreBoundary { public static System.Reflection.MethodBase Target; public static int Count; public static bool Skip(System.Reflection.MethodBase method) { if (method != Target) return true; Count++; return false; } }'
+[KmcIgnoreBoundary]::Target = $ignore
+$detour = $lib.GetType('HarmonyLib.PatchTools',$true).GetMethod('DetourMethod',$any)
+$skip = [Activator]::CreateInstance($hm,@([KmcIgnoreBoundary].GetMethod('Skip')))
 try {
-    $patched = $isolated.Patch($ignore,$dropPrefix,$null,$dropBody)
-    Check ($null -ne $patched) 'Crowded: installed IgnoreClick accepts the command capture and native path decision under Harmony12'
-    $lib = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager/0Harmony.dll'))
+    [void]$boundary.Patch($detour,$skip,$null,$null)
+    [void]$isolated.Patch($ignore,$dropPrefix,$null,$dropBody)
+    Check ([KmcIgnoreBoundary]::Count -eq 1) 'Crowded: Harmony12 builds the installed IgnoreClick replacement without connecting a Unity entry point'
     $processor = $lib.GetType('HarmonyLib.PatchProcessor',$true)
     $current = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetCurrentInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 3 })[0]
     $body = @($current.Invoke($null,@($ignore,[int]::MaxValue,$null)))
@@ -128,7 +137,13 @@ try {
         Check ($(if($mutation -ceq 'none') { $captures -eq 1 } else { $captures -eq 0 -and $result.Count -eq $list.Count })) "Crowded: exact path decision required ($mutation)"
     }
 }
-finally { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
+finally {
+    try { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
+    finally {
+        $boundary.UnpatchAll('kmc.detached.ignore-boundary')
+        [KmcIgnoreBoundary]::Target = $null
+    }
+}
 # ---- PR-2 (review R7-F4): the installed movement-limit contract -----------------------------------------------------------
 $turnType = GameType 'TurnBased.Controllers.TurnController'
 $select = $turnType.GetMethod('TrySelectMovementLimit', $any)
