@@ -771,7 +771,11 @@ function Assert-KmcPublicGame($Request, $Game, $Producer) {
     if ($Request.scenario -cin 'cavalier-mammoth-save','cavalier-mammoth-cold') {
         Assert-KmcMammothGame $Request $holder $Producer
         Assert-KmcPublicControls $Request $Game $holder
-        Assert-KmcPublic ((Read-KmcPublic $Game 'currentGameMode') -ceq 'Default') 'comparison outside ordinary play'
+        # The writer removes the hostile. Cold leaves it in the isolated
+        # world and pauses after the final unpaused sample and peace release.
+        $expectedMode = if ($create) { 'Default' } else { 'Pause' }
+        $actualMode = Read-KmcPublic $Game 'currentGameMode'
+        Assert-KmcPublic ($actualMode -is [string] -and $actualMode -ceq $expectedMode) "comparison terminal mode must be $expectedMode"
         return ''
     }
     if ($create) { Assert-KmcPublicCreated $Request $holder } else { Read-KmcPublicNumber $holder 'stage' 7; Assert-KmcPublicLoaded $Request $holder $Producer }

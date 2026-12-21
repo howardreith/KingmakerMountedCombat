@@ -263,6 +263,68 @@ foreach ($bad in @(
     $q = Copy-Record $quiet; & $bad
     Check ((Why { Assert-KmcMammothState $q $comp 'first' }) -cne '') ('comparison rejects ' + $bad)
 }
+# The quiet snapshot is taken while the guard is held. On cold completion the
+# live hostile outlasts that guard, so the engine must pause before reporting.
+function Check-ComparisonModes {
+    $writer = Copy-Record $samples.PUB
+    $reload = Copy-Record $samples.COLD
+    $w = $writer.game.cavalierIsolatedCreate
+    $c = $reload.game.cavalierIsolatedCold
+    $ids = @{'main'=$people[0]; 'hire-0'=$people[1]; 'hire-0-pet'=$people[2]; 'hire-1'=$people[3]; 'hire-1-pet'=$people[4]}
+    foreach ($actor in $quiet.units) { $actor | Add-Member -NotePropertyMembers @{ ai=$false; origins=@() } }
+    foreach ($run in @($writer,$reload)) {
+        $writing = $run -eq $writer
+        $kind = if ($writing) { 'save' } else { 'cold' }
+        $h = if ($writing) { $w } else { $c }
+        $run.request.runId = "cav08-mammoth-$kind-01"
+        $run.request.scenario = $run.game.scenario = "cavalier-mammoth-$kind"
+        $run.game | Add-Member runId $run.request.runId -Force
+        $h.isolation.root = $h.isolation.savePath = Join-Path $lab ("runtime-staging/persistence-" + $run.request.runId + "/Saved Games")
+        $h.world.mainActor = $people[0]
+        foreach ($row in $h.controlOwners) { if ($ids.ContainsKey($row.unit)) { $row.unit = $ids[$row.unit] } }
+        $h.public | Add-Member -NotePropertyMembers @{
+            peace=@(0,1,1,0); mods=@('KingmakerMountedCombat','CallOfTheWild','KingmakerGunslinger','ProperFlanking2')
+            hostile=$people[5]; modVersions=@('same')
+        } -Force
+    }
+    $w.stage = 60
+    $w.public | Add-Member -NotePropertyMembers @{
+        horseRider=$people[1]; horse=$people[2]; dogRider=$people[3]; dog=$people[4]; removed=$true
+        injected=[pscustomobject]@{group='KMC.RuntimeHostile.'+$writer.request.runId;blueprint='e7aa96d15a45238438ae4cfb476f6bb9';noLoot=$true;noXp=$true;hostile=$true}
+        atSave=(Copy-Record $quiet); committed=(Copy-Record $quiet)
+    } -Force
+    $w.public.committed.frame = 4
+    $reload.request.cavalierCold = [pscustomobject]@{
+        producerRunId=$writer.request.runId; manual=$w.manual; mainId=$people[0]; ownerId=$people[1]; petId=$people[2]
+        pawOwnerId=$people[3]; pawPetId=$people[4]; chargeTargetId=$people[5]
+    }
+    $c.assertionPassCount = 6
+    $reload.game.currentGameMode = 'Pause'
+    $c.public | Add-Member -NotePropertyMembers @{ savedGameSeconds=1; files=[pscustomobject]@{'Manual_1_KMC_CAV.zks'=$w.manual.sha256} } -Force
+    $tick = 0
+    foreach ($phase in 'first','settled','later','final') {
+        $s = Copy-Record $quiet
+        $s.frame += $tick; $s.gameSeconds += $tick
+        $c.public | Add-Member $phase $s -Force
+        $tick++
+    }
+    foreach ($run in @($writer,$reload)) {
+        $good = $run.game.currentGameMode
+        $why = Why { Assert-KmcPublicGame $run.request $run.game $writer.game }
+        Check ($why -ceq '') "comparison $($run.request.scenario) finishes in $good $why"
+        foreach ($badMode in 'Pause','Default','FullScreenUI',$true) {
+            if ($good -ceq $badMode) { continue }
+            $run.game.currentGameMode = $badMode
+            $why = Why { Assert-KmcPublicGame $run.request $run.game $writer.game }
+            Check ($why -clike '*comparison terminal mode*') "comparison $($run.request.scenario) refuses $badMode $why"
+        }
+        $run.game.currentGameMode = $good
+    }
+    $c.public.final.paused=$true
+    $why = Why { Assert-KmcPublicGame $reload.request $reload.game $writer.game }
+    Check ($why -clike '*quiet real-time record*') "comparison requires a quiet final sample before pausing $why"
+}
+Check-ComparisonModes
 function Add-ToWorld($World, [string]$Who, [string]$Thing) {
     $shape = [regex]::Match($Thing, '^(fact|ability|toggle|buff|caused|granted|control|pool|choice|bar:[0-9]+):(?<id>[0-9a-f]{32})(:[^:]+)*$')
     if (-not $shape.Success -or $registered -cnotcontains $shape.Groups['id'].Value) { throw ('No thing of the mod: ' + $Thing) }
