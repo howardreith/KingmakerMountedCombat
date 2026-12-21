@@ -182,19 +182,33 @@ function Test-MinimalLionControl([scriptblock]$Change) {
         [pscustomobject]@{id='a';blueprint="Horse:$horse";level=5;master='o';features=@("$benefit`:1");origins=,@($benefit,1,'AnimalProgression:ca3fcf31e31262d44a999a1733bbd84d',@())},
         [pscustomobject]@{id='b';blueprint="Horse:$horse";level=2;master='s';features=@();origins=@()}
     )
+    foreach ($pet in $state.units[1],$state.units[4],$state.units[5]) {
+        $progression='AnimalProgression:ca3fcf31e31262d44a999a1733bbd84d'
+        $pet.features+="$progression`:1"
+        $pet.origins+=,@($progression,1,'AnimalClass:4cd1757a0eea7694ba5c933729a53920',@())
+    }
+    $controls=@{rider=@{id='o'};riderMount=@{id='a'};owner=@{id='s'};ownerMount=@{id='b'}}
     & $Change
+    Assert-KmcLionSnapshot $state (Get-KmcLionSavedPair $stepPair) -Minimal -Controls $controls
     Assert-KmcLionTransfer $state $state (Get-KmcLionSavedPair $stepPair) -Minimal
 }
 Test-MinimalLionControl {}
 Confirm-Condition $true 'minimal Lion has two young Horses and the older Horse earns the benefit from progression'
 Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.claims=,@('cd7b831693c0f3947b019321c0510915','h') } } 'ambiguous'
 Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.sources[0][3]='other' } } 'ambiguous'
-Deny-Example { Test-MinimalLionControl { $state.units[1].features=@("$benefit`:1") } } 'low-level benefit'
+Deny-Example { Test-MinimalLionControl { $state.units[1].features+=@("$benefit`:1") } } 'low-level benefit'
 Deny-Example { Test-MinimalLionControl { $state.units[1].level=1 } } 'Wrong Lion'
-Deny-Example { Test-MinimalLionControl { $state.units[5].origins=,@($benefit,1,$null,@()) } } 'low-level benefit'
+Deny-Example { Test-MinimalLionControl { $state.units[5].origins+=,@($benefit,1,$null,@()) } } 'low-level benefit'
+Deny-Example { Test-MinimalLionControl { $state.units[1].features=@();$state.units[1].origins=@() } } 'multiplicity for AnimalProgression'
+Deny-Example { Test-MinimalLionControl { $state.units[5].origins[0][2]=$null } } 'grant source for AnimalProgression'
+Deny-Example { Test-MinimalLionControl {
+    $state.units[4].id='b';$state.units[5].id='a';$state.units[2].pet='b';$state.units[3].pet='a'
+} } 'control identities'
+Deny-Example { Test-MinimalLionControl { $controls.owner.id='o' } } 'control identities'
 Deny-Example { Test-MinimalLionControl { $state.units[4].origins[0][2]=$null } } 'Wrong Lion grant source'
 Deny-Example { Test-MinimalLionControl { $state.units[4].features+=@("$benefit`:1") } } 'multiplicity'
-Deny-Example { Test-MinimalLionControl { $state.units[4].master='s' } } 'control riders'
+Deny-Example { Test-MinimalLionControl { $state.units[4].master='s' } } 'control identities'
+Deny-Example { Test-MinimalLionControl { $state.units[2].pet='b' } } 'control riders'
 Deny-Example { Test-MinimalLionControl { $state.units[3].origins[0][2]=$lionSource } } 'Wrong Lion grant source'
 Deny-Example { Test-MinimalLionControl { $state.units[0].origins[-1][2]=$swordSource } } 'Wrong Lion grant source'
 Deny-Example { Test-MinimalLionControl { Assert-KmcLionSnapshot $state (Get-KmcLionSavedPair $stepPair) } } 'ambiguous'

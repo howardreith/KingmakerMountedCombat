@@ -470,7 +470,7 @@ function Assert-KmcLionGrant($Unit, [string]$Fact, $Source, $Sheet = $null) {
 # The minimal campaign has two 2-HD Horses with no copied benefit. Its
 # older 5-HD Horse has the feature from AnimalProgression, never the bond.
 # Require both controls so a missing claim alone cannot select this profile.
-function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet) {
+function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet,$Controls) {
     $mount = 'CavalierMountSelection:ae01aac3ed65d90e7acc46b66356e0cd'
     $lion = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b'
     $benefit = 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915'
@@ -480,6 +480,13 @@ function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet) {
     if ($horses.Count -ne 3 -or $older.Count -ne 1 -or $other.Count -ne 1) { throw 'Wrong minimal Lion control horses.' }
     $senior = Get-KmcOwnUnit $State $older[0].master 'older Lion'
     $sword = Get-KmcOwnUnit $State $other[0].master 'foundation Sword'
+    if ($null -ne $Controls) {
+        $named = @{ rider=$senior; riderMount=$older[0]; owner=$sword; ownerMount=$other[0] }
+        foreach ($key in $named.Keys) {
+            if ($Controls.$key.id -isnot [string] -or !$Controls.$key.id -or
+                ![object]::Equals($named[$key].id,$Controls.$key.id)) { throw 'Wrong minimal Lion control identities.' }
+        }
+    }
     if (!(Test-KmcPlanInteger $senior.level) -or !(Test-KmcPlanInteger $sword.level) -or
         $senior.level -ne 5 -or $senior.pet -cne $older[0].id -or $sword.level -ne 1 -or $sword.pet -cne $other[0].id) {
         throw 'Wrong minimal Lion control riders.'
@@ -488,6 +495,9 @@ function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet) {
     Assert-KmcLionGrant $senior $mount $lion
     Assert-KmcLionGrant $sword $mount 'CavalierOrderSwordProgression:1584aaa4ad32ff2b3f86e5513b84759a'
     Assert-KmcLionGrant $older[0] $benefit 'AnimalProgression:ca3fcf31e31262d44a999a1733bbd84d'
+    foreach ($pet in $Horse,$other[0],$older[0]) {
+        Assert-KmcLionGrant $pet 'AnimalProgression:ca3fcf31e31262d44a999a1733bbd84d' 'AnimalClass:4cd1757a0eea7694ba5c933729a53920'
+    }
     foreach ($pet in $Horse,$other[0]) {
         if ($pet.features -isnot [array] -or $pet.origins -isnot [array] -or
             @($pet.features | Where-Object { $_ -match 'cd7b831693c0f3947b019321c0510915|ShareFavoredEnemyPet' }).Count -or
@@ -497,7 +507,7 @@ function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet) {
     }
 }
 
-function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down, [switch]$Minimal) {
+function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down, [switch]$Minimal, $Controls = $null) {
     $name = 'Lion bond'
     $rider = Get-KmcOwnUnit $State $Pair.rider $name
     $horse = Get-KmcOwnUnit $State $Pair.mount $name
@@ -536,7 +546,7 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down, [s
     $live = $t.live
     if (!(Test-KmcLionSource $live $t.currentSource $rider.id $horse.id -Minimal:$Minimal) -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
         $t.animals -isnot [array] -or $t.animals.Count -ne 1 -or !(Test-KmcPlanInteger $t.linked) -or $t.linked -le 0) { throw 'Stale or ambiguous Lion source or claim.' }
-    if ($Minimal) { Assert-KmcLionStockBenefits $State $rider $horse $sheet }
+    if ($Minimal) { Assert-KmcLionStockBenefits $State $rider $horse $sheet $Controls }
     else { Assert-KmcLionGrant $horse 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915' $null }
     foreach ($pet in $t.animals[0],$t.resolvedPet) {
         if (!(Test-KmcLionHorse $pet $t.linked $rider.id $horse.id) -or $pet.controls -isnot [array] -or $pet.controls.Count) { throw 'Invalid surviving Lion horse.' }
@@ -709,7 +719,9 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     if ($lion) {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount-kept').result.pair
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
-        foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted -Minimal:(Test-KmcCleanWriter $Request.runId) }
+        foreach ($state in $at,$done) {
+            Assert-KmcLionSnapshot $state $mounted -Minimal:(Test-KmcCleanWriter $Request.runId) -Controls $Run.units
+        }
     } else {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount').result.pair
         if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
