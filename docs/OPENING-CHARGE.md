@@ -1,5 +1,52 @@
 # Opening Charge on a mounted pair
 
+## First review, 21 December 2026
+
+**Keep the draft open.** No Charge attempt appears in the two overlapping player logs. The following tests establish defects at specific callback boundaries. They cannot identify the reason for the report.
+
+### Finding 3. Queue ownership
+
+On installed 2.1.7b, AddToQueue and AddToQueueFirst share AddToQueueOrRun (060026B9). It runs a free slot immediately. With an occupied slot it inserts the command. RemoveFinishedAndUpdateQueue (060026BD) removes the head before asking the promotion route. An owner acquired on enqueue could therefore keep putting an older unrelated order back ahead of the Charge. In the detached reproduction the predecessor still had not started after three promotion attempts. Insert-first could bypass prior work.
+
+A new Charge enqueue now refuses an occupied rider or mount or an older queue before acquiring the pair or interrupting anyone. A Run that native would queue behind uninterruptible work is also refused. Ordinary deliberate replacement by an interruptible Run retains the existing policy. Tests cover both insertion orders, free and busy slots, an active mount, cancellation and queued followers. While the paid process waits, a competing rider Run and a reaction are refused before commitment even if the original shell has finished. Explicit rider followers can wait behind it.
+
+### Finding 4. Payment and initiative
+
+The installed combat-state getter (0600938F) requires combat membership and completed initiative. Outside combat a false value is expected. On entry, the first rider-wait callback previously consumed the resolved intent without delivery. When only the mount was waiting, dispatch could instead proceed early. The test drives those orderings explicitly. The installed stock on-foot Charge has one moving caster and separate real-time and turn-based routines. Its real timing during party entry is still unmeasured.
+
+The exact paid opener now keeps its original iterator pending across Pause or a joined participant's initiative wait. It rechecks both actors and the target, route, player, pair generation, process and mode. The 12-second bound uses simulation time. Expiry and a reversed clock retire the owner. A successful delivery clears that timer. The existing native Start and Tick checks also guard a resident child if combat begins after queuing. Re-evaluate eligibility before its first movement, including minimum range, weapon, mount costs and landing. A target closing from 10 m to 3 m during this wait cancels the start. No new cast, preparation, forced combat entry, resource writes or refund.
+
+| State | Current scope |
+| --- | --- |
+| Real-time default or paused, eligible pre-aggro | Offline admission and callback coverage. Native payment, stock slot behavior, movement and bonuses need a paired comparison. |
+| Party entry before or after delivery | Rider-first, mount-first, both waiting, paused, party-only entry, pre-entry child and lifecycle controls exercised offline. |
+| Precombat with turn-based setting enabled | Safe refusal. No verified stock parity for initiation across the first native Prepare. |
+| Surprise | Existing refusal retained. No established exception. |
+| Eligible rider's established TB turn | Preparing and Acting are separate policy controls. Both require the rider's own open turn, whole entitlement and available partner. No new turn or action is granted. |
+
+### Reproduction and validation
+
+The callback harness extracts the production owner, queue decisions, native action and process callbacks, delivery iterator, entry checks and drain. Its engine facades supply slots, the paid action, intent dispatch and geometry. They do not run an in-game cast or establish real full-round spending. The compiled admission, ownership and world tests cover the separate detached native types.
+
+* Reviewed `d8428597` produced 28 passes and 20 failures, including eight queue failures. Invalidation cases failed because dispatch was already consumed or early. The first correction passed 50 checks, then 52 with staggered readiness and pause.
+* The intermediate build passed all eight Fast stages in 6.20 minutes. Counts were 1,706 components, 159 source checks, 52 callbacks, 11 admissions, 178 ownership checks, eight world boundaries and 502 synthetic reader checks.
+* Independent review added four failing controls on that repair. The child could move while the mount waited, a successor could displace a still-live process, and readiness at the deadline or after a clock reversal could slip through. The added controls produced 66 passes and four failures. All 70 passed after correction. The intermediate build then exposed a missing game namespace qualification, corrected in the final code.
+* Final `c7d0c748a135c59e28b5f2cda0d632913072f8ce` passed 75 callback checks, including the late target and 11.999-second delivery through child start. The metered focused rerun built the Release product and repeated all 11 admission, 178 ownership and eight world-boundary checks in 51 seconds total. Independent review found no remaining blocker in those changes. DLL SHA-256 `4c6aa327a4ac0fe67e487d160f8ea51d631d5fc945a10dcea4db5df86b956c88`, 10,471,936 bytes, 13,824 bytes below the limit. The earlier full Fast result belongs to its earlier inputs.
+
+```powershell
+./scripts/Test-Tiers.ps1 -Tier Fast -BudgetId crowded-attacks-20261221 -Focused Test-OpeningChargeCallbacks.ps1,Test-Sprint7ChargeAdmission.ps1,Test-ChargeOwnershipContracts.ps1,Test-WorldBoundaryChargeContracts.ps1,Test-Chunk6bCharge.ps1
+```
+
+The detached size check applied only the seven #119 production file changes to #118. The Release build succeeded at **10,490,368 bytes**, 4,608 over the existing 10 MiB DLL limit. SHA-256 `47f6f2da72136cf7d67803ae66657b033794b5d55242658fb9605e6864a6e9c1`. The size check failed. Neither branch changes the limit. Keep the drafts separate until a reviewed size solution and a fresh combined check. No merge, packaging or installation.
+
+The original `crowded-attacks-20261221` ledger closed this checkpoint at **204.47 of 210 minutes** across 124 entries, with zero active, interrupted or unreconciled. No new game, WhatIf, save, deployment or restoration transaction. The isolated window was returned to Cavalier at 21:48 UTC. The earlier two-failure guard remains in force. No batch change or retry. The private worksheet retains the first 133 rows and appends 41 results.
+
+**Next comparison requires authorization.** One estimate across both drafts is 150 additional validation minutes, allowing 60 for applicable Candidate builds, 10 for focused fixture checks and packaging, and 80 for up to eight distinct guarded observations. Reassess actual cost before each admission. This estimate grants no time or access. Freeze and independently review the changed observers, disposable fixtures, case identities and controls first. Require a new exclusive display and lab reservation, fresh sibling locks, journal, leases, game, baseline, Cloud and profile checks, matching guarded WhatIf and independent verification of restoration after each run. Stop on any unsafe boundary. No player saves.
+
+Begin the shared plan with [#118](https://github.com/howardreith/KingmakerMountedCombat/pull/118)'s physical crowd and natural threat-exit comparisons. Keep Charge separate. Compare the same stock slot on foot and mounted in paused and running real time, including older queued work. Capture party, rider and mount entry before and after delivery, process identities, payment, first movement, one routine and cleanup. Repeat with a turn-based setting, surprise and separate Preparing and Acting controls. Record refusals and terminal state. Do not change unsupported initiation rules without observed parity.
+
+## Earlier checkpoint at 2e536da3
+
 **Draft, 21 December 2026.** An ordinary rider's stock Charge slot routes to the mounted shell. In 0.2.22 and 0.2.23 the policy deliberately rejected every precombat request. The unmounted transition control accepts a legal stock opener. This is a reproducible difference in the rules. The report has no cast, refusal, initiative or surprise record, so the player's actual failed gate is unknown.
 
 ## Behavior under review

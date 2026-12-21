@@ -1,3 +1,11 @@
+# Opening Charge review 1 - 21 December 2026
+
+**Draft #119 remains open.** [Findings, evidence and next checks](docs/OPENING-CHARGE.md). The player report remains unresolved. The notes below this checkpoint are historical.
+
+Code and tests at `c7d0c748a135c59e28b5f2cda0d632913072f8ce`. Refuse unsafe queue insertion before ownership and wait through temporary initiative on the exact paid opener or queued child. The intermediate Fast run passed 8/8 in 6.20 minutes. After additional timing corrections the focused Release build and 75 callback, 11 admission, 178 ownership and 8 world checks passed in 51 seconds. DLL `4c6aa327a4ac0fe67e487d160f8ea51d631d5fc945a10dcea4db5df86b956c88`. Native timing, payment, on-foot comparison and turn-based opener eligibility remain open.
+
+Separate offline size check **failed** at 10,490,368 bytes combined, 4,608 above the existing limit. No integration, release or deployment. Independent review complete for this offline scope. The original `crowded-attacks-20261221` ledger reached 204.47/210 minutes, 124 settled entries. No new native run or approval. Shared access returned to Cavalier at 21:48 UTC. Keep earlier failures and exhausted batches closed. The private 174-row worksheet is outside Git. Require fresh authorization, Candidate checks, reservation, guarded WhatIf, a disposable profile and independent restoration for any future live work.
+
 # Opening Charge draft - 21 December 2026
 
 See [opening Charge](docs/OPENING-CHARGE.md) before resuming this branch.
