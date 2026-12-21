@@ -23,6 +23,8 @@ namespace Kingmaker.Controllers.Combat
 {
     class UnitCombatState
     {
+        public UnitEntityData Unit;
+        public int AttackOfOpportunityCount = 1;
         public UnitEntityData ManualTarget;
         public bool CanActInCombat;
     }
@@ -46,6 +48,7 @@ class UnitEntityData
 {
     public UnitCommands Commands = new UnitCommands();
     public UnitCombatState CombatState = new UnitCombatState();
+    public UnitEntityData() { CombatState.Unit = this; }
     public UnitEntityData Unit => this;
     public bool IsInState = true, IsVisibleForPlayer = true, IsConscious = true, IsInCombat;
     public UnitEntityData Descriptor => this;
@@ -112,8 +115,10 @@ class NativeSaveEffectBoundary
 class MountedChargeAdmissionFault { public static void FireCleanup(string step) { } }
 enum MountedPairOwnershipState { Active }
 class MountedPairOwner<T,U> { public MountedPairOwnershipState State; }
+enum RelationshipState { Mounted }
 class GameMountedRelationshipService
 {
+    public RelationshipState State => RelationshipState.Mounted;
     public UnitEntityData Rider = new UnitEntityData(), Mount = new UnitEntityData();
     public long MountedPairGeneration = 1;
     public GameMountedRelationshipService Ownership => this;
@@ -193,6 +198,45 @@ class Controller
         Rider.Commands.Queue.AddFirst(activeCommand);
         return true;
     }
+    // Execute the stock prefix and Run gate. The facade models the installed
+    // Run-before-decrement ordering and a later rule for accepted requests.
+    static class PatchBridge
+    {
+        internal static Controller Owner, UnifiedTurn, ReactionTrace;
+        internal static Controller CombatFor(UnitEntityData unit) =>
+            unit == Owner.Rider || unit == Owner.Horse ? Owner : null;
+    }
+    bool ShouldSuppressStepOpportunity(UnitEntityData target) => false;
+    bool UseLegacyUnifiedTurn => false;
+    bool HasActiveCommand => activeCommand != null;
+    void RequestRefusedByMountedCombat(UnitCombatState state, UnitEntityData target) { refusals++; }
+    /*OPPORTUNITY*/
+    int runs, rules, refusals;
+    UnitEntityData initiator, victim;
+    bool StockRequest(UnitEntityData actor, UnitEntityData target)
+    {
+        PatchBridge.Owner = PatchBridge.ReactionTrace = this;
+        var state = actor.CombatState;
+        var result = true;
+        if (!AttackOfOpportunityPrefix(state,target,ref result)) return result;
+        if (state.AttackOfOpportunityCount == 0) return false;
+        runs++;
+        var allowed = AdmitChargeCommand(actor.Commands,new UnitCommand { Executor = actor });
+        state.AttackOfOpportunityCount--;
+        if (allowed) { rules++; initiator = actor; victim = target; }
+        return true;
+    }
+    void Protected(string label)
+    {
+        var prior = refusals;
+        var asked = runs;
+        var released = rules;
+        Check(!AdmitChargeCommand(Rider.Commands,new UnitCommand()) &&
+            !AdmitChargeCommand(Horse.Commands,new UnitCommand()), "no competing Run " + label);
+        Check(!StockRequest(Rider,enemy) && !StockRequest(Horse,enemy) &&
+            Rider.CombatState.AttackOfOpportunityCount == 1 && Horse.CombatState.AttackOfOpportunityCount == 1 &&
+            refusals == prior + 2 && runs == asked && rules == released, "stock refusal before spend " + label);
+    }
     UnitUseAbility Shell() => new UnitUseAbility { Executor = Rider, Target = new TargetWrapper { Unit = enemy } };
     static int failures, passed;
     static void Check(bool valid, string label)
@@ -227,6 +271,7 @@ class Controller
         }
         Check((which == "idle" ? admitted && OwnedChargeShell == shell : clean) &&
             (!which.Contains("older") || prior.IsStarted), "queue " + which + " first=" + first + " predecessor=" + prior.IsStarted);
+        if (which == "idle") Check(AdmitChargeCommand(commands, new UnitCommand()), "replacement before commitment");
         Check(TryDrainChargeOwnership("stop") && !HasChargeOwnership && !shell.IsActed, "unstarted retirement");
     }
     void DeliveryCase(string which)
@@ -243,19 +288,49 @@ class Controller
         shell.IsActed = true; // one native full-round commitment at the facade boundary
         close(true);
         var iterator = new Delivery().Deliver(context,shell.Target);
-        bool before = which == "before" || which == "too-close", party = which == "party";
+        bool before = which == "before" || which == "started" || which == "too-close", party = which == "party";
         if (!before && !KeepOpeningCharge()) throw new Exception("Entry lost exact shell");
         Rider.IsInCombat = !before && !party && which != "mount" && which != "pause";
         Horse.IsInCombat = !before && !party && which != "rider" && which != "pause";
         if (which == "pause") Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Pause;
+        Protected("before delivery, shell present " + which);
+        if (which == "successor" || which == "stop-before")
+        {
+            shell.IsFinished = true;
+            Rider.Commands.Standard = null;
+            Protected("before delivery, shell clear");
+            if (which == "stop-before")
+            {
+                TryDrainChargeOwnership("stop");
+                Check(!iterator.MoveNext() && service.Delivered == 0, "Stop before delivery");
+                shell.ExecutionProcess.IsEnded = true;
+                UpdateChargeCleanup();
+                Check(!HasChargeOwnership, "pre-poll stop drained");
+                return;
+            }
+        }
         bool pending = iterator.MoveNext();
         bool valid = before || party || which == "rider" || which == "mount" || which == "both" || which == "pause" ||
             which == "just-in-time" || which == "successor";
         bool waited = pending && iterator.Current == null && service.Attempts == 0 && activeCommand == null;
         var follower = new UnitCommand();
-        if (before && !KeepOpeningCharge()) throw new Exception("Entry lost resident follow-up");
-        if (before)
+        if (which == "started")
         {
+            // Simulate Start with the command resident, before any displacement.
+            Check(AllowChargeExecution(activeCommand), "ready at child Start");
+            Rider.Commands.Queue.Remove(activeCommand);
+            Rider.Commands.Standard = activeCommand;
+            activeCommand.IsStarted = true;
+            Horse.IsInCombat = true;
+            Check(KeepOpeningCharge() && !Horse.CombatState.CanActInCombat && AllowChargeExecution(activeCommand),
+                "post-Start entry retains the running child without re-pricing");
+            Check(StockRequest(enemy,Rider) && enemy.CombatState.AttackOfOpportunityCount == 0 &&
+                initiator == enemy && victim == Rider && runs == 1 && rules == 1 && !StockRequest(enemy,Rider),
+                "hostile request against pair spends once");
+        }
+        else if (before)
+        {
+            if (!KeepOpeningCharge()) throw new Exception("Entry lost resident follow-up");
             Horse.IsInCombat = true;
             Check(!AllowChargeExecution(activeCommand) && !activeCommand.IsStarted && service.Delivered == 1,
                 "pre-entry child cannot start a forced path while the mount waits");
@@ -267,6 +342,7 @@ class Controller
         if (waited)
         {
             UpdateChargeCleanup();
+            Protected("after wait " + which);
             if (which == "both")
             {
                 Rider.CombatState.CanActInCombat = true;
@@ -296,6 +372,13 @@ class Controller
             if (which == "just-in-time") Game.Instance.GameTime = TimeSpan.FromMilliseconds(11999);
             if (which == "deadline") Game.Instance.GameTime = TimeSpan.FromSeconds(12);
             if (which == "reversal") Game.Instance.GameTime = TimeSpan.FromSeconds(-1);
+            if (which == "partial-reversal")
+            {
+                Game.Instance.GameTime = TimeSpan.FromSeconds(9);
+                Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0,
+                    "still waiting at 9 s");
+                Game.Instance.GameTime = TimeSpan.FromSeconds(2);
+            }
             if (which == "timeout") Game.Instance.GameTime = TimeSpan.FromSeconds(13);
             else Rider.CombatState.CanActInCombat = Horse.CombatState.CanActInCombat = true;
             pending = iterator.MoveNext();
@@ -303,6 +386,7 @@ class Controller
         Check((before || party || waited) && (valid ? pending && iterator.Current != null && service.Delivered == 1 :
             !pending && service.Delivered == 0) && !iterator.MoveNext() && service.Attempts <= 1 && shell.IsActed,
             "paid " + which + " waited=" + waited + " attempts=" + service.Attempts + " delivered=" + service.Delivered);
+        if (valid && which != "started") Protected("child handoff " + which);
         if (which == "just-in-time")
         {
             Game.Instance.GameTime = TimeSpan.FromMilliseconds(12010);
@@ -313,6 +397,14 @@ class Controller
         UpdateChargeCleanup();
         Check(!HasChargeOwnership && (which == "successor" ? Rider.Commands.Queue.Single() == follower :
             Rider.Commands.Queue.Count == 0), "settled " + which);
+        if (which == "successor")
+        {
+            Rider.Commands.Queue.RemoveFirst();
+            Check(AdmitChargeCommand(Rider.Commands,follower,MountedChargeRequestRoute.QueuePromotion) &&
+                StockRequest(Rider,enemy) && Rider.CombatState.AttackOfOpportunityCount == 0 &&
+                runs == 1 && rules == 1 && initiator == Rider && victim == enemy,
+                "follower and stock request progress after retirement");
+        }
     }
     static int Main()
     {
@@ -322,8 +414,8 @@ class Controller
             Game.Instance = new Game();
             new Controller().QueueCase(first,which);
         }
-        foreach (var which in new[] { "before","party","rider","mount","both","pause","stop","target","mode","save",
-            "dismount","interrupt","route","incapable","timeout","deadline","just-in-time","reversal","successor","player","too-close" })
+        foreach (var which in new[] { "before","started","stop-before","party","rider","mount","both","pause","stop","target","mode","save",
+            "dismount","interrupt","route","incapable","timeout","deadline","just-in-time","reversal","partial-reversal","successor","player","too-close" })
         {
             Game.Instance = new Game();
             new Controller().DeliveryCase(which);

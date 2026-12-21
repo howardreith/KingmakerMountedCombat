@@ -4443,6 +4443,10 @@ namespace KingmakerMountedCombat.Integration
             UnitEntityData attacker,
             UnitEntityData target)
         {
+            // Stock spends after asking Run even when admission refused it.
+            // Only the initiating unit's own opener can veto that request here.
+            if (!disposed && chargeOwner?.Opening != null && attacker != null && !AdmitsReaction(attacker.Commands))
+                return true;
             return !disposed && MountedOpportunityIsolationPolicy.ShouldSuppressStockOpportunityAttack(
                 relationship.State == RelationshipState.Mounted,
                 HasActiveCommand,

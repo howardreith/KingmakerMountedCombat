@@ -44,6 +44,7 @@ namespace KingmakerMountedCombat.Integration
             internal bool AdmittedTurnBased;
             internal MountedChargeOpening Opening;
             internal double? WaitStarted;
+            internal double LastWaitSample;
         }
 
         private ChargeOwner chargeOwner;
@@ -115,8 +116,11 @@ namespace KingmakerMountedCombat.Integration
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
             (owner.Command != null ? !owner.Command.IsFinished : owner.Shell == null || owner.Shell.Result != UnitCommand.ResultType.Interrupt);
 
+        // The shell may finish before the first delivery poll. The committed
+        // opener owns the captured process independently of the wait clock.
         private static bool ChargeAttackWaiting(ChargeOwner owner, bool mountContainer) =>
-            owner.Command != null ? !owner.Command.IsStarted && !owner.Command.IsFinished : mountContainer || owner.WaitStarted.HasValue;
+            owner.Command != null ? !owner.Command.IsStarted && !owner.Command.IsFinished :
+                mountContainer || owner.Opening != null && owner.Committed && !ChargeProcessesEnded(owner);
 
         // The same decision for a native attack of opportunity that has not been asked for yet: native pays for one even when its Run is
         // refused. While the unit cannot be interrupted native queues it, and a live charge keeps a queued command back until it ends, so
@@ -324,13 +328,13 @@ namespace KingmakerMountedCombat.Integration
                     owner.Ownership.Retire();
                     return false;
                 }
-                // Re-price eligibility before the first movement only. A target
-                // may have entered the minimum distance while initiative ran.
+                // Recheck before child Start. By the first displacement the
+                // native Move and force-path lease may already be installed.
                 var request = CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true);
                 var eligibility = EvaluateMountedChargeRequest(request, owner.Rider);
                 if (eligibility.IsAllowed) { owner.WaitStarted = null; return true; }
                 if (!eligibility.WaitForInitiative) owner.Ownership.Retire();
-                else if (!owner.WaitStarted.HasValue) owner.WaitStarted = Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds;
+                else if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds;
                 return false;
             }
             if (!IsMountedChargeShell(command)) return true;

@@ -24,6 +24,10 @@ $owner=(Segment $cleanup 'private sealed class ChargeOwner' 'internal JObject La
 $iterator=Segment $deliver 'public override IEnumerator<AbilityDeliveryTarget> Deliver' 'public override void Cleanup'
 $test=[IO.File]::ReadAllText((Join-Path $root 'tests/Chunk7Diagnostics/OpeningChargeCallbacks.cs'))
 $test=$test.Replace('/*OWNER*/',$owner).Replace('/*DELIVERY*/',$iterator)
+$prefix=Segment (IntegrationSource 'MountedPatchController') 'internal static bool AttackOfOpportunityPrefix(' '// Mounted ranged provocation: the helpers'
+$stock=Segment (IntegrationSource 'MountedCombatController') 'public bool ShouldSuppressStockOpportunityAttack(' 'public bool TryOverrideMountTurnMovement('
+$policy=Segment ([IO.File]::ReadAllText((Join-Path $domain 'MountedCombatAction.cs'))) 'public static class MountedOpportunityIsolationPolicy' 'public sealed class NativeSingleAttackSlotDecision'
+$test=$test.Replace('/*OPPORTUNITY*/',$prefix+$stock+$policy)
 $compiler='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe'
 if(-not(Test-Path -LiteralPath $compiler)){$vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe';if(Test-Path -LiteralPath $vswhere){$compiler=[string](@(& $vswhere -latest -products * -find 'MSBuild\**\Bin\Roslyn\csc.exe')|Select-Object -First 1)}}
 if(-not$compiler -or -not(Test-Path -LiteralPath $compiler)){throw 'csc.exe not found.'}

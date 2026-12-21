@@ -106,8 +106,10 @@ namespace KingmakerMountedCombat.Integration
         private static bool OpeningExpired(ChargeOwner owner)
         {
             if (!owner.WaitStarted.HasValue) return false;
-            var elapsed = Game.Instance.TimeController.GameTime.TotalSeconds - owner.WaitStarted.Value;
-            return !(elapsed >= 0d && elapsed < 12d);
+            var now = Game.Instance.TimeController.GameTime.TotalSeconds;
+            var reversed = now < owner.LastWaitSample;
+            owner.LastWaitSample = now;
+            return reversed || !(now - owner.WaitStarted.Value < 12d);
         }
 
         internal bool WaitForOpeningCharge(UnitEntityData caster, UnitEntityData target, AbilityExecutionContext context)
@@ -128,7 +130,7 @@ namespace KingmakerMountedCombat.Integration
                 owner.WaitStarted = null;
                 return false;
             }
-            if (!owner.WaitStarted.HasValue) owner.WaitStarted = Game.Instance.TimeController.GameTime.TotalSeconds;
+            if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Game.Instance.TimeController.GameTime.TotalSeconds;
             return true;
         }
 
