@@ -2499,6 +2499,7 @@ namespace Harness
             public bool Perceived = true;
             // R4-F2: the first carrier destination fails without displacement (native pathing refuses it).
             public bool FailFirstDestination;
+            public Func<UnitMoveTo, bool> RejectPath;
             public int FailedDestinations;
             public int NativeApproachSteps;
             // PR #70 R1-F10: the mount's movement passes through the ACTUAL paired allocation (TickDelegated) when set.
@@ -2641,7 +2642,8 @@ namespace Harness
         // turns with the mount (Unity yaw: Quaternion.Euler(0, turn, 0) applied to the offset).
         private static void TickMove(World world, UnitMoveTo move)
         {
-            if (world.FailFirstDestination && world.FailedDestinations == 0 && move.Travelled.Count == 0 && !move.Point.Equals(world.Target.Position))
+            if (world.RejectPath?.Invoke(move) == true ||
+                world.FailFirstDestination && world.FailedDestinations == 0 && move.Travelled.Count == 0 && !move.Point.Equals(world.Target.Position))
             {
                 world.FailedDestinations++;
                 move.ForceFinish(UnitCommand.ResultType.Fail);
@@ -20477,11 +20479,83 @@ namespace Harness
             Check(settled.ApproachPoint.y > slope.y && uphill == settled.EvaluateCurrentNativeAdmission(),
                 "Crowded D5: the native gate tests the projected steering point on a slope");
 
-            foreach (var lane in new[] { "open", "narrow", "short", "contact", "side", "trapped" })
+            // PF2 absent. The mounted band lies outside a prediction based on the rider's smaller body.
+            foreach (bool mountFirst in new[] { false, true })
+            foreach (var weapon in new[] { .6096f, 1.8288f })
+            foreach (var scene in new[] { "contact", "band", "beyond", "blocked", "spent mount" })
+            {
+                var distance = scene == "contact" ? 1.5f : 1.4f + weapon +
+                    (scene == "beyond" || scene == "blocked" ? .45f : -.10f);
+                var w = Reach(new Vector3(distance, 0f, 0f), 0f);
+                w.Rider.WeaponRange = weapon;
+                w.Rider.AttackCount = 1;
+                if (scene == "blocked") w.Horse.View.AgentASP.Outcome = (a,b) => PathCompleteState.Error;
+                var c = Connect(w, mountFirst);
+                if (scene == "spent mount") w.Horse.CombatState.Cooldown.MoveAction = 6f;
+                var before = Observe(c);
+                var requests = c.Combat.StockAttackIntentStartCount;
+                var click = ClickTick(c, w.Target);
+                RunToStrike(c, click.Order, out var release, out var strike, out var admission);
+                var end = Observe(c);
+                var delta = Vector3.Distance(w.Horse.Position, new Vector3(distance, 0f, 0f));
+                var same = end.MountMove == before.MountMove && end.MountStepped == before.MountStepped;
+                Check(scene == "blocked"
+                    ? same && end.RiderStandard && UnitAttack.NativeAttackStarts == 0 && delta == 0 && LiveMountCarrier(c) == null
+                    : admission == MountedPairNativeAdmissionState.Admitted && click.Order.StruckTargets.Single() == w.Target &&
+                        c.Combat.StockAttackIntentStartCount == requests + 1 && UnitAttack.StandardSpends == 1 &&
+                        UnitAttack.NativeAttackStarts == 1 && release.RiderStandard && !end.RiderStandard &&
+                        (scene == "beyond" ? delta > 0f && !same : delta == 0f && same),
+                    "Crowded ordinary " + scene + " weapon=" + weapon + ", mountFirst=" + mountFirst + ", " + click.Decision +
+                    ", delta=" + delta + ", requests=" + (c.Combat.StockAttackIntentStartCount - requests) + ", " + end);
+            }
+
+            foreach (var path in new[] { "rear", "later", "sealed" })
+            foreach (bool ready in new[] { false, true })
+            {
+                var rt = Reach(start, minimum);
+                rt.Rider.AttackCount = 1;
+                var attempts = new List<Vector3>();
+                rt.RejectPath = move =>
+                {
+                    if (move.Travelled.Count == 0) attempts.Add(move.Point);
+                    return path == "sealed" || move.Point.x > start.x && Math.Abs(move.Point.z) < .35f &&
+                        (path != "later" || move.Travelled.Count != 0);
+                };
+                TurnBased.Controllers.CombatController.TurnBased = false;
+                var order = Order(rt, MountedCombatActionKind.RiderMelee, false);
+                order.AllowPreStartApproach();
+                rt.Ready[rt.Rider] = ready;
+                rt.Rider.Commands.Run(order);
+                bool early = false;
+                for (int tick = 0; tick < 48 && !order.IsFinished; tick++)
+                {
+                    if (tick == 6) rt.Ready[rt.Rider] = true;
+                    if (order.Transaction.ChildAttackStartCount > 0 && !order.IsActed) order.ActEventDue = true;
+                    NativeTick(rt, rt.Rider);
+                    NativeTick(rt, rt.Horse);
+                    early |= !rt.Ready[rt.Rider] && UnitAttack.StandardSpends != 0;
+                }
+                var label = "Crowded R2 path " + path + " ready=" + ready + " goals=" + string.Join(",", attempts);
+                Check(!early && attempts.Count <= MountedPairAttackCommand.MaximumFailedSightGoals &&
+                    attempts.Count >= 2 && Math.Abs(attempts[0].x - 2.10f) < .001f &&
+                    (path == "sealed" ? order.IsFinished && order.EndCause == MountedAttackEndCause.ApproachFailed &&
+                        rt.Horse.Position.Equals(start) && UnitAttack.NativeAttackStarts == 0 && UnitAttack.StandardSpends == 0 :
+                        Math.Abs(attempts[1].z) >= .35f && rt.Horse.Position.x >= start.x && rt.FailedDestinations == 1 &&
+                        order.NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted &&
+                        UnitAttack.StandardSpends == 1 && UnitAttack.Acts(rt.Rider) == 1), label);
+            }
+            foreach (var lane in new[] { "open", "narrow", "short", "contact", "side", "trapped", "shifted sight" })
             foreach (var ready in new[] { false, true })
             {
                 var rt = Reach(start, minimum);
                 rt.Rider.AttackCount = 1;
+                if (lane == "shifted sight")
+                {
+                    rt.Rider.Position = new Vector3(1.67f, .80f, 0f);
+                    LineOfSightGeometry.Instance.Blocked = (eye, point) => point.x > 3f;
+                    Check(Strike(rt).EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.BlockedLineOfSight,
+                        "Crowded R2: the shift passes distance but fails sight");
+                }
                 if (lane == "narrow") LineOfSightGeometry.Instance.Blocked = (eye, point) =>
                     eye.x > 2.20f || Math.Abs(eye.z) > 0.35f;
                 if (lane == "short") LineOfSightGeometry.Instance.Blocked = (eye, point) =>
@@ -20540,6 +20614,9 @@ namespace Harness
                 {
                     if (k == 3 && !ready)
                     {
+                        if (lane == "open" && move != null)
+                            Check(move.IsFinished && (move.Result == UnitCommand.ResultType.Success || order.StoppedInRange(move)),
+                                label + ": cooling carrier ended in range");
                         Check(!order.IsStarted && rt.Rider.HasStandard && UnitAttack.NativeAttackStarts == 0 &&
                             UnitAttack.StandardSpends == 0, label + ": no attack before readiness");
                         rt.Ready[rt.Rider] = true;

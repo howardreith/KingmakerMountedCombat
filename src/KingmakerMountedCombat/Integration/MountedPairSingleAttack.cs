@@ -364,7 +364,7 @@ namespace KingmakerMountedCombat.Integration
         {
             internal UnityEngine.Vector3 Rider, Eye, Horse, Target, Point;
             internal float Radius, Weapon, Minimum;
-            internal bool InRange, Shifted;
+            internal bool InRange, Shifted, DirectSight;
             internal string Decision;
             internal MountedPairNativeAdmissionState State;
         }
@@ -379,24 +379,29 @@ namespace KingmakerMountedCombat.Integration
             var decision = "unused";
             var minimum = 0f;
             var shifted = false;
-            if (capture || (!LastNativeDistanceSatisfied && usesMountedRiderReach && !point.Equals(Target.Position)))
+            LastNativeAdmissionState = !LastNativeDistanceSatisfied
+                ? MountedPairNativeAdmissionState.OutsideNativeDistance
+                : IsUnitEnoughClose ? MountedPairNativeAdmissionState.Admitted : MountedPairNativeAdmissionState.BlockedLineOfSight;
+            var blocked = LastNativeAdmissionState == MountedPairNativeAdmissionState.BlockedLineOfSight;
+            if (capture || ((!LastNativeDistanceSatisfied || blocked) && usesMountedRiderReach && !point.Equals(Target.Position)))
             {
                 minimum = ProperFlankingReach.Resolve(this, Target, out decision);
                 shifted = minimum > 0f && !point.Equals(Target.Position) &&
                     point.Equals(ReachPointAt(rider.Position, Target.Position, ApproachRadius, minimum));
                 if (shifted) projectionMinimum = minimum;
             }
-            ReachRejected = !LastNativeDistanceSatisfied && shifted;
-            LastNativeAdmissionState = !LastNativeDistanceSatisfied
-                ? MountedPairNativeAdmissionState.OutsideNativeDistance
-                : IsUnitEnoughClose ? MountedPairNativeAdmissionState.Admitted : MountedPairNativeAdmissionState.BlockedLineOfSight;
+            // Distinguish sight lost to the verified shift from an obstruction
+            // of the real target. Keep the original native verdict for release.
+            var directSight = (capture || (blocked && shifted)) && LineOfSightGeometry.Instance != null &&
+                !LineOfSightGeometry.Instance.HasObstacle(rider.EyePosition, Target.Position, GetTargetLOSObjectId());
+            ReachRejected = shifted && (!LastNativeDistanceSatisfied || (blocked && directSight));
             if (capture)
                 FirstGate = new GateSample
                 {
                     Rider = rider.Position, Eye = rider.EyePosition, Horse = mount.Position, Target = Target.Position, Point = point,
                     Radius = ApproachRadius, Weapon = PlannedAttack.WeaponRange, Minimum = minimum, Decision = decision,
                     InRange = GeometryUtils.SqrMechanicsDistance(Target.Position, rider.Position) <= ApproachRadius * ApproachRadius,
-                    Shifted = shifted, State = LastNativeAdmissionState
+                    Shifted = shifted, DirectSight = directSight, State = LastNativeAdmissionState
                 };
             return LastNativeAdmissionState;
         }

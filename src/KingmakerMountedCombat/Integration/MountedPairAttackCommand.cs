@@ -266,6 +266,7 @@ namespace KingmakerMountedCombat.Integration
         private string reloadStateBefore;
         private bool terminalReported;
         private MountedAttackEndCause endCause;
+        internal MountedAttackEndCause ObservedEndCause => endCause;
         private string endCauseDetail;
         private MountedActorCapabilityBlock endCauseCapabilityBlock;
 
@@ -437,6 +438,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal UnitMoveTo DelegatedMove => delegatedMove;
+        private UnitMoveTo admittedStop;
+        internal bool StoppedInRange(UnitMoveTo move) => move != null && ReferenceEquals(admittedStop, move);
         // R13-F4 (round 14): the installed WantsToMove of the mount's agent (Path != null || RequestedPath != null), read only for a live carrier
         // that has already moved the mount (its one approach was issued and followed).
         internal int NativeApproachEndedCount { get; private set; }
@@ -726,6 +729,8 @@ namespace KingmakerMountedCombat.Integration
                 switch (decision)
                 {
                     case MountedPreStartApproachAction.Stop:
+                        if (admissible && live && ReferenceEquals(commands?.GetCommand(CommandType.Move), delegatedMove))
+                            admittedStop = delegatedMove;
                         StopDelegatedMove(false);
                         PreStartMoveStopCount++;
                         break;
@@ -839,6 +844,19 @@ namespace KingmakerMountedCombat.Integration
         internal int SightGoalCount { get; private set; }
         internal int FailedSightGoalCount => failedSightGoals.Count;
 
+        // Prefer another first leg after a carrier has ended short. A farther
+        // point on the same heading remains a fallback for a narrow corridor.
+        private bool RepeatsFailedHeading(Vector3 goal)
+        {
+            var leg = (goal - mount.Position).normalized;
+            foreach (var failed in failedSightGoals)
+            {
+                var other = (failed - mount.Position).normalized;
+                if (leg.x * other.x + leg.z * other.z > .9659f) return true;
+            }
+            return false;
+        }
+
         // The native point carrier can stop up to one arrival radius short. Both
         // poses must pass the same heading-aware gate. A far-side point whose
         // straight first leg decreases separation is not a retreat.
@@ -861,6 +879,8 @@ namespace KingmakerMountedCombat.Integration
             if (float.IsNaN(reach) || reach <= 0f || failedSightGoals.Count >= MaximumFailedSightGoals) return false;
             var away = mount.Position - attackTarget.Position;
             away.y = 0f;
+            var found = false;
+            var best = float.MaxValue;
             if (retreat)
             {
                 // Search the gap between rings first, in arrival-radius increments.
@@ -872,11 +892,11 @@ namespace KingmakerMountedCombat.Integration
                     if (GeometryUtils.MechanicsDistance(candidate, attackTarget.Position) > reach) break;
                     if (!RetreatGoal(candidate, away)) continue;
                     goal = candidate;
-                    SightGoalCount++;
-                    return true;
+                    if (!RepeatsFailedHeading(candidate)) { SightGoalCount++; return true; }
+                    found = true;
+                    break;
                 }
             }
-            var found = false; var best = float.MaxValue;
             foreach (var factor in new[] { 0.95f, 0.75f, 0.5f })
                 for (var k = 0; k < 24; k++)
                 {
@@ -888,7 +908,8 @@ namespace KingmakerMountedCombat.Integration
                         continue;
                     var distance = GeometryUtils.MechanicsDistance(candidate, mount.Position);
                     if (distance <= SightGoalMinimumTravelMetres || NearFailedSightGoal(candidate)) continue;
-                    if (distance < best) { best = distance; goal = candidate; found = true; }
+                    if (distance < best && (!retreat || !RepeatsFailedHeading(candidate)))
+                    { best = distance; goal = candidate; found = true; }
                 }
             if (found) SightGoalCount++;
             return found;
@@ -924,7 +945,8 @@ namespace KingmakerMountedCombat.Integration
         // move without moving the enemy. Never replace a validated TB route.
         private bool NeedsReachRetreat() => !chargeMode && actionActor == rider &&
             !(RouteBound && TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) &&
-            LastNativeAdmissionState == MountedPairNativeAdmissionState.OutsideNativeDistance && ReachRejected;
+            ReachRejected && (LastNativeAdmissionState == MountedPairNativeAdmissionState.OutsideNativeDistance ||
+                              LastNativeAdmissionState == MountedPairNativeAdmissionState.BlockedLineOfSight);
 
         private bool ContactNeedsRetreat() => !currentSightGoal.HasValue && NeedsReachRetreat();
 
@@ -2279,6 +2301,8 @@ namespace KingmakerMountedCombat.Integration
                 if (!delegatedMove.IsFinished)
                 {
                     delegatedMoveStoppedAtLegalRange = true;
+                    if (ReferenceEquals(mount.Commands?.GetCommand(CommandType.Move), delegatedMove))
+                        admittedStop = delegatedMove;
                     delegatedMoveResultBeforeLegalRangeStop = delegatedMove.Result.ToString();
                     delegatedMovePairDistanceAtLegalRangeStop =
                         GeometryUtils.MechanicsDistance(mount.Position, attackTarget.Position);
