@@ -1,5 +1,61 @@
 # Mounted vendor clicks and kingdom management
 
+## PR #115 review follow-up
+
+Code and tests `72a5010c0c09d91282210b459d87feb954a14866` follow reviewed head `6398215c`.
+Windows Fast passed all 9 steps in 1.29 minutes. Gameplay confirmation is pending.
+
+- Leaving a completed selected load before presentation now seeds the saved toolbar rows before
+  clearing the archive or allowing autofill. The load sequence, exact player, campaign and loaded area
+  must match. This only sets placement records. No actor is mounted and no controls are updated here.
+  A saved removal stays off the bar. A newer observed edit still wins over replay.
+- A pending kingdom request saved on its departure map keeps world-map travel for a travelling pair.
+  Camp and scripted custody stay unchanged. The modeled save, adoption and fresh encounter passed.
+  Whether native saving is possible in this interval remains unknown.
+- An interaction retains a command only while it has earlier player travel to replace. Consumption,
+  refusal, completion, dequeue, interruption and cancellation release matching references. A late tick
+  or interrupt cannot consume a successor's move.
+- The detached reader now executes the compiled BlueprintArea decision on the raw names checked in
+  the installed assets. It supplies mouse input mode and Unity object liveness in the reader process.
+  The installed normalizer resolves both management aliases. The returned kind goes directly into
+  the arrival test and the Default-mode hold decision. Map and physical controls passed.
+- The installed table has one MapObjectView and no FactHolder or derived component. Both native cache
+  getters resolve siblings. No holder can supply extra authored triggers there. The compiled trigger
+  reader accepts that empty input and returns two branches for an added empty trigger. The same table
+  then stays native and qualifies again when the trigger is removed.
+
+### Reproduction and rerun
+
+Evidence files below are in `analysis-cache/kmc-kingdom-vendor-20261220` under the lab root.
+Inputs were `Mounted-Combat-PR115-Review.md` (SHA-256 prefix `e2cf1e7f`) and
+`Mounted-Combat-PR115-Repro.patch` (`be29e357`).
+
+1. Applied the supplied patch in detached worktree `kmc-pr115-repro-6398215c`. Ran MSBuild on
+   `tests/KingmakerMountedCombat.Tests.csproj /t:Build /p:Configuration=Release /m:1` and the Release
+   component executable. In 3.21 s, 1,698 passed and all four reported cases failed at slot 0.
+   All four early-seed controls passed. See `review-repro.log`.
+2. Repeated with the current sources and the original probe using
+   `/p:CustomAfterMicrosoftCommonTargets=<evidence>/review-probe.targets` and separate outputs.
+   The production arm calls SeedDepartingLoad where the control explicitly seeds rows. All eight
+   cases passed including next-save assertions, 1,703 total in 3.66 s (`review-probe.log`).
+3. The detached scene reader initially had a C# local name collision. After correction, the old DLL
+   passed 42 checks and failed the new ordering check (`review-scene-2.log`). The first Fast rerun
+   stopped after 0.94 minutes with 26/27 approach checks (`review-fast-1.log`). The table's Highlighter
+   resolves from Assembly-CSharp-firstpass. The corrected reader requires all sibling types to resolve.
+4. Repeated the Fast command below with `Test-ToolbarLifecycleMutations.ps1` appended to `$checks`.
+   `review-fast-2.log` SHA-256 `7bb382d34adc97c864cf97d41065d75266022416cf7d00b63c4c095e20ebfd09`.
+   Build 5.8 s, components 1,703 in 3.6 s, source 159 in 24.7 s, approach 27 in 1.5 s, placement
+   43 in 2.4 s, persistence 228 in 2.3 s, world boundary 8 in 0.5 s and approach readers 98 in 4.8 s.
+   Toolbar mutation testing took 30.8 s. All 61 lifecycle and 13 adapter checks passed and all 41
+   deliberate mutations were detected. The workflow ledger totals 5.10 of 90 minutes over five entries.
+
+Release build `bin/Release/KingmakerMountedCombat.dll`, SHA-256
+`8df575dafb70f18a14e130de59c9cb126773a3ad37b1732c55acc6683e115a4b`,
+MVID `5b97e9b7-966a-41ed-a548-b42701c4b2dd`. No launch, installation, save or profile change.
+No restoration required. Candidate, Full and guarded native verification remain deferred.
+
+## Initial implementation
+
 20 December 2026. Local review branch `codex/kmc-kingdom-vendor`, code and tests
 `8347cc5b68b192603805920ac4252a0d88dda8e2`, based on `63100870` from the supplied investigation.
 Worktree `C:\Dev\KingmakerMountedCombatLab\worktrees\kmc-kingdom-vendor`.
@@ -122,5 +178,8 @@ fixture with access to the merchants and throne room. Capture structured command
 2. Enter from the throne room, visit a settlement and return. Compare the global-map shortcut and an
    unmounted control. Verify exit, saving where vanilla allows, one eligible remount per pair, control slots,
    no duplicates or grants, and a fresh save and cold load. Check the subsequent world-map encounter.
-3. Check the original log for a different blocker if available. The offline evidence cannot establish which
+3. Cold-load inside management with autofill on and slot 0 free. Test slot 9 and deliberate removal on both
+   direct exit and a settlement hop. Check the live bar, delayed remount and next save. If native saving is
+   available during a pending map departure, check that save separately before the next encounter.
+4. Check the original log for a different blocker if available. The offline evidence cannot establish which
    route the reporter used or prove Unity input, navigation, scene changes or saves in play.

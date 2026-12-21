@@ -1,8 +1,10 @@
 # Mounted vendors and kingdom management · 20 December 2026
 
-Local review branch `codex/kmc-kingdom-vendor`, code `8347cc5b` from `63100870`.
-Mounted riders now use their mounts to approach NPCs and the throne-room table. Kingdom and settlement
-visits retain the pairs until local placement. Fast passed 8/8 in 69 seconds, including 2,253 offline checks.
+[PR #115](https://github.com/howardreith/KingmakerMountedCombat/pull/115) on `codex/kmc-kingdom-vendor`,
+review fixes `72a5010c` following `6398215c`. Mounted NPC and table approaches keep the native interaction.
+Kingdom and settlement visits retain the pairs until local placement. Cold loads now preserve moved or
+removed shortcuts before autofill. All four reproduced cases and four controls passed. Windows Fast passed
+9/9 in 1.29 minutes including the installed scene and trigger checks and 41 detected toolbar mutations.
 In-game confirmation is pending. No release or install. See the [investigation, evidence, downgrade caveat and playtest steps](docs/MOUNTED-KINGDOM-VENDOR-HANDOFF.md).
 
 # Cavalier current status · 20 December 2026
