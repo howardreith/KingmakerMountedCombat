@@ -295,6 +295,34 @@
       "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
     },
     {
+      "selection": "plan/lion-keep",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Save the retrained Lion and its replacement Horse on the reviewed candidate."
+    },
+    {
+      "selection": "lion/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Load that writer in a fresh process, observe restoration and exercise dismount, remount, movement and dismount."
+    },
+    {
+      "selection": "cavalier-mammoth-save",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Save a non-Cavalier comparison party and kept Mammoth with the mod-present roster."
+    },
+    {
+      "selection": "cavalier-mammoth-cold",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Load its own Manual and verify exact grants, source, recipient and inactive toggle under the matching roster."
+    },
+    {
       "selection": "plan/own-save",
       "status": "NOT RUN",
       "attempts": [],

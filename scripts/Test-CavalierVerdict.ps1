@@ -46,6 +46,25 @@ function Check-LionControls($Change, [int]$Wrong, [int]$Missing, [string]$Name) 
     Check ($bad.Count -eq $Wrong -and $open.Count -eq $Missing) "Supplementary Lion control $Name"
 }
 Check-LionControls {} 0 0 'complete'
+Check-LionControls { $held.Clear() } 0 1 'entirely omitted'
+Check-LionControls { $writer.runId='cav08-plan-lion-keep-04'; $writer.producer='cav08-minimal-horse-02'; $load.runId='cav08-lion-cold-04'; $load.producer=$writer.runId } 0 0 'matched minimal'
+Check-LionControls { $writer.runId='cav08-plan-lion-keep-04'; $writer.producer='cav08-minimal-horse-02'; $load.producer=$writer.runId } 1 1 'crossed suffix'
+function Check-Comparison($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
+    $writer = @{runId='cav08-mammoth-save-01'; result='PASS'; producer=''; inventory='a'*64; started=1; ended=10}
+    $load = @{runId='cav08-mammoth-cold-01'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11}
+    $held = @{'cavalier-mammoth-save'=@($writer); 'cavalier-mammoth-cold'=@($load)
+        'plan/own-save'=@(@{runId='cav08-plan-own-save-11'; result='PASS'; inventory=$writer.inventory; started=12})}
+    $bad = New-Object Collections.Generic.List[string]; $open = New-Object Collections.Generic.List[string]
+    & $Change
+    Test-KmcVerdictControls $held $bad $open -Comparison
+    Check ($bad.Count -eq $Wrong -and $open.Count -eq $Missing) "Supplementary Mammoth control $Name"
+}
+Check-Comparison {} 0 0 'complete'
+Check-Comparison { $held.Clear() } 0 1 'entirely omitted'
+Check-Comparison { $writer.result='FAIL' } 1 0 'failed writer'
+Check-Comparison { $load.started=10 } 1 0 'simultaneous'
+Check-Comparison { $held['plan/own-save'][0].inventory='b'*64 } 0 1 'mismatched roster'
+Check-Comparison { $load.producer='cav08-public-create-01' } 1 0 'PUB source'
 Check-LionControls { $held['lion/reload']=@() } 0 1 'missing reload'
 Check-LionControls { $held['plan/lion-keep']=@() } 1 0 'missing writer'
 Check-LionControls { $writer.result='FAIL' } 1 0 'failed writer'
@@ -129,6 +148,12 @@ try {
     Check $threw 'a qualification cannot bring its own contract'
 
     $one = 'plan/mighty-l11'; $run = Get-RunName $one
+    foreach ($pair in @(@('plan/lion-keep','lion/reload','Lion'),@('cavalier-mammoth-save','cavalier-mammoth-cold','Mammoth'))) {
+        $book = Get-Book
+        Set-Unrun $book $pair[1]; Set-Unrun $book $pair[0]
+        $partial = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+        Check ($partial.label -cne $complete.label -and ($partial.gaps -join '|') -match ($pair[2]+' cold retention')) ('An omitted ' + $pair[2] + ' pair cannot complete the milestone')
+    }
     # ---- 4. Deliberate corruptions of that set. Where a file changes, the ledger's hashes follow it unless the case is the hash itself.
     Refuse 'zero cases' 'holds no cases' { param($b) $b.cases = @() }
     Refuse 'a case left out' 'exactly one case plan/flame-l5' { param($b) $b.cases = @($b.cases | Where-Object { $_.selection -cne 'plan/flame-l5' }) }
@@ -251,6 +276,17 @@ try {
     Undo-All
     Check ($freezeVerdict.recommendation -ceq $KmcVerdictComplete -and !$freezeVerdict.refusals.Count) 'the exact four frozen ownership controls from the two newest saves'
     if ($freezeVerdict.refusals.Count) { Write-Output $freezeVerdict.refusals }
+    $book=Get-Book
+    $minute=0
+    foreach ($id in 'plan-own-save-10','own-cold-20','own-cold-19','plan-own-save-11','own-cold-22','own-cold-21') {
+        $sel = if ($id -clike 'plan-*') { 'plan/own-save' } else { 'cavalier-own-cold' }
+        $case = Get-Case $book $sel
+        $case.attempts += Add-Run $book $sel ('cav08-'+$id) 'PASS' (([DateTimeOffset]'2026-12-19T15:00:00Z').AddMinutes($minute++).ToString('o')) $wanted[$sel]
+    }
+    $fresh = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full
+    Undo-All
+    Check ($fresh.recommendation -ceq $KmcVerdictComplete -and !$fresh.refusals.Count) 'both fresh cold modes from each own writer on its declared profile'
+    if ($fresh.refusals.Count) { Write-Output $fresh.refusals }
     foreach ($tied in 'plan/own-save','cavalier-own-cold') {
         foreach ($prepend in $false,$true) {
             Refuse "$tied simultaneous pass and failure (failure first $prepend)" 'ambiguous launch chronology' {

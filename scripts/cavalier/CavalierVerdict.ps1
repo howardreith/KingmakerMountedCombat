@@ -50,7 +50,8 @@ $KmcVerdictFiles = @(
 # Besides those: the budget entry says completed, with start, end and batch; a review's run record ended in order on a clean snapshot; launcher-failure.json
 # and profile-recovery.json are records of a failure, and a pass has neither.
 function Test-KmcVerdictMinimalOwn([string]$Run) {
-    return $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10'
+    return $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10',
+        'cav08-plan-own-save-10','cav08-own-cold-19','cav08-own-cold-20','cav08-plan-lion-keep-04','cav08-lion-cold-04'
 }
 function Get-KmcVerdictNeeds([string]$Selection, [bool]$Rewrite, [string]$Run = '') {
     $kinds = @('launch') + @(if ($Selection -cne 'cavalier-isolated-paladin') { 'display' }) + @(if ($Selection -ceq $KmcVerdictObserved) { 'absent' } else { 'mod' }) + @(if ($Selection -ceq 'cavalier-public-base' -or (Test-KmcVerdictMinimalOwn $Run)) { 'base' }) + @(if ($Rewrite) { 'rewrite' })
@@ -81,36 +82,58 @@ $KmcVerdictBeyond = @(
 $script:KmcVerdictLab = $null; $script:KmcVerdictAnswers = @{}; $script:KmcVerdictSources = @{}; $script:KmcVerdictFacts = @{}
 
 function Get-KmcVerdictContract([string]$Path = $KmcVerdictContractPath) { return (Read-KmcVerdictJson $Path) }
-# Extra controls exercise the rebuilt level-one Lion, outside the scored OWN
-# observations. Keep their own chronology while replaying the real scenarios.
-function Test-KmcVerdictLionControls($Held, $Refusals, $Gaps) {
-    if (!$Held.ContainsKey('plan/lion-keep') -and !$Held.ContainsKey('lion/reload')) { return }
-    $writers = @($Held['plan/lion-keep'] | Where-Object { $null -ne $_ })
-    $loads = @($Held['lion/reload'] | Where-Object { $null -ne $_ })
-    if ($writers.Count -gt 1 -or $loads.Count -gt 1 -or
-        ($writers.Count -and $writers[0].runId -cne 'cav08-plan-lion-keep-03') -or
-        ($loads.Count -and $loads[0].runId -cne 'cav08-lion-cold-03')) {
-        $Refusals.Add('Unknown or duplicate Lion control identity.')
-        return
+# Neither pair adds to the matrix. Require a completed save and a later
+# independent load. Keep each failed attempt, even in a subsequent batch.
+function Test-KmcVerdictControls($Held, $Refusals, $Gaps, [switch]$Comparison) {
+    if ($Comparison) {
+        $label = 'Mammoth'
+        $write = 'cavalier-mammoth-save'; $read = 'cavalier-mammoth-cold'
+        $pairs = @{ 'cav08-mammoth-save-01'='cav08-mammoth-cold-01'; 'cav08-mammoth-save-02'='cav08-mammoth-cold-02' }
+    } else {
+        $label = 'Lion'
+        $write = 'plan/lion-keep'; $read = 'lion/reload'
+        $pairs = @{ 'cav08-plan-lion-keep-03'='cav08-lion-cold-03'; 'cav08-plan-lion-keep-04'='cav08-lion-cold-04'; 'cav08-plan-lion-keep-05'='cav08-lion-cold-05' }
     }
-    if ($writers.Count -and $writers[0].result -ceq 'PASS' -and $writers[0].producer -cne 'cav02-foundation-horse-01') {
-        $Refusals.Add('Wrong foundation for the rebuilt Lion.')
+    $writers = @($Held[$write] | Where-Object { $null -ne $_ } | Sort-Object started)
+    $loads = @($Held[$read] | Where-Object { $null -ne $_ } | Sort-Object started)
+    foreach ($group in @(@{rows=$writers; allowed=$pairs.Keys},@{rows=$loads; allowed=$pairs.Values})) {
+        $seen = @{}
+        foreach ($item in $group.rows) {
+            if ($item.runId -cnotin $group.allowed -or $seen.ContainsKey($item.runId)) {
+                $Refusals.Add("Unknown or duplicate $label control identity.")
+                return
+            }
+            $seen[$item.runId]=$true
+        }
     }
-    if (!$loads.Count -or $loads[0].result -cne 'PASS') {
-        $Gaps.Add('Lion cold retention is unproved. Next: establish an ordinary Lion save and its own cold reload.')
+    foreach ($item in $writers) {
+        if ($item.result -cne 'PASS') { continue }
+        $foundation = if ($Comparison) { '' } elseif (Test-KmcVerdictMinimalOwn $item.runId) { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }
+        if ($item.producer -cne $foundation) { $Refusals.Add("Wrong foundation for the $label control.") }
     }
-    if (!$loads.Count) { return }
-    $load = $loads[0]
-    if (!$writers.Count -or $writers[0].result -cne 'PASS' -or !$writers[0].ended -or $writers[0].ended -ge $load.started -or
-        ($load.result -ceq 'PASS' -and ($load.producer -cne $writers[0].runId -or $load.inventory -cnotmatch '^[a-f0-9]{64}$' -or $load.inventory -cne $writers[0].inventory))) {
-        $Refusals.Add('Missing prior matching Lion producer.')
+    if (!$loads.Count -or $loads[-1].result -cne 'PASS' -or ($writers.Count -and $pairs[$writers[-1].runId] -cne $loads[-1].runId)) {
+        $Gaps.Add("$label cold retention is unproved. Qualify the latest $write and its own $read.")
+    }
+    foreach ($load in $loads) {
+        $prior = @($writers | Where-Object { $pairs[$_.runId] -ceq $load.runId })
+        if ($prior.Count -ne 1 -or $prior[0].result -cne 'PASS' -or !$prior[0].ended -or $prior[0].ended -ge $load.started -or
+            ($load.result -ceq 'PASS' -and ($load.producer -cne $prior[0].runId -or $load.inventory -cnotmatch '^[a-f0-9]{64}$' -or $load.inventory -cne $prior[0].inventory))) {
+            $Refusals.Add("Missing prior matching $label producer.")
+        }
+    }
+    if ($Comparison -and $loads.Count -and $loads[-1].result -ceq 'PASS') {
+        $present = @($Held['plan/own-save'] | Where-Object { $null -ne $_ -and !(Test-KmcVerdictMinimalOwn $_.runId) } | Sort-Object started)
+        if (!$present.Count -or $present[-1].result -cne 'PASS' -or $present[-1].inventory -cne $loads[-1].inventory) {
+            $Gaps.Add('The non-Cavalier comparison needs a matching mod-present OWN writer and roster.')
+        }
     }
 }
+function Test-KmcVerdictLionControls($Held, $Refusals, $Gaps) { Test-KmcVerdictControls $Held $Refusals $Gaps }
 
 function Get-KmcVerdictSelections($Contract) {
     # The producer has no matrix point by itself. The cold runs depend on its exact passing save.
     $named = @($Contract.points | ForEach-Object { foreach ($way in @($_.shown)) { [string]@($way)[0] } })
-    if ('cavalier-own-cold' -cin $named) { $named += 'plan/own-save' }
+    if ('cavalier-own-cold' -cin $named) { $named += 'plan/own-save','plan/lion-keep','lion/reload','cavalier-mammoth-save','cavalier-mammoth-cold' }
     return @($named | Sort-Object -Unique)
 }
 
@@ -677,7 +700,7 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         }
         if ($null -ne $loader -and ((Read-KmcVerdict $loader 'runId') -cne $run -or (Read-KmcVerdict $loader 'commit') -cne $Candidate.commit -or (Read-KmcVerdict $loader 'dllSha256') -cne $Candidate.dllSha256 -or (Read-KmcVerdict $loader 'dllMvid') -cne $Candidate.dllMvid -or (Read-KmcVerdict $loader 'scenario') -cne (Read-KmcVerdict $request 'scenario') -or $process -ceq '' -or [string](Read-KmcVerdict $loader 'observations.processId') -cne $process)) { $wrong.Add('runtime-loader-inventory.json is not of this run and its process') }
         if ($null -ne $loader -and ((Read-KmcVerdict $loader 'status') -cne 'PASS' -or -not (Test-KmcVerdictNone $loader 'errors') -or !(Test-KmcVerdictTrue $loader 'observations.capturedInNativeProcess'))) { $wrong.Add('runtime-loader-inventory.json does not say that it was taken whole, inside the game') }
-        if ($claimed -ceq 'PASS' -and $Selection -cin 'plan/own-save','plan/lion-keep','cavalier-own-cold') {
+        if ($claimed -ceq 'PASS' -and $Selection -cin 'plan/own-save','plan/lion-keep','cavalier-own-cold','cavalier-mammoth-save','cavalier-mammoth-cold') {
             try { $outcome.inventory = Get-KmcVerdictOwnInventory $loader $Candidate (Test-KmcVerdictMinimalOwn $run) $ValidatorTest }
             catch { $wrong.Add('OWN loader inventory refused: ' + $_.Exception.Message) }
         }
@@ -1027,9 +1050,6 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
 
     # Cases: one for each selection of the contract, with every attempt on this candidate.
     $cases = @(Read-KmcVerdictList $Ledger 'cases'); $selections = @(Get-KmcVerdictSelections $contract); $state = @{}; $next = @{}; $why = @{}; $shown = @{}; $held = @{}
-    if (@($cases | Where-Object { (Read-KmcVerdict $_ 'selection') -cin 'plan/lion-keep','lion/reload' }).Count) {
-        $selections += 'plan/lion-keep','lion/reload'
-    }
     $entries = New-Object Collections.Generic.List[string]; $listedRuns = New-Object Collections.Generic.List[string]; $sessions = New-Object Collections.Generic.List[string]
     if ($cases.Count -eq 0) { $refusals.Add('The ledger holds no cases.') }
     foreach ($selection in $selections) { if (@($cases | Where-Object { [string](Read-KmcVerdict $_ 'selection') -ceq $selection }).Count -ne 1) { $refusals.Add('The ledger does not have exactly one case ' + $selection + '.') } }
@@ -1046,7 +1066,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             }
             if ($null -eq $candidate) { $refusals.Add($name + 'an attempt without a sound candidate proves nothing.'); continue }
             $scenarioSelection = if ($selection -ceq 'lion/reload') { 'cavalier-own-cold' } else { $selection }
-            if ($selection -ceq 'cavalier-own-cold' -and $run -cnotmatch '^cav08-own-cold-(0[1-9]|10)$') {
+            if ($selection -ceq 'cavalier-own-cold' -and $run -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[012])$') {
                 $refusals.Add($name + 'not a scored ownership run.'); $sound = $false
             }
             $check = $(if ($manual) { Test-KmcVerdictPlay $attempt $selection $candidate $LabRoot $ValidatorTest $launches (Read-KmcVerdict $contract 'manualSession') } else { Test-KmcVerdictRun $attempt $scenarioSelection $candidate $LabRoot $ValidatorTest $launches })
@@ -1091,6 +1111,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
     }
 
     Test-KmcVerdictLionControls $held $refusals $gaps
+    Test-KmcVerdictControls $held $refusals $gaps -Comparison
     # PRE is the earlier fixture, independent of the new saves. Check REM before its consumer.
     foreach ($consumer in 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
         $source = if ($consumer -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }
@@ -1115,7 +1136,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $writers = @{}
         # The first matched controls and the separate freeze share the same four
         # requirements. The latest writer and both latest loads must agree.
-        foreach ($suffix in '0[127]','0[348]','0[59]','(?:06|10)') {
+        foreach ($suffix in '(?:0[127]|21)','(?:0[348]|22)','(?:0[59]|19)','(?:06|10|20)') {
             $mode = @($runs | Where-Object { $_.runId -cmatch ('^cav08-own-cold-' + $suffix + '$') } | Sort-Object started)
             if (-not $mode.Count -or $mode[-1].result -cne 'PASS') {
                 $gaps.Add('OWN needs both real-time and turn-based cold passes for each profile. Next: run ' + $suffix + ' from its qualified producer.')
@@ -1137,8 +1158,10 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
             $shown['cavalier-own-cold'] = @($shown['cavalier-own-cold'] | Where-Object { $_ -cin $last.shown })
         }
         foreach ($cold in @($runs | Where-Object { $_.result -ceq 'PASS' })) {
-            if ($cold.runId -cnotmatch '^cav08-own-cold-(0[1-9]|10)$') { $refusals.Add('Unknown OWN cold identity.'); continue }
-            $producer = 'cav08-plan-own-save-0' + @(1,2,1,2,3,3,4,4,5,5)[[int]$Matches[1] - 1]
+            if ($cold.runId -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[012])$') { $refusals.Add('Unknown OWN cold identity.'); continue }
+            $n = [int]$Matches[1]
+            $writerId = if ($n -in 19,20) { 10 } elseif ($n -in 21,22) { 11 } else { @(1,2,1,2,3,3,4,4,5,5)[$n - 1] }
+            $producer = 'cav08-plan-own-save-{0:00}' -f $writerId
             $foundation = if (Test-KmcVerdictMinimalOwn $producer) { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }
             if ($cold.producer -cne $producer -or
                 @($held['plan/own-save'] | Where-Object { $_.runId -ceq $producer -and $_.producer -ceq $foundation -and $cold.inventory -cmatch '^[0-9a-f]{64}$' -and $_.inventory -ceq $cold.inventory -and $_.result -ceq 'PASS' -and $null -ne $_.ended -and $_.ended -lt $cold.started }).Count -ne 1) {

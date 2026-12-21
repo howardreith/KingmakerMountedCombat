@@ -50,6 +50,10 @@ function New-Package([string]$Name, [string]$Commit, [byte[]]$Dll) {
 function Get-RunPath([string]$Run, [string]$Leaf) { return (Join-Path $lab ('runtime-evidence\' + $Run + '\' + $Leaf)) }
 function Get-ReceiptPath([string]$Run, [string]$Kind = 'run-transactions') { return (Join-Path $lab ('runtime-state\' + $Kind + '\' + $Run + '.json')) }
 function Get-RunName([string]$Selection) {
+    if ($Selection -ceq 'plan/lion-keep') { return 'cav08-plan-lion-keep-05' }
+    if ($Selection -ceq 'lion/reload') { return 'cav08-lion-cold-05' }
+    if ($Selection -ceq 'cavalier-mammoth-save') { return 'cav08-mammoth-save-01' }
+    if ($Selection -ceq 'cavalier-mammoth-cold') { return 'cav08-mammoth-cold-01' }
     if ($Selection -ceq 'plan/own-save') { return 'cav08-plan-own-save-01' }
     if ($Selection -ceq 'cavalier-own-cold') { return 'cav08-own-cold-01' }
     return ('synthetic-' + $Selection.Replace('/', '-') + '-01')
@@ -72,11 +76,14 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     $head = [ordered]@{ synthetic = $note; schemaVersion = 1; runId = $Run; scenario = $scenario; commit = $script:commit; dllSha256 = $script:dll; dllMvid = 'synthetic-mvid'; transactionToken = $token }
     $request = [ordered]@{ branch = 'codex/mounted-combat-cavalier-sprint08-' + $script:commit.Substring(0,8) }; foreach ($key in $head.Keys) { $request[$key] = $head[$key] }
     if ($isPlan) { $request.cavalierPlan = [ordered]@{ name = $Selection.Substring(5); sha256 = (Get-Text $Selection) } }
-    if ($Selection -ceq 'cavalier-own-cold') {
-        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-own-cold-09','cav08-own-cold-10') { 'cav08-plan-own-save-05' } elseif ($Run -cin 'cav08-own-cold-07','cav08-own-cold-08') { 'cav08-plan-own-save-04' } elseif ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
+    if ($Run -ceq 'cav08-lion-cold-05') { $request.cavalierCold = [ordered]@{ producerRunId = 'cav08-plan-lion-keep-05' } }
+    elseif ($Selection -ceq 'plan/lion-keep') { $request.cavalierCold = [ordered]@{ producerRunId = 'cav02-foundation-horse-01' } }
+    elseif ($Selection -ceq 'cavalier-mammoth-cold') { $request.cavalierCold = [ordered]@{ producerRunId = 'cav08-mammoth-save-01' } }
+    elseif ($Selection -ceq 'cavalier-own-cold') {
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-own-cold-19','cav08-own-cold-20') { 'cav08-plan-own-save-10' } elseif ($Run -cin 'cav08-own-cold-21','cav08-own-cold-22') { 'cav08-plan-own-save-11' } elseif ($Run -cin 'cav08-own-cold-09','cav08-own-cold-10') { 'cav08-plan-own-save-05' } elseif ($Run -cin 'cav08-own-cold-07','cav08-own-cold-08') { 'cav08-plan-own-save-04' } elseif ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
     }
     if ($Selection -ceq 'plan/own-save') {
-        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05') { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }) }
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10') { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }) }
     }
     if ($Selection -cin 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
         $parent = if ($Selection -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }
@@ -102,7 +109,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     Write-Json (Get-RunPath $Run 'profile-cache-changes.json') ([ordered]@{ synthetic = $note; runId = $Run; snapshotProfileDigest = (Get-Text 'one and the same profile'); acceptedNativeCacheChanges = @(); profileBytesRestoredExactly = $true })
     Write-Json (Get-RunPath $Run 'isolated-campaign-root.json') ([ordered]@{ synthetic = $note; runId = $Run; root = 'X:\lab\runtime-staging\persistence-' + $Run; savedGames = @(); unexpectedLeaves = @() })
     $rewrite = [ordered]@{ runId = $Run; scenario = $scenario; path = 'another mod''s list'; restoredSha256 = $b64; quarantinedSha256 = $c64 }; Write-Json (Get-RunPath $Run 'startup-smoke-quarantined-write.json') $rewrite
-    $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base' -or $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10'
+    $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base' -or $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10','cav08-plan-own-save-10','cav08-own-cold-19','cav08-own-cold-20'
     if (-not $observer) {
         $mods = @([ordered]@{ id='KingmakerMountedCombat';enabled=$true;active=$true })
         $assemblies = @([ordered]@{ name='KingmakerMountedCombat';fullName='KingmakerMountedCombat, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null';dynamic=$false;location='X:\lab\candidate';mvid='synthetic-mvid';sha256=$script:dll })
@@ -236,7 +243,7 @@ $NewSet = {
     }
     foreach ($selection in @($plans | Where-Object { $null -eq (Read-KmcVerdict $contract ('plans.' + $_.Substring(5))) })) { $actors = [ordered]@{}; $n = 0; foreach ($build in $builds[$selection]) { $n++; $actors['a' + $n] = $build }; $steps = @(foreach ($turns in $modes[$selection]) { [ordered]@{ do = 'mode'; turnBased = $turns } })
         Write-Json (Join-Path $source ('scripts\runtime\cavalier-plans\' + $selection.Substring(5) + '.json')) ([ordered]@{ synthetic = $note; name = $selection.Substring(5); actors = $actors; cases = @($wanted[$selection] | Where-Object { $_ -clike 'case *' } | ForEach-Object { $_.Substring(5) }); steps = $steps }) }
-    Write-Json (Join-Path $source 'scripts\runtime\cavalier-plans\manifest.json') ([ordered]@{ schema = 1; plans = @($plans | ForEach-Object { [ordered]@{ name = $_.Substring(5); sha256 = (Get-Text $_); runs = @((Get-RunName $_), ((Get-RunName $_) -replace '01$', '02')) + @(if ($_ -ceq 'plan/own-save') { 'cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05' }) } }) })
+    Write-Json (Join-Path $source 'scripts\runtime\cavalier-plans\manifest.json') ([ordered]@{ schema = 1; plans = @($plans | ForEach-Object { [ordered]@{ name = $_.Substring(5); sha256 = (Get-Text $_); runs = @((Get-RunName $_), ((Get-RunName $_) -replace '01$', '02')) + @(if ($_ -ceq 'plan/own-save') { 'cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-11' }) } }) })
     Write-Text (Join-Path $source 'scripts\runtime\RuntimeHarness.Common.ps1') ("# $note`nfunction Read-KmcJson([string]`$Path) { return ([IO.File]::ReadAllText(`$Path) | ConvertFrom-Json) }`nfunction Get-KmcSha256([string]`$Path) { return (Get-FileHash -Algorithm SHA256 -LiteralPath `$Path).Hash.ToLowerInvariant() }`n")
     Write-Text (Join-Path $source 'scripts\runtime\Test-KmcObserverResult.ps1') ("# $note`nparam(`$ObserverResultPath,`$RequestPath,`$ObserverRequestPath,`$GameResultPath,[int]`$ExpectedProcessId,`$NotBeforeUtc,`$SourceArchivePath)`n. (Join-Path `$PSScriptRoot 'RuntimeHarness.Common.ps1')`n`$result = Read-KmcJson `$ObserverResultPath`nif (`$result.processId -ne `$ExpectedProcessId -or @(`$result.checks).Count -ne 2 -or `$result.kmcAssemblyLoaded -ne `$false) { throw 'The stand-in observer reader refuses the observer.' }`n" +
         "`$game = `$result.record; foreach (`$row in @(@('observerResultSha256',(Get-KmcSha256 `$ObserverResultPath)),@('observerRequestSha256',(Get-KmcSha256 `$ObserverRequestPath)),@('archiveMembers',[pscustomobject]@{ sourcePath = `$SourceArchivePath }))) { `$game | Add-Member -NotePropertyName `$row[0] -NotePropertyValue `$row[1] }`n[IO.File]::WriteAllText(`$GameResultPath, (ConvertTo-Json -InputObject `$game -Depth 20))`n")
@@ -251,8 +258,9 @@ $NewSet = {
     $dllBytes = $utf8.GetBytes($note); $script:dll = Get-KmcVerdictHash $dllBytes; $package = New-Package 'synthetic' $script:commit $dllBytes; $script:packageHash = $package.packageSha256
     $observer = New-Package 'synthetic-observer' $script:commit ($utf8.GetBytes('observer, ' + $note)); $script:observerHash = $observer.packageSha256
     $minute = 0
-    $cases = foreach ($selection in @($selections | Sort-Object { $_ -ceq 'cavalier-own-cold' }, { $_ -cne 'cavalier-public-create' }, { $_ })) {
+    $cases = foreach ($selection in @($selections | Sort-Object { $_ -cin 'cavalier-own-cold','lion/reload','cavalier-mammoth-cold' }, { $_ -cne 'cavalier-public-create' }, { $_ })) {
         $run = Get-RunName $selection; $minute++; $when = ([DateTimeOffset]'2026-12-19T11:00:00Z').AddMinutes($minute); $manual = $selection -clike 'manual/*'; $native = $(if ($manual) { 'synthetic-manual-session' } else { $selection })
+        if ($selection -ceq 'lion/reload') { $native = 'cavalier-own-cold' }
         [void](Add-Launch $native $run 'completed' $when); New-SyntheticRun $native $run 'PASS' $when.ToString('o') $wanted[$selection]; Write-Budget; $attempt = Get-KmcVerdictAttempt $lab $run
         if ($manual) {
             $record = 'play/' + $run + '.json'; $session = 'play-synthetic-' + $selection.Substring(7).ToLowerInvariant()
