@@ -210,7 +210,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject OwnLook(Game game, CavalierClassGraph graph, UnitEntityData[] all, bool whole)
         {
             var state = OwnState(game, all, whole);
-            if (request.RunId == RuntimeRequest.LionWriter || request.RunId == RuntimeRequest.LionCold)
+            if (RuntimeRequest.KeepsLion(request.RunId) || RuntimeRequest.LoadsLion(request.RunId))
             {
                 var rider = all.Single(u => u.Descriptor.Progression.Classes.Any(c =>
                     c.Archetypes.Any(a => a.AssetGuid == "25d03c8015ffc2c5485ec5a7251a176b")));

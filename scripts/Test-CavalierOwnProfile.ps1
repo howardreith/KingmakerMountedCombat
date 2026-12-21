@@ -33,8 +33,8 @@ foreach ($id in 'cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-ow
 }
 foreach ($id in @(Get-KmcOwnColdAttempts)) {
     $suffix = [int]$id.Substring($id.Length - 2)
-    $expected = if ($id -ceq 'cav08-lion-cold-01') { 0 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
-    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($suffix -in 3,4,6,8,10))) "$id package and mode"
+    $expected = if ($id -cin 'cav08-lion-cold-01','cav08-lion-cold-03') { 0 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
+    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10))) "$id package and mode"
     foreach ($i in 1..6) {
         Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-0' + $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
     }
@@ -112,6 +112,12 @@ Deny-Example { Invoke-ReceiptExample { $result.runtimeLoaderInventorySha256='6' 
 . (Join-Path $PSScriptRoot 'runtime/CavalierOwn.ps1')
 $keeper='cav08-plan-lion-keep-01'
 $reload='cav08-lion-cold-01'
+$rebuilt='cav08-plan-lion-keep-03'
+$rebuiltCold='cav08-lion-cold-03'
+Confirm-Condition ((Test-KmcOwnPair $rebuiltCold $rebuilt) -and (Test-KmcOwnWriter $rebuilt) -and (Get-KmcCavalierPlanSelection $rebuilt).name -ceq 'lion-keep' -and
+    !(Test-KmcOwnMinimal $rebuilt) -and !(Test-KmcOwnMinimal $rebuiltCold) -and !(Test-KmcOwnPair $reload $rebuilt) -and
+    !(Test-KmcOwnPair $rebuiltCold $keeper) -and !(Test-KmcOwnPair 'cav08-own-cold-07' $rebuilt) -and !(Test-KmcOwnTurns $rebuiltCold) -and
+    (Test-KmcPlanFoundation $rebuilt $ordinary $old) -and !(Test-KmcPlanFoundation $rebuilt $clean $pin)) 'matched ordinary Lion checkpoint'
 Confirm-Condition ((Test-KmcOwnPair $reload $keeper) -and !(Test-KmcOwnPair $reload $writer) -and
     !(Test-KmcOwnPair 'cav08-own-cold-05' $keeper) -and !(Test-KmcOwnPair 'CAV08-LION-COLD-01' $keeper)) 'Lion-only writer and consumer'
 Confirm-Condition ((Test-KmcOwnProfile 'cavalier-plan' $keeper $true $false) -and (Test-KmcOwnProfile 'cavalier-own-cold' $reload $true $false) -and
@@ -122,7 +128,7 @@ $spawn = @(($declared.text | ConvertFrom-Json).steps | Where-Object id -ceq 'spa
 Confirm-Condition ($spawn.Count -eq 1 -and $spawn[0].of -ceq 'second' -and $spawn[0].actor -ceq 'second' -and
     $spawn[0].min -ge 6 -and $spawn[0].max -le 10 -and $null -eq (Get-KmcPlanField $spawn[0] 'lane')) 'hostile clear of the mounted destination'
 Confirm-Condition ($declared.name -ceq 'lion-keep' -and (Get-KmcCavalierPlannedScenario $reload) -ceq 'cavalier-own-cold') 'reviewed Lion plan and cold load'
-$mounted = @{ id='acfd797053914dc680bc63a2804468d3'; generation=2; rider='r'; mount='h'; state='Mounted'; seated=$true; riderAt=1,2,3; mountAt=1,2,3 }
+$mounted = [pscustomobject]@{ id='acfd797053914dc680bc63a2804468d3'; generation=2; rider='r'; mount='h'; state='Mounted'; seated=$true; riderAt=1,2,3; mountAt=1,2,3 }
 $order = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1'
 $horse = '4016c7db400ab721ff125aef9e65e202'
 $animal = @{id='h'; ref=1; master='r'; type=$horse; destroyed=$false; pendingDestroy=$false; inState=$true; controls=@()}

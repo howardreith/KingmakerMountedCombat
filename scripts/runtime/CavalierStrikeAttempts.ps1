@@ -44,8 +44,8 @@ function Test-KmcBoundProducerRun([string]$RunId) { return $RunId -cin @(Get-Kmc
 # One isolated Manual per guarded writer. The two OWN profiles have separate
 # real-time and turn-based consumers. The Lion reload uses neither OWN writer.
 $script:KmcOwnLeaf = 'Manual_2_KMC_CAV_OWN.zks'
-function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-lion-keep-01') }
-function Get-KmcOwnColdAttempts { return @('cav08-own-cold-01','cav08-own-cold-02','cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-05','cav08-own-cold-06','cav08-own-cold-07','cav08-own-cold-08','cav08-own-cold-09','cav08-own-cold-10','cav08-lion-cold-01') }
+function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-lion-keep-01','cav08-plan-lion-keep-03') }
+function Get-KmcOwnColdAttempts { return @('cav08-own-cold-01','cav08-own-cold-02','cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-05','cav08-own-cold-06','cav08-own-cold-07','cav08-own-cold-08','cav08-own-cold-09','cav08-own-cold-10','cav08-lion-cold-01','cav08-lion-cold-03') }
 function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10') }
 function Test-KmcOwnMinimal([string]$RunId) { return $RunId -cin @('cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10','cav08-plan-lion-keep-01','cav08-lion-cold-01') }
 function Test-KmcOwnProfile([string]$Scenario,[string]$Id,[bool]$Base,[bool]$Retained) {
@@ -62,7 +62,7 @@ function Test-KmcPlanFoundation([string]$RunId,[string]$Producer,[string]$Sha) {
 }
 function Test-KmcOwnPair([string]$Consumer,[string]$Producer) {
     $index=[array]::IndexOf(@(Get-KmcOwnColdAttempts),$Consumer)
-    return $index -ge 0 -and $Producer -ceq @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-03','cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-05','cav08-plan-lion-keep-01')[$index]
+    return $index -ge 0 -and $Producer -ceq @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-03','cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-05','cav08-plan-lion-keep-01','cav08-plan-lion-keep-03')[$index]
 }
 
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {

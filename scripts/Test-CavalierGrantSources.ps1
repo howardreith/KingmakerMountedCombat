@@ -18,6 +18,7 @@ function New-GrantFixture {
 }
 $examples = @(
     @('GiantAncestery:d9969457005644ccb06bb6ee5e618f6c','AlternativeRacialTraitsSelection0HumanRace:be2a58faae6f480cb2458d755548f4a00HumanRace'),
+    @('HeartoftheFey:4afdad55a60a4eafa598a320ddebcabf','AlternativeRacialTraitsSelection0HumanRace:be2a58faae6f480cb2458d755548f4a00HumanRace'),
     @('FleetOfFoot:69729a2a79e640ffa238bb489d6b2eb0','AlternativeRacialTraitsSelection0HalflingRace:be2a58faae6f480cb2458d755548f4a00HalflingRace'),
     @('FeyThoughtsBaseFeatureHalfling:e3a4d3b93a2c42d68d42c0b878abb2d3','AlternativeRacialTraitsSelection1HalflingRace:be2a58faae6f480cb2458d755548f4a01HalflingRace')
 )

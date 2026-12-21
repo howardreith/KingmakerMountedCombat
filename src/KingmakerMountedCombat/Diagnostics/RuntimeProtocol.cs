@@ -108,14 +108,17 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string MinimalWriter = "cav08-plan-own-save-03";
         private const string NextWriter = "cav08-plan-own-save-04", NextMinimal = "cav08-plan-own-save-05";
         internal const string LionWriter = "cav08-plan-lion-keep-01", LionCold = "cav08-lion-cold-01";
+        private const string PresentLion = "cav08-plan-lion-keep-03", PresentLionCold = "cav08-lion-cold-03";
+        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion;
+        internal static bool LoadsLion(string run) => run == LionCold || run == PresentLionCold;
         private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter;
-        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || CleanWriter(run);
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == PresentLion || CleanWriter(run);
         internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10";
         internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
             run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" :
             run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter :
             run == "cav08-own-cold-07" || run == "cav08-own-cold-08" ? NextWriter :
-            run == "cav08-own-cold-09" || run == "cav08-own-cold-10" ? NextMinimal : run == LionCold ? LionWriter : null;
+            run == "cav08-own-cold-09" || run == "cav08-own-cold-10" ? NextMinimal : run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
         internal static bool Foundation(string run, CavalierColdSource cold) =>

@@ -219,7 +219,7 @@ namespace KingmakerMountedCombat.Diagnostics
             PartyCustody(game);
             party["later"] = PartyLook(game, graph, all);
             var main = game.Player.MainCharacter.Value;
-            var lion = request.RunId == RuntimeRequest.LionCold;
+            var lion = RuntimeRequest.LoadsLion(request.RunId);
             if (!OwnReload) party["probes"] = PartyProbes(graph, all, main, all.First(u => u.UniqueId == request.CavalierCold.OwnerId), request.CavalierCold.ChargeTargetId, party);
             else if (!lion) OwnAnswered(game, all);
             var wait = lion ? PlanWait(PlanControlsSettled, 20, "the settled pair") :

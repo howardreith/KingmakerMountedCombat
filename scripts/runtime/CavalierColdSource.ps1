@@ -197,7 +197,7 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     # The launcher's actual final verdict: exactly one launch entry for this producer, completed (only after its final reader passed).
     # Invoke-KingmakerRuntimeScenario uses the plan name as the second part of the batch key.
     # Test-KmcOwnPair above binds the consumer to the exact declared own-save writer.
-    $producerKey = if ($OwnCheckpoint -and $ProducerRunId -ceq 'cav08-plan-lion-keep-01') { 'cavalier-plan/lion-keep' } elseif ($OwnCheckpoint) { 'cavalier-plan/own-save' } else { $scenario + '/-' }
+    $producerKey = if ($OwnCheckpoint -and $ProducerRunId -cin 'cav08-plan-lion-keep-01','cav08-plan-lion-keep-03') { 'cavalier-plan/lion-keep' } elseif ($OwnCheckpoint) { 'cavalier-plan/own-save' } else { $scenario + '/-' }
     $selection = $producerKey + '/launch/' + $ProducerRunId
     $field = { param($Entry, $Name) $p = $Entry.PSObject.Properties[$Name]; if ($null -eq $p) { '' } else { [string]$p.Value } }
     $entries = @(@($BudgetRecord.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection })

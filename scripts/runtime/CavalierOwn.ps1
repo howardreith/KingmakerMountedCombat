@@ -97,12 +97,13 @@ function Assert-KmcOwnLines([string[]]$Before, [string[]]$After, [string]$What) 
         throw "$What`: $((@($new) + @($left | ForEach-Object { "<= $_" }) | Select-Object -First 3) -join '; ')."
     }
 }
-# These three alternative racial selections use the actual race suffix as
+# These four alternative racial selections use the actual race suffix as
 # part of the serialized asset ID. Keep the full row in every comparison.
 function Test-KmcOwnRacialOrigin($Row) {
     if ($Row[1] -ne 1 -or $Row[3] -isnot [array] -or $Row[3].Count) { return $false }
     $expected = switch -CaseSensitive ($Row[0]) {
         { [string]::Equals($_, 'GiantAncestery:d9969457005644ccb06bb6ee5e618f6c', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection0HumanRace:be2a58faae6f480cb2458d755548f4a00HumanRace' }
+        { [string]::Equals($_, 'HeartoftheFey:4afdad55a60a4eafa598a320ddebcabf', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection0HumanRace:be2a58faae6f480cb2458d755548f4a00HumanRace' }
         { [string]::Equals($_, 'FleetOfFoot:69729a2a79e640ffa238bb489d6b2eb0', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection0HalflingRace:be2a58faae6f480cb2458d755548f4a00HalflingRace' }
         { [string]::Equals($_, 'FeyThoughtsBaseFeatureHalfling:e3a4d3b93a2c42d68d42c0b878abb2d3', [StringComparison]::Ordinal) } { 'AlternativeRacialTraitsSelection1HalflingRace:be2a58faae6f480cb2458d755548f4a01HalflingRace' }
         default { return $false }
@@ -466,7 +467,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
     $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
-    $lion = $Request.runId -ceq 'cav08-plan-lion-keep-01'
+    $lion = $Request.runId -cin 'cav08-plan-lion-keep-01','cav08-plan-lion-keep-03'
     if ($lion) {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount-kept').result.pair
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
@@ -610,7 +611,7 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
 
 # One cold run by itself.
 function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
-    if ($Request.runId -ceq 'cav08-lion-cold-01') { Assert-KmcLionCold $Request $Cold; return }
+    if ($Request.runId -cin 'cav08-lion-cold-01','cav08-lion-cold-03') { Assert-KmcLionCold $Request $Cold; return }
     $p = $Cold.party; $turns = Test-KmcOwnTurns $Request.runId
     Invoke-KmcPartySteps @(
         { if ($p -isnot [pscustomobject] -or $Request.runId -isnot [string] -or $Request.scenario -isnot [string] -or
