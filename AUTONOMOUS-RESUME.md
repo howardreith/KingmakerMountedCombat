@@ -1,3 +1,12 @@
+# Opening Charge draft - 21 December 2026
+
+See [opening Charge](docs/OPENING-CHARGE.md) before resuming this branch.
+Code and tests at `2e536da3` support a real-time precombat order under the
+ordinary mounted checks. Fast and six focused suites passed 9/9 in 3.56 minutes.
+Review identified combat-entry lifetime issues, now corrected offline. Native
+initiative, movement and exact payment remain unverified. Keep the turn-based
+opener and surprise limitations explicit. No release, installation or merge.
+
 # Release 0.2.19 (2026-12-11, owner authorization)
 
 Read CURRENT.md's first section. PR #84 (mounted ranged attacks provoke attacks of opportunity) merged as `1fb7d0a3`;
