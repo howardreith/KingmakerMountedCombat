@@ -122,6 +122,26 @@ namespace KingmakerMountedCombat.Diagnostics
         private static int Identity(object value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
         private static object Field(object value, string name) => value?.GetType().GetField(name, Flags)?.GetValue(value);
 
+        // Read the existing prediction without asking native to simulate another click.
+        internal static JObject CapturePreview(TurnController turn)
+        {
+            var commands = Field(turn, "m_PredictionCommands") as UnitCommands;
+            var predicted = commands?.GetCommand(UnitCommand.CommandType.Standard) as UnitAttack;
+            var preview = Kingmaker.TurnBasedMode.PathVisualizer.Instance;
+            var path = (Field(preview, "m_CurrentPath") as Pathfinding.Path)?.vectorPath;
+            float metres = 0f;
+            if (path != null)
+                for (int i = 1; i < path.Count; i++) metres += Vector3.Distance(path[i - 1], path[i]);
+            return new JObject
+            {
+                ["highlighted"] = (Field(turn, "m_HighlightedUnit") as UnitEntityData)?.UniqueId,
+                ["target"] = predicted?.Target?.UniqueId, ["executor"] = predicted?.Executor?.UniqueId,
+                ["pathPending"] = Field(preview, "m_RequestedPath") != null,
+                ["points"] = path?.Count, ["metres"] = path == null ? (float?)null : metres,
+                ["frame"] = Time.frameCount
+            };
+        }
+
         private void Record(string boundary, UnitEntityData actor, UnitCommand command = null, string detail = null)
         {
             if (caseId == null || !Owns(actor)) return;

@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'CavalierStrikeAttempts.ps1')
+. (Join-Path $PSScriptRoot 'OrdinaryAttackFoundation.ps1')
 # Dot-sourced by the launcher and the final reader; it sets no strict mode of its own.
 
 # The Cavalier isolated-create evidence contract, shared by the final reader (Test-RuntimeResult.ps1) and the cold reload's producer
@@ -92,7 +93,7 @@ function Assert-KmcChargeLineage([string]$Consumer,[string]$Producer) {
 # ledger (Cavalier Sprint 03, 17 December 2026). Explicit and case-sensitive: only this producer, only its declared ledger, and
 # only when the current ledger holds no entry for it. The single-completed-launch rule is unchanged.
 function Get-KmcCavalierProducerLedger([string]$LabRoot, [string]$ProducerRunId) {
-    $declared = [ordered]@{ 'cav02-foundation-horse-01' = 'cavalier-sprint02-20261214' }
+    $declared = [ordered]@{ 'cav02-foundation-horse-01' = 'cavalier-sprint02-20261214'; 'cav08-minimal-horse-02' = 'cavalier-sprint08-20261220' }
     if (@($declared.Keys) -cnotcontains $ProducerRunId) { return $null }
     $budgetId = [string]$declared[$ProducerRunId]
     $path = Join-Path (Join-Path (Join-Path $LabRoot 'runtime-state') 'workflow-budgets') ($budgetId + '.json')
@@ -104,6 +105,13 @@ function Get-KmcCavalierProducerLedger([string]$LabRoot, [string]$ProducerRunId)
 }
 
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId,[switch]$PartyCheckpoint) {
+    $ordinary = Test-KmcOrdinaryRun $ConsumerRunId
+    if ($ordinary -or $ProducerRunId -ceq 'cav08-minimal-horse-02') {
+        if (!$ordinary -or $SpentCheckpoint -or $ChargeCheckpoint -or $PartyCheckpoint -or
+            !(Test-KmcAttackFoundation $ConsumerRunId $ProducerRunId $ExpectedSha256)) { throw 'Unbound minimal Horse source.' }
+        $BudgetRecord = Get-KmcCavalierProducerLedger $LabRoot $ProducerRunId
+        if (!$BudgetRecord) { throw 'Missing minimal Horse ledger.' }
+    }
     if ($ChargeCheckpoint) {Assert-KmcChargeLineage $ConsumerRunId $ProducerRunId}
     if ($PartyCheckpoint -and ($SpentCheckpoint -or $ChargeCheckpoint -or !(Test-KmcPartyPair $ConsumerRunId $ProducerRunId))) {throw 'The party checkpoint does not belong to this cold attempt.'}
     if ($ChargeCheckpoint -and ($SpentCheckpoint -or $ProducerRunId -cnotin (Get-KmcStrikeAttempts Save))) {throw 'Expected the dedicated charge producer.'}
@@ -134,6 +142,12 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     }
     if ($entries.Count -ne 1 -or (& $field $entries[0] 'status') -cne 'completed') {
         throw ('The cold producer launcher did not complete successfully (ledger entries ' + $entries.Count + ', status ' + $(if ($entries.Count -eq 1) { & $field $entries[0] 'status' } else { '-' }) + ').')
+    }
+    if ($ordinary) {
+        $launches = @($BudgetRecord.entries | Where-Object { $null -ne $_ -and (& $field $_ 'selection').EndsWith('/launch/' + $ProducerRunId, [StringComparison]::OrdinalIgnoreCase) })
+        if ($launches.Count -ne 1 -or (& $field $entries[0] 'batchKey') -cne 'cavalier-isolated-create/-' -or
+            $entries[0].launch -isnot [bool] -or !$entries[0].launch) { throw 'Ambiguous minimal Horse launch.' }
+        Assert-KmcOrdinaryIsolation $LabRoot $evidence $producerRequest $producerGame $producerResult
     }
     if ($ChargeCheckpoint -or $PartyCheckpoint) {
         return Get-KmcVerifiedSpentManual $LabRoot $evidence $ProducerRunId $ExpectedSha256 $producerRequest $producerResult $producerGame -ChargeCheckpoint:$ChargeCheckpoint -PartyCheckpoint:$PartyCheckpoint
@@ -169,7 +183,13 @@ function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
 
 # The combat fixture consumes the independently verified L1 Manual. Ordinary cold still requires
 # producer and consumer to have identical candidates. All underlying producer checks run in both cases.
-function Assert-KmcCavalierCombatProducer($Source) {
+function Assert-KmcCavalierCombatProducer($Source,[string]$ConsumerRunId) {
+    if (Test-KmcOrdinaryRun $ConsumerRunId) {
+        if (!(Test-KmcAttackFoundation $ConsumerRunId $Source.request.producerRunId $Source.request.manual.sha256) -or
+            $Source.commit -cne '302944728be2744634a68f67e3fcc4afd9a7b340' -or
+            $Source.dllSha256 -cne '5bd1e8628e7803b86d8382b749a7946d775298153ae84b63d5a76e75ba9ccd3a') { throw 'Minimal combat fixture needs the exact clean foundation.' }
+        return
+    }
     if ($Source.request.producerRunId -cne 'cav02-foundation-horse-01' -or
         $Source.commit -cne '0dd0aeef1c36f1365c45e8652aad9ab119386076' -or
         $Source.dllSha256 -cne 'f17b756b4acc1693ba3724d1fd2de0155ce9d3ecf8e0b1d52a08238d02abea0f' -or

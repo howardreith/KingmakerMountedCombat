@@ -107,6 +107,16 @@ namespace KingmakerMountedCombat.Diagnostics
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
+        internal static bool AttackFoundation(string run, CavalierColdSource source)
+        {
+            if (run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
+                run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02")
+                return source?.ProducerRunId == "cav08-minimal-horse-02" &&
+                    source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
+            return source?.ProducerRunId == "cav02-foundation-horse-01" &&
+                source.Manual?.Sha256 == "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
+        }
+
         internal static bool IsDeclaredCavalierCombat(string scenario, string run)
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";
@@ -725,8 +735,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (IsCavalierCombatScenario(Scenario) &&
                 (!IsDeclaredCavalierCombat(Scenario, RunId) ||
-                CavalierCold?.ProducerRunId != "cav02-foundation-horse-01" ||
-                CavalierCold?.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"))
+                !AttackFoundation(RunId, CavalierCold)))
                 errors.Add("The combat fixture requires the declared run and verified foundation Manual.");
             if ((Scenario == CavalierPlanScenario) != (CavalierPlan != null) || CavalierPlan != null && !CavalierPlan.Exact)
                 errors.Add("The plan scenario, and only it, carries one reviewed plan and its manifest, each exactly its declared hash.");

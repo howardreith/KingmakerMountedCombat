@@ -437,8 +437,7 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-challenge-life' -and $request.runId -cnotin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) -or
         ($request.scenario -ceq 'cavalier-challenge-spent' -and $request.runId -cnotin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) -or
         ($request.scenario -ceq 'cavalier-challenge-rules' -and $request.runId -cnotin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) -or
-        $request.cavalierCold.producerRunId -cne 'cav02-foundation-horse-01' -or
-        $request.cavalierCold.manual.sha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba')) {
+        !(Test-KmcAttackFoundation $request.runId $request.cavalierCold.producerRunId $request.cavalierCold.manual.sha256))) {
         throw 'The combat fixture request does not match the declared run and foundation Manual.'
     }
     if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) {

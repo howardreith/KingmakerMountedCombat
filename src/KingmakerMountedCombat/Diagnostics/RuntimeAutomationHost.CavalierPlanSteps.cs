@@ -124,6 +124,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var width = mover.View.Corpulence + .4f;
             var strangers = game.State.Units.Where(u => u.IsInGame && u.View != null && PlanName(u) == null).ToArray();
             var others = planUnits.Values.Where(u => u.IsInState && u != rider && u != mover).ToArray();
+            var name = (string)planDocument["name"];
+            var rankRise = name == "reach-tb" || name == "reach-rt";
+            var bestRise = float.NegativeInfinity;
+            Vector3 bestHome = default(Vector3), bestEnd = default(Vector3), bestBack = default(Vector3);
+            List<Vector3> bestTaken = null;
             foreach (var home in PlacementOrigins(mover.Position, 4f, 8f, 12f, 16f, 22f))
                 for (var angle = 0; angle < 360; angle += 15)
                 {
@@ -131,16 +136,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     var side = Vector3.Cross(Vector3.up, along);
                     Vector3 end, back;
                     if (!PlanGround(home + along * length, out end) || ObstacleAnalyzer.TraceAlongNavmesh(home, end) != end || !PlanGround(home - along * 2.2f, out back)) continue;
-                    // On the crowded plans prefer a rise under the disposable
-                    // enemy and a walkable rear lane. This is setup only. The
-                    // first measured weapon gate decides whether a retreat is required.
-                    var crowded = (string)planDocument["name"] == "crowded-tb" || (string)planDocument["name"] == "crowded-rt";
-                    if (crowded)
+                    // Rank terrain only for the independent reach plan. A rise
+                    // never certifies rejection. Score the settled gate instead.
+                    float rise = 0f;
+                    if (rankRise)
                     {
                         Vector3 near;
                         if (!PlanGround(home + along * 1.6f, out near) ||
-                            PlanOnSurface(near).y - PlanOnSurface(home).y < .7f ||
                             BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(home, back), back) > .05f) continue;
+                        rise = PlanOnSurface(near).y - PlanOnSurface(home).y;
+                        if (rise <= bestRise) continue;
                     }
                     // The same flank test as the product's charge policy (MountedChargeGeometry.FootprintClear), over the whole lane.
                     if (!Enumerable.Range(0, 12).All(m =>
@@ -160,19 +165,30 @@ namespace KingmakerMountedCombat.Diagnostics
                             break;
                         }
                     if (taken.Count != others.Length) continue;
-                    planHome = home;
-                    planLaneEnd = end;
-                    mover.Position = home;
-                    rider.Position = back;
-                    for (var i = 0; i < others.Length; i++) others[i].Position = taken[i];
-                    result["injected"] = true;
-                    result["home"] = StrikeXYZ(home);
-                    result["end"] = StrikeXYZ(end);
-                    return PlanFrames(10);
+                    bestHome = home;
+                    bestEnd = end;
+                    bestBack = back;
+                    bestTaken = taken;
+                    bestRise = rise;
+                    if (!rankRise) return PlaceArena();
                 }
-            if ((string)planDocument["name"] == "crowded-tb" || (string)planDocument["name"] == "crowded-rt")
-                throw new InvalidOperationException("UNQUALIFIED D2. No clear uphill lane and retreat on this surface.");
-            throw new InvalidOperationException("No clear lane for the plan's arena");
+            if (bestTaken == null)
+                throw new InvalidOperationException(rankRise ? "UNQUALIFIED D2. No clear lane and retreat." : "No clear lane for the plan's arena");
+            return PlaceArena();
+
+            IEnumerator PlaceArena()
+            {
+                planHome = bestHome;
+                planLaneEnd = bestEnd;
+                mover.Position = bestHome;
+                rider.Position = bestBack;
+                for (var i = 0; i < others.Length; i++) others[i].Position = bestTaken[i];
+                result["injected"] = true;
+                result["home"] = StrikeXYZ(bestHome);
+                result["end"] = StrikeXYZ(bestEnd);
+                if (rankRise) result["terrainRise"] = bestRise;
+                return PlanFrames(10);
+            }
         }
 
         private Vector3 PlanLanePoint(float distance)
@@ -676,7 +692,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanReady(actor, full);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
                 var name = (string)planDocument["name"];
-                var crowd = name == "crowded-tb" || name == "crowded-rt";
+                var crowd = name == "crowded-tb" || name == "crowded-rt" ||
+                    name == "ordinary-tb" || name == "ordinary-rt" || name == "reach-tb" || name == "reach-rt";
                 var samples = crowd ? new JArray() : null;
                 var origin = mount.Position;
                 var victim = target.Position;
@@ -684,6 +701,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 bool displaced = false, released = false;
                 MountedPairAttackCommand observed = null;
                 UnitMoveTo carrier = null;
+                UnitMoveTo lastCarrier = null;
+                var riderDispatches = pair.StockAttackRiderDispatchCount;
+                var mountDispatches = pair.StockAttackMountDispatchCount;
                 UnitCommand previousSlot = null;
                 bool slotLive = false;
                 Vector3? stopped = null;
@@ -700,6 +720,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (turn != null)
                             {
                                 input.Predict(turn);
+                                result["preview"] = NativeOrdinaryAttackTrace.CapturePreview(turn);
                                 result["predictionRadius"] = turn.ActionsStates.ApproachRadius;
                                 result["step"] = turn.EnabledFiveFootStep;
                                 result["full"] = turn.EnabledFullAttack;
@@ -715,7 +736,18 @@ namespace KingmakerMountedCombat.Diagnostics
                             };
                             MountedPairSingleAttack.ObservedTarget = target.UniqueId;
                         }
+                        var issued = pair.StockAttackIntentStartCount;
                         result["clicked"] = input.Click();
+                        if (crowd)
+                        {
+                            result["inputKind"] = "assigned";
+                            result["ignored"] = input.Ignored;
+                            result["handler"] = input.Handler;
+                            result["routed"] = pair.CurrentStockIntentTarget?.UniqueId;
+                            result["observation"] = pair.LastStockAttackObservation;
+                            result["intentStartsAtClick"] = pair.StockAttackIntentStartCount - issued;
+                            result["intentsBefore"] = issued;
+                        }
                     }
                     yield return PlanWait(() =>
                     {
@@ -734,8 +766,11 @@ namespace KingmakerMountedCombat.Diagnostics
                             captureGate || (!displaced && moved) || (!released && release);
                         if (!displaced && BannerDistance(mount.Position, victim) < BannerDistance(origin, victim) - .001f)
                             result["inwardFirst"] = true;
-                        if (carrier != null && move == null) stopped = mount.Position;
-                        if (stopped.HasValue && BannerDistance(mount.Position, stopped.Value) > .01f)
+                        if (move != null) lastCarrier = move;
+                        var terminal = CrowdedMoveEnd.Capture(CavalierPlanTrace.Id(lastCarrier),
+                            lastCarrier?.IsFinished == true, lastCarrier?.Result.ToString(), command?.StoppedInRange(lastCarrier) == true);
+                        if (terminal != null && !stopped.HasValue) { stopped = mount.Position; transition = true; }
+                        if (stopped.HasValue && Vector3.Distance(mount.Position, stopped.Value) > .01f)
                             result["unownedTravel"] = true;
                         if (Vector3.Distance(victim, target.Position) > .01f)
                             result["targetMoved"] = true;
@@ -749,10 +784,17 @@ namespace KingmakerMountedCombat.Diagnostics
                                 ["heading"] = mount.Orientation, ["target"] = StrikeXYZ(target.Position),
                                 ["destination"] = move == null ? null : StrikeXYZ(move.ApproachPoint),
                                 ["slot"] = CavalierPlanTrace.Id(slot), ["live"] = live,
+                                ["end"] = terminal == null ? null : JObject.FromObject(terminal),
+                                ["debt"] = new JArray(actor.CombatState.Cooldown.StandardAction, actor.CombatState.Cooldown.MoveAction,
+                                    mount.CombatState.Cooldown.StandardAction, mount.CombatState.Cooldown.MoveAction),
                                 ["exact"] = command != null && command.Target == target && command.ActionActor == actor && command.Mount == mount,
                                 ["started"] = command?.IsStarted, ["radius"] = command?.ApproachRadius, ["pairRadius"] = command?.PairApproachRadius,
                                 ["gate"] = command?.LastNativeAdmissionState.ToString(), ["release"] = release
                             });
+                            result["intentStarts"] = pair.StockAttackIntentStartCount - (long)result["intentsBefore"];
+                            result["riderDispatches"] = pair.StockAttackRiderDispatchCount - riderDispatches;
+                            result["mountDispatches"] = pair.StockAttackMountDispatchCount - mountDispatches;
+                            result["cause"] = command?.ObservedEndCause.ToString();
                             result["proof"] = pair.LastClickProofDisposition;
                             result["route"] = pair.LastRouteRevalidation;
                             result["firstTick"] = pair.LastFirstTickDecision;
@@ -764,6 +806,7 @@ namespace KingmakerMountedCombat.Diagnostics
                                 ["rider"] = StrikeXYZ(first.Rider), ["eye"] = StrikeXYZ(first.Eye), ["horse"] = StrikeXYZ(first.Horse),
                                 ["target"] = StrikeXYZ(first.Target), ["point"] = StrikeXYZ(first.Point), ["radius"] = first.Radius,
                                 ["weapon"] = first.Weapon, ["minimum"] = first.Minimum, ["adapter"] = first.Decision,
+                                ["directSight"] = first.DirectSight,
                                 ["inRange"] = first.InRange, ["shifted"] = first.Shifted, ["state"] = first.State.ToString()
                             };
                         previousSlot = slot;

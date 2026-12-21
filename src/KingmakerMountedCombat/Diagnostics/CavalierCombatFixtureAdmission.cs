@@ -99,8 +99,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var source = request.CavalierCold;
             var game = Game.Instance;
             if (!RuntimeRequest.IsDeclaredCavalierCombat(request.Scenario, RunId) ||
-                source?.ProducerRunId != "cav02-foundation-horse-01" ||
-                source.Manual?.Sha256 != "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba" ||
+                !RuntimeRequest.AttackFoundation(RunId, source) ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
                 !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
                 ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint ||

@@ -80,12 +80,17 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scoped) KingmakerMountedCombat.Integration.MountedPatchController.BeginScopedInputDispatch(target, turn);
             try
             {
-                if (scoped && turn != null && turn.IgnoreClick()) return false;
+                Ignored = scoped && turn != null ? (bool?)turn.IgnoreClick() : null;
+                if (Ignored == true) return false;
                 var handler = (IClickEventHandler)SimulatedHandler.GetValue(pointer);
+                Handler = handler.GetType().Name;
                 return handler.OnClick(target?.View.gameObject, point, button, false, false);
             }
             finally { if (scoped) KingmakerMountedCombat.Integration.MountedPatchController.EndScopedInputDispatch(); }
         }
+
+        internal bool? Ignored { get; private set; }
+        internal string Handler { get; private set; }
 
         public void Dispose()
         {

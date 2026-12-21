@@ -44,7 +44,8 @@ function Assert-KmcCrowdedGate($Result, [string]$Expected) {
             throw 'UNQUALIFIED D2. Missing positive weapon and minimum distances.'
         }
     }
-    if ($gate.adapter -cne 'enabled' -or $gate.inRange -isnot [bool] -or !$gate.inRange) {
+    if ($gate.adapter -cne 'enabled' -or $gate.inRange -isnot [bool] -or !$gate.inRange -or
+        (Get-KmcPlanField $gate 'directSight') -isnot [bool] -or !$gate.directSight) {
         throw 'UNQUALIFIED D2. Need active, non-exempt PF2 and a reachable unshifted target.'
     }
     $actual = Get-KmcCrowdedMechanics $gate.point $gate.rider
@@ -68,7 +69,11 @@ function Assert-KmcCrowdedGate($Result, [string]$Expected) {
     }
 }
 
-function Assert-KmcCrowdedTrajectory($Result, [int]$Order, [int]$AttackFrame, [ValidateSet('approach','retreat','rest')][string]$Motion) {
+function Assert-KmcCrowdedTrajectory($Result, $Attack, [ValidateSet('approach','retreat','rest')][string]$Motion, [string]$Victim) {
+    $Order = $Attack.order
+    $AttackFrame = $Attack.f
+    if (!(Test-KmcPlanInteger $Order) -or !(Test-KmcPlanInteger $AttackFrame) -or
+        $Attack.by -cne 'rider' -or $Attack.to -cne $Victim) { throw 'Unbound strike event' }
     $before = $Result.beforeClick
     $samples = @($Result.samples)
     if (!$before -or $Order -le 0 -or $samples.Count -lt 2 -or $samples.Count -gt 128 -or
@@ -91,11 +96,13 @@ function Assert-KmcCrowdedTrajectory($Result, [int]$Order, [int]$AttackFrame, [V
         if (!(Test-KmcPlanInteger $s.slot) -or $s.live -isnot [bool] -or ($s.live -and (!$s.move -or $s.move -ne $s.slot))) {
             throw 'Foreign live Move slot'
         }
-        if (!$bound -and $s.order -eq 0 -and $s.move -eq 0 -and !$s.release -and $travel -le 0.01) { continue }
+        $end = Get-KmcPlanField $s 'end'
+        if (!$s.live -and $s.slot -and $s.slot -ne $carrier) { throw 'Foreign finished Move slot' }
+        if (!$bound -and !$end -and $s.order -eq 0 -and $s.move -eq 0 -and !$s.release -and $travel -le 0.01) { continue }
         if ($s.order -ne $Order -or $s.exact -isnot [bool] -or !$s.exact) { throw 'Foreign crowded order' }
         $bound = $true
-        if ($s.move) {
-            if ($Motion -ceq 'rest' -or $ended -or $released -or !$s.live -or $s.slot -ne $s.move -or
+        if ($s.live) {
+            if ($Motion -ceq 'rest' -or $ended -or $released -or $end -or $s.slot -ne $s.move -or
                 ($carrier -and $s.move -ne $carrier)) { throw 'Foreign or unexpected mounted move' }
             if (!$carrier) {
                 if ($travel -gt 0.01 -or $frame -gt $AttackFrame) { throw 'Missing first destination before travel' }
@@ -106,9 +113,21 @@ function Assert-KmcCrowdedTrajectory($Result, [int]$Order, [int]$AttackFrame, [V
                 if ($Motion -ceq 'retreat' -and $dot -le 0) { throw 'First retreat goal is not outward' }
             } elseif ((Get-KmcCrowdedDistance $goal $s.destination -Spatial) -gt 0.01) { throw 'Mounted destination changed' }
         } elseif ($carrier) {
-            if (!$ended) { $stop = $s.horse; $ended = $true }
-            if ((Get-KmcCrowdedDistance $stop $s.horse) -gt 0.01) { throw 'Travel after move ended' }
-        }
+            if (!$moved -and $travel -gt 0.05 -and !$s.move) { throw 'First displacement lacks its live move' }
+            if (!$end -or !(Test-KmcPlanInteger $end.id) -or $end.id -ne $carrier -or
+                ($s.move -and $s.move -ne $carrier) -or $end.stoppedInRange -isnot [bool] -or
+                !($end.result -ceq 'Success' -or ($end.result -ceq 'Interrupt' -and $end.stoppedInRange -and
+                    !$s.move -and $s.gate -ceq 'Admitted'))) { throw 'Foreign or unexpected mounted move end' }
+            if (!$ended) {
+                if (!$moved -or $frame -gt $AttackFrame) { throw 'Premature or late stop' }
+                $stop = $s.horse
+                $cause = $end.result
+                $ended = $true
+            }
+            if ($cause -cne $end.result -or (Get-KmcCrowdedDistance $stop $s.horse -Spatial) -gt 0.01) {
+                throw 'Travel after move ended or terminal result changed'
+            }
+        } elseif ($end -or $s.move) { throw 'Unexpected mounted move' }
         $d = Get-KmcCrowdedDistance $s.horse $target
         if (!$moved -and $Motion -ceq 'retreat') {
             $outward = ($s.horse[0]-$origin[0])*($origin[0]-$target[0]) + ($s.horse[2]-$origin[2])*($origin[2]-$target[2])
@@ -120,7 +139,23 @@ function Assert-KmcCrowdedTrajectory($Result, [int]$Order, [int]$AttackFrame, [V
             $moved = $true
         }
         if ($s.release) {
-            if ($s.move -or $frame -lt $AttackFrame -or $s.gate -cne 'Admitted') { throw 'Invalid strike release' }
+            if ($s.live -or ($carrier -and !$ended) -or $frame -lt $AttackFrame -or $s.gate -cne 'Admitted') { throw 'Invalid strike release' }
+            $gate = $Result.weaponGate
+            $bodies = $Result.bodies
+            foreach ($length in $s.pairRadius,$gate.weapon,$bodies[1],$bodies[2]) {
+                if (!(Test-KmcPlanNumber $length) -or !($length -gt 0) -or [double]::IsInfinity($length)) { throw 'Invalid release radius' }
+            }
+            if ($gate.order -ne $Order -or [math]::Abs($s.pairRadius - ($gate.weapon+$bodies[1]+$bodies[2])) -gt .001 -or
+                (Get-KmcCrowdedMechanics $s.horse $target) -gt $s.pairRadius + .05) { throw 'Outside release radius' }
+            if ((Get-KmcCrowdedMechanics $s.horse $target) -gt $s.pairRadius + .0001) {
+                throw 'UNQUALIFIED. Stop within the 5 cm tolerance but outside the nominal radius.'
+            }
+            foreach ($key in 'rider','riderMount',$Victim) {
+                $xz = Get-KmcPlanField $Attack.standing $key
+                $pose = if ($key -ceq 'rider') { $s.rider } elseif ($key -ceq 'riderMount') { $s.horse } else { $s.target }
+                if ($xz -isnot [array] -or $xz.Count -lt 2 -or
+                    (Get-KmcCrowdedDistance @($xz[0],0,$xz[1]) $pose) -gt .01) { throw 'Strike standing pose mismatch' }
+            }
             $released = $true
         } elseif ($released) { throw 'Lost strike release' }
     }

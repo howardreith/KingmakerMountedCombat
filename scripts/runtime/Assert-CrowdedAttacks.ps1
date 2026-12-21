@@ -1,4 +1,4 @@
-param($Run)
+param($Run, [ValidateSet('all','ordinary','reach')][string]$Scope = 'all')
 . (Join-Path $PSScriptRoot 'CrowdedTrajectory.ps1')
 # The regular plan reader binds the commands, attack rules, combatants and settlement.
 # Each row here must have its own measured trajectory and the intended first attack.
@@ -8,6 +8,7 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
     $strike = Get-KmcPlanStrike $Run $step -Charge $false
     $r = $row.result
     Assert-KmcPlanEqual $r.assignedTarget $Run.units.('t-' + $Id).id "$step assigned target"
+    Assert-KmcPlanTrue ($r.inputKind -ceq 'assigned' -and $r.intentStarts -eq 1) "$step exactly one assigned request"
     Assert-KmcPlanTrue ($r.clicked -and $r.stopped -and $r.acted) "$step requires one accepted and settled order"
     Assert-KmcPlanEqual $strike.attack.category $Category "$step weapon"
     $attacks = @(Get-KmcPlanEvents $Run $step 'attack' @{ by = 'rider' } | Where-Object { -not $_.opportunity })
@@ -35,16 +36,39 @@ function Assert-CrowdedOrder([string]$Id, [string]$Category, [string]$Motion) {
         $gate = Get-KmcPlanField $r 'weaponGate'
         if ($gate -and $gate.state -ceq 'Admitted') {
             Assert-KmcCrowdedGate $r 'Admitted'
-            Assert-KmcCrowdedTrajectory $r $strike.attack.order $strike.attack.f 'rest'
+            Assert-KmcCrowdedTrajectory $r $strike.attack 'rest' ('t-' + $Id)
             throw 'UNQUALIFIED D2. Confirmed stationary control, no initial reach rejection.'
         }
         Assert-KmcCrowdedGate $r 'OutsideNativeDistance'
     }
     if ($Id -ceq 'legal') { Assert-KmcCrowdedGate $r 'Admitted' }
-    Assert-KmcCrowdedTrajectory $r $strike.attack.order $strike.attack.f $Motion
+    if ($Scope -ceq 'ordinary') {
+        Assert-KmcPlanTrue ($r.handler -ceq 'ClickUnitHandler' -and $r.ignored -ne $true -and $r.riderDispatches -eq 1 -and
+            $r.mountDispatches -eq 0) "$step exact handler and only one rider dispatch"
+        $first = $r.weaponGate
+        Assert-KmcPlanTrue ($first.minimum -eq 0 -and !$first.shifted -and $first.adapter -ceq 'unbound') "$step requires an unbound PF2 adapter"
+        if ($Id -ceq 'band') {
+            $native = $r.bodies[0] + $r.bodies[2] + $first.weapon
+            $paired = $r.bodies[1] + $r.bodies[2] + $first.weapon
+            $before = $r.beforeClick
+            if ($Run.plan.steps[0].turnBased -and ($r.preview.highlighted -cne $r.assignedTarget -or
+                ($r.preview.target -and $r.preview.target -cne $r.assignedTarget) -or
+                [math]::Abs($r.predictionRadius - $native) -gt .001)) { throw 'UNQUALIFIED B2. Prediction does not match the intended enemy and weapon.' }
+            if ((Get-KmcCrowdedMechanics $before.rider $before.target) -le $native -or
+                (Get-KmcCrowdedMechanics $before.horse $before.target) -gt $paired -or $first.state -cne 'Admitted') {
+                throw 'UNQUALIFIED B2. Settled pose did not isolate mounted-only reach.'
+            }
+        }
+    }
+    Assert-KmcCrowdedTrajectory $r $strike.attack $Motion ('t-' + $Id)
 }
-Case 'B1 ordinary sword at rest' { Assert-CrowdedOrder 'open' 'Longsword' 'rest' }
-Case 'A2 assigned crowded target at rest' { Assert-CrowdedOrder 'crowd' 'Longsword' 'rest' }
-Case 'C1 sword approach' { Assert-CrowdedOrder 'beyond' 'Longsword' 'approach' }
-Case 'D2 longspear already legal' { Assert-CrowdedOrder 'legal' 'Longspear' 'rest' }
-Case 'D2 longspear retreat' { Assert-CrowdedOrder 'near' 'Longspear' 'retreat' }
+if ($Scope -cne 'reach') {
+    Case 'B1 ordinary sword at rest' { Assert-CrowdedOrder 'open' 'Longsword' 'rest' }
+    Case 'A2 assigned crowded target at rest' { Assert-CrowdedOrder 'crowd' 'Longsword' 'rest' }
+    Case 'C1 sword approach' { Assert-CrowdedOrder 'beyond' 'Longsword' 'approach' }
+    if ($Scope -ceq 'ordinary') { Case 'B2 measured mounted-only reach' { Assert-CrowdedOrder 'band' 'Longsword' 'rest' } }
+}
+if ($Scope -cne 'ordinary') {
+    Case 'D2 longspear already legal' { Assert-CrowdedOrder 'legal' 'Longspear' 'rest' }
+    Case 'D2 longspear retreat' { Assert-CrowdedOrder 'near' 'Longspear' 'retreat' }
+}
