@@ -266,7 +266,9 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var actor = ended.Participant;
                 if (world.UnifiedTurn.ActivationIdentity != actor.ActivationIdentity) return false;
-                var pair = ended.Relationship;
+                var boundary = ended.Relationship;
+                var pair = world.Registry.FindActive(boundary.Rider);
+                if (!world.Registry.IsActiveOwner(pair, boundary.Rider, boundary.Mount) || pair.Boundary != boundary) return false;
                 party[record] = new JArray(pair.Rider.UniqueId, pair.Mount.UniqueId, actor.ActivationSequence,
                     actor.ActivationFinalized, actor.PartnerContext == null);
                 party[record + "Key"] = new JArray(pair.Id.ToString("N"), pair.Generation, actor.ActivationIdentity);
