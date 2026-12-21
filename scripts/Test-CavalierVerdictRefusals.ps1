@@ -87,6 +87,9 @@ try {
     Refuse 'a recovery in capitals under a pass' 'is spelled in another way than the launcher writes it' { param($b) $path = Get-RunPath $run 'PROFILE-RECOVERY.json'; Save-Before $path; Write-Json $path (New-Recovery $run '2026-12-19T15:00:00Z'); Set-Sealed $b $run }
     # A failure keeps its game record and its request.
     function Add-Failed($Book, [scriptblock]$Change) { $late = Add-Run $Book $one $early 'FAIL' '2026-12-19T10:30:00Z' @(); & $Change | Out-Null; $late.files = (Get-KmcVerdictAttempt $lab $early).files; (Get-Case $Book $one).attempts = @($late) + @((Get-Case $Book $one).attempts) }
+    Refuse 'unexplained change after an ordinary failed run' 'unverified native cache' { param($b) Add-Failed $b { Edit-Json (Get-RunPath $early 'profile-cache-changes.json') { param($j) $j.profileBytesRestoredExactly=$false; $j.acceptedNativeCacheChanges=@('unexplained') } } }
+    Refuse 'no cache evidence after an ordinary failed run' 'unverified native cache' { param($b) Add-Failed $b { [IO.File]::Delete((Get-RunPath $early 'profile-cache-changes.json')) } }
+    Refuse 'null profile evidence on a pass' 'unverified native cache' { param($b) $path=Get-RunPath $run 'profile-cache-changes.json'; Save-Before $path; Write-Text $path 'null'; Set-Sealed $b $run }
     Refuse 'a failure with another game record and no request' 'the launcher judged another game record' { param($b) Add-Failed $b { Edit-Json (Get-RunPath $early 'runtime-game-result.json') { param($j) $j.processId = 8 }; [IO.File]::Delete((Get-RunPath $early 'runtime-request.json')) } }
     Refuse 'a failure whose request alone is gone' 'its request is missing beside records that follow it' { param($b) Add-Failed $b { [IO.File]::Delete((Get-RunPath $early 'runtime-request.json')) } }
     # The display proof.

@@ -416,6 +416,17 @@ function Get-KmcVerdictDebt([string]$LabRoot, [string]$Run, $Resolved = @()) {
     $owes = $touched -or $scenes.Count -eq 0 -or @($scenes | Where-Object { $_ -ceq '' -or $_ -clike 'cavalier-*' }).Count -ne 0
     $ordinary = $unstarted -or ((Read-KmcVerdict $orchestration 'runId') -ceq $Run -and (Read-KmcVerdict $orchestration 'stage') -ceq 'restored' -and (Read-KmcVerdict $result 'runId') -ceq $Run -and (Test-KmcVerdictTrue $result 'modsRestored') -and (Test-KmcVerdictTrue $result 'saveProtectionPassed') -and
         ($settles -or -not $owes))
+    if ($ordinary -and $owes) {
+        $path = Join-Path $folder 'profile-cache-changes.json'
+        $cache = $(if (Test-Path -LiteralPath $path -PathType Leaf) { Read-KmcVerdictJson $path })
+        $basis = $(if (Test-Path -LiteralPath $kept -PathType Leaf) { Read-KmcVerdictJson $kept })
+        if ($cache -isnot [pscustomobject] -or $basis -isnot [pscustomobject] -or
+            (Read-KmcVerdict $cache 'runId') -cne $Run -or (Read-KmcVerdict $basis 'runId') -cne $Run -or
+            (Read-KmcVerdict $basis 'token') -cne (Read-KmcVerdict $receipt 'token') -or
+            (Read-KmcVerdict $basis 'profileDigest') -cnotmatch '^[0-9a-f]{64}\z' -or
+            (Read-KmcVerdict $cache 'snapshotProfileDigest') -cne (Read-KmcVerdict $basis 'profileDigest') -or
+            !(Test-KmcVerdictCache $cache $basis)) { $debt.Add('its settlement has unverified native cache changes') }
+    }
     if (-not $ordinary -and 'ending' -cnotin $waived) {
         # The recovery must have put back what this run had found: the snapshot the lab kept for it, with both settings in it, and with a display
         # receipt also the snapshot and the preferences that one names. Its tool takes no run that has settled.
