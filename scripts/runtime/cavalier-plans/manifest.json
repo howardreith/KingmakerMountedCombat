@@ -18,7 +18,7 @@
     { "name": "paw-l15", "sha256": "016faf5d5e401c36f565a40770736f95523029f71affe701b3500201dfd5dce9", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
     { "name": "paw-turns", "sha256": "c2a7e09a90e7442a2a55662444ce5c7ee526ced0de7ac9c91e9a2f1b61721868", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
     { "name": "paw-base", "sha256": "d043d336ac0712203bf93fdd359889e78611ad56bcb890d264ca5068b9d509ef", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02", "cav06-plan-paw-base-03"] },
-    { "name": "crowded-tb", "sha256": "00a92840305fec8d69a469794ee611cfe889b1df794116339fdb78fc5261a85a", "runs": ["cav08-plan-crowded-tb-01", "cav08-plan-crowded-tb-02", "cav08-plan-crowded-tb-03", "cav08-plan-crowded-tb-04"] },
-    { "name": "crowded-rt", "sha256": "067a0909dd504a3e2dbeac9a5a27f61d8f32d5261c9d129cefd832da90c9b598", "runs": ["cav08-plan-crowded-rt-01", "cav08-plan-crowded-rt-02", "cav08-plan-crowded-rt-03", "cav08-plan-crowded-rt-04"] }
+    { "name": "crowded-tb", "sha256": "9ade6bb89283351577ea570f38710cec17efe038762612a8693122a6e16a5630", "runs": ["cav08-plan-crowded-tb-03", "cav08-plan-crowded-tb-04"] },
+    { "name": "crowded-rt", "sha256": "5e648a4ce171f347800a71221037764931d53d519a8c619070b89fad6a721214", "runs": ["cav08-plan-crowded-rt-01", "cav08-plan-crowded-rt-02", "cav08-plan-crowded-rt-03", "cav08-plan-crowded-rt-04"] }
   ]
 }
