@@ -393,8 +393,21 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
         function Save($Request, $Game) { [IO.File]::WriteAllText("$temp/runtime-request.json", (ConvertTo-Json $Request -Depth 30)); [IO.File]::WriteAllText("$temp/runtime-game-result.json", (ConvertTo-Json $Game -Depth 40 -Compress)) }
         function Judge { Reason { $null = & (Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1') -RequestPath "$temp/runtime-request.json"
             $null = & (Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1') -GameResultPath "$temp/runtime-game-result.json" -RequestPath "$temp/runtime-request.json" -FingerprintPath (Join-Path $root 'planning/ENVIRONMENT-FINGERPRINT.json') -ExpectedProcessId $game.processId -NotBeforeUtc ([DateTimeOffset]::Parse($game.startedAtUtc)) -RequirePass } }
+        # The retained Banner receipt is from 0.2.22. Only the synthetic copies in
+        # the temporary folder model the version required by this checkout.
+        $current = [string](Read-KmcJson (Join-Path $root 'version.json')).productVersion
+        $historical = $request.productVersion
+        Check ($historical -ceq '0.2.22' -and $game.productVersion -ceq $historical -and $game.expectedProductVersion -ceq $historical) 'OFFLINE the source Banner receipt retains its original version'
+        $stale = if ($current -ceq $historical) { '0.0.0' } else { $historical }
+        $request.productVersion = $stale; Save $request $game
+        Check ((Judge) -ceq 'Runtime request product version is not exact.') 'OFFLINE the request reader rejects a stale product version'
+        $request.productVersion = $current
+        $game.productVersion = $current; $game.expectedProductVersion = $current
         Save $request $game; $why = Judge
-        Check ($null -eq $why) ('OFFLINE supreme-l20 inside a genuine envelope passes the launcher''s request and result readers' + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(500, $why.Length)) }))
+        Check ($null -eq $why) ('OFFLINE supreme-l20 in the current synthetic envelope passes the launcher''s request and result readers' + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(500, $why.Length)) }))
+        $game.productVersion = $stale; Save $request $game
+        Check ((Judge) -ceq 'Game result identity mismatch: productVersion') 'OFFLINE the result reader rejects a stale game version'
+        $game.productVersion = $current
         $game.nativeCastRequestCount++; Save $request $game; Check ((Judge) -clike '*nativeCastRequestCount*') 'OFFLINE refused by the result reader: one native request too many'; $game.nativeCastRequestCount--
         $cold.combatFixture.plan.diceReleased = $false; Save $request $game; Check ((Judge) -clike '*Native plan evidence failed*') 'OFFLINE refused by the result reader: the plan reader is wired in'; $cold.combatFixture.plan.diceReleased = $true
         $request.runId = 'cav04-plan-mighty-l11-01'; Save $request $game; Check ($null -ne (Judge)) 'OFFLINE refused by the request reader: a plan delivered to another plan''s run'
