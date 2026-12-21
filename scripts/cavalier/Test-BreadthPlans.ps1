@@ -13,6 +13,19 @@ Alter 'marks-l12' 'on-foot fighter' 'swapped control' { param($p) (Row $p 'main-
 Alter 'marks-l12' 'on-foot fighter' 'stale control' { param($p) (Row $p 'main-both').result.footBefore.frame++ }
 Alter 'marks-l12' 'on-foot fighter' 'control gained Cavalier' { param($p) (Row $p 'main-both').result.footAfter.cavalier = 1 }
 Alter 'marks-l12' 'on-foot fighter' 'wrong fighter blueprint' { param($p) (Row $p 'main-both').result.footAfter.blueprint = 'c'*32 }
+# A legitimate partial-cover bonus on the unmarked horse control must be fully accounted for.
+function Set-HorseCoverSample($Plan) {
+    $roll = At $Plan 'horse-fresh' 'roll'
+    $roll.acSources = @([pscustomobject]@{ v=2; s='PartialSoftCoverFact:7e1f43698239476ba573054aa200bd94' })
+    $roll.ac += 2
+}
+$coverReason = Read-Sample $breadth['marks-l12'] { param($p) Set-HorseCoverSample $p }
+Check (!$coverReason) "OFFLINE exact partial soft cover on horse-fresh $coverReason"
+Alter 'marks-l12' 'horse-fresh armor class' 'extra AC without a source' { param($p) (At $p 'horse-fresh' 'roll').ac += 2 }
+Alter 'marks-l12' 'horse-fresh armor class' 'cover hides a stale mark penalty' { param($p) Set-HorseCoverSample $p; (At $p 'horse-fresh' 'roll').ac -= 2 }
+Alter 'marks-l12' 'Invalid horse-fresh cover' 'different cover blueprint' { param($p) Set-HorseCoverSample $p; (At $p 'horse-fresh' 'roll').acSources[0].s = 'PartialSoftCoverFact:' + ('0' * 32) }
+Alter 'marks-l12' 'Invalid horse-fresh cover' 'wrong cover amount' { param($p) Set-HorseCoverSample $p; (At $p 'horse-fresh' 'roll').acSources[0].v = 4 }
+Alter 'marks-l12' 'Invalid horse-fresh control' 'duplicate cover' { param($p) Set-HorseCoverSample $p; $roll = At $p 'horse-fresh' 'roll'; $roll.acSources += $roll.acSources[0] }
 Wide 'marks-l12' 'marks-double' 'armor class over the foe''s own' 'two casters near give the penalty twice'
 Wide 'marks-l12' 'marks-pair' 'main-single armor class over the foe''s own' 'one mark alone costs no armor class'
 Wide 'marks-l12' 'marks-far' 'main-fallen armor class over the foe''s own' 'a mark without a caster near still costs armor class'

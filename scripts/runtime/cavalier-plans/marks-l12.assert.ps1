@@ -18,7 +18,23 @@ function Hit([string]$Step, [string]$By, [string]$Foe, [int]$Damage, [string[]]$
     $up = { param($unit) $life = @($Run.events | Where-Object { $_.k -ceq 'life' -and $_.unit -ceq $unit -and $_.n -lt $s.attack.n } | Select-Object -Last 1); $life.Count -eq 0 -or $life[0].state -ceq 'Conscious' }
     $due = @($Holders | Where-Object { $_ -cne $By -and @($s.attack.threats) -ccontains $_ -and (& $up $_) } | Sort-Object); Assert-KmcPlanEqual ($due -join ',') (@($Near | Sort-Object) -join ',') "$Step standing casters who threaten $Foe"
     $rows = @($s.roll.acSources | Where-Object { [string]$_.s -clike "${mark}:*" }); if ($rows.Count -ne [int]($due.Count -gt 0) -or @($rows | Where-Object { $_.v -ne -2 }).Count) { throw "$Step met $($rows.Count) penalties of the marks with $($due.Count) casters near." }
-    Assert-KmcPlanEqual ([int]$s.roll.ac - [int]$state.stats.AC) $(if ($due.Count) { -2 } else { 0 }) "$Step armor class over the foe's own"
+    $expected = if ($due.Count) { -2 } else { 0 }
+    if ($Step -ceq 'horse-fresh') {
+        # The unmarked control can have partial soft cover. Account for the exact
+        # source on this roll only. The marked strike still requires its full penalty.
+        $sources = $s.roll.acSources
+        if ($By -cne 'secondMount' -or $Foe -cne 't-dead' -or $Holders.Count -or $due.Count -or
+            $sources -isnot [array] -or $sources.Count -gt 1 -or
+            !(Test-KmcPlanInteger $s.roll.ac) -or !(Test-KmcPlanInteger $state.stats.AC)) { throw 'Invalid horse-fresh control.' }
+        if ($sources.Count -eq 1) {
+            $cover = $sources[0]
+            if ($cover -isnot [pscustomobject] -or $cover.s -isnot [string] -or
+                $cover.s -cne 'PartialSoftCoverFact:7e1f43698239476ba573054aa200bd94' -or
+                !(Test-KmcPlanInteger $cover.v) -or $cover.v -ne 2) { throw 'Invalid horse-fresh cover.' }
+            $expected = 2
+        }
+    }
+    Assert-KmcPlanEqual ([int]$s.roll.ac - [int]$state.stats.AC) $expected "$Step armor class over the foe's own"
     Assert-KmcPlanModifier $s.weapon.modifiers 'CavalierChallengeFeature' $Damage 'UntypedStackable' "The damage of $Step"
     if ($s.chunks.Count -ne 1) { throw "$Step is not one damage." }; Assert-KmcPlanFactor $s 1 $Step -Reduction $(if ($Resisted -lt 0) { [int]$s.chunks[0].reduction } else { [Math]::Min($Resisted, [int]$s.chunks[0].before) }); return $s
 }
