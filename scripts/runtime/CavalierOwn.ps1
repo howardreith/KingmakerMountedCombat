@@ -541,6 +541,9 @@ function Get-KmcLionDistance($A,$B) {
 }
 
 function Assert-KmcLionRide($Party,$Original) {
+    if (!(Test-KmcPlanInteger $Party.settled.frame) -or !(Test-KmcPlanInteger $Party.later.frame) -or
+        !(Test-KmcPlanInteger $Party.final.frame) -or $Party.settled.frame -ge $Party.later.frame -or
+        $Party.later.frame -gt $Party.final.frame) { throw 'Wrong Lion restoration frame order.' }
     $ride = $Party.ride
     if ($ride -isnot [pscustomobject] -or $ride.reselected -isnot [bool] -or !$ride.reselected -or
         $ride.steps -isnot [array] -or $ride.steps.Count -ne 4) { throw 'Missing Lion cold controls or selection restoration.' }
@@ -641,7 +644,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
     $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
-    $lion = $Request.runId -cin 'cav08-plan-lion-keep-01','cav08-plan-lion-keep-03'
+    $lion = Test-KmcLionWriter $Request.runId
     if ($lion) {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount-kept').result.pair
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
@@ -824,7 +827,7 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
 
 # One cold run by itself.
 function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
-    if ($Request.runId -cin 'cav08-lion-cold-01','cav08-lion-cold-03') { Assert-KmcLionCold $Request $Cold; return }
+    if (Test-KmcLionReload $Request.runId) { Assert-KmcLionCold $Request $Cold; return }
     $p = $Cold.party; $turns = Test-KmcOwnTurns $Request.runId
     Invoke-KmcPartySteps @(
         { if ($p -isnot [pscustomobject] -or $Request.runId -isnot [string] -or $Request.scenario -isnot [string] -or
@@ -959,7 +962,7 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
             $Request.cavalierCold.manual.sha256 -cne $Producer.checkpoint.manual.sha256) { throw 'The cold run does not read its own producer.' } }
         { Set-KmcOwnProtected $q.atSave 'the record at the save'; $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon
           $expected = $q.atSave
-          if ($Request.runId -cin 'cav08-lion-cold-01','cav08-lion-cold-03') {
+          if (Test-KmcLionReload $Request.runId) {
               Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0]
               Assert-KmcLionRetirement $Producer $p
           }

@@ -95,7 +95,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprints 04 to 08: one compiled engine executes a reviewed plan delivered in the request (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md).
         // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
         public const string CavalierPlanScenario = "cavalier-plan";
-        internal static bool IsPlanRun(string run) => run == NextMinimal || run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static bool IsPlanRun(string run) => OwnWriter(run) ||
+            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" ||
+            run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" ||
+            run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
         internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
         // Turn-based cold runs (a second pairing, the real-time pair unchanged): cold-03 reads save-01 and cold-04 reads save-02.
@@ -109,16 +112,23 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string NextWriter = "cav08-plan-own-save-04", NextMinimal = "cav08-plan-own-save-05";
         internal const string LionWriter = "cav08-plan-lion-keep-01", LionCold = "cav08-lion-cold-01";
         private const string PresentLion = "cav08-plan-lion-keep-03", PresentLionCold = "cav08-lion-cold-03";
-        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion;
-        internal static bool LoadsLion(string run) => run == LionCold || run == PresentLionCold;
-        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter;
-        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == PresentLion || CleanWriter(run);
-        internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10";
+        private const string ReviewMinimal = "cav08-plan-own-save-10", ReviewPresent = "cav08-plan-own-save-11";
+        private const string ReviewLionMinimal = "cav08-plan-lion-keep-04", ReviewLionPresent = "cav08-plan-lion-keep-05";
+        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent;
+        internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
+        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal;
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent || KeepsLion(run) || CleanWriter(run);
+        internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10" ||
+            run == "cav08-own-cold-20" || run == "cav08-own-cold-22";
         internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
             run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" :
             run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter :
             run == "cav08-own-cold-07" || run == "cav08-own-cold-08" ? NextWriter :
-            run == "cav08-own-cold-09" || run == "cav08-own-cold-10" ? NextMinimal : run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
+            run == "cav08-own-cold-09" || run == "cav08-own-cold-10" ? NextMinimal :
+            run == "cav08-own-cold-19" || run == "cav08-own-cold-20" ? ReviewMinimal :
+            run == "cav08-own-cold-21" || run == "cav08-own-cold-22" ? ReviewPresent :
+            run == "cav08-lion-cold-04" ? ReviewLionMinimal : run == "cav08-lion-cold-05" ? ReviewLionPresent :
+            run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
         internal static bool Foundation(string run, CavalierColdSource cold) =>

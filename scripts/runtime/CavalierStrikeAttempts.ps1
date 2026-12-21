@@ -44,11 +44,38 @@ function Test-KmcBoundProducerRun([string]$RunId) { return $RunId -cin @(Get-Kmc
 # One isolated Manual per guarded writer. The two OWN profiles have separate
 # real-time and turn-based consumers. The Lion reload uses neither OWN writer.
 $script:KmcOwnLeaf = 'Manual_2_KMC_CAV_OWN.zks'
-function Test-KmcLionReload([string]$RunId) { return $RunId -cin 'cav08-lion-cold-01','cav08-lion-cold-03' }
-function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-lion-keep-01','cav08-plan-lion-keep-03') }
-function Get-KmcOwnColdAttempts { return @('cav08-own-cold-01','cav08-own-cold-02','cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-05','cav08-own-cold-06','cav08-own-cold-07','cav08-own-cold-08','cav08-own-cold-09','cav08-own-cold-10','cav08-lion-cold-01','cav08-lion-cold-03') }
-function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10') }
-function Test-KmcOwnMinimal([string]$RunId) { return $RunId -cin @('cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10','cav08-plan-lion-keep-01','cav08-lion-cold-01') }
+# Keep the historical ordering used by reader fixtures. Attempts 11-18
+# belonged to other diagnostics. New consumers have one declared producer.
+$script:KmcOwnRoutes = [ordered]@{
+    'cav08-own-cold-01' = 'cav08-plan-own-save-01'
+    'cav08-own-cold-02' = 'cav08-plan-own-save-02'
+    'cav08-own-cold-03' = 'cav08-plan-own-save-01'
+    'cav08-own-cold-04' = 'cav08-plan-own-save-02'
+    'cav08-own-cold-05' = 'cav08-plan-own-save-03'
+    'cav08-own-cold-06' = 'cav08-plan-own-save-03'
+    'cav08-own-cold-07' = 'cav08-plan-own-save-04'
+    'cav08-own-cold-08' = 'cav08-plan-own-save-04'
+    'cav08-own-cold-09' = 'cav08-plan-own-save-05'
+    'cav08-own-cold-10' = 'cav08-plan-own-save-05'
+    'cav08-lion-cold-01' = 'cav08-plan-lion-keep-01'
+    'cav08-lion-cold-03' = 'cav08-plan-lion-keep-03'
+    'cav08-own-cold-19' = 'cav08-plan-own-save-10'
+    'cav08-own-cold-20' = 'cav08-plan-own-save-10'
+    'cav08-own-cold-21' = 'cav08-plan-own-save-11'
+    'cav08-own-cold-22' = 'cav08-plan-own-save-11'
+    'cav08-lion-cold-04' = 'cav08-plan-lion-keep-04'
+    'cav08-lion-cold-05' = 'cav08-plan-lion-keep-05'
+}
+function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
+function Test-KmcLionWriter([string]$RunId) { return $RunId -clike 'cav08-plan-lion-keep-*' -and (Test-KmcOwnWriter $RunId) }
+function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin $script:KmcOwnRoutes.Values }
+function Get-KmcOwnColdAttempts { return @($script:KmcOwnRoutes.Keys) }
+function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10','cav08-own-cold-20','cav08-own-cold-22') }
+function Test-KmcCleanWriter([string]$RunId) { return $RunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-lion-keep-01','cav08-plan-lion-keep-04' }
+function Test-KmcOwnMinimal([string]$RunId) {
+    if ($RunId -cin $script:KmcOwnRoutes.Keys) { return Test-KmcCleanWriter $script:KmcOwnRoutes[$RunId] }
+    return Test-KmcCleanWriter $RunId
+}
 function Test-KmcOwnProfile([string]$Scenario,[string]$Id,[bool]$Base,[bool]$Retained) {
     if (!(Test-KmcOwnMinimal $Id)) { return $false }
     $expected = if (Test-KmcOwnWriter $Id) { 'cavalier-plan' } else { 'cavalier-own-cold' }
@@ -56,14 +83,13 @@ function Test-KmcOwnProfile([string]$Scenario,[string]$Id,[bool]$Base,[bool]$Ret
     return $true
 }
 function Test-KmcPlanFoundation([string]$RunId,[string]$Producer,[string]$Sha) {
-    if ($RunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-lion-keep-01') {
+    if (Test-KmcCleanWriter $RunId) {
         return $Producer -ceq 'cav08-minimal-horse-02' -and $Sha -ceq '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
     }
     return $Producer -ceq 'cav02-foundation-horse-01' -and $Sha -ceq 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
 }
 function Test-KmcOwnPair([string]$Consumer,[string]$Producer) {
-    $index=[array]::IndexOf(@(Get-KmcOwnColdAttempts),$Consumer)
-    return $index -ge 0 -and $Producer -ceq @('cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-own-save-03','cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-05','cav08-plan-lion-keep-01','cav08-plan-lion-keep-03')[$index]
+    return $Consumer -cin $script:KmcOwnRoutes.Keys -and $Producer -ceq $script:KmcOwnRoutes[$Consumer]
 }
 
 function Test-KmcStrikePair([string]$Consumer,[string]$Producer) {

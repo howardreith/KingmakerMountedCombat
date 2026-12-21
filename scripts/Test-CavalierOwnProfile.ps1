@@ -33,11 +33,14 @@ foreach ($id in 'cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-ow
 }
 foreach ($id in @(Get-KmcOwnColdAttempts)) {
     $suffix = [int]$id.Substring($id.Length - 2)
-    $expected = if ($id -cin 'cav08-lion-cold-01','cav08-lion-cold-03') { 0 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
-    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10))) "$id package and mode"
-    foreach ($i in 1..6) {
-        Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-0' + $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
+    $expected = if ($id -clike 'cav08-lion-cold-*') { 0 } elseif ($suffix -in 21,22) { 11 } elseif ($suffix -in 19,20) { 10 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
+    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10,20,22))) "$id package and mode"
+    foreach ($i in 1..11) {
+        Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-{0:00}' -f $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
     }
+    foreach ($i in 1..5) { Confirm-Condition ((Test-KmcOwnPair $id "cav08-plan-lion-keep-0$i") -eq ($expected -eq 0 -and $suffix -eq $i)) "$id Lion pairing $i" }
+    $minimal = if ($expected) { $expected -in 3,5,10 } else { $suffix -in 1,4 }
+    Confirm-Condition ((Test-KmcOwnMinimal $id) -eq $minimal) "$id loader profile"
 }
 Confirm-Condition ((Test-KmcPlanFoundation $writer $clean $pin) -and (Test-KmcPlanFoundation 'cav08-plan-own-save-02' $ordinary $old)) 'two distinct foundations'
 foreach ($pair in @(@($ordinary,$pin),@($clean,$old),@($ordinary,$old),@($clean,('f' * 64)))) {
@@ -221,6 +224,9 @@ function Test-LionRide([scriptblock]$Change) {
     Assert-KmcLionRetirement @{plan=@{steps=@(@{id='retrain';result=@{mount=@('retired','h')}})}} $p
 }
 Test-LionRide {}
+Deny-Example { Test-LionRide { $p.later.frame = 8; $p.later.bondTrace[0].frame = 8 } } 'restoration frame'
+Deny-Example { Test-LionRide { $p.later.frame = 3; $p.later.bondTrace[0].frame = 3 } } 'restoration frame'
+Test-LionRide { $p.later.frame = 7; $p.later.bondTrace[0].frame = 7 }
 $controls = @{runId=$rebuiltCold; scenario='cavalier-own-cold'; status='PASS'; relationshipState='Unmounted'
     nativeCastRequestCount=3;dispatchAcceptedCount=3;registeredRelationshipShellCount=3;relationshipProcessBindingCount=3;dispatchRejectedCount=0}
 Assert-KmcLionCommands $controls

@@ -49,10 +49,10 @@ foreach ($row in $manifest.plans) {
     # Additional ids belong to separately reviewed experiments. The launch budget still
     # permits at most two attempts for a selection in any one batch.
     $expectedIds = switch -CaseSensitive ($row.name) {
-        'marks-l12' { '01','02','03','04' }
-        'lion-share' { '01','02','03','04' }
-        'lion-keep' { '01','03' }
-        'own-save' { '01','02','03','04','05' }
+        'marks-l12' { '01','02','03','04','05','06' }
+        'lion-share' { '01','02','03','04','05','06' }
+        'lion-keep' { '01','03','04','05' }
+        'own-save' { '01','02','03','04','05','10','11' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"

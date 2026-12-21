@@ -40,6 +40,19 @@ public static class CavalierOwnProbe
         Func<string, string, string, string, string, string, object> cold = (scenario, run, producer, slot, leaf, mark) => new { Scenario = scenario, RunId = run, CavalierCold = new { ProducerRunId = producer, MainId = "main", OwnerId = "owner", PetId = "horse", ChargeTargetId = mark,
             Manual = new { FileName = leaf, InternalName = slot, Length = 13, GameName = "private", GameId = "c720d987-8286-4ab2-9d18-346802bf7522", Area = new string('f', 32), Sha256 = new string('d', 64) } } };
         const string foe = "c720d987-8286-4ab2-9d18-346802bf7521", own = "Manual_2_KMC_CAV_OWN.zks"; string[] runs = { "cav08-own-cold-01", "cav08-own-cold-02", "cav08-own-cold-03", "cav08-own-cold-04", "cav08-own-cold-05", "cav08-own-cold-06", "cav08-lion-cold-01", "cav08-own-cold-07", "cav08-own-cold-08", "cav08-own-cold-09", "cav08-own-cold-10", "cav08-lion-cold-03" }, writers = { First, "cav08-plan-own-save-02", First, "cav08-plan-own-save-02", "cav08-plan-own-save-03", "cav08-plan-own-save-03", "cav08-plan-lion-keep-01", "cav08-plan-own-save-04", "cav08-plan-own-save-04", "cav08-plan-own-save-05", "cav08-plan-own-save-05", "cav08-plan-lion-keep-03" };
+        var more = new[] { "cav08-own-cold-19", "cav08-own-cold-20", "cav08-own-cold-21", "cav08-own-cold-22", "cav08-lion-cold-04", "cav08-lion-cold-05" };
+        var producers = new[] { "cav08-plan-own-save-10", "cav08-plan-own-save-10", "cav08-plan-own-save-11", "cav08-plan-own-save-11", "cav08-plan-lion-keep-04", "cav08-plan-lion-keep-05" };
+        for (int i = 0; i < more.Length; i++)
+        {
+            string run = more[i], producer = producers[i];
+            Check(errors(cold("cavalier-own-cold", run, producer, "KMC_CAV_OWN", own, foe)) == "" &&
+                errors(cold("cavalier-own-cold", run, producers[(i+2)%more.Length], "KMC_CAV_OWN", own, foe)) != "" &&
+                (bool)Call(request, "OwnTurns", run) == (i == 1 || i == 3) &&
+                (bool)Call(request, "IsPlanRun", producer) && (bool)Call(request, "OwnWriter", producer) &&
+                (bool)Call(request, "LoadsLion", run) == (i >= 4) &&
+                ((string)Call(request, "FoundationHash", producer) == Foundation) == (i == 2 || i == 3 || i == 5),
+                run + " loads only " + producer + " with the declared mode and foundation");
+        }
         for (int i = 0; i < runs.Length; i++)
             Check(errors(cold("cavalier-own-cold", runs[i], writers[i], "KMC_CAV_OWN", own, foe)) == "" && errors(cold("cavalier-own-cold", runs[i], writers[(i + 1) % 2], "KMC_CAV_OWN", own, foe)) != "" && (bool)Call(request, "OwnTurns", runs[i]) == (i == 2 || i == 3 || i == 5 || i == 8 || i == 10),
                 runs[i] + " loads the Manual of " + writers[i] + " and of no other run");
