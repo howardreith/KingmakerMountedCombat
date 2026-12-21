@@ -92,6 +92,14 @@ public static class CavalierPlanProbe
     {
         foreach (var i in code) { var called = i.operand as MethodInfo; if (called != null && called.Name == "MultiSelect") { i.opcode = System.Reflection.Emit.OpCodes.Call; i.operand = typeof(CavalierPlanProbe).GetMethod("Select", F); } yield return i; }
     }
+    // The launcher handles are exercised separately in CavalierLionCustodyCases.
+    // Here a lost cold scope or a dialog must stop the real iterator's finally.
+    static bool lionScope;
+    public static bool LionLiveProbe()
+    {
+        if (!heldNow || !lionScope) throw new InvalidOperationException("lost cold scope");
+        return false;
+    }
     static void Settlement(Harmony12.HarmonyInstance harmony)
     {
         Type type = K("Diagnostics.RuntimeAutomationHost"); object host = Blank(type), admission = Blank(K("Diagnostics.CavalierCombatFixtureAdmission")), request = Blank(K("Diagnostics.RuntimeRequest"));
@@ -109,8 +117,43 @@ public static class CavalierPlanProbe
             Check(!settle(), "an early end is not settled while the selection stays as an order left it");
             returned = new[] { rider, other };
             Check(settle() && manager.SelectedUnits.SequenceEqual(returned) && (bool)((JObject)Get(host, "plan"))["reselected"], "an early end returns the selection the plan found, and records it");
+            harmony.Patch(type.GetMethod("LionRideLive", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("LionLiveProbe", F)), null, null);
+            foreach (string stop in new[] { "phase", "isolation", "dialog", "clear" })
+            {
+                host = Blank(type);
+                var ride = new JObject();
+                var failures = new List<string>();
+                Set(host, "coldFailures", failures);
+                Set(host, "heldReturns", new Queue<KeyValuePair<string, Action>>());
+                var cold = new JObject(); cold["ride"] = ride;
+                Set(host, "party", cold);
+                Set(request, "RunId", "cav08-lion-cold-05");
+                Set(request, "Scenario", "cavalier-own-cold");
+                Set(host, "request", request);
+                var orders = Inner(new List<string>());
+                var scope = (IEnumerator)type.GetMethod("LionSelection", F).Invoke(host, new object[] { orders, ride });
+                Check(scope.MoveNext() && ReferenceEquals(scope.Current, orders), "Lion cold captures the selection before any orders: " + stop);
+                manager.SelectedUnits.Remove(other);
+                int before = selections;
+                heldNow = stop != "phase"; lionScope = stop != "isolation"; dialogNow = stop == "dialog";
+                ((IDisposable)scope).Dispose();
+                Func<bool> release = () => (bool)type.GetMethod("ReturnHeld", F).Invoke(host, null);
+                if (stop != "clear")
+                    Check(!release() && selections == before && manager.SelectedUnits.SequenceEqual(new[] { rider }) &&
+                        !(bool)ride["reselected"] && failures.Count == 1, "no Lion reselection on disposal or retry during " + stop);
+                else
+                    Check(selections == before + 1 && (bool)ride["reselected"] && failures.Count == 0, "Lion reselection immediately on clear disposal");
+                heldNow = lionScope = true; dialogNow = false;
+                Check(release() && release() && selections == before + 1 && manager.SelectedUnits.SequenceEqual(returned) &&
+                    (bool)ride["reselected"] && failures.Count == (stop == "clear" ? 0 : 1), "exactly one Lion restoration when clear, no failed verdict upgrade: " + stop);
+            }
         }
-        finally { shown.GetSetMethod(true).Invoke(null, new object[] { held }); }
+        finally
+        {
+            heldNow = lionScope = true; dialogNow = false;
+            harmony.Unpatch(type.GetMethod("LionRideLive", F), Harmony12.HarmonyPatchType.All, "kmc.test.cavalier.plan");
+            shown.GetSetMethod(true).Invoke(null, new object[] { held });
+        }
     }
 
     // ---- the combat mode: the genuine setting and the product's own probe, with a preference the native cache has not read yet

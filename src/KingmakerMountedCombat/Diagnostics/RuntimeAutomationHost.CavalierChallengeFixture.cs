@@ -581,6 +581,11 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             // An ending that waits for a save holds everything. PublicLost is the admission of the Sprint 08B runs, which have no fixture.
             if (CavalierDialogShown() || OnlyFinish || planSaving || PublicLost(true) != null) return false;
+            if (OwnReload && RuntimeRequest.LoadsLion(request.RunId) && party?["ride"] is JObject ride)
+            {
+                try { LionRideLive(Game.Instance); return true; }
+                catch (Exception error) { ride["custodyLost"] = error.Message; return false; }
+            }
             if (fixtureAdmission?.Plan != true) return true;
             try { PlanLive(); return true; }
             catch (Exception error) { plan["custodyLost"] = error.Message; return false; }

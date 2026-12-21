@@ -433,6 +433,25 @@ namespace KingmakerMountedCombat.Diagnostics
         // Keep the untouched terminal restoration sample. Only now may the
         // diagnostic issue controls. Bind each order to the original objects.
         private IEnumerator LionRide(Game game, CavalierClassGraph graph, JObject use)
+            => LionSelection(LionOrders(game, graph, use), use);
+
+        private IEnumerator LionSelection(IEnumerator orders, JObject use)
+        {
+            planSelection = SelectionManager.Instance.SelectedUnits.ToArray();
+            try { yield return orders; }
+            finally
+            {
+                use["reselected"] = false;
+                ReturnWhenClear("Lion cold selection", () =>
+                {
+                    if (!PlanReselect()) throw new InvalidOperationException("Lion cold selection was not restored");
+                    use["reselected"] = true;
+                });
+                if (!(bool)use["reselected"]) coldFailures.Add("Lion cold selection stopped before restoration");
+            }
+        }
+
+        private IEnumerator LionOrders(Game game, CavalierClassGraph graph, JObject use)
         {
             var loaded = relationship.World.Registry.Owners.Single();
             var rider = loaded.Rider;
@@ -443,56 +462,51 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("No restored Lion on its own horse");
             var rows = new JArray();
             use["steps"] = rows;
-            planSelection = SelectionManager.Instance.SelectedUnits.ToArray();
             var current = loaded;
-            try
+            foreach (var action in new[] { "down", "remount", "move", "finish" })
             {
-                foreach (var action in new[] { "down", "remount", "move", "finish" })
+                yield return PlanFrames(1);
+                var result = new JObject();
+                var row = new JObject { ["action"] = action, ["frame"] = Time.frameCount, ["rider"] = rider.UniqueId,
+                    ["horse"] = horse.UniqueId, ["result"] = result };
+                rows.Add(row);
+                if (action == "remount")
                 {
-                    yield return PlanFrames(1);
-                    var result = new JObject();
-                    var row = new JObject { ["action"] = action, ["frame"] = Time.frameCount, ["rider"] = rider.UniqueId,
-                        ["horse"] = horse.UniqueId, ["result"] = result };
-                    rows.Add(row);
-                    if (action == "remount")
-                    {
-                        if (relationship.World.Registry.Owners.Any()) throw new InvalidOperationException("Stale Lion seat");
-                        yield return PlanMount(rider, result);
-                        current = relationship.World.Registry.Owners.Single();
-                        if (current.Id == loaded.Id) throw new InvalidOperationException("Stale Lion relationship");
-                    }
-                    else if (action == "move")
-                    {
-                        var start = horse.Position;
-                        var walk = PlanFlatten(PlanWalk(rider, LionGoal(game, rider, horse), result), () =>
-                        {
-                            LionRideLive(game);
-                            if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) ||
-                                !ReferenceEquals(current.Mount, horse) || !ReferenceEquals(current.Rider, rider))
-                                throw new InvalidOperationException("Lion lost its mounted pair during the order");
-                            if (result["moving"] == null && CavalierMoverSpeed.Walks(horse) && BannerDistance(start, horse.Position) > 1f)
-                                result["moving"] = new JObject { ["frame"] = Time.frameCount, ["pairs"] = OwnPairs() };
-                        });
-                        yield return walk;
-                        if (result["moving"] == null) throw new InvalidOperationException("No mounted Lion path observed");
-                    }
-                    else
-                    {
-                        if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) || !ReferenceEquals(current.Mount, horse))
-                            throw new InvalidOperationException("Lion dismount targets another pair");
-                        yield return PlanDismount(rider, result);
-                    }
-                    yield return PlanFrames(2);
-                    bool down = action == "down" || action == "finish";
-                    yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && horse.Commands.Empty &&
-                        (down ? !relationship.World.Registry.Owners.Any() : ReferenceEquals(relationship.World.Registry.FindActive(rider), current) &&
-                            current.Boundary.Runtime?.MovementAgent?.RiderOnSaddle() == true), 20, "settled Lion controls after " + action);
-                    if (!ReferenceEquals(rider.Descriptor.Pet, horse) || !ReferenceEquals(horse.Descriptor.Master.Value, rider))
-                        throw new InvalidOperationException("Lion companion changed");
-                    row["state"] = OwnLook(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId), true);
+                    if (relationship.World.Registry.Owners.Any()) throw new InvalidOperationException("Stale Lion seat");
+                    yield return PlanMount(rider, result);
+                    current = relationship.World.Registry.Owners.Single();
+                    if (current.Id == loaded.Id) throw new InvalidOperationException("Stale Lion relationship");
                 }
+                else if (action == "move")
+                {
+                    var start = horse.Position;
+                    var walk = PlanFlatten(PlanWalk(rider, LionGoal(game, rider, horse), result), () =>
+                    {
+                        LionRideLive(game);
+                        if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) ||
+                            !ReferenceEquals(current.Mount, horse) || !ReferenceEquals(current.Rider, rider))
+                            throw new InvalidOperationException("Lion lost its mounted pair during the order");
+                        if (result["moving"] == null && CavalierMoverSpeed.Walks(horse) && BannerDistance(start, horse.Position) > 1f)
+                            result["moving"] = new JObject { ["frame"] = Time.frameCount, ["pairs"] = OwnPairs() };
+                    });
+                    yield return walk;
+                    if (result["moving"] == null) throw new InvalidOperationException("No mounted Lion path observed");
+                }
+                else
+                {
+                    if (!ReferenceEquals(relationship.World.Registry.FindActive(rider), current) || !ReferenceEquals(current.Mount, horse))
+                        throw new InvalidOperationException("Lion dismount targets another pair");
+                    yield return PlanDismount(rider, result);
+                }
+                yield return PlanFrames(2);
+                bool down = action == "down" || action == "finish";
+                yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && horse.Commands.Empty &&
+                    (down ? !relationship.World.Registry.Owners.Any() : ReferenceEquals(relationship.World.Registry.FindActive(rider), current) &&
+                        current.Boundary.Runtime?.MovementAgent?.RiderOnSaddle() == true), 20, "settled Lion controls after " + action);
+                if (!ReferenceEquals(rider.Descriptor.Pet, horse) || !ReferenceEquals(horse.Descriptor.Master.Value, rider))
+                    throw new InvalidOperationException("Lion companion changed");
+                row["state"] = OwnLook(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId), true);
             }
-            finally { use["reselected"] = PlanReselect(); }
         }
 
         // ---- injected setup
