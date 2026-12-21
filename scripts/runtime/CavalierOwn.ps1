@@ -514,6 +514,31 @@ function Get-KmcOwnControlOwners($Holder) {
     return $ids
 }
 
+# The primary activation identity can persist until combat ends. The ordinary
+# absence check stays mandatory unless the two native terminal samples agree.
+function Assert-KmcOwnFinalActivation($Game, $Party) {
+    if ($Game.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnTurns $Game.runId) -or
+        $Game.pairedActivationPresent -isnot [bool] -or !$Game.pairedActivationPresent -or
+        $Game.pairedPartnerContextPresent -isnot [bool] -or $Game.pairedPartnerContextPresent -or
+        $Game.currentGameMode -cne 'Pause' -or $Game.relationshipState -cne 'Mounted' -or
+        $Party.final.inCombat -isnot [bool] -or !$Party.final.inCombat -or
+        $Party.final.turnBased -isnot [bool] -or !$Party.final.turnBased -or
+        $Party.final.pairs -isnot [array] -or $Party.final.pairs.Count -ne 1) { throw 'Unexpected retained activation.' }
+    $pair = $Party.final.pairs[0]
+    foreach ($name in 'endedPair','finishPair') {
+        $end = $Party.$name
+        $key = $Party.($name+'Key')
+        if ($end -isnot [array] -or $end.Count -ne 5 -or $key -isnot [array] -or $key.Count -ne 3 -or
+            $end[0] -isnot [string] -or $end[0] -cne $pair.rider -or $end[1] -isnot [string] -or $end[1] -cne $pair.mount -or
+            !(Test-KmcPlanInteger $end[2]) -or $end[2] -lt 1 -or $end[2] -ne $Party.endedPair[2] -or
+            $end[3] -isnot [bool] -or !$end[3] -or $end[4] -isnot [bool] -or !$end[4] -or
+            $key[0] -isnot [string] -or $key[0] -cne $pair.id -or !(Test-KmcPlanInteger $key[1]) -or $key[1] -ne $pair.generation -or
+            $key[2] -isnot [string] -or [string]::IsNullOrWhiteSpace($key[2]) -or $key[2] -cne $Party.endedPairKey[2]) {
+            throw 'Missing or changed finalized OWN activation.'
+        }
+    }
+}
+
 # CompositionRoot.SelectsRetiredHelpers opts this diagnostic scenario into BOTH primary
 # helpers. UsePairedTurnControls keeps them on the mounted rider alone. Ordinary play
 # and the public Cavalier scenarios do not use this diagnostic contract.

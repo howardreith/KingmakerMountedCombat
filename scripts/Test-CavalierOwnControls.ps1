@@ -52,4 +52,39 @@ Verify 'missing owner' { param($f) $f.holder.controlOwners = $f.holder.controlOw
 Verify 'wrong rider' { param($f) $f.holder.party.final.pairs[0].rider = 'B' }
 Verify 'paired controls off' { param($f) $f.game.shippedPairedActivationEnabled = $false }
 Verify 'movement off' { param($f) $f.game.movementExperimentEnabled = $false }
+# A retained identity at finish is legitimate only for the same finalized turn.
+. (Join-Path $PSScriptRoot 'runtime/CavalierStrikeAttempts.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+function Verify-Terminal([string]$Name, [scriptblock]$Change, [bool]$Accept = $false) {
+    $g = [pscustomobject]@{scenario='cavalier-own-cold';runId='cav08-own-cold-10';relationshipState='Mounted'
+        currentGameMode='Pause';pairedActivationPresent=$true;pairedPartnerContextPresent=$false}
+    $pair = [pscustomobject]@{rider='r';mount='m';id='a'*32;generation=1}
+    $p = [pscustomobject]@{final=[pscustomobject]@{inCombat=$true;turnBased=$true;pairs=@($pair)}
+        endedPair=@('r','m',14,$true,$true);finishPair=@('r','m',14,$true,$true)
+        endedPairKey=@($pair.id,1,'turn-14');finishPairKey=@($pair.id,1,'turn-14')}
+    & $Change $g $p
+    $ok=$true
+    try { Assert-KmcOwnFinalActivation $g $p } catch { $ok=$false; if ($Accept) {throw} }
+    if ($ok -ne $Accept) {throw "FAIL retained identity $Name"}
+    $script:passed++
+    "PASS retained identity $Name"
+}
+Verify-Terminal 'same finalized activation' {} $true
+Verify-Terminal 'older observation' {param($g,$p) $p.PSObject.Properties.Remove('finishPair')}
+Verify-Terminal 'other identity' {param($g,$p) $p.finishPairKey[2]='other'}
+Verify-Terminal 'other generation' {param($g,$p) $p.finishPairKey[1]=2}
+Verify-Terminal 'wrong pair' {param($g,$p) $p.finishPairKey[0]='b'*32}
+Verify-Terminal 'wrong rider' {param($g,$p) $p.finishPair[0]='other'}
+Verify-Terminal 'wrong mount' {param($g,$p) $p.finishPair[1]='other'}
+Verify-Terminal 'next sequence' {param($g,$p) $p.finishPair[2]=15}
+Verify-Terminal 'string sequence' {param($g,$p) $p.finishPair[2]='14'}
+Verify-Terminal 'active' {param($g,$p) $p.finishPair[3]=$false}
+Verify-Terminal 'string flag' {param($g,$p) $p.finishPair[3]='True'}
+Verify-Terminal 'live context' {param($g,$p) $p.finishPair[4]=$false}
+Verify-Terminal 'outer partner' {param($g,$p) $g.pairedPartnerContextPresent=$true}
+Verify-Terminal 'unpaused' {param($g,$p) $g.currentGameMode='Default'}
+Verify-Terminal 'real-time' {param($g,$p) $g.runId='cav08-own-cold-09'}
+Verify-Terminal 'different scenario' {param($g,$p) $g.scenario='cavalier-plan'}
+Verify-Terminal 'out of combat' {param($g,$p) $p.final.inCombat=$false}
+Verify-Terminal 'mode' {param($g,$p) $p.final.turnBased=$false}
 "CAVALIER OWN LEASES PASS=$script:passed FAIL=0"

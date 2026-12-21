@@ -1644,6 +1644,12 @@ namespace KingmakerMountedCombat.Diagnostics
             // can never describe different states. A failure reached before the scenario
             // ran observes now rather than publishing defaults it never read.
             var smoke = smokeObservation ?? ObserveModLoadSmoke();
+            // Leave the presence flag intact. A paused OWN reload can retain a finalized
+            // identity. Reobserve terminal state synchronously with the final flags.
+            if (OwnReload && RuntimeRequest.OwnTurns(request.RunId) && status == "PASS" &&
+                smokeObservation == null && smoke.PairedActivationPresent == true &&
+                Kingmaker.Game.Instance.IsPaused && Kingmaker.Game.Instance.Player.IsInCombat)
+                OwnPairEnded("finishPair");
             var modAssembly = typeof(Main).Assembly;
             var gameAssembly = typeof(Kingmaker.Game).Assembly;
             var ummAssembly = typeof(UnityModManager).Assembly;

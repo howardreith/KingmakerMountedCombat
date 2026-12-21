@@ -246,7 +246,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static bool OwnActorsEnded(bool final, bool split, bool rider, bool mount)
             => final && !split && rider && mount;
 
-        private bool OwnPairEnded(bool record)
+        private bool OwnPairEnded(string record = null)
         {
             var world = relationship.World;
             if (nativeControls.HasUnsettledRelationshipTransition || nativeControls.PoisonedExecutionContextCount != 0 ||
@@ -262,13 +262,20 @@ namespace KingmakerMountedCombat.Diagnostics
                 ended = pair;
             }
             if (ended == null) return false;
-            if (record) party["endedPair"] = new JArray(ended.Relationship.Rider.UniqueId, ended.Relationship.Mount.UniqueId,
-                ended.Participant.ActivationSequence, ended.Participant.ActivationFinalized, ended.Participant.PartnerContext == null);
+            if (record != null)
+            {
+                var actor = ended.Participant;
+                if (world.UnifiedTurn.ActivationIdentity != actor.ActivationIdentity) return false;
+                var pair = ended.Relationship;
+                party[record] = new JArray(pair.Rider.UniqueId, pair.Mount.UniqueId, actor.ActivationSequence,
+                    actor.ActivationFinalized, actor.PartnerContext == null);
+                party[record + "Key"] = new JArray(pair.Id.ToString("N"), pair.Generation, actor.ActivationIdentity);
+            }
             return true;
         }
 
         private bool OwnAfterTurns() => PlanControlsSettled() ||
-            (Game.Instance.Player.IsInCombat && Game.Instance.IsPaused && OwnPairEnded(false));
+            (Game.Instance.Player.IsInCombat && Game.Instance.IsPaused && OwnPairEnded());
 
         private static bool OwnTurnComplete(bool effects, bool settled, bool participant, bool paired)
             => !effects && settled && participant && !paired;
@@ -320,8 +327,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     // The last effect can expire on the rider's turn while the pair is still active.
                     // Pausing there strands the activation. Stay inside the bounded native End loop
                     // through a recorded non-pair turn, before restoring mode or pausing combat.
-                    if (OwnReload && OwnTurnComplete(PartyEffects(all), OwnPairEnded(false),
-                        unit != null && all.Contains(unit), unit != null && relationship.World.ForActor(unit) != null) && OwnPairEnded(true))
+                    if (OwnReload && OwnTurnComplete(PartyEffects(all), OwnPairEnded(),
+                        unit != null && all.Contains(unit), unit != null && relationship.World.ForActor(unit) != null) && OwnPairEnded("endedPair"))
                         break;
                     if (unit != null && !ReferenceEquals(turn, ended) && unit.IsDirectlyControllable && unit.Commands.Empty && !unit.AreHandsBusyWithAnimation &&
                         turn.CanEndTurnAndNoActing() && !controller.WaitingForUI && Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) == null)

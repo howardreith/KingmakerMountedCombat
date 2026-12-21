@@ -630,6 +630,11 @@ if ($schemaVersion -eq 1) {
             throw 'Mod-load smoke PASS reported a live movement-experiment state that differs from the shipped default it published.'
         }
         foreach ($name in $absentFlags) {
+            if ($name -ceq 'pairedActivationPresent' -and $request.scenario -ceq 'cavalier-own-cold' -and
+                $game.$name -is [bool] -and $game.$name) {
+                Assert-KmcOwnFinalActivation $game $game.cavalierIsolatedCold.party
+                continue
+            }
             if ($game.$name -isnot [bool] -or $game.$name -ne $false) { throw "Mod-load smoke PASS observed active state: $name" }
         }
         foreach ($name in $zeroCounts) {
