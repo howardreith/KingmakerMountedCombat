@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-The current release is `v0.2.22` (2026-12-13, [notes](RELEASE-NOTES-0.2.22.md)); its package identity (ZIP and DLL
-SHA-256, MVID, commit) is on its GitHub release. Every release from 0.2.0 to 0.2.22 has assembly version 0.1.0.0, and a
+The current release is `v0.2.23` (2026-12-21, [notes](RELEASE-NOTES-0.2.23.md)); its package identity (ZIP and DLL
+SHA-256, MVID, commit) is on its GitHub release. Every release from 0.2.0 to 0.2.23 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -121,10 +121,15 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Since 0.2.12:** with AI on, the party brain's automatic attack proposals for a rider that cannot attack are refused
   instead of being admitted and interrupted every 0.3–0.4 s (A04); only a genuine approach failure marks an automatic
   target unreachable (A05).
-- In development, [shooting from the saddle](#shooting-from-the-saddle-and-mounted-archery) uses the last six
+- Since 0.2.23, [shooting from the saddle](#shooting-from-the-saddle-and-mounted-archery) uses the last six
   seconds of combat to measure normal movement. The real-time penalty is absent from release 0.2.22.
 
 ### Saving and loading
+
+- **Since 0.2.23** a mounted rider can approach a merchant or the throne-room table with one click.
+  Kingdom management and settlement visits keep eligible pairs ready to remount after Exit.
+  Saving and reloading in management preserves a moved or deliberately removed Mount / Dismount shortcut.
+  If you downgrade to 0.2.22 while in management, the pair may load dismounted. Keep a pre-upgrade save.
 
 - Manual, Quick and Auto saves work while mounted ([0.2.0](RELEASE-NOTES-0.2.0.md)). Loading during mounted combat from
   a running game works; a load is refused, with a message, while a save is being written or queued or while a pair is
@@ -182,8 +187,8 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
 ### Shooting from the saddle and Mounted Archery
 
 [Turn-based combat](KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02) has used this rule since
-0.2.10. [Real-time combat](../src/KingmakerMountedCombat/Integration/MountedRangedMovementService.cs) uses it in the
-development build after 0.2.22. The real-time rule still needs in-game verification.
+0.2.10. [Real-time combat](../src/KingmakerMountedCombat/Integration/MountedRangedMovementService.cs) uses it from
+0.2.23. The real-time rule still needs in-game verification.
 
 - **Scope** covers the active rider of a mounted pair. Riders without either feat take the full penalty.
 - **Attacks:** ranged weapon attacks with a ranged, non-natural weapon the rider wields: bows, crossbows, slings,
@@ -276,7 +281,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.22 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.23 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |

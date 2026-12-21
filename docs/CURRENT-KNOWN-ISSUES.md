@@ -61,6 +61,10 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **[Release 0.2.23](RELEASE-NOTES-0.2.23.md)** fixes mounted vendor and throne-room approaches, exiting
+  management, saving again before leaving and preserving Mount / Dismount placement. The
+  [gameplay checks](MOUNTED-KINGDOM-VENDOR-HANDOFF.md) used disposable campaigns and instrumented builds.
+  Downgrading a management save can leave a pair dismounted. Use a pre-upgrade save for rollback.
 - **Release 0.2.22 (2026-12-13):** a seated rider's click on a Mudleaf, or on another skill-check object whose
   authored outcome is ordinary (items, damage, experience, fatigue, visibility, effects, sounds or barks; no component
   teleport, dialog, trap or callback), is carried by the mount into range, and the game makes the check once with the rider
@@ -788,7 +792,7 @@ These stay visible as evidence gaps. They create no sprint task and no acceptanc
   repairs (0.2.3–0.2.11), as recorded in `CURRENT.md`.
 
 [Real-time mounted archery](CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) was outside the epic.
-The development build after 0.2.22 extends the penalty to real-time combat. In-game verification is pending.
+Release 0.2.23 extends the penalty to real-time combat. In-game verification is pending.
 
 Other exclusions from the epic include the Cavalier class, barding, enemy mounted AI, borrowed, summoned, flying or
 exotic mounts, full celestial template, Run action, Mythic feat and general removal of KMC content from dependent saves.
