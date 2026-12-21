@@ -209,6 +209,8 @@ Deny-Example { Test-MinimalLionControl { $state.units[4].origins[0][2]=$null } }
 Deny-Example { Test-MinimalLionControl { $state.units[4].features+=@("$benefit`:1") } } 'multiplicity'
 Deny-Example { Test-MinimalLionControl { $state.units[4].master='s' } } 'control identities'
 Deny-Example { Test-MinimalLionControl { $state.units[2].pet='b' } } 'control riders'
+Deny-Example { Test-MinimalLionControl { $state.units[3].pet=@('b') } } 'control riders'
+Deny-Example { Test-MinimalLionControl { $state.units[5].master=@('s') } } 'control horses'
 Deny-Example { Test-MinimalLionControl { $state.units[3].origins[0][2]=$lionSource } } 'Wrong Lion grant source'
 Deny-Example { Test-MinimalLionControl { $state.units[0].origins[-1][2]=$swordSource } } 'Wrong Lion grant source'
 Deny-Example { Test-MinimalLionControl { Assert-KmcLionSnapshot $state (Get-KmcLionSavedPair $stepPair) } } 'ambiguous'

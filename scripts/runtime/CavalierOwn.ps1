@@ -477,7 +477,8 @@ function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet,$Controls) {
     $horses = @($State.units | Where-Object { (Get-KmcOwnBlueprint $_.blueprint) -ceq '4016c7db400ab721ff125aef9e65e202' })
     $older = @($horses | Where-Object { (Test-KmcPlanInteger $_.level) -and $_.level -eq 5 })
     $other = @($horses | Where-Object { (Test-KmcPlanInteger $_.level) -and $_.level -eq 2 -and $_.id -cne $Horse.id })
-    if ($horses.Count -ne 3 -or $older.Count -ne 1 -or $other.Count -ne 1) { throw 'Wrong minimal Lion control horses.' }
+    if ($horses.Count -ne 3 -or $older.Count -ne 1 -or $other.Count -ne 1 -or
+        $older[0].master -isnot [string] -or $other[0].master -isnot [string]) { throw 'Wrong minimal Lion control horses.' }
     $senior = Get-KmcOwnUnit $State $older[0].master 'older Lion'
     $sword = Get-KmcOwnUnit $State $other[0].master 'foundation Sword'
     if ($null -ne $Controls) {
@@ -487,7 +488,8 @@ function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet,$Controls) {
                 ![object]::Equals($named[$key].id,$Controls.$key.id)) { throw 'Wrong minimal Lion control identities.' }
         }
     }
-    if (!(Test-KmcPlanInteger $senior.level) -or !(Test-KmcPlanInteger $sword.level) -or
+    if ($senior.pet -isnot [string] -or $sword.pet -isnot [string] -or
+        !(Test-KmcPlanInteger $senior.level) -or !(Test-KmcPlanInteger $sword.level) -or
         $senior.level -ne 5 -or $senior.pet -cne $older[0].id -or $sword.level -ne 1 -or $sword.pet -cne $other[0].id) {
         throw 'Wrong minimal Lion control riders.'
     }
