@@ -260,7 +260,9 @@ namespace KingmakerMountedCombat.Tests
         {
             var skill = MountedCarriedCommandKind.SkillCheckInteraction;
             foreach (MountedCarriedCommandKind kind in Enum.GetValues(typeof(MountedCarriedCommandKind)))
-                TestRunner.Equal(kind == MountedCarriedCommandKind.ContainerInteraction || kind == skill, MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(kind),
+                TestRunner.Equal(kind == MountedCarriedCommandKind.ContainerInteraction || kind == skill ||
+                    kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction,
+                    MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(kind),
                     "The shared travel eligibility changed for " + kind + ".");
             bool Replace(bool first = true, bool tb = false, bool player = true, bool ownTravel = true, bool otherSlot = false, bool queueEmpty = true) =>
                 MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(skill, first, tb, player, ownTravel, otherSlot, queueEmpty);

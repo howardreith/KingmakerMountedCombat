@@ -143,6 +143,8 @@ $members=[ordered]@{
  'CONTROLLER_TRY_RETIRE'=(Extract $controller 'private bool TryRetireStockIntent(UnitEntityData rider, UnitEntityData mount, bool turnBased)')
  'CONTROLLER_STRIKE_ADMISSIBLE'=(ExtractExpression $controller 'private bool StockIntentStrikeAdmissibleNow() =>')
  'ADMIT_EXPLICIT_PROMOTION'=(Extract $patch 'internal static bool AdmitExplicitPromotion(MountedPairSingleAttack command, MountedCombatController owner)')
+ 'CONTROLLER_CONTAINER_FIELDS'=(ExtractExpression $controller 'private UnitCommand containerOrderCommand, containerOrderTravel;')
+ 'CONTROLLER_FORGET_CONTAINER'=(Extract $controller 'private void ForgetContainerOrder(UnitCommand retired)')
  'CONTROLLER_CANCEL_CORE'=(Extract $controller 'private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false)')
  'CONTROLLER_MOUNT_LEFT'=(ExtractExpression $controller 'private bool MountCommandLeftToNative() =>')
  'CONTROLLER_IF_INVALID'=(Extract $controller 'private bool RetireOrderIfTargetInvalid(bool targetValid)')

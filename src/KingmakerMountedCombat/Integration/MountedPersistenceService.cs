@@ -638,6 +638,18 @@ namespace KingmakerMountedCombat.Integration
             activeSave.Prepared = save;
         }
 
+        // A management save or departure can precede the first Default frame. Seed only the
+        // placement records, once per completed load, before either boundary observes the bar.
+        private void EnsureLoadedPlacement(Player world)
+        {
+            var scope = restoreLoad;
+            if (!Enabled || !presentationPending || scope == null || scope.PlacementSeeded ||
+                scope.Sequence != loadSequence || !scope.World.CanPresent(world)) return;
+            var archive = RestorableArchive;
+            if (archive == null || archive.CampaignId != selectedCampaign) return;
+            scope.PlacementSeeded = controls.SeedLoadedPlacement(archive, world.GameId, Game.Instance.CurrentlyLoadedArea?.AssetGuidThreadSafe);
+        }
+
         internal void BeforeNativeHeader(ISaver saver, string name)
         {
             var scope = activeSave;
@@ -648,6 +660,7 @@ namespace KingmakerMountedCombat.Integration
             // TurnOff/PreSave or any entity serialization worker is started.
             scope.World = Game.Instance.Player;
             scope.PartyState = scope.World.CrossSceneState;
+            EnsureLoadedPlacement(scope.World);
             SaveSnapshotStarting?.Invoke();
             RequireChargeSaveBarrier(scope);
             PinWorldSaveScope(scope);
@@ -949,6 +962,7 @@ namespace KingmakerMountedCombat.Integration
             internal Dictionary<string, double[]> RangedTravel;
             internal double RangedTravelElapsed;
             internal int RangedTravelFrame = -1;
+            internal bool PlacementSeeded;
             internal readonly NativeLoadWorld<Player> World = new NativeLoadWorld<Player>();
         }
 

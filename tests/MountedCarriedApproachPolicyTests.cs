@@ -12,6 +12,7 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
+            runner.Run("carried approach: only player NPC and kingdom clicks use the rider's movement and redirect rules", PlayerInteractions);
             runner.Run("carried approach: the mounted rider's own unstarted ability or trap interaction is carried", CarriesRiderAbilityAndTrap);
             runner.Run("carried approach: started, finished, unmounted, mount-executed and simulated commands are never carried", NeverCarriesForeignOrSettledCommands);
             runner.Run("carried approach: relationship shells, the charge shell and AI-originated commands stay native", NeverCarriesOwnedShellsOrAi);
@@ -54,6 +55,39 @@ namespace KingmakerMountedCombat.Tests
             bool shell = false, bool charge = false, bool ai = false, bool simulating = false)
         {
             return MountedCarriedApproachPolicy.Decide(mounted, rider, started, finished, kind, shell, charge, ai, simulating);
+        }
+
+        private static void PlayerInteractions()
+        {
+            var npc = new MountedCarriedInteractionFacts { ExactInteractWithUnit = true, HasTargetUnit = true, PlayerOrder = true };
+            var table = new MountedCarriedInteractionFacts { ExactInteractWithObject = true, Component = MountedInteractionComponentKind.ExactSkillCheck,
+                ApproachType = true, PlayerOrder = true, NonOrdinaryAction = true, KingdomEntry = true };
+            MountedCarriedCommandKind Kind(MountedCarriedInteractionFacts facts) =>
+                MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClassifier.Classify(facts));
+            TestRunner.Equal(MountedCarriedCommandKind.UnitInteraction, Kind(npc), "NPC click not recognized.");
+            TestRunner.Equal(MountedCarriedCommandKind.KingdomInteraction, Kind(table), "Kingdom click not recognized.");
+            foreach (var kind in new[] { Kind(npc), Kind(table) })
+            {
+                TestRunner.Equal(MountedCarriedApproachDisposition.Carry, Decide(kind: kind), "Mounted click left waiting.");
+                foreach (var refusal in new[] { Decide(kind: kind, mounted: false), Decide(kind: kind, rider: false), Decide(kind: kind, ai: true),
+                    Decide(kind: kind, started: true), Decide(kind: kind, finished: true), Decide(kind: kind, simulating: true) })
+                    TestRunner.Equal(MountedCarriedApproachDisposition.NotCarried, refusal, "An ineligible order was carried.");
+                TestRunner.True(MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, true, false, true, true, false, true) &&
+                    !MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, true, false, true, true, true, true), "Travel ownership lost.");
+                TestRunner.True(MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, false, false, false) &&
+                    !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false) &&
+                    !MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, false, false, false, true), "Incorrect redirect.");
+                TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse", "unreachable").Contains("ability"),
+                    "An unreachable interaction was reported as an ability.");
+            }
+            npc.HasTargetUnit = false;
+            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "A targetless click moved the mount.");
+            npc.HasTargetUnit = true;
+            npc.PlayerOrder = table.PlayerOrder = false;
+            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.None && Kind(table) == MountedCarriedCommandKind.None, "Scripted order carried.");
+            table.PlayerOrder = true;
+            table.ComponentTeleport = true;
+            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(table), "Table marker bypassed teleport exclusion.");
         }
 
         private static void CarriesRiderAbilityAndTrap()

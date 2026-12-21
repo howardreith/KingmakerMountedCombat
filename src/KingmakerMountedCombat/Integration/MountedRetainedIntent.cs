@@ -634,12 +634,13 @@ namespace KingmakerMountedCombat.Integration
             var player = game?.Player;
             var sameWorld = Enabled && player != null && ReferenceEquals(custody.World.Target, player) && player.GameId == custody.CampaignId;
             var area = game?.CurrentlyLoadedArea;
-            var campAssembly = CampAssemblyPending(custody, game);
+            var nonPhysical = NonPhysicalDestination(area).HasValue;
+            var campAssembly = !nonPhysical && CampAssemblyPending(custody, game);
             var decision = MountedRetainedIntentPolicy.Decide(
                 retainedIntentKind,
                 sameWorld,
                 player?.IsInCombat ?? false,
-                IsWorldMapArea(area),
+                nonPhysical,
                 game == null ? "None" : game.CurrentMode.ToString(),
                 game != null && (game.IsModeActive(GameModeType.Dialog) || game.IsModeActive(GameModeType.Cutscene) || game.IsModeActive(GameModeType.Rest)),
                 LoadingProcess.Instance != null && LoadingProcess.Instance.IsLoadingInProcess,
@@ -1085,7 +1086,9 @@ namespace KingmakerMountedCombat.Integration
                 var rows = MountedRetainedIntentCapture.PendingRows(ToRecords(retained?.Pairs, true), ToRecords(transfer?.Pairs, false),
                     !transferPending);
                 var kind = MountedRetainedIntentCapture.Kind(retainedIntentKind, transferPending && transfer.Pairs.Length != 0,
-                    transfer?.WorldMap ?? false, transfer?.CarriedKind ?? MountedRetainedIntentKind.WorldMapTravel);
+                    transfer?.NonPhysicalDestination, transfer?.CarriedKind ?? MountedRetainedIntentKind.WorldMapTravel,
+                    savingDepartureMap: transferPending && transfer.NonPhysicalDestination == MountedRetainedIntentKind.KingdomManagement &&
+                        transfer.DepartureAreaId == area.AssetGuidThreadSafe && IsWorldMapArea(area));
                 var mounted = new HashSet<string>(WorldRelationships.Where(r => r.State == RelationshipState.Mounted)
                     .SelectMany(r => new[] { r.Rider?.UniqueId, r.Mount?.UniqueId }).Where(id => id != null), StringComparer.Ordinal);
                 // Second owner review finding 3: the retained pairs' own control rows travel with their intent.
@@ -1170,9 +1173,9 @@ namespace KingmakerMountedCombat.Integration
                     game.TimeController.GameTime.Ticks, archived);
                 var pairs = ToAdoptedPairs(adopted);
                 if (pairs.Length == 0) return;
-                // Travel-encounter repair (review F6): a save keeps only its record's kind, so rows adopted from a world-map
-                // travel record count as having ridden onto the world map; every other kind does not.
-                foreach (var pair in pairs) pair.RodeMounted = record.Kind == MountedRetainedIntentKind.WorldMapTravel;
+                // A kingdom save keeps the rider's provenance on return to the map. A fresh encounter still
+                // requires a separate departure from the actual world map with WorldMapTravel custody.
+                foreach (var pair in pairs) pair.RodeMounted = MountedRetainedIntentCapture.RodeMounted(record.Kind);
                 retainedIntent = new AreaTransfer { World = new WeakReference(player), CampaignId = player.GameId, AreaId = record.AreaId,
                     Pairs = pairs, Slots = MountedRetainedIntentAdoption.Slots(record, adopted)
                         .Select(s => new SavedMountedSlot { ActorId = s.ActorId, Index = s.Index, Kind = s.Kind }).ToArray() };
@@ -1180,10 +1183,8 @@ namespace KingmakerMountedCombat.Integration
                 ResetRetainedSettle();
                 RetainedAdoptedCount++;
                 Report(pairs.Length + " mounted relationship" + (pairs.Length == 1 ? "" : "s") + " saved during " + Describe(record.Kind) +
-                    // Only a world-map save waits for the next arrival; intent saved in a local area (an arrival whose
-                    // restoration was deferred) restores in ordinary play whatever its kind (MountedRetainedIntentPolicy.Decide).
-                    " will remount " + (IsWorldMapArea(game.CurrentlyLoadedArea)
-                        ? "on arrival in the next area." : "when ordinary play resumes."), true);
+                    " will remount " + (NonPhysicalDestination(game.CurrentlyLoadedArea).HasValue
+                        ? "on arrival in the next local area." : "when ordinary play resumes."), true);
             }
             catch (Exception error) { logger.Exception("Saved retained mounted intent was not adopted; the pairs stay dismounted", error); }
         }
@@ -1224,6 +1225,16 @@ namespace KingmakerMountedCombat.Integration
                 area.CustomUIScene != null ? area.CustomUIScene.SceneName : null, SceneName.CustomUIGlobalMap);
         }
 
+        private static MountedRetainedIntentKind? NonPhysicalDestination(Kingmaker.Blueprints.Area.BlueprintArea area)
+        {
+            if (area == null || !area.HasCustomUI || area.CustomUIScene == null) return null;
+            if (IsWorldMapArea(area)) return MountedRetainedIntentKind.WorldMapTravel;
+            var scene = SceneName.GetCustomUIName(area.CustomUIScene.SceneName);
+            if (MountedRetainedIntentPolicy.IsKingdomArea(scene, SceneName.KingdomUi, SceneName.CityBuilderUi))
+                return MountedRetainedIntentKind.KingdomManagement;
+            return null;
+        }
+
         private static bool SameNavmeshArea(UnitEntityData rider, UnitEntityData mount)
         {
             try { return Kingmaker.View.ObstacleAnalyzer.GetArea(rider.Position) == Kingmaker.View.ObstacleAnalyzer.GetArea(mount.Position); }
@@ -1247,6 +1258,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 case MountedRetainedIntentKind.Camp: return "camping";
                 case MountedRetainedIntentKind.WorldMapTravel: return "world-map travel";
+                case MountedRetainedIntentKind.KingdomManagement: return "kingdom management";
                 default: return "scene staging";
             }
         }
