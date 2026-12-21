@@ -381,6 +381,7 @@ plan `own-save` are written and wait for their last review, for being merged and
   - `cavalier-strike-ranger`: an ordinary rider
 - **Q12.unmounted** (negative control): an ordinary fighter on foot on the candidate.
   - `plan/marks-l12` checks the ordinary foundation fighter before and after both native attacks. He must have zero Cavalier levels, no active pair, unchanged attack and damage bonuses, and only the expected target AC change. A separate earlier mounted rider dismounting would be additional coverage.
+  - `plan/marks-l12` requires the new assertion `case Q12 the foundation fighter is unpaired and has no Cavalier levels on both sides of the two attacks` together with the two-mark attack comparison.
 
 ## C12 · every pair of path and order played once
 

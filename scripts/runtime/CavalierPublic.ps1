@@ -424,6 +424,13 @@ function Assert-KmcPublicSkills($Public) {
             $grant = $grants.PSObject.Properties[$name]
             Assert-KmcPublic ($null -ne $grant -and $grant.Name -ceq $name -and (Test-KmcManifestJsonInteger $grant.Value) -and
                 $grant.Value -ge 0 -and (($grant.Value -gt 0) -eq ($expected -ccontains $name))) ($path + ' has an inconsistent class skill grant for ' + $name)
+            if ($name -ceq $KmcPublicSkills[$order]) {
+                Assert-KmcPublic ($grant.Value -eq 1) ($path + ' must have a single order class skill grant')
+            }
+            if ($path -clike 'saved.*') {
+                $committed = if ($order -ceq 'Paw') { $Public.paw.advanced } else { $Public.sword.created }
+                Assert-KmcPublic ($grant.Value -eq $committed.skillGrants.$name) ($path + ' changed class skill grants before saving for ' + $name)
+            }
         }
     }
 }

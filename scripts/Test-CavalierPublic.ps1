@@ -189,6 +189,9 @@ foreach ($edit in @(
     { param($p) $p.sword.created.skills += 'SkillLoreNature' }
     { param($p) $p.paw.created.skillGrants.SkillLoreNature = 0 }
     { param($p) $p.paw.advanced.skillGrants.SkillLoreReligion = 1 }
+    { param($p) $p.saved.paw.skillGrants.SkillLoreNature = 2 }
+    { param($p) $p.sword.created.skillGrants.SkillLoreReligion = 2; $p.saved.sword.skillGrants.SkillLoreReligion = 2 }
+    { param($p) $p.saved.paw.skillGrants.SkillMobility++ }
     { param($p) $p.saved.sword.skillGrants.SkillLoreReligion = '1' }
     { param($p) $p.saved.paw.skills[1] = @('SkillLoreNature') }
     { param($p) $p.saved.paw.skillGrants.PSObject.Properties.Remove('SkillLoreReligion') }

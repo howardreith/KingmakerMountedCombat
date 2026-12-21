@@ -112,6 +112,10 @@ $astray = @(foreach ($point in $points) { foreach ($way in @($point.shown)) { $p
 Check ($astray.Count -eq 0) ('every plan case and reader step the contract names is in that plan or reader itself' + $(if ($astray.Count) { ': not ' + ($astray -join ', ') }))
 $point = @($points | Where-Object { $_.id -ceq 'Q10.expire' })[0]; $plan = Get-PlanText 'flame-kills' | ConvertFrom-Json; $plan.cases = @($plan.cases | ForEach-Object { $_ -creplace 'runs out', 'ends' })
 Check ((Test-KmcVerdictPlan $point @($point.shown)[0] $plan) -cmatch 'has no such case') 'a renamed case of a plan is noticed'
+$footPoint = @($points | Where-Object { $_.id -ceq 'Q12.unmounted' })[0]
+$priorMarks = Get-PlanText 'marks-l12' | ConvertFrom-Json
+$priorMarks.cases = @($priorMarks.cases | Where-Object { $_ -cnotlike 'Q12 *' })
+Check ((Test-KmcVerdictPlan $footPoint @($footPoint.shown)[0] $priorMarks) -cmatch 'has no such case') 'the old Q03 attack comparison alone has no proof of an unpaired fighter'
 $plan = Get-PlanText 'flame-kills' | ConvertFrom-Json; $plan.actors.rider.order = 'Sword'; foreach ($name in @($plan.actors.PSObject.Properties | ForEach-Object { $_.Name })) { $plan.actors.$name.order = 'Sword' }
 Check ((Test-KmcVerdictPlan $point @($point.shown)[0] $plan) -cmatch 'has no base Flame') 'and so is another order on its actors'
 # Before integration check the joined source for scenario gates still absent from this records tree.
@@ -291,6 +295,30 @@ try {
     Undo-All
     Check ($fresh.recommendation -ceq $KmcVerdictComplete -and !$fresh.refusals.Count) 'both fresh cold modes from each own writer on its declared profile'
     if ($fresh.refusals.Count) { Write-Output $fresh.refusals }
+    function Remove-SkillProof($Book, [string]$From) {
+        if ($From -ceq 'manual') {
+            $at = (Get-Case $Book 'manual/M1').attempts[0]
+            Edit-Json (Join-Path $lab $at.record) { param($j) $j.observations = @($j.observations | Where-Object { $_.name -cne 'the skills of both' }) }
+            $at.recordSha256 = Get-KmcVerdictSha256 (Join-Path $lab $at.record)
+        } else {
+            Edit-Run $Book (Get-RunName 'cavalier-public-create') 'runtime-game-result.json' {
+                param($j)
+                $j.cavalierIsolatedCold.shown = @($j.cavalierIsolatedCold.shown | Where-Object { $_.name -cne 'the exact class skills on both sheets' })
+            }
+        }
+    }
+    foreach ($from in 'manual','public') {
+        $book = Get-Book
+        Remove-SkillProof $book $from
+        $result = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full
+        Undo-All
+        Check ($result.recommendation -ceq $KmcVerdictComplete -and !$result.refusals.Count) "the other skill observation stands without $from proof"
+    }
+    Refuse 'neither skill observation' '^Q01\.skills .*did not assert "the exact class skills on both sheets"' {
+        param($b)
+        Remove-SkillProof $b 'manual'
+        Remove-SkillProof $b 'public'
+    }
     foreach ($tied in 'plan/own-save','cavalier-own-cold') {
         foreach ($prepend in $false,$true) {
             Refuse "$tied simultaneous pass and failure (failure first $prepend)" 'ambiguous launch chronology' {
@@ -560,7 +588,7 @@ try {
     Refuse 'a passed run without an executed step' 'own reader refuses its evidence: The stand-in plan holds no executed step' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.steps = @() } }
     Refuse 'a passed run that asserted nothing' 'own reader refuses its evidence: its reader asserted nothing' { param($b) Edit-Run $b $run 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @() } }
     Refuse 'a passed scenario without the observation' '^Q01\.switch \(Gendarme Paw.*did not assert "the order changed and changed back"' { param($b) Edit-Run $b (Get-RunName 'cavalier-public-create') 'runtime-game-result.json' { param($j) $j.cavalierIsolatedCold.shown = @($j.cavalierIsolatedCold.shown | Where-Object { $_.name -cne 'the order changed and changed back' }) } }
-    Refuse 'a played step without the observation' '^Q01\.skills .*did not assert "the skills of both"' { param($b) $at = (Get-Case $b 'manual/M1').attempts[0]; Edit-Json (Join-Path $lab $at.record) { param($j) $j.observations = @($j.observations | Where-Object { $_.name -cne 'the skills of both' }) }; $at.recordSha256 = Get-KmcVerdictSha256 (Join-Path $lab $at.record) }
+    Refuse 'a played step without the observation' '^Q01\.hire .*did not assert "the other one hired"' { param($b) $at = (Get-Case $b 'manual/M1').attempts[0]; Edit-Json (Join-Path $lab $at.record) { param($j) $j.observations = @($j.observations | Where-Object { $_.name -cne 'the other one hired' }) }; $at.recordSha256 = Get-KmcVerdictSha256 (Join-Path $lab $at.record) }
     # The evidence itself.
     Refuse 'a changed evidence file' 'runtime-game-result\.json is not the one the ledger hashed' { param($b) Edit-Json (Get-RunPath $run 'runtime-game-result.json') { param($j) $j.errors = @('late') } }
     Refuse 'an extra evidence file' 'does not list its file late\.json' { param($b) Save-Before (Get-RunPath $run 'late.json'); Write-Text (Get-RunPath $run 'late.json') '{}' }

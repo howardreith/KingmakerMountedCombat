@@ -36,7 +36,7 @@ Case 'Q03 each adds 12 damage against the shared mark, the Sword''s rider 4 to h
     $r0 = Hit 'rider-before' 'rider' 't-foe' 0 @() @(); $s0 = Hit 'second-before' 'second' 't-foe' 0 @() @(); $r1 = Hit 'rider-both' 'rider' 't-foe' 12 @('rider','second') @('second'); $s1 = Hit 'second-both' 'second' 't-foe' 12 @('rider','second') @('rider')
     Adds $r1 $r0 12; Adds $s1 $s0 12; Blow $r1 $r0 0 0; Blow $s1 $s0 4 4; Assert-KmcPlanModifier $s0.roll.modifiers $riding 0 '' 'The attack roll before the mark'
 }
-Case 'Q03 with both marks and both casters near, a third attacker meets one penalty of 2 and gains nothing else, and before the challenges none' {
+Case 'Q12 the foundation fighter is unpaired and has no Cavalier levels on both sides of the two attacks' {
     # Q12 also needs an ordinary unmounted attacker. Check the foundation fighter
     # on both sides of each native strike, before and after the marks appear.
     foreach ($id in 'main-before','main-both') {
@@ -51,6 +51,8 @@ Case 'Q03 with both marks and both casters near, a third attacker meets one pena
                 $foot.paired -isnot [bool] -or $foot.paired) { throw "Invalid on-foot fighter at $id $phase." }
         }
     }
+}
+Case 'Q03 with both marks and both casters near, a third attacker meets one penalty of 2 and gains nothing else, and before the challenges none' {
     $s = Hit 'main-before' 'main' 't-foe' 0 @() @(); foreach ($unit in 'rider','second') { if (@($s.attack.threats) -cnotcontains $unit) { throw "$unit did not threaten the foe before the challenges." } }; $t = Hit 'main-both' 'main' 't-foe' 0 @('rider','second') @('rider','second'); Adds $t $s 0; Blow $t $s 0 0
 }
 Case 'Q03 on foot his mark and its damage stay and his riding bonus goes, and his own horse has nothing of either' {
