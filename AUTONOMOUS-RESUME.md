@@ -1,3 +1,9 @@
+# Crowded attacks review 5 - 21 December 2026
+
+**Draft #118 remains open.** [Evidence, commands and limits](docs/CROWDED-ATTACKS.md). Source `fa88614d69cea7ad4833dec1bb70b677e5a77bea`. Synthetic encounter, reaction and carrier reader checks passed. The C# observer is unbuilt and unarmed. The clear-sight straight slot still fails in both readiness states. The original click report remains open. Preserve the eight missing weapon gates and the 20.344 mm RT miss.
+
+The shared size change stays separate. No fresh product build, Candidate, package or game. The original ledger closed this interval at 209 min 56 s of 210 min with four seconds remaining. No further shared writes or launches. Re-estimate and obtain authorization before qualification. The earlier records below are historical.
+
 # Crowded attacks review 4 - 21 December 2026
 
 **Draft #118 remains open.** [Evidence, commands and limits](docs/CROWDED-ATTACKS.md). Source `1e6bd144e140a2a286e0fdf14a1a54fe382b5907`. The mirrored lanes and depth controls pass in 190 attack checks. The trajectory reader separates TB and RT payment and checks standing, act and release. All eight older assigned attacks lack a final weapon gate. The 20.344 mm nominal RT miss remains.

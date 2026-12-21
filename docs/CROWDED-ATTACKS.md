@@ -1,5 +1,56 @@
 # Crowded mounted attacks
 
+## Fifth review, 21 December 2026
+
+**Keep the report open.** The original encounter was turn-based without PF2. A successful assigned-target click cannot explain what the player actually pointed at. The previous TB pass, RT failure, eight missing final weapon gates and 20.344 mm RT nominal miss retain their original scope.
+
+### Physical targeting and reactions
+
+[The observer and readings](CROWDED-INPUT-EXPERIMENT.md) are opt-in and unarmed. They bind a single pointer cycle, preview, stored handler, native and paired decisions, actor, target and command to movement, costs and the unforced event stream. A second scenario records enemy requests and decisions, counters, the crossing and the actual opportunity rule. The hostile attacking the rider can differ from the rider's own target. Keep both distinct from a rider asking to react during Charge.
+
+Independent source review identified nested simulated previews, a guarded refusal before handler entry, different attacker and pursuit targets, and the need for a separate RT scope. Corrections and synthetic controls are included. No operator, approved host entry point or verified foreground and hardware witness was available in this round. The new C# observer and its hooks still need compilation and native validation. No physical click, positive override or natural enemy reaction is established.
+
+### Range evidence and carrier recovery
+
+The ordinary reader still demands one carrier. The dedicated recovery reader requires each Run, accepted slot and end, exact order and destination, stationary failures, actual travel, an admitted final gate and one paid rider attack. Partial failures are distinct. A missing transition cannot prove a retry.
+
+The standing probe at `f1e0d1a3` credited both 2.214 m post-rule separations against 2.2096 m. The new reader reports independent sampled nominal, production and weapon checks and post-rule horizontal bounds. It allows 0.5 mm per coordinate at each endpoint. Conflicting or uncertain event bounds withhold strict credit. The record is after the rule and could reflect knockback. It cannot establish an illegal strike.
+
+### Open PF2 regression
+
+The kit's Python model and each matching C# straight-slot patch were run in their own revisions after applicability checks. With clear sight and refusal before motion at X below 2.50 m or absolute Z above 0.35 m, ready and cooling cases produced the same split.
+
+| Revision | First two refused destinations (X, Z) | Third destination | Outcome |
+| --- | --- | --- | --- |
+| `901dc1c1` | (2.10, 0), (2.339, 0.627) | (3.20, 0) | Both reached a usable point, one eligible act and one Standard |
+| `f1e0d1a3` | Same | (2.963, −0.794) | Both exhausted the bound |
+
+The first two refusals also occur when only the negative side is usable. Visibility and endpoint geometry give the same evidence in both cases. Choosing straight by default loses that side. The installed turn-based route helper calls the mount agent's FindPath and waits synchronously in `PairedAttackClickProbe.Query`. No bounded nonblocking alternative with proven heading, route completion, cost and absence of agent side effects was established. Keep three attempts and the bound TB route. The search is unchanged. Native mesh reproduction and a safe discriminator are open.
+
+### Focused checks
+
+| Original entry | Selection | Result | Seconds |
+| --- | --- | --- | ---: |
+| 139 | Python 3 `compare.py` and `CrowdedAttackGeometry` on `901dc1c1` | Model witnesses confirmed, 188 pass | 6 |
+| 140 | Same C# group on `f1e0d1a3` | 190 pass, 2 straight-slot failures retained | 6 |
+| 141–142 | [Opening handoff](https://github.com/howardreith/KingmakerMountedCombat/commit/88a0e69b4b0676ca15f9894262cdb3e95ceddbf5) before and combined | 210 pass, 3 fail then 213 pass | 2 + 1 |
+| 143 | Combined `Test-CrowdedEncounter.ps1` | 36 PASS lines for grouped synthetic controls and refusals | 4 |
+| 144 | Combined `Test-CrowdedTrajectory.ps1` | 128 PASS lines including both event crossings and rounding | 7 |
+| 145 | Same standing probe on the reviewed reader | Failed for rider and horse as predicted | 2 |
+| 146 | Combined `Test-CrowdedReaction.ps1` | One resolved reaction and 19 negative controls passed | 1 |
+
+The C# probes used `Test-MountedAlpha2AttackPathHarness.ps1` with the supplied straight-slot patches only in disposable copies. The regular gate is unchanged. Original synthetic controls for sides, depth, blocked, rear, late, arrival and bound movement remain. These probes do not run Kingmaker. Integrated working-file SHA-256 for the observer is `3bcc7bdc4c3524a012bc2873140a417f4c30599ee1a1fd534179e152c02ce50c`, encounter reader `bcfefc00a0f61ab4b32379edf74bc9c80410a98750c5ffe23152ec1345f053f5` and trajectory reader `c2b442457aec219c847c3ba8f9073a1a960518d9cc3b2c23411d8e12da9fbc8e`.
+
+### Combined source and remaining work
+
+The detached integration index starts at `56479efc6fbdb613680542226b1b06c0482bd3ce`. From base `6bf83cbc` apply the complete `src`, `scripts` and `tests` diffs of [#118](https://github.com/howardreith/KingmakerMountedCombat/commit/fa88614d69cea7ad4833dec1bb70b677e5a77bea) then [#119](https://github.com/howardreith/KingmakerMountedCombat/commit/88a0e69b4b0676ca15f9894262cdb3e95ceddbf5). Both passed `git apply --check` and applied without conflict. `git diff --cached --check` passed. Tree `0f713c3a0091baf70131af9392f7c1699345b450` includes 59 changed files over the packaging base. The added #119 delta excluding the three shared size files matches the original stable patch ID `3e00cd647cdde020d64589e469dfed805dbac290`. Keep the two handoff documents separate until integration.
+
+Use the shared size approval once. The limits are 16 MiB for the DLL, 5 MiB compressed and 4 MiB for metadata. Both gameplay drafts still carry their original size policy. The previous 10,490,368-byte failure and the later private packaging pass on different bytes stand. No new product DLL, Candidate, packaging or launch. At #116 `12a6e790` the read-only comparison with #118 still finds eight conflicts in the plan, manifest, cold source, request, admission and protocol code. Resolve those deliberately before building a wider integration.
+
+Original ledger `crowded-attacks-20261221`, entries 139–146, used 29 of the remaining 33 seconds. Total 209 min 56 s of 210 min, 4 s left, no running or unsettled entries at handoff. Entry 140 started late at 23:29:48 UTC and invalidated Cavalier's concurrent 16.7-minute Paw WhatIf. No live transaction occurred. The final interval used an in-process time cutoff. Final settlement confirmed to Cavalier with no further shared writes. Preserve exhausted selections and every failure. The private worksheet now has 228 rows, SHA-256 `23428b55f503c97a14c8b13835bf871ae8a4cedb06a9e893510e223648b352dd`.
+
+The last production build alone took 46 seconds. Obtain new validation capacity and a fresh estimate before further tests. Independently review the final inputs, build and run the applicable Candidate and affected checks again before any native claim. Require declared disposable fixtures, exclusive access, matched guarded WhatIf and independent restoration. No entitlement, release or installation changes.
+
 ## Fourth review, 21 December 2026
 
 **The report is still open.** The supplied encounter had no PF2. The retreat repair below addresses a separate minimum-reach problem. The player logs still cannot establish a second physical press or the actor responsible for a reaction. This checkpoint supersedes the earlier size and movement recommendations. Historical results stand.
