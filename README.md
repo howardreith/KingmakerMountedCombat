@@ -4,7 +4,7 @@ A Unity Mod Manager (UMM) mod for Pathfinder: Kingmaker (engine build 2.1.7b) th
 companion: a Horse or Riding Dog added by the mod, or a supported stock Mammoth. Rider and mount keep their own actions,
 health and defenses. No other mod is required.
 
-Release notes: [0.2.22](docs/RELEASE-NOTES-0.2.22.md) (current), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+Release notes: [0.2.23](docs/RELEASE-NOTES-0.2.23.md) (current), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
 prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
 [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
 [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
@@ -19,7 +19,10 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
-- **Release:** 0.2.22 is the current release. A mounted rider who clicks a Mudleaf, or another ordinary skill-check
+- **[0.2.23](docs/RELEASE-NOTES-0.2.23.md)** fixes mounted approaches to merchants and the throne-room table.
+  You can exit kingdom management, save and reload without losing your Mount / Dismount shortcut choices.
+  Keep a pre-upgrade save if you might roll back while in management.
+- **0.2.22** A mounted rider who clicks a Mudleaf, or another ordinary skill-check
   object, from a distance is carried to it, and the game makes the check once with the rider in the saddle
   ([notes](docs/RELEASE-NOTES-0.2.22.md)). Saves move freely among 0.2.16 to 0.2.22.
 - **0.2.21:** riders caught by a random encounter while travelling on the world map start the fight mounted
@@ -72,8 +75,7 @@ The folder, mod ID and DLL are still named `KingmakerMountedCombat`; only the di
 - **Shooting from the saddle** gives you a -4 penalty on ranged weapon attacks once your mount moves more than one
   move action allows. **Mounted Archery** (Mobility 1 rank and Mounted Combat) reduces the penalty to -2. Each attack
   counts movement this turn or, in real time, over the last 6 seconds. Five-foot steps and charges do not count.
-  [Real-time support](docs/CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) is new in development.
-  Release 0.2.22 applies this rule only in turn-based combat.
+  [Real-time support](docs/CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) is available from 0.2.23.
 - **Renaming a companion:** open the character sheet on your animal companion and press **Rename**, at the right end of
   its name. Type the new name and press **Rename** to keep it, or **Cancel** (or Esc) to leave the name as it was. Each
   companion's name is its own and is saved with your game. An empty name is refused; to go back to the original name,
