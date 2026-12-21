@@ -627,7 +627,7 @@ public static class KmcSkillCheckProbe
                 return result(player)=="UnitClick/True" && result(scripted)=="NotInteraction/False" &&
                     result(missing)=="NotInteraction/False" && result(ai)=="NotInteraction/False";
             });
-        Check("PRODUCT-EXECUTED only the flagged player table click is carried, rejecting an extra empty trigger, another action, direct use, callbacks and missing marker",
+        Check("PRODUCT-EXECUTED carry only the exact player or interaction-icon table order, rejecting AI, substituted commands or targets, extra triggers, direct use, callbacks and missing marker",
             ()=>{
                 var core=reader.GetMethods(BindingFlags.NonPublic|BindingFlags.Static).SingleOrDefault(m=>m.Name=="Read" && m.GetParameters().Length==5);
                 if(core==null) {
@@ -671,8 +671,14 @@ public static class KmcSkillCheckProbe
                 var icon=native.GetType("Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController",true);
                 var click=Method(icon,"OnClick");
                 var methods=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic);
-                var original=read.Invoke(null,new object[]{click,null});
-                var patched=((IEnumerable)Method(methods,"InteractionIconTranspiler").Invoke(null,new[]{original})).Cast<object>().ToList();
+                var patch=Method(methods,"InteractionIconTranspiler");
+                // The detached disassembler emits HarmonyLib instructions. Replay their exact
+                // opcodes and operands with the installed Harmony12 type the product consumes.
+                var instruction=patch.GetParameters()[0].ParameterType.GetGenericArguments()[0];
+                var original=(IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(instruction));
+                foreach(var ins in Body(click))
+                    original.Add(Activator.CreateInstance(instruction,new object[]{ins.Op,ins.Operand}));
+                var patched=((IEnumerable)patch.Invoke(null,new object[]{original})).Cast<object>().ToList();
                 var observe=Method(reader,"ObserveIconOrder");
                 Func<object,object> operand=i=>i.GetType().GetField("operand").GetValue(i);
                 var at=patched.FindIndex(i=>Equals(operand(i),observe));
@@ -682,7 +688,14 @@ public static class KmcSkillCheckProbe
                     ((MethodInfo)operand(patched[at+1])).Name!="Run") return false;
                 if(readTable(table,false,true,false)!=rejected) return false;
                 observe.Invoke(null,new[]{playerArgs[0]});
-                if(readTable(table,false,true,false)!=carried || readTable(table,false,false,false)!=rejected) return false;
+                if((bool)interactType.GetField("CreatedByPlayer",All).GetValue(playerArgs[0]) ||
+                    readTable(table,false,true,false)!=carried || readTable(table,false,false,false)!=rejected) return false;
+                var interaction=interactType.GetField("Interaction",All);
+                var clicked=interaction.GetValue(playerArgs[0]);
+                interaction.SetValue(playerArgs[0],interaction.GetValue(build(table,false)[0]));
+                if(readTable(table,false,true,false)!=rejected) return false;
+                interaction.SetValue(playerArgs[0],clicked);
+                if(readTable(table,false,true,false)!=carried) return false;
                 var marked=playerArgs;
                 playerArgs=build(table,false);
                 if(readTable(table,false,true,false)!=rejected) return false;
