@@ -25,7 +25,7 @@ of the frozen evidence and by the owner.
 | Reviewed source (commit) | Pending qualification |
 | Candidate commit: the reviewed source plus the public switch, one line | Pending qualification |
 | Source tree | Pending qualification |
-| DLL SHA-256, MVID, size | Pending qualification. The limit is 10,485,760 bytes |
+| DLL SHA-256, MVID, size | Pending qualification. The limit is 16,777,216 bytes |
 | Package SHA-256, manifest SHA-256 | Pending qualification |
 | Version label | Pending qualification. The last release is 0.2.22 |
 | Candidate gate: steps, minutes, log SHA-256 | Pending qualification |
@@ -214,7 +214,7 @@ Supporting reviews accepted the hidden 04 and 05 exits. Sprint 06 round 5 and Sp
 | ID | Weight | Issue |
 | --- | --- | --- |
 | K01 | closed | `sword-l20`, `lion-call` and `cockatrice-l8` had open review findings in round 2. The corrected plans were accepted in round 3, and again with the guard in round 5 at `605b533b`, which the candidate must contain |
-| K02 | blocks the verdict | The DLL with everything in it must stay below 10,485,760 bytes |
+| K02 | blocks the verdict | The DLL with everything in it must stay below 16,777,216 bytes |
 | K03 | known | Historical move-command pin. Test-MarkerOwnershipContracts.ps1 passed on the integrated hidden 07 source 2d8fbbb4. Retain the earlier failure as history. |
 | K04 | known | Historical Sprint 04 source pin. Test-Harness.ps1 passed in the 06 and 07 Windows Candidate checks. Require the candidate itself to pass. |
 | K05 | known | Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call |

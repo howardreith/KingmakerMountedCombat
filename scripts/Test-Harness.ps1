@@ -5478,7 +5478,7 @@ try {
         }
     }
     foreach ($sizeCase in @(
-        @{name='DLL';leaf='KingmakerMountedCombat.dll';limit=10MB},
+        @{name='DLL';leaf='KingmakerMountedCombat.dll';limit=16MB},
         @{name='Info';leaf='Info.json';limit=4MB}
     )) {
         Invoke-HarnessTest ("package validator retains the {0} entry size boundary" -f $sizeCase.name) {

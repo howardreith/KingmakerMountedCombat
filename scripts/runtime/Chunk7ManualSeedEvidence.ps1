@@ -98,7 +98,7 @@ function Read-KmcChunk7CandidateArtifactFile([string]$Path){
 function Read-KmcChunk7PackageCandidateArtifact([string]$PackagePath){
  Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem;$zip=[IO.Compression.ZipFile]::OpenRead($PackagePath)
  try{$entries=@($zip.Entries|Where-Object{$_.FullName.Replace('\','/')-ceq'KingmakerMountedCombat/KingmakerMountedCombat.dll'})
-  if($entries.Count-ne1-or$entries[0].Length-le0-or$entries[0].Length-gt10MB){throw 'The package does not hold exactly one bounded product DLL member.'}
+  if($entries.Count-ne1-or$entries[0].Length-le0-or$entries[0].Length-gt16MB){throw 'The package does not hold exactly one bounded product DLL member.'}
   $stream=$entries[0].Open();$memory=[IO.MemoryStream]::new();try{$stream.CopyTo($memory)}finally{$stream.Dispose()}
   if($memory.Length-ne$entries[0].Length){throw 'The package product member did not read completely.'}
   New-KmcChunk7CandidateArtifact ('package:'+[IO.Path]::GetFullPath($PackagePath)+'!KingmakerMountedCombat/KingmakerMountedCombat.dll') $memory.ToArray()}

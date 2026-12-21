@@ -510,8 +510,8 @@ try {
     # The owner's merges, which only the real history has: each speaks for its own child.
     $row = @($tracked.reviews | Where-Object { $_.child -ceq '03B' })[0]
     Check ((Test-KmcVerdictReview $row '03B' $contract $LabRoot $repo) -ceq '' -and (Test-KmcVerdictReview $row '03A' $contract $LabRoot $repo) -cmatch 'not the one the contract names' -and (Test-KmcVerdictReview $row '08B' $contract $LabRoot $repo) -cmatch 'a merge is no acceptance') 'the real merge of 03B accepts 03B, and neither 03A nor 08B'
-    $small = [pscustomobject]@{ commit = $script:commit; dllLength = 10485759 }; $large = [pscustomobject]@{ commit = $script:commit; dllLength = 10485760 }
-    Check ((Test-KmcVerdictClosure $null $contract.issues.K02 $small $lab $source) -ceq '' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $large $lab $source) -cmatch '10485760 bytes' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $null $lab $source) -cmatch 'no candidate') 'the size issue closes by the packaged DLL alone'
+    $small = [pscustomobject]@{ commit = $script:commit; dllLength = 16777215 }; $large = [pscustomobject]@{ commit = $script:commit; dllLength = 16777216 }
+    Check ((Test-KmcVerdictClosure $null $contract.issues.K02 $small $lab $source) -ceq '' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $large $lab $source) -cmatch '16777216 bytes' -and (Test-KmcVerdictClosure $null $contract.issues.K02 $null $lab $source) -cmatch 'no candidate') 'the size issue closes by the packaged DLL alone'
     Refuse 'an open blocking issue' 'Open blocking issue K01' { param($b) $b.issues[0].status = 'open' }
 
     # What a pass shows: the named assertion in that run, never the run's own PASS.

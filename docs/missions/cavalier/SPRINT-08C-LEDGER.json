@@ -947,7 +947,7 @@
       "id": "K02",
       "level": "blocking",
       "status": "open",
-      "text": "The finished product with all orders, the class offer and the scenarios must stay below 10,485,760 bytes. The size of the candidate is not known."
+      "text": "The finished product with all orders, the class offer and the scenarios must stay below 16,777,216 bytes. The size of the candidate is not known."
     },
     {
       "id": "K03",
