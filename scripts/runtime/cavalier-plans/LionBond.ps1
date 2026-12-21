@@ -57,7 +57,7 @@ Case 'Q06 retrained as a Gendarme of the Lion the second has no share command an
         $one = @($row.animals | Where-Object { !$_.destroyed -and !$_.pendingDestroy })
         $live = $row.live
         if ($row.ambiguous -isnot [bool] -or $row.mounted -isnot [bool] -or $row.controlSettled -isnot [bool] -or
-            $row.ambiguous -or !(Test-KmcLionSource $live $row.currentSource $rider $expected) -or
+            $row.ambiguous -or !(Test-KmcLionSource $live $row.currentSource $rider $expected -Minimal:$Run.minimalLion) -or
             $row.animals -isnot [array] -or $one.Count -ne 1 -or
             !(Test-KmcLionHorse $one[0] $row.linked $rider $expected) -or !(Test-KmcLionHorse $row.resolvedPet $row.linked $rider $expected) -or
             @($row.party | Where-Object { $_ -ceq $rider }).Count -ne 1 -or $rider -cnotin $row.partyOnly -or

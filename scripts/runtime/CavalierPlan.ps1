@@ -231,18 +231,22 @@ function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identi
 
 # A live AddPet and its ownership claim must both point to the same physical horse.
 # Read tuple members directly. Joining untyped elements loses array and numeric boundaries.
-function Test-KmcLionSource($Live,$Source,$Rider,$Horse) {
+function Test-KmcLionSource($Live,$Source,$Rider,$Horse,[switch]$Minimal) {
     if ($Live -is [array] -or $Live.unit -isnot [string] -or $Live.unit -cne $Rider -or
         $Live.pet -isnot [string] -or $Live.pet -cne $Horse -or !(Test-KmcPlanInteger $Source) -or $Source -lt 1 -or
         $Live.sources -isnot [array] -or $Live.sources.Count -ne 1 -or $Live.sources[0] -isnot [array] -or $Live.sources[0].Count -ne 4 -or
-        $Live.claims -isnot [array] -or $Live.claims.Count -ne 1 -or $Live.claims[0] -isnot [array] -or $Live.claims[0].Count -ne 2) { return $false }
+        $Live.claims -isnot [array]) { return $false }
     $grant = $Live.sources[0]
-    $claim = $Live.claims[0]
-    return (Test-KmcPlanInteger $grant[0]) -and $grant[0] -eq $Source -and
+    $matchesSource = (Test-KmcPlanInteger $grant[0]) -and $grant[0] -eq $Source -and
         $grant[1] -is [string] -and $grant[1] -ceq 'b9cfcda10883b8e6a33f85f7ba829127' -and
         $grant[2] -is [string] -and $grant[2] -ceq '4016c7db400ab721ff125aef9e65e202' -and
-        $grant[3] -is [string] -and $grant[3] -ceq $Horse -and
-        $claim[0] -is [string] -and $claim[0] -ceq 'cd7b831693c0f3947b019321c0510915' -and
+        $grant[3] -is [string] -and $grant[3] -ceq $Horse
+    if (!$matchesSource) { return $false }
+    # Owner() records a row for every CavalierPetBenefit component, even without a claim.
+    if ($Minimal) { return $Live.claims.Count -eq 0 }
+    if ($Live.claims.Count -ne 1 -or $Live.claims[0] -isnot [array] -or $Live.claims[0].Count -ne 2) { return $false }
+    $claim = $Live.claims[0]
+    return $claim[0] -is [string] -and $claim[0] -ceq 'cd7b831693c0f3947b019321c0510915' -and
         $claim[1] -is [string] -and $claim[1] -ceq $Horse
 }
 function Test-KmcLionHorse($Animal,$Reference,$Rider,$Horse) {
@@ -723,6 +727,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
     $run = [pscustomobject]@{ plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = $p.PSObject.Properties['finish'].Value }
 
+    # Choose the profile from the declared writer, never from observed claims.
+    $run | Add-Member -NotePropertyName minimalLion -NotePropertyValue ($plan.name -ceq 'lion-keep' -and
+        (Test-KmcLionWriter $Request.runId) -and (Test-KmcCleanWriter $Request.runId))
     foreach ($e in $run.events) { Set-KmcPlanFinalOutcome $e }
 
     Step 'identity' {

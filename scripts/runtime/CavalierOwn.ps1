@@ -467,7 +467,37 @@ function Assert-KmcLionGrant($Unit, [string]$Fact, $Source, $Sheet = $null) {
         $sources[0][3] -isnot [array] -or $sources[0][3].Count) { throw "Wrong Lion grant source for $Fact." }
 }
 
-function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down) {
+# The minimal campaign has two 2-HD Horses with no copied benefit. Its
+# older 5-HD Horse has the feature from AnimalProgression, never the bond.
+# Require both controls so a missing claim alone cannot select this profile.
+function Assert-KmcLionStockBenefits($State,$Rider,$Horse,$Sheet) {
+    $mount = 'CavalierMountSelection:ae01aac3ed65d90e7acc46b66356e0cd'
+    $lion = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b'
+    $benefit = 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915'
+    $horses = @($State.units | Where-Object { (Get-KmcOwnBlueprint $_.blueprint) -ceq '4016c7db400ab721ff125aef9e65e202' })
+    $older = @($horses | Where-Object { (Test-KmcPlanInteger $_.level) -and $_.level -eq 5 })
+    $other = @($horses | Where-Object { (Test-KmcPlanInteger $_.level) -and $_.level -eq 2 -and $_.id -cne $Horse.id })
+    if ($horses.Count -ne 3 -or $older.Count -ne 1 -or $other.Count -ne 1) { throw 'Wrong minimal Lion control horses.' }
+    $senior = Get-KmcOwnUnit $State $older[0].master 'older Lion'
+    $sword = Get-KmcOwnUnit $State $other[0].master 'foundation Sword'
+    if (!(Test-KmcPlanInteger $senior.level) -or !(Test-KmcPlanInteger $sword.level) -or
+        $senior.level -ne 5 -or $senior.pet -cne $older[0].id -or $sword.level -ne 1 -or $sword.pet -cne $other[0].id) {
+        throw 'Wrong minimal Lion control riders.'
+    }
+    Assert-KmcLionGrant $Rider $mount $lion $Sheet
+    Assert-KmcLionGrant $senior $mount $lion
+    Assert-KmcLionGrant $sword $mount 'CavalierOrderSwordProgression:1584aaa4ad32ff2b3f86e5513b84759a'
+    Assert-KmcLionGrant $older[0] $benefit 'AnimalProgression:ca3fcf31e31262d44a999a1733bbd84d'
+    foreach ($pet in $Horse,$other[0]) {
+        if ($pet.features -isnot [array] -or $pet.origins -isnot [array] -or
+            @($pet.features | Where-Object { $_ -match 'cd7b831693c0f3947b019321c0510915|ShareFavoredEnemyPet' }).Count -or
+            @($pet.origins | Where-Object { $_[0] -match 'cd7b831693c0f3947b019321c0510915|ShareFavoredEnemyPet' }).Count) {
+            throw 'Wrong minimal Lion low-level benefit.'
+        }
+    }
+}
+
+function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down, [switch]$Minimal) {
     $name = 'Lion bond'
     $rider = Get-KmcOwnUnit $State $Pair.rider $name
     $horse = Get-KmcOwnUnit $State $Pair.mount $name
@@ -504,9 +534,10 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down) {
         $rider.loans.Count -or @($State.units | Where-Object { $_.master -ceq $rider.id }).Count -ne 1) { throw 'Retained Tactician or extra pet.' }
     $t = $trace[0]
     $live = $t.live
-    if (!(Test-KmcLionSource $live $t.currentSource $rider.id $horse.id) -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
+    if (!(Test-KmcLionSource $live $t.currentSource $rider.id $horse.id -Minimal:$Minimal) -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
         $t.animals -isnot [array] -or $t.animals.Count -ne 1 -or !(Test-KmcPlanInteger $t.linked) -or $t.linked -le 0) { throw 'Stale or ambiguous Lion source or claim.' }
-    Assert-KmcLionGrant $horse 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915' $null
+    if ($Minimal) { Assert-KmcLionStockBenefits $State $rider $horse $sheet }
+    else { Assert-KmcLionGrant $horse 'ShareFavoredEnemyPet:cd7b831693c0f3947b019321c0510915' $null }
     foreach ($pet in $t.animals[0],$t.resolvedPet) {
         if (!(Test-KmcLionHorse $pet $t.linked $rider.id $horse.id) -or $pet.controls -isnot [array] -or $pet.controls.Count) { throw 'Invalid surviving Lion horse.' }
     }
@@ -527,10 +558,10 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First, [switch]$Down) {
     }
 }
 
-function Assert-KmcLionTransfer($Saved, $Loaded, $Pair) {
+function Assert-KmcLionTransfer($Saved, $Loaded, $Pair, [switch]$Minimal) {
     # Equality across the boundary cannot establish a correct companion level.
-    Assert-KmcLionSnapshot $Saved $Pair
-    Assert-KmcLionSnapshot $Loaded $Pair -First
+    Assert-KmcLionSnapshot $Saved $Pair -Minimal:$Minimal
+    Assert-KmcLionSnapshot $Loaded $Pair -First -Minimal:$Minimal
 }
 
 function Get-KmcLionDistance($A,$B) {
@@ -541,7 +572,7 @@ function Get-KmcLionDistance($A,$B) {
     return [Math]::Sqrt([Math]::Pow($A[0]-$B[0],2) + [Math]::Pow($A[2]-$B[2],2))
 }
 
-function Assert-KmcLionRide($Party,$Original) {
+function Assert-KmcLionRide($Party,$Original,[switch]$Minimal) {
     if (!(Test-KmcPlanInteger $Party.settled.frame) -or !(Test-KmcPlanInteger $Party.later.frame) -or
         !(Test-KmcPlanInteger $Party.final.frame) -or $Party.settled.frame -ge $Party.later.frame -or
         $Party.later.frame -gt $Party.final.frame) { throw 'Wrong Lion restoration frame order.' }
@@ -565,7 +596,7 @@ function Assert-KmcLionRide($Party,$Original) {
             if (!(Test-KmcOwnPairIdentity $pair) -or $pair.rider -cne $Original.rider -or $pair.mount -cne $Original.mount -or
                 $pair.id -ceq $Original.id) { throw 'Stale or substituted Lion remount.' }
         }
-        Assert-KmcLionSnapshot $state $pair -Down:$down
+        Assert-KmcLionSnapshot $state $pair -Down:$down -Minimal:$Minimal
         if ($i -ne 2) { continue }
         $start = $ride.steps[1].state.pairs[0]; $end = $state.pairs[0]; $moving = $result.moving
         if (!(Test-KmcPlanInteger $moving.frame) -or $moving.frame -le $row.frame -or $moving.frame -ge $state.frame -or
@@ -623,13 +654,13 @@ function Assert-KmcLionCold($Request, $Cold) {
     foreach ($key in 'first','settled','later','final') {
         $state = $p.$key
         Assert-KmcOwnRecord $state $key -Whole -Calm
-        Assert-KmcLionSnapshot $state $back.pair -First:($key -ceq 'first')
+        Assert-KmcLionSnapshot $state $back.pair -First:($key -ceq 'first') -Minimal:(Test-KmcOwnMinimal $Request.runId)
         if ($previous) { Assert-KmcOwnSame $previous $state $until $key -Whole }
         $previous = $state
     }
     if ($p.first.gameSeconds -lt (Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock') - 0.001 -or
         $p.later.gameSeconds - $p.settled.gameSeconds -lt 1) { throw 'Inconsistent Lion reload clock.' }
-    Assert-KmcLionRide $p $back.pair
+    Assert-KmcLionRide $p $back.pair -Minimal:(Test-KmcOwnMinimal $Request.runId)
     foreach ($row in $p.ride.steps) {
         Assert-KmcOwnRecord $row.state $row.action -Whole -Calm
         Assert-KmcOwnSame $previous $row.state $until $row.action -Whole
@@ -678,7 +709,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     if ($lion) {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount-kept').result.pair
         if ($Run.plan.name -cne 'lion-keep' -or $mounted.rider -cne $Run.units.second.id -or $mounted.mount -cne $Run.units.secondMount.id) { throw 'Wrong rebuilt rider at the save.' }
-        foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted }
+        foreach ($state in $at,$done) { Assert-KmcLionSnapshot $state $mounted -Minimal:(Test-KmcCleanWriter $Request.runId) }
     } else {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount').result.pair
         if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
@@ -1171,7 +1202,7 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
         { Set-KmcOwnProtected $q.atSave 'the record at the save'; $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon
           $expected = $q.atSave
           if (Test-KmcLionReload $Request.runId) {
-              Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0]
+              Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0] -Minimal:(Test-KmcOwnMinimal $Request.runId)
               Assert-KmcLionRetirement $Producer $p
           }
           elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {

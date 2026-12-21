@@ -164,6 +164,40 @@ $example.units[0].origins = @(
 )
 $stepPair = @{ id='acfd7970-5391-4dc6-80bc-63a2804468d3'; generation=2; rider='r'; mount='h' }
 Assert-KmcLionSnapshot $example (Get-KmcLionSavedPair $stepPair)
+function Test-MinimalLionControl([scriptblock]$Change) {
+    $state = ConvertFrom-Json (ConvertTo-Json $example -Depth 24)
+    $state.bondTrace[0].live.claims=@()
+    $state.units[1].features=@()
+    $state.units[1].origins=@()
+    $selection='CavalierMountSelection:ae01aac3ed65d90e7acc46b66356e0cd'
+    $lionSource='CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b'
+    $swordSource='CavalierOrderSwordProgression:1584aaa4ad32ff2b3f86e5513b84759a'
+    $state.lion.features+="$selection`:1"
+    $state.units[0].features+="$selection`:1"
+    $state.units[0].origins+=,@($selection,1,$lionSource,@())
+    $state.units[0] | Add-Member -NotePropertyName blueprint -NotePropertyValue 'Hero:4016c7db400ab721ff125aef9e65e201'
+    $state.units+=@(
+        [pscustomobject]@{id='o';blueprint=$state.units[0].blueprint;master=$null;level=5;pet='a';features=@("$selection`:1");origins=,@($selection,1,$lionSource,@())},
+        [pscustomobject]@{id='s';blueprint=$state.units[0].blueprint;master=$null;level=1;pet='b';features=@("$selection`:1");origins=,@($selection,1,$swordSource,@())},
+        [pscustomobject]@{id='a';blueprint="Horse:$horse";level=5;master='o';features=@("$benefit`:1");origins=,@($benefit,1,'AnimalProgression:ca3fcf31e31262d44a999a1733bbd84d',@())},
+        [pscustomobject]@{id='b';blueprint="Horse:$horse";level=2;master='s';features=@();origins=@()}
+    )
+    & $Change
+    Assert-KmcLionTransfer $state $state (Get-KmcLionSavedPair $stepPair) -Minimal
+}
+Test-MinimalLionControl {}
+Confirm-Condition $true 'minimal Lion has two young Horses and the older Horse earns the benefit from progression'
+Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.claims=,@('cd7b831693c0f3947b019321c0510915','h') } } 'ambiguous'
+Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.sources[0][3]='other' } } 'ambiguous'
+Deny-Example { Test-MinimalLionControl { $state.units[1].features=@("$benefit`:1") } } 'low-level benefit'
+Deny-Example { Test-MinimalLionControl { $state.units[1].level=1 } } 'Wrong Lion'
+Deny-Example { Test-MinimalLionControl { $state.units[5].origins=,@($benefit,1,$null,@()) } } 'low-level benefit'
+Deny-Example { Test-MinimalLionControl { $state.units[4].origins[0][2]=$null } } 'Wrong Lion grant source'
+Deny-Example { Test-MinimalLionControl { $state.units[4].features+=@("$benefit`:1") } } 'multiplicity'
+Deny-Example { Test-MinimalLionControl { $state.units[4].master='s' } } 'control riders'
+Deny-Example { Test-MinimalLionControl { $state.units[3].origins[0][2]=$lionSource } } 'Wrong Lion grant source'
+Deny-Example { Test-MinimalLionControl { $state.units[0].origins[-1][2]=$swordSource } } 'Wrong Lion grant source'
+Deny-Example { Test-MinimalLionControl { Assert-KmcLionSnapshot $state (Get-KmcLionSavedPair $stepPair) } } 'ambiguous'
 Confirm-Condition ($stepPair.id -ceq 'acfd7970-5391-4dc6-80bc-63a2804468d3') 'native plan D matched saved N without changing the trace'
 foreach ($invalid in '00000000-0000-0000-0000-000000000000',$mounted.id,'p') {
     $bad = $stepPair.Clone(); $bad.id=$invalid
