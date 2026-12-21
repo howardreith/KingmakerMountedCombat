@@ -417,18 +417,10 @@ namespace KingmakerMountedCombat.Integration
         }, value => value == null ? "<destroyed>" : value.name, NewText);
     }
 
-    // The game's class list for the length of one native call that reads it for something else than a choice of class. Both directions leave
-    // every other entry and its place alone, and what the call itself changed stays.
-    internal sealed class CavalierClassList
+    // Only publication and withdrawal change the global list. HP and dungeon
+    // boons consume a local view, even if another hook re-enters or throws.
+    internal static class CavalierClassList
     {
-        private readonly Kingmaker.Blueprints.Root.ProgressionRoot root;
-        private readonly BlueprintCharacterClass[] before, during;
-
-        private CavalierClassList(Kingmaker.Blueprints.Root.ProgressionRoot root, BlueprintCharacterClass[] during)
-        {
-            this.root = root; before = root.CharacterClasses; this.during = during;
-            Write(root, during);
-        }
 
         // The one place that writes the native list.
         internal static void Write(Kingmaker.Blueprints.Root.ProgressionRoot root, BlueprintCharacterClass[] classes) => root.CharacterClasses = classes;
@@ -441,24 +433,17 @@ namespace KingmakerMountedCombat.Integration
             return false;
         }
 
-        // Null when the list already is as asked.
-        internal static CavalierClassList With(BlueprintCharacterClass taken)
+        internal static BlueprintCharacterClass[] With(BlueprintCharacterClass[] classes, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state)
         {
-            if (!IsOwn(taken)) return null;
-            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression;
-            return Array.IndexOf(root.CharacterClasses, taken) >= 0 ? null : new CavalierClassList(root, root.CharacterClasses.Concat(new[] { taken }).ToArray());
+            var taken = state?.SelectedClass;
+            if (classes == null || !IsOwn(taken) || classes.Any(item => ReferenceEquals(item, taken))) return classes;
+            return classes.Concat(new[] { taken }).ToArray();
         }
 
-        internal static CavalierClassList Without()
+        internal static BlueprintCharacterClass[] Without(BlueprintCharacterClass[] classes)
         {
-            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression;
-            var rest = root.CharacterClasses.Where(item => !IsOwn(item)).ToArray();
-            return rest.Length == root.CharacterClasses.Length ? null : new CavalierClassList(root, rest);
-        }
-
-        internal void Restore()
-        {
-            if (ReferenceEquals(root.CharacterClasses, during)) Write(root, before);
+            if (classes == null || !classes.Any(IsOwn)) return classes;
+            return classes.Where(item => !IsOwn(item)).ToArray();
         }
     }
 }

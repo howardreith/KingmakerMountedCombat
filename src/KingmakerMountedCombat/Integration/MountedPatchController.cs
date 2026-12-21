@@ -126,10 +126,11 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
                 // Sprint 08A: the two native uses of the class list that are not a choice of class. A level already being built counts as that of a
                 // listed class until it is applied, and the dungeon's random boon never names the Cavalier.
-                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics), "Apply", 0x060028A8,
-                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, nameof(PatchMethods.CavalierClassListedPrefix), nameof(PatchMethods.CavalierClassListPostfix));
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics), "ApplyHitPoints", 0x060028AA,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.ClassData), typeof(Kingmaker.UnitLogic.UnitDescriptor) },
+                    null, null, nameof(PatchMethods.CavalierClassLevelTranspiler));
                 PatchCavalier(null, typeof(Kingmaker.Dungeon.Blueprints.Boons.BoonLogicPartyBuff), "GetCharacterClass", 0x060084EE, new[] { typeof(int) },
-                    nameof(PatchMethods.CavalierClassUnlistedPrefix), nameof(PatchMethods.CavalierClassListPostfix));
+                    null, null, nameof(PatchMethods.CavalierClassBoonTranspiler));
                 // A row of the class that a screen kept from an earlier offer admits nobody; a choice already made stays.
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass), "Check", 0x060028DB,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierClassAdmission));
@@ -2138,8 +2139,29 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> CavalierRollTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
                 CavalierPatchPolicy.Change(instructions, original, code => PairedActivationTranspilers.CavalierRoll(code, Hook(nameof(CavalierRoll))));
 
-            internal static void CavalierClassListedPrefix(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state, out CavalierClassList __state) => __state = CavalierClassList.With(state?.SelectedClass);
-            internal static void CavalierClassUnlistedPrefix(out CavalierClassList __state) => __state = CavalierClassList.Without();
+            internal static IEnumerable<CodeInstruction> CavalierClassLevelTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+                CavalierPatchPolicy.Change(instructions, original, code => ClassReads(code, true));
+            internal static IEnumerable<CodeInstruction> CavalierClassBoonTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+                CavalierPatchPolicy.Change(instructions, original, code => ClassReads(code, false));
+
+            private static IEnumerable<CodeInstruction> ClassReads(IEnumerable<CodeInstruction> instructions, bool level)
+            {
+                var field = typeof(Kingmaker.Blueprints.Root.ProgressionRoot).GetField("CharacterClasses");
+                var view = typeof(CavalierClassList).GetMethod(level ? nameof(CavalierClassList.With) : nameof(CavalierClassList.Without),
+                    BindingFlags.NonPublic | BindingFlags.Static);
+                int reads = 0;
+                foreach (var instruction in instructions)
+                {
+                    yield return instruction;
+                    if (instruction.opcode != OpCodes.Ldfld || field == null || field.MetadataToken != 0x04006218 ||
+                        !field.Equals(instruction.operand)) continue;
+                    // ApplyHitPoints is static. Argument zero is the native LevelUpState.
+                    if (level) yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return new CodeInstruction(OpCodes.Call, view);
+                    reads++;
+                }
+                if (reads != (level ? 2 : 1)) throw new InvalidOperationException("Unexpected number of native class-list reads: " + reads);
+            }
             internal static void CavalierClassAdmission(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass __instance, ref bool __result)
             {
                 var prior = __result;
@@ -2156,7 +2178,6 @@ namespace KingmakerMountedCombat.Integration
                 try { return CavalierLevelSessions.Takes(__instance, charClass); }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier class rows", error); return false; }
             }
-            internal static void CavalierClassListPostfix(CavalierClassList __state) => __state?.Restore();
 
             internal static void CavalierBonusFeatUnfinished(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState __instance, ref bool __result)
             {

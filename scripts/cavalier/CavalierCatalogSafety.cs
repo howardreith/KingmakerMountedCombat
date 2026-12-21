@@ -36,7 +36,7 @@ using Newtonsoft.Json;
 public static partial class CavalierChassisProbe
 {
     // The registrations these cases need, with the arguments MountedPatchController gives PatchCavalier.
-    sealed class CatalogPatch { public string Group, Prefix, Postfix; public Type Type; public string Name; public int Token; public Type[] Parameters; }
+    sealed class CatalogPatch { public string Group, Prefix, Postfix, Transpiler; public Type Type; public string Name; public int Token; public Type[] Parameters; }
     static CatalogPatch[] CatalogRegistrations()
     {
         Type levelUp = typeof(LevelUpController); Type[] state = { typeof(LevelUpState), typeof(UnitDescriptor) };
@@ -48,16 +48,16 @@ public static partial class CavalierChassisProbe
             new CatalogPatch { Group = "Tactician", Type = levelUp, Name = "ApplyLevelup", Token = 0x0600283A, Parameters = new[] { typeof(UnitDescriptor) }, Prefix = "TacticianApplyPrefix", Postfix = "TacticianApplyPostfix" },
             new CatalogPatch { Group = "bonus mounted feat", Type = typeof(SelectFeature), Name = "Check", Token = 0x060028E3, Parameters = state, Postfix = "CavalierBonusFeatCheck" },
             new CatalogPatch { Group = "bonus mounted feat", Type = typeof(FeatureSelectionState), Name = "CanSelectAnything", Token = 0x06002828, Parameters = state, Postfix = "CavalierBonusFeatUnfinished" },
-            new CatalogPatch { Type = typeof(ApplyClassMechanics), Name = "Apply", Token = 0x060028A8, Parameters = state, Prefix = "CavalierClassListedPrefix", Postfix = "CavalierClassListPostfix" },
+            new CatalogPatch { Type = typeof(ApplyClassMechanics), Name = "ApplyHitPoints", Token = 0x060028AA, Parameters = new[] { typeof(LevelUpState), typeof(ClassData), typeof(UnitDescriptor) }, Transpiler = "CavalierClassLevelTranspiler" },
             new CatalogPatch { Type = typeof(SelectClass), Name = "Check", Token = 0x060028DB, Parameters = state, Postfix = "CavalierClassAdmission" },
             new CatalogPatch { Type = typeof(CharacterBuildController), Name = "SetClass", Token = 0x060039CA, Parameters = new[] { typeof(BlueprintCharacterClass) }, Prefix = "CavalierClassRowPrefix" },
             new CatalogPatch { Type = typeof(CharGenClassPhaseVM), Name = "OnSelectorClassChanged", Token = 0x0600698B, Parameters = new[] { typeof(BlueprintCharacterClass) }, Prefix = "CavalierClassPadRowPrefix" },
-            new CatalogPatch { Type = typeof(BoonLogicPartyBuff), Name = "GetCharacterClass", Token = 0x060084EE, Parameters = new[] { typeof(int) }, Prefix = "CavalierClassUnlistedPrefix", Postfix = "CavalierClassListPostfix" }
+            new CatalogPatch { Type = typeof(BoonLogicPartyBuff), Name = "GetCharacterClass", Token = 0x060084EE, Parameters = new[] { typeof(int) }, Transpiler = "CavalierClassBoonTranspiler" }
         };
     }
     static void CatalogInstall(object controller, CatalogPatch patch, int token)
     {
-        InvokeOn(controller, "PatchCavalier", patch.Group, patch.Type, patch.Name, token, patch.Parameters, patch.Prefix, patch.Postfix, null);
+        InvokeOn(controller, "PatchCavalier", patch.Group, patch.Type, patch.Name, token, patch.Parameters, patch.Prefix, patch.Postfix, patch.Transpiler);
     }
     static object CatalogController(out Harmony12.HarmonyInstance ours)
     {
@@ -74,6 +74,69 @@ public static partial class CavalierChassisProbe
 
     // ---- 1. A level being built when the class leaves the list. The product's own patch stands on the native class mechanics.
     static int HitPoints(UnitDescriptor unit) { return unit.Stats.HitPoints.BaseValue; }
+    // Observe the actual evaluation stack immediately after KMC's read. A
+    // foreign hook can edit the public list and throw at this exact point.
+    static Action<BlueprintCharacterClass[]> readingClasses;
+    static void ReadClasses(BlueprintCharacterClass[] view) { if (readingClasses != null) readingClasses(view); }
+    static IEnumerable<HarmonyLib.CodeInstruction> AfterClassRead(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            yield return instruction;
+            var call = instruction.operand as MethodInfo;
+            if (call == null || call.DeclaringType.Name != "CavalierClassList") continue;
+            yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Dup);
+            yield return new HarmonyLib.CodeInstruction(System.Reflection.Emit.OpCodes.Call, typeof(CavalierChassisProbe).GetMethod("ReadClasses", F));
+        }
+    }
+    static void CatalogReads(Natives n, BlueprintCharacterClass c, string ours, bool level, Func<Action> prepare)
+    {
+        var root = catalogRoot.Progression; var original = root.CharacterClasses;
+        var patch = CatalogRegistrations()[level ? 6 : 10];
+        var foreign = new HarmonyLib.Harmony("probe.view");
+        var twin = New<BlueprintCharacterClass>("Twin"); twin.AssetGuid = c.AssetGuid;
+        var list = K("KingmakerMountedCombat.Integration.CavalierClassList");
+        var state = Blank<LevelUpState>(); Put(state, "SelectedClass", c);
+        try
+        {
+            var hook = new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("AfterClassRead", F));
+            hook.after = new[] { ours };
+            foreign.Patch(patch.Type.GetMethod(patch.Name, F), null, null, hook);
+            foreach (string mode in new[] { "unchanged", "edit", "copy", "withdraw" })
+            {
+                root.CharacterClasses = original;
+                Action run = prepare();
+                bool listed = mode == "unchanged" ? level : !level;
+                var before = listed ? new[] { n.Fighter, twin, c } : new[] { n.Fighter, twin };
+                root.CharacterClasses = before;
+                var after = before;
+                var fault = new InvalidOperationException("native read interrupted");
+                bool seen = false, propagated = false;
+                readingClasses = view =>
+                {
+                    var nested = level ? (BlueprintCharacterClass[])Invoke(list, "Without", (object)view)
+                        : (BlueprintCharacterClass[])Invoke(list, "With", view, state);
+                    seen = ReferenceEquals(root.CharacterClasses, before) && ReferenceEquals(view, before) == (mode == "unchanged") &&
+                        view.Length == (level ? 3 : 2) && nested.Length == (level ? 2 : 3) &&
+                        ReferenceEquals(view[0], n.Fighter) && ReferenceEquals(view[1], twin) &&
+                        ReferenceEquals(nested[0], n.Fighter) && ReferenceEquals(nested[1], twin) &&
+                        ReferenceEquals((level ? view : nested)[2], c);
+                    if (mode == "edit") before[0] = n.Wizard;
+                    if (mode == "copy") root.CharacterClasses = after = before.Concat(new[] { n.Wizard }).ToArray();
+                    if (mode == "withdraw") root.CharacterClasses = after = new[] { twin, n.Wizard };
+                    throw fault;
+                };
+                try { run(); } catch (Exception error) { propagated = ReferenceEquals(error.GetBaseException(), fault); }
+                finally { readingClasses = null; }
+                Check(seen && propagated && ReferenceEquals(root.CharacterClasses, after) && after.Contains(twin) &&
+                    (mode != "edit" || ReferenceEquals(after[0], n.Wizard)) &&
+                    (mode != "copy" || ReferenceEquals(after.Last(), n.Wizard)) &&
+                    after.Any(item => ReferenceEquals(item, c)) == (listed && mode != "withdraw"),
+                    "C08A-2 " + patch.Name + " keeps the local view nested, preserves the error and respects a foreign " + mode + " list");
+            }
+        }
+        finally { readingClasses = null; root.CharacterClasses = original; foreign.UnpatchAll("probe.view"); }
+    }
     static void CatalogSessions(Natives n, object service, object graph)
     {
         var c = (BlueprintCharacterClass)Get(graph, "Class"); ProgressionRoot root = catalogRoot.Progression; int units = 0; Harmony12.HarmonyInstance ours; object controller = CatalogController(out ours); var lines = new List<string>();
@@ -91,6 +154,7 @@ public static partial class CavalierChassisProbe
             var cut = completed(c); var original = root.CharacterClasses; root.CharacterClasses = original.Where(x => !ReferenceEquals(x, c)).ToArray(); commit(cut); root.CharacterClasses = original;
             Check(points - before == 11 && HitPoints(cut.Unit) - before == 6, "control: the native rule gives a first Cavalier level 11 hit points while the class is listed, and 6 without it");
             CatalogInstall(controller, CatalogRegistrations()[6], CatalogRegistrations()[6].Token);
+            CatalogReads(n, c, ours.Id, true, () => { var screen = completed(c); return () => commit(screen); });
             var ends = new[]
             {
                 new { Name = "the mod is switched off", End = (Action)(() => Withdraw(service)), Back = (Action)(() => CatalogOffer(service)) },
@@ -496,6 +560,7 @@ public static partial class CavalierChassisProbe
             names2.Patch(native, null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("BoonNames", F)));
             root.CharacterClasses = list.Where(x => !ReferenceEquals(x, c)).ToArray(); var without = draw(); root.CharacterClasses = list; var unprotected = draw();
             CatalogPolicy(lines); var patch = CatalogRegistrations()[10]; CatalogInstall(controller, patch, patch.Token); var drawn = draw(); state.BoonClass = drawn[59]; componentNames[state.BoonClass] = "DrawnClass";
+            CatalogReads(n, c, ours.Id, false, () => () => draw());
             var text = new StringWriter(); JsonSerializer.Create(GameSaveSettings()).Serialize(text, new SavedBoon { BoonClass = state.BoonClass });
             Check(lines.Count == 0 && unprotected.Contains(c) && drawn.SequenceEqual(without) && ReferenceEquals(root.CharacterClasses, list) && !text.ToString().Contains(c.AssetGuid), "C08A-3 the dungeon's random class boon draws the same class at each of 60 stages as without the Cavalier, where it would have named him at " + unprotected.Count(x => ReferenceEquals(x, c)) + "; the list itself is as before");
         }
