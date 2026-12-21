@@ -1,3 +1,11 @@
+# Crowded attacks review 3 - 21 December 2026
+
+**Draft #118 remains open.** [Findings, evidence and next checks](docs/CROWDED-ATTACKS.md). The player report remains unresolved. The notes below this checkpoint are historical.
+
+Code and tests at `5d79420b8a0be2a3113c3f950a67bee2ec6e97e0`. Unbound refusal routing and the two retreat cutoffs went from six failures to zero in the focused attack group (186 passes). The short bite succeeds with pathfinding on. Fast with the approach, lifecycle and trajectory checks passed 6/6 in 2.03 minutes. Release DLL `8bea6ffe45e79e32099da589e3a33d53fc01bb67ef78deea37134fd780cb9d10`. The historical TB PASS and RT FAIL stand. None of the eight older assigned rows contains the new strike gate. Physical targeting, native override and natural opportunity ownership remain open.
+
+Separate offline size check **failed** at 10,490,368 bytes combined, 4,608 above the existing limit. No integration, release or deployment. Independent review complete for this offline scope. The original `crowded-attacks-20261221` ledger reached 204.47/210 minutes, 124 settled entries. No new native run or approval. Shared access returned to Cavalier at 21:48 UTC. Keep earlier failures and exhausted batches closed. The private 174-row worksheet is outside Git. Require fresh authorization, Candidate checks, reservation, guarded WhatIf, a disposable profile and independent restoration for any future live work.
+
 # Crowded attacks continuation - 21 December 2026
 
 [Draft #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118) remains open. See

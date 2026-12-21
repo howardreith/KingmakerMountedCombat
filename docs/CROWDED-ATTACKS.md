@@ -1,5 +1,56 @@
 # Crowded mounted attacks
 
+## Third review, 21 December 2026
+
+**Keep the report open.** The two 0.2.22 logs describe the same PF2-absent encounter. The extra six rows show an accepted rider attack and a later suppressed refusal. They cannot establish a second press, an opportunity attack or a Charge attempt. The fixes below address demonstrated failure modes. The historical results below this checkpoint retain their original scope.
+
+### Findings 1, 2 and 5
+
+| Test | Reviewed `9b4c1721` | Corrected `5d79420b` |
+| --- | --- | --- |
+| 1. Temporary prediction A, handler B on an unbound dispatch | B started despite native refusal for A in both initiative orders | Zero starts, target writes, generation changes or debits. Native acceptance still permits B. A matching override retains its own proof. |
+| 2. Clear sight, reject destinations before X of 2.38 or 2.50 m | Both readiness states exhausted the same three goals at X of 2.10, 2.339 and 2.339 | Both cutoffs reached X of 3.20 on trial three and produced one eligible rider act and one Standard debit. |
+| 5. Foreign short-circuit to the final return | Transpiler accepted the altered rejection | Refuses the short-circuit, linear veto, wrong branch and duplicate predicate. The original installed shape passes. |
+
+Kingmaker's physical Tick calls the stored mouse-down handler after IgnoreClick. Its handler can differ from the simulation. Check that call's actual handler, unit, frame and turn when a successful override is pending. A late mismatch in Run also suppresses the rider's subsequent manual-target write. A new native decision and dispatch closure clear the constraint. Tests cover stale frames, changed turns, later accepted decisions, abandonment, retained intent, an occupied live wrapper and carrier, and both initiative orders. The installed call-site test and the simulated interleaving establish different facts. No physical press was observed.
+
+For a verified retreat, retain the short legal first leg and alternate heading. Reserve the final trial for greater outward distance when a legal endpoint and its arrival edge exist. Rear and later obstruction still find a side route. The masked corridor still works, and a sealed path stops at three failed trials without payment. No increase to reach, retry count or movement entitlement.
+
+**Short bite.** At 1.80 m with the artificial 0.10 m bite, the explicit Horse request issued no path with unforced pathfinding off. It remained interruptible through Stop. With pathfinding on, the requested path belonged to the horse's carrier, travel was 0.45 m, and Move rose from 2.056137 to 2.156137. There was one rider act followed by one explicit Horse act, each paid, in both initiative orders. This explains the fixture timeout. Automatic follow-up in the player's encounter remains unverified. Horse gameplay was unchanged.
+
+### Findings 6 and 7
+
+The old reader accepted copies with free travel, Move charged to the rider, a spurious step, a stationary real-time horse debit and a flat 1.77 m rider at release with matching standing data. All five now fail. The new observer associates step counters with the actors. The reader reconciles movement and debt, permits real-time cooldown decay and requires an observable increase on the mount during travel. Samples cannot prove a debit entirely hidden by concurrent decay. Missing evidence is unqualified.
+
+The opt-in observer records the actual native weapon gate at strike start and stamps the first action frame. The reader checks the order, event, timing, rider, horse, target, eye, weapon, adapter, effective point, adjusted radius and sight. It recomputes the PF2 distance at the release pose, including drift across the minimum. The elevated control remains valid. Release distance uses the current target within the original 1 cm drift bound. Tests cover four 9 mm reversals, each boundary and just beyond it, and a nominal miss with a second standing error.
+
+**Immutable supplemental replay.** All eight assigned orders on `694a05cd` retained their standing, movement, direction and production-distance checks. All eight lack the new final weapon record, so none qualifies under the new producer contract. No historical verdict was changed.
+
+| Original receipt | Supplementary observations |
+| --- | --- |
+| `cav08-plan-ordinary-tb-02` PASS | Orders 17, 36, 55 and 72 within nominal radius. Order 72 shows mount Move +0.364918083, rider Move and both steps unchanged. |
+| `cav08-plan-ordinary-rt-01` FAIL | Orders 17, 38 and 55 within nominal radius. Order 74 moved 1.791092 m with no measurable Move increase. At release 2.229944 m exceeded 2.209600 m by 0.020344 m, leaving 0.029656 m inside production tolerance. The nominal failure and missing payment evidence remain separate. |
+
+Raw game-result SHA-256 values are `f8e6f250ff1a9bc7ec8a237be93077693faf3435e99d6fd9d65fb75384797c03` (TB) and `30f37e26269375dd9720f210e97428788fe94606655c8262015f1859d60e40a6` (RT). Both restorations were verified in the prior checkpoint. Preserve the missing-prediction failure and all three failed D2 records.
+
+### Offline checkpoint
+
+The kit's isolated Python geometry comparison matched the supplied model. The test patch applied cleanly. The focused `Test-MountedAlpha2AttackPathHarness.ps1` template ran the crowded group with real extracted controller members. The supplied probes produced 156 passes and six failures. After adding the path-service controls, 162 passed and the same six failed. The final focused group passed 186 with zero failures in 1.58 s of executable time. Its generated source SHA-256 is `8705e51e38828575171474d1eb4d38d5ea03f0ffb26c2e868389bb175321e924`. The full attack template was outside the remaining shared window. Keep the earlier Candidate tied to its original binary.
+
+```powershell
+./scripts/Test-Tiers.ps1 -Tier Fast -BudgetId crowded-attacks-20261221 -Focused Test-MmrTbApproachNativeContract.ps1,Test-MountedAlpha2LifecycleContract.ps1,Test-CrowdedTrajectory.ps1
+```
+
+All six stages passed in 2.03 minutes with 1,703 components, 159 source checks, 117 approach checks, 116 lifecycle checks and 84 reader pass lines. The R3 product and tests are at `5d79420b8a0be2a3113c3f950a67bee2ec6e97e0`, Release DLL SHA-256 `8bea6ffe45e79e32099da589e3a33d53fc01bb67ef78deea37134fd780cb9d10`, 10,485,248 bytes, 512 bytes below the limit. Independent review covered the stored handler, active predecessor, final gate timing, PF2 drift, mixed Longsword adapter and real-time counter types. Earlier failed runs, including the incomplete path fixture, initial transpiler build and synthetic reader setup, remain recorded.
+
+The detached size check applied only the seven #119 production file changes to #118. The Release build succeeded at **10,490,368 bytes**, 4,608 over the existing 10 MiB DLL limit. SHA-256 `47f6f2da72136cf7d67803ae66657b033794b5d55242658fb9605e6864a6e9c1`. The size check failed. Neither branch changes the limit. Keep the drafts separate until a reviewed size solution and a fresh combined check. No merge, packaging or installation.
+
+The original `crowded-attacks-20261221` ledger closed this checkpoint at **204.47 of 210 minutes** across 124 entries, with zero active, interrupted or unreconciled. No new game, WhatIf, save, deployment or restoration transaction. The isolated window was returned to Cavalier at 21:48 UTC. The earlier two-failure guard remains in force. No batch change or retry. The private worksheet retains the first 133 rows and appends 41 results.
+
+**Next comparison requires authorization.** One estimate across both drafts is 150 additional validation minutes, allowing 60 for applicable Candidate builds, 10 for focused fixture checks and packaging, and 80 for up to eight distinct guarded observations. Reassess actual cost before each admission. This estimate grants no time or access. Freeze and independently review the changed observers, disposable fixtures, case identities and controls first. Require a new exclusive display and lab reservation, fresh sibling locks, journal, leases, game, baseline, Cloud and profile checks, matching guarded WhatIf and independent verification of restoration after each run. Stop on any unsafe boundary. No player saves.
+
+Prioritize the [physical protocol](CROWDED-INPUT-EXPERIMENT.md) without PF2. Use two camera angles, a real native path refusal with a positive matched override, accepted, assigned and on-foot controls, mounted-only reach and exhausted movement. Trace the hardware press, highlight, prediction, stored handler, order, movement, actual victim, payments and terminal state. Separately test a natural threat exit against staying still, a legal step, a spent or vetoed enemy and a reverse crossing. Record threat, cover, request, veto, opportunity flag, initiator, victim, displayed names and reaction counters. An injected opportunity is insufficient. Reserve separate matched real-time and turn-based opening comparisons for [#119](https://github.com/howardreith/KingmakerMountedCombat/pull/119). The prior PF2 experiment stays closed.
+
 ## Reporter follow-up and second review, 21 December 2026
 
 **Keep #118 in draft.** The repaired path refusal, optional reach behavior and assigned control evidence are distinct. The ordinary physical click and apparent reversed opportunity attack remain open. [Opening Charge is a separate draft](https://github.com/howardreith/KingmakerMountedCombat/pull/119). Earlier results and rejected attempts below are historical and unchanged.
