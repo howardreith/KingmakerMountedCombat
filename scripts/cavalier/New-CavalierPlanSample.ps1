@@ -16,6 +16,12 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             stats = [ordered]@{ BaseAttackBonus = $Level }; features = $features; abilities = @(); resources = @('CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f:6') + $(if (-not $gendarme) { 'CavalierTacticianResource:6fcc16a6de4db5a16f804dfad3dcc7d8:1' }) }
     }
     for ($i = 0; $i -lt $plan.steps.Count; $i++) {
+        if ($plan.steps[$i].do -ceq 'spawn') {
+            $step = $plan.steps[$i]
+            $declared = 'OfflineUnit:' + $plan.targets.($step.target).blueprint
+            $played.steps[$i].result.target | Add-Member -MemberType NoteProperty -Name blueprint -Value $declared
+            $units.($step.as).blueprint = $declared
+        }
         if ($plan.steps[$i].do -ceq 'levelUp') {
             $played.steps[$i].result = [ordered]@{ levels = @(); sheet = Sheet ([int]$plan.steps[$i].to)
                 publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true } }
@@ -50,14 +56,13 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
         return [ordered]@{ levels = $rows; petLevels = @(); sheet = $sheet }
     }
     # A retraining's own levels and sheet; the world recorded the two companions.
-    for ($i = 0; $i -lt $plan.steps.Count; $i++) { $step = $plan.steps[$i]; if ($step.do -ceq 'retrain') { $actor = $plan.actors.([string]$step.actor); $new = Hire $step ([int]$actor.level) (Get-KmcPlanField $actor 'race'); $played.steps[$i].result = [ordered]@{ levels = $new.levels; mount = @($played.steps[$i].result.mount); sheet = $new.sheet } } }
+    for ($i = 0; $i -lt $plan.steps.Count; $i++) { $step = $plan.steps[$i]; if ($step.do -ceq 'retrain') { $actor = $plan.actors.([string]$step.actor); $new = Hire $step ([int]$actor.level) (Get-KmcPlanField $actor 'race'); $played.steps[$i].result = [ordered]@{ levels = $new.levels; mount = @($played.steps[$i].result.mount); sheet = $new.sheet; publication = @{withdrawnExact=$true; autoLevelRestored=$true} } } }
     # Synthetic builder observations for exercising the reader. The order world
     # supplies the actual old and replacement identities and the ground order.
     if ($selection.name -ceq 'lion-share') {
         $retrained = @($played.steps | Where-Object id -ceq 'retrain')[0]
         $result = $retrained.result
         $result.before = (Hire $plan.actors.second).sheet
-        $result.publication = @{withdrawnExact=$true; autoLevelRestored=$true}
         $actorId = $units.second.id
         $result.bondTrace = @(foreach ($phase in 'before','opened','filled','committed','next-frame','withdrawn','returned','settled','exit') {
             $new = $phase -cin @('committed','next-frame','withdrawn','returned','settled','exit')

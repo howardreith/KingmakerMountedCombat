@@ -397,7 +397,10 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
     $trace = @($State.bondTrace)
     $lion = 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1'
     $type = '4016c7db400ab721ff125aef9e65e202'
-    if ($trace.Count -ne 1 -or $trace[0].phase -cne 'settled' -or $trace[0].frame -ne $State.frame -or
+    if ($State.bondTrace -isnot [array] -or $trace.Count -ne 1 -or $trace[0].phase -isnot [string] -or $trace[0].phase -cne 'settled' -or
+        !(Test-KmcPlanInteger $trace[0].frame) -or !(Test-KmcPlanInteger $State.frame) -or $trace[0].frame -ne $State.frame -or
+        !(Test-KmcPlanInteger $sheet.level) -or !(Test-KmcPlanInteger $sheet.cavalier) -or !(Test-KmcPlanInteger $rider.level) -or !(Test-KmcPlanInteger $horse.level) -or
+        $rider.id -isnot [string] -or $horse.id -isnot [string] -or $rider.pet -isnot [string] -or $horse.master -isnot [string] -or
         $sheet.level -ne 1 -or $sheet.cavalier -ne 1 -or $rider.level -ne 1 -or $horse.level -lt 1 -or
         $sheet.archetypes.Count -ne 1 -or (Get-KmcOwnBlueprint $sheet.archetypes[0]) -cne '25d03c8015ffc2c5485ec5a7251a176b' -or
         ($sheet.orders -join ',') -cne 'Lion' -or $rider.pet -cne $horse.id -or $horse.master -cne $rider.id -or
@@ -411,17 +414,10 @@ function Assert-KmcLionSnapshot($State, $Pair, [switch]$First) {
         $rider.loans.Count -or @($State.units | Where-Object { $_.master -ceq $rider.id }).Count -ne 1) { throw 'Retained Tactician or extra pet.' }
     $t = $trace[0]
     $live = $t.live
-    $claim = 'cd7b831693c0f3947b019321c0510915/' + $horse.id
-    $expected = @($t.currentSource,'b9cfcda10883b8e6a33f85f7ba829127',$type,$horse.id)
-    if ($live.unit -cne $rider.id -or $live.pet -cne $horse.id -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
-        !(Test-KmcPlanInteger $t.currentSource) -or $t.currentSource -le 0 -or $live.sources.Count -ne 1 -or
-        $live.sources[0].Count -ne 4 -or ($live.sources[0] -join '/') -cne ($expected -join '/') -or
-        $live.claims.Count -ne 1 -or $live.claims[0].Count -ne 2 -or ($live.claims[0] -join '/') -cne $claim -or
-        $t.animals.Count -ne 1 -or !(Test-KmcPlanInteger $t.linked) -or $t.linked -le 0) { throw 'Stale or ambiguous Lion source or claim.' }
+    if (!(Test-KmcLionSource $live $t.currentSource $rider.id $horse.id) -or $t.ambiguous -isnot [bool] -or $t.ambiguous -or
+        $t.animals -isnot [array] -or $t.animals.Count -ne 1 -or !(Test-KmcPlanInteger $t.linked) -or $t.linked -le 0) { throw 'Stale or ambiguous Lion source or claim.' }
     foreach ($pet in $t.animals[0],$t.resolvedPet) {
-        if ($pet.id -cne $horse.id -or $pet.ref -ne $t.linked -or $pet.master -cne $rider.id -or $pet.type -cne $type -or
-            $pet.destroyed -isnot [bool] -or $pet.destroyed -or $pet.pendingDestroy -isnot [bool] -or $pet.pendingDestroy -or
-            $pet.inState -isnot [bool] -or !$pet.inState -or $pet.controls.Count) { throw 'Invalid surviving Lion horse.' }
+        if (!(Test-KmcLionHorse $pet $t.linked $rider.id $horse.id) -or $pet.controls -isnot [array] -or $pet.controls.Count) { throw 'Invalid surviving Lion horse.' }
     }
     foreach ($id in $rider.id,$horse.id) {
         if (@($t.partyWithPets | Where-Object { $_ -ceq $id }).Count -ne 1) { throw 'Missing Lion party member.' }

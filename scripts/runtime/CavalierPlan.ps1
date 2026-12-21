@@ -229,6 +229,30 @@ function Get-KmcPlanDie($Roll) { if ($Roll -is [array]) { return [int]$Roll[0] }
 # The native name part of a "name:guid" identity.
 function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identity.LastIndexOf(':') + 1) }
 
+# A live AddPet and its ownership claim must both point to the same physical horse.
+# Read tuple members directly. Joining untyped elements loses array and numeric boundaries.
+function Test-KmcLionSource($Live,$Source,$Rider,$Horse) {
+    if ($Live -is [array] -or $Live.unit -isnot [string] -or $Live.unit -cne $Rider -or
+        $Live.pet -isnot [string] -or $Live.pet -cne $Horse -or !(Test-KmcPlanInteger $Source) -or $Source -lt 1 -or
+        $Live.sources -isnot [array] -or $Live.sources.Count -ne 1 -or $Live.sources[0] -isnot [array] -or $Live.sources[0].Count -ne 4 -or
+        $Live.claims -isnot [array] -or $Live.claims.Count -ne 1 -or $Live.claims[0] -isnot [array] -or $Live.claims[0].Count -ne 2) { return $false }
+    $grant = $Live.sources[0]
+    $claim = $Live.claims[0]
+    return (Test-KmcPlanInteger $grant[0]) -and $grant[0] -eq $Source -and
+        $grant[1] -is [string] -and $grant[1] -ceq 'b9cfcda10883b8e6a33f85f7ba829127' -and
+        $grant[2] -is [string] -and $grant[2] -ceq '4016c7db400ab721ff125aef9e65e202' -and
+        $grant[3] -is [string] -and $grant[3] -ceq $Horse -and
+        $claim[0] -is [string] -and $claim[0] -ceq 'cd7b831693c0f3947b019321c0510915' -and
+        $claim[1] -is [string] -and $claim[1] -ceq $Horse
+}
+function Test-KmcLionHorse($Animal,$Reference,$Rider,$Horse) {
+    return $Animal -isnot [array] -and $Animal.id -is [string] -and $Animal.id -ceq $Horse -and
+        (Test-KmcPlanInteger $Reference) -and $Reference -gt 0 -and (Test-KmcPlanInteger $Animal.ref) -and $Animal.ref -eq $Reference -and
+        $Animal.type -is [string] -and $Animal.type -ceq '4016c7db400ab721ff125aef9e65e202' -and
+        $Animal.master -is [string] -and $Animal.master -ceq $Rider -and $Animal.inState -is [bool] -and $Animal.inState -and
+        $Animal.destroyed -is [bool] -and !$Animal.destroyed -and $Animal.pendingDestroy -is [bool] -and !$Animal.pendingDestroy
+}
+
 # Every delivered damage recomputed from its own dice, bonuses and multipliers (RuleCalculateDamage, RuleDealDamage 2.1.7b).
 function Assert-KmcPlanDelivery($Run, $Deal) {
     $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id })
@@ -750,11 +774,12 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
             if ($row -isnot [pscustomobject] -or $row.id -isnot [string] -or $row.do -isnot [string] -or $row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
-            if ($want.do -ceq 'levelUp') {
-                $offer = $row.result.publication
+            if ($want.do -cin 'levelUp','retrain') {
+                $publication = $row.result.PSObject.Properties['publication']
+                if (!$publication -or $publication.Value -isnot [pscustomobject]) { throw "$($row.id) lacks exact restoration of withdrawnExact." }
                 foreach ($field in 'withdrawnExact','autoLevelRestored') {
-                    $restored = $offer.$field
-                    if ($restored -isnot [bool] -or !$restored) { throw "Level-up $($row.id) lacks exact restoration of $field." }
+                    $restored = $publication.Value.PSObject.Properties[$field]
+                    if (!$restored -or $restored.Value -isnot [bool] -or !$restored.Value) { throw "$($row.id) lacks exact restoration of $field." }
                 }
             }
             if ($null -eq (Get-KmcPlanField $row 'done') -or $row.done -isnot [pscustomobject] -or
@@ -876,7 +901,11 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     Step 'hostiles' {
         foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'spawn' })) {
             $t = (Get-KmcPlanRow $run $want.id).result.target
+            $declared = $plan.targets.($want.target).blueprint
+            $unit = $p.units.($want.as)
             if ($t -isnot [pscustomobject] -or $t.name -isnot [string] -or $t.name -cne $want.as -or
+                $t.blueprint -isnot [string] -or (Get-KmcPlanGuid $t.blueprint) -cne $declared -or
+                $unit.blueprint -isnot [string] -or (Get-KmcPlanGuid $unit.blueprint) -cne $declared -or
                 $t.id -isnot [string] -or $t.id -cne $p.units.($want.as).id -or $t.hostile -isnot [bool] -or !$t.hostile -or
                 $t.noLoot -isnot [bool] -or !$t.noLoot -or $t.noXp -isnot [bool] -or !$t.noXp) { throw "$($want.as) is not a disposable hostile." }
         }

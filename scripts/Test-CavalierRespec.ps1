@@ -42,6 +42,14 @@ foreach ($flag in 'ambiguous','mounted','controlSettled') {
 }
 Reject-Lion 'live link gone' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.pet = $null }
 Reject-Lion 'wrong source' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-2].live.sources[0][3] = $r.mount[0] }
+Reject-Lion 'new Lion without Cavalier' 'rebuilt Lion level' { param($p,$r) $r.sheet.cavalier = 0 }
+Reject-Lion 'another level after retraining' 'rebuilt Lion level' { param($p,$r) $r.sheet.level = 2 }
+Reject-Lion 'a wrapped level' 'rebuilt Lion level' { param($p,$r) $r.sheet.level = @(1) }
+Reject-Lion 'missing resolved animal' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-2].resolvedPet.id = @() }
+Reject-Lion 'wrapped animal reference' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].animals[0].ref = @() }
+Reject-Lion 'missing live pet' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.pet = @() }
+Reject-Lion 'text source reference' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.sources[0][0] = '6' }
+Reject-Lion 'wrapped claim' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].live.claims[0][1] = @($r.mount[1]) }
 Reject-Lion 'another surviving pet' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].animals += $r.bondTrace[0].old }
 Reject-Lion 'master missing' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].animals[0].master = $null }
 Reject-Lion 'pending destruction' 'Incoherent Lion' { param($p,$r) $r.bondTrace[-1].animals[0].pendingDestroy = $true }

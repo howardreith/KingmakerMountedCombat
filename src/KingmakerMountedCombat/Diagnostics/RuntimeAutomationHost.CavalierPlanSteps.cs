@@ -914,6 +914,12 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- progression
 
+        private static void RequireRestoredPublication(JObject publication)
+        {
+            if ((bool?)publication["withdrawnExact"] != true || (bool?)publication["autoLevelRestored"] != true)
+                throw new InvalidOperationException("Plan did not restore the class list and auto-level setting");
+        }
+
         private IEnumerator PlanLevelUp(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
         {
             if (!PlanPeace(game)) throw new InvalidOperationException("No level-up in combat");
@@ -925,8 +931,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["publication"] = publication;
             var levels = PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
             yield return PlanPublished(game, graph, publication, PlanFlatten(levels, PlanLive));
-            if ((bool?)publication["withdrawnExact"] != true || (bool?)publication["autoLevelRestored"] != true)
-                throw new InvalidOperationException("Plan level-up did not restore the class list and auto-level setting");
+            RequireRestoredPublication(publication);
             result["levels"] = new JArray(build.Levels.Skip(before));
             result["sheet"] = PlanSheet(actor, graph);
         }
@@ -971,6 +976,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var publication = new JObject();
             result["publication"] = publication;
             yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
+            RequireRestoredPublication(publication);
             var observe = HorseCompanionAddPet.RespecObservation;
             observe?.Invoke("withdrawn", null, null);
             planUnits.Remove(key + "Mount");

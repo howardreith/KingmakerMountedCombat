@@ -51,7 +51,7 @@ foreach ($row in $manifest.plans) {
     $expectedIds = switch -CaseSensitive ($row.name) {
         'marks-l12' { '01','02','03','04' }
         'lion-share' { '01','02','03','04' }
-        'lion-keep' { '01' }
+        'lion-keep' { '01','03' }
         'own-save' { '01','02','03','04','05' }
         default { '01','02' }
     }
@@ -60,7 +60,7 @@ foreach ($row in $manifest.plans) {
         $again = [pscustomobject]@{ runId = $id; scenario = 'cavalier-plan'; cavalierPlan = $request.cavalierPlan }
         Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $again }) -and (Get-KmcCavalierPlannedScenario $id) -ceq 'cavalier-plan') "$id uses the same reviewed plan"
     }
-    foreach ($unused in @('03','04','05','06' | Where-Object { $_ -cnotin $expectedIds })) {
+    foreach ($unused in @('02','03','04','05','06' | Where-Object { $_ -cnotin $expectedIds })) {
         Check ($null -ne (Reason { Get-KmcCavalierPlanSelection ($prefix + $unused) })) "$($row.name): no undeclared attempt $unused"
     }
     foreach ($field in 'text','manifest','sha256','manifestSha256','name') {
@@ -228,6 +228,15 @@ foreach ($key in 'hostile','noLoot','noXp') {
     Refuse $mighty 'disposable hostile' ("array for " + $key) { param($p) (Row $p 'spawn-trip').result.target.$key=@() }
 }
 Refuse $mighty 'removed exactly' 'array for disposal' { param($p) (Row $p 'clear-trip').result.removed=@() }
+Refuse $mighty 'disposable hostile' 'a different creature in both receipts' { param($p)
+    (Row $p 'spawn-trip').result.target.blueprint = $p.units.'t-trip'.blueprint = 'Other:63276a7a516ffbf4abc8b94d0874200a'
+}
+Refuse $mighty 'disposable hostile' 'no unit blueprint' { param($p) $p.units.'t-trip'.blueprint=@() }
+Refuse $mighty 'disposable hostile' 'a wrapped spawn blueprint' { param($p) $t=(Row $p 'spawn-trip').result.target; $t.blueprint=@($t.blueprint) }
+$pawRetrain = New-KmcPlanSample $kmc 'cav08-plan-paw-base-01'
+Accept $pawRetrain 'paw-base publication'
+Refuse $pawRetrain 'lacks exact restoration of withdrawnExact' 'retraining left the class published' { param($p) (Row $p 'retrain').result.publication.withdrawnExact=$false }
+Refuse $pawRetrain 'lacks exact restoration of autoLevelRestored' 'retraining omitted auto level restoration' { param($p) (Row $p 'retrain').result.publication.PSObject.Properties.Remove('autoLevelRestored') }
 Refuse $mighty 'mounted pair' 'another actor owns the mount' { param($p) (Row $p 'mount-11').result.pair.mount=$p.units.ownerMount.id }
 Refuse $mighty 'mounted pair' 'another rider' { param($p) (Row $p 'mount-11').result.pair.rider=$p.units.owner.id }
 Refuse $mighty 'mounted pair' 'a zero pair identity' { param($p) (Row $p 'mount-11').result.pair.id=[guid]::Empty.ToString() }
