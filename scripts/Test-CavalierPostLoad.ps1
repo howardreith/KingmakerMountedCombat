@@ -1,0 +1,79 @@
+[CmdletBinding()]
+param([ValidateSet('Debug','Release')][string]$Configuration='Release')
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+foreach ($name in 'RuntimeHarness.Common','RuntimeArtifactManifestEvidence','CavalierCombatFixture','CavalierDisplay','CavalierPublic') {
+    . (Join-Path $PSScriptRoot "runtime/$name.ps1")
+}
+$script:passed=0
+function Copy-Sample($State) { ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $State -Compress -Depth 18) }
+function New-Actor([string]$Id) {
+    [pscustomobject]@{id=$Id;blueprint='AnimalCompanionUnitMammoth:e7aa96d15a45238438ae4cfb476f6bb9';level=1;hp=10
+        master=$null;pet=$null;ai=$false;pools=@();buffs=@();toggles=@();features=@();origins=@();loans=@();picks=@()}
+}
+function New-Inventory([string]$Id, [string]$Scene, [int]$ProcessId) {
+    [pscustomobject]@{commit=$req.commit;branch=$req.branch;dllMvid=$req.dllMvid;dllSha256=$req.dllSha256;runId=$Id;scenario=$Scene
+        status='PASS';evidenceKind='runtime-loader-inventory';observations=[pscustomobject]@{processId=$ProcessId;capturedInNativeProcess=$true
+            modEntries=@([pscustomobject]@{id='KingmakerMountedCombat';active=$true;enabled=$true},[pscustomobject]@{id='CallOfTheWild';active=$true;enabled=$true})
+            loadedAssemblies=@([pscustomobject]@{name='CallOfTheWild';mvid='8caab254-aacf-4811-8093-44b9184e6e53';dynamic=$false
+                sha256='4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915'})}}
+}
+$req=[pscustomobject]@{runId='cav08-own-cold-07';dllMvid='ab54223a-32e8-4f76-8ae0-3b16603231cc';dllSha256='d'*64;commit='a'*40;branch='test'
+    cavalierCold=[pscustomobject]@{producerRunId='cav08-plan-own-save-04';chargeTargetId='kept'}}
+$proof=[pscustomobject]@{writerProcess=1;readerProcess=2;writer=New-Inventory $req.cavalierCold.producerRunId 'cavalier-plan' 1;reader=New-Inventory $req.runId 'cavalier-own-cold' 2}
+$saved=[pscustomobject]@{frame=90;gameSeconds=0;units=@((New-Actor 'kept'),(New-Actor 'other'))}
+$first=Copy-Sample $saved
+$trace=@()
+foreach ($fact in $script:KmcOwnPostLoad.Keys) {
+    $stack=@(Get-KmcOwnPostLoadStack $req.dllMvid $script:KmcOwnPostLoad[$fact])
+    $trace+=,@('kept',23,$fact,1,$null,$stack)
+    $first.units[0].features+="$fact`:1"
+    $links=@()
+    if ($fact -clike 'RejectRageFeature:*') { $links=,@($script:KmcOwnRage,$true) }
+    $first.units[0].origins+=,@($fact,1,$null,$links)
+}
+$first.units[0].toggles=,@($script:KmcOwnRage,$false)
+$first | Add-Member -NotePropertyName grants -NotePropertyValue $trace
+$party=[pscustomobject]@{hostile='kept';first=$first;settled=$first;later=$first;final=$first}
+function Exercise-Trace([string]$Label, [string]$Pattern, [scriptblock]$Edit) {
+    $inputState=Copy-Sample $saved
+    $p=Copy-Sample $party
+    $w=Copy-Sample $proof
+    & $Edit $p $w $inputState
+    $original=ConvertTo-Json $inputState -Depth 18 -Compress
+    $why=''
+    try {
+        $baseline=Get-KmcOwnExpectedLoad $inputState $p $req $w
+        Assert-KmcOwnLasting $baseline $p.first 120 'load' -Whole
+    } catch { $why=$_.Exception.Message }
+    if (($original -cne (ConvertTo-Json $inputState -Depth 18 -Compress)) -or ($Pattern -and (!$why -or $why -notmatch $Pattern)) -or (!$Pattern -and $why)) { throw "$Label ($Pattern) got '$why'." }
+    $script:passed++
+}
+Exercise-Trace 'exact witness' '' {}
+Exercise-Trace 'unknown writer bytes' 'assembly' {param($p,$w) $w.writer.observations.loadedAssemblies[0].sha256='f'*64}
+Exercise-Trace 'disabled reader' 'assembly' {param($p,$w) $w.reader.observations.modEntries[1].active=$false}
+Exercise-Trace 'PID mismatch' 'process' {param($p,$w) $w.writerProcess=2}
+Exercise-Trace 'missing call' 'count' {param($p) $p.first.grants=$p.first.grants[0..3]}
+Exercise-Trace 'another caster' 'trace' {param($p) $p.settled.grants[0][0]='other'}
+Exercise-Trace 'wrong actor' 'Unattributed' {param($p) foreach ($s in $p.first,$p.settled,$p.later,$p.final) { $s.grants[0][0]='other' }}
+Exercise-Trace 'wrong hook' 'callback' {param($p) foreach ($s in $p.first,$p.settled,$p.later,$p.final) { $s.grants[0][5][5]=$s.grants[1][5][5] }}
+Exercise-Trace 'after load' 'Unattributed' {param($p) foreach ($s in $p.first,$p.settled,$p.later,$p.final) { $s.grants[0][1]=123 }}
+Exercise-Trace 'wrong rank' 'Unattributed' {param($p) foreach ($s in $p.first,$p.settled,$p.later,$p.final) { $s.grants[0][3]=2 }}
+Exercise-Trace 'stale source' 'Unattributed' {param($p) foreach ($s in $p.first,$p.settled,$p.later,$p.final) { $s.grants[0][4]='Other' }}
+Exercise-Trace 'duplicate fact' 'changes kept' {param($p) $p.first.units[0].features+=$p.first.units[0].features[1]}
+Exercise-Trace 'wrong actor fact' 'changes other' {param($p) $p.first.units[1].features+=$p.first.units[0].features[0]}
+Exercise-Trace 'active toggle' 'changes kept' {param($p) $p.first.units[0].toggles[0][1]=$true}
+Exercise-Trace 'missing fact' 'changes kept' {param($p) $p.first.units[0].features=$p.first.units[0].features[1..4]}
+Exercise-Trace 'existing fact' 'already owned' {param($p,$w,$a) $a.units[0].features+=$p.first.units[0].features[2]}
+Exercise-Trace 'persisted wrong source' 'changes grant sources' {param($p) $p.first.units[0].origins[2][2]='Other:4f46e00716d142e2aa3e2d3ada1c4dc7'}
+Exercise-Trace 'different toggle owner' 'grant link' {param($p) $p.first.units[0].origins[3][3][0][1]=$false}
+$req.runId='cav08-own-cold-09';$req.cavalierCold.producerRunId='cav08-plan-own-save-05'
+$proof.writer.runId=$req.cavalierCold.producerRunId; $proof.reader.runId=$req.runId
+Exercise-Trace 'contaminated minimal' 'minimal inventory' {}
+foreach ($inv in $proof.reader,$proof.writer) { $inv.observations.modEntries=@($inv.observations.modEntries[0]); $inv.observations.loadedAssemblies=@() }
+Exercise-Trace 'unexpected grant in minimal' 'count' {}
+$plain=Copy-Sample $saved
+$plain | Add-Member -NotePropertyName grants -NotePropertyValue @()
+$party=[pscustomobject]@{hostile='kept';first=$plain;settled=$plain;later=$plain;final=$plain}
+Exercise-Trace 'unchanged minimal' '' {}
+"POST LOAD PASS=$script:passed FAIL=0"

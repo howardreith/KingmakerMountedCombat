@@ -629,12 +629,109 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
 }
 
 # A cold run against its one save run: the same state and the same pair, at a clock the save run wrote.
-function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer) {
+# OWN controls in this profile observed five PostLoad callbacks on the kept
+# Mammoth. They are expected additions, never exclusions from the comparison.
+# The unchanged writer state is still the baseline for every other actor.
+$script:KmcOwnPostLoad = [ordered]@{
+    'CharacterArmorSpellStroingFeature:4f46e00716d142e2aa3e2d3ada1c4dc7' = 'ArmorEnchantments+<>c__DisplayClass10_0/<createSpellStoring>b__1'
+    'CharacterWeaponSpellStroingFeature:291391f0e1f94c908b7e6afd42f51786' = 'WeaponEnchantments+<>c__DisplayClass26_0/<createSpellStoring>b__1'
+    'AidAnotherFeature:b885901f47a94a0286f59ba38696afc7' = 'Rebalance+<>c__DisplayClass9_0/<createAidAnother>b__2'
+    'RejectRageFeature:832d1e823bac492593272326244766e9' = 'CleanUp+<>c__DisplayClass4_0/<addRageRejection>b__0'
+    'DismissSpellAbilityFeature:b11206110fde4d8db12148284e4e8ede' = 'DismissSpells.Dismiss+<>c/<create>b__1_0'
+}
+$script:KmcOwnRage = 'RejectRageActivatableAbility:99ac2e97296b4cb8a616f2509ff84abc'
+$script:KmcOwnPostMvid = '8caab254-aacf-4811-8093-44b9184e6e53'
+
+function Assert-KmcOwnLoader($Loader, $Request, [string]$Run, [string]$Scene, $ProcessId, [bool]$Minimal) {
+    $obs = $Loader.observations
+    foreach ($field in 'commit','dllSha256','dllMvid','branch') {
+        if ($Loader.$field -isnot [string] -or !$Loader.$field -or $Loader.$field -cne $Request.$field) { throw "Wrong OWN loader $field." }
+    }
+    if ($Loader.runId -isnot [string] -or $Loader.runId -cne $Run -or $Loader.scenario -isnot [string] -or $Loader.scenario -cne $Scene -or
+        $Loader.status -isnot [string] -or $Loader.status -cne 'PASS' -or $Loader.evidenceKind -isnot [string] -or $Loader.evidenceKind -cne 'runtime-loader-inventory' -or
+        $obs.capturedInNativeProcess -isnot [bool] -or !$obs.capturedInNativeProcess -or !(Test-KmcPlanInteger $ProcessId) -or $ProcessId -le 0 -or
+        !(Test-KmcPlanInteger $obs.processId) -or $obs.processId -ne $ProcessId -or $obs.modEntries -isnot [array] -or $obs.loadedAssemblies -isnot [array]) {
+        throw 'Wrong OWN loader run or process.'
+    }
+    $mods = @($obs.modEntries | Where-Object { $_.id -eq 'CallOfTheWild' })
+    $dlls = @($obs.loadedAssemblies | Where-Object { $_.name -eq 'CallOfTheWild' -or $_.mvid -eq $script:KmcOwnPostMvid })
+    if ($Minimal) {
+        if ($mods.Count -or $dlls.Count -or $obs.modEntries.Count -ne 1 -or $obs.modEntries[0].id -cne 'KingmakerMountedCombat') { throw 'Foreign OWN minimal inventory.' }
+        return
+    }
+    if ($mods.Count -ne 1 -or $mods[0].id -isnot [string] -or $mods[0].id -cne 'CallOfTheWild' -or
+        $mods[0].active -isnot [bool] -or !$mods[0].active -or $mods[0].enabled -isnot [bool] -or !$mods[0].enabled -or
+        $dlls.Count -ne 1 -or $dlls[0].dynamic -isnot [bool] -or $dlls[0].dynamic -or $dlls[0].name -isnot [string] -or
+        $dlls[0].name -cne 'CallOfTheWild' -or $dlls[0].mvid -isnot [string] -or $dlls[0].mvid -cne $script:KmcOwnPostMvid -or
+        $dlls[0].sha256 -isnot [string] -or $dlls[0].sha256 -cne '4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915') { throw 'Unknown OWN post-load assembly.' }
+}
+
+function Get-KmcOwnPostLoadStack([string]$Module, [string]$Callback) {
+    $native = '07fa1e4d-8618-41b3-9b8d-faa17d3b26f7/Kingmaker'
+    $patch = '4dbb7cd6-acb5-43ef-8d7e-6fc104af5bdc/MonoMod.Utils.DynamicMethodDefinition/Kingmaker'
+    "$Module/KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost/ObserveOwnGrant"
+    "$Module/KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods/TacticianAddFactPostfix"
+    "$patch.UnitLogic.FeatureCollection.AddFact_Patch1"
+    "$native.UnitLogic.UnitHelper/AddFact"
+    "$native.UnitLogic.UnitHelper/AddFact"
+    "$script:KmcOwnPostMvid/CallOfTheWild.$Callback"
+    "$script:KmcOwnPostMvid/CallOfTheWild.UnitDescriptor__PostLoad__Patch/Postfix"
+    "$patch.EntitySystem.Entities.UnitEntityData.PostLoad_Patch4"
+    "$native.EntitySystem.SceneEntitiesState/PostLoad"
+}
+
+function Get-KmcOwnExpectedLoad($Saved, $Party, $Request, $Witness) {
+    $minimal = Test-KmcOwnMinimal $Request.runId
+    Assert-KmcOwnLoader $Witness.writer $Request $Request.cavalierCold.producerRunId 'cavalier-plan' $Witness.writerProcess $minimal
+    Assert-KmcOwnLoader $Witness.reader $Request $Request.runId 'cavalier-own-cold' $Witness.readerProcess $minimal
+    $id = $Party.hostile
+    if ($id -isnot [string] -or !$id -or $id -cne $Request.cavalierCold.chargeTargetId) { throw 'Wrong kept actor.' }
+    $old = Get-KmcOwnUnit $Saved $id 'the saved hostile'
+    if ($old.blueprint -isnot [string] -or $old.blueprint -cne 'AnimalCompanionUnitMammoth:e7aa96d15a45238438ae4cfb476f6bb9' -or
+        $old.toggles -isnot [array] -or $old.toggles.Count) { throw 'Wrong kept Mammoth or prior toggle.' }
+    $trace = $Party.first.grants
+    $count = if ($minimal) { 0 } else { $script:KmcOwnPostLoad.Count }
+    if ($trace -isnot [array] -or $trace.Count -ne $count) { throw 'Wrong post-load grant count.' }
+    $lines = ConvertTo-Json -InputObject $trace -Compress -Depth 6
+    foreach ($phase in 'settled','later','final') {
+        if ($Party.$phase.grants -isnot [array] -or ![string]::Equals($lines,(ConvertTo-Json -InputObject $Party.$phase.grants -Compress -Depth 6),[StringComparison]::Ordinal)) { throw "Changed grant trace at $phase." }
+    }
+    if ($minimal) { return $Saved }
+    $new = $old | Select-Object -Property *
+    $n = 0
+    foreach ($feature in $script:KmcOwnPostLoad.Keys) {
+        $row = $trace[$n++]
+        if ($row -isnot [array] -or $row.Count -ne 6 -or $row[0] -isnot [string] -or $row[0] -cne $id -or
+            !(Test-KmcPlanInteger $row[1]) -or $row[1] -lt 1 -or $row[1] -gt $Party.first.frame -or $row[1] -ne $trace[0][1] -or
+            $row[2] -isnot [string] -or ![string]::Equals($row[2],$feature,[StringComparison]::Ordinal) -or
+            !(Test-KmcPlanInteger $row[3]) -or $row[3] -ne 1 -or $null -ne $row[4] -or $row[5] -isnot [array]) { throw 'Unattributed post-load grant.' }
+        $stack = @(Get-KmcOwnPostLoadStack $Request.dllMvid $script:KmcOwnPostLoad[$feature])
+        if ($row[5].Count -lt $stack.Count -or $row[5].Count -gt 24) { throw 'Incomplete post-load trace.' }
+        for ($i=0; $i -lt $stack.Count; $i++) {
+            if ($row[5][$i] -isnot [string] -or ![string]::Equals($stack[$i],$row[5][$i],[StringComparison]::Ordinal)) { throw 'Wrong post-load callback chain.' }
+        }
+        $guid = $feature.Split(':')[1]
+        if (@($old.features | Where-Object { $_ -like "*:$guid`:*" }).Count) { throw 'Post-load feature already owned.' }
+        $new.features = @($new.features) + @("$feature`:1")
+        $links = @()
+        if ($feature.StartsWith('RejectRageFeature:',[StringComparison]::Ordinal)) { $links = ,@($script:KmcOwnRage,$true) }
+        $new.origins = @($new.origins) + ,@($feature,1,$null,$links)
+    }
+    $new.toggles = ,@($script:KmcOwnRage,$false)
+    $expected = $Saved | Select-Object -Property *
+    $expected.units = @($Saved.units | ForEach-Object { if ($_.id -ceq $id) { $new } else { $_ } })
+    return $expected
+}
+
+function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null) {
     $p = $Cold.party; $step = @($Producer.plan.steps | Where-Object { $_.do -ceq 'save' }); $q = if ($step.Count -eq 1) { $step[0].result } else { $null }
     Invoke-KmcPartySteps @(
         { if ($null -eq $q -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $Producer.runId -cne $Request.cavalierCold.producerRunId -or $Producer.foe.id -cne $p.hostile -or
             $Request.cavalierCold.manual.sha256 -cne $Producer.checkpoint.manual.sha256) { throw 'The cold run does not read its own producer.' } }
-        { Set-KmcOwnProtected $q.atSave 'the record at the save'; $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon; Assert-KmcOwnSame $q.atSave $p.first $until 'the save and load' -Whole }
+        { Set-KmcOwnProtected $q.atSave 'the record at the save'; $until = [double]$q.atSave.gameSeconds + $script:KmcOwnHorizon
+          $expected = $q.atSave
+          if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }
+          Assert-KmcOwnSame $expected $p.first $until 'the save and load' -Whole }
         { $saved = Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock'
           if ($saved -lt [double]$q.atSave.gameSeconds - 0.001 -or $saved -gt [double]$q.committed.gameSeconds + 0.001) { throw 'The serialized game clock is not the producer''s write.' }
           if ([double]$p.first.gameSeconds - $saved -gt 2) { throw 'The first record is later than the load explains.' } }

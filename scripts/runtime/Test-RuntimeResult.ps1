@@ -241,7 +241,13 @@ if ($schemaVersion -eq 1) {
                 if ($packageIdentity.dllMvid -cne $request.dllMvid -or $packageIdentity.dllSha256 -cne $request.dllSha256 -or
                     $packageIdentity.commit -cne $request.commit) {throw 'Cold candidate changed.'}
                 Assert-KmcStrikeProducerPackage (Get-KmcLabRoot) $request.runId $request.cavalierCold.producerRunId $PackagePath $packageIdentity
-                Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
+                $witness = @{
+                    writer = Read-KmcJson (Join-Path $producerDir 'runtime-loader-inventory.json')
+                    reader = Read-KmcJson (Join-Path (Split-Path -Parent $coldGameResult) 'runtime-loader-inventory.json')
+                    writerProcess = $producerGame.processId
+                    readerProcess = $coldGame.processId
+                }
+                Assert-KmcCavalierOwnCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture -Witness $witness
         } else {
             Assert-KmcCavalierSpentReload $request $coldGame.cavalierIsolatedCold $cp $producerGame.cavalierIsolatedCold.combatFixture.controlIdentityAfter
         }
