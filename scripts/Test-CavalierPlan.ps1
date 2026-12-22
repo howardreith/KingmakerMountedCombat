@@ -84,7 +84,10 @@ $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("(
 Check (($kinds -join ',') -ceq (@($script:KmcPlanEventKinds | Sort-Object) -join ',')) 'the reader knows exactly the event kinds the trace writes'
 
 # Malformed plans.
-$good = (Get-KmcCavalierPlanSelection ([string]$manifest.plans[0].runs[0])).text
+# Select the actual mutation fixture, independent of manifest order.
+$mutationPlan = @($manifest.plans | Where-Object { $_.name -ceq 'mighty-l11' })
+if ($mutationPlan.Count -ne 1) { throw 'Missing unique mighty-l11 mutation fixture' }
++$good = (Get-KmcCavalierPlanSelection ([string]$mutationPlan[0].runs[0])).text
 function Broken([scriptblock]$Edit, [string]$Name) { $plan = ConvertFrom-Json -InputObject $good; $null = & $Edit $plan; Check ($null -ne (Reason { Assert-KmcCavalierPlanDocument $plan })) "refused: $Name" }
 function Put($Object, [string]$Name, $Value) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
 Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject $good) })) 'the unedited plan is accepted'
@@ -133,12 +136,12 @@ $good = $kept
 $copy = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N'))
 Copy-Item -LiteralPath $plans -Destination $copy -Recurse
 try {
-    $run = [string]$manifest.plans[0].runs[0]; $name = [string]$manifest.plans[0].name; $mf = Join-Path $copy 'manifest.json'; $pf = Join-Path $copy ($name + '.json'); $text = [IO.File]::ReadAllText($mf); $body = [IO.File]::ReadAllText($pf)
+    $run = [string]$mutationPlan[0].runs[0]; $name = [string]$mutationPlan[0].name; $mf = Join-Path $copy 'manifest.json'; $pf = Join-Path $copy ($name + '.json'); $text = [IO.File]::ReadAllText($mf); $body = [IO.File]::ReadAllText($pf)
     [IO.File]::WriteAllText($pf, (Read-KmcPlanText $pf).Replace("`n", "`r`n")); Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run $copy })) 'a checkout with CRLF line endings keeps the reviewed hash'
     [IO.File]::WriteAllText($pf, $body.Replace('"values": [17]', '"values": [16]')); Check ((Reason { Get-KmcCavalierPlanSelection $run $copy }) -clike '*reviewed hash*') 'an altered plan is refused'
     [IO.File]::WriteAllText($pf, $body); Remove-Item -LiteralPath (Join-Path $copy ($name + '.assert.ps1')); Check ((Reason { Get-KmcCavalierPlanSelection $run $copy }) -clike '*no assertions*') 'a plan without assertions is refused'
     [IO.File]::WriteAllText($mf, $text.Replace($run, 'cav04-plan-other-01')); Check ($null -ne (Reason { Get-KmcCavalierPlanManifest $copy })) 'a run that does not name its plan is refused'
-    [IO.File]::WriteAllText($mf, $text.Replace([string]$manifest.plans[0].runs[1], $run)); Check ($null -ne (Reason { Get-KmcCavalierPlanManifest $copy })) 'a run listed twice is refused'
+    [IO.File]::WriteAllText($mf, $text.Replace([string]$mutationPlan[0].runs[1], $run)); Check ($null -ne (Reason { Get-KmcCavalierPlanManifest $copy })) 'a run listed twice is refused'
 } finally { Remove-Item -LiteralPath $copy -Recurse -Force }
 
 # Every launcher and reader list that names the party save run names the plan beside it, and the plan never writes a save.
@@ -152,7 +155,7 @@ foreach ($rel in 'Invoke-KingmakerRuntimeScenario.ps1','RuntimeHarness.Common.ps
 # The launch itself: the request the game is pinned to still carries the tracked plan, whatever replaced the file since its validation.
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($temp)
 try {
-    $run = [string]$manifest.plans[0].runs[0]; $file = Join-Path $temp 'runtime-request.json'
+    $run = [string]$mutationPlan[0].runs[0]; $file = Join-Path $temp 'runtime-request.json'
     function Launch($Plan) {
         [IO.File]::WriteAllText($file, (ConvertTo-Json ([ordered]@{ runId = $run; scenario = 'cavalier-plan'; cavalierPlan = $Plan }) -Depth 6))
         $started = @{ count = 0 }
