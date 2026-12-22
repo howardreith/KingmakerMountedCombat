@@ -1575,6 +1575,12 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Registered six original KMC native mounted-control abilities with action-bar autofill disabled; Mount / Dismount is the public control and Mount, Dismount and the Mounted Charge shell are hidden delivery identities.");
         }
 
+        internal bool WaitForOpeningCharge(UnitEntityData caster, UnitEntityData target, AbilityExecutionContext context)
+        {
+            var intent = ResolveNativeIntent(NativeMountedControlKind.MountedCharge, caster, target, context);
+            return intent?.Request.Boundary.CombatOwner?.WaitForOpeningCharge(caster, target, context) == true;
+        }
+
         internal float GetMountedChargeMinimumRange(UnitEntityData caster)
         {
             if (disposed || !enabled || !registered)

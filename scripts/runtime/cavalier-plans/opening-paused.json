@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "name": "opening-paused",
+  "purpose": "Mounted Charge on a fresh hostile before combat, while paused in real time, then resume once. Use unforced native rolls.",
+  "cases": ["Mounted opening Charge"],
+  "actors": {"rider": {"level": 3, "order": "Sword", "mount": "Horse"}},
+  "targets": {"foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "ready", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "fresh", "do": "spawn", "actor": "rider", "target": "foe", "as": "enemy", "lane": 9},
+    {"id": "open", "do": "charge", "actor": "rider", "target": "enemy"},
+    {"id": "clear", "do": "remove", "unit": "enemy"}
+  ]
+}

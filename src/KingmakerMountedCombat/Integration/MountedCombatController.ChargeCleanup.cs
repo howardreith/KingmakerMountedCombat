@@ -42,6 +42,9 @@ namespace KingmakerMountedCombat.Integration
             internal string ProcessObservationError;
             internal bool Committed => Shell != null && Shell.IsActed;
             internal bool AdmittedTurnBased;
+            internal MountedChargeOpening Opening;
+            internal double? WaitStarted;
+            internal double LastWaitSample;
         }
 
         private ChargeOwner chargeOwner;
@@ -75,6 +78,7 @@ namespace KingmakerMountedCombat.Integration
                 })),
                 ["rider"] = owner.Rider?.UniqueId, ["mount"] = owner.Mount?.UniqueId, ["target"] = owner.Target?.UniqueId,
                 ["generation"] = owner.Generation, ["state"] = owner.Ownership.State.ToString(), ["admittedTurnBased"] = owner.AdmittedTurnBased,
+                ["opening"] = owner.Opening != null, ["joined"] = owner.Opening?.Joined == true,
                 ["cleanupRequested"] = owner.Ownership.CleanupRequested, ["attempts"] = owner.Ownership.AttemptCount,
                 ["committed"] = owner.Committed, ["commandTerminal"] = owner.Command == null || owner.Command.IsFinished,
                 ["riderSlotReleased"] = owner.Command == null || owner.RiderCommands.Standard != owner.Command,
@@ -112,8 +116,11 @@ namespace KingmakerMountedCombat.Integration
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
             (owner.Command != null ? !owner.Command.IsFinished : owner.Shell == null || owner.Shell.Result != UnitCommand.ResultType.Interrupt);
 
+        // The shell may finish before the first delivery poll. The committed
+        // opener owns the captured process independently of the wait clock.
         private static bool ChargeAttackWaiting(ChargeOwner owner, bool mountContainer) =>
-            owner.Command != null ? !owner.Command.IsStarted && !owner.Command.IsFinished : mountContainer;
+            owner.Command != null ? !owner.Command.IsStarted && !owner.Command.IsFinished :
+                mountContainer || owner.Opening != null && owner.Committed && !ChargeProcessesEnded(owner);
 
         // The same decision for a native attack of opportunity that has not been asked for yet: native pays for one even when its Run is
         // refused. While the unit cannot be interrupted native queues it, and a live charge keeps a queued command back until it ends, so
@@ -140,7 +147,10 @@ namespace KingmakerMountedCombat.Integration
                     current.Command?.OwnsChargeCarrier(command) == true;
                 // The mount is also spoken for from the shell's admission: delivery's carrier would end whatever it was just given.
                 var mountContainer = ReferenceEquals(container, current.MountCommands);
-                var attackWaiting = ChargeAttackWaiting(current, mountContainer);
+                // A finished shell can still own a paid process. Preserve queued
+                // rider followers, but refuse a competing Run before it can pay.
+                var follower = !mountContainer && current.Command == null && route == MountedChargeRequestRoute.Enqueue;
+                var attackWaiting = !follower && ChargeAttackWaiting(current, mountContainer);
                 switch (MountedChargeRequestPolicy.Decide(route, ownedRequest, ChargeLive(current), attackWaiting, mountContainer,
                     command?.AiAction != null, route == MountedChargeRequestRoute.Run && mountContainer && container.HasUniterrapitble()))
                 {
@@ -175,6 +185,12 @@ namespace KingmakerMountedCombat.Integration
             if (rider == null || !relationship.IsExactActivePairUnit(rider) || relationship.Mount == null ||
                 container != rider.Commands || shell.Spell.Caster?.Unit != rider)
                 return false;
+            // A queue request cannot replace earlier work. Claiming ownership
+            // here would put a predecessor back in front of us on every promotion.
+            // Direct Run still has its ordinary replaceable-command semantics.
+            if (route == MountedChargeRequestRoute.Enqueue && (!container.Empty || container.Queue.Count != 0 ||
+                !relationship.Mount.Commands.Empty || relationship.Mount.Commands.Queue.Count != 0) ||
+                route == MountedChargeRequestRoute.Run && container.HasUniterrapitble()) return false;
             // Only a request the shared decision allows may end the pair's accepted work. Whatever reaches this
             // Run, including an automatic caster or a route without the click's own target check, is refused here first.
             if (shell.AiAction != null || !EvaluateMountedChargeRequest(CaptureMountedChargeRequest(rider, shell.Target?.Unit), rider).IsAllowed) return false;
@@ -198,6 +214,8 @@ namespace KingmakerMountedCombat.Integration
                 relationship.Mount.Commands, shell, relationship.MountedPairGeneration, Time.frameCount);
             chargeOwner.PairOwner = relationship.Ownership.FindActive(rider);
             chargeOwner.AdmittedTurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
+            if (!rider.IsInCombat && !chargeOwner.AdmittedTurnBased)
+                chargeOwner.Opening = new MountedChargeOpening(Kingmaker.Game.Instance.Player, shell);
         }
 
         // Native AddToQueue runs at once when the slot is free, and that Run interrupts the paired slot: for a live charge it would
@@ -207,8 +225,12 @@ namespace KingmakerMountedCombat.Integration
             if (!AdmitChargeCommand(container, command, MountedChargeRequestRoute.Enqueue)) return false;
             var current = chargeOwner;
             if (current == null || !ChargeLive(current) || !ReferenceEquals(container, current.RiderCommands) ||
-                ReferenceEquals(command, current.Shell) || ReferenceEquals(command, current.Command) ||
-                container.GetCommand(command.Type) != null) return true;
+                ReferenceEquals(command, current.Shell) || container.GetCommand(command.Type) != null) return true;
+            // With Standard free, native AddToQueueFirst calls Run(false, false)
+            // and discards the waiting rider order. Insert only the committed
+            // opener's child ahead of that order. Leave promotion to native.
+            if (ReferenceEquals(command, current.Command) &&
+                (current.Opening == null || !current.Committed || !first || container.Queue.Count == 0)) return true;
             if (command.Executor == null) command.Init(current.Rider);
             if (first) container.Queue.AddFirst(command); else container.Queue.AddLast(command);
             return false;
@@ -300,6 +322,25 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool AllowChargeExecution(UnitCommand command)
         {
+            // The native Start and Tick guards both run here. The paid child
+            // may already be resident when the party enters combat.
+            var owner = chargeOwner;
+            if (owner?.Opening != null && command != null && ReferenceEquals(owner.Command, command) && !command.IsStarted)
+            {
+                if (!HasLiveOpeningCharge(owner) || TurnBased.Controllers.CombatController.IsInTurnBasedCombat() || OpeningExpired(owner))
+                {
+                    owner.Ownership.Retire();
+                    return false;
+                }
+                // Recheck before child Start. By the first displacement the
+                // native Move and force-path lease may already be installed.
+                var request = CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true);
+                var eligibility = EvaluateMountedChargeRequest(request, owner.Rider);
+                if (eligibility.IsAllowed) { owner.WaitStarted = null; return true; }
+                if (!eligibility.WaitForInitiative) owner.Ownership.Retire();
+                else if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds;
+                return false;
+            }
             if (!IsMountedChargeShell(command)) return true;
             return !disposed && !ChargeAdmissionFenced && settings.EnableMountedCharge && !ChargeNativeWorldLoading &&
                 chargeOwner != null && chargeOwner.AdmittedTurnBased == TurnBased.Controllers.CombatController.IsInTurnBasedCombat() && ReferenceEquals(chargeOwner.Shell, command) &&

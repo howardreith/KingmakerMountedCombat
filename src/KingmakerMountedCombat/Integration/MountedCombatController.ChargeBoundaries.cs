@@ -21,6 +21,61 @@ namespace KingmakerMountedCombat.Integration
         private MountedCombatController BoundaryCoordinator => relationship?.World?.Primary.Combat ?? this;
         private MountedChargeBoundaryQueue ChargeBoundaries => chargeBoundaries ?? (chargeBoundaries = new MountedChargeBoundaryQueue());
         private bool DrainBoundaryOwners(string reason) => relationship?.World?.DrainChargeOwnership(reason) ?? TryDrainChargeOwnership(reason);
+
+        // A party start in real time is the sole boundary which need not end a newly
+        // admitted opener. Neither a queued replay nor an arbitrary mode change qualifies.
+        private bool SettleCombatStart(CombatController controller, string reason)
+        {
+            if (controller == null || !ReferenceEquals(controller, Game.Instance?.TurnBasedCombatController) ||
+                Game.Instance.Player?.IsInCombat != true || SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue)
+                return DrainBoundaryOwners(reason);
+            var world = relationship?.World;
+            if (world == null) return KeepOpeningCharge() || TryDrainChargeOwnership(reason);
+            var ready = true;
+            var errors = world.Visit(pair =>
+            {
+                if (!pair.Combat.KeepOpeningCharge() && !pair.Combat.TryDrainChargeOwnership(reason)) ready = false;
+            });
+            return ready && errors.Length == 0;
+        }
+
+        private bool KeepOpeningCharge()
+        {
+            var owner = chargeOwner;
+            return HasLiveOpeningCharge(owner) && owner.Opening.TryJoin(Game.Instance.Player, owner.Shell);
+        }
+
+        // Update sees "out of combat" for every pre-aggro frame. Only a pending
+        // opener with its exact paid command still in the rider's queue may wait.
+        private bool HasPendingOpeningCharge()
+        {
+            var owner = chargeOwner;
+            return owner?.Command != null && HasLiveOpeningCharge(owner) &&
+                owner.Opening.Pending(Game.Instance.Player, owner.Shell);
+        }
+
+        private bool HasLiveOpeningCharge(ChargeOwner owner)
+        {
+            if (owner?.Opening == null || owner.AdmittedTurnBased || disposed || ChargeAdmissionFenced ||
+                ChargeNativeWorldLoading || !settings.EnableMountedCharge || !settings.EnableUnsafeMovementExperiment ||
+                !ChargeLive(owner) || owner.NativeActionFailed || owner.AdmissionCompensation ||
+                owner.Generation != relationship.MountedPairGeneration || !IsCurrentChargePair(owner) ||
+                !ReferenceEquals(owner.Rider, relationship.Rider) || !ReferenceEquals(owner.Mount, relationship.Mount) ||
+                !ReferenceEquals(owner.Rider.Commands, owner.RiderCommands) || !ReferenceEquals(owner.Mount.Commands, owner.MountCommands) ||
+                !ReferenceEquals(owner.Shell.Executor, owner.Rider) || !ReferenceEquals(owner.Shell.Target?.Unit, owner.Target) ||
+                owner.Target == null || !owner.Target.IsInState || !owner.Target.IsVisibleForPlayer ||
+                !owner.Target.Descriptor.State.IsConscious || !owner.Rider.IsEnemy(owner.Target) || !owner.Rider.CanAttack(owner.Target))
+                return false;
+            // Aggro can arrive between Run installing the native Standard and
+            // its first Start. Preserve that exact slot, never a waiting order.
+            // After delivery only the exact resident follow-up qualifies.
+            return MountedChargeOpening.CanContinue(
+                owner.Command != null && ReferenceEquals(activeCommand, owner.Command) && !Absent(owner.RiderCommands, owner.Command),
+                owner.Command == null && !owner.Shell.IsFinished &&
+                    ReferenceEquals(owner.RiderCommands.Standard, owner.Shell) && !owner.RiderCommands.Queue.Contains(owner.Shell),
+                owner.Command == null && owner.Context != null && (owner.NativeActionInProgress ||
+                    owner.Committed && owner.Process != null && !owner.ProcessObservationPending && !ChargeProcessesEnded(owner)));
+        }
         private bool replayingChargeBoundary;
         private CombatController chargeBoundaryPermitController;
         private MountedChargeBoundaryKind chargeBoundaryPermitKind;
@@ -51,7 +106,10 @@ namespace KingmakerMountedCombat.Integration
             if (chargeBoundaryPermit && ReferenceEquals(controller, chargeBoundaryPermitController) &&
                 kind == chargeBoundaryPermitKind && value == chargeBoundaryPermitValue)
             { chargeBoundaryPermit = false; return true; }
-            if (!ChargeSerializationBusy && !ChargeNativeBoundaryPending && DrainBoundaryOwners("native-" + kind)) return true;
+            if (!ChargeSerializationBusy && !ChargeNativeBoundaryPending &&
+                (kind == MountedChargeBoundaryKind.PartyCombat && value
+                    ? SettleCombatStart(controller, "native-" + kind)
+                    : DrainBoundaryOwners("native-" + kind))) return true;
             var world = Game.Instance.Player;
             ChargeBoundaries.Enqueue(kind, controller, () => ReferenceEquals(world, Game.Instance?.Player) &&
                 ReferenceEquals(controller, Game.Instance.TurnBasedCombatController) &&

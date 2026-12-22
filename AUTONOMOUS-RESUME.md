@@ -7,6 +7,49 @@ run, by the owner's decision (the installed game holds the owner's playthrough: 
 automated in-game combat check (no fixture on this machine). The five round-24 hardening items are recorded, not
 corrected.
 
+# Opening Charge, 22 December 2026 UTC
+
+**#119 READY WITH DOCUMENTED LIMITATIONS.** [Opening Charge evidence and release scope](docs/OPENING-CHARGE.md). Use the approved shared 16 MiB DLL policy `56479efc` once and #119 source `4b5e37f0` independently of #118. Running and paused real-time orders survived combat entry, each delivering one charged rider strike. Paused input also passed with Charge alone. Manual targeting and subsequent player-queued execution remain unverified.
+
+Standalone Candidate 11/11, package 12/12. All nine launches restored, ledger 278 min 41 s of 300 and shared machine released. Keep the PR in draft pending owner approval. Historical records below describe earlier checkpoints.
+
+# Opening Charge review 4 - 21 December 2026
+
+**Draft #119 remains open.** [Evidence and next comparison](docs/OPENING-CHARGE.md). Source `88a0e69b4b0676ca15f9894262cdb3e95ceddbf5` is unchanged. Independent callback logs confirm 213/213. A normal player-queued follower still needs observed execution, cost, target and cleanup under both opener lifetimes.
+
+Combined source tree `05a54e243a8b5d0b5d562cf6cf82468246397c99` includes the shared size change once. No new validation, product build, package, game or runtime-state writes. The original 146 entries are settled with four seconds left. Future qualification requires additional authorization and coordination. Earlier records below retain their original scope.
+
+# Opening Charge review 3 - 21 December 2026
+
+**Draft #119 remains open.** [Evidence, commands and limits](docs/OPENING-CHARGE.md). Source `88a0e69b4b0676ca15f9894262cdb3e95ceddbf5`. The empty Standard path lost a queued follower in the paired regression. All 213 combined callback checks passed after the child insertion repair. A real paid follow-up, staggered initiative and post-Start movement still need native comparison.
+
+The shared size change stays separate. No fresh product build, Candidate, package or game. The original ledger closed this interval at 209 min 56 s of 210 min with four seconds remaining. No further shared writes or launches. Re-estimate and obtain authorization before qualification. The earlier records below are historical.
+
+# Opening Charge review 2 - 21 December 2026
+
+**Draft #119 remains open.** [Evidence, commands and limits](docs/OPENING-CHARGE.md). Source `bcd95c39082f489dd2e4abde78ae79af157a1fbf`. The committed opener is protected before its first delivery poll, including the stock opportunity prefix. Callback checks 196 passed. Admission, ownership and world checks passed 11, 178 and 8. Reaction spending and post-Start travel are still native questions.
+
+The common [16 MiB change](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) is separate. The private combined package passed at 4,450,419 bytes with a 10,490,880-byte DLL. The original 10 MiB failure stands. Independent review completed. The existing ledger is idle at 209.45/210 minutes. No new Candidate, game or deployment. Leave both failed crowded comparisons closed and coordinate with Cavalier before any shared work.
+
+The player report is open. The next separately authorized comparison starts with physical TB targeting without PF2, followed by a natural hostile reaction and stock versus mounted RT Charge. Retain guarded preflight, disposable inputs and verified restoration. Earlier checkpoints below remain historical.
+
+# Opening Charge review 1 - 21 December 2026
+
+**Draft #119 remains open.** [Findings, evidence and next checks](docs/OPENING-CHARGE.md). The player report remains unresolved. The notes below this checkpoint are historical.
+
+Code and tests at `c7d0c748a135c59e28b5f2cda0d632913072f8ce`. Refuse unsafe queue insertion before ownership and wait through temporary initiative on the exact paid opener or queued child. The intermediate Fast run passed 8/8 in 6.20 minutes. After additional timing corrections the focused Release build and 75 callback, 11 admission, 178 ownership and 8 world checks passed in 51 seconds. DLL `4c6aa327a4ac0fe67e487d160f8ea51d631d5fc945a10dcea4db5df86b956c88`. Native timing, payment, on-foot comparison and turn-based opener eligibility remain open.
+
+Separate offline size check **failed** at 10,490,368 bytes combined, 4,608 above the existing limit. No integration, release or deployment. Independent review complete for this offline scope. The original `crowded-attacks-20261221` ledger reached 204.47/210 minutes, 124 settled entries. No new native run or approval. Shared access returned to Cavalier at 21:48 UTC. Keep earlier failures and exhausted batches closed. The private 174-row worksheet is outside Git. Require fresh authorization, Candidate checks, reservation, guarded WhatIf, a disposable profile and independent restoration for any future live work.
+
+# Opening Charge draft - 21 December 2026
+
+See [opening Charge](docs/OPENING-CHARGE.md) before resuming this branch.
+Code and tests at `2e536da3` support a real-time precombat order under the
+ordinary mounted checks. Fast and six focused suites passed 9/9 in 3.56 minutes.
+Review identified combat-entry lifetime issues, now corrected offline. Native
+initiative, movement and exact payment remain unverified. Keep the turn-based
+opener and surprise limitations explicit. No release, installation or merge.
+
 # Mounted ranged attack-of-opportunity provocation (2026-12-09)
 
 Read CURRENT.md's first section and docs/MOUNTED-RANGED-AOO-PROVOCATION.md. Worktree
