@@ -58,6 +58,10 @@ namespace KingmakerMountedCombat.Integration
             TargetWrapper target)
         {
             var service = NativeMountedAbilityBridge.Service;
+            // Do not consume TryDispatch's one-shot intent while either
+            // participant is waiting for native initiative.
+            while (service != null && service.WaitForOpeningCharge(context?.Caster, target?.Unit, context))
+                yield return null;
             if (service != null && service.TryDispatch(NativeMountedControlKind.MountedCharge, context?.Caster, target?.Unit, context))
             {
                 yield return new AbilityDeliveryTarget(target);

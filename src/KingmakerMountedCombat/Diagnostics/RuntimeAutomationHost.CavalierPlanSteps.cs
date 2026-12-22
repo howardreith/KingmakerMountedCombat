@@ -602,6 +602,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["features"] = new JArray(target.Descriptor.Progression.Features.Enumerable.Select(f => (object)CavalierPlanTrace.Of(f.Blueprint)).ToArray()) };
             yield return PlanWait(() => service.PrepareForPlayerClick(target), 20, "a targetable hostile");
             if (kept) { planKept = target; yield break; }
+            // Only the two opening fixtures issue their native order before
+            // establishing the encounter. All other plans still start in combat.
+            if (OpeningChargePlan) yield break;
             if (!service.QueueBidirectionalCombatMemory(observer, target)) throw new InvalidOperationException("The hostile's combat memory was refused");
             yield return PlanWait(() => game.Player.IsInCombat && observer.IsInCombat && target.IsInCombat, 30, "combat");
         }
@@ -838,6 +841,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The mounted pair's own charge, or the stock charge of a unit on foot. A hostile the charge policy refuses is moved along the
         // arena's lane to the first accepted distance (recorded); the pair itself is never moved.
+        private bool OpeningChargePlan => (string)planDocument["name"] == "opening-rt" ||
+            (string)planDocument["name"] == "opening-paused";
+
         private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result)
         {
             var since = planTrace.Events.Count;
@@ -870,13 +876,38 @@ namespace KingmakerMountedCombat.Diagnostics
             result["distance"] = BannerDistance(mount.Position, target.Position);
             result["range"] = MountedChargeGeometry.MaximumRange(mount);
             var admitted = pair.MountedChargeAdmittedCount;
-            try { result["clicked"] = Sprint5Fixture.Click(nativeControls, actor, nativeControls.MountedChargeAbility, target); }
-            finally { Game.Instance.SelectedAbilityHandler?.DropAbility(); }
+            var opening = OpeningChargePlan;
+            var pause = opening && (string)planDocument["name"] == "opening-paused";
+            try
+            {
+                var game = Game.Instance;
+                if (pause)
+                {
+                    tacticianHoldPause = true;
+                    game.IsPaused = true;
+                    yield return PlanWait(() => game.IsPaused, 5, "opening pause");
+                }
+                if (opening)
+                {
+                    result["opening"] = !game.Player.IsInCombat && !actor.IsInCombat && !mount.IsInCombat && !target.IsInCombat;
+                    result["pausedInput"] = game.IsPaused;
+                    if (!(bool)result["opening"] || game.IsPaused != pause)
+                        throw new InvalidOperationException("Opening charge fixture entered combat or changed pause before input");
+                }
+                result["clicked"] = Sprint5Fixture.Click(nativeControls, actor, nativeControls.MountedChargeAbility, target);
+            }
+            finally
+            {
+                Game.Instance.SelectedAbilityHandler?.DropAbility();
+                if (pause) EndHeldPause();
+            }
             var shell = pair.OwnedChargeShell;
             MountedPairAttackCommand order = null;
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
+                if (opening && !fixtureTargets.QueueBidirectionalCombatMemory(actor, target))
+                    throw new InvalidOperationException("The opening hostile's combat memory was refused");
                 var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
                 yield return PlanWait(() =>
                 {
