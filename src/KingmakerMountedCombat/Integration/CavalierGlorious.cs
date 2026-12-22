@@ -120,7 +120,8 @@ namespace KingmakerMountedCombat.Integration
             var unit = Owner.Unit;
             var end = Buff.EndTime.Ticks;
             if (string.IsNullOrEmpty(Targets) || Count < 0 || Count >= int.MaxValue / CavalierFlameRules.BonusPerContinuation ||
-                ticks < 0 || end <= ticks || end - ticks > TimeSpan.FromSeconds(TurnBased ? 12 : 6).Ticks ||
+                ticks < 0 || ticks > game.Player.GameTime.Ticks || end <= ticks ||
+                end - ticks > TimeSpan.FromSeconds(TurnBased ? 12 : 6).Ticks ||
                 string.IsNullOrEmpty(game.Player.GameId) || string.IsNullOrEmpty(game.CurrentlyLoadedArea?.AssetGuidThreadSafe) ||
                 string.IsNullOrEmpty(unit.UniqueId) || !unit.IsInCombat || unit.Descriptor.State.IsDead ||
                 !ReferenceEquals(Buff.MaybeContext?.MaybeCaster, unit) || Buff.IsPermanent || Buff.IsSuppressed ||

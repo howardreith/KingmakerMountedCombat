@@ -725,6 +725,17 @@ public static partial class CavalierChassisProbe
     {
         FlamePersistenceSeams();
         MarkSliceSetup();
+        var rewound = FlameChain(1);
+        FlameKill(rewound.Rider, rewound.Foe);
+        FlameTime(2);
+        Check(FlameOffered(rewound.Rider) && FlameBuff(rewound.Rider, flameOffer).TimeLeft == TimeSpan.FromSeconds(4),
+            "Q11.mark four seconds remain on the pending offer before save");
+        try
+        {
+            FlameReload(rewound.Rider, unit => { savedOffset = TimeSpan.FromSeconds(2).Ticks; FlameClock(-2); });
+            Check(!FlameOffered(rewound.Rider), "Q11.mark an archive later than the live clock cannot extend a pending Flame window");
+        }
+        finally { savedOffset = 0; }
         foreach (bool turnBased in new[] { false, true })
         {
             string mode = turnBased ? "turn-based" : "real time";
@@ -861,6 +872,21 @@ public static partial class CavalierChassisProbe
             "Q11.mark a later quiet save restores neither closed source");
 
         var missing = FlameStart();
+        var original = FlameBuff(missing.Foe, flameMark);
+        string cast = (string)Get(FlamePart(missing.Foe, flameMark), "CastId");
+        FlameTime(61);
+        original.Deactivate();
+        original.IsSuppressed = true;
+        if (original.Active) throw new InvalidOperationException("Suppressed mark did not deactivate");
+        original.IsSuppressed = false;
+        original.Activate();
+        Check((int)Get(ledger, "Count") == 0 && (string)Get(FlamePart(missing.Foe, flameMark), "CastId") == cast,
+            "Q11.mark a delivered mark cannot become a fresh cast after suppression ends before saving");
+        FlameTime(0);
+        ColdMark(missing, null);
+        Check((int)Get(ledger, "Count") == 0 && FlameBuff(missing.Foe, flameMark) == null,
+            "Q11.mark the subsequent save cannot restore a new start time after the Shroud minute");
+        missing = FlameStart();
         stripMark = true;
         try { ColdMark(missing, null); }
         finally { stripMark = false; }
