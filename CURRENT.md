@@ -1,3 +1,11 @@
+# Release 0.2.24 · 22 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.24.md) cover opening Charge, reach and turn-based
+mounted melee from #119 and #118. Tag `v0.2.24` identifies `5cd93d2c`.
+[Windows checks and hashes](docs/evidence/release-0.2.24/INDEX.md) record Candidate 12/12,
+the identical packaged DLL, validation 12/12 and the startup dry run. No live release launch
+or installation. The strict reach comparison below remains failed.
+
 # Mounted reach decision, 22 December 2026 UTC
 
 **#118 READY WITH DOCUMENTED LIMITATIONS.** Keep the PR in draft for owner approval. [Two-slope evidence and verified recovery](docs/CROWDED-ATTACKS.md). From the exact failing PF2 pose the horse held its heading and the rider spent Standard once on ordinary order 14. The swing missed normally. At the second pose the horse turned and order 33 hit for 18. Neither produced a reaction or Move debit.
