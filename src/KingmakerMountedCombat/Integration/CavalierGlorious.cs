@@ -124,7 +124,7 @@ namespace KingmakerMountedCombat.Integration
                 string.IsNullOrEmpty(game.Player.GameId) || string.IsNullOrEmpty(game.CurrentlyLoadedArea?.AssetGuidThreadSafe) ||
                 string.IsNullOrEmpty(unit.UniqueId) || !unit.IsInCombat || unit.Descriptor.State.IsDead ||
                 !ReferenceEquals(Buff.MaybeContext?.MaybeCaster, unit) || Buff.IsPermanent || Buff.IsSuppressed ||
-                !Buff.Active || !ReferenceEquals(CavalierChallengeService.FlameChainOf(unit)?.Offer, Buff.Blueprint)) return null;
+                !Buff.Active) return null;
             return string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}", game.Player.GameId, game.CurrentlyLoadedArea.AssetGuidThreadSafe,
                 unit.UniqueId, ticks, end, Count, TurnBased, Entered, IsDelayed, Targets);
@@ -144,6 +144,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 Available = alone && Buff.IsTurnedOn && Live &&
+                    ReferenceEquals(CavalierChallengeService.FlameChainOf(Owner.Unit)?.Offer, Buff.Blueprint) &&
                     CavalierChallengeService.SaveOwner(Owner.Unit)?.HasOffer(Receipt(ticks)) == true;
             }
             finally { if (!Available) Buff.RemoveAfterDelay(); }
@@ -163,15 +164,15 @@ namespace KingmakerMountedCombat.Integration
         {
             var component = source?.Get<CavalierChallengeMark>();
             if (component == null) { Buff.RemoveAfterDelay(); return; }
-            count = component.Continuation = value;
+            count = value;
             sourceId = component.CastId;
             mark = source;
         }
 
-        internal bool Matches(CavalierChallengeMark owner) => WaitingForWorld && Buff.Active && Buff.IsTurnedOn && Buff.IsPermanent && !Buff.IsSuppressed &&
+        internal bool Matches(CavalierChallengeMark owner, int depth) => WaitingForWorld && Buff.Active && Buff.IsTurnedOn && Buff.IsPermanent && !Buff.IsSuppressed &&
             ReferenceEquals(Buff.MaybeContext?.MaybeCaster, Owner.Unit) &&
             ReferenceEquals(Buff.Context.SourceAbility, owner.Buff.Context.SourceAbility) &&
-            count > 0 && count == owner.Continuation && sourceId == owner.CastId;
+            count > 0 && count <= int.MaxValue / CavalierFlameRules.BonusPerContinuation && count == depth && sourceId == owner.CastId;
 
         internal void Resolve(Buff source)
         {

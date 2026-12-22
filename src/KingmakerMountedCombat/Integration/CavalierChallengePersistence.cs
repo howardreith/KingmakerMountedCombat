@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed partial class CavalierChallengeBonus
     {
         [JsonProperty] private string savedMark;
+        [JsonProperty] internal int SavedDepth;
         [JsonProperty] private string savedOffer;
         internal bool HasCheckpoint => !string.IsNullOrEmpty(savedMark);
         internal bool Owns(string receipt) => HasCheckpoint && savedMark == receipt;
@@ -21,18 +22,25 @@ namespace KingmakerMountedCombat.Integration
         public override void PreSave()
         {
             savedMark = null;
+            SavedDepth = 0;
             savedOffer = null;
             base.PreSave();
             if (!CavalierChallengeService.Enabled) return;
             var source = CavalierChallengeService.Current.SourceOf(Owner.Unit.UniqueId) as Buff;
             if (source != null && ReferenceEquals(source.Blueprint, Mark) &&
                 ReferenceEquals(source.MaybeContext?.MaybeCaster, Owner.Unit))
+            {
                 savedMark = source.Get<CavalierChallengeMark>()?.Checkpoint();
+                var chain = CavalierChallengeService.FlameChainOf(Owner.Unit, saving: true);
+                if (chain != null)
+                    SavedDepth = Owner.Buffs.GetBuff(chain.Spree)?.Get<CavalierGloriousSpree>()?.CountFor(source) ?? 0;
+            }
             else if (source == null)
             {
-                var chain = CavalierChallengeService.FlameChainOf(Owner.Unit);
+                var chain = CavalierChallengeService.FlameChainOf(Owner.Unit, saving: true);
                 var offer = chain == null ? null : Owner.Buffs.GetBuff(chain.Offer)?.Get<CavalierGloriousOffer>();
-                if (offer?.Available == true) savedOffer = offer.Receipt(CavalierChallengeService.MarkClock);
+                if (offer?.Available == true && ReferenceEquals(offer.Buff.Blueprint, chain.Offer))
+                    savedOffer = offer.Receipt(CavalierChallengeService.MarkClock);
             }
         }
     }
@@ -40,7 +48,11 @@ namespace KingmakerMountedCombat.Integration
     internal sealed partial class CavalierChallengeMark
     {
         [JsonProperty] internal string CastId;
-        [JsonProperty] internal int Continuation;
+        // Fact.PostLoad sets this before looking for component rows, even on
+        // suppressed facts. Their first activation can happen after rebinding.
+        private static readonly System.Reflection.FieldInfo DidPostLoad =
+            typeof(Kingmaker.Blueprints.Facts.Fact).GetField("m_DidPostLoad",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
         // Kingmaker 2.1.7b Fact.PostLoad narrows integer extension values to Int32.
         // Keep clock ticks as invariant decimal strings so a long campaign cannot wrap.
         [JsonProperty] private string began;
@@ -72,16 +84,12 @@ namespace KingmakerMountedCombat.Integration
                 !caster.IsInCombat || caster.Descriptor.State.IsDead || !target.IsInCombat || !target.Descriptor.State.IsConscious ||
                 !caster.IsEnemy(target) || !Buff.Active || !Buff.IsPermanent || Buff.IsSuppressed || removalQueued) return null;
             var code = ability.AssetGuid;
-            if (Continuation == 0)
-            {
-                if (code != CavalierBlueprintIds.Guid("Challenge.Ability") &&
-                    code != CavalierBlueprintIds.Guid("Order.Sword.KnightsAbility")) return null;
-            }
-            else if (Continuation < 0 || Continuation > int.MaxValue / CavalierFlameRules.BonusPerContinuation ||
-                     code != CavalierBlueprintIds.Guid("Order.Flame.ContinueAbility")) return null;
-            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}",
+            if (code != CavalierBlueprintIds.Guid("Challenge.Ability") &&
+                code != CavalierBlueprintIds.Guid("Order.Sword.KnightsAbility") &&
+                code != CavalierBlueprintIds.Guid("Order.Flame.ContinueAbility")) return null;
+            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}",
                 game.Player.GameId, area, caster.UniqueId, target.UniqueId, target.GroupId, target.Blueprint.AssetGuid,
-                code, CastId, startedTicks, when, Continuation);
+                code, CastId, startedTicks, when);
         }
 
         internal string Checkpoint()
@@ -129,12 +137,17 @@ namespace KingmakerMountedCombat.Integration
                     !CavalierChallengeService.Unique(world, caster) || !CavalierChallengeService.Unique(world, target) ||
                     !ReferenceEquals(Buff.Blueprint, CavalierChallengeService.ActiveGraph?.ChallengeMark) ||
                     !target.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b, Buff)) ||
-                    marks.Count(m => ReferenceEquals(m.Caster, caster)) != 1 ||
-                    CavalierChallengeService.SaveOwner(caster)?.Owns(checkpoint) != true) return;
+                    marks.Count(m => ReferenceEquals(m.Caster, caster)) != 1) return;
 
+                var holder = CavalierChallengeService.SaveOwner(caster);
+                if (holder?.Owns(checkpoint) != true) return;
                 var paired = chains.Where(c => ReferenceEquals(c.Owner.Unit, caster)).ToArray();
-                if (Continuation == 0 ? paired.Length != 0 : paired.Length != 1 || !paired[0].Matches(this) ||
-                    !ReferenceEquals(CavalierChallengeService.FlameChainOf(caster)?.Spree, paired[0].Buff.Blueprint)) return;
+                if (Buff.Context.SourceAbility.AssetGuid == CavalierBlueprintIds.Guid("Order.Flame.ContinueAbility"))
+                {
+                    if (paired.Length != 1 || !paired[0].Matches(this, holder.SavedDepth) ||
+                        !ReferenceEquals(CavalierChallengeService.FlameChainOf(caster)?.Spree, paired[0].Buff.Blueprint)) return;
+                }
+                else if (paired.Length != 0 || holder.SavedDepth != 0) return;
                 casterId = caster.UniqueId;
                 if (!CavalierChallengeService.Current.Restore(casterId, target.UniqueId, Buff)) return;
                 RestoredStart = TimeSpan.FromTicks(startedTicks);
@@ -167,9 +180,11 @@ namespace KingmakerMountedCombat.Integration
             return owners.Length == 1 ? owners[0].Get<CavalierChallengeBonus>() : null;
         }
 
-        internal static CavalierGloriousChain FlameChainOf(UnitEntityData caster)
+        // The native save suspends features before invoking any PreSave. Only
+        // the write sees that state. A loaded order must actually be on again.
+        internal static CavalierGloriousChain FlameChainOf(UnitEntityData caster, bool saving = false)
         {
-            var features = caster.Descriptor.Progression.Features.Enumerable.Where(f => f.Active && f.IsTurnedOn &&
+            var features = caster.Descriptor.Progression.Features.Enumerable.Where(f => f.Active && (saving || f.IsTurnedOn) &&
                 f.Blueprint.AssetGuid == CavalierBlueprintIds.Guid("Order.Flame.Challenge")).ToArray();
             return features.Length == 1 ? features[0].Get<CavalierGloriousChain>() : null;
         }

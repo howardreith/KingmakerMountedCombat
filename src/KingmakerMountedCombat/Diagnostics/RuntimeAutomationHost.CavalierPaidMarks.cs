@@ -106,13 +106,15 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var source = marks.SingleOrDefault(b => ReferenceEquals(b.MaybeContext?.MaybeCaster, caster));
                 var part = source?.Get<CavalierChallengeMark>();
+                var flame = CavalierChallengeService.FlameChainOf(caster);
+                var depth = flame == null ? 0 : caster.Descriptor.Buffs.GetBuff(flame.Spree)?.Get<CavalierGloriousSpree>()?.CountFor(source) ?? 0;
                 var pet = caster.Descriptor.Pet;
                 rows.Add(new JObject {
                     ["id"] = caster.UniqueId, ["combat"] = caster.IsInCombat, ["level"] = caster.Descriptor.Progression.GetClassLevel(graph.Class),
                     ["pet"] = pet?.UniqueId, ["petLevel"] = pet?.Descriptor.Progression.CharacterLevel, ["master"] = pet?.Descriptor.Master.Value?.UniqueId,
                     ["pool"] = ObserveChallenge(caster.Descriptor, graph), ["source"] = source?.Blueprint.AssetGuid,
                     ["ability"] = source?.Context?.SourceAbility?.AssetGuid, ["cast"] = part?.CastId,
-                    ["continuation"] = part?.Continuation, ["restored"] = part?.RestoredStart.HasValue,
+                    ["continuation"] = part == null ? null : (int?)depth, ["restored"] = part?.RestoredStart.HasValue,
                     ["bound"] = source != null && ReferenceEquals(source, CavalierChallengeService.Current.SourceOf(caster.UniqueId)) &&
                         ReferenceEquals(CavalierChallengeService.LiveMarkOf(caster, graph.ChallengeMark), target),
                     ["refusal"] = CavalierChallengeService.MayChallenge(caster, target, graph.ChallengeMark).ToString(),

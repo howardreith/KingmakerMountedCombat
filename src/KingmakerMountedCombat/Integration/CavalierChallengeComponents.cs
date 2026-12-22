@@ -237,7 +237,7 @@ namespace KingmakerMountedCombat.Integration
             // Fact.Activate sets Active only after the initial OnFactActivate.
             // ActivateNewComponents can also call us on a loaded, already-active
             // fact whose component record was absent. That is not a delivery.
-            if (Buff.Active) { QueueRemoval(); return; }
+            if (Buff.Active || !false.Equals(DidPostLoad?.GetValue(Buff))) { QueueRemoval(); return; }
             casterId = CavalierChallengeService.Id(Caster);
             if (!CavalierChallengeService.Enabled || CavalierChallengeService.Current.Commit(
                 casterId, CavalierChallengeService.Id(Owner.Unit), Buff) != CavalierChallengeRules.ChallengeRefusal.None)

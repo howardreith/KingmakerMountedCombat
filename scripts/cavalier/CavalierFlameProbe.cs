@@ -867,6 +867,13 @@ public static partial class CavalierChassisProbe
         Check((int)Get(ledger, "Count") == 0 && FlameBuff(missing.Foe, flameMark) == null &&
             FlameStrikeBonus(missing.Rider, missing.Foe) == 0,
             "Q11.mark ActivateNewComponents cannot reissue a mark with its entire serialized component missing");
+        var suppressed = FlameStart();
+        stripMark = suppressMissingMark = true;
+        try { ColdMark(suppressed, null); }
+        finally { stripMark = suppressMissingMark = false; }
+        Check((int)Get(ledger, "Count") == 0 && FlameBuff(suppressed.Foe, flameMark) == null &&
+            FlameStrikeBonus(suppressed.Rider, suppressed.Foe) == 0,
+            "Q11.mark releasing suppression cannot turn an incomplete native save into a new Challenge");
         foreach (var fault in new Dictionary<string, Action<FlameScene>> {
             { "unknown original cast", s => FlameField(FlamePart(s.Foe, flameMark), "CastId", Guid.NewGuid().ToString("N")) },
             { "different combat group", s => FlameField(s.Foe, "m_GroupId", "replacement") },
@@ -893,6 +900,7 @@ public static partial class CavalierChassisProbe
     }
     static List<string> markClosures;
     static bool stripMark;
+    static bool suppressMissingMark;
     static long savedOffset;
     static UnitEntityData excludeActor;
 
@@ -922,13 +930,26 @@ public static partial class CavalierChassisProbe
                 var saved = (System.Collections.IList)typeof(Fact).GetField("m_ComponentsData", F).GetValue(paid);
                 if (saved.Count != 1) throw new InvalidOperationException("Expected one serialized mark component");
                 saved.Clear();
+                if (suppressMissingMark)
+                {
+                    SourceState(paid, false, false, false);
+                    ((Buff)paid).IsSuppressed = true;
+                }
             }
         }
         InvokeOn(Get(flameService, "Ledger"), "Reset");
-        foreach (var replacement in replacements) { replacement.PostLoad(); replacement.TurnOn(); }
+        foreach (var replacement in replacements) replacement.PostLoad();
+        foreach (var caster in casters) caster.Descriptor.Progression.Features.TurnOn();
         foreach (var unit in units) { unit.Descriptor.Buffs.PostLoad(unit.Descriptor); unit.Descriptor.Buffs.TurnOn(); }
         if (change != null) change(s);
         RebindCombatSlice();
+        if (suppressMissingMark)
+        {
+            var paid = (Buff)s.Foe.Descriptor.Buffs.RawFacts.Single(x => ReferenceEquals(x.Blueprint, flameMark));
+            if (paid.Active || !paid.IsSuppressed) throw new InvalidOperationException("Suppression was lost before release");
+            paid.IsSuppressed = false;
+            paid.Activate();
+        }
         FlameTime(0);
     }
 
@@ -937,7 +958,10 @@ public static partial class CavalierChassisProbe
         var facts = caster.Descriptor.Progression.Features.RawFacts;
         int slot = facts.FindIndex(x => ReferenceEquals(x.Blueprint, Get(flameGraph, "Challenge")));
         Fact feature = facts[slot];
-        feature.TurnOff(false);
+        // The native save suspends the whole feature collection before it
+        // invokes any PreSave callback. Both the order and Challenge are off.
+        caster.Descriptor.Progression.Features.TurnOff(false);
+        if (facts.Any(f => f.IsTurnedOn)) throw new InvalidOperationException("An active feature escaped save suspension");
         NativePreSave(feature);
         var replacement = FlameRoundTrip(caster, (Feature)feature);
         facts[slot] = replacement;
@@ -990,7 +1014,7 @@ public static partial class CavalierChassisProbe
         FlameField(unit.Descriptor, "Resources", FlameRoundTrip(unit, unit.Descriptor.Resources));
         FlameField(unit.Descriptor, "Buffs", loaded);
         InvokeOn(Get(flameService, "Ledger"), "Reset");
-        if (holder != null) { holder.PostLoad(); holder.TurnOn(); }
+        if (holder != null) { holder.PostLoad(); unit.Descriptor.Progression.Features.TurnOn(); }
         loaded.PostLoad(unit.Descriptor);
         loaded.TurnOn();
         if (change != null) change(unit);
