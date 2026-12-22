@@ -873,14 +873,15 @@ public static partial class CavalierChassisProbe
 
         var missing = FlameStart();
         var original = FlameBuff(missing.Foe, flameMark);
-        string cast = (string)Get(FlamePart(missing.Foe, flameMark), "CastId");
+        var originalPart = FlamePart(missing.Foe, flameMark);
+        string cast = (string)Get(originalPart, "CastId");
         FlameTime(61);
         original.Deactivate();
         original.IsSuppressed = true;
         if (original.Active) throw new InvalidOperationException("Suppressed mark did not deactivate");
         original.IsSuppressed = false;
         original.Activate();
-        Check((int)Get(ledger, "Count") == 0 && (string)Get(FlamePart(missing.Foe, flameMark), "CastId") == cast,
+        Check((int)Get(ledger, "Count") == 0 && !string.IsNullOrEmpty(cast) && (string)Get(originalPart, "CastId") == cast,
             "Q11.mark a delivered mark cannot become a fresh cast after suppression ends before saving");
         FlameTime(0);
         ColdMark(missing, null);
