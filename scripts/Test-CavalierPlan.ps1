@@ -89,7 +89,7 @@ Check (($kinds -join ',') -ceq (@($script:KmcPlanEventKinds | Sort-Object) -join
 # Select the actual mutation fixture, independent of manifest order.
 $mutationPlan = @($manifest.plans | Where-Object { $_.name -ceq 'mighty-l11' })
 if ($mutationPlan.Count -ne 1) { throw 'Missing unique mighty-l11 mutation fixture' }
-+$good = (Get-KmcCavalierPlanSelection ([string]$mutationPlan[0].runs[0])).text
+$good = (Get-KmcCavalierPlanSelection ([string]$mutationPlan[0].runs[0])).text
 function Broken([scriptblock]$Edit, [string]$Name) { $plan = ConvertFrom-Json -InputObject $good; $null = & $Edit $plan; Check ($null -ne (Reason { Assert-KmcCavalierPlanDocument $plan })) "refused: $Name" }
 function Put($Object, [string]$Name, $Value) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
 Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject $good) })) 'the unedited plan is accepted'

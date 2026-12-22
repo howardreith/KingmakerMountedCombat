@@ -74,7 +74,18 @@
         [IO.File]::WriteAllText($phase,'preserve')
         Check ($null -ne (Reason { New-KmcLionLaunchPhase $state $scene $run }) -and [IO.File]::ReadAllText($phase) -ceq 'preserve') 'an earlier launch file cannot be overwritten'
         [IO.File]::WriteAllText($auth,'preserve')
-        Check ((Reason { New-KmcLionLaunchPhase $state $scene $run }) -ceq 'Unexpected publication authorization on Lion reload.' -and [IO.File]::ReadAllText($auth) -ceq 'preserve') 'a retained authorization blocks the load without replacing it'
+        Check ((Reason { New-KmcLionLaunchPhase $state $scene $run }) -ceq 'Unexpected publication authorization on active reload.' -and [IO.File]::ReadAllText($auth) -ceq 'preserve') 'a retained authorization blocks the load without replacing it'
+        $mark = 'cav08-mark-cold-01'
+        Check ((Reason { New-KmcActiveColdPhase $state $scene $mark }) -ceq 'Unexpected publication authorization on active reload.' -and
+            [IO.File]::ReadAllText($auth) -ceq 'preserve' -and [IO.File]::ReadAllText($phase) -ceq 'preserve') 'a paid cold load cannot replace authorization or the retained phase'
+        $markState = Join-Path $sandbox 'disposable-paid-route'
+        [void][IO.Directory]::CreateDirectory($markState)
+        Check ((Reason { New-KmcActiveColdPhase $markState $scene 'cav08-own-cold-27' }) -ceq 'Not an admitted active reload.' -and
+            (Reason { New-KmcActiveColdPhase $markState 'cavalier-plan' $mark }) -ceq 'Not an admitted active reload.' -and
+            (Reason { New-KmcLionLaunchPhase $markState $scene $mark }) -ceq 'Not an admitted Lion reload.') 'only the bound consumer gets its active phase'
+        $live = New-KmcActiveColdPhase $markState $scene $mark
+        Check ($live.CanWrite -and !(Test-Path (Join-Path $markState 'cavalier-publication-authorization.json')) -and
+            (Test-Path (Join-Path $markState 'cavalier-publication-live.lock'))) 'the paid cold phase issues no publication'
     } finally {
         if ($live) { $live.Dispose() }
         if ($transaction) { $transaction.Dispose() }
