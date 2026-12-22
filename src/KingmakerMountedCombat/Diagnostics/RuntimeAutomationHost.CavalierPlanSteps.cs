@@ -923,8 +923,16 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
         }
 
-        // The actor's next turn. Every other controllable turn of the plan's units is ended by the native End input.
-        private IEnumerator PlanNextTurn(Game game, UnitEntityData actor, double within, JObject result)
+        // In Flame's opening wait the controller can already hold the rider's
+        // first turn before its native start event. Wait for input on that turn
+        // too, or the harness itself ends it. Later waits still require a new turn.
+        private static bool PlanRequestedTurn(UnitEntityData actor, UnitEntityData active, bool alreadyCurrent, string name, JObject step)
+        {
+            return ReferenceEquals(active, actor) && (!alreadyCurrent ||
+                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider"));
+        }
+
+        private IEnumerator PlanNextTurn(Game game, UnitEntityData actor, double within, JObject result, JObject step)
         {
             var controller = game.TurnBasedCombatController;
             var current = controller.CurrentTurn;
@@ -936,7 +944,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var turn = controller.CurrentTurn;
                 var unit = turn?.Unit;
                 if (unit == null || !CombatController.IsInTurnBasedCombat()) return false;
-                if (ReferenceEquals(unit, actor) && !ReferenceEquals(turn, current))
+                if (PlanRequestedTurn(actor, unit, ReferenceEquals(turn, current), (string)planDocument["name"], step))
                     return Chunk7NativeFixture.ReadyForTurnInput(turn) && actor.Commands.Empty && !actor.AreHandsBusyWithAnimation;
                 if (ReferenceEquals(turn, ended) || !unit.IsDirectlyControllable || !unit.Commands.Empty || unit.AreHandsBusyWithAnimation || !turn.CanEndTurnAndNoActing() || controller.WaitingForUI ||
                     Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) != null) return false;
@@ -974,7 +982,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var condition = step["condition"] == null ? default(UnitCondition) : (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);
             if (kind == "ready") return PlanReady(unit, true);
             if (kind == "pause") return PlanPause(game, (int)count, result);
-            if (kind == "turn") return PlanNextTurn(game, unit, within, result);
+            if (kind == "turn") return PlanNextTurn(game, unit, within, result, step);
             // A unit with nothing left to do or to answer, for this many frames: in turn-based combat no game time passes inside a turn.
             if (kind == "idle")
             {

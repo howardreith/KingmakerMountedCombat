@@ -963,9 +963,26 @@ public static class CavalierPlanProbe
         Check(acts(acted) == 1 && acts(other) == 0, "the compiled host counts a command's act by the trace's own number");
     }
 
+    static void OpeningTurnControls()
+    {
+        var method = K("Diagnostics.RuntimeAutomationHost").GetMethod("PlanRequestedTurn", F);
+        var rider = Blank<UnitEntityData>();
+        var mount = Blank<UnitEntityData>();
+        Func<UnitEntityData, bool, string, string, string, bool> waits =
+            (active, current, plan, step, unit) => (bool)method.Invoke(null, new object[] {
+                rider, active, current, plan, new JObject { { "id", step }, { "unit", unit } }
+            });
+        Check(waits(rider, true, "flame-turns", "turn-one", "rider"), "Flame waits for the opening rider even if allocated before the wait");
+        Check(waits(rider, false, "flame-turns", "turn-one", "rider"), "Flame waits for the opening rider allocated after the wait");
+        Check(!waits(mount, true, "flame-turns", "turn-one", "rider") && !waits(mount, false, "flame-turns", "turn-one", "rider"), "the mount cannot stand for the opening rider");
+        Check(!waits(rider, true, "flame-turns", "turn-two", "rider") && waits(rider, false, "flame-turns", "turn-two", "rider"), "the second Flame turn still requires a different turn");
+        Check(!waits(rider, true, "charge-tb", "turn-one", "rider") && !waits(rider, true, "flame-turns", "turn-one", "main"), "the opening rule belongs only to this plan and actor");
+    }
+
     public static int Run(Assembly product)
     {
         kmc = product; passed = 0; failed = 0; faults.Clear();
+        OpeningTurnControls();
         var harmony = Harmony12.HarmonyInstance.Create("kmc.test.cavalier.plan");
         Type gameType = typeof(Game);
         harmony.Patch(gameType.GetConstructor(F & ~BindingFlags.Static, null, Type.EmptyTypes, null), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("Skip", F)), null, null);
