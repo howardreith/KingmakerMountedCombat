@@ -46,7 +46,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q02.before** (base Paw): a companion from before the Cavalier level goes on as the same animal at the joint rank.
   - `cavalier-isolated-paladin`: the older companion goes on
 - **Q02.after** (base): a companion class taken after Cavalier raises the same animal.
-  - **Open.** No scenario takes a companion class after Cavalier. Next: Extend cavalier-isolated-paladin by one Paladin or Ranger level after Cavalier.
+  - Run `plan/bond-after` and require the following observations.
+    - case Q02.after Paladin levels advance the Cavalier's original Horse once at the joint rank
 - **Q02.duplicate** (negative control): a second settlement adds nothing.
   - `cavalier-isolated-paladin`: a second settlement adds nothing
 - **Q02.unsuitable** (negative control, base Paw): an unsuitable companion is refused, and the cancelled preview leaves the Paladin's bond as it was.
@@ -353,7 +354,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q11.respec**: two Cavaliers retrained by the game leave nothing of the class behind.
   - `cavalier-removal`: both retrained
 - **Q11.bench**: a Cavalier and his animal left behind and taken back.
-  - **Open.** No scenario leaves a Cavalier behind and takes him back. Next: Swap him out and in through the game's own party change, and compare the pair.
+  - Run `plan/bond-after` and require the following observations.
+    - case Q11.bench the same rider and Horse leave the party, return and mount
 - **Q11.transfer**: the pair through a change of area.
   - **Open.** No Cavalier scenario changes the area. Next: One change of area with a mounted Cavalier.
 - **Q11.recover**: the pair after an interrupted session.

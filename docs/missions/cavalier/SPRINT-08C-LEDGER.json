@@ -426,21 +426,16 @@
       "attempts": [],
       "blocked": null,
       "next": "Run the guarded flame-barrier plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/bond-after",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded bond-after plan and verify its named observations on this candidate."
     }
   ],
   "uncovered": [
-    {
-      "point": "Q02.after",
-      "cause": "technical",
-      "reason": "No scenario takes a companion class after Cavalier.",
-      "next": "Extend cavalier-isolated-paladin by one Paladin or Ranger level after Cavalier."
-    },
-    {
-      "point": "Q11.bench",
-      "cause": "technical",
-      "reason": "No scenario leaves a Cavalier behind and takes him back.",
-      "next": "Swap him out and in through the game's own party change, and compare the pair."
-    },
     {
       "point": "Q11.transfer",
       "cause": "technical",
