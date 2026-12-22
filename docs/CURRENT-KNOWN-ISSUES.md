@@ -61,6 +61,10 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **[Release 0.2.24](RELEASE-NOTES-0.2.24.md)** fixes a [real-time reach interruption with Proper Flanking 2](CROWDED-ATTACKS.md)
+  and [opening Mounted Charge in real time](OPENING-CHARGE.md). The turn-based path rejection fix has offline coverage.
+  The original crowded mouse click and reported opportunity attack remain open. The safe turn worked in game at a
+  different saddle position. The exact boundary, a full moving retreat and the earlier turn-based reach failure remain unverified.
 - **[Release 0.2.23](RELEASE-NOTES-0.2.23.md)** fixes mounted vendor and throne-room approaches, exiting
   management, saving again before leaving and preserving Mount / Dismount placement. The
   [gameplay checks](MOUNTED-KINGDOM-VENDOR-HANDOFF.md) used disposable campaigns and instrumented builds.
