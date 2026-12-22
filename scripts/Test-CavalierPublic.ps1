@@ -468,6 +468,7 @@ Accept 'REM' '' 'an allied stranger of the map within the ward' { param($p) $p.r
 Accept 'REM' '' 'bars read in another order, with an ability placed during the save' { param($p) $later = @($p.removal.memoryAfter); [Array]::Reverse($later); $later[0][1][0] = @($later[0][1][0]) + ('9' * 32); $p.removal.memoryAfter = $later }
 Accept 'PUB' '' 'an unproved window that is still open with the level of the human in it' { param($p, $g) $stuck = $script:stuck; foreach ($name in @('problem','stillOpen')) { $p.classRows | Add-Member $name $stuck.$name -Force }; $g.currentGameMode = 'FullScreenUi' }
 Accept 'PUB' '' 'an unproved window that closed' { param($p) $p.classRows | Add-Member problem 'window rows: x' -Force }
+Accept 'PUB' '' 'creation remains qualified when the stock row was missing' { param($p) $p.classRows.PSObject.Properties.Remove('stock') }
 # Every alignment and every save, put in everywhere the choice shows.
 $taken = @($samples.COLD.game.cavalierIsolatedCold.public.sword.builder[0].choices | Where-Object { $_ -cmatch '^CavalierHonor' } | ForEach-Object { $_.Split('=')[1] })
 foreach ($name in @($KmcPublicHonor.Keys) + @($KmcPublicHonorSave.Keys)) {
@@ -494,6 +495,43 @@ $failed.errors = @('x'); Check ((Why { Assert-KmcPublicGame $samples.PUB.request
 function Rows([scriptblock]$Alter) { $public = Copy-Record $samples.PUB.game.cavalierIsolatedCreate.public; & $Alter $public.classRows; return (Get-KmcPublicRows $public) }
 $shown = @((Rows { param($r) $r | Add-Member problem 'window rows: x' }), (Rows { param($r) $r.afterLateClick = $cavalier }), (Rows { param($r) $r.rowsAfter = @($r.rows) }), (Rows { param($r) $r.rowsAfter = @($r.rowsAfter | Where-Object { $_ -cne $r.fighter }) }), (Rows { param($r) $r.rows = @($r.rowsAfter) }), (Rows { param($r) $r.PSObject.Properties.Remove('rowsAfter') }))
 Check (@($shown | Where-Object { $_ -cnotmatch '^not shown: ' }).Count -eq 0 -and (Rows { }) -ceq 'proved') 'the class rows are reported as not shown for each way they can fail, apart from the verdict'
+foreach ($sampleId in 'PUB','BASE') {
+    $verdict = Get-KmcPublicRows $samples[$sampleId].game.cavalierIsolatedCreate.public
+    Check ($verdict -ceq 'proved') "$sampleId has stock, class, replacement and withdrawal observations on one level ($verdict)"
+}
+$tabWindow = [CavalierChassisProbe]::PublicTab.ToString() | ConvertFrom-Json
+Check ((Get-KmcPublicRows $tabWindow) -ceq 'proved') 'a visible native Class tab resolves the missing phase before the first class click'
+$tabWindow.classRows.tabClick.tab = $false
+Check ((Get-KmcPublicRows $tabWindow) -cmatch '^not shown: ') 'a missing tab cannot resolve the phase'
+foreach ($bad in @(
+    { param($r) $r.PSObject.Properties.Remove('stock') },
+    { param($r) $r | Add-Member stillOpen ([pscustomobject]@{ shown = $true }) },
+    { param($r) $r.opened.controller = 'OtherWindow' },
+    { param($r) $r.take.actor = 'another-unit' },
+    { param($r) $r.replace.ownLevel = $false },
+    { param($r) $r.take.phase = 'Race' },
+    { param($r) $r.take.shown = $false },
+    { param($r) $r.stock.visible += $r.cavalier; $r.rows = $r.stock.visible },
+    { param($r) $r.take.candidates.creation = $r.take.candidates.level; $r.take.candidates.level = @($r.fighter) },
+    { param($r) $r.stock.selected = $r.fighter },
+    { param($r) $r.take.selected = $null },
+    { param($r) $r.replace.target = $r.cavalier },
+    { param($r) $r.late.after = $r.cavalier },
+    { param($r) $r.late.offered = $true },
+    { param($r) $r.late.clickable = $false },
+    { param($r) $r.late.retained = $r.fighter },
+    { param($r) $r.late.beforeClick = $null },
+    { param($r) $r.redrawn.selected = $r.cavalier },
+    { param($r) $r.redrawn.visible += $r.cavalier; $r.redrawn.candidates.level += $r.cavalier; $r.rowsAfter = $r.redrawn.visible },
+    { param($r) $r.withdrawn = 'true' },
+    { param($r) $r.readyFrames[3] = $r.readyFrames[2] },
+    { param($r) $r.stock.frame = $r.take.frame },
+    { param($r) $r.redrawFrames = @($r.redrawn.frame) },
+    { param($r) $r.redrawFrames[0] = [string]$r.redrawFrames[0] },
+    { param($r) $r | Add-Member tabClick $r.last })) {
+    Check ((Rows $bad) -cmatch '^not shown: ') ('unproved UI observation refused: ' + [string]$bad)
+}
+# End window checks
 
 # ---- Requests: the declared run ids and sources, here and in the product.
 function Admitted($Request) { $errors = [Collections.Generic.List[string]]::new(); $type = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest'); $flags = [Reflection.BindingFlags]'Instance,Static,NonPublic,Public'

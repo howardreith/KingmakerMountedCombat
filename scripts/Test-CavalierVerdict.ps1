@@ -204,11 +204,22 @@ try {
     }
     foreach ($id in 'cav08-plan-lion-keep-06','cav08-lion-cold-07') {
         Refuse "$id with the wrong archived save" 'Lion custody refused' {
-            param($b) Edit-Run $b $id 'isolated-campaign-root.json' { param($j) $j.savedGames[0].sha256 = $b64 }
+            param($b) Edit-Run $b $id 'isolated-campaign-root.json' { param($j) $j.savedGames[-1].sha256 = $b64 }
         }
         Refuse "$id with another staged package" 'it staged another package' {
             param($b) Edit-Receipt $b $id { param($j) $j.packageSha256 = $b64 } 'transactions'
         }
+    }
+    Refuse 'Lion writer lacks its retained foundation' 'Lion custody refused' {
+        param($b) Edit-Run $b 'cav08-plan-lion-keep-06' 'isolated-campaign-root.json' { param($j) $j.savedGames = @($j.savedGames[-1]) }
+    }
+    Refuse 'Lion writer and request agree on the wrong foundation' 'Lion custody refused' {
+        param($b)
+        Edit-Run $b 'cav08-plan-lion-keep-07' 'isolated-campaign-root.json' { param($j) $j.savedGames[0].sha256 = $b64 }
+        Edit-Run $b 'cav08-plan-lion-keep-07' 'runtime-request.json' { param($j) $j.cavalierCold.manual.sha256 = $b64 }
+    }
+    Refuse 'Lion consumer carries a second leaf' 'Lion custody refused' {
+        param($b) Edit-Run $b 'cav08-lion-cold-06' 'isolated-campaign-root.json' { param($j) $j.savedGames += $j.savedGames[0] }
     }
     # ---- 4. Deliberate corruptions of that set. Where a file changes, the ledger's hashes follow it unless the case is the hash itself.
     Refuse 'zero cases' 'holds no cases' { param($b) $b.cases = @() }

@@ -11,6 +11,7 @@ using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items.Slots;
 using Kingmaker.UI.LevelUp;
+using Kingmaker.UI.LevelUp.Phase;
 using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Buffs;
@@ -197,26 +198,76 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static JArray Memory(UnitDescriptor unit) => new JArray(MountedRemovalPreparation.AutoPlaced.Select(field => (object)new JArray(
             ((System.Collections.IEnumerable)field.GetValue(unit.UISettings) ?? new object[0]).OfType<BlueprintScriptableObject>().Select(ability => ability.AssetGuid).ToArray())).ToArray());
 
-        // The rows of the native level-up window a player can click now.
-        internal static CharBuildSelectorItem[] Rows(CharacterBuildController window)
+        private static CharBFeatureSelector Selector(CharBPhase phase) =>
+            phase?.GetType().GetField("m_Selector", Members)?.GetValue(phase) as CharBFeatureSelector;
+
+        // Only visible rows of the level-up class selector are candidates for a
+        // click. The other layers are recorded to diagnose a missing class tab.
+        internal static CharBuildSelectorItem[] Rows(CharacterBuildController window) =>
+            (Selector(window?.Class)?.SelectorLayerBody?.SelectorItems ?? new List<CharBuildSelectorItem>())
+                .Where(row => row != null && row.gameObject.activeInHierarchy && !ReferenceEquals(row.CharacterClass, null)).ToArray();
+
+        private static JArray Candidates(CharBSelectorLayer layer) =>
+            Ids((layer?.SelectorItems ?? new List<CharBuildSelectorItem>()).Where(row => row != null && !ReferenceEquals(row.CharacterClass, null)).Select(row => row.CharacterClass));
+
+        private static bool Active(object control) => control is UnityEngine.Component component && component != null &&
+            component.gameObject.activeInHierarchy && new[] { "IsActive", "IsInteractable" }
+                .All(name => (bool)control.GetType().GetMethod(name, Type.EmptyTypes).Invoke(control, null));
+
+        // CharBMenu.Init binds each native button to its phase index. Never
+        // invoke SetPhase, change a lock flag or fill the selector ourselves.
+        private static object ClassTab(CharacterBuildController window)
         {
-            var selector = window?.Class?.GetType().GetField("m_Selector", Members)?.GetValue(window.Class) as CharBFeatureSelector;
-            return (selector?.SelectorLayerBody?.SelectorItems ?? new List<CharBuildSelectorItem>()).Where(row => row != null && row.gameObject.activeInHierarchy && !ReferenceEquals(row.CharacterClass, null)).ToArray();
+            if (window.Class == null || !window.Class.IsUnlocked || !window.Class.IsAvailible ||
+                window.Class.Phase != CharBPhase.Type.Class || window.CharacterBuildPhaseStates?.Contains(window.Class) != true) return null;
+            var menu = (CharBMenu)typeof(CharacterBuildController).GetField("m_Menu", Members).GetValue(window);
+            var tab = menu?.Buttons?.SingleOrDefault(row => row != null && row.Index == (int)CharBPhase.Type.Class && row.gameObject.activeInHierarchy);
+            if (tab == null) return null;
+            var canvas = typeof(UIBookmarkMenu).GetField("m_MenuContainerCanvas", Members).GetValue(menu);
+            if (canvas == null || !((float)canvas.GetType().GetProperty("alpha").GetValue(canvas, null) > 0f)) return null;
+            var button = typeof(CharBMenuButton).GetField("Button", Members).GetValue(tab);
+            return Active(button) ? button : null;
         }
 
-        // A row a player can click: the native toggle is active and not grayed out.
-        internal static bool Clickable(CharBuildSelectorItem row)
+        internal static JObject WindowState(CharacterBuildController window)
         {
-            var toggle = typeof(CharBuildSelectorItem).GetField("Toggle").GetValue(row);
-            return new[] { "IsActive", "IsInteractable" }.All(name => (bool)toggle.GetType().GetMethod(name, Type.EmptyTypes).Invoke(toggle, null));
+            var level = Selector(window.Class);
+            var creation = Selector(window.ClassInChargen);
+            return new JObject {
+                ["frame"] = UnityEngine.Time.frameCount,
+                ["controller"] = window.GetType().FullName, ["level"] = window.LevelUpController?.GetType().FullName,
+                ["mode"] = window.LevelUpController?.State.Mode.ToString(), ["phase"] = window.CurrentPhase?.ToString(),
+                ["next"] = window.NextPhase.ToString(), ["warmup"] = window.WarmUp, ["hidden"] = window.HideInterface,
+                ["inSetup"] = (bool)typeof(CharacterBuildController).GetField("m_InSetupProcess", Members).GetValue(window),
+                ["unlocked"] = window.Class != null && window.Class.IsUnlocked, ["tab"] = ClassTab(window) != null,
+                ["candidates"] = new JObject {
+                    ["level"] = Candidates(level?.SelectorLayerBody), ["levelSecond"] = Candidates(level?.SelectorLayerBodySecond),
+                    ["creation"] = Candidates(creation?.SelectorLayerBody), ["creationSecond"] = Candidates(creation?.SelectorLayerBodySecond)
+                }
+            };
         }
 
-        // A click on a row: its toggle turns on, and the native row does the rest.
-        internal static void Click(CharBuildSelectorItem row)
+        // Use the installed Unity controls' left-click handler. Both the tab
+        // and the toggle apply their own interactability checks again.
+        private static void PointerClick(object control)
         {
-            var toggle = typeof(CharBuildSelectorItem).GetField("Toggle").GetValue(row);
-            toggle.GetType().GetProperty("isOn").SetValue(toggle, true, null);
+            if (!Active(control)) throw new InvalidOperationException("The native control is no longer clickable.");
+            var handler = control.GetType().GetMethod("OnPointerClick", Members);
+            var data = handler.GetParameters().Single().ParameterType;
+            if (data.FullName != "UnityEngine.EventSystems.PointerEventData") throw new InvalidOperationException("Unknown click handler.");
+            var events = data.Assembly.GetType("UnityEngine.EventSystems.EventSystem", true);
+            var system = events.GetProperty("current").GetValue(null, null);
+            if (system == null) throw new InvalidOperationException("No native event system.");
+            var click = Activator.CreateInstance(data, system);
+            var button = data.GetProperty("button");
+            button.SetValue(click, Enum.Parse(button.PropertyType, "Left"), null);
+            handler.Invoke(control, new[] { click });
         }
+
+        internal static void ClickClassTab(CharacterBuildController window) => PointerClick(ClassTab(window));
+        private static object Toggle(CharBuildSelectorItem row) => typeof(CharBuildSelectorItem).GetField("Toggle").GetValue(row);
+        internal static bool Clickable(CharBuildSelectorItem row) => Active(Toggle(row));
+        internal static void Click(CharBuildSelectorItem row) => PointerClick(Toggle(row));
 
         internal static JArray Ids(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item => ReferenceEquals(item, null) ? null : item.AssetGuid).ToArray());
     }

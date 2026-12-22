@@ -63,12 +63,25 @@ A setting that cannot be given back fails the run it was changed in.
 **PUB and BASE.** Menu, isolation, new campaign and first autosave (the stages of `cavalier-isolated-create`). The offer: the class once, last, the native list otherwise. A
 human Sword with a Horse: all six orders are read from the choice itself, the Paw refused with its reason and refused again by the native builder. A halfling Gendarme of the
 Paw with a Riding Dog: in the complete level the Paw is changed for the Sword and back. The Paw takes level 2 and gets Danger Ward. The main character is unchanged. One Manual.
-Then, after the save, the native level-up window: the class row is there and can be taken, the Fighter row too; the offer ends, a click on the old Cavalier row changes
-nothing, the redrawn window has no such row.
+After saving, the run opens the human Sword's native level-up window. The stock control is Fighter in that same preview, with exactly the same active mods.
+The window must show one Fighter row and one Cavalier row. The run clicks Fighter, takes Cavalier, then chooses Fighter again. It retains the old Cavalier
+row across withdrawal, checks that the toggle is still clickable and that Fighter is still selected, then clicks the old row. Fighter must remain selected
+through the redraw and Cavalier must disappear. The run cancels the preview. None of these choices creates another character or writes a save.
 
 **The window's rows are reported apart.** The final reader prints `proved` or `not shown: <why>`. A failure there does not fail the run, because two other runs need its campaign,
 and it is never counted as shown. If the window itself stays open, the run may end in full-screen mode, but only while that window is
 shown with the run's own level of the human in it. Another full-screen window of the game fails the run.
+
+**R5 observation boundary.** In the frozen `cav08-public-create-04` record with 17 active mods, the class list included Cavalier once and both hires and the save succeeded.
+The first recorded difference from `cav08-public-base-02` was the transition to Class. The full run had a level controller, no active phase and zero rows
+at the 15-second limit (`/True/0`). BASE reached `Class/True/24`. The earlier records cannot identify which initialization step or mod caused the difference.
+
+The new `classRows` record reports the controller, level, actor, phase, setup flags, Unity frame, selection and class IDs on opening, while waiting,
+at each input and after redraw. It distinguishes the two level-up selector layers and the two creation layers. Only active rows in the primary level-up
+selector count. If the controller still has no phase after six frames, the run may click the visible, enabled native Class tab once. The same level must
+still be open and outside setup. The installed `CharBMenu.Init` binds the tab to its phase. The run uses the native left-click handlers on the tab and
+row toggles. It never sets a phase, unlocks a tab or writes a choice. Six advancing Unity frames are required before the first choice and after withdrawal.
+The offline probe stands in for the window and frame clock. A guarded PUB run must supply the actual full-profile observations.
 
 A class that another mod adds to the list meanwhile stays there, and the run says `INCONCLUSIVE`. It is no fault of the class, and no proof either.
 
