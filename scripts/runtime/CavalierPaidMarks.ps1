@@ -28,13 +28,15 @@ function Assert-KmcPaidState($S, $Manual, [string]$Producer, [string]$Foe, [swit
     foreach ($i in 0,1) {
         $h = $S.holders[$i]
         Assert-KmcPaidFields $h @('id','pet','master') id
-        Assert-KmcPaidFields $h @('level','petLevel') int
+        Assert-KmcPaidFields $h @('level','petLevel','rank','ownedPets') int
+        Assert-KmcPaidFields $h @('petBlueprint') id
         Assert-KmcPaidFields $h @('combat','bound','canReplace') bool
         Assert-KmcPaidFields $h.pool @('marks','resourceMax','resourceLeft','featureCount','abilities') int
         Assert-KmcPaidFields $h.pool @('feature') bool
         $ids += $h.id,$h.pet
         $maximum = @(7,2)[$i]
-        if ($h.level -ne @(20,5)[$i] -or $h.petLevel -lt 2 -or $h.petLevel -gt 20 -or $h.master -cne $h.id -or
+        if ($h.level -ne @(20,5)[$i] -or $h.petLevel -ne @(16,5)[$i] -or $h.rank -ne $h.level -or
+            $h.petBlueprint -cne '4016c7db400ab721ff125aef9e65e202' -or $h.ownedPets -ne 1 -or $h.master -cne $h.id -or
             (Get-KmcOwnUnit $S $h.id 'caster').pet -cne $h.pet -or (Get-KmcOwnUnit $S $h.pet 'animal').master -cne $h.id -or
             !$h.pool.feature -or $h.pool.featureCount -ne 1 -or $h.pool.abilities -ne 1 -or
             $h.pool.resourceMax -ne $maximum -or $h.pool.resourceLeft -ne $maximum - 1 -or

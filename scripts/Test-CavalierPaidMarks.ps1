@@ -35,6 +35,7 @@ function PaidExample([int]$Frame,[double]$Seconds,[bool]$Loaded,[bool]$Ended) {
         $max = @(7,2)[$i]
         @{
             id="who$i"; pet="animal$i"; master="who$i"; combat=$live; level=$level; petLevel=@(16,5)[$i]
+            rank=$level; ownedPets=1; petBlueprint='4016c7db400ab721ff125aef9e65e202'
             pool=@{ feature=$true; featureCount=1; abilities=1; resourceMax=$max; resourceLeft=($max-1); marks=(2*[int]$live) }
             cast=$(if ($live) { [string]($i+1)*32 } else { $null }); source=$(if ($live) { '70ed298ac35cf7ea1aab9a0f9a3d4816' } else { $null })
             ability=$(if ($live) { 'baafaf605cf7ae6d09d4f054690406c5' } else { $null }); continuation=$(if ($live) { 0 } else { $null }); restored=$(if ($live) { $Loaded } else { $null })
@@ -71,6 +72,17 @@ function PaidRead([scriptblock]$Alter) {
     Assert-KmcCavalierOwnCold $copy.request $copy.cold $copy.producer $copy.witness
 }
 PaidCheck 'matching save and cold run' { PaidRead {} }
+foreach ($field in 'petLevel','rank','ownedPets','petBlueprint') {
+    PaidCheck "consistently invalid Horse $field" {
+        PaidRead {
+            $save = $copy.producer.plan.steps[0].result
+            foreach ($state in $save.atSave,$save.committed,$fight.settled,$fight.later,$fight.final) {
+                $state.holders[0].$field = if ($field -ceq 'petBlueprint') { 'f'*32 } else { 2 }
+            }
+        }
+    } 'wrong paid'
+}
+PaidCheck 'wrong companion rank on second rider' { PaidRead { $fight.later.holders[1].rank = 4 } } 'wrong paid'
 PaidCheck 'other group' { PaidRead { $fight.settled.group='earlier' } } 'identity'
 PaidCheck 'same actor new cast' { PaidRead { $fight.later.holders[1].cast='9'*32 } } 'replaced'
 PaidCheck 'source-less mark' { PaidRead { $fight.settled.holders[0].bound=$false } } 'wrong paid'

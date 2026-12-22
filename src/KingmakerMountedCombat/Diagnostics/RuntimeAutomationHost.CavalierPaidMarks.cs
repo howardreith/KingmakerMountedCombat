@@ -109,7 +109,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 var flame = CavalierChallengeService.FlameChainOf(caster);
                 var depth = flame == null ? 0 : caster.Descriptor.Buffs.GetBuff(flame.Spree)?.Get<CavalierGloriousSpree>()?.CountFor(source) ?? 0;
                 var pet = caster.Descriptor.Pet;
+                var owner = Sprint8Facts.Owner(horseCompanion, caster.Descriptor);
                 rows.Add(new JObject {
+                    ["rank"] = owner["rank"], ["ownedPets"] = owner["ownedPets"], ["petBlueprint"] = pet?.Blueprint.AssetGuid,
                     ["id"] = caster.UniqueId, ["combat"] = caster.IsInCombat, ["level"] = caster.Descriptor.Progression.GetClassLevel(graph.Class),
                     ["pet"] = pet?.UniqueId, ["petLevel"] = pet?.Descriptor.Progression.CharacterLevel, ["master"] = pet?.Descriptor.Master.Value?.UniqueId,
                     ["pool"] = ObserveChallenge(caster.Descriptor, graph), ["source"] = source?.Blueprint.AssetGuid,
