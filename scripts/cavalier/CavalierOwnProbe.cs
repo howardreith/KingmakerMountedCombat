@@ -240,6 +240,19 @@ public static class CavalierOwnProbe
     {
         kmc = product; passed = failed = 0; Requests(); if (manual != null) Authority(manual, folder); Step();
         var host = K("Diagnostics.RuntimeAutomationHost");
+        const string active = "cav08-mark-cold-01", source = "cav08-plan-mark-save-01", cold = "cavalier-own-cold";
+        int claimed = 0;
+        Action custody = () => claimed++;
+        Call(host, "RequireMarkCustody", cold, active, source, true, null, custody);
+        Check(claimed == 1, "Paid reload requires the exact live read-only scope during combat");
+        Check(Refused(() => Call(host, "RequireMarkCustody", cold, active, source, true, null,
+            (Action)(() => { throw new InvalidOperationException("lost"); }))) == "lost", "Paid reload cannot continue on lost party custody");
+        Check(Refused(() => Call(host, "RequireMarkCustody", cold, active, source, false, null, custody)) != null &&
+            Refused(() => Call(host, "RequireMarkCustody", cold, active, source, true, "saving", custody)) != null &&
+            Refused(() => Call(host, "RequireMarkCustody", cold, active, "cav08-plan-mark-save-02", true, null, custody)) != null &&
+            Refused(() => Call(host, "RequireMarkCustody", "cavalier-plan", active, source, true, null, custody)) != null &&
+            Refused(() => Call(host, "RequireMarkCustody", cold, "cav08-lion-cold-01", "cav08-plan-lion-keep-01", true, null, custody)) != null &&
+            claimed == 1, "No combat exception for a Lion, wrong writer, phase loss, pending write or other route");
         // Mask 6 is a recorded participant with settled controls, no effects and no pair.
         // A rider already scrolling as the last effect ends still needs a native End.
         for (int mask = 0; mask < 16; mask++)

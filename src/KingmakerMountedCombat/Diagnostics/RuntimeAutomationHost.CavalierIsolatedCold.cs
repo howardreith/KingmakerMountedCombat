@@ -146,6 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
+                if (ReloadPaidMarks && !PlanHeld()) coldFailures.Add("The active encounter lost its read-only transaction.");
                 if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
                 if (!PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
                 switch (coldStage)
@@ -182,6 +183,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId)) OpenArmorProbe();
                         if (PartyReload) { coldEvidence["party"] = party; if (!ReloadPaidMarks) PartyPeace(true); }
                         if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);
+                        if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -195,7 +197,9 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
+                        if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: true);
                         PartyColdFirst(game, service.Graph);
+                        if (ReloadPaidMarks) PaidColdLive(game);
                         if (request.Scenario == CavalierPublic.CompareCold && publicEvidence["first"] == null)
                         {
                             RecordComparison(game, "first");

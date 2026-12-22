@@ -87,6 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private JObject PaidSnapshot(Game game, CavalierClassGraph graph, UnitEntityData target, UnitEntityData[] casters, bool effects)
         {
+            if (effects) PaidColdLive(game);
             var state = new JObject {
                 ["frame"] = Time.frameCount, ["gameSeconds"] = game.Player.GameTime.TotalSeconds,
                 ["campaign"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe,
@@ -98,7 +99,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["id"] = unit.UniqueId, ["pet"] = unit.Descriptor.Pet?.UniqueId, ["master"] = unit.Descriptor.Master.Value?.UniqueId
                 })
             };
-            var marks = target.Descriptor.Buffs.Enumerable.Where(b => b.Blueprint == graph.ChallengeMark && b.Active).ToArray();
+            var world = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>())
+                .Concat(new[] { target }).Distinct().ToArray();
+            var raw = world.Where(u => u?.Descriptor?.Buffs != null)
+                .SelectMany(u => u.Descriptor.Buffs.RawFacts.OfType<Buff>())
+                .Where(b => b.Blueprint == graph.ChallengeMark).ToArray();
+            state["rawMarks"] = raw.Length;
+            var marks = raw.Where(b => ReferenceEquals(b.Owner.Unit, target) && b.Active && b.IsTurnedOn && !b.IsSuppressed).ToArray();
             state["markCount"] = marks.Length;
             var rows = new JArray();
             state["holders"] = rows;
@@ -127,9 +134,38 @@ namespace KingmakerMountedCombat.Diagnostics
             return state;
         }
 
+        // Combat must be allowed through the initial read, then end naturally
+        // after the expiry stimulus. The Lion ride keeps its separate calm guard.
+        private static void RequireMarkCustody(string scenario, string run, string producer, bool held, string outstanding, Action custody)
+        {
+            if (scenario != RuntimeRequest.OwnCold || !RuntimeRequest.LoadsMark(run) || RuntimeRequest.OwnProducer(run) != producer ||
+                !held || outstanding != null) throw new InvalidOperationException("Paid checkpoint lost its phase, writer or read-only scope");
+            custody();
+        }
+
+        private void PaidColdLive(Game game) =>
+            RequireMarkCustody(request.Scenario, request.RunId, request.CavalierCold.ProducerRunId, PlanHeld(),
+                SavesOutstanding(out _), () => PartyCustody(game));
+
+        private void PaidLoadBoundary(Game game, bool loaded)
+        {
+            RequireMarkCustody(request.Scenario, request.RunId, request.CavalierCold.ProducerRunId, PlanHeld(),
+                SavesOutstanding(out _), () =>
+                {
+                    var authority = coldIsolation.Authority;
+                    var manual = request.CavalierCold.Manual;
+                    if (!coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(authority) ||
+                        !NativePersistenceIsolation.IsExactAuthority(authority) || game.SaveManager.SavePath != authority.Root ||
+                        !(loaded ? game.Player.GameId == manual.GameId &&
+                                authority.MatchesLoadedIsolatedCampaignColdPlan(manual.FileName, manual.Sha256, manual.GameId)
+                            : authority.MatchesIsolatedCampaignColdPlan(manual.FileName, manual.Sha256, manual.GameId)))
+                        throw new InvalidOperationException("Lost the exact paid encounter Manual or isolated root");
+                });
+        }
+
         private IEnumerator ReadPaidMarks(Game game, CavalierClassGraph graph)
         {
-            LionRideLive(game);
+            PaidColdLive(game);
             var producer = RuntimeRequest.OwnProducer(request.RunId);
             var target = game.State.Units.Single(u => u.UniqueId == request.CavalierCold.ChargeTargetId);
             var casters = game.Player.PartyCharacters.Select(c => c.Value).Where(c => c != null &&
@@ -147,7 +183,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var start = elapsedSeconds;
                 while (persistence.CombatRestorationPending || CavalierChallengeService.PendingLoad || !PlanControlsSettled() || !PlanMounted(casters[0]))
                 {
-                    LionRideLive(game);
+                    PaidColdLive(game);
                     if (elapsedSeconds - start > 20) throw new InvalidOperationException("The fighting pair did not settle");
                     yield return null;
                 }
@@ -156,14 +192,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 var since = game.Player.GameTime;
                 while ((game.Player.GameTime - since).TotalSeconds < 3)
                 {
-                    LionRideLive(game);
+                    PaidColdLive(game);
                     if (elapsedSeconds - start > 40) throw new InvalidOperationException("The encounter clock stopped");
                     yield return null;
                 }
                 party["later"] = PaidSnapshot(game, graph, target, casters, true);
                 // Test stimulus confined to the proven disposable enemy. No mark,
                 // combat bit, actor action, resource, buff or ledger is cleared here.
-                LionRideLive(game);
+                PaidColdLive(game);
                 if (!PaidEncounter(game, target, producer) || !PlanControlsSettled() || ledger.Count != 2 || closed.Count != 0 ||
                     !ReferenceEquals(ledger, CavalierChallengeService.Current) ||
                     casters.Any(c => !ReferenceEquals(CavalierChallengeService.LiveMarkOf(c, graph.ChallengeMark), target)))
@@ -173,13 +209,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 var limit = elapsedSeconds + 30;
                 while (!target.Descriptor.State.IsDead || game.Player.IsInCombat || !PlanControlsSettled() || ledger.Count != 0)
                 {
-                    LionRideLive(game);
+                    PaidColdLive(game);
                     if (elapsedSeconds > limit) throw new InvalidOperationException("The paid effects did not end");
                     yield return null;
                 }
                 var until = Time.frameCount + 10;
-                while (Time.frameCount < until) { LionRideLive(game); yield return null; }
-                LionRideLive(game);
+                while (Time.frameCount < until) { PaidColdLive(game); yield return null; }
+                PaidColdLive(game);
                 party["dead"] = target.Descriptor.State.IsDead;
                 party["final"] = PaidSnapshot(game, graph, target, casters, true);
             }

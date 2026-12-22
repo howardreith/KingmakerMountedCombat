@@ -14,7 +14,7 @@ function Assert-KmcPaidFields($Row, [string[]]$Names, [string]$Type) {
 function Assert-KmcPaidState($S, $Manual, [string]$Producer, [string]$Foe, [switch]$Loaded, [switch]$Ended) {
     Assert-KmcPaidFields $S @('inCombat','peaceful','alive','inFight') bool
     Assert-KmcPaidFields $S @('campaign','area','hostile','blueprint','group','faction') id
-    Assert-KmcPaidFields $S @('markCount','frame') int
+    Assert-KmcPaidFields $S @('rawMarks','markCount','frame') int
     $active = !$Ended
     $marks = 2 * [int]$active
     $clock = Get-KmcOwnNumber $S.gameSeconds 'paid encounter clock'
@@ -22,7 +22,7 @@ function Assert-KmcPaidState($S, $Manual, [string]$Producer, [string]$Foe, [swit
         $S.campaign -cne $Manual.gameId -or $S.area -cne $Manual.area -or $S.hostile -cne $Foe -or
         $S.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $S.group -cne ("KMC.RuntimeHostile." + $Producer) -or
         $S.faction -cnotmatch '^[a-f0-9]{32}\z' -or $S.peaceful -or $S.inCombat -ne $active -or
-        $S.alive -ne $active -or $S.inFight -ne $active -or $S.markCount -ne $marks -or
+        $S.alive -ne $active -or $S.inFight -ne $active -or $S.markCount -ne $marks -or $S.rawMarks -ne $marks -or
         $S.holders -isnot [array] -or $S.holders.Count -ne 2 -or $S.units -isnot [array]) { throw 'Paid encounter or fight identity changed.' }
     $ids = @($Foe)
     foreach ($i in 0,1) {
@@ -73,6 +73,36 @@ function Assert-KmcSamePaid($A,$B,[switch]$Ended) {
         foreach ($key in 'id','pet','master','level','petLevel') { if ($a1.$key -cne $b1.$key) { throw "A different holder or companion ($key)." } }
         if (!$Ended -and $a1.cast -cne $b1.cast) { throw 'The native mark was replaced.' }
     }
+}
+
+function Assert-KmcPaidCommand($Run, [string]$Step, [string]$Who) {
+    $ability = 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5'
+    $mark = 'CavalierChallengeBuff:70ed298ac35cf7ea1aab9a0f9a3d4816'
+    $r = (Get-KmcPlanRow $Run $Step).result
+    Assert-KmcPaidFields $r @('clicked','acted') bool
+    Assert-KmcPaidFields $r @('ability','result','action') id
+    if (!(Test-KmcPlanInteger $r.command) -or $r.command -le 0 -or !$r.clicked -or !$r.acted -or
+        $r.action -cne 'Swift' -or $r.ability -cne $ability -or $r.result -cne 'Success') { throw "$Step missing paid command." }
+    $commands = @(Get-KmcPlanEvents $Run $Step 'command' | Where-Object {
+        $_.command -eq $r.command -or ($_.unit -ceq $Who -and $_.ability -ceq $ability)
+    } | Sort-Object n)
+    if ($commands.Count -ne 3 -or ($commands.phase -join '/') -cne 'start/act/end') { throw "$Step missing single paid command." }
+    foreach ($c in $commands) {
+        Assert-KmcPaidFields $c @('command','n') int
+        Assert-KmcPaidFields $c @('unit','type','action','ability','to','result') id
+        Assert-KmcPaidFields $c @('free') bool
+        if ($c.command -ne $r.command -or $c.unit -cne $Who -or $c.type -cne 'UnitUseAbility' -or
+            $c.ability -cne $ability -or $c.action -cne 'Swift' -or $c.to -cne 't-kept' -or $c.free -or
+            ($c.phase -cne 'start' -and $c.result -cne 'Success')) { throw "$Step crossed or free paid command." }
+    }
+    $act = $commands[1]
+    if ($act.paid -isnot [array] -or $act.paid.Count -ne 3 -or
+        (Get-KmcOwnNumber $act.paid[2] 'Swift debit') -le 0) { throw "$Step missing Swift debit." }
+    Assert-KmcPlanCost $Run $Step $Who 2
+    $added = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { $_.buff -clike 'CavalierChallengeBuff:*' })
+    if ($added.Count -ne 1 -or $added[0].buff -cne $mark -or $added[0].caster -cne $Who -or
+        $added[0].unit -cne 't-kept' -or $added[0].source -cne $ability -or $null -ne $added[0].seconds -or
+        !(Test-KmcPlanInteger $added[0].n) -or $added[0].n -le $commands[0].n) { throw "$Step missing Challenge delivery." }
 }
 
 function Assert-KmcPaidWriter($Request, $Fixture, $Plan, $Run, $Result) {

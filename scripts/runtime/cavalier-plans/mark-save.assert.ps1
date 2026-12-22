@@ -2,6 +2,7 @@ param($Run)
 Case 'Q11.mark each rider pays for a distinct Challenge on the one persistent enemy' {
     foreach ($who in 'rider','second') {
         $step = 'paid-' + $who
+        Assert-KmcPaidCommand $Run $step $who
         $before = Get-KmcPlanPool (Get-KmcPlanState $Run $step $who -Before) 'CavalierChallengeResource'
         $after = Get-KmcPlanPool (Get-KmcPlanState $Run $step $who) 'CavalierChallengeResource'
         $saved = @((Get-KmcPlanRow $Run 'save').result.atSave.holders | Where-Object { $_.id -ceq $Run.units.$who.id })

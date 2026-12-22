@@ -47,13 +47,39 @@ function PaidExample([int]$Frame,[double]$Seconds,[bool]$Loaded,[bool]$Ended) {
        blueprint='e7aa96d15a45238438ae4cfb476f6bb9'; inCombat=$live; inFight=$live; alive=$live; peaceful=$false; holders=@($holders)
        pairs=@(@{ rider='who0'; mount='animal0'; generation=2; id=('c'*32); state='Mounted'; seated=$true; riderAt=@(1,0,1); mountAt=@(1,0,1) })
        units=@(@{id='who0';pet='animal0'},@{id='who1';pet='animal1'},@{id='animal0';master='who0'},@{id='animal1';master='who1'})
-       markCount=(2*[int]$live) }
+       markCount=(2*[int]$live); rawMarks=(2*[int]$live) }
 }
 function PaidLoader($Id,$Scene,$Process) {
     @{ commit='head'; dllSha256='dll'; dllMvid='build'; branch='private'; runId=$Id; scenario=$Scene; status='PASS'; evidenceKind='runtime-loader-inventory'
        observations=@{ capturedInNativeProcess=$true; processId=$Process; modEntries=@(@{id='CallOfTheWild';active=$true;enabled=$true})
          loadedAssemblies=@(@{name='CallOfTheWild';mvid=$script:KmcOwnPostMvid;dynamic=$false;sha256='4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915'}) } }
 }
+function PaidOrder([scriptblock]$Alter) {
+    $cast = 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5'
+    $actions = foreach ($index in 0,1,2) {
+        @{ k='command'; step='paid-rider'; unit='rider'; type='UnitUseAbility'; action='Swift'; ability=$cast
+            to='t-kept'; command=56; free=$false; result=@('None','Success','Success')[$index]; n=(67+$index)
+            phase=@('start','act','end')[$index]; t=(100+0.01*$index); paid=@(0,0,5.99) }
+    }
+    $actions += @{ k='buff+'; step='paid-rider'; unit='t-kept'; source=$cast; n=70; caster='rider'; seconds=$null
+                   buff='CavalierChallengeBuff:70ed298ac35cf7ea1aab9a0f9a3d4816' }
+    $run = @{ steps=@(@{ id='paid-rider'; before=@(@{unit='rider';actions=@(0,0,0)})
+        result=@{acted=$true; clicked=$true; command=56; result='Success'; action='Swift'; ability=$cast} })
+        events=$actions } | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    & $Alter
+    Assert-KmcPaidCommand $run 'paid-rider' 'rider'
+}
+PaidCheck 'native Challenge command and delivery' { PaidOrder {} }
+PaidCheck 'no act' { PaidOrder { $run.events=$run.events[0,2,3] } } 'single paid'
+PaidCheck 'no debit' { PaidOrder { $run.events[1].paid[2]=0 } } 'Swift debit'
+PaidCheck 'wrong action' { PaidOrder { $run.events[1].action='Standard' } } 'paid command'
+PaidCheck 'free act' { PaidOrder { $run.events[1].free=$true } } 'paid command'
+PaidCheck 'wrong cast target' { PaidOrder { $run.events[1].to='other' } } 'paid command'
+PaidCheck 'wrong cast actor' { PaidOrder { $run.events[1].unit='second' } } 'paid command'
+PaidCheck 'different ability' { PaidOrder { $run.events[1].ability='Knight' } } 'paid command'
+PaidCheck 'different buff caster' { PaidOrder { $run.events[3].caster='second' } } 'delivery'
+PaidCheck 'crossed delivery' { PaidOrder { $run.events[3].unit='other' } } 'delivery'
+PaidCheck 'duplicate mark' { PaidOrder { $run.events+=$run.events[3] } } 'delivery'
 $manual = @{ gameId='game';area='field';sha256=('a'*64) }
 $sample = @{
     request=@{runId=$coldId;scenario='cavalier-own-cold';commit='head';dllSha256='dll';dllMvid='build';branch='private'
@@ -72,6 +98,8 @@ function PaidRead([scriptblock]$Alter) {
     Assert-KmcCavalierOwnCold $copy.request $copy.cold $copy.producer $copy.witness
 }
 PaidCheck 'matching save and cold run' { PaidRead {} }
+PaidCheck 'suppressed source after death' { PaidRead { $fight.final.rawMarks=1 } } 'identity'
+PaidCheck 'unbound duplicate on another target' { PaidRead { $fight.later.rawMarks=3 } } 'identity'
 foreach ($field in 'petLevel','rank','ownedPets','petBlueprint') {
     PaidCheck "consistently invalid Horse $field" {
         PaidRead {
