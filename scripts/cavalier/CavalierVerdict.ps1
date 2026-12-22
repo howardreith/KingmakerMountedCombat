@@ -568,8 +568,7 @@ function Get-KmcVerdictOwnInventory($Loader,$Candidate,[bool]$Minimal,[bool]$Val
 # Each side has its own inventory of the isolated save folder. Bind the writer's
 # actual checkpoint and the cold request to these two independent receipts.
 # The candidate's own readers also verify the foundation, archive and package.
-function Get-KmcVerdictLionManual($Manual, $Root) {
-    $leaf = 'Manual_2_KMC_CAV_OWN.zks'
+function Get-KmcVerdictLionManual($Manual, $Root, [string]$Leaf = 'Manual_2_KMC_CAV_OWN.zks') {
     if ($Manual -isnot [pscustomobject] -or $Manual.fileName -isnot [string] -or $Manual.fileName -cne $leaf -or
         $Manual.sha256 -isnot [string] -or $Manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
         ($Manual.length -isnot [int] -and $Manual.length -isnot [long]) -or $Manual.length -le 0 -or
@@ -735,8 +734,16 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         }
         if ($Selection -ceq 'plan/lion-keep' -or ($Selection -ceq 'cavalier-own-cold' -and $run -clike 'cav08-lion-cold-*')) {
             try {
-                if ($Selection -ceq 'plan/lion-keep') { $manual = $game.cavalierIsolatedCold.combatFixture.checkpoint.manual }
-                else { $manual = $request.cavalierCold.manual }
+                if ($Selection -ceq 'plan/lion-keep') {
+                    $foundation = Get-KmcVerdictLionManual $request.cavalierCold.manual $root 'Manual_1_KMC_CAV.zks'
+                    $expected = if (Test-KmcVerdictMinimalOwn $run) { '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a/568520' }
+                                else { 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba/573828' }
+                    if ($root.savedGames.Count -ne 2 -or $foundation -cne $expected) { throw 'Wrong retained Lion foundation or leaf count.' }
+                    $manual = $game.cavalierIsolatedCold.combatFixture.checkpoint.manual
+                } else {
+                    if ($root.savedGames.Count -ne 1) { throw 'Wrong Lion reload leaf count.' }
+                    $manual = $request.cavalierCold.manual
+                }
                 $outcome.lionManual = Get-KmcVerdictLionManual $manual $root
             } catch { $wrong.Add('Lion custody refused: ' + $_.Exception.Message) }
         }
