@@ -89,16 +89,16 @@ This template starts with no run credit. The last column lists the 16 points wit
 | Row | Status | Points shown | Can be shown by | Nothing written can show yet |
 | --- | --- | --- | --- | --- |
 | Q01 creation | BLOCKED | 0 of 10 | `cavalier-public-create`, step M1 | - |
-| Q02 companion | BLOCKED | 0 of 9 | `cavalier-isolated-paladin`, `cavalier-public-cold`, step M2 | a companion class taken after Cavalier raises the same animal; a level 20 pair after a cold load |
+| Q02 companion | BLOCKED | 0 of 9 | `cavalier-isolated-paladin`, `cavalier-public-cold`, `mark/reload`, step M2, `mark-save` | a companion class taken after Cavalier raises the same animal |
 | Q03 marks | NOT RUN | 0 of 8 | `marks-l12` | - |
 | Q04 charge | NOT RUN | 0 of 12 | `cavalier-strike-low`, `cavalier-strike-base`, `charge-tb`, `mighty-l11`, `cavalier-strike-stop`, `cavalier-strike-pounce`, `cavalier-strike-rider`, `cavalier-strike-horse`, `cavalier-strike-ranger` | - |
-| Q05 capstones | BLOCKED | 0 of 12 | `supreme-l20`, `gendarme-l20`, `orders-gendarme`, `sword-l20`, `charge-tb` | the packets of a base capstone strike before and after damage reduction; a Gendarme of the Sword: an unconfirmed threat, and a strike with precision and energy damage beside the order's own part |
+| Q05 capstones | NOT RUN | 0 of 12 | `supreme-l20`, `capstone-defense`, `gendarme-l20`, `orders-gendarme`, `sword-l20`, `capstone-gpackets`, `charge-tb` | - |
 | Q06 Lion, shares | BLOCKED | 0 of 13 | `lion-share`, `cavalier-tactician-share`, `lion-shield`, `lion-call`, `cavalier-tactician-life`, `cavalier-banner-aura`, `gendarme-l20` | Lion's Call reaches just inside 60 feet and not just outside |
 | Q07 Cockatrice | BLOCKED | 0 of 14 | `cockatrice-l8`, `orders-gendarme`, `glory-pair`, `cockatrice-l15` | Moment of Triumph confirms nothing against a foe immune to critical hits |
 | Q08 Shroud | NOT RUN | 0 of 8 | `shroud-l15`, `marks-l12` | - |
 | Q09 Paw | NOT RUN | 0 of 11 | `paw-l15`, `paw-turns`, `paw-reaction`, `paw-base` | - |
 | Q10 Flame | BLOCKED | 0 of 16 | `flame-l15`, `flame-kills`, `flame-l5`, `flame-pair`, `flame-blaze`, `flame-turns` | a wall in the way still refuses the charge under Blaze of Glory |
-| Q11 saves, removal | BLOCKED | 0 of 16 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `cavalier-removal`, `cavalier-removal-absent` | a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart; a Cavalier and his animal left behind and taken back; the pair through a change of area; the pair after an interrupted session |
+| Q11 saves, removal | BLOCKED | 0 of 16 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `mark/reload`, `cavalier-removal`, `cavalier-removal-absent`, `mark-save` | a Cavalier and his animal left behind and taken back. the pair through a change of area. the pair after an interrupted session |
 | Q12 other mods | BLOCKED | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `cavalier-strike-ranger` | a pet and a charge on Call of the Wild's own paths beside the Cavalier's; the pair's own cover and opportunity attacks under Proper Flanking 2; cover from a unit that is no partner is the same as without a Cavalier; the applicable load orders of the installed partners; an ordinary fighter on foot on the candidate |
 | C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `glory-pair`, `paw-l15`, `flame-pair` | - |
 

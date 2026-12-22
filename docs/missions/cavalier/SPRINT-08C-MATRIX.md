@@ -132,7 +132,10 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q05.longspear** (base Sword, real time): the base capstone with the longspear: hit and critical.
   - plan `supreme-l20`: case C04B-1 a longspear hit triples; case C04B-1 a longspear critical multiplies by 5; arithmetic
 - **Q05.defense** (base Sword, real time): the packets of a base capstone strike before and after damage reduction.
-  - **Open.** The target of plan supreme-l20 has no damage reduction. Plan shroud-l15 reads damage reduction, but not under a capstone strike. Next: One capstone strike against a foe with damage reduction, read before and after it.
+  - Run `plan/capstone-defense` and require the following observations.
+    - case Q05 the Sword rider has Supreme Charge and adds Mounted Mastery once on an exposed target
+    - case Q05 identical physical, fire and precision rolls lose five physical damage once against DR 5/bludgeoning
+    - arithmetic
 - **Q05.gordinary** (Gendarme, real time): the Gendarme's capstone with the ordinary weapon: hit, confirmed and failed threat, with precision and energy.
   - plan `gendarme-l20`: case C04C-3 a hit triples the weapon's own damage, precision and energy once; case C04C-3 a confirmed critical multiplies it by 4 and rolls the weapon dice once more; case C04C-3 an unconfirmed threat stays at 3; arithmetic
 - **Q05.glongspear** (Gendarme, real time): the Gendarme's capstone with the longspear: hit and critical.
@@ -147,7 +150,10 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q05.gonce** (Gendarme Sword, real time): a Gendarme of the Sword: the order's own part once, in a critical with the ordinary weapon and in a hit with the longspear.
   - plan `orders-gendarme`: case Q05 a confirmed critical charge on his mark multiplies weapon, challenge and the mount's Strength together by 4 and rolls the weapon dice once more; case Q05 a longspear hit without a mark multiplies by 4 with the mount's Strength in it and no more dice, and neither charge stuns or asks for a save; arithmetic
 - **Q05.gpackets** (Gendarme Sword, real time): a Gendarme of the Sword: an unconfirmed threat, and a strike with precision and energy damage beside the order's own part.
-  - **Open.** Plan gendarme-l20 shows an unconfirmed threat and strikes with precision and fire damage, but for a Gendarme of the Lion. Plan orders-gendarme shows the Sword's, with a confirmed critical and a longspear hit only. Next: The same two strikes by a Gendarme of the Sword.
+  - Run `plan/capstone-gpackets` and require the following observations.
+    - case Q05 an unconfirmed Sword Gendarme threat triples weapon and Mounted Mastery with fire and precision once
+    - case Q05 a confirmed Sword Gendarme critical counts the weapon four times and adds one extra die without a save or stun
+    - arithmetic
 - **Q05.other** (negative control, any order but Sword, real time): a capstone strike of a rider without the Sword has nothing of its part.
   - plan `gendarme-l20`: case C04C-3 a hit triples the weapon's own damage, precision and energy once; arithmetic
 - **Q05.turns** (turn-based): a capstone charge in turn-based combat.

@@ -391,6 +391,20 @@
       "attempts": [],
       "blocked": null,
       "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/capstone-defense",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded capstone-defense plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/capstone-gpackets",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded capstone-gpackets plan and verify its named observations on this candidate."
     }
   ],
   "uncovered": [
@@ -399,18 +413,6 @@
       "cause": "technical",
       "reason": "No scenario takes a companion class after Cavalier.",
       "next": "Extend cavalier-isolated-paladin by one Paladin or Ranger level after Cavalier."
-    },
-    {
-      "point": "Q05.defense",
-      "cause": "technical",
-      "reason": "The target of plan supreme-l20 has no damage reduction. Plan shroud-l15 reads damage reduction, but not under a capstone strike.",
-      "next": "One capstone strike against a foe with damage reduction, read before and after it."
-    },
-    {
-      "point": "Q05.gpackets",
-      "cause": "technical",
-      "reason": "Plan gendarme-l20 shows an unconfirmed threat and strikes with precision and fire damage, but for a Gendarme of the Lion. Plan orders-gendarme shows the Sword's, with a confirmed critical and a longspear hit only.",
-      "next": "The same two strikes by a Gendarme of the Sword."
     },
     {
       "point": "Q06.sixty",
