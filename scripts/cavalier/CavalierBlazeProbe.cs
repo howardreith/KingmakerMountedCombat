@@ -619,6 +619,7 @@ public static partial class CavalierChassisProbe
     static void BlazePersistenceCases()
     {
         FlamePersistenceSeams();
+        MarkSliceSetup();
         foreach (BlueprintBuff buff in new[] { blazeWindow, blazeOwed }) { buff.AssetGuid = "probe-" + names[buff]; persistLibrary[buff.AssetGuid] = buff; }
         UnitEntityData rider = BlazeRider(), mount = FlameUnit("mount", false, 0, 30, 0), foe = FlameUnit("foe", true, 0, 10, 10); rider.Stats.Charisma.BaseValue = 16; BlazeMount(rider, mount);
         rider.Descriptor.Buffs.AddBuff(blazePreference, rider, null); BlazeInitiative(rider, 20); BlazeCritical(rider, foe); bool waiting = !BlazeShakenBy(foe);
@@ -659,6 +660,7 @@ public static partial class CavalierChassisProbe
         Func<UnitEntityData> full = () =>
         {
             UnitEntityData unit = BlazeRider(); BlazeInitiative(unit, 20); unit.Descriptor.Buffs.AddBuff(flameOffer, unit, TimeSpan.FromSeconds(6)); FlameField(FlamePart(unit, flameOffer), "Targets", "somebody");
+            FlameField(FlamePart(unit, flameOffer), "Available", true);
             return unit;
         };
         Func<KeyValuePair<Fact, GameLogicComponent>[], int> heard = all => all.Count(pair => EventBus.IsGloballySubscribed(pair.Value));

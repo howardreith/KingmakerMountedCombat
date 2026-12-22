@@ -14,17 +14,26 @@ namespace KingmakerMountedCombat.Integration
     internal sealed partial class CavalierChallengeBonus
     {
         [JsonProperty] private string savedMark;
+        [JsonProperty] private string savedOffer;
         internal bool HasCheckpoint => !string.IsNullOrEmpty(savedMark);
         internal bool Owns(string receipt) => HasCheckpoint && savedMark == receipt;
+        internal bool HasOffer(string receipt) => !HasCheckpoint && !string.IsNullOrEmpty(receipt) && savedOffer == receipt;
         public override void PreSave()
         {
             savedMark = null;
+            savedOffer = null;
             base.PreSave();
             if (!CavalierChallengeService.Enabled) return;
             var source = CavalierChallengeService.Current.SourceOf(Owner.Unit.UniqueId) as Buff;
             if (source != null && ReferenceEquals(source.Blueprint, Mark) &&
                 ReferenceEquals(source.MaybeContext?.MaybeCaster, Owner.Unit))
                 savedMark = source.Get<CavalierChallengeMark>()?.Checkpoint();
+            else if (source == null)
+            {
+                var chain = CavalierChallengeService.FlameChainOf(Owner.Unit);
+                var offer = chain == null ? null : Owner.Buffs.GetBuff(chain.Offer)?.Get<CavalierGloriousOffer>();
+                if (offer?.Available == true) savedOffer = offer.Receipt(CavalierChallengeService.MarkClock);
+            }
         }
     }
 
@@ -60,8 +69,8 @@ namespace KingmakerMountedCombat.Integration
                 string.IsNullOrEmpty(game?.Player?.GameId) || string.IsNullOrEmpty(area) ||
                 string.IsNullOrEmpty(caster.UniqueId) || string.IsNullOrEmpty(target.UniqueId) ||
                 startedTicks < 0 || when < startedTicks || when > game.Player.GameTime.Ticks ||
-                !caster.IsInCombat || !target.IsInCombat || !target.Descriptor.State.IsConscious ||
-                !caster.IsEnemy(target) || !Buff.Active || removalQueued) return null;
+                !caster.IsInCombat || caster.Descriptor.State.IsDead || !target.IsInCombat || !target.Descriptor.State.IsConscious ||
+                !caster.IsEnemy(target) || !Buff.Active || !Buff.IsPermanent || Buff.IsSuppressed || removalQueued) return null;
             var code = ability.AssetGuid;
             if (Continuation == 0)
             {
@@ -107,7 +116,7 @@ namespace KingmakerMountedCombat.Integration
             WaitingForWorld = CavalierChallengeService.PendingLoad = true;
         }
 
-        internal void Resolve(UnitEntityData[] world, CavalierChallengeMark[] marks, CavalierGloriousSpree[] chains)
+        internal void Resolve(long ticks, UnitEntityData[] actors, UnitEntityData[] world, CavalierChallengeMark[] marks, CavalierGloriousSpree[] chains)
         {
             WaitingForWorld = false;
             var valid = false;
@@ -115,7 +124,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 var caster = Caster;
                 var target = Owner?.Unit;
-                if (checkpoint == null || checkpoint != Receipt(savedTicks) || !Buff.IsTurnedOn ||
+                if (savedTicks != ticks || checkpoint == null || checkpoint != Receipt(savedTicks) || !Buff.IsTurnedOn ||
+                    !CavalierChallengeService.Unique(actors, caster) || !CavalierChallengeService.Unique(actors, target) ||
                     !CavalierChallengeService.Unique(world, caster) || !CavalierChallengeService.Unique(world, target) ||
                     !ReferenceEquals(Buff.Blueprint, CavalierChallengeService.ActiveGraph?.ChallengeMark) ||
                     !target.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b, Buff)) ||
@@ -123,7 +133,8 @@ namespace KingmakerMountedCombat.Integration
                     CavalierChallengeService.SaveOwner(caster)?.Owns(checkpoint) != true) return;
 
                 var paired = chains.Where(c => ReferenceEquals(c.Owner.Unit, caster)).ToArray();
-                if (Continuation == 0 ? paired.Length != 0 : paired.Length != 1 || !paired[0].Matches(this)) return;
+                if (Continuation == 0 ? paired.Length != 0 : paired.Length != 1 || !paired[0].Matches(this) ||
+                    !ReferenceEquals(CavalierChallengeService.FlameChainOf(caster)?.Spree, paired[0].Buff.Blueprint)) return;
                 casterId = caster.UniqueId;
                 if (!CavalierChallengeService.Current.Restore(casterId, target.UniqueId, Buff)) return;
                 RestoredStart = TimeSpan.FromTicks(startedTicks);
@@ -156,18 +167,38 @@ namespace KingmakerMountedCombat.Integration
             return owners.Length == 1 ? owners[0].Get<CavalierChallengeBonus>() : null;
         }
 
-        internal static void ResolveLoadedMarks()
+        internal static CavalierGloriousChain FlameChainOf(UnitEntityData caster)
+        {
+            var features = caster.Descriptor.Progression.Features.Enumerable.Where(f => f.Active && f.IsTurnedOn &&
+                f.Blueprint.AssetGuid == CavalierBlueprintIds.Guid("Order.Flame.Challenge")).ToArray();
+            return features.Length == 1 ? features[0].Get<CavalierGloriousChain>() : null;
+        }
+
+        // A completed load without selected combat cannot authenticate any source.
+        internal static void ResolveLoadedMarks() => ResolveSavedCombat(-1, Array.Empty<UnitEntityData>());
+
+        internal static void ResolveSavedCombat(long ticks, UnitEntityData[] actors)
         {
             if (!PendingLoad || !Enabled) return;
             var world = Units.Where(u => u?.Descriptor?.Buffs != null).ToArray();
             var buffs = world.SelectMany(u => u.Descriptor.Buffs.Enumerable).ToArray();
-            var marks = buffs.Select(b => b.Get<CavalierChallengeMark>()).Where(m => m?.WaitingForWorld == true).ToArray();
-            var chains = buffs.Select(b => b.Get<CavalierGloriousSpree>()).Where(c => c?.WaitingForWorld == true).ToArray();
+            var marks = buffs.Select(b => b.Get<CavalierChallengeMark>()).Where(m => m != null).ToArray();
+            var chains = buffs.Select(b => b.Get<CavalierGloriousSpree>()).Where(c => c != null).ToArray();
+            var offers = buffs.Select(b => b.Get<CavalierGloriousOffer>()).Where(o => o != null).ToArray();
             PendingLoad = false;
-            foreach (var component in marks)
+            foreach (var component in marks.Where(m => m.WaitingForWorld))
             {
-                try { component.Resolve(world, marks, chains); }
+                try { component.Resolve(ticks, actors, world, marks, chains); }
                 catch (Exception e) { Report("Discarding a loaded Challenge with invalid source: " + e); }
+            }
+            foreach (var offer in offers.Where(o => o.WaitingForWorld))
+            {
+                var holder = offer.Owner.Unit;
+                var alone = !marks.Any(m => ReferenceEquals(m.Buff.MaybeContext?.MaybeCaster, holder)) &&
+                    !chains.Any(c => ReferenceEquals(c.Owner.Unit, holder)) &&
+                    offers.Count(o => ReferenceEquals(o.Owner.Unit, holder)) == 1;
+                try { offer.Resolve(ticks, alone && Unique(actors, holder) && Unique(world, holder)); }
+                catch (Exception e) { Report("Discarding an invalid loaded Flame offer: " + e); }
             }
             foreach (var chain in chains.Where(c => c.WaitingForWorld)) chain.Resolve(null);
         }

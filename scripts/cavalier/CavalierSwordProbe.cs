@@ -189,8 +189,10 @@ public static partial class CavalierChassisProbe
         var component = ChallengeMarkInstance(mark, caster, target);
         Put(component.Fact, "m_Context", new MechanicsContext(caster, caster.Descriptor, ability).CloneFor(mark, target.Descriptor));
         Put(component.Fact, "m_Components", new List<GameLogicComponent> { component });
-        SourceState(component.Fact, true, false, true);
+        // In native Fact.Activate, the flag becomes true after OnFactActivate.
+        SourceState(component.Fact, false, false, false);
         component.OnFactActivate();
+        SourceState(component.Fact, true, false, true);
         return (Buff)component.Fact;
     }
     static void Unmark(Buff mark) { foreach (var component in mark.Components) component.OnFactDeactivate(); mark.Owner.Buffs.RawFacts.Remove(mark); }

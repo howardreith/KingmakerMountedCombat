@@ -443,6 +443,9 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var record in data.Participations)
                     archiveOwners[OwnerKey(record.OwnerId)].Participant.RestoreParticipation(record.State, archiveActors, data.Combat.TurnBased);
                 foreach (var owner in archiveOwners.Values) owner.Relationship.CompleteSavedParticipationImport();
+                if (CavalierChallengeService.PendingLoad)
+                    CavalierChallengeService.ResolveSavedCombat(data.GameTimeTicks,
+                        data.Combat.Actors.Where(a => a.InCombat).Select(a => archiveActors[a.Native.Id]).ToArray());
                 combatRestored = true; ArchiveRestorePhase = "shared-and-pair-participation-restored";
                 Report("Saved native world rebound once with " + data.Participations.Length +
                     " participation owners; round=" + controller.RoundNumber + "; current=" +

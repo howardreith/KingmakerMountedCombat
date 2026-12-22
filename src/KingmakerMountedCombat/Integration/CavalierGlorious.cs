@@ -54,7 +54,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool Live => Buff != null && Buff.Active && (!TurnBased ? Buff.TimeLeft > TimeSpan.Zero :
             !Entered || Current == null || ReferenceEquals(Current.Unit, Owner.Unit) || IsDelayed);
 
-        private bool IsDelayed => Delayed || turn?.Status == TurnController.TurnStatus.Delayed;
+        protected bool IsDelayed => Delayed || turn?.Status == TurnController.TurnStatus.Delayed;
 
         // A save between a delay and the next turn keeps the delay; one during his turn finds the rebuilt turn again (Resume).
         public override void PreSave()
@@ -108,11 +108,45 @@ namespace KingmakerMountedCombat.Integration
         [JsonProperty] public int Count;
         [JsonProperty] public string Targets;
 
-        // A saved offer without its targets names no one.
+        [NonSerialized] internal bool WaitingForWorld;
+        [NonSerialized] internal bool Available;
+
+        // The native expiry and original list of eligible targets travel with
+        // this fact. Its holder separately witnesses the saved offer. A fact
+        // with no matching record is never an entitlement on its own.
+        internal string Receipt(long ticks)
+        {
+            var game = Game.Instance;
+            var unit = Owner.Unit;
+            var end = Buff.EndTime.Ticks;
+            if (string.IsNullOrEmpty(Targets) || Count < 0 || Count >= int.MaxValue / CavalierFlameRules.BonusPerContinuation ||
+                ticks < 0 || end <= ticks || end - ticks > TimeSpan.FromSeconds(TurnBased ? 12 : 6).Ticks ||
+                string.IsNullOrEmpty(game.Player.GameId) || string.IsNullOrEmpty(game.CurrentlyLoadedArea?.AssetGuidThreadSafe) ||
+                string.IsNullOrEmpty(unit.UniqueId) || !unit.IsInCombat || unit.Descriptor.State.IsDead ||
+                !ReferenceEquals(Buff.MaybeContext?.MaybeCaster, unit) || Buff.IsPermanent || Buff.IsSuppressed ||
+                !Buff.Active || !ReferenceEquals(CavalierChallengeService.FlameChainOf(unit)?.Offer, Buff.Blueprint)) return null;
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}", game.Player.GameId, game.CurrentlyLoadedArea.AssetGuidThreadSafe,
+                unit.UniqueId, ticks, end, Count, TurnBased, Entered, IsDelayed, Targets);
+        }
+
         public override void PostLoad()
         {
             base.PostLoad();
-            if (string.IsNullOrEmpty(Targets) || Count < 0) Buff.RemoveAfterDelay();
+            Available = false;
+            if (!CavalierChallengeService.Enabled) Buff.RemoveAfterDelay();
+            else WaitingForWorld = CavalierChallengeService.PendingLoad = true;
+        }
+
+        internal void Resolve(long ticks, bool alone)
+        {
+            WaitingForWorld = false;
+            try
+            {
+                Available = alone && Buff.IsTurnedOn && Live &&
+                    CavalierChallengeService.SaveOwner(Owner.Unit)?.HasOffer(Receipt(ticks)) == true;
+            }
+            finally { if (!Available) Buff.RemoveAfterDelay(); }
         }
     }
 
@@ -134,7 +168,7 @@ namespace KingmakerMountedCombat.Integration
             mark = source;
         }
 
-        internal bool Matches(CavalierChallengeMark owner) => WaitingForWorld && Buff.Active && Buff.IsTurnedOn &&
+        internal bool Matches(CavalierChallengeMark owner) => WaitingForWorld && Buff.Active && Buff.IsTurnedOn && Buff.IsPermanent && !Buff.IsSuppressed &&
             ReferenceEquals(Buff.MaybeContext?.MaybeCaster, Owner.Unit) &&
             ReferenceEquals(Buff.Context.SourceAbility, owner.Buff.Context.SourceAbility) &&
             count > 0 && count == owner.Continuation && sourceId == owner.CastId;
@@ -207,6 +241,7 @@ namespace KingmakerMountedCombat.Integration
             if (offer == null) return;
             offer.Count = count;
             offer.Targets = CavalierFlameRules.Capture(targets);
+            offer.Available = true;
         }
 
         // Any new mark of this cavalier ends the old chain: a paid opener starts again at zero, and a continuation has already read
@@ -257,7 +292,7 @@ namespace KingmakerMountedCombat.Integration
         private CavalierGloriousOffer Standing(UnitDescriptor caster)
         {
             var offer = caster?.Buffs.GetBuff(Offer)?.Get<CavalierGloriousOffer>();
-            return offer != null && offer.Live ? offer : null;
+            return offer != null && offer.Available && offer.Live ? offer : null;
         }
 
         public bool IsAvailableFor(AbilityData ability) => Standing(ability.Caster) != null;
