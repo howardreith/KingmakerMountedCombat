@@ -294,7 +294,7 @@ namespace KingmakerMountedCombat.Integration
             return position + (position - target).normalized * (radius + 1.1f * (minimum - distance));
         }
 
-        private static UnityEngine.Vector3 RotateAboutVertical(UnityEngine.Vector3 offset, float degrees)
+        protected static UnityEngine.Vector3 RotateAboutVertical(UnityEngine.Vector3 offset, float degrees)
         {
             float x, z;
             MountedHeading.Rotate(offset.x, offset.z, degrees, out x, out z);

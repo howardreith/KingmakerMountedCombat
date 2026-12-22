@@ -757,6 +757,25 @@ namespace KingmakerMountedCombat.Integration
         private double arrivalWaitStartedAt = -1;
         internal int ArrivalFacingTicks { get; private set; }
 
+        // Both the waiting turn and the windup snap rotate the attached saddle.
+        // Crossing PF2's inner radius can break engagement and independently
+        // invalidate the next native UpdateTarget. Only the horse turn is optional.
+        private bool KeepMountHeadingForReach()
+        {
+            if (chargeMode || action != MountedCombatActionKind.RiderMelee ||
+                TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) return false;
+
+            var direction = attackTarget.Position - mount.Position;
+            var turn = MountedHeading.TurnDegrees(mount.Orientation, direction.x, direction.z);
+            if (turn == 0f) return false;
+            var distance = Vector3.Distance(rider.Position, attackTarget.Position);
+            var faced = mount.Position + RotateAboutVertical(rider.Position - mount.Position, turn);
+            var after = Vector3.Distance(faced, attackTarget.Position);
+            if (after >= distance) return false;
+            var minimum = ProperFlankingReach.MinimumDistance(this, attackTarget);
+            return distance >= minimum && after < minimum;
+        }
+
         private void FaceTargetWhileWaiting(bool admissible)
         {
             if (mount?.View == null || attackTarget == null) return;
@@ -764,6 +783,7 @@ namespace KingmakerMountedCombat.Integration
             if (!MountedPreStartApproachPolicy.FacesTargetWhileWaiting(admissible, IsStarted, IsFinished, carrierLive, nativePreStartApproaching,
                     mount.View.IsMoving(), attackTarget.IsInState && TargetLifeAdmits(attackTarget)))
                 return;
+            if (KeepMountHeadingForReach()) return;
             if (!arrivalHeadingError.HasValue)
             {
                 arrivalHeadingError = MountHeadingError();
@@ -2902,7 +2922,7 @@ namespace KingmakerMountedCombat.Integration
                     windupError.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "; waited=" +
                     waited.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "s; facingTicks=" + ArrivalFacingTicks + ".");
             }
-            mount.ForceLookAt(attackTarget.Position);
+            if (!KeepMountHeadingForReach()) mount.ForceLookAt(attackTarget.Position);
             childAttack.TurnToTarget();
             // UnitAttack.OnStart re-evaluates the full attack plan against the
             // actual actor state after approach. UnitActionController observes
