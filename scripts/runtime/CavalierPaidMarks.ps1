@@ -79,9 +79,14 @@ function Assert-KmcPaidCommand($Run, [string]$Step, [string]$Who) {
     $ability = 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5'
     $mark = 'CavalierChallengeBuff:70ed298ac35cf7ea1aab9a0f9a3d4816'
     $r = (Get-KmcPlanRow $Run $Step).result
-    Assert-KmcPaidFields $r @('clicked','acted') bool
+    Assert-KmcPaidFields $r @('acted') bool
+    # The mounted rider clicks the target. The second Cavalier gives the
+    # native order on foot, without the mounted ability handler.
+    if (($Who -ceq 'rider' -and ($Step -cne 'paid-rider' -or (Get-KmcPlanField $r 'clicked') -isnot [bool] -or !$r.clicked)) -or
+        ($Who -ceq 'second' -and ($Step -cne 'paid-second' -or $null -ne $r.PSObject.Properties['clicked'])) -or
+        $Who -cnotin 'rider','second') { throw "$Step wrong delivery route." }
     Assert-KmcPaidFields $r @('ability','result','action') id
-    if (!(Test-KmcPlanInteger $r.command) -or $r.command -le 0 -or !$r.clicked -or !$r.acted -or
+    if (!(Test-KmcPlanInteger $r.command) -or $r.command -le 0 -or !$r.acted -or
         $r.action -cne 'Swift' -or $r.ability -cne $ability -or $r.result -cne 'Success') { throw "$Step missing paid command." }
     $commands = @(Get-KmcPlanEvents $Run $Step 'command' | Where-Object {
         $_.command -eq $r.command -or ($_.unit -ceq $Who -and $_.ability -ceq $ability)

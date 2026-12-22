@@ -54,7 +54,7 @@ function PaidLoader($Id,$Scene,$Process) {
        observations=@{ capturedInNativeProcess=$true; processId=$Process; modEntries=@(@{id='CallOfTheWild';active=$true;enabled=$true})
          loadedAssemblies=@(@{name='CallOfTheWild';mvid=$script:KmcOwnPostMvid;dynamic=$false;sha256='4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915'}) } }
 }
-function PaidOrder([scriptblock]$Alter) {
+function PaidOrder([scriptblock]$Alter, [switch]$Second) {
     $cast = 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5'
     $actions = foreach ($index in 0,1,2) {
         @{ k='command'; step='paid-rider'; unit='rider'; type='UnitUseAbility'; action='Swift'; ability=$cast
@@ -66,10 +66,23 @@ function PaidOrder([scriptblock]$Alter) {
     $run = @{ steps=@(@{ id='paid-rider'; before=@(@{unit='rider';actions=@(0,0,0)})
         result=@{acted=$true; clicked=$true; command=56; result='Success'; action='Swift'; ability=$cast} })
         events=$actions } | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    if ($Second) {
+        $run.steps[0].id = 'paid-second'
+        $run.steps[0].result.PSObject.Properties.Remove('clicked')
+        $run.steps[0].before[0].unit = 'second'
+        foreach ($entry in $run.events) {
+            $entry.step = 'paid-second'
+            if ($entry.k -eq 'command') { $entry.unit = 'second' } else { $entry.caster = 'second' }
+        }
+    }
     & $Alter
-    Assert-KmcPaidCommand $run 'paid-rider' 'rider'
+    Assert-KmcPaidCommand $run $run.steps[0].id $(if ($Second) { 'second' } else { 'rider' })
 }
 PaidCheck 'native Challenge command and delivery' { PaidOrder {} }
+PaidCheck 'direct Challenge by unmounted second actor' { PaidOrder {} -Second }
+PaidCheck 'unmounted still pays' { PaidOrder { $run.events[1].free=$true } -Second } 'paid command'
+PaidCheck 'unmounted never clicks' { PaidOrder { $run.steps[0].result | Add-Member clicked $true } -Second } 'delivery route'
+PaidCheck 'mounted needs the click' { PaidOrder { $run.steps[0].result.clicked=$false } } 'delivery route'
 PaidCheck 'no act' { PaidOrder { $run.events=$run.events[0,2,3] } } 'single paid'
 PaidCheck 'no debit' { PaidOrder { $run.events[1].paid[2]=0 } } 'Swift debit'
 PaidCheck 'wrong action' { PaidOrder { $run.events[1].action='Standard' } } 'paid command'
