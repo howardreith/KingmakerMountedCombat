@@ -170,7 +170,11 @@ namespace KingmakerMountedCombat.Diagnostics
             if (publicRows == null) PublicRowsSteps(service, game, publicRows = new JObject());
             var ended = true;
             try { ended = PublicStepped(); }
-            catch (Exception exception) { publicRows["problem"] = publicEvidence["step"] + ": " + exception.GetType().Name + ": " + exception.Message; }
+            catch (Exception exception)
+            {
+                publicSteps.Clear(); // Do not retry an input while the failed window is closing.
+                publicRows["problem"] = publicEvidence["step"] + ": " + exception.GetType().Name + ": " + exception.Message;
+            }
             if (!ended || createFailures.Count != 0) return;
             if (!publicClosed) { PublicClosed(service); publicClosed = true; createStageStarted = elapsedSeconds; }
             // The window leaves the screen a little later than it closes; the record is taken back in ordinary play.
@@ -195,6 +199,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             PublicMay("the end of the offer");
             publicOffer.Close();
+            var window = Game.Instance.UI.CharacterBuildController;
+            if (window.LevelUpController != null && (!ReferenceEquals(window.LevelUpController, publicSession) || !ReferenceEquals(window.Unit, createHired)))
+                throw new InvalidOperationException("The selector no longer belongs to the run.");
             PublicCloseBuilder();
             PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back");
         }
@@ -353,36 +360,108 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 15);
         }
 
-        // The mouse window builds its class rows once and keeps them. A player opens it for the human, sees the class, takes it, takes the Fighter
-        // instead; then the offer ends, a click on the row still shown changes nothing, and the window shows the class no more.
+        // The control is the stock Fighter row, in the very same window, level,
+        // character and mod set. All choices are previews after the save.
         private void PublicRowsSteps(CavalierClassService service, Game game, JObject into)
         {
             var graph = service.Graph;
             var window = game.UI.CharacterBuildController;
-            var frames = 0;
+            var frames = new JArray();
+            var redraw = new JArray();
             publicEvidence["classRows"] = into;
             into["cavalier"] = graph.Class.AssetGuid;
             into["fighter"] = graph.Fighter.AssetGuid;
-            Action<string> shown = name => into[name] = CavalierPublicSteps.Ids(CavalierPublicSteps.Rows(window).Select(row => row.CharacterClass));
-            Action<BlueprintCharacterClass, string> click = (item, name) => {
+            into["readyFrames"] = frames;
+            into["redrawFrames"] = redraw;
+            Func<bool> ours = () => ReferenceEquals(window, game.UI.CharacterBuildController) && publicSession != null &&
+                ReferenceEquals(window.LevelUpController, publicSession) && ReferenceEquals(window.Unit, createHired) &&
+                ReferenceEquals(publicSession.Unit, createHired);
+            Func<string, JObject> observe = name => {
+                var state = CavalierPublicSteps.WindowState(window);
+                into[name] = state;
+                state["actor"] = window.Unit?.Unit?.UniqueId;
+                state["ownLevel"] = ours();
+                state["shown"] = PublicWindowShown(window);
+                state["selected"] = window.LevelUpController?.State.SelectedClass?.AssetGuid;
+                state["visible"] = CavalierPublicSteps.Ids(CavalierPublicSteps.Rows(window).Select(row => row.CharacterClass));
+                return state;
+            };
+            Func<JObject, bool> open = state => state.Value<bool>("ownLevel") && state.Value<bool>("shown") &&
+                !state.Value<bool>("warmup") && !state.Value<bool>("hidden") && !state.Value<bool>("inSetup") &&
+                state.Value<string>("mode") == "LevelUp";
+            Func<JObject, bool> ready = state => open(state) && state.Value<string>("phase") == "Class" &&
+                state.Value<bool>("unlocked") && state["visible"].Any();
+            Action<BlueprintCharacterClass, string, string> click = (item, name, result) => {
+                var state = observe(name);
+                if (!ready(state)) throw new InvalidOperationException("The class window changed before " + name + ".");
                 var shownRow = CavalierPublicSteps.Rows(window).Single(row => ReferenceEquals(row.CharacterClass, item));
-                if (!CavalierPublicSteps.Clickable(shownRow)) throw new InvalidOperationException("The row of " + item.name + " cannot be clicked.");
+                if (!CavalierPublicSteps.Clickable(shownRow) || ReferenceEquals(publicSession.State.SelectedClass, item))
+                    throw new InvalidOperationException("The row of " + item.name + " cannot be clicked to change the choice.");
+                state["target"] = shownRow.CharacterClass.AssetGuid;
+                if (name == "late") {
+                    publicOffer.Close();
+                    into["withdrawn"] = WithdrawCreatePublication(service);
+                    if (!into.Value<bool>("withdrawn") || !PublicNative(service) || !ours() || !ReferenceEquals(shownRow.CharacterClass, item))
+                        throw new InvalidOperationException("The class was not withdrawn from the same open level.");
+                    // Keep the old row. A disabled or rebound toggle, or a choice
+                    // already lost at withdrawal, cannot prove a stale click.
+                    state["retained"] = shownRow.CharacterClass.AssetGuid;
+                    state["beforeClick"] = publicSession.State.SelectedClass?.AssetGuid;
+                    state["clickable"] = CavalierPublicSteps.Clickable(shownRow);
+                    state["offered"] = CavalierLevelSessions.Offered;
+                    if (!state.Value<bool>("clickable") || !ReferenceEquals(publicSession.State.SelectedClass, graph.Fighter))
+                        throw new InvalidOperationException("The retained row or the Fighter choice changed during withdrawal.");
+                    PublicMay("the stale class row");
+                }
                 CavalierPublicSteps.Click(shownRow);
-                into[name] = window.LevelUpController.State.SelectedClass?.AssetGuid;
+                if (!ours()) throw new InvalidOperationException("The class window changed during " + name + ".");
+                state["after"] = publicSession.State.SelectedClass?.AssetGuid;
+                if (name == "stock") into["rows"] = state["visible"];
+                into[result] = state["after"];
             };
             Then("experience", () => PublicRaise(game, createHired, 2, into));
-            PublicOpenLevel(game, () => createHired);
-            Then("Cavalier row", () => { shown("rows"); click(graph.Class, "afterCavalier"); });
-            Then("Fighter row", () => click(graph.Fighter, "afterFighter"));
-            Then("late row", () => {
-                var late = CavalierPublicSteps.Rows(window).Single(row => ReferenceEquals(row.CharacterClass, graph.Class));
-                publicOffer.Close();
-                into["withdrawn"] = WithdrawCreatePublication(service);
-                CavalierPublicSteps.Click(late);
-                into["afterLateClick"] = window.LevelUpController.State.SelectedClass?.AssetGuid;
+            Then("window", () => {
+                if (window.LevelUpController != null || window.HideInterface || PublicWindowShown(window))
+                    throw new InvalidOperationException("The level-up window is busy or hidden.");
+                EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(createHired, null, null, LevelUpState.CharBuildMode.LevelUp));
+                publicSession = window.LevelUpController;
+                observe("opened");
             });
-            Then("redraw", () => ++frames > 5, 15);
-            Then("rows again", () => shown("rowsAfter"));
+            Then("window rows", () => {
+                var state = observe("last");
+                var frame = state.Value<int>("frame");
+                publicEvidence["window"] = state.Value<string>("phase") + "/" + (window.LevelUpController != null) + "/" + state["visible"].Count();
+                if (!ready(state))
+                {
+                    frames.Clear();
+                    // Some full-profile windows have a controller but no current
+                    // phase. Give native startup six real frames, then try the
+                    // enabled tab once. No retries or synthetic phase changes.
+                    if (frame - into["opened"].Value<int>("frame") >= 6 && into["tabClick"] == null &&
+                        open(state) && state.Value<string>("phase") == null && state.Value<bool>("tab"))
+                    {
+                        into["tabClick"] = state;
+                        PublicMay("the native Class tab");
+                        CavalierPublicSteps.ClickClassTab(window);
+                    }
+                    return false;
+                }
+                if (!frames.Any() || frame > (int)frames.Last) frames.Add(frame);
+                return frames.Count == 6;
+            }, 15);
+            Then("stock Fighter row", () => click(graph.Fighter, "stock", "afterStock"));
+            Then("Cavalier row", () => click(graph.Class, "take", "afterCavalier"));
+            Then("Fighter row", () => click(graph.Fighter, "replace", "afterFighter"));
+            Then("late row", () => click(graph.Class, "late", "afterLateClick"));
+            Then("redraw", () => {
+                var state = observe("redrawn");
+                if (!ready(state)) { redraw.Clear(); return false; }
+                var frame = state.Value<int>("frame");
+                if (!redraw.Any() || frame > (int)redraw.Last) redraw.Add(frame);
+                if (redraw.Count != 6) return false;
+                into["rowsAfter"] = state["visible"];
+                return true;
+            }, 15);
         }
     }
 }

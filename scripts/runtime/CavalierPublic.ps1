@@ -396,16 +396,101 @@ function Assert-KmcPublicChosen($Row, [string]$Order, $Pick, [string]$What, [str
 # What a run could not show, although nothing was wrong: printed with its verdict, never counted as shown.
 $script:KmcPublicNotes = New-Object 'System.Collections.Generic.List[string]'
 
-# The class rows of the native window are reported apart: 'proved', or why not. They never fail the run and are never counted as shown.
+# Only the primary level-up selector supplies visible class rows. Other layers
+# may contain inactive entries and help diagnose a failed transition.
+function Assert-KmcPublicWindow($Rows, [string]$Name, [string]$Actor) {
+    $state = Read-KmcPublic $Rows $Name
+    foreach ($field in 'controller','level','mode','actor','next') {
+        Assert-KmcPublic ((Read-KmcPublic $state $field) -is [string]) "$Name lacks a named $field"
+    }
+    Assert-KmcPublic ($state.controller -ceq 'Kingmaker.UI.LevelUp.CharacterBuildController' -and
+        $state.level -ceq 'Kingmaker.UnitLogic.Class.LevelUp.LevelUpController' -and $state.mode -ceq 'LevelUp' -and
+        $state.actor -ceq $Actor) "$Name has a different actor or controller"
+    Read-KmcPublicFlag $state 'ownLevel' $true
+    foreach ($flag in 'shown','hidden','warmup','inSetup','unlocked','tab') {
+        Assert-KmcPublic ((Read-KmcPublic $state $flag) -is [bool]) "$Name lacks a boolean $flag"
+    }
+    $phase = Read-KmcPublic $state 'phase'
+    $selected = Read-KmcPublic $state 'selected'
+    Assert-KmcPublic (($null -eq $phase -or $phase -is [string]) -and
+        ($null -eq $selected -or ($selected -is [string] -and $selected -cmatch '^[0-9a-f]{32}$'))) "$Name has no class or phase observation"
+    foreach ($source in 'level','levelSecond','creation','creationSecond') {
+        $ids = Read-KmcPublic $state "candidates.$source"
+        Assert-KmcPublic ($ids -is [array] -and !@($ids | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[0-9a-f]{32}$' }).Count) "$Name has no valid $source inventory"
+    }
+    $visible = Read-KmcPublic $state 'visible'
+    Assert-KmcPublic ($visible -is [array] -and !@($visible | Where-Object { $_ -isnot [string] -or $_ -cnotin $state.candidates.level }).Count) "$Name has a row outside the level-up selector"
+    if ($Name -ceq 'opened') { return }
+    Assert-KmcPublic ($state.shown -and !$state.hidden -and !$state.warmup -and !$state.inSetup -and $state.unlocked) "$Name is hidden, setting up or locked"
+    if ($Name -ceq 'tabClick') {
+        Assert-KmcPublic ($state.tab -and $null -eq $phase) 'the Class tab was unavailable or a phase was already active'
+        return
+    }
+    $wanted = [int]($Name -cne 'redrawn')
+    Assert-KmcPublic ($phase -ceq 'Class' -and @($visible | Where-Object { $_ -ceq $KmcPublicFighter }).Count -eq 1 -and
+        @($visible | Where-Object { $_ -ceq $KmcPublicCavalier }).Count -eq $wanted) "$Name lacks the expected visible Fighter and Cavalier counts in Class"
+}
+
+function Assert-KmcPublicWindowFrames($Frames, [int]$Count, [long]$Previous, [string]$Step) {
+    Assert-KmcPublic ($Frames -is [array] -and $Frames.Count -eq $Count) "$Step lacks $Count frame observations"
+    foreach ($frame in $Frames) {
+        Assert-KmcPublic ((Test-KmcManifestJsonInteger $frame) -and $frame -gt $Previous -and $frame -le [int]::MaxValue) "$Step did not advance the Unity frame"
+        $Previous = $frame
+    }
+    return $Previous
+}
+
+# A saved campaign does not prove that the native window worked. Conversely a
+# failed observation after saving cannot invalidate otherwise valid creation.
 function Get-KmcPublicRows($Public) {
-    $rows = Read-KmcPublic $Public 'classRows'
-    if ($null -ne $rows.PSObject.Properties['problem']) { return 'not shown: ' + [string]$rows.problem }
-    foreach ($name in @('rows','rowsAfter','afterCavalier','afterFighter','afterLateClick','withdrawn')) { if ($null -eq $rows.PSObject.Properties[$name]) { return 'not shown: the record lacks ' + $name } }
-    $fighter = '48ac8db94d5de7645906c7d0ad3bcfbd'
-    if (@($rows.rows | Where-Object { $_ -ceq $KmcPublicCavalier }).Count -ne 1 -or $rows.afterCavalier -cne $KmcPublicCavalier) { return 'not shown: the window did not offer the class once and take it' }
-    if ($rows.afterFighter -cne $fighter -or $rows.withdrawn -ne $true -or $rows.afterLateClick -cne $fighter) { return 'not shown: a late click on the old row changed the choice' }
-    if (@($rows.rowsAfter) -cnotcontains $fighter -or @($rows.rowsAfter) -ccontains $KmcPublicCavalier) { return 'not shown: the window kept the class after the offer, or showed no class at all' }
-    return 'proved'
+    try {
+        $rows = Read-KmcPublic $Public 'classRows'
+        if ($null -ne $rows.PSObject.Properties['problem']) { return 'not shown: ' + [string]$rows.problem }
+        if ($null -ne $rows.PSObject.Properties['stillOpen']) { return 'not shown: the window remained open' }
+        $actor = Read-KmcPublic $Public 'saved.sword.id'
+        Assert-KmcPublic ($actor -is [string] -and ![string]::IsNullOrWhiteSpace($actor)) 'the saved Sword has no identity'
+        $fighter = $KmcPublicFighter; $cavalier = $KmcPublicCavalier
+        Assert-KmcPublic ($rows.fighter -is [string] -and $rows.fighter -ceq $fighter -and
+            $rows.cavalier -is [string] -and $rows.cavalier -ceq $cavalier) 'the window identifies different classes'
+        Assert-KmcPublicWindow $rows 'opened' $actor
+        $previous = Assert-KmcPublicWindowFrames (,$rows.opened.frame) 1 -1 'opening'
+        if ($null -ne $rows.PSObject.Properties['tabClick']) {
+            Assert-KmcPublicWindow $rows 'tabClick' $actor
+            $previous = Assert-KmcPublicWindowFrames (,$rows.tabClick.frame) 1 ($previous + 5) 'native tab'
+        }
+        $previous = Assert-KmcPublicWindowFrames $rows.readyFrames 6 $previous 'Class'
+        Assert-KmcPublicWindow $rows 'last' $actor
+        Read-KmcPublicNumber $rows 'last.frame' $previous
+        # Stock control and subject are previews on this one character. Each
+        # next input must see the actual result of the preceding one.
+        foreach ($click in @(
+            @('stock',   $fighter,  $fighter,  'afterStock'),
+            @('take',    $cavalier, $cavalier, 'afterCavalier'),
+            @('replace', $fighter,  $fighter,  'afterFighter'),
+            @('late',    $cavalier, $fighter,  'afterLateClick'))) {
+            $name = $click[0]
+            Assert-KmcPublicWindow $rows $name $actor
+            $state = $rows.$name
+            $previous = Assert-KmcPublicWindowFrames (,$state.frame) 1 $previous $name
+            if ($name -ceq 'stock') { Assert-KmcPublic ($state.selected -cne $fighter) 'Fighter was already selected before the stock control' }
+            else { Assert-KmcPublic ($state.selected -ceq $choice) "$name observed a different prior choice" }
+            $choice = $click[2]
+            $summary = Read-KmcPublic $rows $click[3]
+            Assert-KmcPublic ($state.target -is [string] -and $state.target -ceq $click[1] -and
+                $state.after -is [string] -and $state.after -ceq $choice -and $summary -is [string] -and $summary -ceq $choice) "$name clicked or selected the wrong class"
+        }
+        Read-KmcPublicFlag $rows 'withdrawn' $true
+        Read-KmcPublicFlag $rows 'late.offered' $false
+        Read-KmcPublicFlag $rows 'late.clickable' $true
+        Assert-KmcPublic ($rows.late.retained -is [string] -and $rows.late.retained -ceq $cavalier -and
+            $rows.late.beforeClick -is [string] -and $rows.late.beforeClick -ceq $fighter) 'the withdrawn row or prior choice was lost before the late click'
+        $previous = Assert-KmcPublicWindowFrames $rows.redrawFrames 6 $previous 'redraw'
+        Assert-KmcPublicWindow $rows 'redrawn' $actor
+        Read-KmcPublicNumber $rows 'redrawn.frame' $previous
+        Assert-KmcPublic ($rows.redrawn.selected -ceq $fighter -and (Test-KmcPublicList $rows.rows $rows.stock.visible) -and
+            (Test-KmcPublicList $rows.rowsAfter $rows.redrawn.visible)) 'the last choice or the reported row lists differ from the window'
+        return 'proved'
+    } catch { return 'not shown: ' + $_.Exception.Message }
 }
 
 function Assert-KmcPublicSkills($Public) {
@@ -812,7 +897,11 @@ function Assert-KmcPublicGame($Request, $Game, $Producer) {
     $rows = if ($create) { Get-KmcPublicRows $holder.public } else { '' }
     # Back in ordinary play. Only the level-up window of PUB and BASE may still stand open, shown with the level of the human in it, and then its rows are not proved.
     $mode = Read-KmcPublic $Game 'currentGameMode'; $open = if ($create) { $holder.public.classRows.PSObject.Properties['stillOpen'] } else { $null }
-    $own = $null -ne $open -and $open.Value -is [Management.Automation.PSCustomObject] -and $open.Value.mode -ceq 'FullScreenUi' -and $open.Value.shown -eq $true -and $open.Value.ownLevel -eq $true -and [string]$open.Value.unit -ceq [string]$holder.public.saved.sword.id
+    $own = $null -ne $open -and $open.Value -is [Management.Automation.PSCustomObject] -and
+        $null -ne $holder.public.classRows.PSObject.Properties['problem'] -and $holder.public.classRows.problem -is [string] -and
+        ![string]::IsNullOrWhiteSpace($holder.public.classRows.problem) -and $open.Value.mode -ceq 'FullScreenUi' -and
+        $open.Value.shown -is [bool] -and $open.Value.shown -and $open.Value.ownLevel -is [bool] -and $open.Value.ownLevel -and
+        [string]$open.Value.unit -ceq [string]$holder.public.saved.sword.id
     Assert-KmcPublic ($mode -ceq 'Default' -or ($rows -cne 'proved' -and $mode -ceq 'FullScreenUi' -and $own)) ('it ended in the mode ' + $mode)
     return $rows
 }

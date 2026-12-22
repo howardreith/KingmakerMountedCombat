@@ -25,7 +25,7 @@ public static partial class CavalierChassisProbe
     static bool PublicWorldLoaded { get { return PublicHas("world"); } }
     // What a run does to the game or to a save. After the run has lost its right to go on, none of these may follow.
     static readonly HashSet<string> publicChanges = new HashSet<string> { "TryPrepare", "EnterGame", "LoadNewGame", "LoadGameFromMainMenu", "SaveGame", "Begin", "StartHire", "StartRespec", "CommitOwnLevel", "Commit", "SetClass", "Click", "BringToField", "PublicCast",
-        "PublicClick", "PublicSelect", "PublicRaise", "PublicCloseBuilder", "PublicQuietLevels", "SetEnabled", "Cancel", "window", "resume" };
+        "PublicClick", "PublicSelect", "PublicRaise", "PublicCloseBuilder", "PublicQuietLevels", "SetEnabled", "Cancel", "window", "ClickClassTab", "resume" };
     static void PublicDid(string what) { if (publicChanges.Contains(what)) publicDone.Add(publicFrame + ":" + what); }
 
     static readonly string PublicArea = "c49315fe499f0e5468af6f19242499a2";
