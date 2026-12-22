@@ -817,7 +817,8 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 NeedLoS = true;
-                return childAttack.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted;
+                return childAttack.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted &&
+                    !StillRetreatingForStrikeFacing();
             }
             finally
             {
@@ -841,6 +842,21 @@ namespace KingmakerMountedCombat.Integration
         internal const int MaximumFailedSightGoals = 3;
         private readonly List<Vector3> failedSightGoals = new List<Vector3>();
         private Vector3? currentSightGoal;
+        private bool retreatingFromMinimum;
+
+        // StartChildAttack faces the target. A forward saddle can be outside
+        // PF2's minimum while travelling away and inside again on that turn.
+        // Only keep the existing real-time carrier. Never start a second leg,
+        // change a bound path, or substitute a projection for actual admission.
+        private bool StillRetreatingForStrikeFacing()
+        {
+            if (!retreatingFromMinimum || !currentSightGoal.HasValue || delegatedMove == null ||
+                delegatedMove.IsFinished || !ReferenceEquals(mount.Commands?.GetCommand(CommandType.Move), delegatedMove) ||
+                TurnBased.Controllers.CombatController.IsInTurnBasedCombat()) return false;
+            return childAttack.EvaluateNativeAdmissionAtMountPosition(mount.Position, attackTarget.Position - mount.Position) ==
+                MountedPairNativeAdmissionState.OutsideNativeDistance;
+        }
+
         internal int SightGoalCount { get; private set; }
         internal int FailedSightGoalCount => failedSightGoals.Count;
 
@@ -992,6 +1008,7 @@ namespace KingmakerMountedCombat.Integration
             // enemy makes the problem worse. Reuse the bounded rider-goal search.
             // A bound TB order instead revalidates its own complete path below.
             bool retreat = NeedsReachRetreat();
+            retreatingFromMinimum = retreat;
             if (!chargeMode && (retreat || PointArrivalWithoutStrike(radius)) && TryRiderSightGoal(retreat, out goal))
             {
                 currentSightGoal = goal;
@@ -1583,7 +1600,8 @@ namespace KingmakerMountedCombat.Integration
                 targetSnapshot = attackTarget.Position;
                 initialNativeAdmissionState = childAttack.EvaluateCurrentNativeAdmission();
                 ObserveNativeAdmission(initialNativeAdmissionState);
-                var requiresApproach = initialNativeAdmissionState != MountedPairNativeAdmissionState.Admitted;
+                var requiresApproach = initialNativeAdmissionState != MountedPairNativeAdmissionState.Admitted ||
+                    StillRetreatingForStrikeFacing();
                 approachRequiredAtStart = requiresApproach;
                 // PR-1 review R2-F1: a wrapper installed before the controller saw newer accepted work stops at its start.
                 if (EndIfSupersededBeforeDelivery()) return;
@@ -2306,9 +2324,10 @@ namespace KingmakerMountedCombat.Integration
             // PR-1 review R3-F3: revoked movement cancels only an approach that still needs movement; a strike admissible from the
             // current position releases the exact carrier below and starts (the out-of-range case still ends here).
             // PR-1 round 13 (R12-F3): an automatic order's own decision answers first, so its retirement records its reason once.
-            if (nativeAdmission != MountedPairNativeAdmissionState.Admitted && !chargeMode &&
+            var canRelease = nativeAdmission == MountedPairNativeAdmissionState.Admitted && !StillRetreatingForStrikeFacing();
+            if (!canRelease && !chargeMode &&
                 (EndIfAutomaticOrderNotAdmitted() || EndIfMovementForbiddenAtApproach())) return;
-            if (nativeAdmission == MountedPairNativeAdmissionState.Admitted)
+            if (canRelease)
             {
                 nextApproach = null;
                 // Review R4-F2: perception is rechecked before arrival commits the strike.
