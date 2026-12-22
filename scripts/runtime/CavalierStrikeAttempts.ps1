@@ -91,19 +91,33 @@ $script:KmcOwnRoutes = [ordered]@{
     'cav08-own-cold-32' = 'cav08-plan-own-save-16'
     'cav08-own-cold-33' = 'cav08-plan-own-save-17'
     'cav08-own-cold-34' = 'cav08-plan-own-save-17'
+    'cav08-transfer-cold-01' = 'cav08-plan-own-save-15'
+    'cav08-interrupt-cold-01' = 'cav08-plan-own-save-15'
+    'cav08-recover-cold-01' = 'cav08-plan-own-save-15'
+    'cav08-transfer-cold-02' = 'cav08-plan-own-save-17'
+    'cav08-interrupt-cold-02' = 'cav08-plan-own-save-17'
+    'cav08-recover-cold-02' = 'cav08-plan-own-save-17'
+}
+function Get-KmcCavalierPassage([string]$RunId) {
+    if ($RunId -cnotin $script:KmcOwnRoutes.Keys) { return }
+    switch -CaseSensitive ($RunId.Split('-')[1]) {
+        transfer { 'transfer' }
+        interrupt { 'interruption' }
+        recover { 'recovery' }
+    }
 }
 function Test-KmcMarkWriter([string]$RunId) { return $RunId -clike 'cav08-plan-mark-save-*' -and $RunId -cin $script:KmcOwnRoutes.Values }
 function Test-KmcMarkReload([string]$RunId) { return $RunId -clike 'cav08-mark-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 
-# Cold Lion commands and the paid-mark expiry stimulus need a live launch phase.
+# Cold Lion commands, the paid-mark expiry stimulus and the Q11 mounted sessions need a live launch phase.
 # Do not publish the class, replace an earlier file or adopt a stale authorization.
 function New-KmcLionLaunchPhase([string]$State, [string]$Scenario, [string]$RunId) {
     if ($Scenario -cne 'cavalier-own-cold' -or !(Test-KmcLionReload $RunId)) { throw 'Not an admitted Lion reload.' }
     return New-KmcActiveColdPhase $State $Scenario $RunId
 }
 function New-KmcActiveColdPhase([string]$State, [string]$Scenario, [string]$RunId) {
-    if ($Scenario -cne 'cavalier-own-cold' -or (!(Test-KmcLionReload $RunId) -and !(Test-KmcMarkReload $RunId))) { throw 'Not an admitted active reload.' }
+    if ($Scenario -cne 'cavalier-own-cold' -or (!(Test-KmcLionReload $RunId) -and !(Test-KmcMarkReload $RunId) -and !(Get-KmcCavalierPassage $RunId))) { throw 'Not an admitted active reload.' }
     if (Test-Path -LiteralPath (Join-Path $State 'cavalier-publication-authorization.json') -ErrorAction Stop) { throw 'Unexpected publication authorization on active reload.' }
     $path = Join-Path $State 'cavalier-publication-live.lock'
     return [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)

@@ -265,6 +265,12 @@ namespace KingmakerMountedCombat.Diagnostics
             // A mounted pair's turn and controls settle before the finish reads them.
             wait = OwnReload ? PlanWait(RuntimeRequest.OwnTurns(request.RunId) ? (Func<bool>)OwnAfterTurns : PlanControlsSettled, 20, "the settled pair") : null;
             while (wait?.MoveNext() == true) { PartyCustody(game); yield return null; }
+            if (PassageReload)
+            {
+                var observation = ObservePassage(game, graph);
+                try { while (observation.MoveNext()) yield return null; }
+                finally { (observation as IDisposable)?.Dispose(); }
+            }
         }
 
         // FinishPairedActivation retires the partner context but retains the finalized

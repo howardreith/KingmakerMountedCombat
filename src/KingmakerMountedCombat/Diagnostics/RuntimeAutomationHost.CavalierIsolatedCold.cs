@@ -147,6 +147,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
                 if (ReloadPaidMarks && !PlanHeld()) coldFailures.Add("The active encounter lost its read-only transaction.");
+                if (PassageReload && !PlanHeld()) coldFailures.Add("The active party lost its read-only transaction.");
                 if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
                 if (!PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
                 switch (coldStage)
@@ -252,7 +253,13 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (PublicStepped()) FinishCavalierIsolatedCold();
                         return;
                     case 6:
-                        if (partyCold.MoveNext()) return;
+                        try { if (partyCold.MoveNext()) return; }
+                        catch (OperationCanceledException stop) when (PassageCancelled(stop))
+                        {
+                            // The entire disposable task has unwound. Finish through
+                            // the normal guarded terminal path, without resuming it.
+                            RecordPassageExit(game, service.Graph);
+                        }
                         FinishCavalierIsolatedCold();
                         return;
                     case 4:

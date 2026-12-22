@@ -13,6 +13,7 @@
 # Needs CavalierPublic.ps1, CavalierStrikeAttempts.ps1, CavalierPlan.ps1, CavalierTactician.ps1 and CavalierParty.ps1.
 
 . (Join-Path $PSScriptRoot 'CavalierPaidMarks.ps1')
+. (Join-Path $PSScriptRoot 'CavalierPassage.ps1')
 $script:KmcOwnHorizon = 120.0
 $script:KmcOwnToggle = '3153e7c406cf55eea13e28bfc307300b'
 $script:KmcOwnToggleBuff = '8ed41dab8e42b64cb5709668cde42ed3'
@@ -653,7 +654,7 @@ function Assert-KmcLionRetirement($Producer,$Party) {
 # This freeze observes the native Ranger donor independently of the bond copy.
 # An empty list is evidence only with a resolved donor and a minimal profile.
 function Assert-KmcOwnDonor([string]$RunId, $State) {
-    if ($RunId -cnotin 'cav08-plan-lion-keep-06','cav08-plan-lion-keep-07','cav08-lion-cold-06','cav08-lion-cold-07',
+    if (!(Get-KmcCavalierPassage $RunId) -and $RunId -cnotin 'cav08-plan-lion-keep-06','cav08-plan-lion-keep-07','cav08-lion-cold-06','cav08-lion-cold-07',
         'cav08-plan-lion-keep-08','cav08-plan-lion-keep-09','cav08-plan-lion-keep-10','cav08-plan-lion-keep-11',
         'cav08-lion-cold-08','cav08-lion-cold-09','cav08-lion-cold-10','cav08-lion-cold-11',
         'cav08-plan-own-save-12','cav08-plan-own-save-13','cav08-plan-own-save-14','cav08-plan-own-save-15','cav08-plan-own-save-16','cav08-plan-own-save-17','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26',
@@ -979,6 +980,7 @@ function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
           Assert-KmcOwnRoster $p.final $p.first $until 'the final record' -Whole; Assert-KmcOwnReturned $p.first $p.final; [void](Assert-KmcOwnPair $p.final 'the final record' $pair -Seated:(!$turns)) }
         { Assert-KmcPartyPeace $p.peace }
     ) @('identity','loaded state','continuity','pair','answer','ends','guard')
+    Assert-KmcCavalierPassage $Request $Cold
 }
 
 # A cold run against its one save run: the same state and the same pair, at a clock the save run wrote.
@@ -1263,10 +1265,12 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
               Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0] -Minimal:(Test-KmcOwnMinimal $Request.runId)
               Assert-KmcLionRetirement $Producer $p
           }
-          elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26',
+          elseif ((Get-KmcCavalierPassage $Request.runId) -or $Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26',
             'cav08-own-cold-27','cav08-own-cold-28','cav08-own-cold-29','cav08-own-cold-30','cav08-own-cold-31','cav08-own-cold-32','cav08-own-cold-33','cav08-own-cold-34' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {
               Assert-KmcOwnWeaponFocus $Producer.plan @($q.atSave,$q.committed,$p.first,$p.settled,$p.later,$p.final)
           }
+          $kind = Get-KmcCavalierPassage $Request.runId
+          if ($kind -and ($null -eq $Witness -or $p.$kind.pid -ne $Witness.readerProcess)) { throw 'The passage process differs from its loader.' }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }
           Assert-KmcOwnSame $expected $p.first $until 'the save and load' -Whole }
         { $saved = Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock'

@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private double? savesLeftSince;
 
         // By the declared scenario: a public run has its offer only after its first stages.
-        private bool DrainsSaves => CavalierPublic.Is(request.Scenario) || request.Scenario == RuntimeRequest.CavalierPlanScenario;
+        private bool DrainsSaves => CavalierPublic.Is(request.Scenario) || request.Scenario == RuntimeRequest.CavalierPlanScenario || PassageReload;
 
         // Only the finish is called any more. A plan has its own cleanup after the wait, which a later frame may still have to continue.
         private bool OnlyFinish => savesWaiting || runEnding && CavalierPublic.Is(request.Scenario);
@@ -42,6 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             working = true;
             if (IsLoadingProcessActive()) return "the game is loading or saving";
+            if (PassageReload && PassageQueued()) return "the area load is queued";
             // A save that this mod lets wait for running actions: the game says that it does not load, and nothing is written yet.
             if (SaveWaits()) return "a save waits for the world to settle";
             if (persistence != null && persistence.HasSaveAdmissionFence) return "a save is admitted and not ended";

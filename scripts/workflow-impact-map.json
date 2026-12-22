@@ -821,6 +821,7 @@
       "title": "Cavalier own state over a save: the plan's save step and the cold runs (Sprint 08)",
       "paths": [
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierOwn.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPassage.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.SaveDrain.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierParty.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs",
@@ -828,6 +829,8 @@
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
         "scripts/runtime/CavalierOwn.ps1",
+        "scripts/runtime/CavalierPassage.ps1",
+        "scripts/Test-CavalierPassage.ps1",
         "scripts/runtime/CavalierPaidMarks.ps1",
         "scripts/Test-CavalierPaidMarks.ps1",
         "scripts/runtime/CavalierColdSource.ps1",
@@ -840,6 +843,7 @@
       ],
       "focusedTests": [
         "Test-CavalierOwn.ps1",
+        "Test-CavalierPassage.ps1",
         "Test-CavalierPaidMarks.ps1",
         "Test-CavalierPlan.ps1",
         "Test-CavalierPartyReader.ps1",
@@ -847,6 +851,7 @@
         "Test-CavalierIsolatedCreate.ps1"
       ],
       "nativeRoutes": [
+        "cavalier-own-cold runs cav08-transfer-cold, cav08-interrupt-cold and cav08-recover-cold, suffix 01 from own-save-15 or 02 from own-save-17. Use a separate verified transaction per run. Check restoration before cold recovery.",
         "cavalier-plan runs cav08-plan-own-save-01 and -02: a level 15 Lion and a level 8 Paw with spent uses and running effects, one guarded Manual out of combat, every effect to its end",
         "cavalier-own-cold: a fresh process loads that Manual read-only and records the same state from the first eligible frame to the last effect's end, in real time (cav08-own-cold-01, -02) or turn by turn (cav08-own-cold-03, -04)"
       ],

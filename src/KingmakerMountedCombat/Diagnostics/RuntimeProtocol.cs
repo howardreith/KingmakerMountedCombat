@@ -125,6 +125,16 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
         internal static bool MarkWriter(string run) => run == "cav08-plan-mark-save-01" || run == "cav08-plan-mark-save-02" || run == "cav08-plan-mark-save-03" || run == "cav08-plan-mark-save-04";
         internal static bool LoadsMark(string run) => MarkWriter(OwnProducer(run));
+        internal static string Passage(string run)
+        {
+            switch (run)
+            {
+                case "cav08-transfer-cold-01": case "cav08-transfer-cold-02": return "transfer";
+                case "cav08-interrupt-cold-01": case "cav08-interrupt-cold-02": return "interruption";
+                case "cav08-recover-cold-01": case "cav08-recover-cold-02": return "recovery";
+                default: return null;
+            }
+        }
         private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal ||
             run == SkillsMinimal || run == DonorMinimal || run == R5Minimal || run == R5MinimalRetry || run == R5LionMinimal || run == R5LionMinimalRetry;
         internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent ||
@@ -153,6 +163,7 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-own-cold-31" || run == "cav08-own-cold-32" ? R5MinimalRetry :
             run == "cav08-own-cold-33" || run == "cav08-own-cold-34" ? R5PresentRetry :
             run == "cav08-lion-cold-10" ? R5LionMinimalRetry : run == "cav08-lion-cold-11" ? R5LionPresentRetry :
+            Passage(run) != null ? (run.EndsWith("-01", StringComparison.Ordinal) ? R5Present : R5PresentRetry) :
             run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
