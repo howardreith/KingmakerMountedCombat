@@ -214,7 +214,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ownUntil = game.TimeController.GameTime.TotalSeconds + OwnHorizon;
             party["first"] = PartyLook(game, graph, PartyUnits(game, request.CavalierCold.ChargeTargetId));
             // The loaded pause is recorded (first.paused); the run itself is unpaused and its finish paused (PartyPeace).
-            coldPause = game.IsPaused;
+            coldPause = ReloadPaidMarks || game.IsPaused;
             game.IsPaused = false;
         }
 
@@ -222,6 +222,13 @@ namespace KingmakerMountedCombat.Diagnostics
         // in real time and the final state.
         private IEnumerator PartyColdRun(Game game, CavalierClassGraph graph)
         {
+            if (ReloadPaidMarks)
+            {
+                var probe = ReadPaidMarks(game, graph);
+                try { while (probe.MoveNext()) yield return null; }
+                finally { (probe as IDisposable)?.Dispose(); }
+                yield break;
+            }
             var all = PartyUnits(game, request.CavalierCold.ChargeTargetId);
             party["settled"] = PartyLook(game, graph, all);
             var started = elapsedSeconds;

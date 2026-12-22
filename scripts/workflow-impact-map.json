@@ -828,6 +828,8 @@
         "src/KingmakerMountedCombat/Diagnostics/IsolatedCampaignColdIsolation.cs",
         "src/KingmakerMountedCombat/Diagnostics/CavalierCombatFixtureAdmission.cs",
         "scripts/runtime/CavalierOwn.ps1",
+        "scripts/runtime/CavalierPaidMarks.ps1",
+        "scripts/Test-CavalierPaidMarks.ps1",
         "scripts/runtime/CavalierColdSource.ps1",
         "scripts/runtime/CavalierStrikeAttempts.ps1",
         "scripts/runtime/cavalier-plans/own-save.json",
@@ -838,6 +840,7 @@
       ],
       "focusedTests": [
         "Test-CavalierOwn.ps1",
+        "Test-CavalierPaidMarks.ps1",
         "Test-CavalierPlan.ps1",
         "Test-CavalierPartyReader.ps1",
         "Test-CavalierChallengeFixture.ps1",

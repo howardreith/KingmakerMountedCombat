@@ -578,9 +578,13 @@ namespace KingmakerMountedCombat.Diagnostics
             var spec = (JObject)planDocument["targets"][(string)step["target"]];
             var first = fixtureTargets?.Target == null;
             if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
-            var kept = (bool?)step["peace"] == true;
+            var fight = RuntimeRequest.MarkWriter(request.RunId);
+            if (fight && (step["peace"] != null || (string)step["target"] != "kept" || (string)step["as"] != "t-kept" ||
+                spec.Count != 1 || (string)spec["blueprint"] != MarkFoe || planKept != null || partyPeaceHeld))
+                throw new InvalidOperationException("Only the declared persistent encounter can enter this save");
+            var kept = fight || (bool?)step["peace"] == true;
             if (kept && (!first || !PlanPeace(game))) throw new InvalidOperationException("The hostile of the save needs a quiet world");
-            if (kept) PartyPeace(true);
+            if (kept && !fight) PartyPeace(true);
             fixtureAdmission.DeclarePlanTarget(!first, PlanBlueprint<BlueprintUnit>(spec["blueprint"]).AssetGuid);
             var service = new DiagnosticCombatTargetService(logger);
             if (first) fixtureTargets = service; else challengeBystander = service;
@@ -601,7 +605,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["stats"] = PlanStats(target, StatType.AC, StatType.HitPoints, StatType.SaveWill, StatType.SaveFortitude, StatType.SaveReflex, StatType.BaseAttackBonus),
                 ["features"] = new JArray(target.Descriptor.Progression.Features.Enumerable.Select(f => (object)CavalierPlanTrace.Of(f.Blueprint)).ToArray()) };
             yield return PlanWait(() => service.PrepareForPlayerClick(target), 20, "a targetable hostile");
-            if (kept) { planKept = target; yield break; }
+            if (kept) { planKept = target; if (!fight) yield break; }
             // Only the two opening fixtures issue their native order before
             // establishing the encounter. All other plans still start in combat.
             if (OpeningChargePlan) yield break;

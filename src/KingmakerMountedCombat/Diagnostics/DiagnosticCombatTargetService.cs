@@ -1110,6 +1110,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Failed typed faction switch");
         }
 
+        internal bool OwnsPersistentTarget(UnitEntityData unit) =>
+            unit != null && ReferenceEquals(unit, target) && borrowedNativeFaction && !TargetDurabilityLeaseAcquired &&
+            ReferenceEquals(unit.Faction, runtimeFaction) && runtimeFaction.AlwaysEnemy && OwnsWithdrawalGroup() &&
+            ReferenceEquals(ResourcesLibrary.TryGetBlueprint<BlueprintFaction>(runtimeFaction.AssetGuid), runtimeFaction) &&
+            ReferenceEquals(ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(unit.Blueprint.AssetGuid), unit.Blueprint);
+
         private bool OwnsWithdrawalGroup() =>
             runtimeGroup != null && !runtimeGroup.Disposed && !runtimeGroup.IsPlayerParty &&
             runtimeGroupId == CreatedRuntimeGroupId && runtimeGroup.Id == runtimeGroupId && target.GroupId == runtimeGroupId &&

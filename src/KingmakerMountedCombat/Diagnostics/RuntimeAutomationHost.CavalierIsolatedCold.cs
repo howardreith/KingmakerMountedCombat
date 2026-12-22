@@ -180,7 +180,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         }
                         coldStage = 3; coldStageStarted = elapsedSeconds;
                         if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId)) OpenArmorProbe();
-                        if (PartyReload) { coldEvidence["party"] = party; PartyPeace(true); }
+                        if (PartyReload) { coldEvidence["party"] = party; if (!ReloadPaidMarks) PartyPeace(true); }
                         if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;

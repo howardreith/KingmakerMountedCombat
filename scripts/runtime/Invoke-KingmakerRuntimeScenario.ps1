@@ -442,8 +442,9 @@ $cavalierLiveStream=$null
 $cavalierAuthorizationIssued=$false
 $cavalierLiveCreated=$false
 $lionColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcLionReload $RunId)
-if ($lionColdPhase -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
-    throw 'An earlier Cavalier launch phase or authorization needs verification before the Lion reload.'
+$markColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcMarkReload $RunId)
+if (($lionColdPhase -or $markColdPhase) -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
+    throw 'An earlier Cavalier launch phase or authorization needs verification before the active reload.'
 }
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
 # asked, so a refused shape is never recorded as a native attempt of the sprint batch.
@@ -1425,6 +1426,9 @@ try{
         # The launch phase itself: held open with write access until settlement begins (closing a handle cannot fail).
         $cavalierAuthorizationIssued=$true
         $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
+        $cavalierLiveCreated=$true
+    } elseif ($markColdPhase) {
+        $cavalierLiveStream=New-KmcActiveColdPhase $runtimeState $Scenario $actualRunId
         $cavalierLiveCreated=$true
     } elseif ($lionColdPhase) {
         # Same immediate revocation on failure and settlement. No publication token.

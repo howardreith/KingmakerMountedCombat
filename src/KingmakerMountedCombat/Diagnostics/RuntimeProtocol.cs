@@ -119,7 +119,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent || run == DonorMinimal || run == DonorPresent;
         internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
         private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal || run == SkillsMinimal || run == DonorMinimal;
-        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent || run == SkillsPresent || KeepsLion(run) || CleanWriter(run);
+        internal static bool MarkWriter(string run) => run == "cav08-plan-mark-save-01" || run == "cav08-plan-mark-save-02" || run == "cav08-plan-mark-save-03" || run == "cav08-plan-mark-save-04";
+        internal static bool LoadsMark(string run) => MarkWriter(OwnProducer(run));
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent || run == SkillsPresent || KeepsLion(run) || CleanWriter(run) || MarkWriter(run);
         internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10" ||
             run == "cav08-own-cold-20" || run == "cav08-own-cold-22" || run == "cav08-own-cold-24" || run == "cav08-own-cold-26";
         internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
@@ -133,6 +135,10 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-own-cold-23" || run == "cav08-own-cold-24" ? SkillsMinimal :
             run == "cav08-own-cold-25" || run == "cav08-own-cold-26" ? SkillsPresent :
             run == "cav08-lion-cold-06" ? DonorMinimal : run == "cav08-lion-cold-07" ? DonorPresent :
+            run == "cav08-mark-cold-01" ? "cav08-plan-mark-save-01" :
+            run == "cav08-mark-cold-02" ? "cav08-plan-mark-save-02" :
+            run == "cav08-mark-cold-03" ? "cav08-plan-mark-save-03" :
+            run == "cav08-mark-cold-04" ? "cav08-plan-mark-save-04" :
             run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";

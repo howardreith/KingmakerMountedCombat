@@ -178,6 +178,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanSave(Game game, CavalierClassGraph graph, JObject result)
         {
             if (!fixtureAdmission.OwnSave) throw new InvalidOperationException("This plan declares no save");
+            if (RuntimeRequest.MarkWriter(request.RunId))
+            {
+                yield return SavePaidMarks(game, graph, result);
+                yield break;
+            }
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = new[] { PlanPeace(game), PlanIdle(), PlanControlsSettled(), planTrace.Unused == 0, planMode?.TemporaryValue == false, !game.IsPaused, !CavalierDialogShown(), !game.CutsceneLock,

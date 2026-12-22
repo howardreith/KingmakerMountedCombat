@@ -12,6 +12,7 @@
 # the candidate in CavalierPublic.ps1.
 # Needs CavalierPublic.ps1, CavalierStrikeAttempts.ps1, CavalierPlan.ps1, CavalierTactician.ps1 and CavalierParty.ps1.
 
+. (Join-Path $PSScriptRoot 'CavalierPaidMarks.ps1')
 $script:KmcOwnHorizon = 120.0
 $script:KmcOwnToggle = '3153e7c406cf55eea13e28bfc307300b'
 $script:KmcOwnToggleBuff = '8ed41dab8e42b64cb5709668cde42ed3'
@@ -731,6 +732,11 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     if ((Test-KmcOwnWriter ([string]$Request.runId)) -ne ($steps.Count -eq 1) -or $steps.Count -gt 1) { throw 'The declared writer and the save step do not belong together.' }
     if ($steps.Count -eq 0) { if ($null -ne (Get-KmcPlanField $Fixture 'checkpoint') -or $null -ne (Get-KmcPlanField $Fixture 'foe') -or $null -ne (Get-KmcPlanField $Plan 'peace')) { throw 'A plan without a save step carries a save.' }; return }
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
+    if (Test-KmcMarkWriter $Request.runId) {
+        Assert-KmcPaidWriter $Request $Fixture $Plan $Run $result
+        Assert-KmcOwnCheckpoint $cp $src $at $done -InCombat
+        return
+    }
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm
     foreach ($sample in $at,$done) { Assert-KmcOwnDonor $Request.runId $sample }
     $until = [double]$at.gameSeconds + $script:KmcOwnHorizon; Set-KmcOwnProtected $at 'the record at the save'
@@ -770,6 +776,11 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     [void](Assert-KmcOwnPair $at 'the record at the save' $pair -Seated); [void](Assert-KmcOwnPair $done 'the record after the write' $pair -Seated)
     $kept = @($Run.plan.steps | Where-Object { $_.do -ceq 'spawn' -and (Get-KmcPlanField $_ 'peace') })
     if ($kept.Count -ne 1 -or $Fixture.foe.id -cne $Run.units.([string]$kept[0].as).id -or (@($at.units | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') -cne (@((@($Run.party) + [string]$kept[0].as) | ForEach-Object { [string]$Run.units.$_.id } | Sort-Object) -join ',')) { throw 'The save does not hold the party and its one kept hostile.' }
+    Assert-KmcOwnCheckpoint $cp $src $at $done
+    Assert-KmcPartyPeace $Plan.peace
+}
+
+function Assert-KmcOwnCheckpoint($cp, $src, $at, $done, [switch]$InCombat) {
     foreach ($field in 'requestedFrame','completedFrame','nativeNumber','loads','writes','callbacks') {
         if (!(Test-KmcPlanInteger $cp.$field) -or $cp.$field -lt 0) { throw "Invalid $field for the one declared checkpoint." }
     }
@@ -777,10 +788,9 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
         $cp.manual.fileName -isnot [string] -or $cp.manual.internalName -isnot [string] -or $cp.manual.sha256 -isnot [string] -or
         $cp.manual.gameId -isnot [string] -or $cp.manual.area -isnot [string] -or $cp.inputSha256 -isnot [string] -or
         $cp.manual.fileName -cne $script:KmcOwnLeaf -or $cp.manual.internalName -cne 'KMC_CAV_OWN' -or $cp.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or -not (Test-KmcPlanInteger $cp.manual.length) -or $cp.manual.length -le 0 -or
-        $cp.manual.gameId -cne $src.gameId -or $cp.manual.area -cne $src.area -or $cp.inputSha256 -cne $src.sha256 -or $cp.inCombat -ne $false -or $cp.saveAllowed -ne $true -or $cp.nativeNumber -ne 2 -or
+        $cp.manual.gameId -cne $src.gameId -or $cp.manual.area -cne $src.area -or $cp.inputSha256 -cne $src.sha256 -or $cp.inCombat -ne [bool]$InCombat -or $cp.saveAllowed -ne $true -or $cp.nativeNumber -ne 2 -or
         $cp.loads -ne 1 -or $cp.writes -ne 1 -or $cp.callbacks -ne 1 -or $cp.requestedFrame -ne $at.frame -or $cp.completedFrame -lt $cp.requestedFrame -or $done.frame -lt $cp.completedFrame) { throw 'The guarded Manual is not the one declared checkpoint, written on the frame of its record.' }
     if ((ConvertTo-Json $cp.before -Depth 8 -Compress) -cne (ConvertTo-Json $cp.after -Depth 8 -Compress)) { throw 'Saving changed the foundation owner.' }
-    Assert-KmcPartyPeace $Plan.peace
 }
 
 # The owners of the mounted controls at the finish of a cold run: everybody with a companion.
@@ -933,6 +943,7 @@ function Assert-KmcOwnAnswer($Answer, $Later, $Pair, [double]$Until) {
 
 # One cold run by itself.
 function Assert-KmcCavalierOwnColdEvidence($Request, $Cold) {
+    if (Test-KmcMarkReload $Request.runId) { Assert-KmcPaidCold $Request $Cold; return }
     if (Test-KmcLionReload $Request.runId) { Assert-KmcLionCold $Request $Cold; return }
     $p = $Cold.party; $turns = Test-KmcOwnTurns $Request.runId
     Invoke-KmcPartySteps @(
@@ -1238,6 +1249,7 @@ function Assert-KmcMammothLoad($Request,$Producer,$Game,$Witness) {
 }
 
 function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null) {
+    if (Test-KmcMarkReload $Request.runId) { Assert-KmcPaidLineage $Request $Cold $Producer $Witness; return }
     $p = $Cold.party; $step = @($Producer.plan.steps | Where-Object { $_.do -ceq 'save' }); $q = if ($step.Count -eq 1) { $step[0].result } else { $null }
     Invoke-KmcPartySteps @(
         { if ($null -eq $q -or !(Test-KmcOwnPair $Request.runId $Request.cavalierCold.producerRunId) -or $Producer.runId -cne $Request.cavalierCold.producerRunId -or $Producer.foe.id -cne $p.hostile -or

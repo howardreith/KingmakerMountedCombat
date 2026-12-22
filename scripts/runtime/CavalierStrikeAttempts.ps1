@@ -71,14 +71,24 @@ $script:KmcOwnRoutes = [ordered]@{
     'cav08-own-cold-26' = 'cav08-plan-own-save-13'
     'cav08-lion-cold-06' = 'cav08-plan-lion-keep-06'
     'cav08-lion-cold-07' = 'cav08-plan-lion-keep-07'
+    'cav08-mark-cold-01' = 'cav08-plan-mark-save-01'
+    'cav08-mark-cold-02' = 'cav08-plan-mark-save-02'
+    'cav08-mark-cold-03' = 'cav08-plan-mark-save-03'
+    'cav08-mark-cold-04' = 'cav08-plan-mark-save-04'
 }
+function Test-KmcMarkWriter([string]$RunId) { return $RunId -clike 'cav08-plan-mark-save-*' -and $RunId -cin $script:KmcOwnRoutes.Values }
+function Test-KmcMarkReload([string]$RunId) { return $RunId -clike 'cav08-mark-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 
-# Only the cold Lion consumer resumes active orders inside its load-only scope.
+# Cold Lion commands and the paid-mark expiry stimulus need a live launch phase.
 # Do not publish the class, replace an earlier file or adopt a stale authorization.
 function New-KmcLionLaunchPhase([string]$State, [string]$Scenario, [string]$RunId) {
     if ($Scenario -cne 'cavalier-own-cold' -or !(Test-KmcLionReload $RunId)) { throw 'Not an admitted Lion reload.' }
-    if (Test-Path -LiteralPath (Join-Path $State 'cavalier-publication-authorization.json') -ErrorAction Stop) { throw 'Unexpected publication authorization on Lion reload.' }
+    return New-KmcActiveColdPhase $State $Scenario $RunId
+}
+function New-KmcActiveColdPhase([string]$State, [string]$Scenario, [string]$RunId) {
+    if ($Scenario -cne 'cavalier-own-cold' -or (!(Test-KmcLionReload $RunId) -and !(Test-KmcMarkReload $RunId))) { throw 'Not an admitted active reload.' }
+    if (Test-Path -LiteralPath (Join-Path $State 'cavalier-publication-authorization.json') -ErrorAction Stop) { throw 'Unexpected publication authorization on active reload.' }
     $path = Join-Path $State 'cavalier-publication-live.lock'
     return [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
 }

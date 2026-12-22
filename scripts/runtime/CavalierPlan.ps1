@@ -168,7 +168,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
                 if ($live.Count -ge 2) { Fail "$where would be a third hostile." }
                 # The hostile that goes into a save appears alone, under the guard that keeps the peace, and nobody fights beside it.
-                if (Get-KmcPlanField $step 'peace') { if ($turns -or $live.Count) { Fail "$where needs real time and no other hostile." }; $kept = [string]$step.as } elseif ($kept) { Fail "$where breaks the peace of $kept." }
+                if ($Plan.name -ceq 'mark-save') {
+                    if ($turns -or $live.Count -or $null -ne $step.PSObject.Properties['peace'] -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
+                        (@(Get-KmcPlanNames $Plan.targets.kept) -join ',') -cne 'blueprint' -or $Plan.targets.kept.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9') { Fail "$where needs the one persistent encounter." }
+                    $kept = [string]$step.as
+                } elseif (Get-KmcPlanField $step 'peace') { if ($turns -or $live.Count) { Fail "$where needs real time and no other hostile." }; $kept = [string]$step.as } elseif ($kept) { Fail "$where breaks the peace of $kept." }
                 $known.Add([string]$step.as); $live.Add([string]$step.as)
             }
             'attack' {

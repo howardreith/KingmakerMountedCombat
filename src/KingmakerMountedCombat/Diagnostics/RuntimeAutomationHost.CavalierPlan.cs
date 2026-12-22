@@ -146,7 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
             // The declared writer, its declared leaf and one save step belong together; each alone is refused.
             var writes = RuntimeRequest.OwnWriter(run);
-            if (writes && selected.Name != (RuntimeRequest.KeepsLion(run) ? "lion-keep" : "own-save") || (string)rows[0]["save"] != (writes ? CavalierColdSource.OwnLeaf : null) || document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0))
+            if (writes && selected.Name != (RuntimeRequest.MarkWriter(run) ? "mark-save" : RuntimeRequest.KeepsLion(run) ? "lion-keep" : "own-save") || (string)rows[0]["save"] != (writes ? CavalierColdSource.OwnLeaf : null) || document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0))
                 throw new InvalidOperationException("The plan's save step, its declared leaf and the run do not belong together");
             return document;
         }
