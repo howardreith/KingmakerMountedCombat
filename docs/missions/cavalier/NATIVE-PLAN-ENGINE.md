@@ -57,6 +57,10 @@ Every native die goes through the private `RulebookEvent.Dice.D(int, DiceType)`.
 
 An attack or charge reserves its declarations until readiness. The result's `issued` is the event count when the driver armed the order. Its `order` is the native command that struck, with `alsoOrder` for a second order given in the same frame. For a mounted click the driver follows the accepted pair order, including the companion's later bite during a declared wait. A separate opportunity can act during the wait or the approach without spending those dice or ending the order. A step that deliberately requests an opportunity binds the command returned by that request.
 
+On foot the stock Charge shell owns an execution context. At `AddToQueueFirst` the observer requires both that context and the exact `UnitAttack` stored in the active `AbilityCustomCharge` delivery. Each act of that child records its `shell`. A mounted strike requires the pair's `MountedPairAttackCommand`.
+
+An opportunity's attack rule is identified at its command's own trigger. A teamwork feat's `request` records every attempt, including those intercepted by Steal Glory. Native list insertion sets `accepted`. When the engagement tick successfully gives a command, that request records its `command`, and the command identifies the request by event number. The request's `answer` identifies the roll that used the declared die. A refused request or a replacement command grants no such link. Commands given through `CavalierOpportunity` retain their own originating `cause`.
+
 The first attack die belongs to the ordered actor, target, attack kind and swing. Pounce advances through the numbered swings on the same charge command. Confirmation belongs to the corresponding roll and repeated damage values belong to the same damage calculation. An extra declared reaction must answer an earlier bound roll. The reader checks rule identities and their event order even when two dice have the same value. Use the frozen reader for earlier traces without the order boundary.
 
 ## Trace

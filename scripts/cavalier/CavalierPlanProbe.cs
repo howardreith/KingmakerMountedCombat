@@ -437,6 +437,8 @@ public static class CavalierPlanProbe
         try
         {
             dispatched.Clear(); var result = new JObject(); string ended = null; int checks = 0;
+            trace.GetType().GetMethod("BeginStep", F).Invoke(trace, new object[] {
+                new JObject { { "id", "draining" }, { "do", "attack" }, { "actor", "main" }, { "target", "t1" }, { "also", "owner" } }, result });
             var step = (IEnumerator)type.GetMethod("PlanAttack", F).Invoke(host, new object[] { main, foe, false, false, owner, false, false, result });
             var flat = (IEnumerator)type.GetMethod("PlanFlatten", F).Invoke(null, new object[] { step, (Action)(() => { if (dispatched.Count == 2 && ++checks > 2) throw new InvalidOperationException("custody"); }) });
             try { while (flat.MoveNext()) { } } catch (InvalidOperationException error) { ended = error.Message; } ((IDisposable)flat).Dispose();

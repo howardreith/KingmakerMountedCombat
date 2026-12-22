@@ -325,7 +325,7 @@ public static partial class CavalierChassisProbe
         JToken State(string name) { return (JToken)traceType.GetMethod("State", F).Invoke(trace, new object[] { units[name] }); }
         JArray Events { get { return (JArray)Get(trace, "Events"); } }
         static int Id(object value) { return (int)K("KingmakerMountedCombat.Diagnostics.CavalierPlanTrace").GetMethod("Id", F).Invoke(null, new[] { value }); }
-        UnitCommand OrderOf(RuleAttackWithWeapon attack) { return attack.IsAttackOfOpportunity ? attack.Initiator.Commands.Free : delivering != null && ReferenceEquals(delivering.LastAttackRule, attack) ? delivering : null; }
+        UnitCommand OrderOf(RuleAttackWithWeapon attack) { return delivering != null && ReferenceEquals(delivering.LastAttackRule, attack) ? delivering : null; }
         void ArmOrder(string by, string at, Func<UnitCommand> current) { traceType.GetMethod("ArmAttack", F).Invoke(trace, new object[] { units[by], units[at], current }); }
         int PlanAttacks { get { return (int)traceType.GetProperty("PlanAttacks", F).GetValue(trace, null); } }
 
@@ -378,11 +378,33 @@ public static partial class CavalierChassisProbe
             if (OrderStubs.TurnBased) return;
             for (var c = units[name].CombatState.Cooldown; c.Initiative > 0f || (swift ? c.SwiftAction : c.StandardAction) > 0f || full && c.MoveAction > 0f; ) Pass(0.1);
         }
+        bool substituted;
         void Frame()
         {
             var live = units.Where(u => !gone.Contains(u.Key) && u.Value.Descriptor.State.IsConscious).Select(u => u.Value).ToArray();
             foreach (var unit in live) foreach (var other in live) if (OrderStubs.Party.Contains(unit) != OrderStubs.Party.Contains(other)) { if (unit.IsEngage(other)) unit.CombatState.Engage(other); else if (unit.CombatState.IsEngage(other)) unit.CombatState.Disengage(other); }
-            game.CombatEngagementController.Tick(); foreach (var unit in live) InvokeOn(actions, "TickOnUnit", unit);
+            game.CombatEngagementController.Tick();
+            if (!substituted && (orderFault == "request-suppressed" || orderFault == "request-replaced"))
+            {
+                // The request at crit-ally is for the same ally and foe as this incidental
+                // reaction. Only the exact command native issued on that request may be forced.
+                var ask = Events.FirstOrDefault(e => (string)e["step"] == "crit-ally" && (string)e["k"] == "request" && (string)e["unit"] == "owner");
+                if (ask != null)
+                {
+                    var owner = units["owner"]; var foe = units["t-foe"];
+                    if (orderFault == "request-suppressed")
+                    {
+                        if ((bool)ask["accepted"] || !owner.CombatState.AttackOfOpportunity(foe, false)) throw new InvalidOperationException("missing incidental answer after suppression");
+                    }
+                    else
+                    {
+                        if ((int?)ask["command"] != Id(owner.Commands.Free)) throw new InvalidOperationException("missing accepted request to replace");
+                        owner.Commands.Run(new UnitAttackOfOpportunity(foe));
+                    }
+                    substituted = true;
+                }
+            }
+            foreach (var unit in live) InvokeOn(actions, "TickOnUnit", unit);
         }
         void Fight(bool on)
         {
@@ -520,27 +542,49 @@ public static partial class CavalierChassisProbe
             if (held.Index < held.Count) { if (gone >= Strikes + 6.0 / held.Count * held.Index) { Strike(held); if (held.Index == held.Count) Phase(held.Command, false, UnitCommand.ResultType.Success); } }
             else if (held.Actor.CombatState.Cooldown.StandardAction <= 0f) held = Once(Who(held.Actor));
         }
+        // Supply the iterator and command the two stock delivery routines would hand to the
+        // enqueue observer. Exercise the real identity checks without moving a Unity view.
+        void StockChild(UnitEntityData actor, UnitEntityData target, UnitUseAbility shell, UnitAttack command)
+        {
+            InvokeOn(trace, "ArmStockCharge", actor, target, shell);
+            var process = Blank(typeof(AbilityExecutionProcess)); var context = Blank(typeof(AbilityExecutionContext));
+            CavalierChassisProbe.Put(process, "Context", context); CavalierChassisProbe.Put(shell, "ExecutionProcess", process);
+            Act(shell, UnitCommand.ResultType.None);
+            var delivery = Blank(typeof(AbilityCustomCharge).GetNestedType("<Deliver>d__2", F));
+            SetMember(delivery, "context", orderFault == "stock-context" ? Blank(typeof(AbilityExecutionContext)) : context);
+            command.IsCharge = true;
+            SetMember(delivery, "<attack>5__6", orderFault == "stock-replaced" ? Blank(typeof(UnitAttack)) : command);
+            Invoke(traceType, "Delivering", delivery, null);
+            try { Invoke(traceType, "Enqueued", actor.Commands, command); }
+            finally { Invoke(traceType, "DeliveredCharge", new object[] { null }); }
+        }
         Order Begin(string by, string at, bool charge, JObject result)
         {
             var actor = units[by]; var target = units[at]; var weapon = OrderStubs.Hands[actor]; bool arrived = charge || Approach(by, at); SetMember(actor.CombatState, "LastTarget", target);
             var wrapper = new TargetWrapper(target); Type pair = K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"); UnitAttack command;
-            if (charge && Riding) { var made = new ChargeCommand(actor, units["riderMount"], target); command = (UnitAttack)made.Command; CavalierChassisProbe.Put(command, "Strike", made.Scope); } else command = (UnitAttack)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(pair);
-            CavalierChassisProbe.Put(command, "Target", wrapper); CavalierChassisProbe.Put(command, "Executor", actor); CavalierChassisProbe.Put(command, "attackTarget", target); CavalierChassisProbe.Put(command, "mount", Riding ? units["riderMount"] : null);
-            CavalierChassisProbe.Put(command, "deliveredStrikeTargets", new List<UnitEntityData>()); CavalierChassisProbe.Put(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
+            bool mounted = Mover(by) != by || beginning && by == "riderMount" && Riding;
+            if (charge && mounted) { var made = new ChargeCommand(actor, units["riderMount"], target); command = (UnitAttack)made.Command; CavalierChassisProbe.Put(command, "Strike", made.Scope); } else command = (UnitAttack)Blank(mounted ? pair : typeof(UnitAttack));
+            CavalierChassisProbe.Put(command, "Target", wrapper); CavalierChassisProbe.Put(command, "Executor", actor);
+            if (mounted)
+            {
+                CavalierChassisProbe.Put(command, "attackTarget", target); CavalierChassisProbe.Put(command, "mount", units[Mover(by)]);
+                CavalierChassisProbe.Put(command, "deliveredStrikeTargets", new List<UnitEntityData>()); CavalierChassisProbe.Put(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
+            }
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); int swings = (charge ? actor.Descriptor.State.Features.Pounce : Riding && by == "rider") ? 1 + Math.Max(0, (actor.Stats.BaseAttackBonus.BaseValue - 1) / 5) : 1; for (int i = 0; i < swings; i++) planned.Add(System.Runtime.Serialization.FormatterServices.GetUninitializedObject(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
+            if (!beginning && (!charge || mounted)) ArmOrder(by, at, () => holding != null && by == "rider" && biting != null ? biting.Command : command);
             if (charge)
             {
-                var shell = (UnitUseAbility)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitUseAbility)); CavalierChassisProbe.Put(shell, "Executor", actor); CavalierChassisProbe.Put(shell, "Target", wrapper); SetMember(shell, "Spell", new AbilityData((BlueprintAbility)Print(Riding ? "d79eaec224a7a832e738eb81baef9d49" : "Challenge.Ability"), actor.Descriptor));
+                var shell = (UnitUseAbility)Blank(typeof(UnitUseAbility)); CavalierChassisProbe.Put(shell, "Executor", actor); CavalierChassisProbe.Put(shell, "Target", wrapper); SetMember(shell, "Spell", new AbilityData((BlueprintAbility)Print(mounted ? "d79eaec224a7a832e738eb81baef9d49" : "c78506dd0e14f7c45a599990e4e65038"), actor.Descriptor));
                 // The stock charge of a unit on foot acts without a result yet (AbilityCustomCharge.IsEngageUnit).
-                if (Riding) Ordered(shell, command); else Act(shell, UnitCommand.ResultType.None); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = Riding;
+                if (mounted) Ordered(shell, command); else StockChild(actor, target, shell, command);
+                result["command"] = Id(shell); result["mounted"] = mounted;
                 actor.Descriptor.Buffs.AddBuff((BlueprintBuff)Print("f36da144a379d534cad8e21667079066"), actor, TimeSpan.FromSeconds(6));
             }
-            else if (!(Riding && by == "rider") && result["command"] == null) result["command"] = Id(command);
-            if (!beginning) ArmOrder(by, at, () => holding != null && by == "rider" && biting != null ? biting.Command : command);
+            else if (!mounted && result["command"] == null) result["command"] = Id(command);
             if (!arrived) Unstarted(by, at, command);
             if (Array.IndexOf(new[] { "t-caster" }, by) >= 0) Pass(0.1);
             Phase(command, true, UnitCommand.ResultType.None);
-            return new Order { Command = command, Actor = actor, Target = target, Weapon = weapon, Action = pair.GetMethod("OnAction", F), Count = swings, Charge = charge, Started = game.Player.GameTime };
+            return new Order { Command = command, Actor = actor, Target = target, Weapon = weapon, Action = command.GetType().GetMethod("OnAction", F), Count = swings, Charge = charge, Started = game.Player.GameTime };
         }
         void CastAbility(JObject step, JObject result)
         {
@@ -799,6 +843,7 @@ public static partial class CavalierChassisProbe
             foreach (var method in new[] { typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F) }) harmony.Patch(method, null, null, hook("SaveActionsTranspiler"));
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("OrderCalls", F)));
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
+            if (orderFault == "request-suppressed") old(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), "Skip");
             harmony.Patch(Native(typeof(UnitCombatEngagementController), "TickUnit"), new HarmonyMethod(patches.GetMethod("EngagementRefreshingPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementRefreshedPostfix", F)), null); harmony.Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity", F), null, new HarmonyMethod(patches.GetMethod("OpportunityRequestPostfix", F)), null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);

@@ -378,6 +378,14 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
     if ($also) { $ordered[$also] = Get-KmcPlanField $Row.result 'alsoOrder' }
     $attacks = @($events.Where({ $_.k -ceq 'attack' }))
     $commands = @($events.Where({ $_.k -ceq 'command' }))
+    $ridden = $Want.do -ceq 'wait' -or (Test-KmcPlanRidden $Run.plan $step)
+    if ($charge) {
+        $shell = Get-KmcPlanField $Row.result 'command'
+        $cast = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $shell }))
+        if (!(Test-KmcPlanInteger $shell) -or $shell -le 0 -or $shell -eq $ordered[$actor] -or $cast.Count -ne 1 -or
+            $cast[0].type -cne 'UnitUseAbility' -or $cast[0].unit -cne $actor -or $cast[0].to -cne $target -or $cast[0].n -le $issued -or
+            (!$ridden -and $cast[0].ability -cnotlike '*:c78506dd0e14f7c45a599990e4e65038')) { throw "$step lacks its charge shell." }
+    }
     $rules = @{}
     foreach ($e in $events) {
         if ($e.k -cnotin @('attack','roll','deal','calc')) { continue }
@@ -392,14 +400,21 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         if ($unit -ceq $actor -and $Want.do -cne 'wait' -and (!(Test-KmcPlanInteger $Row.result.attacks) -or $Row.result.attacks -ne $own.Count)) { throw "$step has the wrong number of attacks of $unit." }
         $acts = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $order }))
         if ($acts.Count -ne $own.Count) { throw "$step has no matching act for each attack of $unit." }
-        if (!$charge -and $unit -ceq $actor -and $null -ne (Get-KmcPlanField $Row.result 'command') -and $Row.result.command -ne $order) { throw "$step attacked on a different command." }
+        $expected = if ($reaction) { 'UnitAttackOfOpportunity' } elseif ($ridden -and $unit -ceq $actor) { 'MountedPairAttackCommand' } else { 'UnitAttack' }
+        if (!$charge -and $unit -ceq $actor -and (($expected -ceq 'UnitAttack') -or $null -ne (Get-KmcPlanField $Row.result 'command')) -and
+            (Get-KmcPlanField $Row.result 'command') -ne $order) { throw "$step attacked on a different command." }
         for ($i = 0; $i -lt $own.Count; $i++) {
             $a = $own[$i]; $act = $acts[$i]
             if ($a.n -le $issued -or !(Test-KmcPlanInteger $a.order) -or $a.by -cne $unit -or $a.to -cne $target -or $a.opportunity -isnot [bool] -or $a.opportunity -ne $reaction -or
                 $a.charge -isnot [bool] -or $a.charge -ne $charge -or !(Test-KmcPlanInteger $a.number) -or $a.number -ne $i -or
-                $act.unit -cne $unit -or $act.to -cne $target -or $act.n -le $a.n -or
-                $(if ($reaction) { $act.type -cne 'UnitAttackOfOpportunity' } else { $act.type -cnotin @('UnitAttack','MountedPairAttackCommand') })) {
+                $act.unit -cne $unit -or $act.to -cne $target -or $act.n -le $a.n -or $act.type -cne $expected) {
                 throw "$step lacks the declared attack of $unit on order $order."
+            }
+            if ($reaction -and ((Get-KmcPlanField $a 'cause') -ne 0 -or $act.cause -ne 0 -or $null -ne (Get-KmcPlanField $act 'request'))) {
+                throw "$step substituted a follow-up for its requested opportunity."
+            }
+            if ($charge -and ($cast[0].n -ge $a.n -or (!$ridden -and (!(Test-KmcPlanInteger (Get-KmcPlanField $act 'shell')) -or $act.shell -ne $shell)))) {
+                throw "$step lacks the attack issued by its charge shell."
             }
         }
     }
@@ -438,8 +453,21 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
                 if (!$Strike -or $Strike -ceq $by) {
                     $cause = $act[0].cause
                     $causes = @($bound.Values | ForEach-Object { $_.roll })
-                    if ($cause -ne 0) { if ($causes -notcontains $cause) { throw "$label answers a different roll." } }
-                    elseif (!$events.Where({ $_.k -ceq 'request' -and $_.unit -ceq $by -and $_.to -ceq $target -and $_.n -gt $issued -and $_.n -lt $e.n -and $causes -contains $_.roll }).Count) { throw "$label lacks a native request." }
+                    $request = Get-KmcPlanField $act[0] 'request'
+                    if (!(Test-KmcPlanInteger $cause) -or (Get-KmcPlanField $a 'cause') -ne $cause) { throw "$label changed the cause of its opportunity." }
+                    if ($cause -ne 0) {
+                        if ($null -ne $request -or $causes -notcontains $cause) { throw "$label answers a different roll." }
+                    } else {
+                        $asks = @($events.Where({ $_.k -ceq 'request' -and $_.n -eq $request }))
+                        if (!(Test-KmcPlanInteger $request) -or $request -le $issued -or $request -ge $e.n -or $asks.Count -ne 1) { throw "$label lacks a native request." }
+                        $ask = $asks[0]
+                        if ($ask.unit -cne $by -or $ask.to -cne $target -or !(Test-KmcPlanInteger $ask.roll) -or $causes -notcontains $ask.roll -or
+                            $ask.by -cne $rules[[string]$ask.roll].by -or (Get-KmcPlanField $ask 'accepted') -isnot [bool] -or !$ask.accepted -or
+                            !(Test-KmcPlanInteger (Get-KmcPlanField $ask 'command')) -or $ask.command -ne $a.order -or
+                            !(Test-KmcPlanInteger (Get-KmcPlanField $ask 'answer')) -or $ask.answer -ne $r.id) {
+                            throw "$label lacks the command and roll of its accepted native request."
+                        }
+                    }
                 }
                 $answers[$a.order] = $true
             }

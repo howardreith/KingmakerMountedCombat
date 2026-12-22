@@ -758,7 +758,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["field"] = new JArray(planUnits.Values.Where(unit => unit.IsInState).Select(unit => (object)new JArray(PlanName(unit), unit.DistanceTo(actor.Position), unit.View.Corpulence, unit.IsUnitInRange(actor.Position, 1000f, true),
                     unit == actor || actor.IsAlly(unit), unit.Descriptor.State.IsConscious)).ToArray());
                 // The action bar runs an ability of the caster's own at once, mounted or not.
-                if (PlanMountOf(actor) == null || data.TargetAnchor == AbilityTargetAnchor.Owner) { command = new UnitUseAbility(data, new TargetWrapper(target)); actor.Commands.Run(command); }
+                if (PlanMountOf(actor) == null || data.TargetAnchor == AbilityTargetAnchor.Owner)
+                {
+                    command = new UnitUseAbility(data, new TargetWrapper(target));
+                    if (stockCharge) planTrace.ArmStockCharge(actor, target, command);
+                    actor.Commands.Run(command);
+                }
                 else
                 {
                     // A mounted rider casts as the player does: select, choose the ability, click the target.
@@ -774,8 +779,6 @@ namespace KingmakerMountedCombat.Diagnostics
             if (command != null)
             {
                 result["command"] = CavalierPlanTrace.Id(command);
-                if (stockCharge) planTrace.ArmAttack(actor, target, () => command.IsActed ? actor.Commands.Raw.OfType<UnitAttack>()
-                    .SingleOrDefault(c => c.IsCharge && ReferenceEquals(c.Executor, actor) && ReferenceEquals(c.Target, target)) : null);
                 yield return PlanWait(() => command.IsFinished && actor.Commands.Empty, 30, "the cast");
                 result["result"] = command.Result.ToString();
                 PlanSettleOrder(actor, result);
@@ -799,13 +802,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 yield return PlanWait(() => actor.CombatState.IsEngage(target) && actor.Commands.Empty, 20, "the threatened target");
                 result["reactions"] = actor.CombatState.AttackOfOpportunityCount;
-                var before = actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free;
-                if (actor.CombatState.AttackOfOpportunity(target, false))
+                if (planTrace.AskOpportunity(actor, target))
                 {
-                    var reaction = (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) as UnitAttackOfOpportunity;
-                    if (reaction == null || ReferenceEquals(reaction, before) || !ReferenceEquals(reaction.Target, target))
-                        throw new InvalidOperationException("The requested opportunity did not produce its own command");
-                    planTrace.ArmAttack(actor, target, () => reaction);
                     yield return PlanWait(() => planTrace.PlanAttacks != 0 && actor.Commands.Empty, 20, "the opportunity attack");
                 }
             }
