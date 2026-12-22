@@ -1,6 +1,6 @@
 # Sprint 08C · Verdict on the Cavalier
 
-**State HOLD** as of 20 December 2026. This is the pre-freeze record. The class stays hidden on main. The private switch commit, package identities, native observations and playtest decision require separate records.
+**HOLD.** See the [22 December private qualification record](SPRINT-08C-QUALIFICATION.md) for the 78/150 result, four failures and remaining work. The candidate table and checked-in ledger below document the 20 December pre-freeze state. The private switch, artifacts and dated evidence remain on DATA.
 
 All 32 earlier launches in Sprints 04 through 07 have verified restoration receipts. 22 passed on their original builds. No earlier pass earns a candidate point. A retraining defect prevented mounting in the first Paw base attempt. The second demonstrated mounting but failed a payment check. Both remain in the ledger.
 
@@ -13,7 +13,7 @@ Do not install a diagnostic build on a playthrough. The [play sheet](SPRINT-08C-
 | [SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md) | What only a person can see |
 | This page | Where things stand, and what a player has to know |
 
-If the texts differ, the ledger counts.
+For a given candidate use the dated ledger and its matching validator output. Never infer results on a new build from the pre-freeze ledger.
 
 **Nothing here recommends a release.** The best state these documents can reach is that the evidence is whole and fits together. Whether the Cavalier is good enough is decided by the independent review
 of the frozen evidence and by the owner.
@@ -38,7 +38,7 @@ of the frozen evidence and by the owner.
 These rules are for whoever judges it. The matrix, the ledger and the lab are all he needs.
 
 - **A point is shown by named assertions, never by a run's PASS.** The matrix names for each point the plan or scenario and the assertions of that run's reader. The readers are the candidate's own,
-  asked again about the recorded evidence. Where several runs can show a point, any one will do.
+  asked again about the recorded evidence. Where several routes can show a point, the validator gives a failure priority over a pass, then checks for blocked or unrun routes.
 - **The last word about a run is its closed entry in the workflow budget**, not a result file written before it. The last attempt on the candidate decides, and every earlier one stays listed with its
   cause. Every launch since the package was built is listed once.
 - **The lab is read from both sides.** Every launch is listed, and every file, receipt and folder in the lab belongs to one listed run, or shows that it is of another build or older than the package.

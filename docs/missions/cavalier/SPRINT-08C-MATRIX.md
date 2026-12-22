@@ -3,12 +3,11 @@
 The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 15 unmapped points each have a note that
 names the missing evidence. Each row starts with the charter's wording.
 
-A point is shown when one of its ways is: the named run on the candidate passed, and its reader passed **every** assertion named here. `case ...` is a case of that plan; `identity`, `hires`, `steps`
+A point needs a passing route with **every** named assertion. A failed alternative takes precedence over a pass. `case ...` is a case of that plan. `identity`, `hires`, `steps`
 and `arithmetic` are what a plan's reader asserts of every plan. Where a scenario's reader names no assertions, the names are observations, and the last section says which values of the record they
 look at. How the evidence itself is judged is in [SPRINT-08C-VERDICT.md](SPRINT-08C-VERDICT.md), section 2.
 
-The plans are those of `codex/kmc-cav-08-breadth` at `064f6590`, which holds all of them. A row of the matrix says what **can** show a point; whether it has been shown on the candidate stands in the ledger. `cavalier-own-cold` and the
-plan `own-save` are written and wait for their last review, for being merged and for a run.
+The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was shown on the reviewed build. Its two ownership writers and four cold runs passed. The route descriptions below specify the evidence required for each point.
 
 ## Q01 · creation
 
@@ -349,7 +348,7 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q11.transfer**: the pair through a change of area.
   - **Open.** No Cavalier scenario changes the area. Next: One change of area with a mounted Cavalier.
 - **Q11.recover**: the pair after an interrupted session.
-  - **Open.** No Cavalier scenario recovers a pair after an interrupted session. Next: One cold start from a save whose session was ended by force.
+  - **Open.** Qualify a reviewed, guarded interruption procedure on a disposable session before testing cold recovery. Never interrupt a human session.
 - **Q11.remove**: the preparation accepted once nothing is left, with one clean save.
   - `cavalier-removal`: the preparation accepted
 - **Q11.refuse** (negative control): the preparation refused by name while a Cavalier remains, and nothing written.
@@ -368,9 +367,9 @@ plan `own-save` are written and wait for their last review, for being merged and
 - **Q12.versions**: the exact version of every active mod, recorded by the run.
   - `cavalier-public-create` reports **all active UMM versions**. The ordered IDs and Info.Version strings from the hire must match every active entry in the native loader inventory. A missing or conflicting version leaves this point open.
 - **Q12.cotw**: a pet and a charge on Call of the Wild's own paths beside the Cavalier's.
-  - **Open.** Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod. Next: One companion and one charge of that mod beside a Cavalier's, compared with the same without him.
+  - **Open.** A recorded roster establishes which mods were active. Compare a Call of the Wild companion and charge beside a Cavalier with the same actions without the Cavalier.
 - **Q12.partner**: the pair's own cover and opportunity attacks under Proper Flanking 2.
-  - **Open.** Proper Flanking 2 is active in every run but the minimal one, and several plans read opportunity attacks of rider and mount with it. No run reads cover. Next: The rider's and the mount's cover against one foe, with that mod on.
+  - **Open.** Some plans record opportunity attacks. The Horse control recorded partial soft cover. A matched Proper Flanking 2 test must identify the partner, measure each direction of cover and check both actors' opportunity attacks against the same foe.
 - **Q12.cover** (negative control): cover from a unit that is no partner is the same as without a Cavalier.
   - **Open.** Nothing compares cover from an unrelated unit. Next: The same shot past a stranger with and without a Cavalier in the party.
 - **Q12.gun**: the Gunslinger's class and the Cavalier once each in one list.
