@@ -531,6 +531,33 @@ foreach ($bad in @(
     { param($r) $r | Add-Member tabClick $r.last })) {
     Check ((Rows $bad) -cmatch '^not shown: ') ('unproved UI observation refused: ' + [string]$bad)
 }
+foreach ($pair in @(@('PUB','05'),@('PUB','06'),@('BASE','03'),@('BASE','04'))) {
+    $old = $samples[$pair[0]]
+    $id = $old.request.runId.Replace('-01','-' + $pair[1])
+    $fresh = (ConvertTo-Json -InputObject $old -Depth 30 -Compress).Replace($old.request.runId,$id) | ConvertFrom-Json
+    $why = Why { Assert-KmcPublicGame $fresh.request $fresh.game $null }
+    Check ($why -ceq '' -and (Get-KmcPublicPlannedScenario $id) -ceq $old.request.scenario) ("fresh creation record $id " + $why)
+    $fresh.game.cavalierIsolatedCreate.public.saved.paw.skillGrants.SkillLoreNature = 2
+    Check ((Why { Assert-KmcPublicGame $fresh.request $fresh.game $null }) -cmatch 'class skill') ("exact class skill counts on $id")
+}
+foreach ($suffix in '03','04') {
+    foreach ($name in 'public-cold','removal') {
+        $current = "cav08-$name-$suffix"
+        Check ((Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-05' $current) -and
+            (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-06' $current) -and
+            !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-04' $current) -and
+            !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-05' "cav08-$name-02")) ("same batch on $current")
+    }
+    Check ((Test-KmcPublicProducer 'cavalier-removal-absent' "cav08-removal-$suffix" "cav08-removal-absent-$suffix") -and
+        !(Test-KmcPublicProducer 'cavalier-removal-absent' 'cav08-removal-01' "cav08-removal-absent-$suffix") -and
+        !(Test-KmcPublicProducer 'cavalier-removal-absent' "cav08-removal-$suffix" 'cav08-removal-absent-02')) ("same removal batch $suffix")
+    Check ((Test-KmcPublicProducer 'cavalier-public-pre' 'cavalier-create-ac9ecd65-live-1' "cav08-public-pre-$suffix") -and
+        (Test-KmcPublicProducer 'cavalier-mammoth-cold' "cav08-mammoth-save-$suffix" "cav08-mammoth-cold-$suffix") -and
+        !(Test-KmcPublicProducer 'cavalier-mammoth-cold' 'cav08-mammoth-save-02' "cav08-mammoth-cold-$suffix")) ("matched PRE and Mammoth $suffix")
+}
+foreach ($forbidden in 'cav08-public-create-03','cav08-public-create-07','cav08-public-pre-05','cav08-removal-05','cav08-mammoth-cold-05') {
+    Check ((Get-KmcPublicPlannedScenario $forbidden) -ceq '') ("undeclared $forbidden")
+}
 # End window checks
 
 # ---- Requests: the declared run ids and sources, here and in the product.

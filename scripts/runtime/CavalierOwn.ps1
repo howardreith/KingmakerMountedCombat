@@ -654,7 +654,10 @@ function Assert-KmcLionRetirement($Producer,$Party) {
 # An empty list is evidence only with a resolved donor and a minimal profile.
 function Assert-KmcOwnDonor([string]$RunId, $State) {
     if ($RunId -cnotin 'cav08-plan-lion-keep-06','cav08-plan-lion-keep-07','cav08-lion-cold-06','cav08-lion-cold-07',
-        'cav08-plan-own-save-12','cav08-plan-own-save-13','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26') { return }
+        'cav08-plan-lion-keep-08','cav08-plan-lion-keep-09','cav08-plan-lion-keep-10','cav08-plan-lion-keep-11',
+        'cav08-lion-cold-08','cav08-lion-cold-09','cav08-lion-cold-10','cav08-lion-cold-11',
+        'cav08-plan-own-save-12','cav08-plan-own-save-13','cav08-plan-own-save-14','cav08-plan-own-save-15','cav08-plan-own-save-16','cav08-plan-own-save-17','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26',
+            'cav08-own-cold-27','cav08-own-cold-28','cav08-own-cold-29','cav08-own-cold-30','cav08-own-cold-31','cav08-own-cold-32','cav08-own-cold-33','cav08-own-cold-34') { return }
     $donor = $State.donor
     $minimal = Test-KmcOwnMinimal $RunId
     if ($donor -isnot [pscustomobject] -or $donor.selection -isnot [string] -or $donor.selection -cne 'ee63330662126374e8785cc901941ac7' -or
@@ -749,7 +752,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
         }
     } else {
         $mounted = Get-KmcLionSavedPair (Get-KmcPlanRow $Run 'mount').result.pair
-        if ($Request.runId -cin 'cav08-plan-own-save-12','cav08-plan-own-save-13') {
+        if ($Request.runId -cin 'cav08-plan-own-save-12','cav08-plan-own-save-13','cav08-plan-own-save-14','cav08-plan-own-save-15','cav08-plan-own-save-16','cav08-plan-own-save-17') {
             $step = Get-KmcPlanRow $Run 'challenge'
             $permission = $step.result.markPermission
             $target = Get-KmcPlanState $Run 'challenge' 't-mark'
@@ -760,7 +763,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
                 throw 'Missing or unbound active mark save permission.'
             }
         }
-        if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11','cav08-plan-own-save-12','cav08-plan-own-save-13' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
+        if ($Request.runId -cin 'cav08-plan-own-save-10','cav08-plan-own-save-11','cav08-plan-own-save-12','cav08-plan-own-save-13','cav08-plan-own-save-14','cav08-plan-own-save-15','cav08-plan-own-save-16','cav08-plan-own-save-17' -or $null -ne $at.PSObject.Properties['weaponFocus']) {
             Assert-KmcOwnWeaponFocus $Plan @($at,$done)
         }
         Assert-KmcOwnMix $at $until 'the record at the save'; Assert-KmcOwnBaseline $at $Run $until 'the record at the save' $Request; Assert-KmcOwnBaseline $done $Run $until 'the record after the write' $Request
@@ -1032,7 +1035,7 @@ function Get-KmcOwnPostLoadStack([string]$Module, [string]$Callback) {
 
 function Get-KmcOwnExpectedLoad($Saved, $Party, $Request, $Witness) {
     $minimal = Test-KmcOwnMinimal $Request.runId
-    if ($Request.runId -cin 'cav08-mammoth-cold-01','cav08-mammoth-cold-02') {
+    if ($Request.runId -cin 'cav08-mammoth-cold-01','cav08-mammoth-cold-02','cav08-mammoth-cold-03','cav08-mammoth-cold-04') {
         if ($Request.scenario -cne 'cavalier-mammoth-cold' -or $minimal -or $Request.cavalierCold.producerRunId -cne $Request.runId.Replace('mammoth-cold','mammoth-save')) { throw 'Wrong Mammoth comparison route.' }
         Assert-KmcOwnLoader $Witness.writer $Request $Request.cavalierCold.producerRunId 'cavalier-mammoth-save' $Witness.writerProcess $false
         Assert-KmcOwnLoader $Witness.reader $Request $Request.runId 'cavalier-mammoth-cold' $Witness.readerProcess $false
@@ -1260,7 +1263,8 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
               Assert-KmcLionTransfer $q.atSave $p.first $q.atSave.pairs[0] -Minimal:(Test-KmcOwnMinimal $Request.runId)
               Assert-KmcLionRetirement $Producer $p
           }
-          elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {
+          elseif ($Request.runId -cin 'cav08-own-cold-19','cav08-own-cold-20','cav08-own-cold-21','cav08-own-cold-22','cav08-own-cold-23','cav08-own-cold-24','cav08-own-cold-25','cav08-own-cold-26',
+            'cav08-own-cold-27','cav08-own-cold-28','cav08-own-cold-29','cav08-own-cold-30','cav08-own-cold-31','cav08-own-cold-32','cav08-own-cold-33','cav08-own-cold-34' -or $null -ne $q.atSave.PSObject.Properties['weaponFocus']) {
               Assert-KmcOwnWeaponFocus $Producer.plan @($q.atSave,$q.committed,$p.first,$p.settled,$p.later,$p.final)
           }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }

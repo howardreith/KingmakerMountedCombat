@@ -22,21 +22,31 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool IsCold(string scenario) => scenario == Cold || scenario == Removal || scenario == Older || scenario == CompareCold;
         internal static bool Is(string scenario) => IsCreate(scenario) || IsCold(scenario);
 
-        // The reviewed skills experiment is a new creation only.
+        // Preserve the unused -03 refusal and the old -04 skill experiment.
         internal static bool Declared(string scenario, string run)
         {
-            if (scenario == Create && run == "cav08-public-create-04") return true;
+            if (scenario == Create)
+                return run == "cav08-public-create-01" || run == "cav08-public-create-02" ||
+                    run == "cav08-public-create-04" || run == "cav08-public-create-05" || run == "cav08-public-create-06";
             var name = scenario == Comparison ? "mammoth-save" : scenario == CompareCold ? "mammoth-cold" :
-                scenario == Create ? "public-create" : scenario == Base ? "public-base" : scenario == Cold ? "public-cold" :
+                scenario == Base ? "public-base" : scenario == Cold ? "public-cold" :
                 scenario == Removal ? "removal" : scenario == Older ? "public-pre" : null;
-            return name != null && (run == "cav08-" + name + "-01" || run == "cav08-" + name + "-02");
+            return name != null && (run == "cav08-" + name + "-01" || run == "cav08-" + name + "-02" ||
+                run == "cav08-" + name + "-03" || run == "cav08-" + name + "-04");
         }
 
-        internal static List<string> SourceErrors(string scenario, CavalierColdSource source)
+        internal static List<string> SourceErrors(string scenario, string run, CavalierColdSource source)
         {
             var manual = source?.Manual;
             var older = scenario == Older;
             var comparison = scenario == CompareCold;
+            if (scenario == Cold || scenario == Removal)
+            {
+                var current = run == "cav08-public-cold-03" || run == "cav08-public-cold-04" ||
+                    run == "cav08-removal-03" || run == "cav08-removal-04";
+                if (current != (source?.ProducerRunId == "cav08-public-create-05" || source?.ProducerRunId == "cav08-public-create-06"))
+                    return new List<string> { "The public run and its producer belong to different batches." };
+            }
             Guid minted;
             string[] ids;
             if (manual == null || (older ? source.ProducerRunId != OlderProducer || manual.Sha256 != OlderSha256 : !Declared(comparison ? Comparison : Create, source.ProducerRunId)) ||

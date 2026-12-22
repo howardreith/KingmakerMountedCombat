@@ -33,13 +33,13 @@ foreach ($id in 'cav08-plan-own-save-01','cav08-plan-own-save-02','cav08-plan-ow
 }
 foreach ($id in @(Get-KmcOwnColdAttempts)) {
     $suffix = [int]$id.Substring($id.Length - 2)
-    $expected = if ($id -clike 'cav08-lion-cold-*') { 0 } elseif ($suffix -in 25,26) { 13 } elseif ($suffix -in 23,24) { 12 } elseif ($suffix -in 21,22) { 11 } elseif ($suffix -in 19,20) { 10 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
-    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10,20,22,24,26))) "$id package and mode"
-    foreach ($i in 1..13) {
+    $expected = if ($id -clike 'cav08-lion-cold-*') { 0 } elseif ($suffix -in 33,34) { 17 } elseif ($suffix -in 31,32) { 16 } elseif ($suffix -in 29,30) { 15 } elseif ($suffix -in 27,28) { 14 } elseif ($suffix -in 25,26) { 13 } elseif ($suffix -in 23,24) { 12 } elseif ($suffix -in 21,22) { 11 } elseif ($suffix -in 19,20) { 10 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
+    Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -ne 0 -and $suffix -in 3,4,6,8,10,20,22,24,26,28,30,32,34))) "$id package and mode"
+    foreach ($i in 1..17) {
         Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-{0:00}' -f $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
     }
-    foreach ($i in 1..7) { Confirm-Condition ((Test-KmcOwnPair $id "cav08-plan-lion-keep-0$i") -eq ($expected -eq 0 -and $suffix -eq $i)) "$id Lion pairing $i" }
-    $minimal = if ($expected) { $expected -in 3,5,10,12 } else { $suffix -in 1,4,6 }
+    foreach ($i in 1..11) { Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-lion-keep-{0:00}' -f $i)) -eq ($expected -eq 0 -and $suffix -eq $i)) "$id Lion pairing $i" }
+    $minimal = if ($expected) { $expected -in 3,5,10,12,14,16 } else { $suffix -in 1,4,6,8,10 }
     Confirm-Condition ((Test-KmcOwnMinimal $id) -eq $minimal) "$id loader profile"
 }
 Confirm-Condition ((Test-KmcPlanFoundation $writer $clean $pin) -and (Test-KmcPlanFoundation 'cav08-plan-own-save-02' $ordinary $old)) 'two distinct foundations'

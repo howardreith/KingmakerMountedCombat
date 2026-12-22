@@ -73,7 +73,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool UnpausedChargeLoad(string run) => run != StrikeColdId && ChargeProducer(run) != null;
         internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId || run == StrikeSaveFourthId ||
             run == StrikeSaveFifthId || run == StrikeSaveSixthId;
-        internal static bool RangerFlanks(string run) => run == "cav02-strike-ranger-07" || run == "cav02-strike-ranger-08";
+        internal static bool RangerFlanks(string run) => run == "cav02-strike-ranger-07" || run == "cav02-strike-ranger-08" || run == "cav08-strike-ranger-01";
         internal static bool RangerGround(string run) => run == GroundRangerId || RangerFlanks(run);
         internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05" || RangerGround(run);
         // Sprint 03A Tactician observations on the same read-only foundation (fresh hires through the real level-up path).
@@ -96,8 +96,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
         public const string CavalierPlanScenario = "cavalier-plan";
         internal static bool IsPlanRun(string run) => OwnWriter(run) ||
-            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" ||
-            run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" ||
+            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" ||
+            run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
             run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
         internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
@@ -116,14 +116,22 @@ namespace KingmakerMountedCombat.Diagnostics
         private const string ReviewLionMinimal = "cav08-plan-lion-keep-04", ReviewLionPresent = "cav08-plan-lion-keep-05";
         private const string SkillsMinimal = "cav08-plan-own-save-12", SkillsPresent = "cav08-plan-own-save-13";
         private const string DonorMinimal = "cav08-plan-lion-keep-06", DonorPresent = "cav08-plan-lion-keep-07";
-        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent || run == DonorMinimal || run == DonorPresent;
+        private const string R5Minimal = "cav08-plan-own-save-14", R5Present = "cav08-plan-own-save-15";
+        private const string R5MinimalRetry = "cav08-plan-own-save-16", R5PresentRetry = "cav08-plan-own-save-17";
+        private const string R5LionMinimal = "cav08-plan-lion-keep-08", R5LionPresent = "cav08-plan-lion-keep-09";
+        private const string R5LionMinimalRetry = "cav08-plan-lion-keep-10", R5LionPresentRetry = "cav08-plan-lion-keep-11";
+        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent ||
+            run == DonorMinimal || run == DonorPresent || run == R5LionMinimal || run == R5LionPresent || run == R5LionMinimalRetry || run == R5LionPresentRetry;
         internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
-        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal || run == SkillsMinimal || run == DonorMinimal;
         internal static bool MarkWriter(string run) => run == "cav08-plan-mark-save-01" || run == "cav08-plan-mark-save-02" || run == "cav08-plan-mark-save-03" || run == "cav08-plan-mark-save-04";
         internal static bool LoadsMark(string run) => MarkWriter(OwnProducer(run));
-        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent || run == SkillsPresent || KeepsLion(run) || CleanWriter(run) || MarkWriter(run);
+        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal ||
+            run == SkillsMinimal || run == DonorMinimal || run == R5Minimal || run == R5MinimalRetry || run == R5LionMinimal || run == R5LionMinimalRetry;
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent ||
+            run == SkillsPresent || run == R5Present || run == R5PresentRetry || KeepsLion(run) || CleanWriter(run) || MarkWriter(run);
         internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10" ||
-            run == "cav08-own-cold-20" || run == "cav08-own-cold-22" || run == "cav08-own-cold-24" || run == "cav08-own-cold-26";
+            run == "cav08-own-cold-20" || run == "cav08-own-cold-22" || run == "cav08-own-cold-24" || run == "cav08-own-cold-26" ||
+            run == "cav08-own-cold-28" || run == "cav08-own-cold-30" || run == "cav08-own-cold-32" || run == "cav08-own-cold-34";
         internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
             run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" :
             run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter :
@@ -139,6 +147,12 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-mark-cold-02" ? "cav08-plan-mark-save-02" :
             run == "cav08-mark-cold-03" ? "cav08-plan-mark-save-03" :
             run == "cav08-mark-cold-04" ? "cav08-plan-mark-save-04" :
+            run == "cav08-own-cold-27" || run == "cav08-own-cold-28" ? R5Minimal :
+            run == "cav08-own-cold-29" || run == "cav08-own-cold-30" ? R5Present :
+            run == "cav08-lion-cold-08" ? R5LionMinimal : run == "cav08-lion-cold-09" ? R5LionPresent :
+            run == "cav08-own-cold-31" || run == "cav08-own-cold-32" ? R5MinimalRetry :
+            run == "cav08-own-cold-33" || run == "cav08-own-cold-34" ? R5PresentRetry :
+            run == "cav08-lion-cold-10" ? R5LionMinimalRetry : run == "cav08-lion-cold-11" ? R5LionPresentRetry :
             run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
@@ -157,15 +171,15 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02" || run == "cav02-challenge-types-03" || run == "cav02-challenge-types-04" || run == "cav02-challenge-types-05" || run == "cav02-challenge-types-06" || run == "cav02-challenge-types-07";
             if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02" || run == "cav03-tactician-share-03" || run == "cav03-tactician-share-04";
             if (scenario == CavalierTacticianSwiftScenario) return run == "cav03-tactician-swift-01" || run == "cav03-tactician-swift-02";
-            if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";
+            if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02" || run == "cav08-tactician-life-01" || run == "cav08-tactician-life-02";
             if (scenario == CavalierTacticianCombatScenario) return run == "cav03-tactician-combat-01" || run == "cav03-tactician-combat-02";
-            if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";
+            if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02" || run == "cav08-banner-aura-01";
             if (scenario == CavalierBannerChargeScenario) return run == "cav03-banner-charge-01" || run == "cav03-banner-charge-02";
-            if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";
+            if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01" || run == "cav08-strike-low-01" || run == "cav08-strike-low-02";
             if (scenario == "cavalier-strike-base") return run == "cav02-strike-base-01";
             if (scenario == "cavalier-strike-high") return run == "cav02-strike-high-01";
             if (scenario == "cavalier-strike-rider") return run == "cav02-strike-rider-01" || run == "cav02-strike-rider-02";
-            if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01";
+            if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01" || run == "cav08-strike-stop-01" || run == "cav08-strike-stop-02";
             if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
             if (scenario == StrikeSave) return ChargeWriter(run);
             if (scenario == PartySave) return PartyWriter(run);
@@ -790,7 +804,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (CavalierPublic.Is(Scenario) && !CavalierPublic.Declared(Scenario, RunId)) errors.Add("A public Cavalier run needs its declared run id.");
             if (CavalierPublic.IsCold(Scenario))
             {
-                errors.AddRange(CavalierPublic.SourceErrors(Scenario, CavalierCold));
+                errors.AddRange(CavalierPublic.SourceErrors(Scenario, RunId, CavalierCold));
                 if (Scenario == CavalierPublic.CompareCold && (RunId == null || CavalierCold?.ProducerRunId != RunId.Replace("mammoth-cold", "mammoth-save")))
                     errors.Add("The comparison needs its own matching Mammoth writer.");
             }

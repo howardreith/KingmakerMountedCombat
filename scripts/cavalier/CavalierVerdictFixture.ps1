@@ -83,19 +83,23 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
         $saveId = $Run.Replace('lion-cold','plan-lion-keep').Replace('mark-cold','plan-mark-save')
         $manual = [ordered]@{ fileName = 'Manual_2_KMC_CAV_OWN.zks'; sha256 = (Get-Text ("Manual " + $saveId)); length = 88 }
     }
-    if ($Run -cin 'cav08-lion-cold-05','cav08-lion-cold-06','cav08-lion-cold-07','cav08-mark-cold-01') { $request.cavalierCold = [ordered]@{ producerRunId = $saveId; manual = $manual } }
+    if ($Run -cin 'cav08-lion-cold-05','cav08-lion-cold-06','cav08-lion-cold-07','cav08-lion-cold-08','cav08-lion-cold-09','cav08-lion-cold-10','cav08-lion-cold-11','cav08-mark-cold-01') { $request.cavalierCold = [ordered]@{ producerRunId = $saveId; manual = $manual } }
     elseif ($Selection -cin 'plan/lion-keep','plan/mark-save') {
         $minimal = Test-KmcVerdictMinimalOwn $Run
         $foundation = [ordered]@{ fileName='Manual_1_KMC_CAV.zks'; length=$(if ($minimal) { 568520 } else { 573828 })
             sha256=$(if ($minimal) { '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a' } else { 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' }) }
         $request.cavalierCold = [ordered]@{ producerRunId = $(if ($minimal) { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }); manual=$foundation }
     }
-    elseif ($Selection -ceq 'cavalier-mammoth-cold') { $request.cavalierCold = [ordered]@{ producerRunId = 'cav08-mammoth-save-01' } }
+    elseif ($Selection -ceq 'cavalier-mammoth-cold') { $request.cavalierCold = [ordered]@{ producerRunId = $Run.Replace('mammoth-cold','mammoth-save') } }
     elseif ($Selection -ceq 'cavalier-own-cold') {
-        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-own-cold-19','cav08-own-cold-20') { 'cav08-plan-own-save-10' } elseif ($Run -cin 'cav08-own-cold-21','cav08-own-cold-22') { 'cav08-plan-own-save-11' } elseif ($Run -cin 'cav08-own-cold-23','cav08-own-cold-24') { 'cav08-plan-own-save-12' } elseif ($Run -cin 'cav08-own-cold-25','cav08-own-cold-26') { 'cav08-plan-own-save-13' } elseif ($Run -cin 'cav08-own-cold-09','cav08-own-cold-10') { 'cav08-plan-own-save-05' } elseif ($Run -cin 'cav08-own-cold-07','cav08-own-cold-08') { 'cav08-plan-own-save-04' } elseif ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-own-cold-27','cav08-own-cold-28') { 'cav08-plan-own-save-14' }
+            elseif ($Run -cin 'cav08-own-cold-29','cav08-own-cold-30') { 'cav08-plan-own-save-15' }
+            elseif ($Run -cin 'cav08-own-cold-31','cav08-own-cold-32') { 'cav08-plan-own-save-16' }
+            elseif ($Run -cin 'cav08-own-cold-33','cav08-own-cold-34') { 'cav08-plan-own-save-17' }
+            elseif ($Run -cin 'cav08-own-cold-19','cav08-own-cold-20') { 'cav08-plan-own-save-10' } elseif ($Run -cin 'cav08-own-cold-21','cav08-own-cold-22') { 'cav08-plan-own-save-11' } elseif ($Run -cin 'cav08-own-cold-23','cav08-own-cold-24') { 'cav08-plan-own-save-12' } elseif ($Run -cin 'cav08-own-cold-25','cav08-own-cold-26') { 'cav08-plan-own-save-13' } elseif ($Run -cin 'cav08-own-cold-09','cav08-own-cold-10') { 'cav08-plan-own-save-05' } elseif ($Run -cin 'cav08-own-cold-07','cav08-own-cold-08') { 'cav08-plan-own-save-04' } elseif ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
     }
     if ($Selection -ceq 'plan/own-save') {
-        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-12') { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }) }
+        $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-12','cav08-plan-own-save-14','cav08-plan-own-save-16') { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }) }
     }
     if ($Selection -cin 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {
         $parent = if ($Selection -ceq 'cavalier-removal-absent') { 'cavalier-removal' } else { 'cavalier-public-create' }
@@ -126,7 +130,9 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
     )
     Write-Json (Get-RunPath $Run 'isolated-campaign-root.json') ([ordered]@{ synthetic = $note; runId = $Run; root = 'X:\lab\runtime-staging\persistence-' + $Run; savedGames = $savedGames; unexpectedLeaves = @() })
     $rewrite = [ordered]@{ runId = $Run; scenario = $scenario; path = 'another mod''s list'; restoredSha256 = $b64; quarantinedSha256 = $c64 }; Write-Json (Get-RunPath $Run 'startup-smoke-quarantined-write.json') $rewrite
-    $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base' -or $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10','cav08-plan-own-save-10','cav08-own-cold-19','cav08-own-cold-20','cav08-plan-own-save-12','cav08-own-cold-23','cav08-own-cold-24','cav08-plan-lion-keep-06','cav08-lion-cold-06'
+    $observer = $Selection -ceq 'cavalier-removal-absent'; $base = $Selection -ceq 'cavalier-public-base' -or $Run -cin 'cav08-plan-own-save-03','cav08-own-cold-05','cav08-own-cold-06','cav08-plan-own-save-05','cav08-own-cold-09','cav08-own-cold-10','cav08-plan-own-save-10','cav08-own-cold-19','cav08-own-cold-20','cav08-plan-own-save-12','cav08-own-cold-23','cav08-own-cold-24','cav08-plan-lion-keep-06','cav08-lion-cold-06',
+        'cav08-plan-own-save-14','cav08-own-cold-27','cav08-own-cold-28','cav08-plan-own-save-16','cav08-own-cold-31','cav08-own-cold-32',
+        'cav08-plan-lion-keep-08','cav08-lion-cold-08','cav08-plan-lion-keep-10','cav08-lion-cold-10'
     if (-not $observer) {
         $mods = @([ordered]@{ id='KingmakerMountedCombat';enabled=$true;active=$true })
         $assemblies = @([ordered]@{ name='KingmakerMountedCombat';fullName='KingmakerMountedCombat, Version=0.1.0.0, Culture=neutral, PublicKeyToken=null';dynamic=$false;location='X:\lab\candidate';mvid='synthetic-mvid';sha256=$script:dll })
@@ -266,9 +272,11 @@ $NewSet = {
         $first = Get-RunName $selection
         $runs = @($first, ($first -replace '01$', '02'))
         if ($selection -ceq 'plan/lion-keep') {
-            $runs = @('cav08-plan-lion-keep-01','cav08-plan-lion-keep-03','cav08-plan-lion-keep-04','cav08-plan-lion-keep-05','cav08-plan-lion-keep-06','cav08-plan-lion-keep-07')
+            $runs = @('cav08-plan-lion-keep-01','cav08-plan-lion-keep-03','cav08-plan-lion-keep-04','cav08-plan-lion-keep-05','cav08-plan-lion-keep-06','cav08-plan-lion-keep-07',
+                'cav08-plan-lion-keep-08','cav08-plan-lion-keep-09','cav08-plan-lion-keep-10','cav08-plan-lion-keep-11')
         } elseif ($selection -ceq 'plan/own-save') {
-            $runs += 'cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-11','cav08-plan-own-save-12','cav08-plan-own-save-13'
+            $runs += 'cav08-plan-own-save-03','cav08-plan-own-save-04','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-11','cav08-plan-own-save-12','cav08-plan-own-save-13',
+                'cav08-plan-own-save-14','cav08-plan-own-save-15','cav08-plan-own-save-16','cav08-plan-own-save-17'
         }
         [ordered]@{ name = $selection.Substring(5); sha256 = (Get-Text $selection); runs = $runs }
     }

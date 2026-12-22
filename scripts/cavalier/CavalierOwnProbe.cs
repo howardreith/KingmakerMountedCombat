@@ -64,10 +64,32 @@ public static class CavalierOwnProbe
         Check(errors(observe(comparisonRead, comparisonName, saved, null)) != "" && errors(observe(comparisonRead, comparisonName, "cav08-mammoth-save-02", foe)) != "" &&
             errors(observe(comparisonRead, comparisonName, "cav08-public-create-01", foe)) != "" &&
             errors(observe("cavalier-public-cold","cav08-public-cold-01",saved,foe)) != "", "comparison is separate from PUB");
+        foreach (var suffix in new[] { "03", "04" })
+        {
+            var mammoth = "cav08-mammoth-save-" + suffix;
+            Check(errors(new { Scenario = "cavalier-mammoth-save", RunId = mammoth }) == "" &&
+                errors(observe(comparisonRead, "cav08-mammoth-cold-" + suffix, mammoth, foe)) == "" &&
+                errors(observe(comparisonRead, "cav08-mammoth-cold-" + suffix, saved, foe)) != "",
+                "fresh comparison needs its own writer " + suffix);
+            foreach (var name in new[] { "public-cold", "removal" })
+            {
+                var scenario = "cavalier-" + name;
+                var id = "cav08-" + name + "-";
+                Check(errors(observe(scenario, id + suffix, "cav08-public-create-05", null)) == "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-06", null)) == "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-04", null)) != "" &&
+                    errors(observe(scenario, id + "01", "cav08-public-create-05", null)) != "",
+                    "creation and load belong to the same batch " + id + suffix);
+            }
+        }
         var more = new[] { "cav08-own-cold-19", "cav08-own-cold-20", "cav08-own-cold-21", "cav08-own-cold-22", "cav08-lion-cold-04", "cav08-lion-cold-05",
-            "cav08-own-cold-23", "cav08-own-cold-24", "cav08-own-cold-25", "cav08-own-cold-26", "cav08-lion-cold-06", "cav08-lion-cold-07" };
+            "cav08-own-cold-23", "cav08-own-cold-24", "cav08-own-cold-25", "cav08-own-cold-26", "cav08-lion-cold-06", "cav08-lion-cold-07",
+            "cav08-own-cold-27", "cav08-own-cold-28", "cav08-own-cold-29", "cav08-own-cold-30", "cav08-lion-cold-08", "cav08-lion-cold-09",
+            "cav08-own-cold-31", "cav08-own-cold-32", "cav08-own-cold-33", "cav08-own-cold-34", "cav08-lion-cold-10", "cav08-lion-cold-11" };
         var producers = new[] { "cav08-plan-own-save-10", "cav08-plan-own-save-10", "cav08-plan-own-save-11", "cav08-plan-own-save-11", "cav08-plan-lion-keep-04", "cav08-plan-lion-keep-05",
-            "cav08-plan-own-save-12", "cav08-plan-own-save-12", "cav08-plan-own-save-13", "cav08-plan-own-save-13", "cav08-plan-lion-keep-06", "cav08-plan-lion-keep-07" };
+            "cav08-plan-own-save-12", "cav08-plan-own-save-12", "cav08-plan-own-save-13", "cav08-plan-own-save-13", "cav08-plan-lion-keep-06", "cav08-plan-lion-keep-07",
+            "cav08-plan-own-save-14", "cav08-plan-own-save-14", "cav08-plan-own-save-15", "cav08-plan-own-save-15", "cav08-plan-lion-keep-08", "cav08-plan-lion-keep-09",
+            "cav08-plan-own-save-16", "cav08-plan-own-save-16", "cav08-plan-own-save-17", "cav08-plan-own-save-17", "cav08-plan-lion-keep-10", "cav08-plan-lion-keep-11" };
         for (int i = 0; i < more.Length; i++)
         {
             string run = more[i], producer = producers[i];

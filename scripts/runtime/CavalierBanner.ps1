@@ -446,7 +446,7 @@ function Assert-KmcCavalierBannerEvidence($Request, $Cold, [switch]$PassThru) {
     $measured = @(if ($b) { @($b.phases); if (Test-KmcBannerHas $b 'ends') { foreach ($n in @('rejoinedOut','rejoinedIn','cleaned')) { if (Test-KmcBannerHas $b.ends $n) { $b.ends.$n } } } })
 
     Step 'identity' {
-        if ($Request.scenario -cne 'cavalier-banner-aura' -or $Request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02') -or $f.runId -cne $Request.runId -or
+        if ($Request.scenario -cne 'cavalier-banner-aura' -or $Request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01') -or $f.runId -cne $Request.runId -or
             $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
             $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
             $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId) { throw 'Banner source, candidate or actor differs.' }
