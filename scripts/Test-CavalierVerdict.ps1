@@ -36,22 +36,43 @@ if ($Ledger) {
 
 # The Lion control uses the OWN launcher but can never fill an OWN observation.
 function Check-LionControls($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
-    $writer = @{runId='cav08-plan-lion-keep-03'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; ended=10}
-    $load = @{runId='cav08-lion-cold-03'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11}
-    $held = @{'plan/lion-keep'=@($writer); 'lion/reload'=@($load)}
+    $writer = @{runId='cav08-plan-lion-keep-07'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10; lionManual='full/88'}
+    $load = @{runId='cav08-lion-cold-07'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11; lionManual=$writer.lionManual}
+    $minimal = @{runId='cav08-plan-lion-keep-06'; result='PASS'; producer='cav08-minimal-horse-02'; inventory='b'*64; started=20; ended=30; lionManual='minimal/88'}
+    $cold = @{runId='cav08-lion-cold-06'; result='PASS'; producer=$minimal.runId; inventory=$minimal.inventory; started=31; lionManual=$minimal.lionManual}
+    $held = @{'plan/lion-keep'=@($writer,$minimal); 'lion/reload'=@($load,$cold)}
     $bad = New-Object Collections.Generic.List[string]
     $open = New-Object Collections.Generic.List[string]
     & $Change
     Test-KmcVerdictLionControls $held $bad $open
     Check ($bad.Count -eq $Wrong -and $open.Count -eq $Missing) "Supplementary Lion control $Name"
 }
-Check-LionControls {} 0 0 'complete'
-Check-LionControls { $held.Clear() } 0 1 'entirely omitted'
-Check-LionControls { $writer.runId='cav08-plan-lion-keep-04'; $writer.producer='cav08-minimal-horse-02'; $load.runId='cav08-lion-cold-04'; $load.producer=$writer.runId } 0 0 'matched minimal'
-Check-LionControls { $writer.runId='cav08-plan-lion-keep-04'; $writer.producer='cav08-minimal-horse-02'; $load.producer=$writer.runId } 1 1 'crossed suffix'
-Check-LionControls { $writer.runId='cav08-plan-lion-keep-06'; $writer.producer='cav08-minimal-horse-02'; $load.runId='cav08-lion-cold-06'; $load.producer=$writer.runId } 0 0 'minimal donor'
-Check-LionControls { $writer.runId='cav08-plan-lion-keep-07'; $load.runId='cav08-lion-cold-07'; $load.producer=$writer.runId } 0 0 'present donor'
-Check-LionControls { $writer.runId='cav08-plan-lion-keep-06'; $load.runId='cav08-lion-cold-06'; $load.producer=$writer.runId } 1 0 'wrong donor foundation'
+Check-LionControls {} 0 0 'mod-present then minimal'
+Check-LionControls { $writer.started=40; $writer.ended=50; $load.started=51 } 0 0 'minimal then mod-present'
+Check-LionControls { $load.started=40 } 0 0 'interleaved profiles, consumers in reverse order'
+Check-LionControls { $held.Clear() } 0 2 'entirely omitted'
+Check-LionControls { $held['plan/lion-keep']=@($minimal); $held['lion/reload']=@($cold) } 0 1 'minimal only'
+Check-LionControls { $held['plan/lion-keep']=@($writer); $held['lion/reload']=@($load) } 0 1 'mod-present only'
+Check-LionControls { $load.result='FAIL' } 0 1 'minimal cannot mask a failed mod-present load'
+Check-LionControls { $writer.started=40; $writer.ended=50; $load.started=51; $cold.result='FAIL' } 0 1 'mod-present cannot mask a failed minimal load'
+Check-LionControls {
+    $held['plan/lion-keep'] += @{runId='cav08-plan-lion-keep-05'; result='FAIL'; started=15}
+} 0 1 'success in the other profile cannot hide the newer failed writer'
+Check-LionControls {
+    $new=$writer.Clone(); $new.runId='cav08-plan-lion-keep-05'; $new.started=15; $new.ended=18
+    $held['plan/lion-keep'] += $new
+} 0 1 'a superseding unmatched save before a successful pair in the other profile'
+Check-LionControls {
+    $new=$minimal.Clone(); $new.runId='cav08-plan-lion-keep-04'; $new.started=40; $new.ended=50
+    $held['plan/lion-keep'] += $new
+} 0 1 'later unmatched minimal producer'
+Check-LionControls {
+    $old=$writer.Clone(); $old.runId='cav08-plan-lion-keep-03'; $old.started=-5; $old.ended=-1
+    $late=$load.Clone(); $late.runId='cav08-lion-cold-03'; $late.producer=$old.runId; $late.started=18
+    $held['plan/lion-keep'] += $old; $held['lion/reload'] += $late
+} 0 1 'later stale consumer of a superseded save'
+Check-LionControls { $writer.runId='cav08-plan-lion-keep-05'; $load.producer=$writer.runId } 1 1 'crossed suffix'
+Check-LionControls { $minimal.producer=$writer.producer } 1 0 'wrong minimal donor foundation'
 function Check-Comparison($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
     $writer = @{runId='cav08-mammoth-save-01'; result='PASS'; producer=''; inventory='a'*64; started=1; ended=10}
     $load = @{runId='cav08-mammoth-cold-01'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11}
@@ -64,16 +85,19 @@ function Check-Comparison($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
 }
 Check-Comparison {} 0 0 'complete'
 Check-Comparison { $held.Clear() } 0 1 'entirely omitted'
-Check-Comparison { $writer.result='FAIL' } 1 0 'failed writer'
+Check-Comparison { $writer.result='FAIL' } 1 1 'failed writer'
 Check-Comparison { $load.started=10 } 1 0 'simultaneous'
 Check-Comparison { $held['plan/own-save'][0].inventory='b'*64 } 0 1 'mismatched roster'
 Check-Comparison { $load.producer='cav08-public-create-01' } 1 0 'PUB source'
-Check-LionControls { $held['lion/reload']=@() } 0 1 'missing reload'
-Check-LionControls { $held['plan/lion-keep']=@() } 1 0 'missing writer'
-Check-LionControls { $writer.result='FAIL' } 1 0 'failed writer'
+Check-LionControls { $held['lion/reload']=@($load) } 0 1 'missing minimal reload'
+Check-LionControls { $held['plan/lion-keep']=@($minimal) } 1 1 'missing mod-present writer'
+Check-LionControls { $writer.result='FAIL' } 1 1 'failed writer'
 Check-LionControls { $writer.producer='cav08-minimal-horse-02' } 1 0 'minimal foundation'
 Check-LionControls { $load.producer='cav08-plan-lion-keep-02' } 1 0 'other producer'
 Check-LionControls { $load.inventory='b'*64 } 1 0 'different profile'
+Check-LionControls { $cold.inventory=$load.inventory } 1 0 'minimal load with mod-present inventory'
+Check-LionControls { $load.lionManual=$cold.lionManual } 1 0 'wrong archive from the other profile'
+Check-LionControls { $cold.lionManual=$null; $minimal.lionManual=$null } 1 0 'both archive receipts missing'
 Check-LionControls { $load.started=$writer.ended } 1 0 'no strict ordering'
 Check-LionControls { $load.runId='cav08-own-cold-07' } 1 0 'ordinary ownership observation'
 Check-LionControls { $held['lion/reload']+=$load } 1 0 'duplicate'
@@ -157,9 +181,34 @@ try {
     $one = 'plan/mighty-l11'; $run = Get-RunName $one
     foreach ($pair in @(@('plan/lion-keep','lion/reload','Lion'),@('cavalier-mammoth-save','cavalier-mammoth-cold','Mammoth'))) {
         $book = Get-Book
+        if ($pair[2] -ceq 'Lion') {
+            foreach ($id in 'cav08-lion-cold-06','cav08-plan-lion-keep-06') { Remove-Run $id; Remove-Launch $id }
+        }
         Set-Unrun $book $pair[1]; Set-Unrun $book $pair[0]
         $partial = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
         Check ($partial.label -cne $complete.label -and ($partial.gaps -join '|') -match ($pair[2]+' cold retention')) ('An omitted ' + $pair[2] + ' pair cannot complete the milestone')
+    }
+    foreach ($profile in 'minimal','mod-present') {
+        $book = Get-Book; $book.recommendation = 'HOLD'
+        $suffix = if ($profile -ceq 'minimal') { '06' } else { '07' }
+        foreach ($selection in 'plan/lion-keep','lion/reload') {
+            $case = Get-Case $book $selection
+            $id = @($case.attempts | Where-Object { $_.runId.EndsWith($suffix) })[0].runId
+            $case.attempts = @($case.attempts | Where-Object runId -cne $id)
+            Remove-Run $id; Remove-Launch $id
+        }
+        $partial = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
+        Check (!$partial.refusals.Count -and $partial.recommendation -ceq 'HOLD' -and
+            @($partial.rows | Where-Object status -cne 'PASS').Count -eq 0 -and
+            (Find-Text $partial.gaps ("Lion cold retention .*" + $profile))) "Missing $profile Lion pair holds the verdict without scoring a point"
+    }
+    foreach ($id in 'cav08-plan-lion-keep-06','cav08-lion-cold-07') {
+        Refuse "$id with the wrong archived save" 'Lion custody refused' {
+            param($b) Edit-Run $b $id 'isolated-campaign-root.json' { param($j) $j.savedGames[0].sha256 = $b64 }
+        }
+        Refuse "$id with another staged package" 'it staged another package' {
+            param($b) Edit-Receipt $b $id { param($j) $j.packageSha256 = $b64 } 'transactions'
+        }
     }
     # ---- 4. Deliberate corruptions of that set. Where a file changes, the ledger's hashes follow it unless the case is the hash itself.
     Refuse 'zero cases' 'holds no cases' { param($b) $b.cases = @() }
