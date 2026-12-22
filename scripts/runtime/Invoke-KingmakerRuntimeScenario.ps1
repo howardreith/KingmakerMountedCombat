@@ -458,11 +458,12 @@ if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','
 # leaves, the Manual pinned by the caller. Checked before admission and again under the lock before its ordinary copy is made.
 . (Join-Path $PSScriptRoot 'CavalierColdSource.ps1')
 . (Join-Path $PSScriptRoot 'CavalierCombatFixture.ps1')
+$ordinaryProfile=Test-KmcOrdinaryProfile $RunId $Scenario ([bool]$BaseGameOnly) ($PSBoundParameters.ContainsKey('RetainedDependencySelectionPath'))
 $cavalierColdSource=$null
 # The reviewed native plan of this run (scripts/runtime/CavalierPlan.ps1): read, validated and hashed before admission, and again under the lock.
 $cavalierPlanSelection=if([string]$Scenario -ceq 'cavalier-plan'){Get-KmcCavalierPlanSelection $RunId}else{$null}
 if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')){
-    if($BaseGameOnly-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
+    if(($BaseGameOnly-and-not$ordinaryProfile)-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
         throw 'The Cavalier isolated-cold scenario needs the KMC product, no save access, and exactly its producer run and pinned Manual hash.'
     }
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=600}
@@ -490,7 +491,7 @@ if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','
         if (!$PackagePath -or ![IO.Path]::IsPathRooted($PackagePath)) {throw 'Use the exact absolute checkpoint package path.'}
         Assert-KmcStrikeProducerPackage $labRoot $RunId $PersistenceSourceRunId $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json'))
     }
-    if ($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $cavalierColdSource }
+    if ($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $cavalierColdSource $RunId }
 }
 Assert-KmcFinalizeF1LaunchAllowance $f1Budget.Record $requestedWhatIf
 $workflowAdmission=Request-KmcWorkflowAdmission -RepoRoot $repoRoot -Kind native `
@@ -988,7 +989,7 @@ try{
     }
     $combinedStatePath=New-KmcRunTransactionState -Lock $lock -Mode $(if($isSaveBacked){'save-backed-v3-suite'}else{'no-save-v1'}) `
         -LiveModsRoot $liveMods -SaveRoot $saveRoot -StateRoot $runtimeState -ModsBefore $beforeMods -SavesBefore $beforeSaves `
-        -StartupSmoke:(-not $isSaveBacked -and -not $BaseGameOnly) @startupBinding @suiteBinding
+        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $ordinaryProfile)) @startupBinding @suiteBinding
     # Cavalier native milestone: the isolated-create run starts with ZERO input saves. Its own empty root (runtime-staging/
     # persistence-<runId>, empty Saved Games and Areas, owner.json binding run, token, scenario and package; no source save) is made
     # here under the lock, before the game starts; the game installs its save isolation over exactly this root at the empty menu.
@@ -1011,7 +1012,7 @@ try{
         }
         if((ConvertTo-Json $currentColdSource.request -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierColdSource.request -Depth 6 -Compress)){throw 'The cold producer changed before locked staging.'}
         # Ordinary cold uses the identical candidate. The combat selection accepts only the verified foundation producer.
-        if($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $currentColdSource }
+        if($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $currentColdSource $RunId }
         elseif($currentColdSource.dllSha256-cne[string]$manifest.dllSha256-or$currentColdSource.commit-cne[string]$manifest.commit){throw 'The cold producer ran another candidate than this package.'}
         Assert-KmcNotReparsePoint $runtimeStaging 'runtime staging root'
         $coldRoot=Assert-KmcChildPath (Join-Path $runtimeStaging ('persistence-'+$actualRunId)) $runtimeStaging 'owned isolated cold root'

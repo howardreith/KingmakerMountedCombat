@@ -1,3 +1,112 @@
+# Mounted reach decision, 22 December 2026 UTC
+
+**#118 READY WITH DOCUMENTED LIMITATIONS.** Keep the PR in draft for owner approval. [Two-slope evidence and verified recovery](docs/CROWDED-ATTACKS.md). From the exact failing PF2 pose the horse held its heading and the rider spent Standard once on ordinary order 14. The swing missed normally. At the second pose the horse turned and order 33 hit for 18. Neither produced a reaction or Move debit.
+
+The strict comparison remains FAIL. The remounted control missed its height tolerance and profile recovery was required. The game recorded both swings. The private Candidate passed 9/9 and package validation passed 12/12. Guarded recovery and independent readback restored the pre-run state, preserving all original evidence. The shared machine was released at 04:59 UTC. The ledger was idle with 7 min 46 s left of 320 minutes. No further run queued. #119 remains merged separately. No release or permanent installation.
+
+# Stationary reach comparison, 22 December 2026 UTC
+
+**Keep #118 in draft.** [Private qualification and launch receipts](docs/CROWDED-ATTACKS.md). The combined private Candidate passed 9/9 and both packages passed 12/12 with the same tested DLL. The first launcher refused the branch prefix. The second refused the remaining time immediately before game start. Both retained FAIL records show no launch. There is no new gameplay verdict for `31491d7c`.
+
+Both transactions independently verified restored. Shared machine released at 04:22 UTC. Ledger `crowded-attacks-20261221` is idle at 295 min 33 s of 305. The stationary selection and earlier failed selections are closed. No automatic retry. #119 remains merged separately. No release or permanent installation.
+
+# Mounted reach windup, 22 December 2026 UTC
+
+**Hold #118 pending a focused native comparison.** [Evidence and proposed experiment](docs/CROWDED-ATTACKS.md). Source `31491d7c` skips only a real-time horse turn that would carry the rider inside the enabled PF2 minimum. At the recorded positions, the free reaction did not displace Standard in the offline replay. The shifted target failed native distance validation. The two baseline failures now pass with their PF2-absent controls. The Release build and all 1,533 existing attack-path checks passed.
+
+No new launch, package or observer changes. The ledger is idle with 16 min 49 s remaining. Both failed reach selections remain closed. #119 merged independently on main at `8ac19fa9`. No release or permanent installation.
+
+# Crowded mounted attacks, 22 December 2026 UTC
+
+**#118 BLOCKED.** With Proper Flanking 2 enabled the rider made a free opportunity attack as the accepted ordinary longspear order was interrupted, twice in real time. The last case began at legal range without horse or target displacement. Hold this draft. [Gameplay, reproduction and restoration](docs/CROWDED-ATTACKS.md).
+
+Source `0265c107` passed the straight retreat and side-route regressions. The combined Candidate passed 12/12 and package validation 12/12. The crowded sword order without PF2 hit the assigned enemy once and spent Standard. Physical targeting is unverified. Preserve the failed runs and exhausted selections. All nine launches restored, ledger 278 min 41 s of 300 and shared machine released. #119 qualified separately. No release or permanent installation.
+
+# Crowded attacks review 6 - 21 December 2026
+
+**Draft #118 remains open.** [Evidence and next comparison](docs/CROWDED-ATTACKS.md). Source `76655d15bf548c973386e32fa287f948a38ec7b1` separates accepted spent intents, targeting, costs, carrier recovery and reaction attribution. The observer is unarmed. The revised harness and readers are unrun. Both PF2 straight failures and the original no-PF2 report remain open.
+
+Combined source tree `05a54e243a8b5d0b5d562cf6cf82468246397c99` includes the shared size change once. No new validation, product build, package, game or runtime-state writes. The original 146 entries are settled with four seconds left. Future qualification requires additional authorization and coordination. Earlier records below retain their original scope.
+
+# Crowded attacks review 5 - 21 December 2026
+
+**Draft #118 remains open.** [Evidence, commands and limits](docs/CROWDED-ATTACKS.md). Source `fa88614d69cea7ad4833dec1bb70b677e5a77bea`. Synthetic encounter, reaction and carrier reader checks passed. The C# observer is unbuilt and unarmed. The clear-sight straight slot still fails in both readiness states. The original click report remains open. Preserve the eight missing weapon gates and the 20.344 mm RT miss.
+
+The shared size change stays separate. No fresh product build, Candidate, package or game. The original ledger closed this interval at 209 min 56 s of 210 min with four seconds remaining. No further shared writes or launches. Re-estimate and obtain authorization before qualification. The earlier records below are historical.
+
+# Crowded attacks review 4 - 21 December 2026
+
+**Draft #118 remains open.** [Evidence, commands and limits](docs/CROWDED-ATTACKS.md). Source `1e6bd144e140a2a286e0fdf14a1a54fe382b5907`. The mirrored lanes and depth controls pass in 190 attack checks. The trajectory reader separates TB and RT payment and checks standing, act and release. All eight older assigned attacks lack a final weapon gate. The 20.344 mm nominal RT miss remains.
+
+The common [16 MiB change](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) is separate. The private combined package passed at 4,450,419 bytes with a 10,490,880-byte DLL. The original 10 MiB failure stands. Independent review completed. The existing ledger is idle at 209.45/210 minutes. No new Candidate, game or deployment. Leave both failed crowded comparisons closed and coordinate with Cavalier before any shared work.
+
+The player report is open. The next separately authorized comparison starts with physical TB targeting without PF2, followed by a natural hostile reaction and stock versus mounted RT Charge. Retain guarded preflight, disposable inputs and verified restoration. Earlier checkpoints below remain historical.
+
+# Crowded attacks review 3 - 21 December 2026
+
+**Draft #118 remains open.** [Findings, evidence and next checks](docs/CROWDED-ATTACKS.md). The player report remains unresolved. The notes below this checkpoint are historical.
+
+Code and tests at `5d79420b8a0be2a3113c3f950a67bee2ec6e97e0`. Unbound refusal routing and the two retreat cutoffs went from six failures to zero in the focused attack group (186 passes). The short bite succeeds with pathfinding on. Fast with the approach, lifecycle and trajectory checks passed 6/6 in 2.03 minutes. Release DLL `8bea6ffe45e79e32099da589e3a33d53fc01bb67ef78deea37134fd780cb9d10`. The historical TB PASS and RT FAIL stand. None of the eight older assigned rows contains the new strike gate. Physical targeting, native override and natural opportunity ownership remain open.
+
+Separate offline size check **failed** at 10,490,368 bytes combined, 4,608 above the existing limit. No integration, release or deployment. Independent review complete for this offline scope. The original `crowded-attacks-20261221` ledger reached 204.47/210 minutes, 124 settled entries. No new native run or approval. Shared access returned to Cavalier at 21:48 UTC. Keep earlier failures and exhausted batches closed. The private 174-row worksheet is outside Git. Require fresh authorization, Candidate checks, reservation, guarded WhatIf, a disposable profile and independent restoration for any future live work.
+
+# Crowded attacks continuation - 21 December 2026
+
+[Draft #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118) remains open. See
+[reproductions and exact receipts](docs/CROWDED-ATTACKS.md) and the
+[physical input experiment](docs/CROWDED-INPUT-EXPERIMENT.md). A legal attack
+could be lost when native path rejection followed temporary command cleanup.
+The repair at `cbb931e7` retains the selected Standard for that call only.
+The new cleanup comparison went from 130/19 to 154/0 with extra negatives.
+The PF2 steering issues are separate. The player had no PF2.
+
+Frozen `694a05cd98b0a451aeda7bec97826e4fd76b3a65`, Candidate 11/11
+in 13.06 minutes, 1,485 attack checks. One KMC-only private package.
+`cav08-plan-ordinary-tb-02` passed. All four assigned attacks were
+accepted natively. The recovered refusal still needs an in-game example.
+`cav08-plan-ordinary-rt-01` failed the strict release check at 2.229944 m
+against 2.2096 m, within KMC's 5 cm tolerance. Keep this unqualified.
+Both transactions independently verified restored. Earlier failed TB
+diagnostics and three D2 failures preserved. No equivalent retries.
+Ledger `crowded-attacks-20261221` at 188.88/210 minutes, 102 settled
+entries. Released to Cavalier at 19:09 UTC. Coordinate afresh before any
+shared work. No release, merge or permanent installation.
+
+Outstanding work includes physical crowd targeting, matched threatened
+exits and attribution, the separate artificial short-bite timeout, and
+optional qualified PF2 geometry. The spent rider trace can follow more
+than one request sequence. Keep [Charge #119](https://github.com/howardreith/KingmakerMountedCombat/pull/119)
+separate. Real-time opener policy is offline only. Turn-based precombat
+and surprise are still unsupported.
+
+# Crowded attacks review corrections · 21 December 2026
+
+[Draft PR #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118)
+remains open for gameplay evidence. The [review corrections](docs/CROWDED-ATTACKS.md)
+at `d26e8afa` cover short outward and side retreats, stale contact moves,
+the first weapon gate and exact movement ownership. The identical movement
+comparison improved from 52/16 to 68/0. Expanded coverage passed 83/0.
+Fast passed 6/6. The final detached adapter test passed with PF2 both
+enabled and disabled. No live rerun, package or new reservation.
+
+The earlier D2 failures remain failed. The same ledger has 9.07 minutes
+remaining, below the native admission reserve. Do not retry the exhausted
+batch. The physical crowded click and reaction attribution are unresolved.
+
+# Crowded mounted attacks · 21 December 2026
+
+[Draft PR #118](https://github.com/howardreith/KingmakerMountedCombat/pull/118) on
+`codex/kmc-crowded-attacks` corrects three PF2 reach failures in the attack harness
+(22 passed and 15 failed on main, 37 passed after repair). Both focused Candidate
+builds passed. The [investigation and evidence](docs/CROWDED-ATTACKS.md) identify
+the tested repair at `20d4d8dd` and the matching baseline at `ed945ec0`.
+
+**Gameplay verification remains open.** Both turn-based builds and the real-time
+baseline delivered the assigned sword attacks. All three failed the required
+longspear retreat check. The batch limit blocked the real-time repair run.
+No physical selection, preview or reaction fix is claimed. All transactions
+were restored and independently checked. No release or permanent install.
+
 # Release 0.2.23 · 21 December 2026
 
 PR #115 merged as `16292f6e`. The release tag `v0.2.23` identifies `dd0bdbdd`.

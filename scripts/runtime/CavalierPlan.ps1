@@ -1,5 +1,6 @@
 # Cavalier native plans (scenario cavalier-plan; docs/missions/cavalier/NATIVE-PLAN-ENGINE.md): the reviewed manifest, the plan's closed
 # vocabulary, admission, and the generic reader every plan's own assertions run on. The engine judges nothing; this file does.
+. (Join-Path $PSScriptRoot 'OrdinaryAttackFoundation.ps1')
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
 $script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-0[1-4]$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
@@ -639,8 +640,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
 
     Step 'identity' {
         if ($Request.scenario -cne 'cavalier-plan' -or $f.runId -cne $Request.runId -or $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or
-            $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or $f.sourceSha256 -cne $src.manual.sha256 -or
-            $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
+            $f.sourceRun -cne $src.producerRunId -or $f.sourceSha256 -cne $src.manual.sha256 -or
+            !(Test-KmcAttackFoundation $Request.runId $f.sourceRun $f.sourceSha256) -or
             $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId) { throw 'Source, candidate or actor differs.' }
         Assert-KmcPlanEqual $f.stage 13 'stage'
         if (@($f.levels).Count -ne 0) { throw 'The foundation owner was levelled.' }

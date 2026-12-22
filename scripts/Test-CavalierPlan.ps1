@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switch]$UpdateManifest)
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release', [switch]$UpdateManifest, [switch]$EngineContracts)
 # The native plan engine's focused gate (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). Offline only; nothing here is native evidence.
 #  1. Every reviewed plan: its hash, vocabulary, blueprints, and refusals of malformed plans, manifests and requests.
 #  2. The readers on OFFLINE runs of every plan, played by the compiled product and engine on the installed game's genuine rules
@@ -57,7 +57,11 @@ $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $s
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
 Check ($engine.Count -eq 21 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
-Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 5) 'every identity of the engine comes from the trace''s own numbers'
+Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 10 -and
+    $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
+    $steps.Contains('CrowdedMoveEnd.Capture(CavalierPlanTrace.Id(lastCarrier)') -and
+    $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move)') -and
+    $steps.Contains('["slot"] = CavalierPlanTrace.Id(slot)')) 'every identity including crowded order, carrier and Move slot comes from the trace''s own numbers'
 $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("([a-z+-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotin @('start','act','end') } | Select-Object -Unique | Sort-Object)
 Check (($kinds -join ',') -ceq (@($script:KmcPlanEventKinds | Sort-Object) -join ',')) 'the reader knows exactly the event kinds the trace writes'
 
@@ -154,6 +158,9 @@ Check ([regex]::Matches($host1 + $steps, 'PlanFlatten\(Plan[A-Z]').Count -eq [re
 Check ($host1 -match 'yield return PlanStep\(game, graph, step, result\);\n[^\n]*\n[^\n]*\n\s*if \(planTrace\.Unused != 0\) throw') 'a declared value a step did not use ends the run at that step'
 
 # ---- 2. the readers on offline runs
+# The focused engine check still runs the reviewed manifest, malformed requests, genuine
+# envelope controls and the compiled probe. The default also runs all class feature worlds.
+if ($EngineContracts) { $supreme = New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01' } else {
 $mighty = New-KmcPlanSample $kmc 'cav04-plan-mighty-l11-01'; $supreme = New-KmcPlanSample $kmc 'cav04-plan-supreme-l20-01'; $gendarme = New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01'
 function Read-Sample([string]$Json, [scriptblock]$Edit) {
     $o = ConvertFrom-Json -InputObject $Json; $p = $o.game.cavalierIsolatedCold.combatFixture.plan
@@ -316,6 +323,7 @@ try {
         Check ((Reason { Assert-KmcCavalierPlanEvidence $holder.request $holder.game.cavalierIsolatedCold -Root $empty }) -clike '*cases: the assertions ran*') "OFFLINE refused (cases:): assertions with $($variant[1])"
     }
 } finally { Remove-Item -LiteralPath $empty -Recurse -Force }
+}
 $sample = ConvertFrom-Json -InputObject $supreme
 Check ((@(Get-KmcPlanControlOwners $sample.request $sample.game.cavalierIsolatedCold) -join ',') -ceq ($sample.game.cavalierIsolatedCold.combatFixture.plan.units.owner.id + ',' + $sample.game.cavalierIsolatedCold.combatFixture.plan.units.rider.id)) 'the mounted-control owners are the foundation owner and the hire'
 
@@ -337,6 +345,13 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
         function Save($Request, $Game) { [IO.File]::WriteAllText("$temp/runtime-request.json", (ConvertTo-Json $Request -Depth 30)); [IO.File]::WriteAllText("$temp/runtime-game-result.json", (ConvertTo-Json $Game -Depth 40 -Compress)) }
         function Judge { Reason { $null = & (Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1') -RequestPath "$temp/runtime-request.json"
             $null = & (Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1') -GameResultPath "$temp/runtime-game-result.json" -RequestPath "$temp/runtime-request.json" -FingerprintPath (Join-Path $root 'planning/ENVIRONMENT-FINGERPRINT.json') -ExpectedProcessId $game.processId -NotBeforeUtc ([DateTimeOffset]::Parse($game.startedAtUtc)) -RequirePass } }
+        # Only these temporary, synthetic envelopes use the current product version.
+        # The real historical receipt stays read-only and the production reader must reject a stale version.
+        $version = (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $root 'version.json')))).productVersion
+        $request.productVersion = '0.0.0'
+        Save $request $game
+        Check ((Judge) -clike '*Runtime request product version is not exact*') 'OFFLINE refused by the request reader: stale product version'
+        $request.productVersion = $game.productVersion = $game.expectedProductVersion = $version
         Save $request $game; $why = Judge
         Check ($null -eq $why) ('OFFLINE supreme-l20 inside a genuine envelope passes the launcher''s request and result readers' + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(500, $why.Length)) }))
         $game.nativeCastRequestCount++; Save $request $game; Check ((Judge) -clike '*nativeCastRequestCount*') 'OFFLINE refused by the result reader: one native request too many'; $game.nativeCastRequestCount--
@@ -346,6 +361,7 @@ if (Test-Path -LiteralPath "$receipt/runtime-game-result.json") {
 } else { Write-Output '    SKIPPED the launcher''s own readers: the genuine receipt cav03-banner-charge-02 is not on this machine' }
 
 # Sprint 05, the orders.
+if (!$EngineContracts) {
 function Order([string]$Plan, [string]$Fault, [string]$Why, [string]$Name) { try { $json = New-KmcPlanSample $kmc "cav05-plan-$Plan-01" $Fault } catch { Check $false "OFFLINE a world where $Name does not play: $($_.Exception.Message)"; return }; Refused (Read-Sample $json $null) $Why "a world where $Name" }
 $sword = New-KmcPlanSample $kmc 'cav05-plan-sword-l20-01'; $call = New-KmcPlanSample $kmc 'cav05-plan-lion-call-01'; $shield = New-KmcPlanSample $kmc 'cav05-plan-lion-shield-01'; $cock = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l8-01'; $moment = New-KmcPlanSample $kmc 'cav05-plan-cockatrice-l15-01'
 Accept $sword 'sword-l20'; Accept $call 'lion-call'; Accept $shield 'lion-shield'; Accept $cock 'cockatrice-l8'; Accept $moment 'cockatrice-l15'
@@ -465,6 +481,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 
 . (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
+}
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.
@@ -486,5 +503,5 @@ Check ((Test-Restarts ($restart + $check)) -and -not (Test-Restarts $check) -and
 $late = @($gates | Where-Object { -not (Test-Restarts ([IO.File]::ReadAllText($_.FullName))) } | ForEach-Object { $_.Name })
 Check ($gates.Count -ge 11 -and $late.Count -eq 0) "every probe gate restarts before its first check$(if ($late.Count) { ': ' + ($late -join ', ') })"
 Check ([CavalierPlanProbe]::Run($kmc) -eq 0) 'the compiled engine''s request checks, step shapes, custody, settlement, trace and dice hold on the genuine rules'
-Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); offline plans, readers on offline runs of the compiled product, and the compiled engine, not native gameplay")
+Write-Output ("  Cavalier native plans: PASS=$($script:pass) FAIL=$($script:fail); engine contracts only=$EngineContracts, offline checks only")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }

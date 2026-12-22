@@ -1,0 +1,76 @@
+# Four reviewed disposable attempts. No other plan or profile inherits this selection.
+function Test-KmcOrdinaryRun([string]$Id) {
+    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02')
+}
+function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
+    if (!(Test-KmcOrdinaryRun $Id)) { return $false }
+    if ($Scenario -cne 'cavalier-plan' -or !$BaseOnly -or $Retained) { throw 'Ordinary controls require their minimal Horse profile alone.' }
+    return $true
+}
+function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) {
+    if (Test-KmcOrdinaryRun $Id) {
+        return $Producer -ceq 'cav08-minimal-horse-02' -and $Sha -ceq '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
+    }
+    return $Producer -ceq 'cav02-foundation-horse-01' -and $Sha -ceq 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
+}
+
+# Same producer checks as the isolated minimal Horse workflow (f4ae53ad).
+# This reader consumes only the creation receipt. There is no writer route.
+function Assert-KmcOrdinaryIsolation($LabRoot,$Evidence,$Request,$Game,$Final) {
+    $id = [string]$Request.runId
+    $token = [string]$Request.transactionToken
+    $modsPath = [IO.Path]::GetFullPath((Join-Path $LabRoot "runtime-state/transactions/$id.json"))
+    $mods = Read-KmcJson $modsPath
+    $both = Read-KmcJson (Join-Path $LabRoot "runtime-state/run-transactions/$id.json")
+    $settled = Read-KmcJson (Join-Path $Evidence 'cavalier-profile-settled.json')
+    $admit = Read-KmcJson (Join-Path $Evidence 'base-game-isolation-admission.json')
+    $result = Read-KmcJson (Join-Path $Evidence 'base-game-isolation-result.json')
+    $job = Read-KmcJson (Join-Path $Evidence 'orchestration.json')
+    $scenario = if ($id -ceq 'cav08-minimal-horse-02') { 'cavalier-isolated-create' }
+        else { throw 'Unknown minimal producer.' }
+    if ($Request.scenario -cne $scenario -or $token -cnotmatch '^[0-9a-f]{64}$' -or
+        $admit.transactionToken -cne $token -or $job.status -cne 'PASS' -or $job.scenario -cne $Request.scenario -or
+        $settled.runId -cne $id -or $job.runId -cne $id -or $job.kingmakerProcessId -le 0 -or @($Final.errors).Count) { throw 'Minimal producer identity or orchestration.' }
+    foreach ($row in $Game,$Final) {
+        if ($row.status -cne 'PASS' -or $row.transactionToken -cne $token -or $row.runId -cne $id -or $row.scenario -cne $Request.scenario -or
+            $row.dllMvid -cne $Request.dllMvid -or $row.dllSha256 -cne $Request.dllSha256 -or $row.commit -cne $Request.commit) { throw 'Minimal producer binary or transaction.' }
+    }
+    foreach ($row in $admit,$result,$mods) {
+        if ($row.runId -cne $id -or $row.stagingMode -cne 'base-game-only-kmc' -or $row.PSObject.Properties['retainedDependencies']) { throw 'Minimal producer mode or retained dependencies.' }
+    }
+    foreach ($row in $mods,$both) {
+        if ($row.token -cne $token -or $row.runId -cne $id -or $row.phase -cne 'restored') { throw 'Minimal producer not restored.' }
+    }
+    foreach ($ok in $result.stageVerified,$result.dependenciesUnchanged,$result.processExited,$result.modsRestored,$result.saveProtectionPassed,
+        $result.gameReportedPass,$result.nativeInventoryObserved,$result.nativeCompatibilityQualified,$settled.profileRestoredAndVerified,
+        $both.modsRestored,$both.saveProtectionPassed,$Final.modsRestored,$Final.saveProtectionPassed) {
+        if ($ok -isnot [bool] -or !$ok) { throw 'Unverified minimal producer isolation or restoration.' }
+    }
+    $Combined = $both
+    $mode = 'base-game-only-kmc'
+    if ($Mods.stagingMode -cne $mode -or $Combined.mode -cne 'no-save-v1' -or $Combined.startupSmokeScenario -cne $Scenario) {
+        throw 'Wrong minimal Horse transaction mode or scenario.'
+    }
+    foreach ($ok in $Combined.baselineImmutable,$Combined.workingRestored,$Combined.saveWriteAllowlistPassed) {
+        if ($ok -isnot [bool] -or !$ok) { throw 'Incomplete minimal Horse save protection.' }
+    }
+    if ($Combined.restorationErrors -isnot [array] -or $Combined.restorationErrors.Count -or
+        $Combined.modsDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or $Combined.saveInventoryDigestBefore -cnotmatch '^[0-9a-f]{64}$' -or
+        $Mods.beforeDigest -cne $Combined.modsDigestBefore -or $Mods.restoredDigest -cne $Mods.beforeDigest -or
+        $Combined.restoredModsDigest -cne $Mods.restoredDigest -or $Combined.restoredSaveInventoryDigest -cne $Combined.saveInventoryDigestBefore) {
+        throw 'minimal Horse restoration digests differ.'
+    }
+    if (
+        $admit.transactionStatePath -cne $modsPath -or $result.transactionStatePath -cne $modsPath -or $result.transactionStateSha256 -cne (Get-KmcSha256 $modsPath) -or
+        $result.dependencyDigest -cnotmatch '^[0-9a-f]{64}$' -or $admit.dependencies.mode -cne 'base-game-only-kmc' -or
+        $admit.dependencies.dependencyDigest -cne $result.dependencyDigest -or $mods.baseGameDependencies.dependencyDigest -cne $result.dependencyDigest) { throw 'Minimal producer digests differ.' }
+    $manifest = Read-KmcJson (Join-Path $Evidence 'runtime-artifacts.json')
+    if ($manifest.runId -cne $id -or $manifest.scenario -cne $scenario -or $manifest.schemaVersion -ne 1 -or
+        $Game.processId -isnot [int] -or $job.kingmakerProcessId -isnot [int] -or $Game.processId -ne $job.kingmakerProcessId) {
+        throw 'Minimal producer artifact manifest or process differs.'
+    }
+    $inventory = Read-KmcChunk7ManifestArtifact $Request $manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
+    if ($result.runtimeLoaderInventorySha256 -cne (Get-KmcSha256 (Join-Path $Evidence 'runtime-loader-inventory.json')) -or
+        $inventory.observations.processId -ne $job.kingmakerProcessId) { throw 'Minimal producer inventory differs.' }
+    Assert-KmcBaseGameNativeInventory $Request $inventory $admit.dependencies -LoaderProfileId $admit.runtimeLoaderProfile.id
+}

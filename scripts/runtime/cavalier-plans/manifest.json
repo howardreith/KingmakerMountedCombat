@@ -19,6 +19,12 @@
     { "name": "shroud-l15", "sha256": "008f080683bb9598e8270c6184866ae241044a9520242af66ddaf7cb3e6ab73e", "runs": ["cav06-plan-shroud-l15-01", "cav06-plan-shroud-l15-02"] },
     { "name": "paw-l15", "sha256": "016faf5d5e401c36f565a40770736f95523029f71affe701b3500201dfd5dce9", "runs": ["cav06-plan-paw-l15-01", "cav06-plan-paw-l15-02"] },
     { "name": "paw-turns", "sha256": "c2a7e09a90e7442a2a55662444ce5c7ee526ced0de7ac9c91e9a2f1b61721868", "runs": ["cav06-plan-paw-turns-01", "cav06-plan-paw-turns-02"] },
-    { "name": "paw-base", "sha256": "d043d336ac0712203bf93fdd359889e78611ad56bcb890d264ca5068b9d509ef", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02", "cav06-plan-paw-base-03"] }
+    { "name": "paw-base", "sha256": "d043d336ac0712203bf93fdd359889e78611ad56bcb890d264ca5068b9d509ef", "runs": ["cav06-plan-paw-base-01", "cav06-plan-paw-base-02", "cav06-plan-paw-base-03"] },
+    { "name": "crowded-tb", "sha256": "9ade6bb89283351577ea570f38710cec17efe038762612a8693122a6e16a5630", "runs": ["cav08-plan-crowded-tb-03", "cav08-plan-crowded-tb-04"] },
+    { "name": "crowded-rt", "sha256": "5e648a4ce171f347800a71221037764931d53d519a8c619070b89fad6a721214", "runs": ["cav08-plan-crowded-rt-01", "cav08-plan-crowded-rt-02", "cav08-plan-crowded-rt-03", "cav08-plan-crowded-rt-04"] },
+    { "name": "ordinary-tb", "sha256": "bf9ef5a560ee0aedc057ef3227f5973df671dae45555f6465390e189e8bd4d82", "runs": ["cav08-plan-ordinary-tb-01", "cav08-plan-ordinary-tb-02"] },
+    { "name": "ordinary-rt", "sha256": "d413a365a3669836e39d9185f70fae4a2d4ff5386d8dcdb37de46dfbf5440679", "runs": ["cav08-plan-ordinary-rt-01", "cav08-plan-ordinary-rt-02"] },
+    { "name": "reach-tb", "sha256": "b86a56bac7359fbd5c1370c99fe6aa4090bbb7214b981b65ee5008b91c39dfc7", "runs": ["cav08-plan-reach-tb-01", "cav08-plan-reach-tb-02"] },
+    { "name": "reach-rt", "sha256": "e0eb9fb9ce4e8a327ff2f9f63b7bc0651441070f0b2febaaa74b65be2b288437", "runs": ["cav08-plan-reach-rt-01", "cav08-plan-reach-rt-02"] }
   ]
 }

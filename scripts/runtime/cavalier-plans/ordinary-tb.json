@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "name": "ordinary-tb",
+  "purpose": "PF2-absent assigned hostile orders at contact, in a group, in the mounted-only band and just beyond reach. Check actual settled radii. No world hit testing.",
+  "cases": [
+    "B1 ordinary sword at rest",
+    "A2 assigned crowded target at rest",
+    "C1 sword approach",
+    "B2 measured mounted-only reach"
+  ],
+  "actors": {
+    "rider": {
+      "level": 3,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "equip-open", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest-open", "do": "rest", "actor": "rider"},
+    {"id": "arena-open", "do": "arena", "actor": "rider"},
+    {"id": "mount-open", "do": "mount", "actor": "rider"},
+    {"id": "spawn-open", "do": "spawn", "target": "foe", "as": "t-open", "actor": "rider", "lane": 6},
+    {"id": "turn-open", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-open", "do": "place", "unit": "t-open", "lane": 1.65},
+    {"id": "hit-open", "do": "attack", "actor": "rider", "target": "t-open"},
+    {"id": "clear-open", "do": "remove", "unit": "t-open"},
+    {"id": "spawn-crowd", "do": "spawn", "target": "foe", "as": "t-crowd", "actor": "rider", "lane": 6},
+    {"id": "spawn-side", "do": "spawn", "target": "foe", "as": "t-side", "actor": "rider", "lane": 3.8},
+    {"id": "turn-crowd", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-crowd", "do": "place", "unit": "t-crowd", "lane": 1.65},
+    {"id": "hit-crowd", "do": "attack", "actor": "rider", "target": "t-crowd"},
+    {"id": "clear-side", "do": "remove", "unit": "t-side"},
+    {"id": "clear-crowd", "do": "remove", "unit": "t-crowd"},
+    {"id": "spawn-band", "do": "spawn", "target": "foe", "as": "t-band", "actor": "rider", "lane": 6},
+    {"id": "turn-band", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-band", "do": "place", "unit": "t-band", "of": "riderMount", "min": 1.68, "max": 2.2, "beside": "rider", "least": 2.12, "most": 2.7},
+    {"id": "hit-band", "do": "attack", "actor": "rider", "target": "t-band"},
+    {"id": "clear-band", "do": "remove", "unit": "t-band"},
+    {"id": "spawn-beyond", "do": "spawn", "target": "foe", "as": "t-beyond", "actor": "rider", "lane": 6},
+    {"id": "turn-beyond", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-beyond", "do": "place", "unit": "t-beyond", "lane": 4},
+    {"id": "hit-beyond", "do": "attack", "actor": "rider", "target": "t-beyond"},
+    {"id": "clear-beyond", "do": "remove", "unit": "t-beyond"}
+  ]
+}
