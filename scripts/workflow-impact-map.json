@@ -157,6 +157,31 @@
       ]
     },
     {
+      "id": "cavalier-owner-rehearsal",
+      "title": "Cavalier owner worksheet and offline session rehearsal",
+      "paths": [
+        "scripts/New-CavalierOwnerWorksheet.ps1",
+        "scripts/Test-CavalierOwnerSession.ps1",
+        "scripts/cavalier/CavalierOwnerSession.ps1",
+        "scripts/cavalier/OwnerRehearsalFiles.ps1",
+        "scripts/cavalier/OwnerSessionRehearsal.ps1",
+        "scripts/cavalier/Invoke-OwnerRehearsalWorker.ps1",
+        "scripts/cavalier/cavalier-verdict-contract.json"
+      ],
+      "focusedTests": [
+        "Test-CavalierOwnerSession.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "CavalierVerdict.ps1 rejects play without a qualified manual session",
+        "QualificationSuiteContinuity.ps1 inventories directories and file contents"
+      ],
+      "safetyChecks": [
+        "exercise only disposable trees in obj and preserve the failed-cleanup interlock",
+        "no game, package, deployment, real save or human verdict"
+      ]
+    },
+    {
       "id": "cavalier-verdict",
       "title": "Cavalier qualification ledger and its validator (Sprint 08C)",
       "paths": [

@@ -1,7 +1,25 @@
 # Cavalier · play sheet for the owner
 
-**Do not play any of this yet, and do not install a test package in your game.** Your installed game holds your real playthrough, and there is
-no safe way to keep a test away from it today. What is missing stands in the next section. The steps below are written for the day it exists.
+**M1, M2 and M3 are pending. Do not start the game for this test or install a test package.**
+The [offline rehearsal](SPRINT-08C-OWNER-REHEARSAL.md) used throwaway files and two PowerShell processes.
+Kingmaker starts listing saves before its main menu opens. We still need a verified way to keep your saves out of reach from startup.
+
+## Prepare your notes
+
+From the repository root, this prints a blank worksheet. Add `-Step M1`, `-Step M2` or `-Step M3` for just one step.
+It reads the observation list and leaves every answer pending. It never opens the game or a save.
+
+```powershell
+.\scripts\New-CavalierOwnerWorksheet.ps1
+```
+
+| Step | Only you can report | Additional comparison |
+| --- | --- | --- |
+| M1 | The hire, the animal's class list and the explanation for an occupied pet | Class skills on both sheets |
+| M2 | The pair in the encounter, remounting and prepared actions | None |
+| M3 | The same older mounted pair on both loads | The rest of the older campaign |
+
+That gives seven observations only a person can make and two comparisons with separate automated routes. All nine worksheet lines stay open for you.
 
 ## What is missing
 
@@ -10,7 +28,7 @@ saves**. A copy of the saves folder is not enough. A renamed copy of a campaign 
 slots are full the game overwrites the oldest autosave with the same identity, also when you only walk into another area. So a copy played in your
 own folder can replace your real autosaves.
 
-The repository has four guarded ways to start the game. None of them gives such a session:
+The existing guarded routes have different limits.
 
 | Existing way | Why it does not do |
 | --- | --- |
@@ -29,12 +47,12 @@ A safe session needs all of this, and a trial of it on throwaway saves first:
 
 The trial has to show that a full set of autosaves in the session touches none of yours, and that a failed restoration stops everything.
 
-**Your decision:** whether this tool is to be built. Until then M1 to M3 stay open, the verdict stays HOLD, and nobody counts a record of a
-step played outside such a session.
+The offline test exercised a full rotation and a cleanup failure on its own files. Live play stays on **HOLD** until the game itself passes
+the [isolation and recovery checks](SPRINT-08C-OWNER-REHEARSAL.md#before-human-play) in a disposable environment.
 
 ## For the day it exists
 
-You play the class yourself and write down what you saw. Every step stands alone. The session starts with the saves named under "Prepared". **None of them exists yet.** Each step says
+You play the class yourself and write down what you saw. Every step stands alone. The session starts with the saves named under "Prepared". **None is qualified for owner play yet.** Each step says
 what they must hold; without it the step cannot show what it is for. A clear "no" is as useful as a "yes". If something goes wrong, stop, do not save, and write down the first thing that differed.
 
 For each line under "Must be seen" write what you expected, what you saw, and yes or no. What you find clear, dull or fun goes in a separate line; it is
@@ -144,8 +162,8 @@ left. Charge damage can be read in the log beside the blow; the multiplier stand
 
 ## M3 · A campaign from before (15 minutes)
 
-**Prepared:** a **copy** of a campaign from version 0.2.22 with a mounted pair and no Cavalier, put into the session's own folder. Pictures of the pair, the feats and the action bar from
-before. The original is never opened with the candidate.
+**Prepared:** an ordinary copy of a qualified disposable campaign from version 0.2.22 with a mounted pair and no Cavalier, in the session's own folder.
+Keep pictures of the pair, feats and action bar from before. The candidate never opens the original. Leave your personal campaign out of the test.
 
 Load it and compare. Save under a new name, leave the game, load that save and compare again.
 
@@ -156,8 +174,8 @@ Load it and compare. Save under a new name, leave the game, load that save and c
 
 ## The record
 
-Write for each step: date and time, real time or turn-based, which save, and the lines above. The developer turns your notes into a small file without changing what you said, and
-shows it to you before it counts. The session adds the rest by itself: package, mods, launch, evidence and restoration.
+When a guarded session is available, write the date and time, real time or turn-based, which save, and the lines above. The developer turns your notes into a small file without changing what you said and
+shows it to you before it counts. The guard must supply the package, mods, launch, evidence and restoration. The following example is for that future record. The blank worksheet and offline rehearsal cannot count.
 
 ```json
 { "schema": "kmc-cavalier-play-2", "step": "M1", "session": "play-20261220-m1", "guardRunId": "", "player": "owner", "dllSha256": "", "packageSha256": "",
