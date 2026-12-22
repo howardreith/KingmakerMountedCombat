@@ -326,6 +326,26 @@ public static partial class CavalierChassisProbe
         JArray Events { get { return (JArray)Get(trace, "Events"); } }
         static int Id(object value) { return (int)K("KingmakerMountedCombat.Diagnostics.CavalierPlanTrace").GetMethod("Id", F).Invoke(null, new[] { value }); }
         UnitCommand OrderOf(RuleAttackWithWeapon attack) { return attack.IsAttackOfOpportunity ? attack.Initiator.Commands.Free : delivering != null && ReferenceEquals(delivering.LastAttackRule, attack) ? delivering : null; }
+        void ArmOrder(string by, string at, Func<UnitCommand> current) { traceType.GetMethod("ArmAttack", F).Invoke(trace, new object[] { units[by], units[at], current }); }
+        int PlanAttacks { get { return (int)traceType.GetProperty("PlanAttacks", F).GetValue(trace, null); } }
+
+        // Exercise the native reaction path while a real-time action waits, and again while the
+        // pair's command is running. The attack must execute naturally without ending that wait.
+        void InterveningReaction(string step, string timing)
+        {
+            if (step != "strike-e" || !orderFault.StartsWith("reaction-" + timing + "-")) return;
+            var rider = units["rider"]; string target = orderFault.EndsWith("-same") ? "t-e" : "t-d";
+            var foe = units[target]; int from = Events.Count;
+            if (!rider.IsEngage(foe))
+            {
+                var near = rider.Position; near.z += Ground.Reach(rider, foe) - 0.3f;
+                Put(target, near); Frame();
+            }
+            if (!rider.CombatState.AttackOfOpportunity(foe, false)) throw new InvalidOperationException("intervening opportunity was refused");
+            Pass(0.4);
+            if (PlanAttacks != 0 || Events.Skip(from).Count(e => (string)e["k"] == "attack" && (bool)e["opportunity"] && (string)e["by"] == "rider" && (string)e["to"] == target) != 1)
+                throw new InvalidOperationException("an incidental reaction failed to act independently");
+        }
         bool Riding { get { return ReferenceEquals(ridingIt, units["rider"]); } }
 
         // The world's clock: cooldowns, reactions, buffs, and the native engagement and action ticks in which opportunity attacks are delivered.
@@ -516,6 +536,7 @@ public static partial class CavalierChassisProbe
                 actor.Descriptor.Buffs.AddBuff((BlueprintBuff)Print("f36da144a379d534cad8e21667079066"), actor, TimeSpan.FromSeconds(6));
             }
             else if (!(Riding && by == "rider") && result["command"] == null) result["command"] = Id(command);
+            if (!beginning) ArmOrder(by, at, () => holding != null && by == "rider" && biting != null ? biting.Command : command);
             if (!arrived) Unstarted(by, at, command);
             if (Array.IndexOf(new[] { "t-caster" }, by) >= 0) Pass(0.1);
             Phase(command, true, UnitCommand.ResultType.None);
@@ -597,7 +618,8 @@ public static partial class CavalierChassisProbe
             {
                 foreach (JObject step in (JArray)plan["steps"])
                 {
-                    string kind = (string)step["do"], id = (string)step["id"]; SetMember(trace, "Step", id); starts[id] = Events.Count; var result = new JObject(); string on = (string)step["unit"], actor = (string)step["actor"], target = (string)step["target"];
+                    string kind = (string)step["do"], id = (string)step["id"]; starts[id] = Events.Count; var result = new JObject(); string on = (string)step["unit"], actor = (string)step["actor"], target = (string)step["target"];
+                    traceType.GetMethod("BeginStep", F).Invoke(trace, new object[] { step, result });
                     string[] seen = new[] { "actor", "target", "unit" }.Select(k => (string)step[k]).Where(n => n != null && units.ContainsKey(n)).SelectMany(n => Mover(n) != n ? new[] { n, n + "Mount" } : Riding && n == "riderMount" ? new[] { n, "rider" } : new[] { n }).Distinct().ToArray();
                     Func<double> now = () => Math.Round(game.Player.GameTime.TotalSeconds, 3);
                     var row = new JObject { { "id", id }, { "do", kind }, { "f", frame }, { "t", now() }, { "events", Events.Count } }; rows.Add(row); row["before"] = new JArray(seen.Select(State).ToArray()); row["result"] = result; if (owed) { owed = false; FlameWorld.Follow(); } Pass(0.1);
@@ -632,19 +654,22 @@ public static partial class CavalierChassisProbe
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.Where(b => !OrderStubs.Markers.ContainsValue(b.Blueprint as BlueprintBuff)).ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
                         case "cast": CastAbility(step, result); breadth.Hollow(); break;
-                        case "charge": if (Refused(step, result)) break; Ready(actor, false, true); int swung = Events.Count; Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = Events.Skip(swung).Count(e => (string)e["k"] == "attack" && (string)e["by"] == actor && (bool)e["charge"]); Pass(0.3); break;
+                        case "charge": if (Refused(step, result)) break; Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = PlanAttacks; Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
+                            InterveningReaction(id, "before");
                             Ready(actor, false, false); if (step["also"] != null) Ready((string)step["also"], false, false); Pass(0.5);
                             if ((bool?)step["hold"] == true) holding = target;
                             bool ally = step["dice"] is JArray && step["dice"].Count() > 1 && actor != "rider" && units.ContainsKey("rider");
                             if (ally && orderFault == "glory-none") units["rider"].CombatState.AttackOfOpportunityCount = 0;
                             if (ally && orderFault == "glory-unlimited") units["rider"].CombatState.AttackOfOpportunityCount = Math.Max(1, units["rider"].CombatState.AttackOfOpportunityCount);
                             // Orders given together start together.
-                            string also = (string)step["also"]; Order first = Begin(actor, target, false, result), other = also == null ? null : Begin(also, target, false, result); Pass(Strikes); Finish(first, actor, result, other != null ? 0.1 : actor.StartsWith("t-") ? 1.8 : 0.8); if (other != null) Finish(other, also, result); if (ally && orderFault == "glory-doubled") { units["rider"].CombatState.AttackOfOpportunityCount++; units["rider"].CombatState.AttackOfOpportunity(units[target], false); }
+                            string also = (string)step["also"]; Order first = Begin(actor, target, false, result), other = also == null ? null : Begin(also, target, false, result);
+                            InterveningReaction(id, "after");
+                            Pass(Strikes); Finish(first, actor, result, other != null ? 0.1 : actor.StartsWith("t-") ? 1.8 : 0.8); if (other != null) Finish(other, also, result); if (ally && orderFault == "glory-doubled") { units["rider"].CombatState.AttackOfOpportunityCount++; units["rider"].CombatState.AttackOfOpportunity(units[target], false); }
                             if (orderFault == "unlinked-delivery" && actor == "main") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
                             // A finished order is stopped, and native forgets its target with it (PlanSettleOrder and PlanStop, UnitEntityData.TryCancelCommands): whoever leaves later is no longer the one struck last.
-                            if ((bool?)step["hold"] != true) { Pass(0.4); foreach (string one in new[] { actor, also }) if (one != null) SetMember(units[one].CombatState, "LastTarget", null); } result["attacks"] = 1; break;
+                            if ((bool?)step["hold"] != true) { Pass(0.4); foreach (string one in new[] { actor, also }) if (one != null) SetMember(units[one].CombatState, "LastTarget", null); } result["attacks"] = PlanAttacks; break;
                         case "stop": if (held != null && held.Index < held.Count) Phase(held.Command, false, UnitCommand.ResultType.Interrupt); holding = null; held = null; result["stopped"] = true; break;
                         case "observe": result["units"] = new JArray(step["units"].Select(n => State((string)n)).ToArray());
                             if (step["ability"] != null) { var asked = units[actor].Descriptor.Abilities.GetAbility((BlueprintAbility)Print(step["ability"])); result["targets"] = (JArray)K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost").GetMethod("PlanTargets", F).Invoke(null, new object[] { asked == null ? null : asked.Data, step["units"].Select(n => units[(string)n]).ToArray(), (Func<UnitEntityData, string>)Who }); }

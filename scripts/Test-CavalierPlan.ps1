@@ -534,6 +534,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 
 . (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-BreadthPlans.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Test-PlanAttackOwnership.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 
 # ---- 3. the compiled engine
