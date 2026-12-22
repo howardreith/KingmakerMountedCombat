@@ -1,5 +1,32 @@
 # Crowded mounted attacks
 
+## Stationary PF2 comparison, 22 December 2026 UTC
+
+**Keep #118 in draft. Gameplay was not run.** Both attempts to start the private comparison failed before Kingmaker launched. The correction in `31491d7c` still has the four passing offline replays and 1,533 passing attack-path checks below. Neither transaction tells us whether the rider now delivers the ordinary strike in game. #119 remains merged independently.
+
+The intended comparison used a read-only copy of `cav02-foundation-horse-01`, a mounted longspear, two assigned targets at 2.55 and 2.85 m on the recorded slope and a 75° turn. The first turn was expected to cross the PF2 minimum and the second to remain legal. Each required one ordinary rider strike and one native Standard payment without a reaction or movement. No attack was dispatched.
+
+### Private build and attempts
+
+The combined source at `260d7abd` matched the prospective merge of `76d86f4a` with main `8ac19fa9` under `src`, `scripts` and `tests`. Only the private fixture, plan, reader and manifest differed for this experiment. The fixture restricted placement to the recorded slope and enabled existing sampling for this plan. The resulting DLL differs from the draft's standalone build. No private test code or artifacts were added to the PR.
+
+* Two early Candidate invocations stopped on local reference configuration (5 s and 3 s). With the pinned paths restored locally, `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker` at `6b1dca40d4ba2680df26a5f59b58ca3d4baedd44` passed 9/9 in 399 s. This included `Test-ProperFlankingCoverCompatibility.ps1` 129/129, `Test-CrowdedAttackPlans.ps1` 286/286, components 1,706/1,706 and assembly 844/844.
+* `Package.ps1` with qualifiers `stationary-6b1dca40` and `stationary-5f82e730` passed source 159/159 and package 12/12 (59 s and 64 s). The second source `5f82e73099bee60a9d9141b1b7102ea76dde108b` changed only the manifest to register attempt 02. Both ZIPs contained the exact tested 10,513,408-byte DLL under the 16 MiB limit. DLL SHA-256 `8e28fd4e109f1516c65d45338f2092d08cf903c3fe5b5f8d980aee37ab914765`, MVID `f6c3e90a-714a-4e2a-96a9-8bc0afddb670`. Plan SHA-256 `24400f858af32aca3cd1469fe647d3767ed22b38c3eb6038e512b3d26e3c5cb9`.
+* `Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-plan` used a matching `-WhatIf -DevelopmentScopedAudit` before each guarded transaction. A display transition required a new preview each time. The final matched display was 1920×1200 remote. Both `launcher-failure.json` files record `launchIssued=false`. Both `runtime-result.json` verdicts remain FAIL with no game result.
+
+| Run | Preview times | Transaction | Cause | Private ZIP SHA-256 |
+| --- | --- | --- | --- | --- |
+| `cav08-plan-stationary-reach-01` | 24 s, 29 s | 46 s | My private branch name lacked the required `codex/mounted-combat-` prefix. | `bac91326dd095d30045e822e7551bec0dbc1dc85df38e362e6f635b341a8746d` |
+| `cav08-plan-stationary-reach-02` | 27 s, 29 s | 57 s | The corrected branch passed. Admission began with 624 s. At the final game check about 568 s remained against a required 600 s. | `82076cd26231559effc60ec4a211537cf884ce6cf2b6e8692b36cb188a1933aa` |
+
+Independent readback matched the pre-transaction Mods and protected saves, baseline, Working and profile for both attempts. The game was absent, the seven locks and journal were clear, and both ledgers were idle. The shared reservation was released at 04:22 UTC. Entries 187–197 charged 742 s to `crowded-attacks-20261221`. The owner increased the allowance from 300 to 305 minutes. Total 295 min 33 s, remaining 9 min 27 s. The two-failure limit closes this selection. All earlier failed selections stay closed.
+
+### Remaining decision
+
+A different comparison would hold horizontal distance at 2.55 m and turn angle at 75° across the two recorded slopes. The measured vertical gaps of 0.1671 and 0.4378 m put the projected rider on opposite sides of the 2.1144 m minimum. The horse should hold its heading only on the first slope. Both ordinary orders must remain engaged and spend Standard once. This separates a height-sensitive correction from simply suppressing the turn at short range. A free substitution despite a prevented crossing would challenge the proposed cause. An unmatched slope is inconclusive. This comparison is **not authorized or queued**.
+
+Estimated cost for one such guarded comparison is 12–15 metered minutes including a focused Candidate, package, preview and launch. A 15-minute extension of the existing ledger would leave room for the 10-minute minimum at game start after staging. It would also need explicit approval for a new selection and batch, a fresh reservation and normal restoration. Neither the current allowance nor a time extension alone reopens the failed selection.
+
 ## Real-time longspear correction, 22 December 2026 UTC
 
 **Hold #118 for one focused native check.** [Source 31491d7c](https://github.com/howardreith/KingmakerMountedCombat/commit/31491d7c5df4761311ccf270ae1ccc9df74afc35) prevents an optional horse turn from carrying a legally positioned rider inside Proper Flanking 2's minimum. The old failures remain recorded. #119 merged independently in [8ac19fa9](https://github.com/howardreith/KingmakerMountedCombat/commit/8ac19fa9e9a9659b35e3f70d1b1de808e9177209).
@@ -39,7 +66,7 @@ A private one-off replay used the existing attack-path harness and the productio
 * `Build-Local.ps1` passed in 85 s, source 159/159. Release DLL 10,506,240 bytes, MVID `a12fdfbd-0107-444f-b1c1-84ddff8e9c68`, SHA-256 `33f9dc1666e8f18d5ec3d36aee9c49d087e221103dcce2b8ab5de89e1ac44aeb`. Unmodified `Test-MountedAlpha2AttackPathHarness.ps1` passed 1,533/1,533 in 176 s. This is a focused branch build. No new package, live transaction or release.
 * Entries 183–186 in `crowded-attacks-20261221` used 270 s. Total 283 min 11 s of 300, idle, 16 min 49 s left. Both earlier reach selections remain closed.
 
-### Proposed native decision
+### Original native proposal before the two launch refusals
 
 Authorize one new stationary comparison using the existing position and attack records, after a fresh shared reservation. Use the same isolated horse, longspear and PF2 profile. Qualify a sideways order with the 2.55 m lane, initially legal and facing projection below 2.1144 m. Compare with a second settled pose in which the same turn stays above the minimum. Wait for native readiness and keep both horse and enemy stationary. Require the first horse heading to hold, the safe turn to proceed, and one ordinary paid strike per order with no free substitution. A reaction or interruption with the crossing prevented would challenge the explanation. An unsuitable pose is inconclusive. Do not relabel either exhausted plan.
 

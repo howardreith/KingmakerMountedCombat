@@ -1,3 +1,9 @@
+# Stationary reach comparison, 22 December 2026 UTC
+
+**Keep #118 in draft.** [Private qualification and launch receipts](docs/CROWDED-ATTACKS.md). The combined private Candidate passed 9/9 and both packages passed 12/12 with the same tested DLL. The first launcher refused the branch prefix. The second refused the remaining time immediately before game start. Both retained FAIL records show no launch. There is no new gameplay verdict for `31491d7c`.
+
+Both transactions independently verified restored. Shared machine released at 04:22 UTC. Ledger `crowded-attacks-20261221` is idle at 295 min 33 s of 305. The stationary selection and earlier failed selections are closed. No automatic retry. #119 remains merged separately. No release or permanent installation.
+
 # Mounted reach windup, 22 December 2026 UTC
 
 **Hold #118 pending a focused native comparison.** [Evidence and proposed experiment](docs/CROWDED-ATTACKS.md). Source `31491d7c` skips only a real-time horse turn that would carry the rider inside the enabled PF2 minimum. At the recorded positions, the free reaction did not displace Standard in the offline replay. The shifted target failed native distance validation. The two baseline failures now pass with their PF2-absent controls. The Release build and all 1,533 existing attack-path checks passed.
