@@ -280,6 +280,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
     <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBondAfter.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />

@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
-            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
+            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
         };
 
@@ -93,6 +93,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "end": return PlanEndTurn(game, actor);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
+                case "bench": return PlanBench(game, graph, step, actor, result);
                 case "retrain": return PlanRetrain(game, graph, step, actor, result);
                 case "observe":
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
@@ -1205,7 +1206,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // already been withdrawn. Use the same guarded scope around the native levels.
             var publication = new JObject();
             result["publication"] = publication;
-            var levels = PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
+            var levels = step["class"] == null ? PlanLevel(game, graph, actor, build, step, (int)step["to"], result)
+                : PlanPaladinLevels(game, graph, step, actor, build, result);
             yield return PlanPublished(game, graph, publication, PlanFlatten(levels, PlanLive));
             RequireRestoredPublication(publication);
             result["levels"] = new JArray(build.Levels.Skip(before));

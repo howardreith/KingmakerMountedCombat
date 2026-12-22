@@ -56,7 +56,7 @@ foreach ($row in $manifest.plans) {
         'own-save' { '01','02','03','04','05','10','11','12','13','14','15','16','17' }
         { $_ -cin 'lion-edge','cockatrice-immune','flame-barrier' } { '01','02','03','04' }
         { $_ -cin 'supreme-l20','gendarme-l20','flame-l5','flame-kills','flame-turns','paw-base','charge-tb','paw-reaction','glory-pair' } { '01','02','03' }
-        { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair' } { '01','02','03','04' }
+        { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair','bond-after' } { '01','02','03','04' }
         'capstone-defense' { '01','02','03','04' }
         'capstone-gpackets' { '01','02','03','04' }
         default { '01','02' }
@@ -80,7 +80,7 @@ Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 22 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 23 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 6) 'every identity of the engine comes from the trace''s own numbers'
 $kinds = @([regex]::Matches($trace, '(?:Record|Begin|BuffRow|CommandRow|Add)\("([a-z+-]+)"') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotin @('start','act','end') } | Select-Object -Unique | Sort-Object)
