@@ -4,7 +4,8 @@
 function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     $selection = Get-KmcCavalierPlanSelection $RunId
     $plan = ConvertFrom-Json -InputObject $selection.text
-    $orders = $RunId -cnotlike 'cav04-*'
+    # Q05 exercises the same native capstone and mixed-damage rules as the Sprint 04 charge world.
+    $orders = $RunId -cnotlike 'cav04-*' -and $selection.name -cnotin 'capstone-defense','capstone-gpackets'
     $played = ConvertFrom-Json -InputObject $(if ($orders) { [CavalierChassisProbe]::PlayOrderPlan($Product, $selection.text, $Fault, '', (Test-KmcCleanWriter $RunId)) } else { [CavalierChargeProbe]::PlayPlan($Product, $selection.text, $Fault) })
     $units = $played.units; $gendarme = $null -ne $plan.actors.rider.PSObject.Properties['archetype']
     if ($selection.name -ceq 'marks-l12') {
@@ -26,7 +27,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     function Sheet([int]$Level, [bool]$gendarme = $gendarme) {
         $features = @('CavalierChargeFeature:x:1'); if (-not $gendarme) { $features += 'CavalierTacticianFeature:x:1' }
         if ([string]$plan.actors.rider.order -ceq 'Sword' -and $Level -ge 8) { $features += 'CavalierMountedMasteryFeature:736c725e71be0b2aa099faf413b5fc9c:1' }
-        if ($Level -eq 20) { $features += $(if ($gendarme) { 'CavalierTransfixingChargeFeature:x:1' } else { 'CavalierSupremeChargeFeature:x:1' }) }
+        if ($Level -eq 20) { $features += $(if ($gendarme) { 'CavalierTransfixingChargeFeature:0d0447d19513af2ca79f55ff10de47ad:1' } else { 'CavalierSupremeChargeFeature:b335539a1d8c907e2f693e48f661438f:1' }) }
         return [ordered]@{ level = $Level; cavalier = $Level; race = 'Human'; archetypes = @($(if ($gendarme) { 'CavalierGendarmeArchetype:25d03c8015ffc2c5485ec5a7251a176b' })); orders = @([string]$plan.actors.rider.order)
             stats = [ordered]@{ BaseAttackBonus = $Level }; features = $features; abilities = @(); resources = @('CavalierChallengeResource:41793a4d36279bbceeca0b2d0a3eaa6f:6') + $(if (-not $gendarme) { 'CavalierTacticianResource:6fcc16a6de4db5a16f804dfad3dcc7d8:1' }) }
     }

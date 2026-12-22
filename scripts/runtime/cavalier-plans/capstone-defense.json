@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "name": "capstone-defense",
+  "purpose": "Q05. Match two Supreme Charge hits by a Sword Cavalier on living targets, one with DR 5/bludgeoning. Compare each damage packet with the same rolls and the same weapon.",
+  "cases": [
+    "Q05 the Sword rider has Supreme Charge and adds Mounted Mastery once on an exposed target",
+    "Q05 identical physical, fire and precision rolls lose five physical damage once against DR 5/bludgeoning"
+  ],
+  "actors": {
+    "rider": {"level": 20, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 16}},
+    "guarded": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 16}, "facts": ["fc7534e93c85c5344841bcfacb565e32"]}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "308494efb0fdf5c4a9043abb4ea49893"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "sneak", "do": "inject", "unit": "rider", "stat": "SneakAttack", "set": 1},
+    {"id": "spawn-plain", "do": "spawn", "target": "plain", "as": "t-plain", "actor": "rider", "lane": 9},
+    {"id": "expose-plain", "do": "inject", "unit": "t-plain", "condition": "LoseDexterityToAC", "on": true},
+    {"id": "charge-plain", "do": "charge", "actor": "rider", "target": "t-plain", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [5, 6]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "strike-ordinary", "do": "attack", "actor": "rider", "target": "t-plain", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "clear-plain", "do": "remove", "unit": "t-plain"},
+    {"id": "home", "do": "move", "actor": "rider"},
+    {"id": "spawn-guarded", "do": "spawn", "target": "guarded", "as": "t-guarded", "actor": "rider", "lane": 9},
+    {"id": "expose-guarded", "do": "inject", "unit": "t-guarded", "condition": "LoseDexterityToAC", "on": true},
+    {"id": "charge-guarded", "do": "charge", "actor": "rider", "target": "t-guarded", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [5, 6]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "clear-guarded", "do": "remove", "unit": "t-guarded"}
+  ]
+}
