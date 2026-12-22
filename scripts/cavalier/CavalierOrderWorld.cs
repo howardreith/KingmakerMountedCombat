@@ -328,6 +328,10 @@ public static partial class CavalierChassisProbe
         UnitCommand OrderOf(RuleAttackWithWeapon attack) { return attack.IsAttackOfOpportunity ? attack.Initiator.Commands.Free : delivering != null && ReferenceEquals(delivering.LastAttackRule, attack) ? delivering : null; }
         bool Riding { get { return ReferenceEquals(ridingIt, units["rider"]); } }
 
+        // BaseUnitCombatController.ShouldTickOnUnit skips exploration. Reproduce this
+        // in charge-tb alone so the other plans keep their existing test worlds.
+        bool Ticks(UnitCombatState state) { return !OrderStubs.TurnBased && (state.IsInCombat || (string)plan["name"] != "charge-tb"); }
+
         // The world's clock: cooldowns, reactions, buffs, and the native engagement and action ticks in which opportunity attacks are delivered.
         void Pass(double seconds, Func<bool> automation = null)
         {
@@ -340,8 +344,9 @@ public static partial class CavalierChassisProbe
                 {
                     var unit = units[name]; var state = unit.CombatState; var c = state.Cooldown;
                     // Until its initiative comes a unit only waits: nothing else of it runs (native UnitCombatCooldownsController).
-                    if (!OrderStubs.TurnBased && c.Initiative > 0f) c.Initiative = Math.Max(0f, c.Initiative - (float)each);
-                    else if (!OrderStubs.TurnBased) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) { state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; state.DisengageAttackTargets.Clear(); } }
+                    bool ticking = Ticks(state);
+                    if (ticking && c.Initiative > 0f) c.Initiative = Math.Max(0f, c.Initiative - (float)each);
+                    else if (ticking) { c.StandardAction = Math.Max(0f, c.StandardAction - (float)each); c.MoveAction = Math.Max(0f, c.MoveAction - (float)each); c.SwiftAction = Math.Max(0f, c.SwiftAction - (float)each); c.AttackOfOpportunity = Math.Max(0f, c.AttackOfOpportunity - (float)each); if (c.AttackOfOpportunity <= 0f) { state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; state.DisengageAttackTargets.Clear(); } }
                     unit.Descriptor.Buffs.Tick(); FlameWorld.Fall(unit); Rise(unit); Lie(unit);
                 }
                 // One update of the host (CompositionRoot.Update): the game has moved and acted, the plan engine goes on, then the product looks at who
@@ -356,7 +361,12 @@ public static partial class CavalierChassisProbe
         void Ready(string name, bool swift, bool full)
         {
             if (OrderStubs.TurnBased) return;
-            for (var c = units[name].CombatState.Cooldown; c.Initiative > 0f || (swift ? c.SwiftAction : c.StandardAction) > 0f || full && c.MoveAction > 0f; ) Pass(0.1);
+            var state = units[name].CombatState;
+            for (var c = state.Cooldown; c.Initiative > 0f || (swift ? c.SwiftAction : c.StandardAction) > 0f || full && c.MoveAction > 0f; )
+            {
+                if (!Ticks(state)) throw new InvalidOperationException("No cooldown ticks outside combat for " + name);
+                Pass(0.1);
+            }
         }
         void Frame()
         {
@@ -370,7 +380,20 @@ public static partial class CavalierChassisProbe
             OrderStubs.Fighting = on; if (on) OrderStubs.TurnStart = game.Player.GameTime; else SetMember(game.Player, "IsInCombat", false);
             foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); unit.CombatState.Prepared = false; if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
             SetMember(game.Player, "IsInCombat", on); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(on));
-            if (on) { FlameWorld.Initiative(units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)); Late(); } else foreach (var unit in units.Values) { unit.CombatState.Prepared = false; FlameWorld.Clear(unit.CombatState.Cooldown); }
+            if (on) { FlameWorld.Initiative(units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)); Late(); }
+            else foreach (var unit in units.Values)
+            {
+                unit.CombatState.Prepared = false;
+                // Offline reproduction of the native turn end in charge-tb-01: keep the
+                // rider's paid Standard and carry spent Move and Swift into exploration.
+                var c = unit.CombatState.Cooldown;
+                if ((string)plan["name"] == "charge-tb" && OrderStubs.TurnBased && unit == units["rider"] && gone.Contains("t-first") && !gone.Contains("t-last"))
+                {
+                    c.MoveAction = 3f;
+                    c.SwiftAction = 6f;
+                }
+                else FlameWorld.Clear(c);
+            }
             if (!on) { order.Clear(); slot = -1; } if (!on) fights++; if (fights > 0 && orderFault == "not-renewed") { var king = (BlueprintAbilityResource)Print("Order.Lion.King.Resource"); if (units["rider"].Descriptor.Resources.ContainsResource(king)) units["rider"].Descriptor.Resources.Spend(king, units["rider"].Descriptor.Resources.GetResourceAmount(king)); }
         }
         void Ride(bool on)
@@ -605,6 +628,8 @@ public static partial class CavalierChassisProbe
                     if (injected.Contains(kind)) result["injected"] = true;
                     // A step named after the "@" of a fault: the foes beside its target do not see the rider then.
                     breadth.Silence(id); OrderStubs.Unseeing.Clear(); if (id == unseenAt) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
+                    if (kind == "mount" && (string)plan["name"] == "charge-tb" && units[actor].CombatState.Cooldown.StandardAction > 0f)
+                        throw new InvalidOperationException("Step " + id + " waited in vain for the spent Standard outside combat");
                     switch (kind)
                     {
                         case "arena": Arena(actor); break;

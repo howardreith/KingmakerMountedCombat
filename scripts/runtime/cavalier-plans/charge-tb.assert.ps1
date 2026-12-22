@@ -35,6 +35,50 @@ function Once([string]$Step) {
     $at = $swings[0].standing; Assert-KmcPlanTrue ([Math]::Abs($at.rider[0] - $at.riderMount[0]) + [Math]::Abs($at.rider[1] - $at.riderMount[1]) -lt 1.5) "He was not on his mount at the strike of $Step."; Assert-KmcPlanEqual ([double]$at.riderMount[2]) 0 "$Step standard action of the mount"
 }
 function Order([string]$Spawn, [string]$First, [string]$Last) { $r = @{}; foreach ($u in $First,$Last) { $i = @(Get-KmcPlanEvents $Run $Spawn 'init' @{ by = $u }); Assert-KmcPlanEqual $i.Count 1 "initiative rolls of $u"; $r[$u] = [int]$i[0].result }; Assert-KmcPlanTrue ($r[$First] -gt $r[$Last]) "$First was not before $Last." }
+# The spent turn survives exploration. Only a fresh native encounter can prepare
+# the dismounted rider. Observe a quiet round of real game time after readiness.
+function Recovery {
+    function Actions($State, [int[]]$Expected, [string]$Where) {
+        if ($State.actions -isnot [array] -or $State.actions.Count -ne 4) { throw "$Where lacks the rider's action counters." }
+        foreach ($i in 0,1,2) { Assert-KmcPlanEqual $State.actions[$i] $Expected[$i] "$Where action $i" }
+    }
+    $acts = @(Get-KmcPlanEvents $Run 'strike-next' 'command' @{ unit = 'rider'; phase = 'act' })
+    Assert-KmcPlanEqual $acts.Count 1 'ordinary acts before recovery'
+    Assert-KmcPlanEqual $acts[0].paid[0] 6 'ordinary Standard paid before recovery'
+    Assert-KmcPlanEqual (Get-KmcPlanState $Run 'strike-next' 'rider').actions[0] 6 'ordinary Standard left before recovery'
+    foreach ($step in 'down-first','arena-recovery','spawn-recovery') {
+        $before = Get-KmcPlanState $Run $step 'rider' -Before
+        Assert-KmcPlanEqual $before.combat $false "$step exploration"
+        Actions $before @(6,3,6) "$step spent turn"
+    }
+    foreach ($unit in 'rider','t-recovery') {
+        Assert-KmcPlanEqual @(Get-KmcPlanEvents $Run 'spawn-recovery' 'init' @{ by = $unit }).Count 1 "$unit recovery initiative"
+    }
+    $interval = 'spawn-recovery','ready-recovery','quiet-recovery','clear-recovery'
+    Assert-KmcPlanEqual @($Run.events | Where-Object { $_.step -cin $interval -and
+        ($_.k -cin @('attack','aoo') -or ($_.k -ceq 'command' -and $_.phase -ceq 'act')) }).Count 0 'commands or attacks during recovery'
+    $quiet = Get-KmcPlanRow $Run 'quiet-recovery'
+    $start = Get-KmcPlanState $Run 'quiet-recovery' 'rider' -Before
+    $end = Get-KmcPlanState $Run 'quiet-recovery' 'rider'
+    foreach ($state in (Get-KmcPlanState $Run 'ready-recovery' 'rider'), $start, $end) {
+        Assert-KmcPlanEqual $state.combat $true 'recovery in combat'
+        Assert-KmcPlanEqual $state.idle $true 'idle rider during recovery'
+        Assert-KmcPlanEqual $state.waits $false 'initiative complete before quiet round'
+        Actions $state @(0,0,0) 'ready in recovery'
+    }
+    Assert-KmcPlanEqual $start.t $quiet.t 'start of recovery round'
+    Assert-KmcPlanEqual $end.t $quiet.done.t 'end of recovery round'
+    Assert-KmcPlanEqual $start.f $quiet.f 'first frame of recovery round'
+    Assert-KmcPlanEqual $end.f $quiet.done.f 'last frame of recovery round'
+    Assert-KmcPlanTrue ($quiet.t -ge (Get-KmcPlanRow $Run 'ready-recovery').done.t -and
+        $quiet.done.t -le (Get-KmcPlanRow $Run 'clear-recovery').t) 'Quiet round lies outside the recovery encounter.'
+    Assert-KmcPlanTrue ($quiet.done.f -gt $quiet.f -and [Math]::Round(([double]$end.t - $start.t), 3) -ge 6) 'No full round of quiet simulation time.'
+    foreach ($step in 'level-20','mount-last') {
+        $before = Get-KmcPlanState $Run $step 'rider' -Before
+        Assert-KmcPlanEqual $before.combat $false "$step after recovery combat"
+        Actions $before @(0,0,0) "$step after recovery"
+    }
+}
 # The charge in his own turn: the whole of it, and the mount's standard action untouched.
 function Whole([string]$Step) {
     Once $Step; $s = Get-KmcPlanStrike $Run $Step; Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual (Turn $s.attack) 'rider' "the turn of $Step"; $b = @((Get-KmcPlanState $Run $Step 'rider').actions)
@@ -54,7 +98,7 @@ Case 'Q04 at 11 a charge with Pounce is one command of three complete swings; on
 }
 Case 'Q04 each charge is one admission, one ability that pays the whole full-round action, one order that pays nothing, and one ride of the mount with the rider on it' { foreach ($step in $charges) { Once $step } }
 Case 'Q04 in turn-based combat, with the rider first in initiative, the charge takes his whole turn and leaves the mount its standard action' { Order 'spawn-first' 'rider' 'riderMount'; $s = Whole 'charge-first'; Total $s.roll (Get-KmcPlanStrike $Run 'strike-next' -Charge $false).roll 2 0 'charge-first'; Range $s.roll 17 'charge-first'; Assert-KmcPlanFactor $s 1 'charge-first' }
-Case 'Q04 with the mount first in initiative it is the same one charge in the rider''s turn' { Order 'spawn-last' 'riderMount' 'rider'; $s = Whole 'charge-last'; Assert-KmcPlanEqual (Sum $s.roll.sources { [string]$_.s -clike "${feature}:*" }) 2 'the feature bonus'; Range $s.roll 17 'charge-last' }
+Case 'Q04 with the mount first in initiative it is the same one charge in the rider''s turn' { Recovery; Order 'spawn-last' 'riderMount' 'rider'; $s = Whole 'charge-last'; Assert-KmcPlanEqual (Sum $s.roll.sources { [string]$_.s -clike "${feature}:*" }) 2 'the feature bonus'; Range $s.roll 17 'charge-last' }
 Case 'Q04 a hostile whose reach the pair leaves makes one opportunity attack for it, and the charge still ends in its one strike' {
     Once 'charge-guarded'; $s = Get-KmcPlanStrike $Run 'charge-guarded'; Assert-KmcPlanEqual $s.roll.hit $true 'the hit'; Total $s.roll (Get-KmcPlanStrike $Run 'strike-next' -Charge $false).roll 2 0 'charge-guarded'; $steps = 'charge-guarded','seen-guarded'
     # The guard's blow falls when its own animation does, which may be after the pair has struck; the request comes first.
