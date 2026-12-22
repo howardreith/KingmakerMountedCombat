@@ -250,6 +250,7 @@ public static partial class CavalierChargeProbe
             Set(command, "Target", wrapper); Set(command, "Executor", rider); Set(command, "attackTarget", victim); Set(command, "mount", mount);
             Set(command, "deliveredStrikeTargets", new List<UnitEntityData>()); Set(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); for (int i = 0; i < 2; i++) planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
+            traceType.GetMethod("ArmAttack", F).Invoke(trace, new object[] { rider, victim, (Func<UnitCommand>)(() => command) });
             if (charge)
             {
                 Place(rider, victim.Position.x - Reach - 1.3f); Place(mount, victim.Position.x - Reach - 1.3f);
@@ -277,7 +278,7 @@ public static partial class CavalierChargeProbe
             if (planFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
             RunOut(Pass);
             foreach (var toggle in toggles) { Set(toggle, "IsRunning", true); Set(toggle, "m_IsOn", true); }
-            Act(command); delivering = null; Pass(0.5); result["attacks"] = 1; result["acted"] = true;
+            Act(command); delivering = null; Pass(0.5); result["attacks"] = (int)traceType.GetProperty("PlanAttacks", F).GetValue(trace, null); result["acted"] = true;
         }
 
         public JObject Play()
@@ -290,7 +291,8 @@ public static partial class CavalierChargeProbe
             {
                 foreach (JObject step in (JArray)plan["steps"])
                 {
-                    Pass(0.1); string kind = (string)step["do"]; Set(trace, "Step", (string)step["id"]); var result = new JObject(); string on = (string)step["unit"], target = (string)step["target"];
+                    Pass(0.1); string kind = (string)step["do"]; var result = new JObject(); string on = (string)step["unit"], target = (string)step["target"];
+                    traceType.GetMethod("BeginStep", F).Invoke(trace, new object[] { step, result });
                     string[] seen = new[] { "actor", "target", "unit" }.Select(k => (string)step[k]).Where(n => n != null && units.ContainsKey(n)).SelectMany(n => n == "rider" ? new[] { n, "riderMount" } : new[] { n }).Distinct().ToArray();
                     Func<double> now = () => Math.Round(player.GameTime.TotalSeconds, 3);
                     var row = new JObject { { "id", step["id"] }, { "do", kind }, { "f", frame }, { "t", now() }, { "events", Events.Count } }; rows.Add(row); row["before"] = new JArray(seen.Select(State).ToArray()); row["result"] = result;

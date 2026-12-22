@@ -147,6 +147,152 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- dice
 
+        // A declaration is inert during readiness. Each submitted order has one exact command, obtained
+        // lazily for the pair's carrier and the queued attack of a stock charge. A held order can give
+        // the companion a command of its own during a later wait.
+        private sealed class AttackOrder
+        {
+            internal UnitEntityData Actor, Target;
+            internal Func<UnitCommand> Current;
+            internal UnitCommand Command;
+            internal bool Charge, Opportunity, Acted;
+            internal int Attacks;
+
+            internal bool Owns(RuleAttackWithWeapon attack, UnitCommand exact)
+            {
+                if (exact == null || !ReferenceEquals(attack.Initiator, Actor) || !ReferenceEquals(attack.Target, Target) ||
+                    attack.IsCharge != Charge || attack.IsAttackOfOpportunity != Opportunity ||
+                    !ReferenceEquals(exact.Executor, Actor) || !ReferenceEquals(exact.Target?.Unit, Target) ||
+                    (exact is UnitAttackOfOpportunity) != Opportunity || !ReferenceEquals(exact, Command ?? Current())) return false;
+                Command = exact;
+                return true;
+            }
+        }
+
+        private sealed class Swing
+        {
+            internal UnitCommand Command;
+            internal RuleAttackRoll Roll;
+            internal RuleCalculateDamage Calculation;
+        }
+
+        private AttackOrder primary, companion, maintained;
+        private JObject attackStep, attackResult;
+        private readonly List<Swing> swings = new List<Swing>();
+
+        internal void BeginStep(JObject step, JObject result)
+        {
+            Step = (string)step["id"];
+            primary = companion = null;
+            swings.Clear();
+            var kind = (string)step["do"];
+            if (kind == "stop") maintained = null;
+            var waiting = kind == "wait" && step["dice"]?.Any(d => (string)d["roll"] == "attack") == true;
+            attackStep = kind == "attack" || kind == "charge" || waiting ? step : null;
+            attackResult = result;
+            if (waiting)
+            {
+                if (maintained == null) throw new InvalidOperationException("A companion attack requires a held order");
+                ArmAttack(units.Single(unit => name(unit) == (string)step["unit"]), maintained.Target, maintained.Current);
+            }
+        }
+
+        internal void ArmAttack(UnitEntityData actor, UnitEntityData target, Func<UnitCommand> current)
+        {
+            var actorName = name(actor);
+            var waiting = (string)attackStep["do"] == "wait";
+            var also = actorName != null && actorName == (string)attackStep["also"];
+            if (actorName == null || actorName != (string)attackStep[also ? "also" : waiting ? "unit" : "actor"] ||
+                target == null || !waiting && name(target) != (string)attackStep["target"] ||
+                (also ? companion != null || primary == null : primary != null))
+                throw new InvalidOperationException("Unexpected attack order for " + Step);
+            var bound = new AttackOrder { Actor = actor, Target = target, Current = current,
+                Charge = (string)attackStep["do"] == "charge", Opportunity = (bool?)attackStep["opportunity"] == true };
+            if (also) companion = bound;
+            else
+            {
+                primary = bound;
+                if ((bool?)attackStep["hold"] == true) maintained = bound;
+                attackResult["issued"] = Events.Count;
+            }
+        }
+
+        internal int PlanAttacks => primary?.Attacks ?? 0;
+
+        private void Delivered(RuleAttackWithWeapon attack, UnitCommand exact)
+        {
+            if (attackStep == null || Step != (string)attackStep["id"]) return;
+            var own = primary?.Owns(attack, exact) == true ? primary : companion?.Owns(attack, exact) == true ? companion : null;
+            if (own == null) return;
+            own.Attacks++;
+            attackResult[own == primary ? "order" : "alsoOrder"] = Id(exact);
+        }
+
+        // The native roll knows its weapon rule before that rule publishes AttackRoll. Require the
+        // direct roll on the live attack, not a nested roll or another rule with the same die value.
+        private bool OwnsDie(Force force, string rollName, RulebookEvent rule)
+        {
+            if (attackStep == null) return true;
+            if (primary == null || Step != (string)attackStep["id"]) return false;
+            var calc = rule as RuleCalculateDamage;
+            var roll = rule as RuleAttackRoll ?? calc?.ParentRule?.AttackRoll;
+            if (!(rule is RuleAttackRoll) && calc == null)
+            {
+                // A trip, defense check, save or duration can run in the first weapon rule
+                // or immediately after it, still within the same command's first act.
+                if (primary.Acted || !swings.Any(s => ReferenceEquals(s.Command, primary.Command))) return false;
+                var nested = Rulebook.CurrentContext.EventStack.OfType<RuleAttackWithWeapon>().LastOrDefault();
+                return nested == null || ReferenceEquals(nested, swings[0].Roll.RuleAttackWithWeapon);
+            }
+            var attack = roll?.RuleAttackWithWeapon;
+            if (attack == null || !ReferenceEquals(roll.Initiator, force.Unit) || !ReferenceEquals(attack.Initiator, force.Unit) ||
+                !ReferenceEquals(roll.Target, primary.Target) || !ReferenceEquals(attack.Target, primary.Target)) return false;
+            var stack = Rulebook.CurrentContext.EventStack;
+            if (!ReferenceEquals(stack.FirstOrDefault(), attack)) return false;
+            var command = order(attack);
+            if (command == null) return false;
+            var ordinal = force.Used.Count;
+            if (rollName == "attack")
+            {
+                if (!ReferenceEquals(stack.Skip(1).FirstOrDefault(), roll)) return false;
+                var own = ReferenceEquals(force.Unit, primary.Actor) ? primary : ReferenceEquals(force.Unit, companion?.Actor) ? companion : null;
+                if (ordinal != swings.Count(s => ReferenceEquals(s.Roll.Initiator, force.Unit))) return false;
+                if (own != null && (ordinal == 0 || own.Charge || (bool?)attackStep["full"] == true))
+                {
+                    if (attack.AttackNumber != ordinal || !own.Owns(attack, command)) return false;
+                }
+                // Some plans declare the answers to the ordered critical too. They are separate
+                // reaction commands, and must answer a roll already bound to this same action.
+                else if (!Answer(attack, command)) return false;
+                swings.Add(new Swing { Command = command, Roll = roll });
+                return true;
+            }
+            // Confirmations follow the declared swings. Repeated damage values are the chunks
+            // or critical multiples of a single calculation, never a later swing's damage.
+            var swing = swings.Where(s => ReferenceEquals(s.Roll.Initiator, force.Unit)).Skip(calc == null ? ordinal : 0).FirstOrDefault();
+            if (swing == null || !ReferenceEquals(swing.Command, command) || !ReferenceEquals(swing.Roll, roll)) return false;
+            if (calc == null) return ReferenceEquals(stack.Skip(1).FirstOrDefault(), roll);
+            if (!ReferenceEquals(attack.AttackRoll, roll) || !ReferenceEquals(calc.ParentRule, attack.MeleeDamage) ||
+                !ReferenceEquals(calc.Target, primary.Target) || !ReferenceEquals(calc.ParentRule.Target, primary.Target) ||
+                !ReferenceEquals(calc.ParentRule.Initiator, force.Unit) || calc.ParentRule.IsFake ||
+                !ReferenceEquals(Rulebook.CurrentContext.PreviousEvent, calc.ParentRule)) return false;
+            if (swing.Calculation == null) swing.Calculation = calc;
+            return ReferenceEquals(swing.Calculation, calc);
+        }
+
+        private bool Answer(RuleAttackWithWeapon attack, UnitCommand command)
+        {
+            if (!(command is UnitAttackOfOpportunity reaction) || !attack.IsAttackOfOpportunity || attack.IsCharge ||
+                attack.AttackNumber != 0 || !ReferenceEquals(reaction.Executor, attack.Initiator) ||
+                !ReferenceEquals(reaction.Target, attack.Target) || swings.Any(s => ReferenceEquals(s.Command, reaction))) return false;
+            CavalierOpportunity.Answered(reaction, out _, out var cause);
+            if (cause != null) return swings.Any(s => ReferenceEquals(s.Roll, cause));
+            // Native teamwork feats ask the controller directly, outside the mod's request table.
+            return Events.Skip((int)attackResult["issued"]).Any(e => (string)e["k"] == "request" &&
+                (string)e["unit"] == name(attack.Initiator) && (string)e["to"] == name(attack.Target) &&
+                swings.Any(s => Id(s.Roll) == (int)e["roll"]));
+        }
+
         // formula is the exact native roll, such as 1d6: another number of dice or another die is not this declaration's.
         internal void Declare(UnitEntityData unit, string roll, string formula, int[] values)
         {
@@ -189,6 +335,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var force in trace.forces)
                 {
                     if (force.Values.Count == 0 || force.Rolls != rolls || force.Die != sides || force.Roll != "*" && force.Roll != roll || force.Unit != null && !ReferenceEquals(force.Unit, rule?.Initiator)) continue;
+                    if (!trace.OwnsDie(force, roll, rule)) continue;
                     if (!trace.live()) { trace.forces.ForEach(f => f.Values.Clear()); throw new InvalidOperationException("The run's custody ended; the declared dice are disarmed."); }
                     var value = force.Values.Peek();
                     if (value < rolls || value > rolls * sides) throw new InvalidOperationException(value + " is not a " + rolls + "d" + sides);
@@ -449,7 +596,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["first"] = attack.IsFirstAttack;
                     row["number"] = attack.AttackNumber;
                     row["count"] = attack.AttacksCount;
-                    row["order"] = Id(order(attack));
+                    var command = order(attack);
+                    row["order"] = Id(command);
+                    Delivered(attack, command);
                     row["qualifies"] = CavalierChargeEffects.IsQualifying(attack, attack.Initiator);
                     row["standing"] = Standing();
                     // Who threatens the target at this strike: the native test of reach, body, sight and weapon, for each named unit.
@@ -663,6 +812,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void CommandRow(string phase, UnitCommand command)
         {
+            if (phase == "act" && primary != null && ReferenceEquals(primary.Command, command)) primary.Acted = true;
             var row = Begin("command", command.Executor);
             if (row == null) return;
             row["phase"] = phase;

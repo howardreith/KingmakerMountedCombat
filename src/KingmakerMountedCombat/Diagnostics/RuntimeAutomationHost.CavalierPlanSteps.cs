@@ -734,7 +734,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JArray PlanTargets(AbilityData data, IEnumerable<UnitEntityData> units, Func<UnitEntityData, string> name) =>
             new JArray(units.Select(unit => (object)new JArray(name(unit), data?.IsAvailable == true, data?.CanTarget(new TargetWrapper(unit)) == true)).ToArray());
 
-        private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result)
+        private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result, bool stockCharge = false)
         {
             result["ability"] = CavalierPlanTrace.Of(blueprint);
             var data = PlanAbility(actor, blueprint);
@@ -774,6 +774,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (command != null)
             {
                 result["command"] = CavalierPlanTrace.Id(command);
+                if (stockCharge) planTrace.ArmAttack(actor, target, () => command.IsActed ? actor.Commands.Raw.OfType<UnitAttack>()
+                    .SingleOrDefault(c => c.IsCharge && ReferenceEquals(c.Executor, actor) && ReferenceEquals(c.Target, target)) : null);
                 yield return PlanWait(() => command.IsFinished && actor.Commands.Empty, 30, "the cast");
                 result["result"] = command.Result.ToString();
                 PlanSettleOrder(actor, result);
@@ -788,20 +790,24 @@ namespace KingmakerMountedCombat.Diagnostics
         // command that native only forces to its end never acts here.
         private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] != "Fail" && (string)row["result"] != "Interrupt" && (int)row["command"] == CavalierPlanTrace.Id(command));
 
-        private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge) => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
-            (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) && (charge == null || (bool)row["charge"] == charge));
-
         // also: a second unit on foot that gets the same order in the same frame. hold: a mounted pair's maintained order is left running for
         // the steps until a stop.
         private IEnumerator PlanAttack(UnitEntityData actor, UnitEntityData target, bool full, bool opportunity, UnitEntityData also, bool hold, bool refuse, JObject result)
         {
-            var since = planTrace.Events.Count;
             var mount = PlanMountOf(actor);
             if (opportunity)
             {
                 yield return PlanWait(() => actor.CombatState.IsEngage(target) && actor.Commands.Empty, 20, "the threatened target");
                 result["reactions"] = actor.CombatState.AttackOfOpportunityCount;
-                if (actor.CombatState.AttackOfOpportunity(target, false)) yield return PlanWait(() => PlanAttacks(actor, target, since, null) != 0 && actor.Commands.Empty, 20, "the opportunity attack");
+                var before = actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free;
+                if (actor.CombatState.AttackOfOpportunity(target, false))
+                {
+                    var reaction = (actor.Commands.Queue.LastOrDefault() ?? actor.Commands.Free) as UnitAttackOfOpportunity;
+                    if (reaction == null || ReferenceEquals(reaction, before) || !ReferenceEquals(reaction.Target, target))
+                        throw new InvalidOperationException("The requested opportunity did not produce its own command");
+                    planTrace.ArmAttack(actor, target, () => reaction);
+                    yield return PlanWait(() => planTrace.PlanAttacks != 0 && actor.Commands.Empty, 20, "the opportunity attack");
+                }
             }
             else if (mount != null)
             {
@@ -809,9 +815,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var pair = relationship.World.ForActor(actor).Combat;
                 yield return PlanReady(actor, full);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
+                var accepted = pair.StockAttackIntentStartCount + 1;
+                planTrace.ArmAttack(actor, target, () => pair.StockAttackIntentStartCount == accepted && !pair.StockIntentIsAutomatic &&
+                    ReferenceEquals(pair.CurrentStockIntentTarget, target) ? pair.CurrentPairCommand : null);
                 using (var input = new NativeOrdinaryAttackInput(target)) result["clicked"] = input.Click();
-                yield return PlanWait(() => PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty, 30, "the mounted attack");
-                if (!hold) yield return PlanStop(actor, result);
+                yield return PlanWait(() => planTrace.PlanAttacks != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty, 30, "the mounted attack");
+                if (!hold && planTrace.PlanAttacks != 0) yield return PlanStop(actor, result);
             }
             else
             {
@@ -819,12 +828,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var one in actors) yield return PlanReady(one, full);
                 var commands = actors.Select(_ => new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full }).ToArray();
                 result["command"] = CavalierPlanTrace.Id(commands[0]);
-                for (var i = 0; i < actors.Length; i++) actors[i].Commands.Run(commands[i]);
+                for (var i = 0; i < actors.Length; i++)
+                {
+                    var command = commands[i];
+                    planTrace.ArmAttack(actors[i], target, () => command);
+                    actors[i].Commands.Run(command);
+                }
                 yield return PlanWait(() => commands.All(one => one.IsFinished) && actors.All(one => one.Commands.Empty), 30, "the attack");
                 result["result"] = commands[0].Result.ToString();
                 foreach (var one in actors) PlanSettleOrder(one, result);
             }
-            result["attacks"] = PlanAttacks(actor, target, since, null);
+            result["attacks"] = planTrace.PlanAttacks;
             PlanVerdict((int)result["attacks"] != 0, refuse, result, "The attack");
         }
 
@@ -846,18 +860,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result)
         {
-            var since = planTrace.Events.Count;
             yield return PlanReady(actor, true);
+            var since = planTrace.Events.Count;
             result["mounted"] = PlanMounted(actor);
             if (!(bool)result["mounted"])
             {
-                yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result);
+                yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result, true);
                 // The engine queues the charge's attack as a command of its own when the cast has ended.
-                if (!refuse) yield return PlanWait(() => PlanAttacks(actor, target, since, null) != 0 && PlanQuiet(actor), 20, "the charge's attack");
+                if (!refuse) yield return PlanWait(() => planTrace.PlanAttacks != 0 && PlanQuiet(actor), 20, "the charge's attack");
                 // The native charge may end in an ordinary attack after a failed approach: only its own charged strike counts.
-                result["attacks"] = PlanAttacks(actor, target, since, true);
+                result["attacks"] = planTrace.PlanAttacks;
                 PlanVerdict((int)result["attacks"] != 0, refuse, result, "The charge");
-                result["order"] = planTrace.Events.Skip(since).Where(row => (string)row["k"] == "attack" && (string)row["by"] == PlanName(actor) && (bool)row["charge"]).Select(row => row["order"]).FirstOrDefault();
                 yield break;
             }
             var mount = PlanMountOf(actor);
@@ -906,6 +919,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (shell != null)
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
+                planTrace.ArmAttack(actor, target, () => ReferenceEquals(pair.OwnedChargeShell, shell) ? pair.OwnedChargeCommand : null);
                 if (opening && !fixtureTargets.QueueBidirectionalCombatMemory(actor, target))
                     throw new InvalidOperationException("The opening hostile's combat memory was refused");
                 var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
@@ -921,7 +935,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
-            result["attacks"] = PlanAttacks(actor, target, since, true);
+            result["attacks"] = planTrace.PlanAttacks;
             PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && PlanOneCharge(planTrace.Events.Skip(since), PlanName(actor), PlanName(target), (int)result["command"], (int)result["order"],
                 actor.Descriptor.State.Features.Pounce), refuse, result, "The mounted charge");
         }

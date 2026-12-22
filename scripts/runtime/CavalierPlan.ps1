@@ -363,13 +363,116 @@ function Get-KmcPlanStopNote($Game) {
         return (" [step $($row.id): the game finished the order of $($end.unit) without a start and without a blow; move action used $($moved.ToString('0.##', [Globalization.CultureInfo]::InvariantCulture)) s, $why]")
     } catch { return '' }
 }
+# Identify the actual order after readiness, independently of incidental attacks recorded during the same step.
+# For a held order the companion's later attack belongs to the target of the original click.
+function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [string]$Strike) {
+    $step = [string]$Row.id
+    $issued = Get-KmcPlanField $Row.result 'issued'
+    if (!(Test-KmcPlanInteger $issued) -or $issued -lt $Row.events -or $issued -ge $Row.done.events) { throw "$step lacks its action boundary." }
+    $events = @($Run.events[$Row.events..($Row.done.events - 1)])
+    $ordered = @{}; $charge = $Want.do -ceq 'charge'; $reaction = [bool](Get-KmcPlanField $Want 'opportunity')
+    if ($Want.do -ceq 'wait') { $actor = $Want.unit; $target = $HeldTarget }
+    else { $actor = $Want.actor; $target = $Want.target }
+    $ordered[$actor] = Get-KmcPlanField $Row.result 'order'
+    $also = Get-KmcPlanField $Want 'also'
+    if ($also) { $ordered[$also] = Get-KmcPlanField $Row.result 'alsoOrder' }
+    $attacks = @($events.Where({ $_.k -ceq 'attack' }))
+    $commands = @($events.Where({ $_.k -ceq 'command' }))
+    $rules = @{}
+    foreach ($e in $events) {
+        if ($e.k -cnotin @('attack','roll','deal','calc')) { continue }
+        if (!(Test-KmcPlanInteger $e.id) -or $e.id -le 0 -or $rules.ContainsKey([string]$e.id)) { throw "$step lacks unique attack rules." }
+        $rules[[string]$e.id] = $e
+    }
+    foreach ($unit in $ordered.Keys) {
+        $order = $ordered[$unit]
+        if (!(Test-KmcPlanInteger $order) -or $order -le 0) { throw "$step lacks an order for $unit." }
+        $own = @($attacks.Where({ $_.order -eq $order }))
+        if (!$own.Count) { throw "$step has no attacks of $unit on order $order." }
+        if ($unit -ceq $actor -and $Want.do -cne 'wait' -and (!(Test-KmcPlanInteger $Row.result.attacks) -or $Row.result.attacks -ne $own.Count)) { throw "$step has the wrong number of attacks of $unit." }
+        $acts = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $order }))
+        if ($acts.Count -ne $own.Count) { throw "$step has no matching act for each attack of $unit." }
+        if (!$charge -and $unit -ceq $actor -and $null -ne (Get-KmcPlanField $Row.result 'command') -and $Row.result.command -ne $order) { throw "$step attacked on a different command." }
+        for ($i = 0; $i -lt $own.Count; $i++) {
+            $a = $own[$i]; $act = $acts[$i]
+            if ($a.n -le $issued -or !(Test-KmcPlanInteger $a.order) -or $a.by -cne $unit -or $a.to -cne $target -or $a.opportunity -isnot [bool] -or $a.opportunity -ne $reaction -or
+                $a.charge -isnot [bool] -or $a.charge -ne $charge -or !(Test-KmcPlanInteger $a.number) -or $a.number -ne $i -or
+                $act.unit -cne $unit -or $act.to -cne $target -or $act.n -le $a.n -or
+                $(if ($reaction) { $act.type -cne 'UnitAttackOfOpportunity' } else { $act.type -cnotin @('UnitAttack','MountedPairAttackCommand') })) {
+                throw "$step lacks the declared attack of $unit on order $order."
+            }
+        }
+    }
+
+    # Each attack declaration advances exactly one swing. A confirmation follows its swing, and every
+    # repeated damage die belongs to that first swing's single calculation. Equal values convey no identity.
+    $bound = @{}; $answers = @{}; $prior = @{}
+    foreach ($e in $events) {
+        if ($e.k -cne 'die' -or !$e.PSObject.Properties['forced']) { continue }
+        if ($e.n -le $issued) { throw "$step forced a die before the order was issued." }
+        if ($e.roll -cnotin @('attack','confirm','damage')) { continue }
+        $label = "$step owner of the declared $($e.roll) die"
+        $by = [string]$e.by
+        if (!(Test-KmcPlanInteger $e.forced) -or $e.forced -le 0 -or $e.forced -gt $Run.forced.Count) { throw "$label has no declaration." }
+        $declared = $Run.forced[$e.forced - 1]
+        if ($declared.step -cne $step -or $declared.unit -cne $by -or $declared.roll -cne $e.roll -or
+            !(Test-KmcPlanInteger $e.rule) -or $e.rule -le 0) { throw "$label does not match its declaration." }
+        $index = [int]$prior[$e.forced]
+        if ($declared.used[$index] -ne $e.n) { throw "$label is out of declaration order." }
+        $prior[$e.forced] = $index + 1
+        if ($e.roll -ceq 'damage') { $index = 0 }
+        $key = "$by/$index"
+        if ($e.roll -ceq 'attack') {
+            $r = $rules[[string]$e.rule]
+            if (!$r -or $r.k -cne 'roll' -or $r.by -cne $by -or $r.to -cne $target -or $r.n -le $e.n) { throw "$label is not a roll of $by against $target." }
+            $a = $rules[[string]$r.attack]
+            if (!$a -or $a.k -cne 'attack' -or $a.by -cne $by -or $a.to -cne $target -or $a.roll -ne $r.id -or $r.parent -ne $a.id -or $a.n -le $r.n -or $a.charge -ne $r.charge -or $bound.ContainsKey($key)) { throw "$label is not its originating attack." }
+            if ($ordered.ContainsKey($by) -and ($index -eq 0 -or $charge -or (Get-KmcPlanField $Want 'full'))) {
+                if ($a.order -ne $ordered[$by] -or $a.number -ne $index) { throw "$label is not swing $index of the ordered attack." }
+            } else {
+                # A declared follow-up can only be a different reaction command answering a bound roll.
+                $act = @($commands.Where({ $_.command -eq $a.order -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $_.unit -ceq $by -and $_.to -ceq $target -and $_.n -gt $a.n }))
+                if ($act.Count -ne 1 -or !$a.opportunity -or $a.charge -or $a.number -ne 0 -or $answers.ContainsKey($a.order)) { throw "$label is not a separate opportunity attack." }
+                # The generic orders check covers every request. A single strike's reader leaves
+                # other actors' requests to their own feat assertions so both failures are reported.
+                if (!$Strike -or $Strike -ceq $by) {
+                    $cause = $act[0].cause
+                    $causes = @($bound.Values | ForEach-Object { $_.roll })
+                    if ($cause -ne 0) { if ($causes -notcontains $cause) { throw "$label answers a different roll." } }
+                    elseif (!$events.Where({ $_.k -ceq 'request' -and $_.unit -ceq $by -and $_.to -ceq $target -and $_.n -gt $issued -and $_.n -lt $e.n -and $causes -contains $_.roll }).Count) { throw "$label lacks a native request." }
+                }
+                $answers[$a.order] = $true
+            }
+            $weapon = @($events.Where({ $_.k -ceq 'weapon' -and $_.attack -eq $a.id -and $_.by -ceq $by }))
+            if ($weapon.Count -ne 1 -or $weapon[0].n -le $issued -or $weapon[0].n -ge $e.n) { throw "$label is outside its weapon rule." }
+            $bound[$key] = $a
+        } else {
+            $a = $bound[$key]
+            if (!$a) { throw "$label has no declared swing." }
+            $r = $rules[[string]$a.roll]
+            if ($e.roll -ceq 'confirm') {
+                if ($e.rule -ne $r.id -or $e.n -ge $r.n) { throw "$label is not the attack roll." }
+            } else {
+                $d = $rules[[string]$a.deal]; $c = $rules[[string]$e.rule]
+                if (!$d -or !$c -or $d.k -cne 'deal' -or $c.k -cne 'calc' -or $d.fake -or $d.roll -ne $r.id -or $d.attack -ne $a.id -or
+                    $d.by -cne $by -or $d.to -cne $target -or $c.by -cne $by -or $c.to -cne $target -or $d.calc -ne $c.id -or $c.deal -ne $d.id -or
+                    $c.parent -ne $d.id -or $r.n -ge $e.n -or $e.n -ge $c.n -or $c.n -ge $d.n -or $d.n -ge $a.n) { throw "$label is not the attack's damage calculation." }
+            }
+        }
+    }
+    foreach ($force in $Run.forced.Where({ $_.step -ceq $step -and $_.roll -cin @('attack','confirm','damage') -and (!$Strike -or $_.unit -ceq $Strike) })) {
+        if ($prior[$force.number] -ne $force.values.Count) { throw "$step lacks the declared $($force.roll) die of $($force.unit)." }
+    }
+}
+
 # The strike of a step (by default the rider's charge; with Charge false the actor's first ordinary attack): its order, weapon statistics,
 # roll, calculation and delivery bound into one native chain in that step, the hit points it took, and what followed it. Of a charge with Pounce
 # (Several) the swing At.
 function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$To, [bool]$Charge = $true, [switch]$Opportunity, [switch]$Several, [int]$At = 0) {
     $row = Get-KmcPlanRow $Run $Step
     if (-not $To) { $To = [string](@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].target) }
-    $attacks = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity -eq [bool]$Opportunity })
+    $attacks = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity -eq [bool]$Opportunity -and
+        (!$Opportunity -or $_.n -gt $row.result.issued) })
     if ($attacks.Count -eq 0 -and $null -ne (Get-KmcPlanUnstarted $Run.events $Step $By)) { throw "The game finished the order of $By in step $Step without a start and without a blow." }
     if ($attacks.Count -le $At -or (($Charge -or $Opportunity) -and $attacks.Count -ne 1 -and -not $Several) -or $attacks[$At].to -cne $To) { throw "Step $Step holds not exactly one attack of $By against $To." }
     $attack = $attacks[$At]
@@ -400,13 +503,10 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     $hp = [int](Get-KmcPlanState $Run $Step $To -Before).hp
     foreach ($e in @(Get-KmcPlanEvents $Run $Step 'deal' @{ to = $To } | Where-Object { -not $_.fake })) { $hp -= [int]$e.damage; Assert-KmcPlanEqual $e.hp $hp "$Step hit points after delivery $($e.n)" }
     Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step $To).hp $hp "$Step hit points"
-    # The declared dice decided this strike and no other rule; of several swings each roll shows its own. After the strike's own die a further declared one
-    # may have fallen in an opportunity attack of the same unit in this step.
-    $own = @{}; $later = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By } | Where-Object { $_.opportunity } | ForEach-Object { $_.roll })
-    foreach ($e in @(Get-KmcPlanEvents $Run $Step 'die' @{ by = $By } | Where-Object { -not $Opportunity -and -not $Several -and $null -ne (Get-KmcPlanField $_ 'forced') -and $_.roll -cin @('attack','confirm','damage') })) {
-        if ($own[[string]$e.roll] -and $e.roll -cne 'damage' -and $later -ccontains $e.rule) { continue }; $own[[string]$e.roll] = $true
-        Assert-KmcPlanEqual $e.rule $(if ($e.roll -ceq 'damage') { if ($calc) { $calc.id } else { 0 } } else { $roll.id }) "$Step owner of the declared $($e.roll) die"
-    }
+    $want = @($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0]
+    Assert-KmcPlanAttackOwnership $Run $row $want -Strike $By
+    $order = if ($By -ceq $want.actor) { $row.result.order } else { $row.result.alsoOrder }
+    if ($attack.order -ne $order) { throw "$Step strike is not its submitted order." }
     return [pscustomobject]@{ step = $row; attack = $attack; roll = $roll; weapon = $weapon; deal = $deal; calc = $calc
         chunks = @(if ($calc) { $calc.chunks }); maneuvers = @(Get-KmcPlanEvents $Run $Step 'maneuver' @{ by = $By }); saves = @(Get-KmcPlanEvents $Run $Step 'save' @{ by = $To })
         buffs = @(Get-KmcPlanEvents $Run $Step 'buff+' @{ unit = $To }) }
@@ -880,18 +980,30 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             # A charge is its rider's one strike; an ordinary order of a mounted pair belongs to both.
             $want = @($plan.steps | Where-Object { $_.id -ceq $e.step })[0]; $actor = [string]$want.actor
             if ($e.by -cne $actor -and $e.by -cne [string](Get-KmcPlanField $want 'also') -and -not ($kinds[[string]$e.step] -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
+        $heldTarget = $null
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
+            if ($want.do -ceq 'attack' -and (Get-KmcPlanField $want 'hold')) { $heldTarget = $want.target }
+            if ($want.do -ceq 'stop') { $heldTarget = $null }
+            if ($want.do -ceq 'wait' -and @((Get-KmcPlanField $want 'dice') | Where-Object { $_ -and $_.roll -ceq 'attack' }).Count) {
+                Assert-KmcPlanAttackOwnership $run $row $want $heldTarget
+            }
             if ($want.do -cnotin @('cast','attack','charge') -or -not $row.result.acted) { continue }
             $command = Get-KmcPlanField $row.result 'command'
             if ($null -ne $command) {
                 $own = @($every | Where-Object { $_.command -eq $command })
                 if ($own.Count -ne 1 -or $own[0].unit -cne $want.actor -or $own[0].step -cne $row.id -or ($want.do -cne 'cast' -and $own[0].to -cne $want.target)) { throw "The order of step $($row.id) is not its actor's own." }
             }
-            if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target -and ($want.do -cne 'charge' -or $_.charge -eq $true) }).Count -eq 0) { throw "Step $($row.id) holds no $(if ($want.do -ceq 'charge') { 'charged ' })attack of its actor." }
+            if ($want.do -cne 'cast') {
+                if (@($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target -and
+                    $_.opportunity -eq [bool](Get-KmcPlanField $want 'opportunity') -and $_.charge -eq ($want.do -ceq 'charge') }).Count -eq 0) { throw "Step $($row.id) holds no $(if ($want.do -ceq 'charge') { 'charged ' })attack of its actor." }
+                if ($want.do -ceq 'charge') {
+                    $swung = @($run.events | Where-Object { $_.step -ceq $row.id -and $_.k -ceq 'attack' -and $_.charge -and $_.order -eq $row.result.order }).Count
+                    if ($row.result.attacks -ne $swung) { throw "Step $($row.id) counts $($row.result.attacks) charged attacks and holds $swung." }
+                }
+                Assert-KmcPlanAttackOwnership $run $row $want
+            }
         }
-        # What the engine counted of a mounted charge is what the record holds of it.
-        foreach ($row in @($run.steps | Where-Object { $_.do -ceq 'charge' -and $_.result.acted })) { $swung = @($run.events | Where-Object { $_.step -ceq $row.id -and $_.k -ceq 'attack' -and $_.charge -and $_.order -eq $row.result.order }).Count; if ($row.result.attacks -ne $swung) { throw "Step $($row.id) counts $($row.result.attacks) charged attacks and holds $swung." } }
     }
     Step 'arithmetic' {
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {

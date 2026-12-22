@@ -186,11 +186,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
-                    planTrace.Step = (string)step["id"];
+                    var result = new JObject();
+                    planTrace.BeginStep(step, result);
                     var observed = new[] { "actor", "target", "unit" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
-                    var result = new JObject();
                     row["result"] = result;
                     var foot = selected.Name == "marks-l12" && (string)step["actor"] == "main" && (string)step["do"] == "attack";
                     if (foot) result["footBefore"] = PlanFootControl(graph, PlanUnit(step["actor"]));
