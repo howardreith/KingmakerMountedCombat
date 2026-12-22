@@ -173,7 +173,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q06.thirty** (negative control, real time): the share reaches inside 30 feet and not outside.
   - plan `lion-share`: case Q06 his share costs one use and reaches every ally within 30 feet, the trained one at the edge and untrained horses, for 5 rounds, and not the one beyond; case Q06 who leaves the 30 feet keeps the share, and who comes in afterwards has nothing of it
 - **Q06.sixty** (negative control, base Lion, real time): Lion's Call reaches just inside 60 feet and not just outside.
-  - **Open.** Plan lion-call stands no ally on the 60 foot edge. Next: One ally just inside and one just outside 60 feet of Lion's Call.
+  - Run `plan/lion-edge` and require the following observations.
+    - case Q06 Lion's Call reaches the visible ally just inside 60 feet and leaves the visible ally just outside untouched
 - **Q06.adjacent** (base Lion, real time): Shield of the Liege beside him and away.
   - plan `lion-shield`: case C05B-3 an adjacent ally has 3 more armor class and a distant one has not; case C05B-3 a stronger real shield keeps its own value
 - **Q06.call** (base Lion, real time): each Lion's Call alone and both together, and the shorter one ends alone.
@@ -222,7 +223,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q07.immune** (negative control, Cockatrice, real time): a foe immune to opportunity attacks is not answered, and nothing is paid.
   - plan `orders-gendarme`: case Q07 an ally's critical hit on a foe immune to opportunity attacks gives him none and costs nothing
 - **Q07.critimmune** (negative control, Cockatrice, real time): Moment of Triumph confirms nothing against a foe immune to critical hits.
-  - **Open.** No Cockatrice plan has a foe immune to critical hits. Next: One threat during Moment of Triumph against such a foe.
+  - Run `plan/cockatrice-immune` and require the following observations.
+    - case Q07 Moment of Triumph confirms the matched ordinary threat but never bypasses native critical immunity
 - **Q07.triumph** (base Cockatrice, real time): Moment of Triumph: its bonuses, its confirmed threat, once a day.
   - plan `cockatrice-l15`: case C05C-3 in real time the moment costs no movement or other action; case C05C-3 it adds Charisma to his attack and damage rolls and on the sheet to saves, armor class and Persuasion; case C05C-3 it confirms his threat without a roll; case C05C-3 a second use is refused and a rest returns it
 - **Q07.turns** (base Cockatrice, turn-based): one answer in an ally's turn.
@@ -313,7 +315,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q10.obstruction** (negative control, Flame): a creature where the charge would end refuses it under Blaze of Glory, and it costs nothing.
   - plan `flame-pair`: case Q10 a creature on the landing point stops the mounted charge with Blaze of Glory and without it, and costs him nothing
 - **Q10.barrier** (negative control, Flame): a wall in the way still refuses the charge under Blaze of Glory.
-  - **Open.** Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls. Next: One charge past a wall under Blaze of Glory, and its refusal.
+  - Run `plan/flame-barrier` and require the following observations.
+    - case Q10 a native barrier blocks a mounted charge under Blaze of Glory while the same foe on a clear line is chargeable
 - **Q10.turns** (base Flame, turn-based): offer, continuation and Daunting Success in turn-based combat.
   - plan `flame-turns`: case C07A-1 he uses that offer in his very next turn for that turn's swift action, nothing of it is left, and the chain counts one; case C07A-1 mounted, an unused offer stands through the others' turns and all of his next turn, and is gone when the very next turn begins; case C07B-2 his critical that fells the mark demoralizes the standing foe once for that turn's swift action, and the offer stands beside it; case C07B-2 a critical off his turn demoralizes both foes, and his next turn starts without its swift action
 - **Q10.rushturns** (Flame, turn-based): the Rush and the charge through difficult terrain in turn-based combat.

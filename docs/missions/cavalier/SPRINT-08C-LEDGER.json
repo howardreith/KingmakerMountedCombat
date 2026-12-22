@@ -405,6 +405,27 @@
       "attempts": [],
       "blocked": null,
       "next": "Run the guarded capstone-gpackets plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/lion-edge",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded lion-edge plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/cockatrice-immune",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded cockatrice-immune plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/flame-barrier",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded flame-barrier plan and verify its named observations on this candidate."
     }
   ],
   "uncovered": [
@@ -413,24 +434,6 @@
       "cause": "technical",
       "reason": "No scenario takes a companion class after Cavalier.",
       "next": "Extend cavalier-isolated-paladin by one Paladin or Ranger level after Cavalier."
-    },
-    {
-      "point": "Q06.sixty",
-      "cause": "technical",
-      "reason": "Plan lion-call stands no ally on the 60 foot edge.",
-      "next": "One ally just inside and one just outside 60 feet of Lion's Call."
-    },
-    {
-      "point": "Q07.critimmune",
-      "cause": "technical",
-      "reason": "No Cockatrice plan has a foe immune to critical hits.",
-      "next": "One threat during Moment of Triumph against such a foe."
-    },
-    {
-      "point": "Q10.barrier",
-      "cause": "technical",
-      "reason": "Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls.",
-      "next": "One charge past a wall under Blaze of Glory, and its refusal."
     },
     {
       "point": "Q11.bench",
