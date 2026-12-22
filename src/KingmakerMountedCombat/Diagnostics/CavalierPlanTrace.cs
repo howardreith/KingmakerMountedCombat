@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Harmony12;
 using Kingmaker;
@@ -15,6 +16,7 @@ using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.RuleSystem.Rules.Damage;
 using Kingmaker.UnitLogic;
+using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -68,6 +70,14 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static MethodInfo NativeDie => Chunk7OwnerSeedLoadProbe.Exact(typeof(RulebookEvent.Dice), 0x0600BA87, "D", typeof(int), typeof(int), typeof(DiceType));
         private static readonly MethodInfo Count = typeof(RuleCalculateDamage).GetMethod("CountDamageValue", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly MethodInfo Forcing = typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", new[] { typeof(UnitEntityData), typeof(UnitEntityData) });
+        private static readonly MethodInfo Engagement = typeof(UnitCombatEngagementController).GetMethod("Tick", Type.EmptyTypes);
+        private static readonly MethodInfo Opportunity = typeof(UnitCombatState).GetMethod("AttackOfOpportunity", new[] { typeof(UnitEntityData), typeof(bool) });
+        private static readonly MethodInfo Reaction = typeof(UnitAttackOfOpportunity).GetMethod("OnAction", Instance);
+        private static readonly Type Delivery = typeof(AbilityCustomCharge).GetNestedType("<Deliver>d__2", BindingFlags.NonPublic);
+        private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly MethodInfo Deliver = Delivery?.GetMethod("MoveNext", Instance);
+        private static readonly FieldInfo Context = Delivery?.GetField("context", Instance), Child = Delivery?.GetField("<attack>5__6", Instance);
+        private static readonly MethodInfo Enqueue = typeof(UnitCommands).GetMethod("AddToQueueFirst", new[] { typeof(UnitCommand) });
 
         // live is the run's custody: without it no die is forced any more. units are the named units whose place and actions a strike records, order
         // the command that delivers an attack.
@@ -86,8 +96,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
                 harmony.Patch(die, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(BeforeDie), flags)), new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(AfterDie), flags)));
                 harmony.Patch(Count, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(Counting), flags)));
+                HarmonyMethod Hook(string method) => new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(method, flags));
                 // Before every other prefix: one of them, the product's own, may settle the request and skip the rest.
-                harmony.Patch(Forcing, new HarmonyMethod(typeof(CavalierPlanTrace).GetMethod(nameof(Requested), flags)) { prioritiy = Priority.First });
+                var incoming = Hook(nameof(Requested));
+                incoming.prioritiy = Priority.First;
+                harmony.Patch(Forcing, incoming, Hook(nameof(Returned)), Hook(nameof(ObserveRequest)));
+                harmony.Patch(Engagement, null, Hook(nameof(Engaged)), Hook(nameof(ObserveRequest)));
+                harmony.Patch(Opportunity, null, null, Hook(nameof(ObserveRequest)));
+                harmony.Patch(Reaction, null, null, Hook(nameof(ObserveRequest)));
+                if (Context == null || Child?.FieldType != typeof(UnitAttack)) throw new MissingFieldException("Stock charge delivery changed.");
+                harmony.Patch(Deliver, Hook(nameof(Delivering)), Hook(nameof(DeliveredCharge)));
+                harmony.Patch(Enqueue, Hook(nameof(Enqueued)));
                 subscription = EventBus.Subscribe(this);
                 defenses = MountedCombatDefenseService.Current;
                 if (defenses != null) defenses.Observed += Defended;
@@ -104,20 +123,178 @@ namespace KingmakerMountedCombat.Diagnostics
             finally
             {
                 harmony.UnpatchAll(HarmonyId);
-                DiceReleased = !Patched(die) && !Patched(Count) && !Patched(Forcing);
+                DiceReleased = !new[] { die, Count, Forcing, Engagement, Opportunity, Reaction, Deliver, Enqueue }.Any(Patched);
             }
         }
 
         // One call of native's ForceAttackOfOpportunity as it comes in, whatever then becomes of it: who is to attack whom, and the attack roll
         // whose handling asks for it (0: none). A feat that only keeps silent leaves no such row.
-        private static void Requested(UnitEntityData attacker, UnitEntityData target)
+        private sealed class NativeRequest
         {
-            var row = active?.Begin("request", attacker);
+            internal UnitEntityData Actor, Target;
+            internal RuleAttackRoll Cause;
+            internal JObject Row;
+            internal UnitAttackOfOpportunity Command;
+        }
+        private NativeRequest requesting;
+        private readonly List<NativeRequest> pending = new List<NativeRequest>(), granted = new List<NativeRequest>();
+
+        private static void Requested(UnitEntityData attacker, UnitEntityData target, out NativeRequest __state)
+        {
+            __state = active?.requesting;
+            if (active == null) return;
+            active.requesting = null;
+            var row = active.Begin("request", attacker);
             if (row == null) return;
             var roll = Rulebook.CurrentContext.EventStack.OfType<RuleAttackRoll>().LastOrDefault();
             row["to"] = active.Who(target);
             row["by"] = roll == null ? null : active.Who(roll.Initiator);
             row["roll"] = Id(roll);
+            row["accepted"] = false;
+            active.requesting = new NativeRequest { Actor = attacker, Target = target, Cause = roll, Row = row };
+        }
+
+        private static void Returned(NativeRequest __state) { if (active != null) active.requesting = __state; }
+
+        // Four single sites in 2.1.7b. Observe the native list insertion (not a prefix that
+        // was refused, nor a Steal Glory placeholder), the tick's direct forced call (not a
+        // refresh or a departure), the actual command native gives to Run, and the weapon rule
+        // that command triggers. A replacement in the same Free slot cannot acquire its identity.
+        private static IEnumerable<CodeInstruction> ObserveRequest(IEnumerable<CodeInstruction> instructions)
+        {
+            MethodInfo Here(string method) => typeof(CavalierPlanTrace).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static);
+            var sites = 0;
+            var list = typeof(UnitCombatEngagementController).GetField("m_ForceAttackOfOpportunity", Instance).FieldType;
+            foreach (var instruction in instructions)
+            {
+                var member = instruction.operand as MethodBase;
+                if (member == Opportunity)
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = Here(nameof(ForcedCall));
+                    sites++;
+                }
+                if (member?.DeclaringType == typeof(Rulebook) && member.Name == "Trigger" &&
+                    member is MethodInfo trigger && trigger.ReturnType == typeof(RuleAttackWithWeapon))
+                {
+                    yield return new CodeInstruction(OpCodes.Dup);
+                    yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return new CodeInstruction(OpCodes.Call, Here(nameof(Reacting)));
+                    sites++;
+                }
+                yield return instruction;
+                if (member?.DeclaringType == list && member.Name == "Add")
+                {
+                    yield return new CodeInstruction(OpCodes.Call, Here(nameof(Accepted)));
+                    sites++;
+                }
+                if (instruction.opcode == OpCodes.Newobj && member?.DeclaringType == typeof(UnitAttackOfOpportunity))
+                {
+                    yield return new CodeInstruction(OpCodes.Dup);
+                    yield return new CodeInstruction(OpCodes.Call, Here(nameof(Created)));
+                    sites++;
+                }
+            }
+            if (sites != 1) throw new MissingMethodException("The native forced opportunity path changed.");
+        }
+
+        private static void Accepted()
+        {
+            var request = active?.requesting;
+            if (request == null) return;
+            request.Row["accepted"] = true;
+            active.pending.Add(request);
+        }
+
+        private static void Engaged() => active?.pending.Clear();
+
+        private static bool ForcedCall(UnitCombatState state, UnitEntityData target, bool simulate)
+        {
+            // Native works off its list in insertion order. Consume the matching request even
+            // on a refusal. Any later call for this same actor and target stands on its own.
+            var trace = active;
+            var request = trace?.pending.FirstOrDefault(p => ReferenceEquals(p.Actor, state.Unit) && ReferenceEquals(p.Target, target));
+            if (request == null || simulate) return state.AttackOfOpportunity(target, simulate);
+            trace.pending.Remove(request);
+            var accepted = trace.Ask(state, target, out var command);
+            if (accepted && command != null)
+            {
+                request.Command = command;
+                request.Row["command"] = Id(command);
+                trace.granted.Add(request);
+            }
+            return accepted;
+        }
+
+        private List<UnitAttackOfOpportunity> creating;
+        private static void Created(UnitAttackOfOpportunity command) => active?.creating?.Add(command);
+
+        private readonly ConditionalWeakTable<RuleAttackWithWeapon, UnitAttackOfOpportunity> reactions =
+            new ConditionalWeakTable<RuleAttackWithWeapon, UnitAttackOfOpportunity>();
+
+        private static void Reacting(RuleAttackWithWeapon rule, UnitAttackOfOpportunity command) =>
+            active?.reactions.GetValue(rule, _ => command);
+
+        private UnitCommand OrderOf(RuleAttackWithWeapon attack)
+        {
+            if (!attack.IsAttackOfOpportunity) return order(attack);
+            reactions.TryGetValue(attack, out var reaction);
+            return reaction;
+        }
+
+        private bool Ask(UnitCombatState state, UnitEntityData target, out UnitAttackOfOpportunity command)
+        {
+            command = null;
+            var prior = creating;
+            creating = new List<UnitAttackOfOpportunity>();
+            try
+            {
+                if (!state.AttackOfOpportunity(target, false)) return false;
+                var commands = state.Unit.Commands;
+                if (creating.Count == 1 && ReferenceEquals(creating[0].Target, target) &&
+                    (ReferenceEquals(commands.Free, creating[0]) || commands.Queue.Any(c => ReferenceEquals(c, creating[0]))))
+                    command = creating[0];
+                return true;
+            }
+            finally { creating = prior; }
+        }
+
+        internal bool AskOpportunity(UnitEntityData actor, UnitEntityData target)
+        {
+            if (!Ask(actor.CombatState, target, out var command)) return false;
+            if (command == null) throw new InvalidOperationException("The requested opportunity did not produce its own command");
+            ArmAttack(actor, target, () => command);
+            return true;
+        }
+
+        // Both stock charge routines call AddToQueueFirst from Deliver.MoveNext. Match the
+        // shell's own execution context and the very attack stored in that delivery iterator.
+        private UnitUseAbility stockShell;
+        private object delivery;
+
+        internal void ArmStockCharge(UnitEntityData actor, UnitEntityData target, UnitUseAbility shell)
+        {
+            ArmAttack(actor, target, () => null);
+            stockShell = shell;
+        }
+
+        private static void Delivering(object __instance, out object __state)
+        {
+            __state = active?.delivery;
+            if (active != null) active.delivery = __instance;
+        }
+
+        private static void DeliveredCharge(object __state) { if (active != null) active.delivery = __state; }
+
+        private static void Enqueued(UnitCommands __instance, UnitCommand __0)
+        {
+            var trace = active;
+            if (trace?.stockShell == null || trace.delivery == null || trace.primary.Command != null ||
+                !(__0 is UnitAttack attack) || attack.GetType() != typeof(UnitAttack) || !attack.IsCharge ||
+                !ReferenceEquals(trace.primary.Actor.Commands, __instance) || !ReferenceEquals(trace.primary.Target, attack.Target) ||
+                !ReferenceEquals(Child.GetValue(trace.delivery), attack)) return;
+            var context = trace.stockShell.ExecutionProcess?.Context;
+            if (context != null && ReferenceEquals(Context.GetValue(trace.delivery), context)) trace.primary.Command = attack;
         }
 
         // The product's own decision whether a ridden mount is defended against a hit, with the reason it was not.
@@ -184,6 +361,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             Step = (string)step["id"];
             primary = companion = null;
+            stockShell = null;
+            granted.Clear();
             swings.Clear();
             var kind = (string)step["do"];
             if (kind == "stop") maintained = null;
@@ -249,7 +428,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !ReferenceEquals(roll.Target, primary.Target) || !ReferenceEquals(attack.Target, primary.Target)) return false;
             var stack = Rulebook.CurrentContext.EventStack;
             if (!ReferenceEquals(stack.FirstOrDefault(), attack)) return false;
-            var command = order(attack);
+            var command = OrderOf(attack);
             if (command == null) return false;
             var ordinal = force.Used.Count;
             if (rollName == "attack")
@@ -263,7 +442,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 // Some plans declare the answers to the ordered critical too. They are separate
                 // reaction commands, and must answer a roll already bound to this same action.
-                else if (!Answer(attack, command)) return false;
+                else if (!Answer(attack, command, roll)) return false;
                 swings.Add(new Swing { Command = command, Roll = roll });
                 return true;
             }
@@ -280,7 +459,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return ReferenceEquals(swing.Calculation, calc);
         }
 
-        private bool Answer(RuleAttackWithWeapon attack, UnitCommand command)
+        private bool Answer(RuleAttackWithWeapon attack, UnitCommand command, RuleAttackRoll roll)
         {
             if (!(command is UnitAttackOfOpportunity reaction) || !attack.IsAttackOfOpportunity || attack.IsCharge ||
                 attack.AttackNumber != 0 || !ReferenceEquals(reaction.Executor, attack.Initiator) ||
@@ -288,9 +467,11 @@ namespace KingmakerMountedCombat.Diagnostics
             CavalierOpportunity.Answered(reaction, out _, out var cause);
             if (cause != null) return swings.Any(s => ReferenceEquals(s.Roll, cause));
             // Native teamwork feats ask the controller directly, outside the mod's request table.
-            return Events.Skip((int)attackResult["issued"]).Any(e => (string)e["k"] == "request" &&
-                (string)e["unit"] == name(attack.Initiator) && (string)e["to"] == name(attack.Target) &&
-                swings.Any(s => Id(s.Roll) == (int)e["roll"]));
+            var request = granted.SingleOrDefault(r => ReferenceEquals(r.Command, reaction));
+            if (request == null || request.Row["answer"] != null || (int)request.Row["n"] <= (int)attackResult["issued"] ||
+                !swings.Any(s => ReferenceEquals(s.Roll, request.Cause))) return false;
+            request.Row["answer"] = Id(roll);
+            return true;
         }
 
         // formula is the exact native roll, such as 1d6: another number of dice or another die is not this declaration's.
@@ -596,8 +777,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["first"] = attack.IsFirstAttack;
                     row["number"] = attack.AttackNumber;
                     row["count"] = attack.AttacksCount;
-                    var command = order(attack);
+                    var command = OrderOf(attack);
                     row["order"] = Id(command);
+                    if (command is UnitAttackOfOpportunity reaction)
+                    {
+                        CavalierOpportunity.Answered(reaction, out _, out var cause);
+                        row["cause"] = Id(cause);
+                    }
                     Delivered(attack, command);
                     row["qualifies"] = CavalierChargeEffects.IsQualifying(attack, attack.Initiator);
                     row["standing"] = Standing();
@@ -817,6 +1003,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (row == null) return;
             row["phase"] = phase;
             row["command"] = Id(command);
+            if (stockShell != null && ReferenceEquals(primary.Command, command)) row["shell"] = Id(stockShell);
             row["type"] = command.GetType().Name;
             row["action"] = command.Type.ToString();
             row["to"] = Who(command.Target?.Unit);
@@ -831,6 +1018,8 @@ namespace KingmakerMountedCombat.Diagnostics
             CavalierOpportunity.Answered(reaction, out var source, out var cause);
             row["source"] = Of((source as GameLogicComponent)?.Fact?.Blueprint);
             row["cause"] = Id(cause);
+            var native = granted.SingleOrDefault(r => ReferenceEquals(r.Command, reaction));
+            if (native != null) row["request"] = (int)native.Row["n"];
         }
 
         // One unit's native state: hit points, position, action cooldowns and reactions, conditions, buffs, resources and toggles switched on.

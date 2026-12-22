@@ -114,4 +114,77 @@
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'die' -and $_.roll -ceq 'confirm' })[0].rule = $events.Where({ $_.k -ceq 'attack' -and $_.number -eq 1 })[0].roll
     } 'owner of the declared confirm die'
+    RefuseOrder $pounce 'charge-pounce' 'a stock attack in place of the paired charge' {
+        param($run,$row,$events)
+        foreach ($cmd in $events.Where({ $_.k -ceq 'command' -and $_.command -eq $row.result.order })) { $cmd.type = 'UnitAttack' }
+    } 'lacks the declared attack'
+
+    $terrain = World 'flame-pair'
+    RefuseOrder $terrain 'charge-terrain' 'a missing mounted Charge identity' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.command })[0].PSObject.Properties.Remove('ability')
+    } 'lacks its charge shell' -Full
+    RefuseOrder $terrain 'charge-terrain' 'the stock Charge shell with a paired command' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.command })[0].ability = 'ChargeAbility:c78506dd0e14f7c45a599990e4e65038'
+    } 'lacks its charge shell' -Full
+    $blaze = World 'flame-blaze'
+    $why = Reason { ReadWorld $blaze }
+    foreach ($foot in 'charge-foot','charge-blazing') {
+        $row = Get-KmcPlanRow $blaze.Run $foot
+        $act = @(Get-KmcPlanEvents $blaze.Run $foot 'command' @{ phase = 'act'; command = $row.result.order })
+        Check (!$why -and $act.Count -eq 1 -and $act[0].type -ceq 'UnitAttack' -and $act[0].shell -eq $row.result.command) "OFFLINE $foot binds the stock child and shell $why"
+        RefuseOrder $blaze $foot 'a different stock charge child' {
+            param($run,$row,$events)
+            $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.order })[0].shell = $row.result.order
+        } 'lacks the attack issued by its charge shell'
+        RefuseOrder $blaze $foot 'a mounted attack command on foot' {
+            param($run,$row,$events)
+            $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.order })[0].type = 'MountedPairAttackCommand'
+        } 'lacks the declared attack'
+    }
+    RefuseOrder $blaze 'neutral-foot' 'a mounted command in a stock ordinary attack' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.order })[0].type = 'MountedPairAttackCommand'
+    } 'lacks the declared attack'
+    foreach ($fault in 'stock-replaced','stock-context') {
+        $wrong = World 'flame-blaze' $fault
+        foreach ($foot in 'charge-foot','charge-blazing') {
+            $row = Get-KmcPlanRow $wrong.Run $foot
+            $dice = @(Get-KmcPlanEvents $wrong.Run $foot 'die' @{ roll = 'attack' })
+            Check ($row.result.attacks -eq 0 -and $dice.Count -eq 1 -and !$dice[0].PSObject.Properties['forced']) "OFFLINE $foot leaves $fault natural and credits no attack"
+        }
+    }
+
+    $glory = World 'glory-pair'
+    $why = Reason { ReadWorld $glory }
+    $ask = @(Get-KmcPlanEvents $glory.Run 'crit-ally' 'request' @{ unit = 'owner' })[0]
+    $answer = @(Get-KmcPlanEvents $glory.Run 'crit-ally' 'attack' @{ by = 'owner'; opportunity = $true })[0]
+    Check (!$why -and $ask.accepted -and $ask.command -eq $answer.order -and $ask.answer -eq $answer.roll) "OFFLINE Glory Pair binds one accepted native request to its answer $why"
+    foreach ($fault in 'request-suppressed','request-replaced') {
+        $wrong = World 'glory-pair' $fault
+        $ask = @(Get-KmcPlanEvents $wrong.Run 'crit-ally' 'request' @{ unit = 'owner' })[0]
+        $answers = @(Get-KmcPlanEvents $wrong.Run 'crit-ally' 'attack' @{ by = 'owner'; opportunity = $true })
+        $dice = @(Get-KmcPlanEvents $wrong.Run 'crit-ally' 'die' @{ by = 'owner'; roll = 'attack' })
+        Check ($ask.accepted -eq ($fault -ceq 'request-replaced') -and $answers.Count -eq 1 -and $answers[0].to -ceq $ask.to -and
+            $answers[0].order -ne (Get-KmcPlanField $ask 'command') -and $dice.Count -eq 2 -and $dice[0].forced -and
+            $dice[1].rule -eq $answers[0].roll -and !$dice[1].PSObject.Properties['forced']) "OFFLINE Glory Pair $fault leaves the same ally's incidental reaction to the same foe natural"
+    }
+    foreach ($field in 'accepted','command','answer') {
+        RefuseOrder $glory 'crit-ally' "a native request with the wrong $field" {
+            param($run,$row,$events)
+            $ask = $events.Where({ $_.k -ceq 'request' -and $_.unit -ceq 'owner' })[0]
+            $ask.$field = if ($field -ceq 'accepted') { $false } else { $row.result.order }
+        } 'lacks the command and roll of its accepted native request'
+    }
+    RefuseOrder $glory 'crit-ally' 'a natural reaction on the same foe with no issued request' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $_.unit -ceq 'owner' })[0].PSObject.Properties.Remove('request')
+    } 'lacks a native request'
+    RefuseOrder $glory 'crit-ally' 'a source-less reaction reclassified as an answer by the mod' {
+        param($run,$row,$events)
+        $act = $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitAttackOfOpportunity' -and $_.unit -ceq 'owner' })[0]
+        $act.PSObject.Properties.Remove('request')
+        $act.cause = $events.Where({ $_.k -ceq 'request' -and $_.unit -ceq 'owner' })[0].roll
+    } 'changed the cause of its opportunity'
 }

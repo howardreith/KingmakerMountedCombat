@@ -224,9 +224,8 @@ public static partial class CavalierChassisProbe
         }
         void Opportunity(string by, string at, JObject result)
         {
-            Frame(); if (!units[by].CombatState.IsEngage(units[at])) throw new InvalidOperationException("waited 20 s for the threatened target: " + at + " is " + Ground.Apart(units[by], units[at]) + " m from " + by); result["reactions"] = units[by].CombatState.AttackOfOpportunityCount; bool asked = units[by].CombatState.AttackOfOpportunity(units[at], false);
-            var command = units[by].Commands.Queue.LastOrDefault() ?? units[by].Commands.Free;
-            if (asked) ArmOrder(by, at, () => command);
+            Frame(); if (!units[by].CombatState.IsEngage(units[at])) throw new InvalidOperationException("waited 20 s for the threatened target: " + at + " is " + Ground.Apart(units[by], units[at]) + " m from " + by); result["reactions"] = units[by].CombatState.AttackOfOpportunityCount;
+            bool asked = (bool)InvokeOn(trace, "AskOpportunity", units[by], units[at]);
             Pass(0.5);
             result["attacks"] = PlanAttacks; result["acted"] = asked && PlanAttacks != 0;
         }

@@ -75,7 +75,6 @@ namespace KingmakerMountedCombat.Diagnostics
         private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
         {
             var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
-            if (attack.IsAttackOfOpportunity) return attack.Initiator.Commands.Free as UnitAttackOfOpportunity;
             return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
                 .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
         }
