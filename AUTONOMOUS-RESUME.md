@@ -1,3 +1,9 @@
+# Mounted reach windup, 22 December 2026 UTC
+
+**Hold #118 pending a focused native comparison.** [Evidence and proposed experiment](docs/CROWDED-ATTACKS.md). Source `31491d7c` skips only a real-time horse turn that would carry the rider inside the enabled PF2 minimum. At the recorded positions, the free reaction did not displace Standard in the offline replay. The shifted target failed native distance validation. The two baseline failures now pass with their PF2-absent controls. The Release build and all 1,533 existing attack-path checks passed.
+
+No new launch, package or observer changes. The ledger is idle with 16 min 49 s remaining. Both failed reach selections remain closed. #119 merged independently on main at `8ac19fa9`. No release or permanent installation.
+
 # Crowded mounted attacks, 22 December 2026 UTC
 
 **#118 BLOCKED.** With Proper Flanking 2 enabled the rider made a free opportunity attack as the accepted ordinary longspear order was interrupted, twice in real time. The last case began at legal range without horse or target displacement. Hold this draft. [Gameplay, reproduction and restoration](docs/CROWDED-ATTACKS.md).

@@ -1,5 +1,50 @@
 # Crowded mounted attacks
 
+## Real-time longspear correction, 22 December 2026 UTC
+
+**Hold #118 for one focused native check.** [Source 31491d7c](https://github.com/howardreith/KingmakerMountedCombat/commit/31491d7c5df4761311ccf270ae1ccc9df74afc35) prevents an optional horse turn from carrying a legally positioned rider inside Proper Flanking 2's minimum. The old failures remain recorded. #119 merged independently in [8ac19fa9](https://github.com/howardreith/KingmakerMountedCombat/commit/8ac19fa9e9a9659b35e3f70d1b1de808e9177209).
+
+### Ordinary order 14 and reaction 15
+
+The `cav08-plan-reach-rt-02` samples give actual 3D positions in metres. Horse position stayed at (−16.7373, 2.0234, 8.1253), target at (−19.2004, 3.6292, 8.7853). Both had zero translation. The rider's eye was 1 m above the sampled rider position. PF2's first unshifted gate was admitted with direct sight, minimum 2.1144 m and command radius 3.4288 m.
+
+| Frame | Horse yaw | Rider (X, Y, Z) | Rider to target, 3D | Observed command or rule |
+| --- | ---: | --- | ---: | --- |
+| 601 | 0° | −16.7373, 3.4621, 8.5989 | 2.4758 | Click accepted, Standard 14 |
+| 602 | 0° | −16.7373, 3.4621, 8.5989 | 2.4758 | 14 starts |
+| 603 | 285° | −16.8551, 3.4621, 8.5840 | 2.3599 | 14 still owns Standard |
+| 604 | 285° | −17.1947, 3.4621, 8.2479 | 2.0832 | Free 15 starts, deals 20, acts and ends successfully. Then 14 ends interrupted with no ordinary act. |
+
+Rotating the initial saddle offset around the horse by −75° predicts the last position to within 0.1 mm. The same horizontal spacing, offset and turn in `reach-rt-01` produced a different outcome. Its vertical gap was 0.4378 m instead of 0.1671 m. At frame 692 the rider was still 2.1221 m away. The frame 715 ordinary hit recorded both rider and horse as threats, with one Standard payment. The failed frame 604 reaction recorded only the horse as a threat.
+
+### What the installed code explains
+
+The event log records the reaction, the strike-time threat query and the end sequence. It has no caller stack, engagement dictionary history or second measurement of the shifted point at frame 604. The following is the reconstruction from those samples and installed code. The frame 604 sample shows the last admission before the terminal event. It cannot establish what the next target check returned.
+
+1. **Reaction.** Kingmaker `UnitCombatEngagementController.TickUnit` (0600934D) checks each existing engagement again. The three-argument `IsReach` (06009358) receives PF2's postfix (06000067), which rejects a reach target below the 3D minimum. Call of the Wild's `IsEngage` prefix checks this same reach predicate before any special threat alternative. Losing reach calls `Disengage` (0600939B). It asks `ShouldAttackOnDisengage` (060093A2) and can request `AttackOfOpportunity` (060093A1) before removing the engagement. The ordinary single-enemy path needs no enemy translation. No earlier enemy attack, spell, get-up event or forced trigger is evidenced. This is the best-supported initiator of 15. The trace alone cannot exclude a separate forced request.
+2. **Interruption.** Free is slot 0. Standard is slot 1. Native `Run` (060026B3) does not evict an already started Standard when installing this Free command. `TickOnUnit` (0600911C) visits Free first. During Standard windup, `UnitAttack.OnTick` (06002680, IL offsets 199 and 208 decimal) calls `UpdateTarget` and interrupts on false. KMC's prefix delegates that check to `ValidateNativeSequenceTarget`. For this started order the native point includes PF2's `GetTargetPoint` postfix (0600006C). At the recorded pose the computed point is about (−13.8603, 3.1843, 7.3545), effective distance **3.4520 m > 3.4288 m**. The target was alive and stationary. This rejection suffices to end 14 independently of 15. No fixture Stop occurred between the two events.
+3. **Turning.** Both `FaceTargetWhileWaiting` and `StartChildAttack` can request the same heading. The latter calls `ForceLookAt` (06008365), which sets horse orientation. The rider anchor is parented to the horse. The measured saddle displacement follows that turn. The log cannot separate how much rotation came from each request.
+4. **Without PF2.** The native slots and disengagement behavior still exist. Neither this inner cutoff nor the steering shift applies. At frame 604 the ordinary unshifted mechanics distance is 2.0765 m. The same recorded poses stayed legal in the PF2-absent replay. The base-game sword comparison also delivered the four requested ordinary attacks. The player's physical click remains unverified.
+
+Installed game SHA-256 `3b6450ffec440e296e586f71c711b195aed144b28d53e1cbb29406d18fef5afb` matches the run. PF2 SHA-256 `b12baf538f0568b51c3b0e26d8d061d0cc3ad61a18b3e63c8b008c439b8a2666` and the enabled dead-zone setting match the staged copy.
+
+### Correction and verification
+
+On ordinary real-time rider melee only, project the rider's current offset through the optional facing turn. Keep the horse heading if that turn would take the rider from outside to inside the enabled minimum. The rider still turns to aim, and the next real native target check still governs. No change to reaction requests, player cancellation, action budgets, pathing, Charge or turn-based routes.
+
+A private one-off replay used the existing attack-path harness and the production command and admission methods. It modeled the measured saddle transform and the single-enemy disengagement branch, with the PF2 minimum supplied from the run. For order 33 the incoming orientation was inferred from the offset as the mount was turning. This isolates the release pose from its earlier retreat. It does not simulate the whole encounter.
+
+* Before, `b19fd00d` passed the two absent controls and failed both enabled poses in 5 s. In both failures the reaction completed while the ordinary order retained Standard. The actual sequence predicate then returned false. For order 33 the distance fell from 2.2679 to 1.3367 m, giving 4.1626 m effective distance.
+* After, `31491d7c` passed all four in 4 s. Both enabled poses kept engagement and made one paid rider attack. Both absent controls retained normal horse facing. No test inventory or observer changes.
+* `Build-Local.ps1` passed in 85 s, source 159/159. Release DLL 10,506,240 bytes, MVID `a12fdfbd-0107-444f-b1c1-84ddff8e9c68`, SHA-256 `33f9dc1666e8f18d5ec3d36aee9c49d087e221103dcce2b8ab5de89e1ac44aeb`. Unmodified `Test-MountedAlpha2AttackPathHarness.ps1` passed 1,533/1,533 in 176 s. This is a focused branch build. No new package, live transaction or release.
+* Entries 183–186 in `crowded-attacks-20261221` used 270 s. Total 283 min 11 s of 300, idle, 16 min 49 s left. Both earlier reach selections remain closed.
+
+### Proposed native decision
+
+Authorize one new stationary comparison using the existing position and attack records, after a fresh shared reservation. Use the same isolated horse, longspear and PF2 profile. Qualify a sideways order with the 2.55 m lane, initially legal and facing projection below 2.1144 m. Compare with a second settled pose in which the same turn stays above the minimum. Wait for native readiness and keep both horse and enemy stationary. Require the first horse heading to hold, the safe turn to proceed, and one ordinary paid strike per order with no free substitution. A reaction or interruption with the crossing prevented would challenge the explanation. An unsuitable pose is inconclusive. Do not relabel either exhausted plan.
+
+Allow about 12–15 metered minutes including focused Candidate, package, dry run and one launch. Preserve the 10-minute admission minimum after offline work. A 5-minute allowance increase would leave room to admit the launch at the expected timings. Do not launch if the actual remainder is insufficient. Earlier results follow.
+
 ## Completion decision, 22 December 2026 UTC
 
 **#118 BLOCKED.** An accepted ordinary longspear attack was interrupted in the same frame as a rider opportunity attack in two guarded real-time PF2 runs. Keep this draft out of the release. The original crowded click without PF2 remains unconfirmed. [Opening Charge](https://github.com/howardreith/KingmakerMountedCombat/pull/119) qualified independently.
