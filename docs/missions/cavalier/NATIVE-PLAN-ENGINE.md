@@ -36,6 +36,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `stop` | the player's Stop for a mounted pair whose order an `attack` with `"hold": true` left running | native |
 | `mode`, `end`, `wait` | the combat mode, native End of a turn, a condition with a deadline | native |
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
+| `bench` | in `bond-after` only, move the plan's own dismounted hire to the remote roster and back | native |
 | `observe` | a state snapshot; with `actor` and `ability` also which of the units that ability could take at that moment (`targets`: available, native `CanTarget`), without an order | read |
 | `save` | one guarded Manual of the plan's own leaf, with the record it was written from and the record after it; only in a plan whose manifest row declares the leaf | fixture |
 
@@ -141,6 +142,22 @@ The charge observer samples the agent before advancing its distance baseline. Th
 In `flame-l5` the last offer has to hold a foe's blow, his opportunity attack and the paid Challenge within its six seconds. In the native records a hostile's order takes 0.9 s to its blow and another 1.8 s to its end, and its next one waits for the rest of six seconds from its start. So `ready-e` waits for that foe before the blow that kills the mark; without it the Challenge came at about 5.9 s. A foe that is set down beside another one appears sturdy and gets its few hit points afterwards (`weaken-`): a horse threatens about 3.7 m from its middle to such a foe, and whoever is moved out of a threat may be struck.
 
 Injected beside places, weapons and Charisma: hit points that a declared blow takes, points of damage before some of the kills, the bonus of 10 to initiative that reverses the totals, and the condition of difficult terrain on the mount. The opportunity attacks are asked of the native combat state, not provoked. The mount that kills alone fights beside its dismounted rider: no native order makes only the ridden mount strike. The initiative is declared wherever Foolhardy Rush would enter a number: from level 2 a natural 11 gives every fight's first move 10 feet more. The swift action that pays for Daunting Success in real time returns only when the offer ends, so that the continuation after such a blow is shown in turn-based combat. None of these plans shows a Gendarme.
+
+## Sprint 08 mixed companion and bench plan
+
+`cav08-plan-bond-after-01` through `-04` select the same read-only test on the Horse foundation. The only
+`levelUp` with a `class` field takes the new Sword Cavalier from character level 1 to 8 as a Paladin.
+The fixture supplies only the owner's XP to each native threshold at 100 percent. At Paladin 5 the
+builder chooses Divine Mount and the existing companion. The reader checks the same Horse, source
+and owner at each settlement. Ranks 6, 7 and 8 must yield 6, 6 and 7 Hit Dice. Any manual level commits
+must bridge the exact gap from automatic advancement. A second settlement after 30 frames must add nothing.
+
+The bench step uses `Player.RemoveCompanion` and `Player.AddCompanion` as in the Banner diagnostic,
+then activates the returning rider. It checks the field and remote lists, the presence of both units
+and their links before, during and after the absence, then uses ordinary mount and dismount commands.
+This covers a single session. It does not exercise the party selector UI, travel or loading a saved party.
+`scripts/Test-CavalierBondAfter.ps1` checks synthetic progression and roster records against the real
+reader and detached order trace. Only a guarded run can supply gameplay evidence.
 
 ## Sprint 08 breadth plans
 

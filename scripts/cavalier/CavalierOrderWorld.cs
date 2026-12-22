@@ -696,6 +696,19 @@ public static partial class CavalierChassisProbe
                     breadth.Silence(id); OrderStubs.Unseeing.Clear(); if (id == unseenAt) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
                     if (kind == "mount" && (string)plan["name"] == "charge-tb" && units[actor].CombatState.Cooldown.StandardAction > 0f)
                         throw new InvalidOperationException("Step " + id + " waited in vain for the spent Standard outside combat");
+                    if ((kind == "mount" || kind == "dismount") && (string)plan["name"] == "bond-after")
+                    {
+                        // The detached world has no mounted UI. Report its two orders through the real trace.
+                        var ability = New<BlueprintAbility>(kind);
+                        ability.AssetGuid = (string)Integration("NativeMountedControlService").GetField(kind == "mount" ? "MountAbilityGuid" : "DismountAbilityGuid", F).GetRawConstantValue();
+                        var shell = (UnitUseAbility)Blank(typeof(UnitUseAbility));
+                        CavalierChassisProbe.Put(shell, "Executor", units[actor]);
+                        CavalierChassisProbe.Put(shell, "Target", new TargetWrapper(units[kind == "mount" ? actor + "Mount" : actor]));
+                        SetMember(shell, "Spell", new AbilityData(ability, units[actor].Descriptor));
+                        Phase(shell, true, UnitCommand.ResultType.None);
+                        Act(shell, UnitCommand.ResultType.Success);
+                        Phase(shell, false, UnitCommand.ResultType.Success);
+                    }
                     switch (kind)
                     {
                         case "arena": Arena(actor); break;
@@ -706,7 +719,24 @@ public static partial class CavalierChassisProbe
                             string item = (string)step["item"]; Arm(units[actor], item); var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649") || item.StartsWith("f4cef3ba"); if (shield && orderFault == "shield-slips") break;
                             if (shield || item.StartsWith("2fff2921") || item.StartsWith("f28f6031")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
                             if (shield) armor.AddModifier(item.StartsWith("d41ea649") ? 4 : 2, (Fact)null, "shield", ModifierDescriptor.Shield); break;
-                        case "levelUp": Grow("rider", level, (int)step["to"]); level = (int)step["to"]; break;
+                        case "levelUp":
+                            if ((string)step["class"] == "Paladin")
+                            {
+                                // Build details are synthetic in New-CavalierPlanSample. Never grant the extra Cavalier levels.
+                                SetMember(units[actor].Descriptor.Progression, "CharacterLevel", (int)step["to"]);
+                                Pass(1);
+                            }
+                            else { Grow("rider", level, (int)step["to"]); level = (int)step["to"]; }
+                            break;
+                        case "bench":
+                            var pair = new[] { units[actor], units[actor + "Mount"] };
+                            foreach (var companion in pair) OrderStubs.Party.Remove(companion);
+                            if (orderFault == "horse-stays") OrderStubs.Party.Add(pair[1]);
+                            Pass(0.1);
+                            result["horseAway"] = !OrderStubs.Party.Contains(pair[1]);
+                            foreach (var companion in pair) OrderStubs.Party.Add(companion);
+                            Pass(0.1);
+                            break;
                         case "rest": Rest(actor); break;
                         case "inject":
                             if (Feature(step, on)) break;

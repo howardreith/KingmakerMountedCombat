@@ -11,7 +11,8 @@ $script:KmcPlanShapes = [ordered]@{
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
-    wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('choices')
+    wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
+    bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability'); save = @(),@()
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
@@ -198,8 +199,18 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.for -ceq 'event' -and [string]$step.event -cnotin $script:KmcPlanEventKinds) { Fail "$where waits for an unknown event." }
             }
             'levelUp' {
+                if (($Plan.name -ceq 'bond-after' -or $null -ne $step.PSObject.Properties['class']) -and
+                    ($Plan.name -cne 'bond-after' -or $step.id -cne 'divine' -or $step.actor -cne 'rider' -or
+                     $null -eq $step.PSObject.Properties['class'] -or $step.class -isnot [string] -or $step.class -cne 'Paladin' -or
+                     $level.rider -ne 1 -or !(Test-KmcPlanInteger $step.to) -or $step.to -ne 8)) {
+                    Fail "$where cannot take another class."
+                }
                 if ($step.to -le $level[[string]$step.actor] -or $step.to -gt 20) { Fail "$where does not raise the level." }
                 $level[[string]$step.actor] = [int]$step.to; Choices (Get-KmcPlanField $step 'choices') "$where choices"
+            }
+            'bench' {
+                if ($Plan.name -cne 'bond-after' -or $step.id -cne 'roster' -or $step.actor -cne 'rider' -or
+                    $level.rider -ne 8 -or $ridden['rider'] -or $turns -or $live.Count) { Fail "$where cannot bench this actor." }
             }
             'retrain' {
                 if ([string]$step.class -cnotin @('Fighter','Cavalier')) { Fail "$where class." }
