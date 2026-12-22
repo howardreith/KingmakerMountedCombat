@@ -53,7 +53,11 @@ namespace UnityEngine
     public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; } }
 
     // PR #70 R5-F2 (round 6): a unit view's GameObject, the identity native ClickUnitHandler.OnClick receives (engine boundary).
-    public sealed class GameObject { }
+    public sealed class GameObject
+    {
+        public object View;
+        public T GetComponent<T>() where T : class => View as T;
+    }
     public sealed class Transform
     {
         public Func<Vector3> ReadPosition;
@@ -335,6 +339,7 @@ namespace Kingmaker.View
     public sealed class UnitEntityView
     {
         public float Corpulence = 0.5f;
+        public Kingmaker.EntitySystem.Entities.UnitEntityData EntityData;
         // PR #70 R12-F4 (round 16): the rider leases RestoreMovementAuthority restores (AgentOverride, ForbidRotation).
         public KingmakerMountedCombat.Integration.RiderMovementAgent AgentOverride;
         public bool ForbidRotation;
@@ -453,7 +458,7 @@ namespace Kingmaker.EntitySystem.Entities
         public float FullAttackFirstRange = 1.5f;
         public bool IsStandardActionRestricted() => false;
         public string CharacterName => UniqueId;
-        public UnitEntityData(string id) { UniqueId = id; Commands = new Kingmaker.UnitLogic.Commands.UnitCommands(this); CombatState.Unit = this; }
+        public UnitEntityData(string id) { UniqueId = id; View.EntityData = this; View.gameObject.View = View; Commands = new Kingmaker.UnitLogic.Commands.UnitCommands(this); CombatState.Unit = this; }
         // Mounted ranged provocation: native UnitEntityData.Memory (the group's memory), HasMotionThisTick, and the threat facts native
         // UnitEngagementExtension reads (GetThreatHand: a melee weapon in hand; IsReach: its AttackRange in metres, 2 ft by default).
         public MemoryFacade Memory => Group.Memory;
@@ -1075,6 +1080,8 @@ namespace KingmakerMountedCombat.Integration
 {
     using Kingmaker.Controllers.Combat;
     using System.Reflection;
+    using Kingmaker.Controllers.Clicks;
+    using GameObject = UnityEngine.GameObject;
     using Kingmaker.EntitySystem.Entities;
     using Kingmaker.RuleSystem.Rules;
     using Kingmaker.UnitLogic.Commands;
@@ -1407,6 +1414,54 @@ namespace KingmakerMountedCombat.Integration
         internal static List<Harness.MountedCombatController> Controllers = new List<Harness.MountedCombatController>();
         private static IEnumerable<Harness.MountedCombatController> ClickControllers() => Controllers;
         /* CLICK_ASSIGNMENT_HOOK */
+        /* STORED_DISPATCH */
+        internal sealed class ClickUnitHandler : IClickEventHandler
+        {
+            internal int Calls;
+            internal bool Simulated, Muted;
+            public bool OnClick(GameObject obj, UnityEngine.Vector3 point, int button, bool simulate, bool muteEvents)
+            {
+                StoredObservation.AtHandler(this, obj, simulate, muteEvents);
+                Calls++; Simulated = simulate; Muted = muteEvents;
+                return true;
+            }
+        }
+
+        // Supply just the recorder behind the actual two diagnostic callbacks.
+        private sealed class StoredObservation
+        {
+            private static StoredObservation active;
+            internal readonly List<string> Rows = new List<string>();
+            private static int Id(object o) => o == null ? 0 : 1;
+            private static string Hit(GameObject obj) => obj.GetComponent<UnitEntityView>()?.EntityData?.UniqueId;
+            private static object XYZ(UnityEngine.Vector3 value) => value;
+            private void Record(string kind, Action<Dictionary<string, object>> fill)
+            {
+                var row = new Dictionary<string, object>();
+                fill(row);
+                Rows.Add(kind + ":" + row["simulate"] + "/" + row["muteEvents"]);
+            }
+            /* STORED_OBSERVERS */
+            internal static void AtHandler(ClickUnitHandler handler, GameObject go, bool simulate, bool muteEvents) =>
+                Handler(handler, go, simulate, muteEvents);
+            internal static bool Exercise(GameObject hit, bool simulate, bool muteEvents, bool veto)
+            {
+                var handler = new ClickUnitHandler();
+                active = new StoredObservation();
+                try
+                {
+                    Dispatch(handler, hit, default(UnityEngine.Vector3), 0, simulate, muteEvents);
+                    var accepted = DispatchStoredClick(handler, hit, default(UnityEngine.Vector3), 0, simulate, muteEvents);
+                    var flags = ":" + simulate + "/" + muteEvents;
+                    return accepted == !veto && handler.Calls == (veto ? 0 : 1) &&
+                        active.Rows.Count == (veto ? 1 : 2) && active.Rows[0] == "dispatch" + flags &&
+                        (veto || handler.Simulated == simulate && handler.Muted == muteEvents && active.Rows[1] == "handler" + flags);
+                }
+                finally { active = null; }
+            }
+        }
+        internal static bool ExerciseStored(GameObject hit, bool simulate, bool muteEvents, bool veto) =>
+            StoredObservation.Exercise(hit, simulate, muteEvents, veto);
         // PR #70 R5-F2 (round 6): the ACTUAL pointer dispatch bracket and the direct input's target binding.
         /* POINTER_TICK_PREFIX */
         internal static int PointerDispatchClosures;
@@ -20444,6 +20499,22 @@ namespace Harness
         // of a second click. Keep the actual paired controller separate from world picking.
         private static void CrowdedIntentControls()
         {
+            foreach (bool simulate in new[] { false, true })
+            {
+                var world = Corner();
+                var click = Connect(world, false);
+                var other = new UnitEntityData("stored-other");
+                click.Combat.BeginPointerDispatch();
+                try
+                {
+                    click.Combat.RememberValidatedClickProof(world.Target, click.Context,
+                        new List<Vector3> { world.Horse.Position }, default(PairedAttackClickProbe.PlanIdentity));
+                    Check(PatchMethods.ExerciseStored(world.Target.View.gameObject, simulate, !simulate, false) &&
+                        PatchMethods.ExerciseStored(other.View.gameObject, simulate, !simulate, true),
+                        "Stored handler and guarded refusal, simulate=" + simulate + " muteEvents=" + !simulate);
+                }
+                finally { click.Combat.EndPointerDispatch(); }
+            }
             foreach (var mountFirst in new[] { false, true })
             foreach (var scene in new[] { "single", "during", "after", "other", "other far", "horse", "path" })
             foreach (var near in new[] { false, true })
@@ -20471,6 +20542,14 @@ namespace Harness
                 for (var n = 0; n < 20; n++) Frame(c);
                 var priorRefusal = c.Combat.LastStandardRefusalTrace;
                 var before = c.Combat.StockAttackIntentStartCount;
+                var observed = new List<string>();
+                var priorGeneration = c.Combat.Generation;
+                long freshGeneration = -1;
+                c.Combat.IntentObserved += (phase, generation, actor, target, reason) =>
+                {
+                    if (phase == "begin") freshGeneration = generation;
+                    observed.Add(phase + "/" + generation + "/" + actor?.UniqueId + "/" + target?.UniqueId + "/" + reason);
+                };
                 var first = UnitAttack.Acts(w.Rider) == 1 && UnitAttack.Acts(w.Horse) == (near ? 1 : 0) &&
                     w.Rider.CombatState.Cooldown.StandardAction == 6f && w.Rider.CombatState.Cooldown.MoveAction == 0f &&
                     w.Horse.CombatState.Cooldown.StandardAction == (near ? 6f : 0f) && !c.Combat.HasStockAttackIntent;
@@ -20529,6 +20608,14 @@ namespace Harness
                         (near ? "6" : "0") + ";mountMove=" + 2.056137f.ToString("R")
                     : null;
                 var mountDispatches = scene == "horse" && !near ? 1 : horse;
+                if (!near && (scene == "after" || scene == "other far"))
+                {
+                    var key = "/" + freshGeneration + "/" + w.Rider.UniqueId + "/" +
+                        (scene == "after" ? w.Target : alternate).UniqueId + "/";
+                    Check(freshGeneration > priorGeneration && c.Combat.Generation > freshGeneration &&
+                        observed.SequenceEqual(new[] { "begin" + key, "terminal" + key + "native actor resources exhausted" }),
+                        "Spent rider fresh intent and no dispatch " + scene + " mountFirst=" + mountFirst);
+                }
                 Check(!c.Combat.HasStockAttackIntent && LiveMountCarrier(c) == null &&
                     c.Combat.StockAttackMountDispatchCount == mountDispatches &&
                     c.Combat.SuppressedExhaustionNoticeCount == (expected == null ? 0 : 1) &&

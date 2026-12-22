@@ -206,6 +206,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private static double Round(double value) => Math.Round(value, 3);
         internal static double Now => Round(Game.Instance.TimeController.GameTime.TotalSeconds);
         internal string Who(UnitEntityData unit) => name(unit) ?? unit?.UniqueId;
+        internal bool CommandsDrained => units.All(u => !u.IsInState || u.Commands.Empty && u.Commands.Queue.Count == 0);
+        internal bool ReactionsDrained => units.All(u => !u.IsInState || !CavalierOpportunity.Waiting(u));
+        internal JArray EncounterRoster() => Rows(units, u => new JObject { ["id"] = u.UniqueId, ["key"] = Who(u) });
         private bool Known(RulebookEvent rule) => name(rule.Initiator) != null || name(rule.GetRuleTarget()) != null;
 
         private JObject Add(string kind)

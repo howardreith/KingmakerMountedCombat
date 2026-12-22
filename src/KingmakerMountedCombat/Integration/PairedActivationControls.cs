@@ -17,6 +17,9 @@ namespace KingmakerMountedCombat.Integration
     {
         private TurnController lastPresentedInputContext;
         private TurnController pairedMovementInputContext;
+        // Observe the context captured by the order. Recomputing it can
+        // mirror limit choices and would change the input being measured.
+        internal TurnController ObservedMovementInput => pairedMovementInputContext;
         private static readonly System.Reflection.MethodInfo NativeShowTurnPanel =
             ResolveMethod(typeof(TurnBasedModeUIController), "ShowTurnPanel", 0x06003090, Type.EmptyTypes);
         private static readonly System.Reflection.MethodInfo NativeInputPredictions =

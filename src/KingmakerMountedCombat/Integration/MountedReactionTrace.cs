@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Reflection;
 using Harmony12;
@@ -77,8 +78,23 @@ namespace KingmakerMountedCombat.Integration
         // Only a scoped lab observer subscribes. A missing pair of request
         // callbacks must never count as evidence of a non-provoking move.
         internal event Action<int, UnitEntityData, UnitEntityData, int, int, bool, string> ObservedRequest;
+        internal event Action<int, UnitEntityData, UnitEntityData> ObservedRequestStart;
         private bool requestGap;
         internal bool RequestCoverage => installed == this && !Full && !requestGap && requests.Count == 0;
+        internal bool CoversRequests(UnitEntityData rider, UnitEntityData mount)
+        {
+            if (!RequestCoverage || !MountedPatchController.ObservesReactionVeto(this) ||
+                ObservedRequest == null || ObservedRequestStart == null || roleOf(rider) == null || roleOf(mount) == null) return false;
+            var method = typeof(UnitCombatState).GetMethod("AttackOfOpportunity", new[] { typeof(UnitEntityData), typeof(bool) });
+            var info = harmony.GetPatchInfo(method);
+            return info != null &&
+                info.Prefixes.Count(p => p.owner == harmonyId && p.patch.DeclaringType == typeof(MountedReactionTrace) &&
+                    p.patch.Name == nameof(RequestPrefix)) == 1 &&
+                info.Postfixes.Count(p => p.owner == harmonyId && p.patch.DeclaringType == typeof(MountedReactionTrace) &&
+                    p.patch.Name == nameof(RequestPostfix)) == 1 &&
+                info.Prefixes.Any(p => p.patch.DeclaringType?.DeclaringType == typeof(MountedPatchController) &&
+                    p.patch.Name == "AttackOfOpportunityPrefix");
+        }
 
         // The request observer runs first and last around everything else on the method (whatever another mod's load order), so it
         // sees the reactions before any prefix and the final answer after every postfix.
@@ -237,6 +253,7 @@ namespace KingmakerMountedCombat.Integration
                         PerRound = Safe(() => state.AttackOfOpportunityPerRound),
                         Readings = Readings(state, target)
                     });
+                if (!simulate) ObservedRequestStart?.Invoke(sequence, attacker, target);
             }
             catch (Exception)
             {

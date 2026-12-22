@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Harmony12;
 using Kingmaker;
 using Kingmaker.Controllers.Clicks;
 using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.Controllers.Combat;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Controllers.Units;
 using Kingmaker.PubSubSystem;
@@ -64,7 +66,14 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 MountedPairSingleAttack.ObservedTarget = foe.UniqueId;
-                if (reactions != null) reactions.ObservedRequest += OnRequest;
+                if (pair != null) pair.IntentObserved += OnIntent;
+                if (reactions != null)
+                {
+                    reactions.ObservedRequest += OnRequest;
+                    reactions.ObservedRequestStart += OnRequestStart;
+                    if (!reactions.CoversRequests(rider, horse))
+                        throw new InvalidOperationException("Missing request or veto observation.");
+                }
                 prediction = EventBus.Subscribe(this);
                 Hook(typeof(PointerController), "Tick", 0x060093BA, nameof(Enter), nameof(Leave));
                 Hook(typeof(PointerController), "SimulateClick", 0x060093C7, nameof(Simulated), nameof(SimulationEnd));
@@ -97,13 +106,26 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (active != this) return;
             MountedPairSingleAttack.ObservedTarget = previousTarget;
-            if (reactions != null) reactions.ObservedRequest -= OnRequest;
+            if (pair != null) pair.IntentObserved -= OnIntent;
+            if (reactions != null)
+            {
+                reactions.ObservedRequestStart -= OnRequestStart;
+                reactions.ObservedRequest -= OnRequest;
+            }
             try { prediction?.Dispose(); }
             finally { patches.UnpatchAll(Owner); active = null; }
         }
 
         private static object Read(object instance, string name) => instance.GetType().GetField(name, Flags).GetValue(instance);
         private static int Id(object value) => CavalierPlanTrace.Id(value);
+
+        // Tick consumes two native collections independently of the mod's
+        // deferred reactions. Missing fields cannot establish quiescence.
+        private const BindingFlags InstanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private static readonly FieldInfo Provoked = typeof(UnitCombatEngagementController)
+            .GetField("m_UnitsProvokeAttackOfOpportunity", InstanceFields);
+        private static readonly FieldInfo Forced = typeof(UnitCombatEngagementController)
+            .GetField("m_ForceAttackOfOpportunity", InstanceFields);
         private static JArray XYZ(Vector3 value) => new JArray(value.x, value.y, value.z);
         private static string Hit(GameObject hit) => hit?.GetComponent<Kingmaker.View.UnitEntityView>()?.EntityData?.UniqueId;
 
@@ -118,6 +140,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 var order = pair?.CurrentPairCommand;
                 var slot = horse.Commands.GetCommand(UnitCommand.CommandType.Move);
                 var proof = pair?.PendingClickProofForDiagnostics ?? pair?.IntentClickProofForDiagnostics;
+                var horseTurn = current?.Unit == horse ? current : partner?.Unit == horse ? partner : null;
+                var stepInput = pair?.ObservedMovementInput;
+                var commandsEmpty = plan.CommandsDrained;
+                var engagement = Game.Instance.CombatEngagementController;
+                var provoked = Provoked?.GetValue(engagement) as HashSet<UnitEntityData>;
+                var forced = Forced?.GetValue(engagement) as System.Collections.IList;
+                if (provoked == null || forced == null) throw new InvalidOperationException("Unknown opportunity queues.");
+                var reactionsEmpty = provoked.Count == 0 && forced.Count == 0 && plan.ReactionsDrained;
                 var row = new JObject {
                     ["n"] = rows.Count + 1, ["f"] = Time.frameCount, ["frame"] = plan.Frame,
                     ["kind"] = kind, ["tick"] = ticking, ["sim"] = PointerController.SimulatingClick,
@@ -130,7 +160,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["movement"] = new JArray(rider.CombatState.Cooldown.MoveAction, horse.CombatState.Cooldown.MoveAction,
                         (current?.Unit == rider ? current : partner)?.MetersMovedByFiveFootStep,
                         (current?.Unit == horse ? current : partner)?.MetersMovedByFiveFootStep),
+                    ["stepSelected"] = stepInput?.EnabledFiveFootStep,
+                    ["stepActor"] = stepInput?.Unit?.UniqueId, ["stepLimit"] = TurnController.MetersOfFiveFootStep,
+                    ["timeMoved"] = horseTurn?.TimeMoved, ["stepTime"] = horseTurn?.TimeMovedByFiveFootStep,
+                    ["exactMovement"] = pair?.HasExactMountMovement,
                     ["slot"] = Id(slot), ["live"] = slot != null && !slot.IsFinished,
+                    ["slotActor"] = slot?.Executor?.UniqueId,
+                    ["horseSlot"] = Id(horse.Commands.Standard),
                     ["standardSlot"] = Id(rider.Commands.Standard),
                     ["onFootTarget"] = (rider.Commands.Standard as UnitAttack)?.Target?.UniqueId,
                     ["order"] = Id(order), ["carrier"] = Id(order?.DelegatedMove),
@@ -140,21 +176,29 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["mountSent"] = pair?.StockAttackMountDispatchCount, ["auto"] = pair?.AutomaticDispatchCount,
                     ["selected"] = pair?.CurrentStockIntentTarget?.UniqueId,
                     ["proof"] = proof?.Sequence, ["dispatch"] = proof?.Dispatch,
+                    ["generation"] = pair?.ObservedIntentGeneration, ["proposals"] = pair?.AutomaticProposalCount,
+                    ["pointerDispatch"] = pair?.ObservedPointerDispatch, ["admissions"] = pair?.ObservedClickAdmissions,
+                    ["override"] = proof != null && ReferenceEquals(proof, pair?.ObservedPointerOverride),
+                    ["proofTarget"] = proof?.Target?.UniqueId,
+                    ["proofFrame"] = proof?.Frame, ["proofTurn"] = Id(proof?.Turn),
                     ["route"] = proof?.Route == null ? null : new JArray(proof.Route.Select(XYZ)),
                     ["decision"] = pair?.LastClickProofDisposition, ["revalidated"] = pair?.LastRouteRevalidation,
                     ["firstTick"] = pair?.LastFirstTickDecision, ["commits"] = pair?.FirstTickCommitCount,
                     ["firstAdapter"] = order?.FirstGate?.Decision, ["firstMinimum"] = order?.FirstGate?.Minimum,
-                    ["shifted"] = order?.FirstGate?.Shifted, ["inRange"] = order?.FirstGate?.InRange,
+                    ["shifted"] = order?.FirstGate?.Shifted, ["firstInRange"] = order?.FirstGate?.InRange,
                     ["directSight"] = order?.FirstGate?.DirectSight,
                     ["strikeGate"] = order?.StrikeGate?.State.ToString(),
                     ["refusals"] = pair?.FirstTickRefusalCount, ["gate"] = order?.FirstGate?.State.ToString(),
                     ["released"] = order?.StrikeReleased, ["cause"] = order?.ObservedEndCause.ToString(),
-                    ["idle"] = order == null && pair?.HasStockAttackIntent != true &&
-                        new[] { rider, horse, foe }.All(u => u.Commands.Empty && u.Commands.Queue.Count == 0)
+                    ["commandsEmpty"] = commandsEmpty, ["reactionsEmpty"] = reactionsEmpty,
+                    ["provoked"] = provoked.Count, ["forced"] = forced.Count,
+                    ["idle"] = order == null && pair?.HasStockAttackIntent != true && commandsEmpty && reactionsEmpty
                 };
                 if (reactions != null)
                 {
                     row["left"] = foe.CombatState.AttackOfOpportunityCount;
+                    row["ready"] = foe.CombatState.CanActInCombat;
+                    row["remembers"] = rider.Memory.Contains(foe);
                     row["threatRider"] = rider.CombatState.EngagedBy.Contains(foe);
                     row["threatHorse"] = horse.CombatState.EngagedBy.Contains(foe);
                 }
@@ -229,8 +273,10 @@ namespace KingmakerMountedCombat.Diagnostics
             active.simulating++;
         }
         private static void SimulationEnd() { if (active != null) active.simulating--; }
-        private static void Pricing(bool ignored, UnitAttack selected) => active?.Record("native", r => {
+        private static void Pricing(bool ignored, TurnController context, UnitAttack selected) => active?.Record("native", r => {
             r["ignored"] = ignored;
+            r["context"] = Id(context);
+            r["selection"] = Id(selected);
             r["by"] = selected?.Executor?.UniqueId;
             r["to"] = selected?.Target?.UniqueId;
         });
@@ -240,15 +286,16 @@ namespace KingmakerMountedCombat.Diagnostics
             Predicted();
             active?.Record("ignore", r => r["ignored"] = __result);
         }
-        private static void Dispatch(IClickEventHandler handler, GameObject hit, Vector3 point, int button, bool simulate) =>
+        private static void Dispatch(IClickEventHandler handler, GameObject hit, Vector3 point, int button, bool simulate, bool muteEvents) =>
             active?.Record("dispatch", r => {
                 r["handler"] = Id(handler); r["object"] = Id(hit); r["to"] = Hit(hit);
-                r["point"] = XYZ(point); r["button"] = button; r["simulate"] = simulate;
+                r["point"] = XYZ(point); r["button"] = button;
+                r["simulate"] = simulate; r["muteEvents"] = muteEvents;
             });
-        private static void Handler(ClickUnitHandler __instance, GameObject gameObject, bool simulate) =>
+        private static void Handler(ClickUnitHandler __instance, GameObject gameObject, bool simulate, bool muteEvents) =>
             active?.Record("handler", r => {
-                r["handler"] = Id(__instance); r["object"] = Id(gameObject);
-                r["to"] = Hit(gameObject); r["simulate"] = simulate;
+                r["handler"] = Id(__instance); r["object"] = Id(gameObject); r["to"] = Hit(gameObject);
+                r["simulate"] = simulate; r["muteEvents"] = muteEvents;
             });
         private static void Handled(bool __result) => active?.Record("handled", r => r["accepted"] = __result);
         private static void Dispatched(bool __result) => active?.Record("dispatched", r => r["accepted"] = __result);
@@ -273,14 +320,26 @@ namespace KingmakerMountedCombat.Diagnostics
                     var order = pair?.CurrentPairCommand;
                     row["move"] = Id(cmd);
                     row["owned"] = unit == horse && order?.Mount == horse && order.ActionActor == rider &&
-                        order.Target == foe && order.IsOwnDelegatedMove(cmd);
+                        (order.Target == foe || reactions != null) && order.IsOwnDelegatedMove(cmd);
                     row["destination"] = XYZ(move.ApproachPoint);
                     row["finished"] = cmd.IsFinished;
                     row["result"] = cmd.Result.ToString();
-                    row["inRange"] = order?.StoppedInRange(move);
+                    if (kind == "end" && cmd.IsFinished && order != null)
+                        row["stoppedInRange"] = order.StoppedInRange(move);
                 }
             });
         }
+
+        private void OnIntent(string phase, long generation, UnitEntityData principal, UnitEntityData target, string reason) =>
+            Record("intent", row => {
+                row["phase"] = phase; row["generation"] = generation;
+                row["by"] = principal?.UniqueId; row["to"] = target?.UniqueId; row["reason"] = reason;
+            });
+
+        private void OnRequestStart(int number, UnitEntityData attacker, UnitEntityData target) =>
+            Record("request-start", row => {
+                row["request"] = number; row["by"] = attacker.UniqueId; row["to"] = target.UniqueId;
+            });
 
         private void OnRequest(int number, UnitEntityData attacker, UnitEntityData target,
             int before, int after, bool accepted, string veto) => Record("request", row => {
@@ -293,9 +352,10 @@ namespace KingmakerMountedCombat.Diagnostics
             ["rider"] = rider.UniqueId, ["mount"] = horse.UniqueId, ["foe"] = foe.UniqueId,
             ["riderKey"] = plan.Who(rider), ["horseKey"] = plan.Who(horse), ["foeKey"] = plan.Who(foe),
             ["firstEvent"] = firstEvent,
+            ["roster"] = plan.EncounterRoster(), ["requestCoverage"] = reactions?.CoversRequests(rider, horse),
             ["error"] = error, ["events"] = new JArray(plan.Events.Skip(firstEvent).Select(e => e.DeepClone())),
             ["complete"] = active == this && error == null && !ticking && !down && plan.Errors.Count == 0 &&
-                predicting == 0 && simulating == 0 && (reactions == null ? recovery || released : reactions.RequestCoverage),
+                predicting == 0 && simulating == 0 && (reactions == null ? recovery || released : reactions.CoversRequests(rider, horse)),
             ["recovery"] = recovery,
             ["mounted"] = pair != null, ["reaction"] = reactions != null, ["rows"] = rows.DeepClone()
         };

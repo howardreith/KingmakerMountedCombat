@@ -275,6 +275,8 @@ namespace KingmakerMountedCombat.Integration
         internal IDisposable ArmMidEncounterAdoptionFault(UnitEntityData rider, UnitEntityData mount) =>
             unifiedTurn.ArmMidEncounterAdoptionFault(rider, mount);
         internal TurnController PairedPartnerContext => unifiedTurn.PartnerContext;
+        internal TurnController ObservedMovementInput => unifiedTurn.ObservedMovementInput;
+        internal int ObservedClickAdmissions => unifiedTurn.AdmittedAttackClickCount;
         internal bool PairedPartnerCanGetUp => unifiedTurn.PartnerCanGetUp;
 
         internal MountedDoorInteractionOutcome LastDoorInteractionOutcome { get; private set; }
@@ -1249,6 +1251,17 @@ namespace KingmakerMountedCombat.Integration
         private long pointerDispatch;
         private bool inPointerDispatch;
         internal bool InPointerDispatch => inPointerDispatch;
+        // A complete intent can be accepted and retired inside one click.
+        // Publish the exact transitions only to a scoped diagnostic subscriber.
+        internal long ObservedPointerDispatch => pointerDispatch;
+        internal long ObservedIntentGeneration => stockIntent.Generation;
+        internal event Action<string, long, UnitEntityData, UnitEntityData, string> IntentObserved;
+
+        private void ObserveIntent(string phase, UnitEntityData actor, string reason = null)
+        {
+            try { IntentObserved?.Invoke(phase, stockIntent.Generation, actor, stockIntentTarget, reason); }
+            catch (Exception) { /* An observer cannot change the outcome of the order. */ }
+        }
         internal void BeginPointerDispatch()
         {
             if (pendingClickProof != null) DiscardClickProof("a new pointer dispatch began");
@@ -1285,6 +1298,7 @@ namespace KingmakerMountedCombat.Integration
         // this constraint even if cancellation discards the pending route.
         private ClickProof dispatchOverride;
         internal bool HasPointerOverride => dispatchOverride != null;
+        internal ClickProof ObservedPointerOverride => dispatchOverride;
         internal void NewPointerDecision() => dispatchOverride = null;
 
         internal bool AllowsPointerTarget(UnitEntityData target)
@@ -2985,6 +2999,7 @@ namespace KingmakerMountedCombat.Integration
                 if (stockIntentCommand == null || stockIntentCommand.IsFinished) BindClickProof(clickProof, "continued-undispatched");
                 else if (clickProof != null) { ClickProofDiscardCount++; LastClickProofDisposition = "discarded:live-carrier-kept"; }
                 LastStockAttackObservation = "intent-continued;target=" + target.UniqueId;
+                ObserveIntent("continue", principal);
                 return false;
             }
             // Known issues Sprint 6 (A01): a same-target click after the dispatched command ended is a fresh request as well.
@@ -3000,6 +3015,7 @@ namespace KingmakerMountedCombat.Integration
                 ownerIsMount || actionContext != MountedCombatActionKind.RiderRanged);
             BindClickProof(clickProof, "new-order");
             StockAttackIntentStartCount++;
+            ObserveIntent("begin", principal);
             OwnManualTarget(principal, target, stockIntent.Generation);
             LastRejectionCodes = new MountedCombatRejectionCode[0];
             LastFeedback = "Mounted stock attack intent accepted: rider principal, " +
@@ -3100,6 +3116,8 @@ namespace KingmakerMountedCombat.Integration
             }
             // 3. Deferred effects, each once; a failure stays outstanding for the sweep.
             p.CommittedGeneration = generation;
+            ObserveIntent("begin", principal, "first-tick");
+            ObserveIntent("dispatch", rider);
             p.EffectRiderTarget = !newerTarget;
             p.EffectMountTargetClear = mountTargetOwnedByRetiring;
             p.MountTargetToClear = mountTargetOwnedByRetiring ? mountTargetAtCommit : null;
@@ -3281,6 +3299,7 @@ namespace KingmakerMountedCombat.Integration
             retainedOrder.Begin(stockIntent.Generation, true, ResolveRiderPrimaryAction() != MountedCombatActionKind.RiderRanged);
             if (!turnBased && engagementNow.HasValue && IsPairInCombat())
                 engagement.ObserveProposal(engagementNow.Value, nativeProposed?.UniqueId, target.UniqueId, ranking, true, stockIntent.Generation, null);
+            ObserveIntent("automatic", rider);
             LastStockAttackObservation = "automatic-intent-start;target=" + target.UniqueId +
                 ";ranged=" + (ResolveRiderPrimaryAction() == MountedCombatActionKind.RiderRanged) +
                 ";brainAction=" + proposal.AiAction.AssetGuid + ";movementForbidden=" + movementForbidden;
@@ -3940,6 +3959,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 StockAttackRiderDispatchCount++;
             }
+            ObserveIntent("dispatch", action == MountedCombatActionKind.MountPrimaryNatural ? mount : rider);
             LastStockAttackObservation = "dispatch;action=" + action +
                 ";target=" + target.UniqueId +
                 ";riderStandard=" + rider.CombatState.Cooldown.StandardAction.ToString("R") +
@@ -4095,6 +4115,7 @@ namespace KingmakerMountedCombat.Integration
             }
             riderSelection.Release();
             mountSelection.Release();
+            if (target != null) ObserveIntent("terminal", stockIntent.MountActor ? relationship.Mount : relationship.Rider, reason);
             stockIntent.Cancel();
             retainedOrder.Clear();
             intentClickProof = null;

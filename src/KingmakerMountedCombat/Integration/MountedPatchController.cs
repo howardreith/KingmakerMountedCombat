@@ -792,6 +792,9 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception error) { return "unavailable (" + error.GetType().Name + ")"; }
         }
 
+        internal static bool ObservesReactionVeto(MountedReactionTrace trace) =>
+            trace != null && ReferenceEquals(PatchBridge.ReactionTrace, trace);
+
         internal static void ReportFailedSave(Exception exception, object operation) =>
             PatchBridge.Persistence?.ReportFailedSave(exception, operation);
 
@@ -1291,12 +1294,12 @@ namespace KingmakerMountedCombat.Integration
             // Tick calls the stored mouse-down handler, which can differ from
             // the simulation's handler. Check the actual arguments before any Run.
             internal static bool DispatchStoredClick(IClickEventHandler handler, UnityEngine.GameObject hit,
-                UnityEngine.Vector3 point, int button, bool a, bool simulate)
+                UnityEngine.Vector3 point, int button, bool simulate, bool muteEvents)
             {
                 foreach (var combat in ClickControllers())
                     if (combat.HasPointerOverride && (!(handler is ClickUnitHandler) || hit == null ||
                         !combat.AllowsPointerTarget(hit.GetComponent<Kingmaker.View.UnitEntityView>()?.EntityData))) return false;
-                return handler.OnClick(hit, point, button, a, simulate);
+                return handler.OnClick(hit, point, button, simulate, muteEvents);
             }
 
             internal static IEnumerable<CodeInstruction> PointerTickTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)

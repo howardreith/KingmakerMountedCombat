@@ -89,6 +89,19 @@ try {
 finally { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
 
 $patches = KmcType 'KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods'
+$encounterType = KmcType 'KingmakerMountedCombat.Diagnostics.CrowdedEncounterObserver'
+foreach ($boundary in @(
+    (GameType 'Kingmaker.Controllers.Clicks.IClickEventHandler').GetMethod('OnClick',$any)
+    (GameType 'Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler').GetMethod('OnClick',$any)
+    $patches.GetMethod('DispatchStoredClick',$any)
+    $encounterType.GetMethod('Dispatch',$any)
+    $encounterType.GetMethod('Handler',$any)
+)) {
+    $parameters = $boundary.GetParameters()
+    Check ($parameters[-2].Name -ceq 'simulate' -and $parameters[-1].Name -ceq 'muteEvents' -and
+        $parameters[-2].ParameterType -eq [bool] -and $parameters[-1].ParameterType -eq [bool]) (
+        'Crowded simulation and mute flag binding on ' + $boundary.DeclaringType.FullName + '.' + $boundary.Name)
+}
 Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null -ne $patches.GetMethod('PairedIgnoreClickPrefix', $any)) 'MMR-02: the product carries the IgnoreClick prefix and decision helper'
 # Exercise the real temporary-command method under the installed Harmony in
 # this process only. Never invoke the click, simulate input or launch the game.
