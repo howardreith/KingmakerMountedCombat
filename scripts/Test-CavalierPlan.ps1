@@ -50,6 +50,7 @@ foreach ($row in $manifest.plans) {
     # permits at most two attempts for a selection in any one batch.
     $expectedIds = switch -CaseSensitive ($row.name) {
         'mark-save' { '01','02','03','04' }
+        'partner-cover' { '01','02','03','04' }
         'marks-l12' { '01','02','03','04','05','06','07' }
         'lion-share' { '01','02','03','04','05','06','07' }
         'lion-keep' { '01','03','04','05','06','07','08','09','10','11' }

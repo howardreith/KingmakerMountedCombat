@@ -202,6 +202,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (planTrace.Unused != 0) throw new InvalidOperationException("Plan step " + step["id"] + " left " + planTrace.Unused + " declared dice unused");
                     row["after"] = PlanStates(observed);
                     if (foot) result["footAfter"] = PlanFootControl(graph, PlanUnit(step["actor"]));
+                    if (selected.Name == "partner-cover") PlanPartnerCover(graph, (string)step["id"], result);
                     // Ask only for the native permission at this frame. No write or save override.
                     if (selected.Name == "own-save" && (string)step["id"] == "challenge")
                         result["markPermission"] = new JObject {

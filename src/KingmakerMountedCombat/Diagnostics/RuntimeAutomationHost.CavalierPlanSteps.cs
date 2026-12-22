@@ -116,6 +116,40 @@ namespace KingmakerMountedCombat.Diagnostics
             return near.node != null && near.node.Walkable && BannerDistance(point, wanted) <= .3f;
         }
 
+        // The stock and hired targets occupy the same lane successively. Ask
+        // PF2 for the actual provider mask and the final answer seen by its
+        // callers. Only the paired sample is followed by an opportunity order.
+        private void PlanPartnerCover(CavalierClassGraph graph, string step, JObject result)
+        {
+            if (step != "clear" && step != "stock-cover" && step != "foot-cover" && step != "close") return;
+            var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "ProperFlanking20");
+            if (assembly.ManifestModule.ModuleVersionId != new Guid("980f03cb-a29f-4ed1-9903-086f5ab23328") ||
+                !ProperFlankingCoverCompatibility.AnyBound ||
+                !ProperFlankingCoverCompatibility.Resolve(assembly, out var cover, out var provider, out _))
+                throw new InvalidOperationException("Missing the qualified PF2 cover methods");
+            var pair = step == "close";
+            var subject = planUnits[pair || step == "foot-cover" ? "rider" : "main"];
+            var foe = planUnits[pair ? "t-close" : "t-far"];
+            var helper = planUnits[pair ? "riderMount" : "ownerMount"];
+            var attacker = pair ? subject : foe;
+            var target = pair ? foe : subject;
+            var weapon = attacker.GetFirstWeapon();
+            if (weapon == null || !weapon.Blueprint.IsMelee || !attacker.IsEnemy(target) || !helper.IsInGame ||
+                helper.View == null || !helper.Descriptor.State.IsConscious || !helper.IsAlly(subject))
+                throw new InvalidOperationException("No matching hostile, weapon or conscious cover provider");
+            PlanLive();
+            var raw = Convert.ToInt32(provider.Invoke(null, new object[] { helper, target, attacker, AttackType.Melee }));
+            var effective = Convert.ToInt32(cover.Invoke(null, new object[] { target, attacker, AttackType.Melee, weapon }));
+            result["cover"] = new JObject {
+                ["module"] = assembly.ManifestModule.ModuleVersionId.ToString("D"), ["version"] = assembly.GetName().Version.ToString(),
+                ["subject"] = PlanFootControl(graph, subject), ["actor"] = attacker.UniqueId, ["target"] = target.UniqueId,
+                ["weapon"] = weapon.Blueprint.AssetGuid, ["provider"] = helper.UniqueId,
+                ["master"] = helper.Descriptor.Master.Value?.UniqueId, ["paired"] = ReferenceEquals(PlanMountOf(subject), helper),
+                ["providerPaired"] = PlanMountOf(helper) != null, ["raw"] = raw, ["effective"] = effective,
+                ["at"] = StrikeXYZ(subject.Position), ["body"] = StrikeXYZ(helper.Position), ["foe"] = StrikeXYZ(foe.Position)
+            };
+        }
+
         // A lane of 11 m over which the mover's body passes, with no unit outside the plan on it. The mover starts at its near end, its rider
         // stands behind it, and every other party member is put beside the lane.
         private IEnumerator PlanArena(Game game, UnitEntityData rider, JObject result)

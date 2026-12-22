@@ -717,6 +717,12 @@ public static partial class CavalierChassisProbe
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
                             string item = (string)step["item"]; Arm(units[actor], item); var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649") || item.StartsWith("f4cef3ba"); if (shield && orderFault == "shield-slips") break;
+                            // The cover reader compares the queried weapon to the reaction's native weapon.
+                            if ((string)plan["name"] == "partner-cover" && item == "6fd0a849531617844b195f452661b2cd")
+                            {
+                                OrderStubs.Hands[units[actor]].Blueprint.AssetGuid = item;
+                                Field(CockatriceStubs.Hand, "m_Item", OrderStubs.Hands[units[actor]]);
+                            }
                             if (shield || item.StartsWith("2fff2921") || item.StartsWith("f28f6031")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
                             if (shield) armor.AddModifier(item.StartsWith("d41ea649") ? 4 : 2, (Fact)null, "shield", ModifierDescriptor.Shield); break;
                         case "levelUp":
