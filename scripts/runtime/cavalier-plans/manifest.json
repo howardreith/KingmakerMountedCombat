@@ -31,6 +31,9 @@
     { "name": "flame-pair", "sha256": "b4a69a5f72d2e8d5967a592f37834309607bbf0cee1ba55d88daa4c3cc6c99a0", "runs": ["cav08-plan-flame-pair-01", "cav08-plan-flame-pair-02", "cav08-plan-flame-pair-03", "cav08-plan-flame-pair-04"] },
     { "name": "lion-share", "sha256": "d08f283c21f2f1ffe5ec434e55d16ca3fffe921ae147729ba2ca838de7227c70", "runs": ["cav08-plan-lion-share-01", "cav08-plan-lion-share-02", "cav08-plan-lion-share-03", "cav08-plan-lion-share-04", "cav08-plan-lion-share-05", "cav08-plan-lion-share-06", "cav08-plan-lion-share-07"] },
     { "name": "paw-reaction", "sha256": "1dc837cfc063b36c4a8510e6d5ab328d1caca4658ad673867d192b794db17e5b", "runs": ["cav08-plan-paw-reaction-01", "cav08-plan-paw-reaction-02", "cav08-plan-paw-reaction-03"] },
-    { "name": "glory-pair", "sha256": "b9165a12b0a7324a837c99ed28e3bf8bc67430c5a83ae33b6754e5cf82b2787c", "runs": ["cav08-plan-glory-pair-01", "cav08-plan-glory-pair-02", "cav08-plan-glory-pair-03"] }
+    { "name": "glory-pair", "sha256": "b9165a12b0a7324a837c99ed28e3bf8bc67430c5a83ae33b6754e5cf82b2787c", "runs": ["cav08-plan-glory-pair-01", "cav08-plan-glory-pair-02", "cav08-plan-glory-pair-03"] },
+    { "name": "lion-edge", "sha256": "d1caf9ea4e684a26ac5c4cbbf1eb41a0b24d474cac874c11b9770cc5deae4f84", "runs": ["cav08-plan-lion-edge-01", "cav08-plan-lion-edge-02", "cav08-plan-lion-edge-03", "cav08-plan-lion-edge-04"] },
+    { "name": "cockatrice-immune", "sha256": "e24c670e54756aaa7837704873269750232f04d8ce37dc796985f91827544994", "runs": ["cav08-plan-cockatrice-immune-01", "cav08-plan-cockatrice-immune-02", "cav08-plan-cockatrice-immune-03", "cav08-plan-cockatrice-immune-04"] },
+    { "name": "flame-barrier", "sha256": "07839bc7e507ad46b7ceb60b6f68d4ffd2f99217762cdada5c7c90541abd6ce5", "runs": ["cav08-plan-flame-barrier-01", "cav08-plan-flame-barrier-02", "cav08-plan-flame-barrier-03", "cav08-plan-flame-barrier-04"] }
   ]
 }

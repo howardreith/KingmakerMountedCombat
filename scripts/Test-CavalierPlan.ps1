@@ -54,6 +54,7 @@ foreach ($row in $manifest.plans) {
         'lion-share' { '01','02','03','04','05','06','07' }
         'lion-keep' { '01','03','04','05','06','07','08','09','10','11' }
         'own-save' { '01','02','03','04','05','10','11','12','13','14','15','16','17' }
+        { $_ -cin 'lion-edge','cockatrice-immune','flame-barrier' } { '01','02','03','04' }
         { $_ -cin 'supreme-l20','gendarme-l20','flame-l5','flame-kills','flame-turns','paw-base','charge-tb','paw-reaction','glory-pair' } { '01','02','03' }
         { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair' } { '01','02','03','04' }
         'capstone-defense' { '01','02','03','04' }
@@ -554,6 +555,39 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 . (Join-Path $PSScriptRoot 'cavalier/Test-BreadthPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-PlanAttackOwnership.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-CapstonePackets.ps1')
+
+# R5 controls. These records exercise the compiled product offline. The wall is a
+# line in the synthetic ground. Only the guarded native plan can prove a barrier.
+$edge = New-KmcPlanSample $kmc 'cav08-plan-lion-edge-01'
+Accept $edge 'two visible allies across the edge of the same call'
+Refuse $edge '60 foot edge' 'a nearby ally that says nothing about the boundary' { param($p) $field=(Row $p 'call').result.field; ($field | Where-Object { $_[0] -ceq 'main' })[1] = 5.0 }
+Refuse $edge 'in sight' 'an outside ally hidden from view' { param($p) $field=(Row $p 'call').result.field; ($field | Where-Object { $_[0] -ceq 'owner' })[3] = $false }
+Refuse $edge 'owner attack bonus' 'a bonus past the limit' { param($p) ((Row $p 'after').result.units | Where-Object unit -ceq 'owner').stats.AdditionalAttackBonus++ }
+Refuse $edge 'recorded position' 'a field distance disconnected from the ally position' { param($p) ((Row $p 'before').result.units | Where-Object unit -ceq 'main').at[2]+=2 }
+Refuse $edge 'case Q06' 'a visible ally just inside the limit recorded as outside' { param($p) $field=(Row $p 'call').result.field; ($field | Where-Object { $_[0] -ceq 'main' })[1] = 19.0 }
+$immune = New-KmcPlanSample $kmc 'cav08-plan-cockatrice-immune-01'
+Accept $immune 'Moment of Triumph on matched natural twenties with and without native critical immunity'
+Refuse $immune 'native immunity fact' 'the immune foe without its immunity source' { param($p) (Row $p 'spawn-immune').result.target.features=@() }
+Refuse $immune 'critical immunity' 'an immunity fact that did not protect the attack roll' { param($p) (At $p 'attack-immune' 'roll').immuneCritical=$false }
+Refuse $immune 'Triumph active' 'an attack with the automatic confirmation switched off' { param($p) (At $p 'attack-immune' 'roll').autoConfirm=$false }
+Refuse $immune 'case Q07' 'a confirmed critical through immunity' { param($p) (At $p 'attack-immune' 'roll').confirmed=$true }
+Refuse $immune 'case Q07' 'the ordinary threat that did not confirm' { param($p) (At $p 'attack-plain' 'roll').confirmed=$false }
+$barrier = New-KmcPlanSample $kmc 'cav08-plan-flame-barrier-01'
+Accept $barrier 'an obstructed mounted charge then a clear charge under the same Blaze'
+Refuse $barrier 'from another frame' 'a stale trace' { param($p) (Row $p 'blocked').result.line.frame=0 }
+Refuse $barrier 'clear of creatures' 'a creature in the measured line' { param($p) (Row $p 'blocked').result.line.freeOfOthers=$false }
+Refuse $barrier 'free landing' 'a creature blocking the goal' { param($p) (Row $p 'blocked').result.line.landingBlocked=$true }
+Refuse $barrier 'native obstruction' 'a different refusal' { param($p) (Row $p 'blocked').result.policy='Another creature blocks the charge landing point.' }
+Refuse $barrier 'interior native barrier' 'an unbroken forward trace' { param($p) $line=(Row $p 'blocked').result.line; $line.forward=$line.to }
+Refuse $barrier 'interior native barrier' 'an unbroken reverse trace' { param($p) $line=(Row $p 'blocked').result.line; $line.reverse=$line.from }
+Refuse $barrier 'traced a different line' 'misplaced target' { param($p) (Row $p 'blocked').result.line.to[2]++ }
+Refuse $barrier 'walkable ends' 'an unreachable endpoint' { param($p) (Row $p 'blocked').result.line.walkable=$false }
+Refuse $barrier 'native charge range' 'a foe out of range' { param($p) (Row $p 'blocked').result.range=5 }
+Refuse $barrier 'refused admissions' 'an admitted order' { param($p) (Row $p 'blocked').result.admissions=1 }
+Refuse $barrier 'unspent' 'a refused order that cost the rider his action' { param($p) ((Row $p 'blocked').after | Where-Object unit -ceq 'rider').actions[0]=6 }
+Refuse $barrier 'Control line is obstructed' 'a control with no clear lane' { param($p) $line=(Row $p 'clear').result.line; $line.forward=$line.from }
+Refuse $barrier 'under the same Blaze' 'a charge outside the activated buff' { param($p) ((Row $p 'blocked').before | Where-Object unit -ceq 'rider').buffs=@() }
+# End R5 controls.
 . (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 
 # ---- 3. the compiled engine

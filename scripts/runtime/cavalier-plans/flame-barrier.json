@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "flame-barrier",
+  "purpose": "Under the same Blaze, first click a hostile behind a native navigation barrier, then put that same hostile on the clear lane and deliver one mounted charge. A creature in the way does not count.",
+  "cases": [
+    "Q10 a native barrier blocks a mounted charge under Blaze of Glory while the same foe on a clear line is chargeable"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Flame", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 17}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 9, "dice": [{"unit": "rider", "roll": "initiative", "die": "1d20", "values": [10]}]},
+    {"id": "blaze", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility"},
+    {"id": "ready", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "behind-wall", "do": "place", "unit": "t-foe", "of": "riderMount", "min": 7.5, "max": 10.5},
+    {"id": "blocked", "do": "charge", "actor": "rider", "target": "t-foe", "refuse": true},
+    {"id": "clear-lane", "do": "place", "unit": "t-foe", "lane": 9},
+    {"id": "clear", "do": "charge", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "remove", "do": "remove", "unit": "t-foe"}
+  ]
+}
