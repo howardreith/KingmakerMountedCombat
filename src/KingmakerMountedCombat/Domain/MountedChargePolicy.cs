@@ -21,8 +21,8 @@ namespace KingmakerMountedCombat.Domain
 
         public bool Pending(object currentPlayer, object currentShell) => !Joined && Matches(currentPlayer, currentShell);
 
-        public static bool CanContinue(bool residentChild, bool shellStartedInSlot, bool ownsLiveProcess) =>
-            residentChild || shellStartedInSlot || ownsLiveProcess;
+        public static bool CanContinue(bool residentChild, bool shellInActiveSlot, bool ownsLiveProcess) =>
+            residentChild || shellInActiveSlot || ownsLiveProcess;
 
         public bool TryJoin(object currentPlayer, object currentShell)
         {

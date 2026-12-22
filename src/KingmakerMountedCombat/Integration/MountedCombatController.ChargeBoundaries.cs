@@ -66,12 +66,13 @@ namespace KingmakerMountedCombat.Integration
                 owner.Target == null || !owner.Target.IsInState || !owner.Target.IsVisibleForPlayer ||
                 !owner.Target.Descriptor.State.IsConscious || !owner.Rider.IsEnemy(owner.Target) || !owner.Rider.CanAttack(owner.Target))
                 return false;
-            // A queued shell alone is not an opener. The process may outlive its
-            // shell. After delivery only the exact resident follow-up qualifies.
+            // Aggro can arrive between Run installing the native Standard and
+            // its first Start. Preserve that exact slot, never a waiting order.
+            // After delivery only the exact resident follow-up qualifies.
             return MountedChargeOpening.CanContinue(
                 owner.Command != null && ReferenceEquals(activeCommand, owner.Command) && !Absent(owner.RiderCommands, owner.Command),
-                owner.Command == null && owner.Shell.IsStarted && !owner.Shell.IsFinished &&
-                    ReferenceEquals(owner.RiderCommands.Standard, owner.Shell),
+                owner.Command == null && !owner.Shell.IsFinished &&
+                    ReferenceEquals(owner.RiderCommands.Standard, owner.Shell) && !owner.RiderCommands.Queue.Contains(owner.Shell),
                 owner.Command == null && owner.Context != null && (owner.NativeActionInProgress ||
                     owner.Committed && owner.Process != null && !owner.ProcessObservationPending && !ChargeProcessesEnded(owner)));
         }
