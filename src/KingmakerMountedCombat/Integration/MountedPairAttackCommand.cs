@@ -1791,7 +1791,7 @@ namespace KingmakerMountedCombat.Integration
 
         protected override ResultType OnAction()
         {
-            if (!strikeDelivered && StrikeGate != null) StrikeGate.Release = UnityEngine.Time.frameCount;
+            if (!strikeDelivered && StrikeGate != null) StrikeGate.MarkRelease();
             strikeDelivered = true;
             deliveredStrikeTargets.Add(attackTarget);
             ObserveHorseStrike();

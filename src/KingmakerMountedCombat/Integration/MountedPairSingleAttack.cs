@@ -368,6 +368,11 @@ namespace KingmakerMountedCombat.Integration
             internal bool InRange, Shifted, DirectSight;
             internal string Decision;
             internal MountedPairNativeAdmissionState State;
+
+            // Keep the Unity clock out of the ordinary action's JIT body.
+            // The detached engine probes have no Unity internal calls.
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            internal void MarkRelease() { Release = UnityEngine.Time.frameCount; }
         }
         internal GateSample FirstGate { get; private set; }
 
