@@ -1,5 +1,54 @@
 # Opening Charge on a mounted pair
 
+## Completion decision, 22 December 2026 UTC
+
+**#119 READY WITH DOCUMENTED LIMITATIONS.** The repaired opener survived combat entry in running and paused real time. Qualify this change independently of [the blocked melee draft](https://github.com/howardreith/KingmakerMountedCombat/pull/118). Keep both drafts open pending the owner's decision.
+
+### Native result
+
+The two small guarded plans use the same 9 m lane, horse, longsword, target and ability handler. Each starts from the disposable isolated foundation. The fixture establishes hostile combat memory immediately after the ability input so initiative can arrive in the order frame. Dice are unforced. Input is assigned, with the paused case holding Pause for the input and resuming once.
+
+| Plan and build | Observed result |
+| --- | --- |
+| `opening-rt-01` on `658f68d7` | FAIL. Available, accepted before combat, command 2. Initiative at frame 503 before native Start. No act, payment, travel or strike. |
+| `opening-rt-02` on `c9e2016b` | PASS. Running. Initiative 11 rider and 9 horse. Ability 2 acted at frame 625, attack 16 at frame 702. Standard fell from 5.969 to 3.566 s over 2.399 s. |
+| `opening-paused-01` on `c9e2016b` | PASS. Paused on input. Initiative 14 rider and 22 horse. Ability 2 acted at frame 649, attack 16 at 694. Standard fell from 5.970 to 4.567 s over 1.401 s. |
+| `opening-paused-02` on `b8f94471` | PASS with Charge alone. Initiative 10 rider and 19 horse. Ability 2 acted at frame 686, attack 16 at frame 728. Standard fell from 5.968 to 4.569 s over 1.400 s. Command 16 completed at frame 743. |
+
+The two combined successes show one admission, 25 travel samples, one charged rider hit on the assigned enemy and successful completion. The standalone run showed 23 travel samples, one admission and the same single charged rider hit. No mount swing, opportunity attack or second Standard reset in any success. The observed cooldowns support a single payment. They do not quantify a separate full-round Move price. The running orders before and after the correction used the same plan hash. Display mode and natural initiative differed. The callback case with both actors waiting also failed when entry was moved before Start, then all 213 checks passed with the repair.
+
+The native command already occupied Standard when the encounter could begin. Keep only that exact unfinished slot across first entry, excluding queued orders. The game still owns Start, initiative, movement, payment and delivery. The earlier fix preserving an existing queued follower during child insertion remains in place. Player-queued follower execution after retirement has callback coverage only. Precombat turn-based and surprise restrictions remain.
+
+### Independent delivery
+
+Apply the [approved 16 MiB DLL policy](https://github.com/howardreith/KingmakerMountedCombat/commit/56479efc6fbdb613680542226b1b06c0482bd3ce) once on main `6bf83cbc`, then #119 source `4b5e37f0be2a8a509daae72237b6702fa215cc62`. ZIP and metadata limits are unchanged. Neither #118 nor the Cavalier feature branch is required. Running and paused modes passed on the corrected combined code. The paused mode also passed after isolating #119. Only the combined build ran the unpaused comparison.
+
+* Frozen standalone commit `b8f944719d3c88eeb6e9aeeb894b7ea6e9de9e51`, tree `c4ff685268860fa2b900ad8bf53790ae84a8e5c1`.
+* `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -BudgetId crowded-attacks-20261221` passed all 11 stages once in 316 s. The focused scripts were `Test-OpeningChargeCallbacks.ps1` (213), `Test-Sprint7ChargeAdmission.ps1` (11), `Test-ChargeOwnershipContracts.ps1` (178) and `Test-WorldBoundaryChargeContracts.ps1` (8). Components passed 1,706 and assembly 844.
+* `Package.ps1 -ArtifactQualifier charge-only-b8f94471` ran once in 59 s, source 159/159 and package 12/12. The private diagnostic 0.2.23 package contains the identical Candidate DLL. DLL 10,473,472 bytes, MVID `84ec88f5-e864-4ef4-85f3-084c6d238f99`, SHA-256 `d6d4888a41ced654b70af948d9ecd3ec48c8d72b38048ae1b9305bba39e333a1`. ZIP 4,442,521 bytes, SHA-256 `280c70eb04720663475fa3766d6fcded371f1b585cd9e0044e5652c1593efb3c`.
+* Combined builds before and after the fix, in the same table order as the gameplay comparison, passed Candidate 12/12 and package validation 12/12 on each frozen version.
+
+| Frozen commit | Tree | DLL SHA-256 | Diagnostic ZIP SHA-256 | Candidate and package seconds |
+| --- | --- | --- | --- | --- |
+| `658f68d74fcc0cdee04dbe8b5c907bae1500686f` | `49c540966f4a16e1fb10ce8aeba25f3a93402121` | `1f0123ca1fade8d3c841218b2084206e078aef62895c591be468aab1f107fb63` | `f016c71897139bc02539f73a3a8953704fd4df9beb87c5daa467d6400f72d2c3` | 479 + 58 |
+| `c9e2016b5f285ae76098387165e3f71842888232` | `af30424c7efa9edc71d2d243b9a9cc51a9b08c0f` | `a1d0cdce0854b5c3ac0e9381f5df0e75590457c80ffcb4ed7aa8d22ae4d11ed2` | `3c15c79747934359cc690a848d2a2827cdcc5c2d86bc4e0b2a0393f13cbedea4` | 492 + 59 |
+
+### Release scope
+
+**Proposed release note.** Fixed an opening mounted Charge that could disappear when combat began before the rider started moving. This includes orders issued while real time is paused.
+
+**Optional owner check.** In a disposable precombat encounter with a ready mounted rider, choose an enemy roughly 9 m down an unobstructed lane. Click Mounted Charge and the target once. Confirm travel and one charged rider attack, hit or miss. Reload, pause before ordering and resume once. Check for a single action cost in each case. The automated input exercised the assigned ability handler. Physical cursor behavior and execution of a manually queued follow-up remain unverified. Neither is necessary to reproduce the corrected loss of the opening command.
+
+### Guarded runs and restoration
+
+Run names above have the prefix `cav08-plan-`. Each used `Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-plan` with a matching `-WhatIf -DevelopmentScopedAudit` before the guarded launch. This audit scopes the historical archive comparison. Live safeguards stayed in force. The isolated foundation was `cav02-foundation-horse-01` with installed mods, or `cav08-minimal-horse-02` for the ordinary base-game comparison. No human saves were used. The private diagnostic ZIPs were never installed permanently.
+
+The existing `crowded-attacks-20261221` ledger retained all failures. The owner added 90 minutes to 210. Entries 147–182 used 68 min 45 s. The total is 278 min 41 s out of 300, with 21 min 19 s remaining and zero active, interrupted or unreconciled entries. No new batch for exhausted selections.
+
+All nine launches had independent restoration checks. The installed Mods tree, protected saves, baseline, Working fixture, profile and preferences were verified. One failed reach test required guarded recovery as described in [the melee record](https://github.com/howardreith/KingmakerMountedCombat/pull/118). At handoff on 22 December at 03:19 UTC the game was absent, seven locks and the journal were clear, both ledgers were idle and the neighboring lease was complete. Cavalier was notified. No merge, release or permanent installation.
+
+The dry run and launch took 21 and 93 seconds for `opening-rt-01`, 22 and 104 for `opening-rt-02`, 20 and 99 for `opening-paused-01`, and 20 and 104 for `opening-paused-02`. The records below retain their original verdicts.
+
 ## Fourth review, 21 December 2026
 
 **Source repair retained. Keep this draft open for gameplay evidence.** The supplied independent review repeated the callback comparison. With `29bcc69f`, 210 passed and three failed on preserving, settling and promoting the waiting follower. With [the repaired insertion](https://github.com/howardreith/KingmakerMountedCombat/commit/88a0e69b4b0676ca15f9894262cdb3e95ceddbf5), all 213 passed in that model. No Charge source or test changes in this round. Combined Windows working-file SHA-256 for `MountedCombatController.ChargeCleanup.cs` is `4ae4a1af1e3615cf58ecfd8e2ed2061bf3c55c47ca3a8930f0c561cc8f3dff90`.

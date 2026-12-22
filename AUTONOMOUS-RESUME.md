@@ -1,3 +1,18 @@
+# Release 0.2.19 (2026-12-11, owner authorization)
+
+Read CURRENT.md's first section. PR #84 (mounted ranged attacks provoke attacks of opportunity) merged as `1fb7d0a3`;
+release commit `d89f2e24` (trace off, version 0.2.19) was packaged (ZIP `5c76ee37...`), qualified offline (Candidate and
+the remaining focused suites, ZIP validation: all PASS), tagged `v0.2.19` and marked Latest. The startup smoke was not
+run, by the owner's decision (the installed game holds the owner's playthrough: ask before any live run on it). No
+automated in-game combat check (no fixture on this machine). The five round-24 hardening items are recorded, not
+corrected.
+
+# Opening Charge, 22 December 2026 UTC
+
+**#119 READY WITH DOCUMENTED LIMITATIONS.** [Opening Charge evidence and release scope](docs/OPENING-CHARGE.md). Use the approved shared 16 MiB DLL policy `56479efc` once and #119 source `4b5e37f0` independently of #118. Running and paused real-time orders survived combat entry, each delivering one charged rider strike. Paused input also passed with Charge alone. Manual targeting and subsequent player-queued execution remain unverified.
+
+Standalone Candidate 11/11, package 12/12. All nine launches restored, ledger 278 min 41 s of 300 and shared machine released. Keep the PR in draft pending owner approval. Historical records below describe earlier checkpoints.
+
 # Opening Charge review 4 - 21 December 2026
 
 **Draft #119 remains open.** [Evidence and next comparison](docs/OPENING-CHARGE.md). Source `88a0e69b4b0676ca15f9894262cdb3e95ceddbf5` is unchanged. Independent callback logs confirm 213/213. A normal player-queued follower still needs observed execution, cost, target and cleanup under both opener lifetimes.
@@ -34,15 +49,6 @@ ordinary mounted checks. Fast and six focused suites passed 9/9 in 3.56 minutes.
 Review identified combat-entry lifetime issues, now corrected offline. Native
 initiative, movement and exact payment remain unverified. Keep the turn-based
 opener and surprise limitations explicit. No release, installation or merge.
-
-# Release 0.2.19 (2026-12-11, owner authorization)
-
-Read CURRENT.md's first section. PR #84 (mounted ranged attacks provoke attacks of opportunity) merged as `1fb7d0a3`;
-release commit `d89f2e24` (trace off, version 0.2.19) was packaged (ZIP `5c76ee37...`), qualified offline (Candidate and
-the remaining focused suites, ZIP validation: all PASS), tagged `v0.2.19` and marked Latest. The startup smoke was not
-run, by the owner's decision (the installed game holds the owner's playthrough: ask before any live run on it). No
-automated in-game combat check (no fixture on this machine). The five round-24 hardening items are recorded, not
-corrected.
 
 # Mounted ranged attack-of-opportunity provocation (2026-12-09)
 
