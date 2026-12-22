@@ -1,5 +1,75 @@
 # Crowded mounted attacks
 
+## Completion decision, 22 December 2026 UTC
+
+**#118 BLOCKED.** An accepted ordinary longspear attack was interrupted in the same frame as a rider opportunity attack in two guarded real-time PF2 runs. Keep this draft out of the release. The original crowded click without PF2 remains unconfirmed. [Opening Charge](https://github.com/howardreith/KingmakerMountedCombat/pull/119) qualified independently.
+
+### Ordinary mounted melee without PF2
+
+The base-game-only fixture used the assigned native attack handler. In `cav08-plan-ordinary-rt-02` on `658f68d7`, the game completed all 23 steps. The longsword hit the assigned enemy in each case. Rider orders 17, 38, 55 and 74 each produced one ordinary attack, no reaction and one Standard debit. The remaining Standard seconds plus attack age were respectively 5.151 + 0.849, 5.168 + 0.832, 5.165 + 0.835 and 5.206 + 0.794. In the crowd, the horse stayed in place with no Move debit. The rider's gate was admitted at frame 4229 with PF2 unbound and zero minimum. Order 38 released at frame 4254 against the intended target, never the bystander.
+
+**Keep the outer FAIL.** The open and crowded cases passed. In the measured band and longer approach the reader could not confirm the final weapon pose from post-rule standing positions. Payment, movement, nominal and production distance passed. The run does not prove physical mouse targeting. The original report, the earlier TB result, the earlier 20.344 mm RT miss and failed selections remain recorded below. The remaining changes concern opening Charge, counting ordinary swings separately from reactions in the test, and a live PF2 retreat. No repeat of the exhausted ordinary selection.
+
+### PF2 and the direction of travel
+
+The installed adapter reported a 2.1144 m minimum and 3.4288 m weapon radius for the longspear in these runs. For the straight-slot regression the old three attempts failed before moving. The search now chooses a checked sample inside the first continuous legal straight segment, with the arrival edge checked too. A single short admissible sample remains usable. Both readiness states took the 2.60 m goal on the first attempt, stopped short on admission and spent one Standard. The mirrored side openings still worked in two and three attempts. Closed, late failure, narrow sight and bound-route controls passed. No additional route or agent query.
+
+* `reach-tb-01` on `c9e2016b` had a first legal admission on 14 and a shifted distance rejection on 34. Carrier 35 moved outward. The enemy reacted against the rider on 36. Rider reactions 15 and 43 were free. The fixture counted those reactions and issued Stop without waiting for the ordinary strikes. The separate damage arithmetic check also failed. The fixture now excludes reactions when waiting for and counting the requested ordinary attack. The original FAIL and evidence are preserved.
+* `reach-tb-02` on `f6ac3f09` placed the nominally legal control on different terrain. The adapter shifted the point and returned `OutsideNativeDistance` before movement. Bound lateral carrier 15 moved about 0.05 m, costing 0.009843 s of mount Move. Order 14 ended interrupted without a swing or Standard payment. This is a real unsuccessful order at a different pose. The setup did not establish a legal stationary control and stopped before the second target. The new real-time logic never changes this route. No turn-based retry or claim of a turn-based retreat fix.
+* `reach-rt-01` on `f6ac3f09` gave the stationary rider an ordinary longspear strike on 14, Standard 5.148 s at Act. The near case had direct sight, an in-range true target and a shifted point rejected at frame 870. Carrier 34 received an outward goal 1 m away. Order 33 reached admission during the turn at frame 879. As the mount faced the enemy, the rider shifted forward. A free opportunity attack on 35 coincided with the interruption of 33 at frame 880. No ordinary release. The correction keeps only the exact unfinished real-time retreat moving while the projected target-facing rider still fails native distance. Actual admission and spending remain native.
+* `reach-rt-02` on `100d30d8` failed before it reached the near case. At 2.55 m, the native click handler accepted ordinary rider order 14 on the intended enemy. PF2 was active, the target point was unshifted and admission passed at frame 601. Command 14 started at 602. The horse rotated from 0° to 285° without translation. The rider's saddle offset changed with yaw. Neither the horse nor the target displaced. At frame 604 the rider made free `UnitAttackOfOpportunity` 15 against that same enemy for 20 damage. Order 14 was interrupted in that frame, with no ordinary rule and no Standard or Move debit. No fixture Stop on that reaction.
+
+**Block #118.** In two real-time encounters the accepted ordinary order ended in the frame of a free rider reaction. The source of that reaction is unresolved. It would be unsafe to suppress reactions or replay payment. The latest stationary case never created a retreat goal. Reverting only the straight search would leave that case untouched. The target-facing correction still needs a successful live retreat. Keep the entire melee change out of the Charge release. Both reach modes and the earlier exhausted selections stay closed.
+
+### Focused qualification
+
+Latest source for #118 is `0265c1077285819ad174149592cd52ccade91128`. The corrected mismatched-horse example expects a paid rider strike and still rejects incomplete evidence. `Test-CrowdedEncounter.ps1` passed 99/99. A detached run exposed an unarmed Unity frame lookup. It now runs inside an active sample only. The harness counts and pins the existing tenth identity. Earlier failures are retained.
+
+The combined build uses main `6bf83cbc`, shared policy `56479efc`, this branch and #119 source `4b5e37f0be2a8a509daae72237b6702fa215cc62`. `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -BudgetId crowded-attacks-20261221` passed 12/12 in 477 s on the final source. Focused scripts were `Test-OpeningChargeCallbacks.ps1` (213), `Test-ProperFlankingCoverCompatibility.ps1` (129, installed assembly), `Test-MmrTbApproachNativeContract.ps1` (122), `Test-CrowdedAttackPlans.ps1` (278) and `Test-MountedAlpha2AttackPathHarness.ps1` (1,533). Components passed 1,706, harness 287 and assembly 844. `Package.ps1 -ArtifactQualifier combat-final-100d30d8` ran once in 57 s, source 159/159 and package 12/12. Private diagnostic 0.2.23 only. The DLL was 10,512,384 bytes, MVID `6ff32cbd-d193-4f2b-b40c-d1a6448e0ad1`. The ZIP was 4,458,364 bytes.
+
+### Owner check for physical targeting
+
+Use a disposable turn-based fight without PF2. With the mounted rider's longsword and Standard ready, stand in reach of two adjacent enemies. Hover one with the sword cursor, note the highlight and target name, then click once. Compare the name with the combat log. Expect one ordinary rider attack, hit or miss, one Standard spent and no horse movement if already legal. Reload and repeat from another angle. Record any different highlight, refusal, movement or free reaction separately. This checks a gap in the assigned-target evidence. It cannot clear the independent PF2 failure.
+
+**Proposed note held with #118.** Improved mounted melee positioning for nearby enemies and short retreats with reach weapons. Do not include this claim in a release while ordinary reach attacks can still be interrupted.
+
+### Private combined builds
+
+| Frozen commit | Tree | DLL SHA-256 | Diagnostic ZIP SHA-256 | Candidate and package seconds |
+| --- | --- | --- | --- | --- |
+| `658f68d74fcc0cdee04dbe8b5c907bae1500686f` | `49c540966f4a16e1fb10ce8aeba25f3a93402121` | `1f0123ca1fade8d3c841218b2084206e078aef62895c591be468aab1f107fb63` | `f016c71897139bc02539f73a3a8953704fd4df9beb87c5daa467d6400f72d2c3` | 479 + 58 |
+| `c9e2016b5f285ae76098387165e3f71842888232` | `af30424c7efa9edc71d2d243b9a9cc51a9b08c0f` | `a1d0cdce0854b5c3ac0e9381f5df0e75590457c80ffcb4ed7aa8d22ae4d11ed2` | `3c15c79747934359cc690a848d2a2827cdcc5c2d86bc4e0b2a0393f13cbedea4` | 492 + 59 |
+| `f6ac3f097db0ac4a3737007486d0b8546d70b4f3` | `39534192e0d9d55ee928305d05b9026a3044bbfc` | `92e9cb8f86b8f77b924a76ebaa46bb036d5bfdc78c984fb58a10b6872922cf41` | `d74650efbb46eb5d5b8cb68dd0b593598231c0c850861862f2306255ed4002aa` | 483 + 48 |
+| `100d30d8aa7ee0c151aadb13ad50e2cc510392a8` | `2ab157248133cbef5c67d183943474eaf4759c69` | `70c50658c9c8a14c86c464f2ce0e7d80790060ac9687574b8536921ff6663afa` | `9e4722c2f9399d7a43fd607035173ff3625bcec08ab65ebb5c91a72c0ae81c4f` | 477 + 57 |
+
+### Guarded runs and restoration
+
+Run names above have the prefix `cav08-plan-`. Each used `Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-plan` with a matching `-WhatIf -DevelopmentScopedAudit` before the guarded launch. This audit scopes the historical archive comparison. Live safeguards stayed in force. The isolated foundation was `cav02-foundation-horse-01` with installed mods, or `cav08-minimal-horse-02` for the ordinary base-game comparison. No human saves were used. The private diagnostic ZIPs were never installed permanently.
+
+The existing `crowded-attacks-20261221` ledger retained all failures. The owner added 90 minutes to 210. Entries 147–182 used 68 min 45 s. The total is 278 min 41 s out of 300, with 21 min 19 s remaining and zero active, interrupted or unreconciled entries. No new batch for exhausted selections.
+
+All nine launches had independent restoration checks. The installed Mods tree, protected saves, baseline, Working fixture, profile and preferences were verified. One failed reach test required guarded recovery as described in the melee record. At handoff on 22 December at 03:19 UTC the game was absent, seven locks and the journal were clear, both ledgers were idle and the neighboring lease was complete. Cavalier was notified. No merge, release or permanent installation.
+
+The failed `reach-tb-01` retained its lock after four preference values changed during a remote-to-console transition. The cause is unproven. The private incident fix `74b00007990497f6b7dbd1171e63b0e13e05ec89` was limited to that transaction. After independent review, 12/12 scoped checks and confirmation of no save operation, `Recover-KingmakerRuntimeTransaction.ps1` and then `Recover-KmcPersistenceProfile.ps1 -AfterTransactionRecovery` each passed their own WhatIf and guarded recovery. Independent readback matched all 66 preferences, Params, installed Mods, protected saves, baseline and Working. The eleven original evidence files were unchanged. The incident tooling is excluded from both PRs.
+
+### Time spent on gameplay
+
+Each row shows the ledger seconds for the dry run and launch. Status refers to the full scenario.
+
+| Selection | Dry run | Launch | Result |
+| --- | ---: | ---: | --- |
+| ordinary-rt-02 | 21 | 136 | FAIL |
+| opening-rt-01 | 21 | 93 | FAIL |
+| opening-rt-02 | 22 | 104 | PASS |
+| opening-paused-01 | 20 | 99 | PASS |
+| reach-tb-01 | 19 | 122 | FAIL |
+| reach-tb-02 | 20 | 98 | FAIL |
+| reach-rt-01 | 19 | 103 | FAIL |
+| reach-rt-02 | 20 | 95 | FAIL |
+| opening-paused-02, Charge alone | 20 | 104 | PASS |
+
+The records below retain their original verdicts.
+
 ## Sixth review, 21 December 2026
 
 **Draft. The reported turn-based refusal without PF2 remains open.** [Observer, readers and staged checks](https://github.com/howardreith/KingmakerMountedCombat/commit/76655d15bf548c973386e32fa287f948a38ec7b1) address how the experiment distinguishes input, attack and payment. Action rights, path search and reaction rules are unchanged. [Operator protocol and interpretation](CROWDED-INPUT-EXPERIMENT.md).

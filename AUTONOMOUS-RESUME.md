@@ -1,3 +1,9 @@
+# Crowded mounted attacks, 22 December 2026 UTC
+
+**#118 BLOCKED.** With Proper Flanking 2 enabled the rider made a free opportunity attack as the accepted ordinary longspear order was interrupted, twice in real time. The last case began at legal range without horse or target displacement. Hold this draft. [Gameplay, reproduction and restoration](docs/CROWDED-ATTACKS.md).
+
+Source `0265c107` passed the straight retreat and side-route regressions. The combined Candidate passed 12/12 and package validation 12/12. The crowded sword order without PF2 hit the assigned enemy once and spent Standard. Physical targeting is unverified. Preserve the failed runs and exhausted selections. All nine launches restored, ledger 278 min 41 s of 300 and shared machine released. #119 qualified separately. No release or permanent installation.
+
 # Crowded attacks review 6 - 21 December 2026
 
 **Draft #118 remains open.** [Evidence and next comparison](docs/CROWDED-ATTACKS.md). Source `76655d15bf548c973386e32fa287f948a38ec7b1` separates accepted spent intents, targeting, costs, carrier recovery and reaction attribution. The observer is unarmed. The revised harness and readers are unrun. Both PF2 straight failures and the original no-PF2 report remain open.
