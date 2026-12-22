@@ -1,3 +1,9 @@
+# Crowded attacks review 6 - 21 December 2026
+
+**Draft #118 remains open.** [Evidence and next comparison](docs/CROWDED-ATTACKS.md). Source `76655d15bf548c973386e32fa287f948a38ec7b1` separates accepted spent intents, targeting, costs, carrier recovery and reaction attribution. The observer is unarmed. The revised harness and readers are unrun. Both PF2 straight failures and the original no-PF2 report remain open.
+
+Combined source tree `05a54e243a8b5d0b5d562cf6cf82468246397c99` includes the shared size change once. No new validation, product build, package, game or runtime-state writes. The original 146 entries are settled with four seconds left. Future qualification requires additional authorization and coordination. Earlier records below retain their original scope.
+
 # Crowded attacks review 5 - 21 December 2026
 
 **Draft #118 remains open.** [Evidence, commands and limits](docs/CROWDED-ATTACKS.md). Source `fa88614d69cea7ad4833dec1bb70b677e5a77bea`. Synthetic encounter, reaction and carrier reader checks passed. The C# observer is unbuilt and unarmed. The clear-sight straight slot still fails in both readiness states. The original click report remains open. Preserve the eight missing weapon gates and the 20.344 mm RT miss.

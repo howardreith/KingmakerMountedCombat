@@ -1,5 +1,49 @@
 # Crowded mounted attacks
 
+## Sixth review, 21 December 2026
+
+**Draft. The reported turn-based refusal without PF2 remains open.** [Observer, readers and staged checks](https://github.com/howardreith/KingmakerMountedCombat/commit/76655d15bf548c973386e32fa287f948a38ec7b1) address how the experiment distinguishes input, attack and payment. Action rights, path search and reaction rules are unchanged. [Operator protocol and interpretation](CROWDED-INPUT-EXPERIMENT.md).
+
+### Before and proposed after
+
+The supplied R6 review ran synthetic streams on `74323610`. Its logs show 36 encounter PASS lines, the resolved reaction and 19 negatives, and 128 trajectory checks. The extra probes below exposed gaps despite those results. The right column describes unrun regression expectations in `scripts/Test-CrowdedEncounter.ps1`.
+
+| Case | Supplied observation on the prior reader | New requirement |
+| --- | --- | --- |
+| P0–P1 | Ordinary paid swing succeeded. Accepted fresh spent intent threw a missing-attack error | Keep both. Bind actor, target, generation, reason, dispatch and queue settlement. Distinguish unknown, refused, admission failure, pending, continuation, automatic proposal, horse-only action and rider strike |
+| P2–P3 | Paid despite a different release selection or a changed prediction | Retain the paid fact and report the mismatch, clear, missing selection or unverified paired override |
+| P4–P5 | Paid despite stationary rider Move or unexplained horse Standard | Compare both balances and step counters, actual motion and a separately priced horse follow-up |
+| R1–R2 | Rejected a valid first gate at Run. Accepted a vanished slot | Preserve first gate and exact terminal stop independently. Require continuous ownership even while stationary |
+| D1–D2 | Credited unowned travel and a 5.6 m step | Require actual travel on the admitted carrier, selected mode and remaining step allowance through the final debit |
+| D3–D4 | Credited inconsistent and corrected exit fixtures | Require distinct roster identities, an event between request entry and return, the real reaction rule, one debit and a separate ordinary follow-up |
+
+Installed 2.1.7b metadata read only. Assembly-CSharp MVID `07fa1e4d-8618-41b3-9b8d-faa17d3b26f7`, interface `060093A9` and handler `060093ED` both end in `simulate, muteEvents`. The wrapper forwarded both in order but the observer treated mute as simulation. Retain that order and record both. The installed-contract test and extracted attack-path harness now cover the binding and unequal values, including refusal before handler entry. The prior-spending harness covers same and different foes under both initiative arrangements.
+
+Independent source review led to checking both native opportunity collections, excluding earlier active orders, binding costs to the attack frame, allowing an empty in-range proof, checking the final step debit and matching hostile keys across camera angles. The host remains unarmed. A qualified operator, independent foreground and hardware evidence, trace-enabled reaction subscription and natural departure are still needed. No new native gameplay evidence.
+
+### Remaining PF2 and range issues
+
+Both ready and cooling straight-slot failures below remain. The identical first two failures do not tell us whether the third path should go straight or to the opposite side. The existing synchronous mount-agent path request waits for completion. Its latency and impact on the agent's pending path, owner and avoidance have no measured safe bound here. Do not add a speculative query or a fourth attempt. Require actual path completion, cost, first displacement and absence of agent changes before selecting a discriminator. Preserve both side controls, straight, blocked, deep, late and the bound turn-based route. Keep the historical eight missing final gates, 20.344 mm nominal RT miss and uncertainty at rounded post-rule positions.
+
+### Reproducibility
+
+The supplied kit SHA-256 is `70fbaf04f83adbdab711f44453da102b9d346329219389a77ae0e5440d8bc56b`. The separate review matches the archived copy. The private R6/R4 worksheet preserves all 228 previous rows and adds 17, SHA-256 `a352f6e39b3a1f5e0a441e20359a308cc3d7e9babf682962f7da57ee103b27f6`. Combined Windows working-file SHA-256 values follow.
+
+| File | SHA-256 |
+| --- | --- |
+| `CrowdedEncounterObserver.cs` | `f467ae98fbb321a0f77d8d01749cbba51b60b98d98f07f0fcac9563030889e95` |
+| `CrowdedEncounter.ps1` | `88215da982623f823f64bc35401ad8a05d90a2acdf25cb65d6136723e8c602e3` |
+| `Test-CrowdedEncounter.ps1` | `9a9c32cb7a9b2eef37d81d4e217386ebb8faf84e2269e1e2ba706a5b872a39a3` |
+| `CrowdedTrajectory.ps1` | `c2b442457aec219c847c3ba8f9073a1a960518d9cc3b2c23411d8e12da9fbc8e` |
+
+### Source identity and validation boundary
+
+On the shared size change `56479efc6fbdb613680542226b1b06c0482bd3ce` once, apply the full `scripts`, `src` and `tests` diffs from `6bf83cbc` to #118 `76655d15bf548c973386e32fa287f948a38ec7b1` then #119 `b41eeed5f3c068ec6d2142c235c6bd13dc8e22f6`. Both `git apply --check` and `git apply --index` steps succeeded in a new detached worktree. `git diff --cached --check` was clean. `git write-tree` returned `05a54e243a8b5d0b5d562cf6cf82468246397c99` with 59 changed files. Documentation is separate. The 16 MiB DLL, 5 MiB ZIP and 4 MiB metadata limits remain. Prior artifacts apply only to their own inputs. #116 at `12a6e790` is excluded. Its eight known conflicts still need deliberate integration if selected.
+
+No tests, build, Candidate, package, game or deployment ran this round. The original ledger has 146 settled entries, 209 min 56 s used of 210 min and four seconds left. No new ledger entry, delayed writer, reservation or runtime change. Keep the two exhausted selections closed and preserve the failed 16.7-minute Cavalier Paw WhatIf invalidated by delayed entry 140. A local cutoff alone cannot reserve the shared lane. Before future admission verify the exclusive reservation again inside the writer. Drain delayed tasks, finish accounting and verify settlement before releasing. Any later game comparison needs a fresh matched guarded WhatIf, a qualified disposable fixture and independent restoration.
+
+Estimate 20–30 additional validation minutes for one combined offline pass including the changed focused cases, observer compilation, applicable Candidate and private package checks. Prior Candidate took 783 s including the build and prior packaging 131 s. The estimate allows a margin for the focused cases. A second full qualification would need a separate estimate. Allow roughly 10–15 minutes per future guarded game transaction including preflight and restoration, subject to re-estimation after the operator and fixture are ready. Neither estimate grants capacity.
+
 ## Fifth review, 21 December 2026
 
 **Keep the report open.** The original encounter was turn-based without PF2. A successful assigned-target click cannot explain what the player actually pointed at. The previous TB pass, RT failure, eight missing final weapon gates and 20.344 mm RT nominal miss retain their original scope.

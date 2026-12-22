@@ -1,5 +1,26 @@
 # Physical hostile click and opportunity ownership
 
+## Round 6 evidence requirements, 21 December 2026
+
+**The observer remains unarmed.** Use a fresh disposable no-PF2 turn-based fixture for the player report. Qualify a read-only host and independent foreground and hardware witness before use. The physical, assigned and on-foot records at both angles must agree on the scene and hostile key. Start each observation before hover. Do not start with an active earlier order and infer a second press from the resulting cooldowns.
+
+### One press and its result
+
+For the priority comparison, let the rider pay Standard legally. Confirm rider Standard and Move of 6 and 0 and horse Standard and Move of 0 and approximately 2.056137. Observe one fresh sword press at the same foe or a different foe beyond bite reach. Compare a reachable horse-only attack and a normal rider swing with and without a separate follow-up. Preserve full native precision.
+
+* Retain independent down and up, all later prediction changes and clears, stored object and handler, native selection at release, paired and final decisions, wrapper call and actual handler result. A stored-target veto can skip handler entry. A missing release selection stays explicit. A valid override binds the same proof object, dispatch, frame, turn, target and admission increment. An in-range proof has an empty route. A missing route cannot support it.
+* Record the controller's begin, continuation, dispatch and terminal events with actor, target and generation. A successful provisional commit can begin on the first tick. Require positive evidence for that delay. Do not attribute a replacement of an earlier live generation to a fresh isolated press. Preserve pending and automatic activity separately.
+* Read `accepted`, `transitions`, `reason`, `disposition`, `targeting`, `riderPaid`, `followUps`, `ownership` and `payment` together. A new accepted intent can end before dispatch because the actors are exhausted. An observed dispatch rejection has a different terminal reason. A missing reason or incomplete chain remains unresolved. A refusal with a pre-existing debit records the spent state without proving why native refused. A rule and a paid Standard do not excuse a different selection or another debit.
+* Require each actual strike and cost on its own command and plan frame. Reconcile both action balances, both step counters, the carrier from admission through its exact end, and subsequent quiet observations. Missing ownership, multiple carriers outside the dedicated recovery scope or unsupported moving on-foot evidence cannot qualify as an ordinary stationary result.
+
+### Movement and reaction controls
+
+For the separate PF2 recovery scope, preserve `firstInRange` from the first weapon evaluation even if it first appears at Run. Only use `stoppedInRange` on the exact finished carrier. Require uninterrupted ownership after admission, including stationary frames. A rejected Run without an observed slot, partial travel before failure, an ordinary single carrier and a missing terminal event are separate from demonstrated recovery. Do not splice attempts.
+
+For a natural departure, use a diagnostic build with the reaction observer explicitly installed. The normal build leaves it off. Require a matching subscription and mounted veto bridge at entry and capture, a distinct pursued foe and threatening foe in the roster, and a recorded request start and return. For an accepted request, the plan event must be inside this interval with the pre-debit count. Join it to the actual flagged attack, roll, victim and resulting count, then score any later ordinary attack separately.
+
+Compare standing, movement inside threat, legal step, ordinary exit and spent threat. Use the selected input context and actual remaining native metres through stop. Preserve both threat lists, memory and ability to act. For silence require continuous coverage and empty native provocation and forced queues, deferred reactions and commands through the terminal frame and two more quiet frames. Repeat a reverse exit as a separate actor comparison. The forward reader alone cannot certify it. No scenario may request an opportunity by script.
+
 ## Round 5 observer contract, 21 December 2026
 
 **No live entry point.** The opt-in [observer](../src/KingmakerMountedCombat/Diagnostics/CrowdedEncounterObserver.cs) and [readers](../scripts/runtime/CrowdedEncounter.ps1) are for a future reviewed fixture. They neither move the pointer nor create an attack. No production path, plan ID, saved profile or loader permission arms the observer. The assigned control writes PointerOn, WorldPosition and simulated position and updates the handler. That tests a chosen actor after world hit testing. No assigned result can satisfy the physical column.
