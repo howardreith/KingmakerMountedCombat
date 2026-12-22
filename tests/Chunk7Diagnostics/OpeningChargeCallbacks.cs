@@ -331,6 +331,10 @@ class Controller
         var shell = Shell();
         if (!AdmitChargeCommand(Rider.Commands,shell)) throw new Exception("Missing lawful opener");
         Rider.Commands.Standard = shell;
+        // Combat memory can be established in the input frame, before the
+        // native FullRound command gets its first Start callback.
+        bool earlyEntry = which == "both";
+        if (earlyEntry && !KeepOpeningCharge()) throw new Exception("Entry lost the issued Standard before Start");
         shell.IsStarted = true;
         var close = BeginChargeNativeAction(shell);
         var context = new AbilityExecutionContext { Caster = Rider };
@@ -340,7 +344,7 @@ class Controller
         close(true);
         var iterator = new Delivery().Deliver(context,shell.Target);
         bool before = which == "before" || which == "started" || which == "too-close", party = which == "party";
-        if (!before && !KeepOpeningCharge()) throw new Exception("Entry lost exact shell");
+        if (!before && !earlyEntry && !KeepOpeningCharge()) throw new Exception("Entry lost exact shell");
         Rider.IsInCombat = !before && !party && which != "mount" && which != "pause";
         Horse.IsInCombat = !before && !party && which != "rider" && which != "pause";
         if (which == "pause") Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Pause;
