@@ -1,3 +1,9 @@
+# Mounted reach decision, 22 December 2026 UTC
+
+**#118 READY WITH DOCUMENTED LIMITATIONS.** Keep the PR in draft for owner approval. [Two-slope evidence and verified recovery](docs/CROWDED-ATTACKS.md). From the exact failing PF2 pose the horse held its heading and the rider spent Standard once on ordinary order 14. The swing missed normally. At the second pose the horse turned and order 33 hit for 18. Neither produced a reaction or Move debit.
+
+The strict comparison remains FAIL. The remounted control missed its height tolerance and profile recovery was required. The game recorded both swings. The private Candidate passed 9/9 and package validation passed 12/12. Guarded recovery and independent readback restored the pre-run state, preserving all original evidence. The shared machine was released at 04:59 UTC. The ledger was idle with 7 min 46 s left of 320 minutes. No further run queued. #119 remains merged separately. No release or permanent installation.
+
 # Stationary reach comparison, 22 December 2026 UTC
 
 **Keep #118 in draft.** [Private qualification and launch receipts](docs/CROWDED-ATTACKS.md). The combined private Candidate passed 9/9 and both packages passed 12/12 with the same tested DLL. The first launcher refused the branch prefix. The second refused the remaining time immediately before game start. Both retained FAIL records show no launch. There is no new gameplay verdict for `31491d7c`.

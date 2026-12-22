@@ -1,5 +1,45 @@
 # Crowded mounted attacks
 
+## Two-slope gameplay result, 22 December 2026 UTC
+
+**#118 is ready with documented limitations for the reproduced real-time PF2 interruption.** Keep the draft open for the owner's decision. [The gameplay change](https://github.com/howardreith/KingmakerMountedCombat/commit/31491d7c5df4761311ccf270ae1ccc9df74afc35) let the rider finish the original ordinary attack from the exact failing pose. A second ordinary attack turned safely. The game recorded PASS. The **launcher verdict remains FAIL** because the second saddle pose missed the specified height tolerance and the settings guard required recovery.
+
+### What changed in the game
+
+The two-slope run `cav08-plan-reach-slopes-01` used the same isolated Horse foundation, a level 3 rider, a longspear and PF2's enabled 2.1144 m minimum. Each target was 2.55 m from the horse horizontally at a 75° angle. The rider dismounted at peace between placements and remounted. The fixture waited for native readiness. Each assigned-target click went through the game's ordinary handler.
+
+| Observation | Earlier failure, `reach-rt-02` | Corrected first slope | Corrected second slope |
+| --- | --- | --- | --- |
+| Initial rider distance, 3D | 2.4758 m | 2.4758 m | 2.6012 m |
+| Rider distance if the horse turns | 2.0832 m | 2.0832 m | 2.3837 m |
+| Horse yaw | 0° to 285° | Held at 0° | 0° to 285° |
+| Attack rule | Free reaction 15 | Ordinary 14 | Ordinary 33 |
+| Native action at Act | No ordinary Act | Standard 5.259 s | Standard 5.154 s |
+| Outcome | 14 interrupted before release | 2 + 9 vs AC 14, miss | 8 + 9 vs AC 16, hit for 18 |
+
+* **Exact failure pose corrected.** The initial horse, target and rider positions and heading matched frame 601 of the failure at recorded precision. The new order was admitted at frame 969, started at 970 and released at 992. All 25 samples held the horse and saddle stationary. Both rider and mount threatened at the swing. The rider missed normally and the target remained at 3,000 HP. The attack's `deal` field is an event identifier. Damage is taken from the linked damage event and HP change.
+* **Safe turn observed, exact height comparison inconclusive.** The second horse and target positions matched the control in `reach-rt-01`. After remounting, the rider's horizontal offset also differed and the vertical gap was 0.4994 m instead of 0.4378 m, outside the 0.01 m tolerance. The measured pose stayed legal through the turn. Order 33 was admitted at 1314, started at 1315 and released at 1340. All 28 samples belonged to that order. Target HP fell from 3,000 to 2,982. This demonstrates that safe turns still occur. It does not isolate height alone or retest the old 2.1221 m boundary. The assertion is unchanged.
+* **Ownership and cost.** Each click produced one rider dispatch, no mount dispatch, one ordinary attack against the assigned enemy, no opportunity request or swing, and no horse or target translation. Both native Acts succeeded. Attack age plus remaining Standard cooldown was 6.000 s each time, with zero Move debit. The fixture then stopped the maintained order, accounting for the end events at 993 and 1341. Neither interruption preceded the paid attack.
+
+The evidence supports preventing an optional turn across PF2's minimum. It does not identify the original reaction caller from a live stack. The original physical crowd click without PF2, a complete live retreat after movement and the earlier turn-based reach failure remain separate limitations. No broader claim about these cases, no changed failure labels and no further launch requested.
+
+### Qualification and settlement
+
+The prospective merge of `cd0194d6` and main `8ac19fa9` had identical gameplay code to private commit `7b2c17ce5a7a798083b7404ec1ee498a8d560769`. Differences under source, scripts and tests were confined to the diagnostic arena and existing sampling selection, the private plan and reader, and their manifest. The private DLL is distinct from a release build.
+
+* `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker` passed 9/9 in 631 s, including `Test-ProperFlankingCoverCompatibility.ps1` 129/129, `Test-CrowdedAttackPlans.ps1` 286/286, components 1,706/1,706 and assembly 844/844. An initial 6 s stop for missing local references is retained. Both compiler inputs were verified against repository pins.
+* `Package.ps1 -ArtifactQualifier slopes-7b2c17ce` passed source 159/159 and package 12/12 in 82 s. The ZIP contained the tested 10,513,408-byte DLL, MVID `6e062268-471b-4ec0-8305-e577cfca8fdb`. SHA-256 values follow.
+  * DLL `b7d107e31a283a50a6e67bb548bcc063b4912680365f94d5e01a95d6b14f872d`
+  * Private ZIP `966b580f3a2c27eeaab11fa73e379bf2d5604a4e446b77c27b34589d0ab6ec3c`
+  * Plan `b9431b5c48de279641bdfdc54f804b4f8bba73bb904e93134675f0194c5f8331`
+  * Game result `7fecf57a55a7803b5513ad86773fab108293c8a5149fce0185165f6d86207a4d`
+* `Invoke-KingmakerRuntimeScenario.ps1 -Scenario cavalier-plan` ran in the approved two-slope batch. The remote preview took 28 s. A display mismatch stopped before transaction admission. A fresh console preview took 43 s, followed by one guarded run charged 211 s. The run used a read-only isolated copy of `cav02-foundation-horse-01` and made zero save requests. Entries 198–203 on `crowded-attacks-20261221` total 1,001 s. The authorized ceiling increased to 320 minutes. At release the ledger was idle at 312 min 14 s, with 7 min 46 s remaining.
+* The console session left four changed Unity preferences, including resolution height and Use Native. The launcher retained its lock. The original failed receipt did not certify save protection. Independent no-save evidence, transaction records and live digests verified the protected saves, baseline, Working and Mods. A separately reviewed private recovery at `9f7470d104ffa7e8ae76e1d5e8fbc1340ed7fd08` was confined to the exact run, snapshot, settings and launch evidence. Its 14 read-only checks passed. `Recover-KingmakerRuntimeTransaction.ps1` and then `Recover-KmcPersistenceProfile.ps1` each passed WhatIf and guarded recovery. Independent readback verified exact preferences, UMM parameters, profile, Mods, saves and all 11 original evidence hashes. No game, lock, journal or unsettled ledger remained. The shared reservation was released at 04:59 UTC. Recovery code stays outside the PR.
+
+**Proposed release note.** Fixed a real-time mounted attack that could turn a rider with a reach weapon too close to the target under Proper Flanking 2, interrupting the ordinary swing. The horse can still turn when the rider stays in reach.
+
+Earlier checkpoints follow in reverse order. Their decisions reflect the evidence available at the time.
+
 ## Stationary PF2 comparison, 22 December 2026 UTC
 
 **Keep #118 in draft. Gameplay was not run.** Both attempts to start the private comparison failed before Kingmaker launched. The correction in `31491d7c` still has the four passing offline replays and 1,533 passing attack-path checks below. Neither transaction tells us whether the rider now delivers the ordinary strike in game. #119 remains merged independently.
