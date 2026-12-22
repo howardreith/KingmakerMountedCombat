@@ -670,8 +670,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // command that native only forces to its end never acts here.
         private int PlanActs(UnitCommand command) => planTrace.Events.Count(row => (string)row["k"] == "command" && (string)row["phase"] == "act" && (string)row["result"] != "Fail" && (string)row["result"] != "Interrupt" && (int)row["command"] == CavalierPlanTrace.Id(command));
 
-        private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge) => planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
-            (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) && (charge == null || (bool)row["charge"] == charge));
+        private int PlanAttacks(UnitEntityData actor, UnitEntityData target, int since, bool? charge, bool ordinaryOnly = false) =>
+            planTrace.Events.Skip(since).Count(row => (string)row["k"] == "attack" &&
+                (string)row["by"] == PlanName(actor) && (string)row["to"] == PlanName(target) &&
+                (charge == null || (bool)row["charge"] == charge) && (!ordinaryOnly || !(bool)row["opportunity"]));
 
         // also: a second unit on foot that gets the same order in the same frame. hold: a mounted pair's maintained order is left running for
         // the steps until a stop.
@@ -768,7 +770,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     yield return PlanWait(() =>
                     {
-                        bool done = PlanAttacks(actor, target, since, false) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty;
+                        // A reaction against this enemy can precede the ordered swing.
+                        // Do not send Stop on the reaction and interrupt the paid order.
+                        bool done = PlanAttacks(actor, target, since, false, ordinaryOnly: true) != 0 || !pair.HasStockAttackIntent && actor.Commands.Empty;
                         if (!crowd) return done;
                         var command = pair.CurrentPairCommand;
                         var move = command?.DelegatedMove;
@@ -854,7 +858,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["result"] = commands[0].Result.ToString();
                 foreach (var one in actors) PlanSettleOrder(one, result);
             }
-            result["attacks"] = PlanAttacks(actor, target, since, null);
+            result["attacks"] = mount != null && !opportunity
+                ? PlanAttacks(actor, target, since, false, ordinaryOnly: true)
+                : PlanAttacks(actor, target, since, null);
             PlanVerdict((int)result["attacks"] != 0, refuse, result, "The attack");
         }
 
