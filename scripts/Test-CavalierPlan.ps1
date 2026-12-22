@@ -49,6 +49,8 @@ foreach ($row in $manifest.plans) {
     # Additional ids belong to separately reviewed experiments. The launch budget still
     # permits at most two attempts for a selection in any one batch.
     $expectedIds = switch -CaseSensitive ($row.name) {
+        'capstone-defense' { '01','02','03','04' }
+        'capstone-gpackets' { '01','02','03','04' }
         'marks-l12' { '01','02','03','04','05','06' }
         'lion-share' { '01','02','03','04','05','06' }
         'lion-keep' { '01','03','04','05','06','07' }
@@ -321,7 +323,17 @@ Refuse $gendarme 'Mounted Mastery of rider at 20' 'a Lion with the feature of th
 # Sprint 04B and 04C: consistent records of wrong damage.
 Defect 'supreme-l20' 'other-capstone' 'case C04B-1 a hit doubles' 'the base path multiplies as a Gendarme'
 Defect 'gendarme-l20' 'other-capstone' 'case C04C-3 a hit triples' 'the Gendarme multiplies as the base path'
-Defect 'supreme-l20' 'double-fire' 'not ''1d8 Physical, 1d6 Fire''' 'the flaming weapon rolls 2d6'
+# A real second fire die now leaves a declared 1d6 unconsumed, so the strike refuses it before the packet check.
+Defect 'supreme-l20' 'double-fire' 'charge-nineteen lacks the declared damage die of rider' 'the flaming weapon rolls 2d6'
+# Keep the independent packet refusal too. A 2d6 roll can show the same 3, leaving the arithmetic and HP unchanged.
+Refuse $supreme 'not ''1d8 Physical, 1d6 Fire''' 'the prepared and delivered fire roll changed to 2d6' {
+    param($p)
+    (At $p 'charge-hit' 'roll').prepared[1][0] = '2d6'
+    (At $p 'charge-hit' 'weapon').damage[1][0] = '2d6'
+    $calc = At $p 'charge-hit' 'calc'
+    @($calc.chunks | Where-Object type -ceq 'Fire')[0].dice = '2d6'
+    @($p.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $calc.id -and $_.die -eq 6 })[0].rolls = 2
+}
 Defect 'supreme-l20' 'extra-damage' 'deals damage nothing prepared' 'the strike gains an unprepared die'
 Defect 'gendarme-l20' 'target-bonus' 'beside its own dice and bonus' 'a chunk carries a bonus against the target'
 Refuse $gendarme 'case C04C-3 a confirmed critical' 'five more on the extra weapon dice, as a bonus against the target' { param($p) $c = Grow $p 'charge-critical' { -not $_.weapon -and $_.type -ceq 'Physical' -and -not $_.precision } 5; $c.bonusTarget = 5 }
@@ -535,6 +547,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 . (Join-Path $PSScriptRoot 'cavalier/Test-SprintSixPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-BreadthPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-PlanAttackOwnership.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Test-CapstonePackets.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 
 # ---- 3. the compiled engine

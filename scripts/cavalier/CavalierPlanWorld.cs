@@ -168,8 +168,10 @@ public static partial class CavalierChargeProbe
         ItemEntityWeapon Make(string name, int edge, DamageCriticalModifierType critical, WeaponCategory category, bool both, bool flaming)
         {
             var weapon = Weapon(edge, WeaponReachFeet); var type = weapon.Blueprint.Type; Set(type, "Category", category); Set(type, "m_CriticalModifier", critical); Set(type, "m_IsTwoHanded", both); Set(type, "m_BaseDamage", new DiceFormula(1, DiceType.D8));
-            Set(type, "m_DamageType", new DamageTypeDescription { Type = DamageType.Physical }); var visual = Blank<WeaponVisualParameters>(); Set(visual, "m_Projectiles", new BlueprintProjectile[0]); Set(type, "m_VisualParameters", visual); Set(weapon.Blueprint, "m_VisualParameters", visual);
-            assetNames[weapon.Blueprint] = name; Set(weapon.Blueprint, "m_AssetGuid", "offline"); Set(weapon.Blueprint, "m_Size", Size.Medium); foreach (UnityEngine.Object asset in new UnityEngine.Object[] { weapon.Blueprint, type }) typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(asset, new IntPtr(1));
+            var damage = new DamageTypeDescription { Type = DamageType.Physical };
+            if (category == WeaponCategory.Longsword) damage.Physical.Form = PhysicalDamageForm.Slashing;
+            Set(type, "m_DamageType", damage); var visual = Blank<WeaponVisualParameters>(); Set(visual, "m_Projectiles", new BlueprintProjectile[0]); Set(type, "m_VisualParameters", visual); Set(weapon.Blueprint, "m_VisualParameters", visual);
+            assetNames[weapon.Blueprint] = name; Set(weapon.Blueprint, "m_AssetGuid", name == "LongswordFlamingPlus1" ? "308494efb0fdf5c4a9043abb4ea49893" : "offline"); Set(weapon.Blueprint, "m_Size", Size.Medium); foreach (UnityEngine.Object asset in new UnityEngine.Object[] { weapon.Blueprint, type }) typeof(UnityEngine.Object).GetField("m_CachedPtr", F).SetValue(asset, new IntPtr(1));
             if (flaming) { var fire = Blank<WeaponEnergyDamageDice>(); fire.Element = DamageEnergyType.Fire; fire.EnergyDamageDice = new DiceFormula(planFault == "double-fire" ? 2 : 1, DiceType.D6); Set(fire, "Owner", weapon); flames[weapon] = fire; }
             return weapon;
         }
@@ -236,6 +238,14 @@ public static partial class CavalierChargeProbe
                 if (fact.StartsWith("ced0f4e5")) { var part = Blank<AddImmunityToCriticalHits>(); Grant(unit, blueprint, part); theirs.Subscribe(part); }
                 else if (fact.StartsWith("783c4048")) { var part = Blank<ManeuverImmunity>(); part.Type = CombatManeuver.BullRush; if (planFault != "no-immunity") { Grant(unit, blueprint, part); theirs.Subscribe(part); } }
                 else if (fact.StartsWith("c1b26f97")) unit.Descriptor.State.AddConditionImmunity(UnitCondition.Prone);
+                else if (fact == "fc7534e93c85c5344841bcfacb565e32")
+                {
+                    var dr = Reduction(unit, 5, false); var part = Resistance(dr);
+                    part.BypassedByForm = true; part.Form = PhysicalDamageForm.Bludgeoning;
+                    Grant(unit, blueprint, part);
+                    if (planFault != "missing-dr") theirs.Subscribe((ITargetRulebookSubscriber)dr);
+                    result["injected"]["facts"] = spec["facts"];
+                }
                 else throw new InvalidOperationException("Unknown native fact " + fact);
             }
             if (planFault == "reduction") theirs.Subscribe((ITargetRulebookSubscriber)Reduction(unit, 5, false));

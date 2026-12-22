@@ -760,6 +760,52 @@ function Assert-KmcPlanFactor($Strike, [int]$Factor, [string]$What, [int]$Sneak 
     Assert-KmcPlanEqual $reduced $Reduction "$What reduction"
 }
 
+# Q05. Use the same rider's ordinary attack to exclude any charge bonus already in the prepared weapon.
+# Neither a noncritical Supreme Charge nor any Transfixing Charge here should force a save or condition.
+function Get-KmcPlanSwordCharge($Run, [string]$Step, [int]$Factor, [int]$Reduction = 0, [int]$Confirmation = 0) {
+    $gendarme = $Confirmation -ne 0
+    $sheet = $Run.actors.rider.sheet
+    Assert-KmcPlanEqual $sheet.level 20 'level'
+    Assert-KmcPlanEqual $sheet.cavalier 20 'class level'
+    Assert-KmcPlanEqual ($sheet.orders -join ',') 'Sword' 'order'
+    Assert-KmcPlanEqual (@($sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ',') $(if ($gendarme) { '25d03c8015ffc2c5485ec5a7251a176b' } else { '' }) 'archetype'
+    $base = 'b335539a1d8c907e2f693e48f661438f'; $alternate = '0d0447d19513af2ca79f55ff10de47ad'
+    $owned = @($sheet.features | Where-Object { $_.Split(':')[1] -cin $base,$alternate })
+    Assert-KmcPlanEqual ($owned -join ',') $(if ($gendarme) { "CavalierTransfixingChargeFeature:${alternate}:1" } else { "CavalierSupremeChargeFeature:${base}:1" }) 'capstone'
+    $mastery = Get-KmcPlanMastery $Run $Step
+    Assert-KmcPlanTrue ($mastery -gt 0) 'Mounted Mastery has no visible bonus.'
+    $charge = Get-KmcPlanStrike $Run $Step
+    $ordinary = Get-KmcPlanStrike $Run 'strike-ordinary' -Charge $false
+    foreach ($s in $charge,$ordinary) {
+        $id = $s.step.id; $isCharge = $id -ceq $Step; $threat = $isCharge -and $gendarme
+        Assert-KmcPlanEqual (Get-KmcPlanGuid $s.weapon.weapon) '308494efb0fdf5c4a9043abb4ea49893' "$id flaming longsword"
+        Assert-KmcPlanEqual $s.attack.category 'Longsword' "$id category"
+        Assert-KmcPlanEqual $s.roll.multiplier 2 "$id native multiplier"
+        Assert-KmcPlanEqual $s.roll.hit $true "$id hit"
+        Assert-KmcPlanEqual (Get-KmcPlanDie $s.roll.d20) $(if ($threat) { 20 } else { 16 }) "$id attack die"
+        Assert-KmcPlanEqual $s.roll.threat $threat "$id threat"
+        Assert-KmcPlanEqual $s.roll.confirmed ($threat -and $Confirmation -eq 20) "$id confirmation"
+        if ($threat) { Assert-KmcPlanEqual (Get-KmcPlanDie $s.roll.confirmRoll) $Confirmation "$id confirmation die" }
+        Assert-KmcPlanEqual ((@($s.roll.prepared) | ForEach-Object { "$($_[0]) $($_[2])" }) -join ', ') '1d8 Physical, 1d6 Fire' "$id weapon damage"
+        Assert-KmcPlanEqual $s.roll.sneakDice 1 "$id precision dice"
+        if ($isCharge) { Assert-KmcPlanFactor $s $Factor $id -Sneak 1 -Added $mastery -Extra ([int]$s.roll.confirmed) -Reduction $Reduction }
+        else { Assert-KmcPlanFactor $s 1 $id -Sneak 1 }
+        foreach ($chunk in $s.chunks) {
+            Assert-KmcPlanEqual $chunk.reduction $(if ($isCharge -and $chunk.weapon) { $Reduction } else { 0 }) "$id reduction on $($chunk.type) weapon=$($chunk.weapon)"
+            if ($chunk.weapon) { Assert-KmcPlanEqual $chunk.ignores $false "$id ignores DR" }
+            else { Assert-KmcPlanEqual $chunk.kept $null "$id nonweapon multiplier" }
+            if ($chunk.precision) { Assert-KmcPlanEqual $chunk.after 4 "$id precision" }
+            if ($chunk.type -ceq 'Fire') { Assert-KmcPlanEqual $chunk.after 3 "$id fire" }
+        }
+        if (@(Get-KmcPlanEvents $Run $id 'save').Count -or @(Get-KmcPlanEvents $Run $id 'die' @{ roll = 'dice' }).Count -or
+            @(Get-KmcPlanEvents $Run $id 'buff+' | Where-Object { (Get-KmcPlanGuid $_.buff) -cin '09d39b38bb7c6014394b6daced9bacd3','df3950af5a783bd4d91ab73eb8fa0fd3' }).Count -or
+            @(Get-KmcPlanEvents $Run $id 'cond' | Where-Object { $_.condition -cin 'Stunned','Staggered' }).Count -or
+            @($s.step.after | Where-Object { @($_.conditions | Where-Object { $_ -cin 'Stunned','Staggered' }).Count }).Count) { throw "$id asked for a save or caused a condition." }
+    }
+    foreach ($field in 'weapon','statBonus','additional') { Assert-KmcPlanEqual $charge.weapon.$field $ordinary.weapon.$field "$Step $field compared with ordinary attack" }
+    return $charge
+}
+
 # The mounted-control owners at the finish (Test-RuntimeGameResult): the foundation owner and every hire still of the class.
 function Get-KmcPlanControlOwners($Request, $Holder) {
     if ($Request.scenario -cne 'cavalier-plan') { throw 'Not a native plan.' }
