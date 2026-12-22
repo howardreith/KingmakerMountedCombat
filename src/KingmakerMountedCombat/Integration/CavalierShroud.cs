@@ -105,8 +105,7 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
-    // Level 1: the Challenge modifier. The minute is game time from the application of the exact mark buff. A restored mark ends at
-    // PostLoad and its start is not saved, so a load can never renew the minute.
+    // Level 1 uses the original game clock. A restored mark supplies the start of its own minute.
     internal sealed class CavalierShroudChallenge : OwnedGameLogicComponent<UnitDescriptor>, IInitiatorRulebookHandler<RuleAttackRoll>, IGlobalRulebookHandler<RuleApplyBuff>
     {
         public BlueprintBuff Mark;
@@ -126,9 +125,12 @@ namespace KingmakerMountedCombat.Integration
 
         public void OnEventAboutToTrigger(RuleAttackRoll evt)
         {
-            if (timed == null || !ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), evt.Target) ||
-                !ReferenceEquals(CavalierChallengeService.Current.SourceOf(CavalierChallengeService.Id(Owner.Unit)), timed)) return;
-            var bonus = CavalierShroudRules.AttackBonus(Owner.Progression.GetClassLevel(CavalierClass), true, (Game.Instance.TimeController.GameTime - started).TotalSeconds);
+            if (!ReferenceEquals(CavalierShroud.MarkedUndead(Owner, Mark), evt.Target)) return;
+            var source = CavalierChallengeService.Current.SourceOf(CavalierChallengeService.Id(Owner.Unit)) as Buff;
+            if (source == null) return;
+            var origin = ReferenceEquals(timed, source) ? started : source.Get<CavalierChallengeMark>()?.RestoredStart;
+            if (!origin.HasValue) return;
+            var bonus = CavalierShroudRules.AttackBonus(Owner.Progression.GetClassLevel(CavalierClass), true, (Game.Instance.TimeController.GameTime - origin.Value).TotalSeconds);
             if (bonus > 0) evt.AddTemporaryModifier(Owner.Stats.AdditionalAttackBonus.AddModifier(bonus, this, ModifierDescriptor.Morale));
         }
 

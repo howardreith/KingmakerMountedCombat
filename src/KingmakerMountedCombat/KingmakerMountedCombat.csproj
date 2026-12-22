@@ -693,6 +693,7 @@
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
     <Compile Include="Integration\CavalierChallengeBlueprints.cs" />
     <Compile Include="Integration\CavalierChallengeComponents.cs" />
+    <Compile Include="Integration\CavalierChallengePersistence.cs" />
     <Compile Include="Integration\CavalierTacticianBlueprints.cs" />
     <Compile Include="Integration\CavalierTacticianComponents.cs" />
     <Compile Include="Integration\CavalierBanner.cs" />

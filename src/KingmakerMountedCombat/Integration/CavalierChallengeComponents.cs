@@ -27,8 +27,8 @@ namespace KingmakerMountedCombat.Integration
     // Cavalier Sprint 02A: the native Challenge service. The live mark buff (one per caster, on the target, carrying the caster's
     // context) is the source of truth; the ledger mirrors it for the hooks and the Demanding source set, is reconciled from the buffs
     // before each ruling and discarded when the session changes. Paired persistence may allow combat saves.
-    // PostLoad invalidates a restored mark independently of save permission. Native commands own both costs.
-    internal static class CavalierChallengeService
+    // After loading, the caster and target must agree on the same native source. Native commands own both costs.
+    internal static partial class CavalierChallengeService
     {
         internal static readonly CavalierChallengeLedger Ledger = new CavalierChallengeLedger();
 
@@ -77,6 +77,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void Stop(BlueprintBuff mark)
         {
             Enabled = false;
+            PendingLoad = false;
             var units = readUnits?.Invoke();
             if (mark != null && units != null)
             {
@@ -117,6 +118,8 @@ namespace KingmakerMountedCombat.Integration
             if (!Enabled || mark == null || caster == null || target == null || !target.IsInGame || target.Destroyed || target.ShouldBeDestroyed)
                 return CavalierChallengeRules.ChallengeRefusal.InvalidIdentity;
             LiveMarkOf(caster, mark);
+            if (PendingLoad && SaveOwner(caster)?.HasCheckpoint == true)
+                return CavalierChallengeRules.ChallengeRefusal.MarkAlreadyActive;
             return Current.Evaluate(Id(caster), Id(target), 1, true, caster.IsEnemy(target), target.IsVisibleForPlayer, target.Descriptor.State.IsConscious);
         }
 
@@ -168,7 +171,7 @@ namespace KingmakerMountedCombat.Integration
 
     // On the mark buff (the target holds one per caster): keeps the ledger in step with the buff and ends the mark on the target's
     // unconsciousness or death and at combat end, as native RemoveBuffIfPartyNotInCombat ends its buff (deferred removal).
-    internal sealed class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler, ISceneHandler, IInGameHandler, ITargetRulebookHandler<RuleCalculateAC>, ITargetRulebookHandler<RuleDealDamage>
+    internal sealed partial class CavalierChallengeMark : BuffLogic, IUnitLifeStateChanged, IPartyCombatHandler, ISceneHandler, IInGameHandler, ITargetRulebookHandler<RuleCalculateAC>, ITargetRulebookHandler<RuleDealDamage>
     {
         public BlueprintFeature DemandingFeature;
         public BlueprintCharacterClass CavalierClass;
@@ -230,11 +233,12 @@ namespace KingmakerMountedCombat.Integration
         public override void OnFactActivate()
         {
             base.OnFactActivate();
-            if (removalQueued) return;
+            if (removalQueued || WaitingForWorld) return;
             casterId = CavalierChallengeService.Id(Caster);
             if (!CavalierChallengeService.Enabled || CavalierChallengeService.Current.Commit(
                 casterId, CavalierChallengeService.Id(Owner.Unit), Buff) != CavalierChallengeRules.ChallengeRefusal.None)
                 QueueRemoval();
+            else StartMark();
         }
 
         public override void OnFactDeactivate()
@@ -243,13 +247,6 @@ namespace KingmakerMountedCombat.Integration
             if (CavalierChallengeService.Enabled && Owner?.State?.IsDead == true) CloseDeath(Owner.Unit);
             else CavalierChallengeService.Current.CloseOwned(casterId, Buff, CavalierChallengeLedger.CloseReason.Invalidated);
             fallingDamage = null;
-        }
-
-        // Invalidate even during a restored fight. Ending the mark does not refund the saved use.
-        public override void PostLoad()
-        {
-            base.PostLoad();
-            End(CavalierChallengeLedger.CloseReason.Invalidated);
         }
 
         public void OnAreaBeginUnloading() => End(CavalierChallengeLedger.CloseReason.Invalidated);
@@ -295,7 +292,7 @@ namespace KingmakerMountedCombat.Integration
     // On the caster's Challenge feature: +Cavalier level damage on the caster's own melee attacks (attacks of opportunity included)
     // against its live mark, inside that attack's own weapon statistics (an attack nested in it has its own), and -2 AC against every attacker except that mark. A pet or mount is its own initiator and never
     // reaches this handler; area effects are not weapon attacks.
-    internal sealed class CavalierChallengeBonus : RuleInitiatorLogicComponent<RuleCalculateWeaponStats>, ITargetRulebookHandler<RuleCalculateAC>
+    internal sealed partial class CavalierChallengeBonus : RuleInitiatorLogicComponent<RuleCalculateWeaponStats>, ITargetRulebookHandler<RuleCalculateAC>
     {
         public BlueprintBuff Mark;
         public BlueprintCharacterClass CavalierClass;

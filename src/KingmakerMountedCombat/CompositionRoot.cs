@@ -472,6 +472,9 @@ namespace KingmakerMountedCombat
             horseCompanion.Update();
             cavalierClass.Update();
             persistence.Update();
+            if (CavalierChallengeService.PendingLoad && !persistence.LoadInFlight && !persistence.ActiveSaveWorkerRunning &&
+                !persistence.CombatRestorationPending && !Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess)
+                CavalierChallengeService.ResolveLoadedMarks();
             // Debt retries precede the ordinary disabled/save/area/restore update gates.
             if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup());
             // Known issues sprint 3 (review of 25cbdbe2): retained stick-movement cleanup is retried here too, so its

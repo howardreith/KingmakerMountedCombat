@@ -870,6 +870,7 @@ public static partial class CavalierChassisProbe
         var component = (GameLogicComponent)NewNative(blueprint.ComponentsArray.Single().GetType(), null);
         component.Fact = buff;
         SetMember(component, "Owner", target.Descriptor);
+        typeof(Fact).GetField("m_Components", F).SetValue(buff, new List<GameLogicComponent> { component });
         target.Descriptor.Buffs.RawFacts.Add(buff);
         return component;
     }
@@ -1910,7 +1911,8 @@ public static partial class CavalierChassisProbe
     {
         string name;
         if ((object)value != null && componentNames.TryGetValue(value, out name)) return name;
-        throw new InvalidOperationException("probe: a component outside the persistence checks was named");
+        throw new InvalidOperationException("probe: a component outside the persistence checks was named: " +
+            ((object)value == null ? "null" : value.GetType().Name + " " + (names.TryGetValue(value, out name) ? name : "unnamed")));
     }
     static IEnumerable<HarmonyLib.CodeInstruction> PreSaveNames(IEnumerable<HarmonyLib.CodeInstruction> instructions)
     {

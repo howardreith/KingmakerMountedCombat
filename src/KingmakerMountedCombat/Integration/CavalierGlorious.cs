@@ -116,15 +116,35 @@ namespace KingmakerMountedCombat.Integration
         }
     }
 
-    // Active with a count of one or more: the adjustments last exactly as long as the mark they were declared for, which is never
-    // restored by a load (CavalierChallengeMark), so nothing here is saved.
+    // A running chain is a different state from an unused timed offer. Its mark and the caster must attest the same continuation.
     internal sealed class CavalierGloriousSpree : BuffLogic, IInitiatorRulebookHandler<RuleCalculateWeaponStats>, ITargetRulebookHandler<RuleCalculateAC>
     {
         public BlueprintBuff Mark;
-        [NonSerialized] private int count;
+        [JsonProperty] private int count;
+        [JsonProperty] private string sourceId;
         [NonSerialized] private Buff mark;
+        [NonSerialized] internal bool WaitingForWorld;
 
-        internal void Bind(int value, Buff source) { count = value; mark = source; }
+        internal void Bind(int value, Buff source)
+        {
+            var component = source?.Get<CavalierChallengeMark>();
+            if (component == null) { Buff.RemoveAfterDelay(); return; }
+            count = component.Continuation = value;
+            sourceId = component.CastId;
+            mark = source;
+        }
+
+        internal bool Matches(CavalierChallengeMark owner) => WaitingForWorld && Buff.Active && Buff.IsTurnedOn &&
+            ReferenceEquals(Buff.MaybeContext?.MaybeCaster, Owner.Unit) &&
+            ReferenceEquals(Buff.Context.SourceAbility, owner.Buff.Context.SourceAbility) &&
+            count > 0 && count == owner.Continuation && sourceId == owner.CastId;
+
+        internal void Resolve(Buff source)
+        {
+            WaitingForWorld = false;
+            mark = source;
+            if (source == null) Buff.RemoveAfterDelay();
+        }
         internal int CountFor(Buff source) => source != null && ReferenceEquals(mark, source) ? count : 0;
 
         private UnitEntityData Target => mark != null && ReferenceEquals(CavalierChallengeService.Current.SourceOf(Owner.Unit.UniqueId), mark) ?
@@ -150,7 +170,9 @@ namespace KingmakerMountedCombat.Integration
         public override void PostLoad()
         {
             base.PostLoad();
-            Buff.RemoveAfterDelay();
+            mark = null;
+            if (string.IsNullOrEmpty(sourceId) || count <= 0 || !CavalierChallengeService.Enabled) Buff.RemoveAfterDelay();
+            else WaitingForWorld = CavalierChallengeService.PendingLoad = true;
         }
     }
 

@@ -483,7 +483,7 @@ public static partial class CavalierChassisProbe
             GloriousCleanup();
             GloriousPersistence();
         }
-        catch (Exception) { foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
+        catch (Exception e) { Console.WriteLine(e); foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault); throw; }
         finally { FlameClose(); }
         foreach (string fault in flameFaults) Console.WriteLine("    FAULT " + fault);
         Check(flameFaults.Count == 0, "no native rule, event or component faulted in the whole run");
@@ -759,10 +759,124 @@ public static partial class CavalierChassisProbe
         }
         FlameScene active = FlameChain(1);
         Check(FlameArmor(active.Rider, active.Near) == -4, "C07A-4 control: active before the save");
-        FlameReload(active.Rider); int loaded = FlameArmor(active.Rider, active.Near); FlameTime(0);
-        Check(loaded == 0 && FlameBuff(active.Rider, flameSpree) == null && FlameArmor(active.Rider, active.Near) == 0, "C07A-4 a loaded active chain is invalidated like its mark: no count, bonus or penalty is left");
+        FlameReload(active.Rider); Invoke(flameService, "ResolveLoadedMarks"); int loaded = FlameArmor(active.Rider, active.Near); FlameTime(0);
+        Check(loaded == 0 && FlameBuff(active.Rider, flameSpree) == null && FlameArmor(active.Rider, active.Near) == 0, "C07A-4 a chain loaded without its source mark is invalidated: no count, bonus or penalty is left");
         FlameScene broken = FlameStart(); FlameKill(broken.Rider, broken.Foe); FlameField(FlamePart(broken.Rider, flameOffer), "Targets", null); FlameReload(broken.Rider); FlameTime(0);
         Check(FlameBuff(broken.Rider, flameOffer) == null, "C07A-4 a saved offer without its targets is discarded");
+        MarkPersistence();
+    }
+
+    // Rebuild the owner's feature and both buff collections through the real
+    // Fact save hooks and native serializer settings. Scene and entity pool are
+    // detached. Combat membership stands in for the already-restored actors.
+    static void MarkPersistence()
+    {
+        object loader = FormatterServices.GetUninitializedObject(typeof(Game).GetField("m_SceneLoader", F).FieldType);
+        var area = New<Kingmaker.Blueprints.Area.BlueprintArea>("Field");
+        area.AssetGuid = new string('c', 32);
+        FlameField(loader, "CurrentlyLoadedArea", area); FlameField(flameGame, "m_SceneLoader", loader);
+        flameGame.Player.GameId = "cavalier-paid-probe";
+        flameNatives.HorseUnit.AssetGuid = new string('d', 32);
+        persistLibrary.Add(flameNatives.HorseUnit.AssetGuid, flameNatives.HorseUnit);
+        // This actor slice has no ability collection. Suppress the engine's
+        // unrelated repair of absent granted abilities only in this detached fixture.
+        ((BlueprintFeature)Get(flameGraph, "Challenge")).ComponentsArray.OfType<AddFacts>().Single().DoNotRestoreMissingFacts = true;
+        var run = FlameChain(2);
+        var started = flameGame.Player.GameTime;
+        FlameClock(41.5);
+        var old = FlameBuff(run.Foe, flameMark);
+        ColdMark(run, null);
+        var held = FlameBuff(run.Foe, flameMark);
+        var ledger = Get(flameService, "Ledger");
+        Check(held != null && !ReferenceEquals(old, held) && ReferenceEquals(held, InvokeOn(ledger, "SourceOf", run.Rider.UniqueId)) &&
+            started == (TimeSpan)Get(FlamePart(run.Foe, flameMark), "RestoredStart"),
+            "Q11.mark the actual loaded source owns the earlier start time beyond Int32 ticks");
+        Invoke(flameService, "ResolveLoadedMarks");
+        Check(FlameArmor(run.Rider, run.Near) == -6 && FlameArmor(run.Rider, run.Foe) == -4 &&
+            FlameStrikeBonus(run.Rider, run.Foe) == 9 && FlameStrikeBonus(run.Rider, run.Near) == 0,
+            "Q11.mark a loaded two-step chain keeps the caster AC penalty and marked damage exactly once");
+        FlameKill(run.Rider, run.Foe);
+        Check(FlameOffered(run.Rider) && FlameCount(run.Rider) == 2 && FlameArmor(run.Rider, run.Near) == 0,
+            "Q11.mark the next qualifying drop carries the saved count to a fresh offer");
+        var paid = FlameStart();
+        var other = FlameCavalier("other-caster");
+        FlameOpener(other, paid.Foe);
+        ColdMark(paid, null, other);
+        Check((int)Get(ledger, "Count") == 2 && FlameStrikeBonus(paid.Rider, paid.Foe) == 5 && FlameStrikeBonus(other, paid.Foe) == 5 &&
+            !ReferenceEquals(InvokeOn(ledger, "SourceOf", paid.Rider.UniqueId), InvokeOn(ledger, "SourceOf", other.UniqueId)) &&
+            Invoke(flameService, "MayChallenge", paid.Rider, paid.Near, flameMark).ToString() == "MarkAlreadyActive",
+            "Q11.mark two casters restore distinct paid sources on one foe and refuse replacement");
+        var closed = new List<string>();
+        var closedEvent = ledger.GetType().GetEvent("Closed", F);
+        var watcher = Delegate.CreateDelegate(closedEvent.EventHandlerType, typeof(CavalierChassisProbe).GetMethod("MarkClosed", F)
+            .MakeGenericMethod(closedEvent.EventHandlerType.GetGenericArguments()[2]));
+        markClosures = closed;
+        closedEvent.GetAddMethod(true).Invoke(ledger, new object[] { watcher });
+        try
+        {
+            for (int i = 0; i < 2; i++) EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false));
+            Check((int)Get(ledger, "Count") == 0 && closed.Count == 2 && closed.Distinct().Count() == 2 && FlameStrikeBonus(other, paid.Foe) == 0,
+                "Q11.mark combat end closes each paid mark once without recreating the old effect");
+        }
+        finally { closedEvent.GetRemoveMethod(true).Invoke(ledger, new object[] { watcher }); markClosures = null; }
+        FlameTime(0);
+        ColdMark(paid, null, other);
+        Check((int)Get(ledger, "Count") == 0 && FlameBuff(paid.Foe, flameMark) == null &&
+            FlameStrikeBonus(paid.Rider, paid.Foe) == 0 && FlameStrikeBonus(other, paid.Foe) == 0,
+            "Q11.mark a later quiet save restores neither closed source");
+
+        foreach (var fault in new Dictionary<string, Action<FlameScene>> {
+            { "unknown original cast", s => FlameField(FlamePart(s.Foe, flameMark), "CastId", Guid.NewGuid().ToString("N")) },
+            { "different combat group", s => FlameField(s.Foe, "m_GroupId", "replacement") },
+            { "different campaign", s => flameGame.Player.GameId = Guid.NewGuid().ToString("N") },
+            { "missing receipt", s => FlameField(FlamePart(s.Foe, flameMark), "checkpoint", null) },
+            { "missing caster", s => flameGame.State.Units.All.Remove(s.Rider) },
+            { "spent fight", s => FlameField(s.Foe.CombatState, "m_InCombat", false) },
+            { "chain count from another mark", s => FlameField(FlamePart(s.Rider, flameSpree), "count", 17) },
+            { "timer restart", s => FlameField(FlamePart(s.Foe, flameMark), "startedTicks", 0L) }
+        })
+        {
+            var invalid = FlameChain(1);
+            ColdMark(invalid, fault.Value);
+            if (!flameGame.State.Units.All.Contains(invalid.Rider)) flameGame.State.Units.All.Add(invalid.Rider);
+            Check((int)Get(ledger, "Count") == 0 && FlameBuff(invalid.Foe, flameMark) == null && FlameArmor(invalid.Rider, invalid.Near) == 0,
+                "Q11.mark no transfer or stale bonus on " + fault.Key);
+        }
+    }
+    static List<string> markClosures;
+    static void MarkClosed<T>(string caster, string target, T reason) { markClosures.Add(caster); }
+    static void ColdMark(FlameScene s, Action<FlameScene> change, params UnitEntityData[] otherCasters)
+    {
+        var pool = (Dictionary<string, UnitEntityData>)typeof(EntityPool<UnitEntityData>).GetField("m_EntitiesById", F).GetValue(flameGame.State.Units);
+        pool.Clear();
+        foreach (var u in flameGame.State.Units.All) { pool.Add(u.UniqueId, u); FlameField(u.Descriptor, "Blueprint", flameNatives.HorseUnit); }
+        var casters = new[] { s.Rider }.Concat(otherCasters).ToArray();
+        var replacements = new List<Feature>();
+        foreach (var caster in casters)
+        {
+            var facts = caster.Descriptor.Progression.Features.RawFacts;
+            int slot = facts.FindIndex(x => ReferenceEquals(x.Blueprint, Get(flameGraph, "Challenge")));
+            Fact feature = facts[slot];
+            feature.TurnOff(false);
+            NativePreSave(feature);
+            var replacement = FlameRoundTrip(caster, (Feature)feature);
+            facts[slot] = replacement;
+            replacements.Add(replacement);
+        }
+        var units = new[] { s.Foe }.Concat(casters);
+        foreach (var unit in units)
+        {
+            var collection = unit.Descriptor.Buffs;
+            collection.TurnOff(false);
+            foreach (Fact fact in collection.RawFacts) NativePreSave(fact);
+            FlameField(unit.Descriptor, "Buffs", FlameRoundTrip(unit, collection));
+        }
+        InvokeOn(Get(flameService, "Ledger"), "Reset");
+        foreach (var replacement in replacements) { replacement.PostLoad(); replacement.TurnOn(); }
+        foreach (var unit in units) { unit.Descriptor.Buffs.PostLoad(unit.Descriptor); unit.Descriptor.Buffs.TurnOn(); }
+        if (change != null) change(s);
+        Invoke(flameService, "ResolveLoadedMarks");
+        FlameTime(0);
     }
     // Observes the world while a slice is written.
     static Action blazeSaved;
