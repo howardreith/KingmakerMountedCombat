@@ -20888,7 +20888,7 @@ namespace Harness
                     ", delta=" + delta + ", requests=" + (c.Combat.StockAttackIntentStartCount - requests) + ", " + end);
             }
 
-            foreach (var path in new[] { "rear", "later", "sealed", "corridor", "clear-238", "clear-250", "negative-open", "positive-open" })
+            foreach (var path in new[] { "rear", "later", "sealed", "corridor", "clear-238", "clear-250", "negative-open", "positive-open", "straight-slot" })
             foreach (bool ready in new[] { false, true })
             {
                 var rt = Reach(start, minimum);
@@ -20903,6 +20903,7 @@ namespace Harness
                     if (path == "positive-open") return move.Point.x > 1.90f && move.Point.z < .25f;
                     if (path == "clear-238") return move.Point.x < 2.38f;
                     if (path == "clear-250") return move.Point.x < 2.50f;
+                    if (path == "straight-slot") return move.Point.x < 2.50f || Math.Abs(move.Point.z) > .35f;
                     if (path == "corridor") return move.Point.x < 2.5f;
                     return path == "sealed" || move.Point.x > start.x && Math.Abs(move.Point.z) < .35f &&
                         (path != "later" || move.Travelled.Count != 0);
@@ -20931,18 +20932,18 @@ namespace Harness
                         UnitAttack.StandardSpends == 1 && UnitAttack.Acts(rt.Rider) == 1, label);
                     continue;
                 }
-                if (path == "clear-238" || path == "clear-250")
+                if (path == "clear-238" || path == "clear-250" || path == "straight-slot")
                 {
                     var boundary = path == "clear-238" ? 2.38f : 2.50f;
-                    Check(!early && attempts.Count > 0 && attempts.Count <= MountedPairAttackCommand.MaximumFailedSightGoals &&
-                        attempts.Any(goal => goal.x >= boundary) && rt.Horse.Position.x > start.x &&
+                    Check(!early && attempts.Count == 1 && attempts[0].x >= boundary && Math.Abs(attempts[0].z) < .001f &&
+                        rt.Horse.Position.x > start.x && rt.Horse.Position.x < attempts[0].x &&
                         order.NativeAdmissionStateAtStart == MountedPairNativeAdmissionState.Admitted &&
                         UnitAttack.StandardSpends == 1 && UnitAttack.Acts(rt.Rider) == 1, label);
                     continue;
                 }
                 Check(!early && attempts.Count <= MountedPairAttackCommand.MaximumFailedSightGoals &&
                     attempts.Count >= 2 && (path == "corridor" ? attempts[0].x < 2.5f && attempts[1].x > 2.5f :
-                        Math.Abs(attempts[0].x - 2.10f) < .001f) &&
+                        Math.Abs(attempts[0].x - 2.60f) < .001f && Math.Abs(attempts[0].z) < .001f) &&
                     (path == "sealed" ? order.IsFinished && order.EndCause == MountedAttackEndCause.ApproachFailed &&
                         rt.Horse.Position.Equals(start) && UnitAttack.NativeAttackStarts == 0 && UnitAttack.StandardSpends == 0 :
                         Math.Abs(attempts[1].z) >= .35f && rt.Horse.Position.x >= start.x && rt.FailedDestinations == 1 &&
@@ -21001,6 +21002,9 @@ namespace Harness
                     continue;
                 }
                 bool lateral = lane == "side";
+                if (lane == "narrow" || lane == "short")
+                    Check(move != null && Math.Abs(move.Point.x - 2.10f) < .001f,
+                        label + ": keep the short opening when there is no deeper band");
                 Check(!eligible && UnitAttack.NativeAttackStarts == 0 && move != null && order.SightGoalCount == 1 &&
                     move.Point.x >= start.x && (lateral ? move.Point.z > 1f : move.Point.x > start.x && Math.Abs(move.Point.z) < 0.001f),
                     label + ": first retreat destination " + move?.Point);

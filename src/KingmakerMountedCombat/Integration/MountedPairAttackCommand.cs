@@ -893,6 +893,26 @@ namespace KingmakerMountedCombat.Integration
                     var candidate = mount.Position + direction * (i * SightGoalArrivalMetres);
                     if (GeometryUtils.MechanicsDistance(candidate, attackTarget.Position) > reach) break;
                     if (!RetreatGoal(candidate, away)) continue;
+                    if (failedSightGoals.Count == 0)
+                    {
+                        // Spend one straight attempt, leaving both flanks available.
+                        // Aim inside the first contiguous legal band so a shallow
+                        // endpoint refusal need not consume a second straight trial.
+                        // The live strike gate still stops the carrier at first reach.
+                        var last = i;
+                        for (var j = i + 1; j <= 32; j++)
+                        {
+                            var next = mount.Position + direction * (j * SightGoalArrivalMetres);
+                            if (GeometryUtils.MechanicsDistance(next, attackTarget.Position) > reach ||
+                                !RetreatGoal(next, away)) break;
+                            last = j;
+                        }
+                        // Integer midpoint selects an already checked sample, including
+                        // its arrival edge. A one-sample opening keeps its short goal.
+                        goal = mount.Position + direction * (((i + last) / 2) * SightGoalArrivalMetres);
+                        SightGoalCount++;
+                        return true;
+                    }
                     goal = candidate;
                     if (!RepeatsFailedHeading(candidate)) { SightGoalCount++; return true; }
                     repeated = true;
