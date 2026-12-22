@@ -358,7 +358,8 @@ Assert-PressOutcome (New-HorseEncounter -Only) horse-only $false $true
 Assert-PressOutcome (New-HorseEncounter) paid $true $true
 $t=New-HorseEncounter
 $t.events[-1].command=14
-Assert-PressOutcome $t payment-discrepancy
+# The horse's mismatched command leaves the independently paid rider intact.
+Assert-PressOutcome $t payment-discrepancy $true
 
 # A targeting or payment discrepancy must retain the independently paid rule.
 $t=New-Encounter
