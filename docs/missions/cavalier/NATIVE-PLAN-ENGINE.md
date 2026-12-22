@@ -158,6 +158,33 @@ In turn-based combat a second hostile joins a fight only while time passes betwe
 
 A lane distance counts from the arena's start, over its checked 11 m; a mounted pair stands at 0, a rider on foot 2.2 m behind. Reach is both bodies (human and skeleton 0.5 m, stock mammoth 0.7, horse 0.9, riding dog 0.7 at level 8, not recorded at level 15) and 0.61 m; a horse's own threat goes 1.83 m beyond them (a Large creature's reach is nine feet). A mounted pair stops when the mount's body, not the rider's place, is that near. An attacker farther away walks up and stops just inside, so a unit that is to stay where it is gets its target placed inside its reach, and one whose threat is needed gets it by its own first attack. Whoever leaves a threat on the way provokes, which can spend the opportunity a later step needs (`cav06-plan-shroud-l15-01`). In turn-based combat a walk of more than one move action (three seconds: about 5.5 m on foot in heavy armor) leaves no standard action: the game finishes the order without a start or a blow (`cav05-plan-cockatrice-l15-01`, 5.7 m in 3.07 s). A foe for a rider on foot therefore stands at 3.5. A `place` may add a second band (`beside`, `least`, `most`): the point then lies in both, such as an ally whom the mark reaches and who stands next to the cavalier. A band (`of`, `min`, `max`) is tried at its middle first, then at a quarter, three quarters and both ends, on walkable nodes in sight that are at least 2 m from every other unit of the plan. A hostile must appear 3 to 20 m from the rider named as `actor` (`MountedCombatSpatialPolicy`), and at most two live at a time. The validator refuses a plan outside these bounds; whether two metres are free is decided in the game.
 
+## Three real-time controls for Sprint 08
+
+Each plan runs on the mod-present foundation horse Manual. The manifest reserves
+suffixes `01` through `04` for separately authorized attempts. Listing an ID
+does not grant another launch. None of these plans writes a save.
+
+- `lion-edge` compares two visible, conscious allies in one base Lion's Call.
+  Their distances to the caster, less each ally's radius, must fall on opposite
+  sides of 18.288 m, between 4 and 38 cm from the boundary. The reader checks
+  positions, standard action payment, the buff's own duration and attack bonuses.
+- `cockatrice-immune` makes the same mounted attack on two foes with a rest
+  between fights. Only the second has the native `ImmunityToCritical` fact.
+  Moment of Triumph is active for both natural twenties. The immune target's
+  roll must suppress the threat and confirmation and the damage must stay at ×1.
+- `flame-barrier` needs a clear 11 m lane and a separate route broken by native
+  terrain. The `behind-wall` placement searches walkable endpoints in its band
+  using the mount's position. It never adds a wall or changes navigation.
+  Both navmesh traces, taken in opposite directions before each click, must
+  end inside the blocked segment and reach the opposite endpoint on the clear
+  segment. Both landings and lanes must be free of other creatures. The first
+  order must be refused for obstruction and leave the pair's actions intact.
+  The second must charge the same foe under the same Blaze of Glory.
+  An arena without suitable terrain cannot establish this result.
+
+The offline tests use a line segment in the simulated world. Only the guarded
+game records can establish the native paths and outcomes.
+
 ## Measuring against the fixture
 
 Every hire carries fixed extras that no plan declares: the two traits above, the Banner from level 5, armor and shield of the starting kit, and the feats the native builder takes first. A reader therefore compares with another roll of the same rider, never with a bare number, and measures what an order cost from a unit that a `wait` for `ready` left without a cooldown: an ordinary attack still holds about five seconds when its step ends. `paid` on a command's act is what native charged for it, read after the act.

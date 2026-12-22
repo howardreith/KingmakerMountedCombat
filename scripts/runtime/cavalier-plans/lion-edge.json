@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "name": "lion-edge",
+  "purpose": "Two visible, conscious allies on opposite sides of the 60 foot limit of the same Lion's Call. The reader measures to each ally's own edge at cast time.",
+  "cases": [
+    "Q06 Lion's Call reaches the visible ally just inside 60 feet and leaves the visible ally just outside untouched"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Lion", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "inside", "do": "place", "unit": "main", "of": "rider", "min": 18.28, "max": 18.88},
+    {"id": "outside", "do": "place", "unit": "owner", "of": "rider", "min": 18.69, "max": 19.29},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 8},
+    {"id": "before", "do": "observe", "units": ["main", "owner"]},
+    {"id": "call", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
+    {"id": "after", "do": "observe", "units": ["main", "owner"]},
+    {"id": "clear", "do": "remove", "unit": "t-foe"}
+  ]
+}

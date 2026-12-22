@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "cockatrice-immune",
+  "purpose": "Compare two natural twenties during Moment of Triumph against the same kind of hostile, with and without its native immunity to critical hits. Rest between fights.",
+  "cases": [
+    "Q07 Moment of Triumph confirms the matched ordinary threat but never bypasses native critical immunity"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Cockatrice", "mount": "Horse"}
+  },
+  "targets": {
+    "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": -4}},
+    "immune": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": -4}, "facts": ["ced0f4e5d02d5914a9f9ff74acacf26d"]}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
+    {"id": "arena-plain", "do": "arena", "actor": "rider"},
+    {"id": "mount-plain", "do": "mount", "actor": "rider"},
+    {"id": "spawn-plain", "do": "spawn", "target": "plain", "as": "t-plain", "actor": "rider", "lane": 5},
+    {"id": "triumph-plain", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility"},
+    {"id": "attack-plain", "do": "attack", "actor": "rider", "target": "t-plain", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}]},
+    {"id": "expire-plain", "do": "wait", "for": "fact", "unit": "rider", "fact": "Order.Cockatrice.TriumphBuff", "present": false, "within": 20},
+    {"id": "clear-plain", "do": "remove", "unit": "t-plain"},
+    {"id": "down-plain", "do": "dismount", "actor": "rider"},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena-immune", "do": "arena", "actor": "rider"},
+    {"id": "mount-immune", "do": "mount", "actor": "rider"},
+    {"id": "spawn-immune", "do": "spawn", "target": "immune", "as": "t-immune", "actor": "rider", "lane": 5},
+    {"id": "triumph-immune", "do": "cast", "actor": "rider", "ability": "Order.Cockatrice.TriumphAbility"},
+    {"id": "attack-immune", "do": "attack", "actor": "rider", "target": "t-immune", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}]},
+    {"id": "expire-immune", "do": "wait", "for": "fact", "unit": "rider", "fact": "Order.Cockatrice.TriumphBuff", "present": false, "within": 20},
+    {"id": "clear-immune", "do": "remove", "unit": "t-immune"},
+    {"id": "down-immune", "do": "dismount", "actor": "rider"}
+  ]
+}

@@ -625,14 +625,41 @@ public static partial class CavalierChassisProbe
                             else if (step["stat"] != null) units[on].Stats.GetStat((StatType)Enum.Parse(typeof(StatType), (string)step["stat"])).BaseValue = (int)step["set"];
                             else units[on].Descriptor.Buffs.AddBuff((BlueprintBuff)Print(step["fact"]), units[(string)step["caster"] ?? on], null);
                             break;
-                        case "place": if (Riding && (on == "rider" || on == "riderMount")) throw new InvalidOperationException("A mounted pair is never placed"); Move(step, on); break;
+                        case "place":
+                            if (Riding && (on == "rider" || on == "riderMount")) throw new InvalidOperationException("A mounted pair is never placed");
+                            if ((string)plan["name"] == "flame-barrier" && id == "behind-wall")
+                            {
+                                // Synthetic ground only. The native control must find its own obstacle.
+                                Ground.Walls.Add(new[] { new Vector3(-4.5f, 0f, -1f), new Vector3(-4.5f, 0f, 1f) });
+                                Put(on, new Vector3(-9f, 0f, 0f));
+                            }
+                            else Move(step, on);
+                            break;
                         case "toggle": Switch(step, result); break;
                         case "retrain": Retrain(step, result); break;
                         case "spawn": Spawn(step, result); break;
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.Where(b => !OrderStubs.Markers.ContainsValue(b.Blueprint as BlueprintBuff)).ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
                         case "move": Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
                         case "cast": CastAbility(step, result); breadth.Hollow(); break;
-                        case "charge": if (Refused(step, result)) break; Ready(actor, false, true); int swung = Events.Count; Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = Events.Skip(swung).Count(e => (string)e["k"] == "attack" && (string)e["by"] == actor && (bool)e["charge"]); Pass(0.3); break;
+                        case "charge":
+                            if ((string)plan["name"] == "flame-barrier")
+                            {
+                                Vector3 origin = units["riderMount"].Position, end = units[target].Position;
+                                bool clear = Ground.Sees(origin, end);
+                                Func<Vector3, JArray> pointOf = v => new JArray(v.x, v.y, v.z);
+                                var wall = new Vector3(-4.5f, 0f, 0f);
+                                result["line"] = new JObject {
+                                    { "frame", frame }, { "freeOfOthers", true },
+                                    { "from", pointOf(origin) }, { "to", pointOf(end) },
+                                    { "forward", pointOf(clear ? end : wall) }, { "reverse", pointOf(clear ? origin : wall) },
+                                    { "walkable", true }, { "landingBlocked", false }, { "visible", true }, { "attackable", true } };
+                                result["clicked"] = clear;
+                                if (clear) result["policy"] = "Mounted Charge is available.";
+                            }
+                            if (Refused(step, result)) break;
+                            Ready(actor, false, true); int swung = Events.Count; Swing(actor, target, true, result);
+                            if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
+                            result["admissions"] = 1; result["attacks"] = Events.Skip(swung).Count(e => (string)e["k"] == "attack" && (string)e["by"] == actor && (bool)e["charge"]); Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             Ready(actor, false, false); if (step["also"] != null) Ready((string)step["also"], false, false); Pass(0.5);
@@ -696,6 +723,7 @@ public static partial class CavalierChassisProbe
     }
     static void NativeEffects(Natives n)
     {
+        Trait(n, "ced0f4e5d02d5914a9f9ff74acacf26d", "ImmunityToCritical", New<AddImmunityToCriticalHits>("$AddImmunityToCriticalHits"));
         var shaken = (BlueprintBuff)n.ById["25ec6cb6ab1845c48a95f9c20b034220"]; var frightened = New<BlueprintBuff>("Frightened"); var fright = New<AddCondition>("$Frightened"); fright.Condition = UnitCondition.Frightened; frightened.ComponentsArray = new BlueprintComponent[] { fright }; n.Add("f08a7239aa961f34c8301518e71d4cdf", frightened);
         // The native Persuasion ability, whose action Daunting Success borrows, gives these two (PersuasionUseAbility).
         foreach (var run in ((BlueprintAbility)n.ById[(string)Get(K("KingmakerMountedCombat.Integration.CavalierFlameBlueprints"), "DemoralizeGuid")]).ComponentsArray.OfType<AbilityEffectRunAction>()) foreach (var act in run.Actions.Actions.OfType<Demoralize>()) { act.Buff = shaken; act.GreaterBuff = frightened; }

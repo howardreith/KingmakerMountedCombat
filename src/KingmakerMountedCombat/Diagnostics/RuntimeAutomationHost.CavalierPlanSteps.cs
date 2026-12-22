@@ -126,6 +126,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var strangers = game.State.Units.Where(u => u.IsInGame && u.View != null && PlanName(u) == null).ToArray();
             var others = planUnits.Values.Where(u => u.IsInState && u != rider && u != mover).ToArray();
             foreach (var home in PlacementOrigins(mover.Position, 4f, 8f, 12f, 16f, 22f))
+            {
+                List<Vector3> barriers = null;
                 for (var angle = 0; angle < 360; angle += 15)
                 {
                     var along = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
@@ -150,6 +152,15 @@ namespace KingmakerMountedCombat.Diagnostics
                             break;
                         }
                     if (taken.Count != others.Length) continue;
+                    if (FlameBarrierPlan)
+                    {
+                        // At most one 3 x 72 search per walkable origin, independent
+                        // of how many orientations the clear lane tries there.
+                        if (barriers == null) barriers = PlanBarrierCandidates(home)
+                            .Where(to => PlanBarrierFree(home, to, strangers.Select(u => u.Position))).ToList();
+                        if (barriers.Count == 0) break;
+                        if (ObstacleAnalyzer.TraceAlongNavmesh(back, home) != home || !barriers.Any(to => PlanBarrierFree(home, to, taken))) continue;
+                    }
                     planHome = home;
                     planLaneEnd = end;
                     mover.Position = home;
@@ -160,7 +171,63 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["end"] = StrikeXYZ(end);
                     return PlanFrames(10);
                 }
-            throw new InvalidOperationException("No clear lane for the plan's arena");
+            }
+            throw new InvalidOperationException(FlameBarrierPlan ? "No arena has both a clear lane and a native barrier" : "No clear lane for the plan's arena");
+        }
+
+        private bool FlameBarrierPlan => (string)planDocument["name"] == "flame-barrier";
+
+        // The other lane in the Flame control. Only existing ground counts. Find two walkable
+        // ends separated by an interior navmesh break, well away from either endpoint. Keep
+        // the entire segment free of other creatures, including the intended landing point.
+        private static IEnumerable<Vector3> PlanBarrierCandidates(Vector3 from)
+        {
+            foreach (float length in new[] { 9f, 8f, 10f })
+                for (int angle = 0; angle < 360; angle += 5)
+                {
+                    Vector3 to;
+                    if (!PlanGround(from + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * length, out to)) continue;
+                    var leg = PlanFlat(to - from);
+                    var direction = leg.normalized;
+                    float Along(Vector3 p) => Vector3.Dot(PlanFlat(p - from), direction);
+                    var stop = ObstacleAnalyzer.TraceAlongNavmesh(from, to);
+                    if (Along(stop) < 1.5f || Along(stop) > leg.magnitude - 3f) continue;
+                    var reverse = ObstacleAnalyzer.TraceAlongNavmesh(to, from);
+                    if (Along(reverse) < Along(stop) - .05f || Along(reverse) > leg.magnitude - 1.5f) continue;
+                    yield return to;
+                }
+        }
+
+        private static bool PlanBarrierFree(Vector3 from, Vector3 to, IEnumerable<Vector3> occupied)
+        {
+            var leg = PlanFlat(to - from);
+            var direction = leg.normalized;
+            foreach (var point in occupied)
+            {
+                var delta = PlanFlat(point - from);
+                var nearest = direction * Mathf.Clamp(Vector3.Dot(delta, direction), 0f, leg.magnitude);
+                if ((delta - nearest).magnitude < 2.5f) return false;
+            }
+            return true;
+        }
+
+        // Take the samples again at the native input, after all waits. No inference
+        // from a rejected click, a creature at the goal or the original placement.
+        private static JObject PlanBarrierTrace(UnitEntityData actor, UnitEntityData mount, UnitEntityData target)
+        {
+            Vector3 from = mount.Position, to = target.Position, ground;
+            var others = Game.Instance.State.Units.Where(u => u.IsInGame && u.View != null &&
+                u != actor && u != mount && u != target).Select(u => u.Position);
+            return new JObject
+            {
+                ["frame"] = Time.frameCount, ["freeOfOthers"] = PlanBarrierFree(from, to, others),
+                ["from"] = StrikeXYZ(from), ["to"] = StrikeXYZ(to),
+                ["forward"] = StrikeXYZ(ObstacleAnalyzer.TraceAlongNavmesh(from, to)),
+                ["reverse"] = StrikeXYZ(ObstacleAnalyzer.TraceAlongNavmesh(to, from)),
+                ["walkable"] = PlanGround(from, out ground) && PlanGround(to, out ground),
+                ["landingBlocked"] = MountedChargeGeometry.LandingBlocked(mount, actor, target),
+                ["visible"] = target.IsVisibleForPlayer, ["attackable"] = actor.CanAttack(target)
+            };
         }
 
         private Vector3 PlanLanePoint(float distance)
@@ -195,6 +262,15 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
             var of = PlanUnit(step["of"]);
+            if (FlameBarrierPlan && (string)step["id"] == "behind-wall" && moving == PlanUnit("t-foe"))
+            {
+                var rider = PlanUnit("rider");
+                var others = Game.Instance.State.Units.Where(u => u.IsInGame && u.View != null &&
+                    u != moving && u != of && u != rider).Select(u => u.Position).ToArray();
+                foreach (var to in PlanBarrierCandidates(of.Position))
+                    if (PlanBarrierFree(of.Position, to, others)) return to;
+                throw new InvalidOperationException("No remaining native barrier at the pair's position");
+            }
             var taken = planUnits.Values.Where(unit => unit.IsInState && unit != moving && unit != of).Select(unit => unit.Position).ToList();
             var beside = step["beside"] == null ? null : PlanUnit(step["beside"]);
             Func<Vector3, bool> within = null;
@@ -863,7 +939,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var mount = PlanMountOf(actor);
             var pair = relationship.World.ForActor(actor).Combat;
             var ready = pair.ObserveMountedChargeTarget(actor, target);
-            if (!ready.IsAllowed && !refuse && planHome != null)
+            if (!ready.IsAllowed && !refuse && planHome != null && !FlameBarrierPlan)
                 foreach (var distance in new[] { 8.5f, 9f, 9.5f, 8f, 10f, 10.5f, 7.5f })
                 {
                     target.Position = PlanLanePoint(distance);
@@ -893,6 +969,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["pausedInput"] = game.IsPaused;
                     if (!(bool)result["opening"] || game.IsPaused != pause)
                         throw new InvalidOperationException("Opening charge fixture entered combat or changed pause before input");
+                }
+                if (FlameBarrierPlan)
+                {
+                    if (actor.Descriptor.Abilities.GetAbility(nativeControls.MountedChargeAbility)?.Data == null ||
+                        game.SelectedAbilityHandler == null || target.View?.gameObject == null)
+                        throw new InvalidOperationException("No native mounted charge input for the barrier control");
+                    result["line"] = PlanBarrierTrace(actor, mount, target);
                 }
                 result["clicked"] = Sprint5Fixture.Click(nativeControls, actor, nativeControls.MountedChargeAbility, target);
             }
