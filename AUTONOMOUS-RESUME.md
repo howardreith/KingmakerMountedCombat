@@ -1,3 +1,9 @@
+# Opening Charge review 4 - 21 December 2026
+
+**Draft #119 remains open.** [Evidence and next comparison](docs/OPENING-CHARGE.md). Source `88a0e69b4b0676ca15f9894262cdb3e95ceddbf5` is unchanged. Independent callback logs confirm 213/213. A normal player-queued follower still needs observed execution, cost, target and cleanup under both opener lifetimes.
+
+Combined source tree `05a54e243a8b5d0b5d562cf6cf82468246397c99` includes the shared size change once. No new validation, product build, package, game or runtime-state writes. The original 146 entries are settled with four seconds left. Future qualification requires additional authorization and coordination. Earlier records below retain their original scope.
+
 # Opening Charge review 3 - 21 December 2026
 
 **Draft #119 remains open.** [Evidence, commands and limits](docs/OPENING-CHARGE.md). Source `88a0e69b4b0676ca15f9894262cdb3e95ceddbf5`. The empty Standard path lost a queued follower in the paired regression. All 213 combined callback checks passed after the child insertion repair. A real paid follow-up, staggered initiative and post-Start movement still need native comparison.

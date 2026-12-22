@@ -1,5 +1,23 @@
 # Opening Charge on a mounted pair
 
+## Fourth review, 21 December 2026
+
+**Source repair retained. Keep this draft open for gameplay evidence.** The supplied independent review repeated the callback comparison. With `29bcc69f`, 210 passed and three failed on preserving, settling and promoting the waiting follower. With [the repaired insertion](https://github.com/howardreith/KingmakerMountedCombat/commit/88a0e69b4b0676ca15f9894262cdb3e95ceddbf5), all 213 passed in that model. No Charge source or test changes in this round. Combined Windows working-file SHA-256 for `MountedCombatController.ChargeCleanup.cs` is `4ae4a1af1e3615cf58ecfd8e2ed2061bf3c55c47ca3a8930f0c561cc8f3dff90`.
+
+### What would establish the result in Kingmaker
+
+1. Use a normal player-accessible queued command from the stock UI. Record the exact input, actor, command identity, target and cost before the opening Charge. A directly injected rider attack has previously promoted and stalled. Do not score queue residence or promotion as execution.
+2. In separately reset comparisons, retain the opener in its slot or observe its natural retirement before child insertion. Trace the same follower through the queue, promotion, actual start, rule on the intended target, native debit and terminal cleanup exactly once. Account separately for the opener, its child and the follower. Preserve deliberate Stop and replacement.
+3. Compare the same stock Charge slot mounted and on foot in paused and unpaused real time. Stagger initiative, capture first displacement independently of Start, and preserve unsupported precombat turn-based and surprise behavior. Do not infer payment or first travel from the callback fixture. Human reproduction remains open.
+
+### Source identity and validation boundary
+
+On the shared size change `56479efc6fbdb613680542226b1b06c0482bd3ce` once, apply the full `scripts`, `src` and `tests` diffs from `6bf83cbc` to #118 `76655d15bf548c973386e32fa287f948a38ec7b1` then #119 `b41eeed5f3c068ec6d2142c235c6bd13dc8e22f6`. Both `git apply --check` and `git apply --index` steps succeeded in a new detached worktree. `git diff --cached --check` was clean. `git write-tree` returned `05a54e243a8b5d0b5d562cf6cf82468246397c99` with 59 changed files. Documentation is separate. The 16 MiB DLL, 5 MiB ZIP and 4 MiB metadata limits remain. Prior artifacts apply only to their own inputs. #116 at `12a6e790` is excluded. Its eight known conflicts still need deliberate integration if selected.
+
+No tests, build, Candidate, package, game or deployment ran this round. The original ledger has 146 settled entries, 209 min 56 s used of 210 min and four seconds left. No new ledger entry, delayed writer, reservation or runtime change. Keep the two exhausted selections closed and preserve the failed 16.7-minute Cavalier Paw WhatIf invalidated by delayed entry 140. A local cutoff alone cannot reserve the shared lane. Before future admission verify the exclusive reservation again inside the writer. Drain delayed tasks, finish accounting and verify settlement before releasing. Any later game comparison needs a fresh matched guarded WhatIf, a qualified disposable fixture and independent restoration.
+
+Estimate 20–30 additional validation minutes for one combined offline pass including the changed focused cases, observer compilation, applicable Candidate and private package checks. Prior Candidate took 783 s including the build and prior packaging 131 s. The estimate allows a margin for the focused cases. A second full qualification would need a separate estimate. Allow roughly 10–15 minutes per future guarded game transaction including preflight and restoration, subject to re-estimation after the operator and fixture are ready. Neither estimate grants capacity.
+
 ## Third review, 21 December 2026
 
 **Keep the draft open.** The installed queue contract and a paired callback test reproduce loss of a rider's queued follow-up. The source repair passes that model. Native payment, first travel and the reported opening failure remain unverified.
