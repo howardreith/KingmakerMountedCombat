@@ -1,7 +1,6 @@
 # Sprint 08C · What must have been seen
 
-The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 15 unmapped points each have a note that
-names the missing evidence. Each row starts with the charter's wording.
+The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. Each row starts with the charter's wording. The ledger names any missing evidence. A mapped assertion earns credit only from a qualified observation on the candidate.
 
 A point needs a passing route with **every** named assertion. A failed alternative takes precedence over a pass. `case ...` is a case of that plan. `identity`, `hires`, `steps`
 and `arithmetic` are what a plan's reader asserts of every plan. Where a scenario's reader names no assertions, the names are observations, and the last section says which values of the record they
@@ -380,9 +379,11 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q12.cotw**: a pet and a charge on Call of the Wild's own paths beside the Cavalier's.
   - **Open.** A recorded roster establishes which mods were active. Compare a Call of the Wild companion and charge beside a Cavalier with the same actions without the Cavalier.
 - **Q12.partner**: the pair's own cover and opportunity attacks under Proper Flanking 2.
-  - **Open.** Some plans record opportunity attacks. The Horse control recorded partial soft cover. A matched Proper Flanking 2 test must identify the partner, measure each direction of cover and check both actors' opportunity attacks against the same foe.
+  - Run `plan/partner-cover` and require the following observations.
+    - case Q12 the seated rider takes an opportunity attack through its own Horse with no partner cover
 - **Q12.cover** (negative control): cover from a unit that is no partner is the same as without a Cavalier.
-  - **Open.** Nothing compares cover from an unrelated unit. Next: The same shot past a stranger with and without a Cavalier in the party.
+  - Run `plan/partner-cover` and require the following observations.
+    - case Q12 the same unrelated Horse contributes the same cover against the stock and unmounted Cavalier targets
 - **Q12.gun**: the Gunslinger's class and the Cavalier once each in one list.
   - `cavalier-public-create`: the Gunslinger beside him
 - **Q12.order**: the applicable load orders of the installed partners.

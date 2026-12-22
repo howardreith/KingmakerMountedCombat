@@ -433,6 +433,13 @@
       "attempts": [],
       "blocked": null,
       "next": "Run the guarded bond-after plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/partner-cover",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded partner-cover plan and verify its named observations on this candidate."
     }
   ],
   "uncovered": [
@@ -453,18 +460,6 @@
       "cause": "time",
       "reason": "Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod.",
       "next": "One companion and one charge of that mod beside a Cavalier's, compared with the same without him."
-    },
-    {
-      "point": "Q12.partner",
-      "cause": "time",
-      "reason": "Proper Flanking 2 is active in every run but the minimal one, and several plans read opportunity attacks of rider and mount with it. No run reads cover.",
-      "next": "The rider's and the mount's cover against one foe, with that mod on."
-    },
-    {
-      "point": "Q12.cover",
-      "cause": "time",
-      "reason": "Nothing compares cover from an unrelated unit.",
-      "next": "The same shot past a stranger with and without a Cavalier in the party."
     },
     {
       "point": "Q12.order",

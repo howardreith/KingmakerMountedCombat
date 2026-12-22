@@ -99,7 +99,7 @@ This template starts with no run credit. The last column lists points without a 
 | Q09 Paw | NOT RUN | 0 of 11 | `paw-l15`, `paw-turns`, `paw-reaction`, `paw-base` | - |
 | Q10 Flame | NOT RUN | 0 of 16 | `flame-l15`, `flame-kills`, `flame-l5`, `flame-pair`, `flame-turns`, `flame-blaze`, `flame-barrier` | - |
 | Q11 saves, removal | BLOCKED | 0 of 16 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `mark/reload`, `cavalier-removal`, `bond-after`, `cavalier-removal-absent`, `mark-save` | the pair through a change of area. the pair after an interrupted session |
-| Q12 other mods | BLOCKED | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `cavalier-strike-ranger`, `marks-l12` | a pet and a charge on Call of the Wild's own paths beside the Cavalier's. the pair's own cover and opportunity attacks under Proper Flanking 2. cover from a unit that is no partner is the same as without a Cavalier. the applicable load orders of the installed partners |
+| Q12 other mods | BLOCKED | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `partner-cover`, `cavalier-strike-ranger`, `marks-l12` | a pet and a charge on Call of the Wild's own paths beside the Cavalier's. the applicable load orders of the installed partners |
 | C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `glory-pair`, `paw-l15`, `flame-pair` | - |
 
 ### By order, path and mode
