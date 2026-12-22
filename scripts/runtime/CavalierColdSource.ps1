@@ -60,7 +60,7 @@ function Assert-KmcStrikeProducerIdentity($Expected,$Request,$Game,$Final,$Mods,
     $scenario=if ($Own) {'cavalier-plan'} elseif ($Party) {'cavalier-party-save'} else {'cavalier-strike-save'}
     if ($Comparison) {
         if ($Own -or $Party) {throw 'Mixed producer modes.'}
-        $label='Mammoth'; $scenario='cavalier-mammoth-save'; $writers=@('cav08-mammoth-save-01','cav08-mammoth-save-02')
+        $label='Mammoth'; $scenario='cavalier-mammoth-save'; $writers=@('cav08-mammoth-save-01','cav08-mammoth-save-02','cav08-mammoth-save-03','cav08-mammoth-save-04')
     }
     $run=$Request.runId
     $token=$Request.transactionToken

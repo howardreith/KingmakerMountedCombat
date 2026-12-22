@@ -893,8 +893,8 @@ $stamp=Get-KmcStrikeStableStamp 2 17440 $stampTime $stableAt
 if (!$stamp -or $stamp -ceq (Get-KmcStrikeStableStamp 2 17441 $stampTime $stableAt) -or
     $stamp -ceq (Get-KmcStrikeStableStamp 3 17440 $stampTime $stableAt) -or
     (Get-KmcStrikeSession 'cav02-strike-save-03') -or
-    ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06' -or
-    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-share-03,cav03-tactician-share-04,cav03-tactician-swift-01,cav03-tactician-swift-02,cav03-tactician-life-01,cav03-tactician-life-02,cav03-tactician-combat-01,cav03-tactician-combat-02,cav03-banner-aura-01,cav03-banner-aura-02,cav03-banner-charge-01,cav03-banner-charge-02,cav03-party-save-01,cav03-party-save-02,cav03-party-cold-01,cav03-party-cold-02,cav03-party-cold-03,cav03-party-cold-04' -or
+    ((Get-KmcStrikeAttempts Stable) -join ',') -cne 'cav02-strike-ranger-06,cav02-strike-ranger-07,cav02-strike-ranger-08,cav08-strike-ranger-01,cav02-strike-save-04,cav02-strike-save-05,cav02-strike-save-06,cav02-strike-cold-04,cav02-strike-cold-05,cav02-strike-cold-06,cav08-strike-low-01,cav08-strike-low-02,cav08-strike-stop-01,cav08-strike-stop-02' -or
+    ((Get-KmcSprint03StableAttempts) -join ',') -cne 'cav03-tactician-share-01,cav03-tactician-share-02,cav03-tactician-share-03,cav03-tactician-share-04,cav03-tactician-swift-01,cav03-tactician-swift-02,cav03-tactician-life-01,cav03-tactician-life-02,cav08-tactician-life-01,cav08-tactician-life-02,cav03-tactician-combat-01,cav03-tactician-combat-02,cav03-banner-aura-01,cav03-banner-aura-02,cav08-banner-aura-01,cav03-banner-charge-01,cav03-banner-charge-02,cav03-party-save-01,cav03-party-save-02,cav03-party-cold-01,cav03-party-cold-02,cav03-party-cold-03,cav03-party-cold-04' -or
     (Get-KmcStrikeSession 'cav03-tactician-share-05') -or (Get-KmcStrikeSession 'CAV03-TACTICIAN-SHARE-01') -or
     (Get-KmcStrikeSession 'cav03-banner-aura-03') -or (Get-KmcStrikeSession 'CAV03-BANNER-AURA-01')) {throw 'Session identity mapping'}
 $checks++
@@ -909,6 +909,22 @@ if ($planIds.Count -lt 20 -or $sprint03Planned.Count -lt 6 -or $uncovered.Count 
     throw ('Sprint 03 stable-session coverage: uncovered ' + ($uncovered -join ',') + '; unplanned ' + ($unplanned -join ','))
 }
 $checks++
+foreach ($set in 'Registered','Modern','Equipment','Corridor','Ground','Flanks','Stable') {
+    $members = Get-KmcStrikeAttempts $set
+    if ($members -cnotcontains 'cav02-strike-ranger-08' -or $members -cnotcontains 'cav08-strike-ranger-01' -or
+        $members -ccontains 'cav08-strike-ranger-02') { throw "Incomplete or extra Ranger route for $set." }
+    $checks++
+}
+foreach ($kind in 'low','stop') {
+    foreach ($suffix in '01','02') {
+        $id = "cav08-strike-$kind-$suffix"
+        if ((Get-KmcCavalierPlannedScenario $id) -cne "cavalier-strike-$kind" -or $id -cnotin (Get-KmcStrikeAttempts Modern) -or
+            $id -cnotin (Get-KmcStrikeAttempts Stable) -or (Get-KmcCavalierPlannedScenario "cav08-strike-$kind-03")) {
+            throw "Invalid $kind attempt or missing modern strike checks."
+        }
+        $checks++
+    }
+}
 if ((Get-KmcStrikeStableStamp 2 17440 $stampTime $stampTime) -cne $stamp -or (Get-KmcStrikeStableStamp 2 17440 $stampTime ($stampTime.AddMilliseconds(1))) -cne $stamp) {
     throw 'A session transition at or just before the reading must pass immediately.'
 }

@@ -48,6 +48,12 @@ function Check-LionControls($Change, [int]$Wrong, [int]$Missing, [string]$Name) 
     Check ($bad.Count -eq $Wrong -and $open.Count -eq $Missing) "Supplementary Lion control $Name"
 }
 Check-LionControls {} 0 0 'mod-present then minimal'
+foreach ($fresh in @(@('08','09'),@('10','11'))) {
+    Check-LionControls {
+        $minimal.runId='cav08-plan-lion-keep-' + $fresh[0]; $cold.runId='cav08-lion-cold-' + $fresh[0]; $cold.producer=$minimal.runId
+        $writer.runId='cav08-plan-lion-keep-' + $fresh[1]; $load.runId='cav08-lion-cold-' + $fresh[1]; $load.producer=$writer.runId
+    } 0 0 ("R5 profiles " + ($fresh -join '/'))
+}
 Check-LionControls { $writer.started=40; $writer.ended=50; $load.started=51 } 0 0 'minimal then mod-present'
 Check-LionControls { $load.started=40 } 0 0 'interleaved profiles, consumers in reverse order'
 Check-LionControls { $held.Clear() } 0 2 'entirely omitted'
@@ -84,6 +90,11 @@ function Check-Comparison($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
     Check ($bad.Count -eq $Wrong -and $open.Count -eq $Missing) "Supplementary Mammoth control $Name"
 }
 Check-Comparison {} 0 0 'complete'
+foreach ($fresh in '03','04') {
+    Check-Comparison {
+        $writer.runId='cav08-mammoth-save-' + $fresh; $load.runId='cav08-mammoth-cold-' + $fresh; $load.producer=$writer.runId
+    } 0 0 "R5 matched $fresh"
+}
 Check-Comparison { $held.Clear() } 0 1 'entirely omitted'
 Check-Comparison { $writer.result='FAIL' } 1 1 'failed writer'
 Check-Comparison { $load.started=10 } 1 0 'simultaneous'
@@ -355,6 +366,34 @@ try {
     Undo-All
     Check ($fresh.recommendation -ceq $KmcVerdictComplete -and !$fresh.refusals.Count) 'both fresh cold modes from each own writer on its declared profile'
     if ($fresh.refusals.Count) { Write-Output $fresh.refusals }
+    # Fresh attempts and the reserved retries are independent schedules. Historical
+    # controls remain present so the latest writer in each profile must win.
+    foreach ($schedule in @(
+        @('plan-own-save-14','own-cold-27','own-cold-28','plan-own-save-15','own-cold-29','own-cold-30',
+          'plan-lion-keep-08','lion-cold-08','plan-lion-keep-09','lion-cold-09','mammoth-save-03','mammoth-cold-03'),
+        @('plan-own-save-17','own-cold-34','own-cold-33','plan-own-save-16','own-cold-32','own-cold-31',
+          'plan-lion-keep-11','lion-cold-11','plan-lion-keep-10','lion-cold-10','mammoth-save-04','mammoth-cold-04')
+    )) {
+        $book=Get-Book
+        $minute=0
+        foreach ($id in $schedule) {
+            $sel = switch -Wildcard ($id) {
+                'plan-own-save-*' { 'plan/own-save' }
+                'own-cold-*' { 'cavalier-own-cold' }
+                'plan-lion-keep-*' { 'plan/lion-keep' }
+                'lion-cold-*' { 'lion/reload' }
+                'mammoth-save-*' { 'cavalier-mammoth-save' }
+                'mammoth-cold-*' { 'cavalier-mammoth-cold' }
+            }
+            $native = if ($sel -ceq 'lion/reload') { 'cavalier-own-cold' } else { $sel }
+            $case = Get-Case $book $sel
+            $case.attempts += Add-Run $book $native ('cav08-'+$id) 'PASS' (([DateTimeOffset]'2026-12-19T15:00:00Z').AddMinutes($minute++).ToString('o')) $wanted[$sel]
+        }
+        $r5 = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full
+        Undo-All
+        Check ($r5.recommendation -ceq $KmcVerdictComplete -and !$r5.refusals.Count) ("both OWN modes, both Lion profiles and matched Mammoth from " + $schedule[0])
+        if ($r5.refusals.Count) { Write-Output $r5.refusals }
+    }
     function Remove-SkillProof($Book, [string]$From) {
         if ($From -ceq 'manual') {
             $at = (Get-Case $Book 'manual/M1').attempts[0]

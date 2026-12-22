@@ -1,20 +1,24 @@
 . (Join-Path $PSScriptRoot 'CavalierPublic.ps1')
 # Explicit, case-sensitive attempt sets. Old evidence shapes stay tied to their original IDs.
 function Get-KmcStrikeAttempts([string]$Kind) {
-    $ranger=@('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04','cav02-strike-ranger-05','cav02-strike-ranger-06','cav02-strike-ranger-07','cav02-strike-ranger-08')
+    $ranger=@('cav02-strike-ranger-01','cav02-strike-ranger-02','cav02-strike-ranger-03','cav02-strike-ranger-04','cav02-strike-ranger-05','cav02-strike-ranger-06','cav02-strike-ranger-07','cav02-strike-ranger-08','cav08-strike-ranger-01')
     $save=@('cav02-strike-save-01','cav02-strike-save-02','cav02-strike-save-03','cav02-strike-save-04','cav02-strike-save-05','cav02-strike-save-06')
     $cold=@('cav02-strike-cold-01','cav02-strike-cold-02','cav02-strike-cold-03','cav02-strike-cold-04','cav02-strike-cold-05','cav02-strike-cold-06')
+    $low=@('cav08-strike-low-01','cav08-strike-low-02')
+    $stop=@('cav08-strike-stop-01','cav08-strike-stop-02')
     switch -CaseSensitive ($Kind) {
+        Low {return @('cav02-strike-low-01')+$low}
+        Stop {return @('cav02-strike-stop-01')+$stop}
         Ranger {return $ranger}
         Registered {return $ranger[1..($ranger.Count-1)]}
-        Modern {return $save+$ranger[2..($ranger.Count-1)]+@('cav02-strike-company-01','cav02-strike-miss-01','cav03-banner-charge-01','cav03-banner-charge-02')}
+        Modern {return $low+$stop+$save+$ranger[2..($ranger.Count-1)]+@('cav02-strike-company-01','cav02-strike-miss-01','cav03-banner-charge-01','cav03-banner-charge-02')}
         Equipment {return $ranger[3..($ranger.Count-1)]+@('cav02-strike-company-01')}
         Corridor {return $ranger[4..($ranger.Count-1)]}
-        Ground {return $ranger[5..7]}
-        Flanks {return $ranger[6..7]}
+        Ground {return $ranger[5..($ranger.Count-1)]}
+        Flanks {return $ranger[6..($ranger.Count-1)]}
         Origin {return $cold[4..5]}
         Stamped {return $save[4..5]}
-        Stable {return $ranger[5..7]+$save[3..5]+$cold[3..5]}
+        Stable {return $ranger[5..($ranger.Count-1)]+$save[3..5]+$cold[3..5]+$low+$stop}
         Save {return $save}
         Cold {return $cold}
         Unpaused {return $cold[1..($cold.Count-1)]}
@@ -26,7 +30,7 @@ function Get-KmcStrikeAttempts([string]$Kind) {
 # Cavalier Sprint 03: every declared live run carries the session identity stamp (no minimum session age since 17 December 2026; owner instruction of
 # 17 December 2026). Explicit, case-sensitive IDs; an undeclared or renamed run is never admitted by RuntimeProtocol.
 function Get-KmcSprint03StableAttempts {
-    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04','cav03-tactician-swift-01','cav03-tactician-swift-02','cav03-tactician-life-01','cav03-tactician-life-02','cav03-tactician-combat-01','cav03-tactician-combat-02','cav03-banner-aura-01','cav03-banner-aura-02','cav03-banner-charge-01','cav03-banner-charge-02','cav03-party-save-01','cav03-party-save-02','cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04')
+    return @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04','cav03-tactician-swift-01','cav03-tactician-swift-02','cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02','cav03-tactician-combat-01','cav03-tactician-combat-02','cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01','cav03-banner-charge-01','cav03-banner-charge-02','cav03-party-save-01','cav03-party-save-02','cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04')
 }
 
 # Cavalier Sprint 03 combined party and persistence: each cold run consumes the Manual of exactly its one declared save run. The
@@ -71,6 +75,18 @@ $script:KmcOwnRoutes = [ordered]@{
     'cav08-own-cold-26' = 'cav08-plan-own-save-13'
     'cav08-lion-cold-06' = 'cav08-plan-lion-keep-06'
     'cav08-lion-cold-07' = 'cav08-plan-lion-keep-07'
+    'cav08-lion-cold-08' = 'cav08-plan-lion-keep-08'
+    'cav08-lion-cold-09' = 'cav08-plan-lion-keep-09'
+    'cav08-lion-cold-10' = 'cav08-plan-lion-keep-10'
+    'cav08-lion-cold-11' = 'cav08-plan-lion-keep-11'
+    'cav08-own-cold-27' = 'cav08-plan-own-save-14'
+    'cav08-own-cold-28' = 'cav08-plan-own-save-14'
+    'cav08-own-cold-29' = 'cav08-plan-own-save-15'
+    'cav08-own-cold-30' = 'cav08-plan-own-save-15'
+    'cav08-own-cold-31' = 'cav08-plan-own-save-16'
+    'cav08-own-cold-32' = 'cav08-plan-own-save-16'
+    'cav08-own-cold-33' = 'cav08-plan-own-save-17'
+    'cav08-own-cold-34' = 'cav08-plan-own-save-17'
 }
 function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 
@@ -85,8 +101,9 @@ function New-KmcLionLaunchPhase([string]$State, [string]$Scenario, [string]$RunI
 function Test-KmcLionWriter([string]$RunId) { return $RunId -clike 'cav08-plan-lion-keep-*' -and (Test-KmcOwnWriter $RunId) }
 function Test-KmcOwnWriter([string]$RunId) { return $RunId -cin $script:KmcOwnRoutes.Values }
 function Get-KmcOwnColdAttempts { return @($script:KmcOwnRoutes.Keys) }
-function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10','cav08-own-cold-20','cav08-own-cold-22','cav08-own-cold-24','cav08-own-cold-26') }
-function Test-KmcCleanWriter([string]$RunId) { return $RunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-lion-keep-01','cav08-plan-lion-keep-04','cav08-plan-own-save-12','cav08-plan-lion-keep-06' }
+function Test-KmcOwnTurns([string]$RunId) { return $RunId -cin @('cav08-own-cold-03','cav08-own-cold-04','cav08-own-cold-06','cav08-own-cold-08','cav08-own-cold-10','cav08-own-cold-20','cav08-own-cold-22','cav08-own-cold-24','cav08-own-cold-26','cav08-own-cold-28','cav08-own-cold-30','cav08-own-cold-32','cav08-own-cold-34') }
+function Test-KmcCleanWriter([string]$RunId) { return $RunId -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-lion-keep-01','cav08-plan-lion-keep-04','cav08-plan-own-save-12','cav08-plan-lion-keep-06',
+    'cav08-plan-lion-keep-08','cav08-plan-lion-keep-10','cav08-plan-own-save-14','cav08-plan-own-save-16' }
 function Test-KmcOwnMinimal([string]$RunId) {
     if ($RunId -cin $script:KmcOwnRoutes.Keys) { return Test-KmcCleanWriter $script:KmcOwnRoutes[$RunId] }
     return Test-KmcCleanWriter $RunId

@@ -9,17 +9,25 @@ function Get-KmcPublicScenarios([ValidateSet('All','Create','Cold','Game')][stri
 function Test-KmcPublicScenario([string]$Scenario, [string]$Kind = 'All') { return $Scenario -cin @(Get-KmcPublicScenarios $Kind) }
 
 function Get-KmcPublicPlannedScenario([string]$RunId) {
-    if ($RunId -ceq 'cav08-public-create-04') { return 'cavalier-public-create' }
-    if ($RunId -cin 'cav08-mammoth-save-01','cav08-mammoth-save-02') { return 'cavalier-mammoth-save' }
-    if ($RunId -cin 'cav08-mammoth-cold-01','cav08-mammoth-cold-02') { return 'cavalier-mammoth-cold' }
-    foreach ($row in @(@('public-create','cavalier-public-create'),@('public-base','cavalier-public-base'),@('public-cold','cavalier-public-cold'),@('removal','cavalier-removal'),@('public-pre','cavalier-public-pre'),@('removal-absent','cavalier-removal-absent'))) {
-        if ($RunId -cin @(('cav08-' + $row[0] + '-01'),('cav08-' + $row[0] + '-02'))) { return $row[1] }
+    if ($RunId -cin 'cav08-public-create-01','cav08-public-create-02','cav08-public-create-04','cav08-public-create-05','cav08-public-create-06') { return 'cavalier-public-create' }
+    foreach ($name in 'public-base','public-cold','removal','public-pre','removal-absent','mammoth-save','mammoth-cold') {
+        if ($RunId -cin "cav08-$name-01","cav08-$name-02","cav08-$name-03","cav08-$name-04") { return 'cavalier-' + $name }
     }
     return ''
 }
 
 # PUB feeds the two runs that load its Manual, the removal feeds the start without the mod, and PRE reads one save of an earlier build.
-function Test-KmcPublicProducer([string]$Scenario, [string]$Producer) {
+function Test-KmcPublicProducer([string]$Scenario, [string]$Producer, [string]$Consumer = '') {
+    if ($Consumer) {
+        if ((Get-KmcPublicPlannedScenario $Consumer) -cne $Scenario) { return $false }
+        if ($Scenario -ceq 'cavalier-mammoth-cold' -and $Producer -cne $Consumer.Replace('mammoth-cold','mammoth-save')) { return $false }
+        if ($Scenario -cin 'cavalier-public-cold','cavalier-removal') {
+            $current = $Consumer -cin 'cav08-public-cold-03','cav08-public-cold-04','cav08-removal-03','cav08-removal-04'
+            if ($current -ne ($Producer -cin 'cav08-public-create-05','cav08-public-create-06')) { return $false }
+        }
+        if ($Scenario -ceq 'cavalier-removal-absent' -and
+            ($Consumer -cin 'cav08-removal-absent-03','cav08-removal-absent-04') -ne ($Producer -cin 'cav08-removal-03','cav08-removal-04')) { return $false }
+    }
     switch -CaseSensitive ($Scenario) {
         'cavalier-mammoth-cold' { return (Get-KmcPublicPlannedScenario $Producer) -ceq 'cavalier-mammoth-save' }
         'cavalier-public-cold' { return (Get-KmcPublicPlannedScenario $Producer) -ceq 'cavalier-public-create' }
@@ -180,6 +188,7 @@ function Assert-KmcPublicSamePeople($People, $Named) {
 function Get-KmcPublicAdmission([string]$RepoRoot, [string]$PackagePath, $Manifest, [string]$GameRoot, [string]$LabRoot, $BudgetRecord, [string]$Scenario, [string]$ProducerRunId, [string]$ExpectedSha256, [string]$Consumer) {
     Assert-KmcPublicCandidate $RepoRoot $PackagePath $Manifest $GameRoot
     if (Test-KmcPublicScenario $Scenario 'Create') { return $null }
+    if (!(Test-KmcPublicProducer $Scenario $ProducerRunId $Consumer)) { throw 'The public run and its producer do not match.' }
     $source = Get-KmcPublicSource $LabRoot $BudgetRecord $Scenario $ProducerRunId $ExpectedSha256
     Assert-KmcPublicSameCandidate $source $Manifest
     if ($Scenario -ceq 'cavalier-mammoth-cold') {
@@ -523,7 +532,7 @@ function Assert-KmcPublicSkills($Public) {
 function Assert-KmcPublicCreated($Request, $Holder) {
     $public = Read-KmcPublic $Holder 'public'
     Assert-KmcPublicOffer $public
-    if ($Request.runId -ceq 'cav08-public-create-04') { Assert-KmcPublicSkills $public }
+    if ($Request.runId -cin 'cav08-public-create-04','cav08-public-create-05','cav08-public-create-06','cav08-public-base-03','cav08-public-base-04') { Assert-KmcPublicSkills $public }
     $base = [string]$Request.scenario -ceq 'cavalier-public-base'; $mods = @(Read-KmcPublicRows $public 'mods')
     if ($base) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $public 'mods') @('KingmakerMountedCombat')) ('another mod was active: ' + ($mods -join ', ')) }
     else { foreach ($mod in @('CallOfTheWild','KingmakerGunslinger','KingmakerMountedCombat','ProperFlanking2')) { Assert-KmcPublic ($mods -ccontains $mod) ($mod + ' was not active') } }
@@ -925,7 +934,7 @@ function Assert-KmcPublicRequest($Request) {
     Assert-KmcExactProperties $source (@('producerRunId','manual') + $ids) 'public Cavalier source'
     Assert-KmcExactProperties $source.manual @('internalName','fileName','sha256','length','lastWriteTimeUtcTicks','gameId','gameName','area') 'public Cavalier source save'
     $values = @($ids | ForEach-Object { [string]$source.$_ })
-    if (-not (Test-KmcPublicProducer $scenario ([string]$source.producerRunId)) -or [string]$source.manual.fileName -cne (Get-KmcPublicInputLeaf $scenario) -or [string]$source.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+    if (-not (Test-KmcPublicProducer $scenario ([string]$source.producerRunId) ([string]$Request.runId)) -or [string]$source.manual.fileName -cne (Get-KmcPublicInputLeaf $scenario) -or [string]$source.manual.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
         ($older -and [string]$source.manual.sha256 -cne $KmcPublicOlderSha256) -or (-not $older -and [string]$source.manual.internalName -cne $(if ($scenario -ceq 'cavalier-removal-absent') { 'KMC_CLEANUP' } else { 'KMC_CAV' })) -or
         [string]::IsNullOrWhiteSpace([string]$source.manual.internalName) -or [string]::IsNullOrWhiteSpace([string]$source.manual.gameName) -or -not (Test-KmcManifestJsonInteger $source.manual.length) -or [long]$source.manual.length -le 0 -or
         -not [Guid]::TryParse([string]$source.manual.gameId, [ref]$guid) -or $guid -eq [Guid]::Empty -or [string]$source.manual.area -cnotmatch '^[0-9a-f]{32}$' -or @($values | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or @($values | Sort-Object -Unique).Count -ne $values.Count) {

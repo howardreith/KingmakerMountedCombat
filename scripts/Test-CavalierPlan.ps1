@@ -49,10 +49,12 @@ foreach ($row in $manifest.plans) {
     # Additional ids belong to separately reviewed experiments. The launch budget still
     # permits at most two attempts for a selection in any one batch.
     $expectedIds = switch -CaseSensitive ($row.name) {
-        'marks-l12' { '01','02','03','04','05','06' }
-        'lion-share' { '01','02','03','04','05','06' }
-        'lion-keep' { '01','03','04','05','06','07' }
-        'own-save' { '01','02','03','04','05','10','11','12','13' }
+        'marks-l12' { '01','02','03','04','05','06','07' }
+        'lion-share' { '01','02','03','04','05','06','07' }
+        'lion-keep' { '01','03','04','05','06','07','08','09','10','11' }
+        'own-save' { '01','02','03','04','05','10','11','12','13','14','15','16','17' }
+        { $_ -cin 'supreme-l20','gendarme-l20','flame-l5','flame-kills','flame-turns','paw-base','charge-tb','paw-reaction','glory-pair' } { '01','02','03' }
+        { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -60,7 +62,7 @@ foreach ($row in $manifest.plans) {
         $again = [pscustomobject]@{ runId = $id; scenario = 'cavalier-plan'; cavalierPlan = $request.cavalierPlan }
         Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $again }) -and (Get-KmcCavalierPlannedScenario $id) -ceq 'cavalier-plan') "$id uses the same reviewed plan"
     }
-    foreach ($unused in @('02','03','04','05','06' | Where-Object { $_ -cnotin $expectedIds })) {
+    foreach ($unused in @('02','03','04','05','06','08','12','18' | Where-Object { $_ -cnotin $expectedIds })) {
         Check ($null -ne (Reason { Get-KmcCavalierPlanSelection ($prefix + $unused) })) "$($row.name): no undeclared attempt $unused"
     }
     foreach ($field in 'text','manifest','sha256','manifestSha256','name') {

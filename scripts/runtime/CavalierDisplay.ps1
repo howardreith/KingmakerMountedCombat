@@ -61,11 +61,11 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) { return 'cavalier-demanding-eleven' }
     if ($RunId -cin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) { return 'cavalier-demanding-twelve' }
     if ($RunId -cin @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04')) { return 'cavalier-demanding-overlap' }
-    if ($RunId -ceq 'cav02-strike-low-01') { return 'cavalier-strike-low' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Low)) { return 'cavalier-strike-low' }
     if ($RunId -ceq 'cav02-strike-base-01') { return 'cavalier-strike-base' }
     if ($RunId -ceq 'cav02-strike-high-01') { return 'cavalier-strike-high' }
     if ($RunId -cin @('cav02-strike-rider-01','cav02-strike-rider-02')) { return 'cavalier-strike-rider' }
-    if ($RunId -ceq 'cav02-strike-stop-01') { return 'cavalier-strike-stop' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Stop)) { return 'cavalier-strike-stop' }
     if ($RunId -ceq 'cav02-strike-pounce-01') { return 'cavalier-strike-pounce' }
     if ($RunId -cin (Get-KmcStrikeAttempts Save)) { return 'cavalier-strike-save' }
     if ($RunId -cin (Get-KmcStrikeAttempts Cold)) { return 'cavalier-strike-cold' }
@@ -79,9 +79,9 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) { return 'cavalier-challenge-types' }
     if ($RunId -cin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) { return 'cavalier-tactician-share' }
     if ($RunId -cin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) { return 'cavalier-tactician-swift' }
-    if ($RunId -cin @('cav03-tactician-life-01','cav03-tactician-life-02')) { return 'cavalier-tactician-life' }
+    if ($RunId -cin @('cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02')) { return 'cavalier-tactician-life' }
     if ($RunId -cin @('cav03-tactician-combat-01','cav03-tactician-combat-02')) { return 'cavalier-tactician-combat' }
-    if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02')) { return 'cavalier-banner-aura' }
+    if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01')) { return 'cavalier-banner-aura' }
     if ($RunId -cin @('cav03-banner-charge-01','cav03-banner-charge-02')) { return 'cavalier-banner-charge' }
     if ($RunId -cin @('cav03-party-save-01','cav03-party-save-02')) { return 'cavalier-party-save' }
     if ($RunId -cin @(Get-KmcCavalierPlanRuns)) { return 'cavalier-plan' }
