@@ -380,11 +380,12 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
     $commands = @($events.Where({ $_.k -ceq 'command' }))
     $ridden = $Want.do -ceq 'wait' -or (Test-KmcPlanRidden $Run.plan $step)
     if ($charge) {
+        $chargeGuid = if ($ridden) { 'd79eaec224a7a832e738eb81baef9d49' } else { 'c78506dd0e14f7c45a599990e4e65038' }
         $shell = Get-KmcPlanField $Row.result 'command'
         $cast = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $shell }))
         if (!(Test-KmcPlanInteger $shell) -or $shell -le 0 -or $shell -eq $ordered[$actor] -or $cast.Count -ne 1 -or
             $cast[0].type -cne 'UnitUseAbility' -or $cast[0].unit -cne $actor -or $cast[0].to -cne $target -or $cast[0].n -le $issued -or
-            (!$ridden -and $cast[0].ability -cnotlike '*:c78506dd0e14f7c45a599990e4e65038')) { throw "$step lacks its charge shell." }
+            !$cast[0].PSObject.Properties['ability'] -or $cast[0].ability -isnot [string] -or $cast[0].ability -cnotlike "*:$chargeGuid") { throw "$step lacks its charge shell." }
     }
     $rules = @{}
     foreach ($e in $events) {

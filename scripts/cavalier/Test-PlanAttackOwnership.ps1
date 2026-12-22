@@ -119,6 +119,15 @@
         foreach ($cmd in $events.Where({ $_.k -ceq 'command' -and $_.command -eq $row.result.order })) { $cmd.type = 'UnitAttack' }
     } 'lacks the declared attack'
 
+    $terrain = World 'flame-pair'
+    RefuseOrder $terrain 'charge-terrain' 'a missing mounted Charge identity' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.command })[0].PSObject.Properties.Remove('ability')
+    } 'lacks its charge shell' -Full
+    RefuseOrder $terrain 'charge-terrain' 'the stock Charge shell with a paired command' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $row.result.command })[0].ability = 'ChargeAbility:c78506dd0e14f7c45a599990e4e65038'
+    } 'lacks its charge shell' -Full
     $blaze = World 'flame-blaze'
     $why = Reason { ReadWorld $blaze }
     foreach ($foot in 'charge-foot','charge-blazing') {
