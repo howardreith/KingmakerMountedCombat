@@ -124,7 +124,8 @@ $answers = foreach ($ask in @($asked.runs)) {
             default { '' }
         }
         if ($reader) { $names = & $reader $request $game.cavalierIsolatedCold -PassThru; foreach ($name in @($names)) { $passed.Add([string]$name) }; if ($passed.Count -eq 0) { $accepted = $false; $failed.Add('its reader asserted nothing') } }
-        foreach ($observation in @($contract.observations | Where-Object { [string]$_.selection -ceq $scenario })) {
+        $route = if ($scenario -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-mark-cold-0[1-4]\z') { 'mark/reload' } else { $scenario }
+        foreach ($observation in @($contract.observations | Where-Object { [string]$_.selection -ceq $route })) {
             try { Test-KmcVerdictObservation $observation $game $folder; $passed.Add([string]$observation.name) } catch { $failed.Add([string]$observation.name + ': ' + $_.Exception.Message) }
         }
     } catch { $accepted = $false; $passed.Clear(); $failed.Add($_.Exception.Message) }

@@ -54,7 +54,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q02.cold**: owners, animals and ranks after a cold load, and the next level raises the rank.
   - `cavalier-public-cold`: both pairs after a cold load; the next level after a cold load
 - **Q02.twenty**: a level 20 pair after a cold load.
-  - **Open.** Plan own-save saves a level 15 and a level 8 Cavalier. The charter names level 20, so a lower level does not do. Next: Save and load one pair at level 20 the same way.
+  - **Pending.** The mark/reload assertion `mounted at cap` requires the same level 20 rider, animal, native ownership, pair ID, generation and seat after mark-save.
 - **Q02.travel**: a mounted pair from the world map into an encounter.
   - step M2: the pair in the encounter
 - **Q02.remount**: dismounted and mounted again after the arrival.
@@ -340,7 +340,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q11.timed**: a running effect comes back with the time it had left, and ends at that time.
   - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; ends
 - **Q11.mark**: a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart.
-  - **Open.** The new ownership writers sample native save permission on the same frame as the active mark. That observation by itself proves neither a save refusal nor restoration. Retain the nearest legal save, test serialization, and obtain a guarded pending-mark round trip where permitted.
+  - **Pending.** The mark/reload assertion `restored paid sources` follows mark-save through a fresh process. Check two distinct paid sources on one durable foe, remaining uses, native damage and AC terms, replacement refusal and exactly one closure each. If the game refuses the write, preserve its reason and the nearest legal save alongside the separate serializer results.
 - **Q11.respec**: two Cavaliers retrained by the game leave nothing of the class behind.
   - `cavalier-removal`: both retrained
 - **Q11.bench**: a Cavalier and his animal left behind and taken back.

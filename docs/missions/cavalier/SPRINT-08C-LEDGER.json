@@ -153,7 +153,7 @@
         "cause": "technical",
         "reason": "No guarded tool of this repository lets a person play the candidate with every save in a root of its own."
       },
-      "next": "The owner decides whether such a tool is to be built. Until then the step stays open and is not played: SPRINT-08C-PLAY-SHEET.md, \"What is missing\"."
+      "next": "Require save-root isolation before the first native save enumeration. The disposable rehearsal alone cannot admit owner play. See SPRINT-08C-OWNER-REHEARSAL.md."
     },
     {
       "selection": "manual/M2",
@@ -163,7 +163,7 @@
         "cause": "technical",
         "reason": "No guarded tool of this repository lets a person play the candidate with every save in a root of its own."
       },
-      "next": "The owner decides whether such a tool is to be built. Until then the step stays open and is not played: SPRINT-08C-PLAY-SHEET.md, \"What is missing\"."
+      "next": "Require save-root isolation before the first native save enumeration. The disposable rehearsal alone cannot admit owner play. See SPRINT-08C-OWNER-REHEARSAL.md."
     },
     {
       "selection": "manual/M3",
@@ -173,7 +173,7 @@
         "cause": "technical",
         "reason": "No guarded tool of this repository lets a person play the candidate with every save in a root of its own."
       },
-      "next": "The owner decides whether such a tool is to be built. Until then the step stays open and is not played: SPRINT-08C-PLAY-SHEET.md, \"What is missing\"."
+      "next": "Require save-root isolation before the first native save enumeration. The disposable rehearsal alone cannot admit owner play. See SPRINT-08C-OWNER-REHEARSAL.md."
     },
     {
       "selection": "plan/charge-tb",
@@ -323,6 +323,20 @@
       "next": "Load its own Manual and verify exact grants, source, recipient and inactive toggle under the matching roster."
     },
     {
+      "selection": "plan/mark-save",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Write a legal combat Manual with both paid sources and the level 20 riding pair."
+    },
+    {
+      "selection": "mark/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Cold-load that Manual with the same package and inventory, then verify both effects, refusals and expiries."
+    },
+    {
       "selection": "plan/own-save",
       "status": "NOT RUN",
       "attempts": [],
@@ -387,12 +401,6 @@
       "next": "Extend cavalier-isolated-paladin by one Paladin or Ranger level after Cavalier."
     },
     {
-      "point": "Q02.twenty",
-      "cause": "technical",
-      "reason": "Plan own-save saves a level 15 and a level 8 Cavalier. The charter names level 20, so a lower level does not do.",
-      "next": "Save and load one pair at level 20 the same way."
-    },
-    {
       "point": "Q05.defense",
       "cause": "technical",
       "reason": "The target of plan supreme-l20 has no damage reduction. Plan shroud-l15 reads damage reduction, but not under a capstone strike.",
@@ -421,12 +429,6 @@
       "cause": "technical",
       "reason": "Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls.",
       "next": "One charge past a wall under Blaze of Glory, and its refusal."
-    },
-    {
-      "point": "Q11.mark",
-      "cause": "technical",
-      "reason": "The new writer observes the native save permission with a running mark. Permission alone cannot establish a refusal or a round trip.",
-      "next": "Retain the refusal and nearest legal save with a separate serializer test, or verify the pending mark through a supported isolated save and reload."
     },
     {
       "point": "Q11.bench",

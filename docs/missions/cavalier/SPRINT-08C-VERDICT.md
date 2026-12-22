@@ -257,10 +257,10 @@ Open for the owner, if he wants it otherwise: bull rush for the dog on the pair'
 
 ## 9 · What cannot be shown here
 
-- **The screens as a person sees them** (step M1), **a journey into an encounter** (step M2) and **the owner's older campaign with a mounted pair** (step M3). No guarded session exists in
-  which a person could play them without risk to his own saves. Whether one is built is the owner's decision.
-- **Saving in combat with a running mark.** The game itself refuses to save in the middle of some fights. No such refusal has been recorded on a build with the orders: the run that asks for
-  it, keeps the answer and then uses the nearest legal save is still to be written (Q11.mark). The written form is tested offline.
+- **Owner observations M1, M2 and M3 remain pending.** The [disposable rehearsal](SPRINT-08C-OWNER-REHEARSAL.md) checks synthetic rotation, a second process and cleanup.
+  Native startup can still list saves before redirection. Keep the owner's real campaign out of every test.
+- **Saving in combat with a running mark.** The quiet writes cannot establish Q11.mark. The new mark-save writer and its matching cold consumer still need native proof.
+  Retain any actual native refusal and test the nearest legal save separately. The detached serializer checks cannot replace those observations.
 - **All load orders of all optional mods.**
 - Further gaps found while running: Pending qualification.
 

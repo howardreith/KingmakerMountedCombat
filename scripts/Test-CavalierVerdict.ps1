@@ -34,6 +34,25 @@ if ($Ledger) {
 
 . (Join-Path $PSScriptRoot 'cavalier\CavalierVerdictFixture.ps1')
 
+function Check-PaidPair($Change, [bool]$Expected, [string]$Name) {
+    $writer = @{runId='cav08-plan-mark-save-01'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10; lionManual='paid/88'}
+    $writer.shown = @('save','case Q11.mark each rider pays for a distinct Challenge on the one persistent enemy',
+        'case Q02.twenty a mounted level 20 rider saves with the same animal')
+    $cold = @{runId='cav08-mark-cold-01'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11; lionManual=$writer.lionManual}
+    $held = @{'plan/mark-save'=@($writer); 'mark/reload'=@($cold)}
+    & $Change
+    Check ((Test-KmcPaidVerdictPair $held) -eq $Expected) "Paid combat pairing $Name"
+}
+Check-PaidPair {} $true 'same campaign, custody and later load'
+Check-PaidPair { $writer.shown = @('save') } $false 'refuses unproved payment and pair'
+Check-PaidPair { $held['plan/mark-save'] += $writer.Clone() } $false 'refuses ambiguous writers'
+Check-PaidPair { $writer.result='FAIL' } $false 'rejects failed producer'
+Check-PaidPair { $cold.started=10 } $false 'rejects overlap'
+Check-PaidPair { $cold.inventory='b'*64 } $false 'rejects changed loader inventory'
+Check-PaidPair { $cold.lionManual='other/88' } $false 'rejects crossed Manual'
+Check-PaidPair { $cold.runId='cav08-lion-cold-01' } $false 'rejects control'
+Check-PaidPair { $held['plan/mark-save'] += @{runId='cav08-plan-mark-save-02'; result='PASS'; started=30} } $false 'rejects newer unmatched writer'
+
 # The Lion control uses the OWN launcher but can never fill an OWN observation.
 function Check-LionControls($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
     $writer = @{runId='cav08-plan-lion-keep-07'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10; lionManual='full/88'}
