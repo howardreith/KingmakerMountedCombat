@@ -661,13 +661,45 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanReady(UnitEntityData actor, bool fullRound, bool swift = false)
         {
             var mount = PlanMountOf(actor);
+            // Preserve the actual short-circuit order. A missing check wasn't reached. Keep only
+            // bounded observations of the two fights' handoff, including the last refusal on timeout.
+            JObject watch = null, sample = null;
+            if ((string)planDocument?["name"] == "charge-tb" &&
+                (planTrace.Step == "strike-next" || planTrace.Step == "ready-recovery" || planTrace.Step == "mount-last"))
+            {
+                watch = new JObject { ["unit"] = PlanName(actor), ["paired"] = mount != null, ["fullRound"] = fullRound, ["swift"] = swift };
+                plan["steps"].Last["result"]["readiness"] = watch;
+            }
+            bool Check(string key, bool value)
+            {
+                if (sample != null) sample[key] = value;
+                return value;
+            }
+            bool Ready()
+            {
+                if (!Check("idle", actor.Commands.Empty) || mount != null && !Check("mountIdle", mount.Commands.Empty) ||
+                    !Check("handsFree", !actor.AreHandsBusyWithAnimation) || !Check("handsSettled", !GameHandsPending(actor)) ||
+                    !Check("able", actor.IsAbleToAct())) return false;
+                var cooldown = actor.CombatState.Cooldown;
+                if (actor.IsInCombat && CombatController.IsInTurnBasedCombat()) return Check("ownTurnInput", PlanTurnOf(actor));
+                return (!actor.IsInCombat || Check("canActInCombat", actor.CombatState.CanActInCombat)) &&
+                    Check(swift ? "swiftFree" : "standardFree", (swift ? cooldown.SwiftAction : cooldown.StandardAction) <= 0f) &&
+                    (!fullRound || Check("moveFree", cooldown.MoveAction <= 0f) && Check("chargeGone", StrikeBuff(actor) == null));
+            }
             return PlanWait(() =>
             {
-                if (!actor.Commands.Empty || mount != null && !mount.Commands.Empty || actor.AreHandsBusyWithAnimation || GameHandsPending(actor) || !actor.IsAbleToAct()) return false;
-                var cooldown = actor.CombatState.Cooldown;
-                if (actor.IsInCombat && CombatController.IsInTurnBasedCombat()) return PlanTurnOf(actor);
-                return (!actor.IsInCombat || actor.CombatState.CanActInCombat) && (swift ? cooldown.SwiftAction : cooldown.StandardAction) <= 0f &&
-                    (!fullRound || cooldown.MoveAction <= 0f && StrikeBuff(actor) == null);
+                if (watch == null) return Ready();
+                var c = actor.CombatState.Cooldown;
+                sample = new JObject { ["f"] = planTrace.Frame, ["t"] = CavalierPlanTrace.Now, ["seconds"] = elapsedSeconds,
+                    ["combat"] = actor.IsInCombat, ["turnBased"] = CombatController.IsInTurnBasedCombat(),
+                    ["initiative"] = c.Initiative, ["waits"] = actor.CombatState.IsWaitingInitiative,
+                    ["actions"] = new JArray(c.StandardAction, c.MoveAction, c.SwiftAction) };
+                var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+                if (turn != null) sample["turn"] = new JArray(PlanName(turn.Unit), turn.Status.ToString());
+                var ready = Ready();
+                if (watch["first"] == null) watch["first"] = sample;
+                watch[ready ? "accepted" : "lastBlocked"] = sample;
+                return ready;
             }, 40, "a ready " + PlanName(actor));
         }
 

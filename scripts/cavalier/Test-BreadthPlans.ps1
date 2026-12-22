@@ -69,6 +69,25 @@ Alter 'charge-tb' 'charge-pounce' 'a swing of another order, counted as it is' {
 Alter 'charge-tb' 'against the charged foe' 'a trip of somebody else' { param($p) (At $p 'charge-pounce' 'maneuver').to = 'main' }
 Alter 'charge-tb' 'Act 0 of charge-low left' 'a cooldown written anew at the strike' { param($p) $o = (Row $p 'charge-low').result.order; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $o -and $_.phase -ceq 'act' })[0].paid[0] = 5.9 }
 Alter 'charge-tb' 'the difficulty class' 'a save against another difficulty' { param($p) (At $p 'charge-last' 'save').dc -= 1 }
+# charge recovery. Reproduce the original stranded rider in the offline world,
+# including 45 idle game seconds after dismount. No change to the admitted plan.
+$chargeId = 'cav08-plan-charge-tb-01'
+$stranded = ConvertFrom-Json -InputObject (Get-KmcCavalierPlanSelection $chargeId).text
+$stranded.steps = @($stranded.steps | Where-Object { $_.id -cnotlike '*-recovery' -or $_.id -ceq 'quiet-recovery' })
+@($stranded.steps | Where-Object id -eq 'quiet-recovery')[0].count = 45
+Refused (Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, (ConvertTo-Json -InputObject $stranded -Depth 30), '', '', (Test-KmcCleanWriter $chargeId)) }) 'mount-last waited in vain for the spent Standard' 'out-of-combat time cannot recover the first turn'
+$noEncounter = ConvertFrom-Json -InputObject (Get-KmcCavalierPlanSelection $chargeId).text
+$noEncounter.steps = @($noEncounter.steps | Where-Object { $_.id -cnotin 'spawn-recovery','clear-recovery' })
+Refused (Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, (ConvertTo-Json -InputObject $noEncounter -Depth 30), '', '', (Test-KmcCleanWriter $chargeId)) }) 'No cooldown ticks outside combat' 'a full readiness wait cannot drain the spent turn at peace'
+Alter 'charge-tb' 'ordinary Standard paid before recovery' 'the strike was free' { param($p) @($p.events | Where-Object { $_.step -ceq 'strike-next' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' })[0].paid[0] = 0 }
+Alter 'charge-tb' 'spawn-recovery spent turn action 0' 'exploration granted a fresh Standard' { param($p) (Seen $p 'spawn-recovery' 'rider' 'before').actions[0] = 0 }
+Alter 'charge-tb' 't-recovery recovery initiative' 'no recovery foe initiative' { param($p) @($p.events | Where-Object { $_.step -ceq 'spawn-recovery' -and $_.k -ceq 'init' -and $_.by -ceq 't-recovery' })[0].by = 'main' }
+Alter 'charge-tb' 'commands or attacks during recovery' 'an opportunity interrupts the quiet encounter' { param($p) @($p.events | Where-Object { $_.step -ceq 'spawn-recovery' -and $_.k -ceq 'init' -and $_.by -ceq 'main' })[0].k = 'aoo' }
+Alter 'charge-tb' 'recovery in combat' 'six seconds passed at peace' { param($p) (Seen $p 'quiet-recovery' 'rider').combat = $false }
+Alter 'charge-tb' 'initiative complete before quiet round' 'rider still waiting for initiative' { param($p) (Seen $p 'ready-recovery' 'rider').waits = $true }
+Alter 'charge-tb' 'No full round' 'only 5.999 seconds passed' { param($p) $row = Row $p 'quiet-recovery'; $row.done.t = $row.t + 5.999; (Seen $p 'quiet-recovery' 'rider').t = $row.done.t }
+Alter 'charge-tb' 'outside the recovery encounter' 'clock advances beyond the removal' { param($p) $row = Row $p 'quiet-recovery'; $row.done.t += 1; (Seen $p 'quiet-recovery' 'rider').t = $row.done.t }
+Alter 'charge-tb' 'mount-last after recovery action 0' 'remount while Standard still spent' { param($p) (Seen $p 'mount-last' 'rider' 'before').actions[0] = 6 }
 Wide 'orders-gendarme' 'mastery-twice' 'charge-sword' 'the mount''s Strength counts twice'
 Wide 'orders-gendarme' 'mastery-early' 'weapon bonus over' 'the mount''s Strength stands in the weapon''s statistics too'
 Wide 'orders-gendarme' 'glory-self' 'holds not exactly one attack of second' 'his own critical hit gives him another attack'
