@@ -161,10 +161,12 @@ namespace KingmakerMountedCombat.Integration
                     return false;
                 }
                 // A companion's turn takes as long as the player likes. The surprise round itself bounds that wait.
-                if (Game.Instance.TurnBasedCombatController.CurrentTurn != null) owner.WaitStarted = null;
-                if (turn == MountedChargeOpeningTurn.Lost || OpeningExpired(owner))
+                var current = Game.Instance.TurnBasedCombatController.CurrentTurn;
+                if (current != null) owner.WaitStarted = null;
+                if (turn == MountedChargeOpeningTurn.Lost || OpeningExpired(owner, MountedChargeOpening.TurnWait))
                     return LoseOpeningCharge(owner, MountedChargeOpening.NoOpeningTurn);
-                var obstacle = MountedChargePolicy.OpeningObstacle(CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true));
+                var obstacle = MountedChargePolicy.OpeningObstacle(CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true),
+                    current != null && current.Unit != owner.Rider);
                 if (obstacle != null) return LoseOpeningCharge(owner, MountedChargeSafetyPolicy.PresentPublicReason(obstacle));
             }
             if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Game.Instance.TimeController.GameTime.TotalSeconds;

@@ -18,11 +18,14 @@ namespace KingmakerMountedCombat.Domain
 
         // Seconds. Native starts the battle on its next combat tick; a longer wait means that nothing answers the charge.
         public const double BattleWait = 3d;
+        // The time without any unit's turn before the rider's: the start window, the scrolling and initiatives that pass.
+        public const double TurnWait = 30d;
         // All the time native would have ended the opening turn and the charge kept it open: the gaps between ride and strikes.
         public const double TurnHold = 12d;
 
         public const string BattleBeganFirst = "The battle began before the charge did. Order the charge again on the rider's turn.";
         public const string NoBattle = "The charge did not start: no battle began.";
+        public const string Interrupted = "The charge was interrupted before the rider's turn. Order it again on the rider's turn.";
         public const string NoOpeningTurn = "The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn.";
 
         public MountedChargeOpening(object player, object shell, bool turnBased = false)
@@ -33,7 +36,8 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // Native usually lets the unit that opened the battle act first, but can pass that place to a companion. The rider then
-        // acts later in the same surprise round, and the running ability is still there: native never interrupts it.
+        // acts later in the same surprise round, with the ability still running. Only if that companion opens with an offensive
+        // action of its own does native interrupt every other party member's ability, the ordinary Charge included.
         public static MountedChargeOpeningTurn DecideTurn(bool riderTurnActing, bool riderSurprising) =>
             riderTurnActing ? MountedChargeOpeningTurn.Ready :
                 riderSurprising ? MountedChargeOpeningTurn.Waiting : MountedChargeOpeningTurn.Lost;
@@ -166,26 +170,18 @@ namespace KingmakerMountedCombat.Domain
             return new MountedChargeAvailability(false, reason, code);
         }
 
-        // While a turn-based opener waits for its turn: the reason why its target or lane can no longer be charged, or null. It
-        // must end then. Once native prepares the turn it charges the running ability, whether or not the charge is possible.
-        public static string OpeningObstacle(MountedChargeRequest request)
+        // While a turn-based opener waits for its turn: the reason why it can no longer be delivered, or null. It must end then.
+        // Once native prepares the turn it charges the running ability, whether or not the charge is possible. During another
+        // unit's turn only the loss of the target counts: somebody who crosses the lane may be gone by the rider's turn.
+        public static string OpeningObstacle(MountedChargeRequest request, bool othersTurn)
         {
-            if (request == null) return null;
+            if (othersTurn && request.TargetValid && request.TargetHostile) return null;
+            // What the rider's own turn grants or decides.
             request.TurnBased = false;
-            request.RiderCanActInCombat = true;
+            request.RiderCanActInCombat = request.DeliveringOwnShell = request.MountCommandsIdle = true;
+            request.AlreadyActiveCommand = false;
             var result = Evaluate(request);
-            switch (result.RejectionCode)
-            {
-                case MountedCombatRejectionCode.TargetInvalid:
-                case MountedCombatRejectionCode.TargetNotVisible:
-                case MountedCombatRejectionCode.TargetNotHostile:
-                case MountedCombatRejectionCode.TargetNotAttackable:
-                case MountedCombatRejectionCode.OutsideSupportedRange:
-                case MountedCombatRejectionCode.NoPath:
-                    return result.Reason;
-                default:
-                    return null;
-            }
+            return result.IsAllowed ? null : result.Reason;
         }
 
         public static MountedChargeAvailability Evaluate(MountedChargeRequest request)

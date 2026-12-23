@@ -160,7 +160,7 @@ prepared, and nothing had been worked out for a paid charge in between.
 3. The game gives the rider the opening turn in the surprise round. If it gives that place to a companion, the charge waits for
    the rider's own surprise turn. The mount is prepared with the rider, as on any shared turn.
 4. The ordinary turn-based rules decide the charge again. The mount carries it, the rider strikes, the mount attacks once.
-5. The game ends that turn by itself, as it does for the ordinary Charge. The mod keeps it open only while the ride or one of
+5. The game ends the opening turn by itself, as it does for the ordinary Charge. The mod keeps it open only while the ride or one of
    the two strikes is still under way, and adds 12 s to it at most.
 
 The mod gives no turn, action or initiative and clears no cooldown.
@@ -175,12 +175,15 @@ case, a turn that comes later is a full one, because the game clears the cooldow
 | An enemy notices the party before the ability has started | The battle began before the charge did. Order the charge again on the rider's turn. |
 | No battle begins within 3 s | The charge did not start: no battle began. |
 | There is no surprise round, or it ends without a turn for the rider | The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn. |
-| A companion acts first and fells the target or blocks the lane | The rule's own message. The rider's turn stays free |
+| A companion acts first and fells the target, or stands in the lane when the rider's turn comes | The rule's own message. The rider's turn stays free |
+| A companion opens the battle with its own attack or hostile ability | The charge was interrupted before the rider's turn. Order it again on the rider's turn. |
 | The charge becomes impossible at the very moment of the rider's turn | The rule's own message. The game has already charged the action by then, so that turn is spent |
 
 **Who acts first.** The game gives the first place to one unit: the first in its own list that has an unfinished attack or
 ability, or that seems to have just opened a fight. It compares only the seconds of that time, not the minutes, so by itself it
-can pick a companion or the mount about one time in ten. KingmakerBugfixes corrects the comparison. The charge works either way.
+can pick a companion or the mount about one time in ten. KingmakerBugfixes corrects the comparison. The charge then waits for
+the rider's own surprise turn. If a companion who was already ordered to attack opens the battle, the game cancels the pending
+abilities of all other party members, the ordinary Charge included. The Mounted Charge ends then too, unspent and with a message.
 
 **Differences from the ordinary Charge.**
 

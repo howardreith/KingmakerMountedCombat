@@ -594,7 +594,7 @@ class Controller
         // Native decides whether there is a surprise round, and who acts first in it.
         game.TurnBasedCombatController.Surprise = which != "no surprise round";
         game.GameTime = TimeSpan.FromSeconds(4);
-        if (which == "companion first" || which == "target falls to a companion" || which == "companion blocks the lane")
+        if (which == "companion first" || which == "target falls to a companion" || which == "companion blocks the lane" || which == "companion attacks first")
         {
             Check(iterator.MoveNext() && iterator.Current == null, "TB opener waits for the first turn " + which);
             game.TurnBasedCombatController.CurrentTurn = new TurnController { Unit = new UnitEntityData(), IsActing = true };
@@ -603,8 +603,23 @@ class Controller
                 game.GameTime = TimeSpan.FromSeconds(second);
                 if (!iterator.MoveNext() || service.Attempts != 0) throw new Exception("TB opener gave up during a companion's turn");
             }
+            routeClear = false;
+            Check(iterator.MoveNext(), "TB opener keeps its charge while somebody crosses the lane " + which);
+            routeClear = true;
+            if (which == "companion attacks first")
+            {
+                // TurnBasedCommandCancelController interrupts the ability of every other party member, whatever it says of itself.
+                shell.Interrupt(true);
+                Check(!iterator.MoveNext() && service.Delivered == 0, "TB opener delivers nothing once interrupted");
+                settle();
+                Check(!HasChargeOwnership && slots.Standard == null && Warnings.Single() == MountedChargeOpening.Interrupted && !HoldsOpeningShell, "TB opener explains the interruption: " + string.Join("|",Warnings));
+                UpdateChargeCleanup();
+                Check(Warnings.Count == 1, "TB opener explains the interruption once");
+                return;
+            }
             if (which != "companion first")
             {
+                if (which == "companion blocks the lane") game.TurnBasedCombatController.CurrentTurn = null;
                 if (which == "target falls to a companion") enemy.IsConscious = false; else routeClear = false;
                 Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Count == 1 && Warnings[0].Contains(which == "target falls to a companion" ? "living target" : "obstructed"),
                     "TB opener ends before its turn is charged: " + which + ": " + string.Join("|",Warnings));
@@ -631,7 +646,9 @@ class Controller
             // The clock runs only while no unit has its turn.
             game.TurnBasedCombatController.CurrentTurn = null;
             Check(iterator.MoveNext(), "TB opener waits between turns");
-            game.GameTime = TimeSpan.FromSeconds(16);
+            game.GameTime = TimeSpan.FromSeconds(29);
+            Check(iterator.MoveNext(), "TB opener waits through slow initiatives");
+            game.GameTime = TimeSpan.FromSeconds(40);
             Check(!iterator.MoveNext() && Warnings.Single() == MountedChargeOpening.NoOpeningTurn && service.Delivered == 0, "TB opener wait is bounded");
             settle(); Check(!HasChargeOwnership && shell.IsFinished, "TB opener bounded wait leaves nothing");
             return;
@@ -676,7 +693,7 @@ class Controller
     }
     static int Main()
     {
-        foreach (var which in new[] { "opening turn","battle first","real-time order","no battle","target fell","ability ended","mode off","no surprise round","companion first","target falls to a companion","companion blocks the lane",
+        foreach (var which in new[] { "opening turn","battle first","real-time order","no battle","target fell","ability ended","mode off","no surprise round","companion first","target falls to a companion","companion blocks the lane","companion attacks first",
             "never acts","stop","blocked" })
         {
             Game.Instance = new Game();
