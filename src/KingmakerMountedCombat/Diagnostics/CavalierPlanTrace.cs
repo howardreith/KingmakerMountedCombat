@@ -174,8 +174,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     instruction.operand = Here(nameof(ForcedCall));
                     sites++;
                 }
-                if (member?.DeclaringType == typeof(Rulebook) && member.Name == "Trigger" &&
-                    member is MethodInfo trigger && trigger.ReturnType == typeof(RuleAttackWithWeapon))
+                if (TriggersAttack(member))
                 {
                     yield return new CodeInstruction(OpCodes.Dup);
                     yield return new CodeInstruction(OpCodes.Ldarg_0);
@@ -196,6 +195,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             if (sites != 1) throw new MissingMethodException("The native forced opportunity path changed.");
+        }
+
+        // Native's own trigger of the weapon rule, or another mod's static stand-in that takes and returns the same rule (Proper Flanking 2
+        // may perform a maneuver there instead). Either way the rule is the one value on the stack.
+        private static bool TriggersAttack(MethodBase member)
+        {
+            if (!(member is MethodInfo call) || !call.IsStatic || call.ReturnType != typeof(RuleAttackWithWeapon)) return false;
+            var taken = call.GetParameters();
+            return taken.Length == 1 && taken[0].ParameterType == typeof(RuleAttackWithWeapon);
         }
 
         private static void Accepted()
