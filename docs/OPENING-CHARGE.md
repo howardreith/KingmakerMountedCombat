@@ -1,5 +1,8 @@
 # Opening Charge on a mounted pair
 
+Later change, 23 December 2026: the surprise-round restriction described below is lifted and the mount attacks once after the
+rider's strike. See [CHARGE-INTERACTIONS-SURPRISE.md](CHARGE-INTERACTIONS-SURPRISE.md).
+
 ## Completion decision, 22 December 2026 UTC
 
 **#119 READY WITH DOCUMENTED LIMITATIONS.** The repaired opener survived combat entry in running and paused real time. Qualify this change independently of [the blocked melee draft](https://github.com/howardreith/KingmakerMountedCombat/pull/118). Keep both drafts open pending the owner's decision.

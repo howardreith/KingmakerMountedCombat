@@ -1,5 +1,8 @@
 # Mudleaf: a mounted rider's skill-check click brings the pair to the plant (2026-12-12, owner mission)
 
+Later change, 23 December 2026: the allowlist of ordinary actions described below no longer decides whether a check is carried.
+See [CHARGE-INTERACTIONS-SURPRISE.md](CHARGE-INTERACTIONS-SURPRISE.md).
+
 Owner task (the mission file `Kingmaker-Mounted-Combat-Mudleaf-Mission.md` in the lab): a mounted rider can move normally,
 but clicking a reachable Mudleaf from a distance does not bring the pair to it. One ordinary click must take the pair into
 range and let Kingmaker resolve the original interaction exactly once; the rider stays mounted; a failed Lore (Nature) roll
