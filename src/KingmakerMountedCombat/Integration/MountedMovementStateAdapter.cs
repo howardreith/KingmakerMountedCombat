@@ -394,8 +394,10 @@ namespace KingmakerMountedCombat.Integration
                 inputTurn.EnabledFiveFootStep, inputTurn.EnabledSingleActionMove,
                 forced, nearEnd,
                 SettingsRoot.Instance.AutoStopAfterFirstMoveAction.CurrentValue, out debit);
-            // A forced line reaches here only as a charge, whose native shell paid for its caster and not for this mover.
-            if (forced) debit = deltaTime;
+            // A forced line reaches here only as a charge, whose native shell paid for its caster and not for this mover. The
+            // record never takes the Standard the mount strikes with after the charge (MountedChargeTravelPolicy).
+            if (forced) debit = MountedChargeTravelPolicy.MoveDebit(deltaTime, used, mount.IsSurprising() && !mount.IsActingSurpriseCommands(),
+                mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered));
             // Round 16: the approved duration is returned and debited unchanged (it lies within the frame and Remaining; NearTheEnd's borrowed
             // time is excluded for it). A difference is reported, never silently absorbed.
             if (gatedTick && deltaTime != approvedTick) endpointDetail += ";approvedTickAltered=" + approvedTick.ToString("R") + "->" + deltaTime.ToString("R");

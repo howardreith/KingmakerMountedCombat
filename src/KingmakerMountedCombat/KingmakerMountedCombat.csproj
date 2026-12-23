@@ -895,6 +895,9 @@
     <Compile Include="Diagnostics\DiagnosticQueuedMountWindow.cs" />
     <Compile Include="Domain\MountedChargeSafetyPolicy.cs" />
     <Compile Include="Domain\MountedChargePolicy.cs" />
+    <Compile Include="Domain\MountedChargeFollowThrough.cs" />
+    <Compile Include="Integration\MountedCombatController.ChargeFollowThrough.cs" />
+    <Compile Include="Integration\MountedCombatController.Interactions.cs" />
     <Compile Include="Domain\MountedChargeRequestPolicy.cs" />
     <Compile Include="Domain\MountedChargeApplicationTransaction.cs" />
     <Compile Include="Domain\MountedChargeCompensation.cs" />

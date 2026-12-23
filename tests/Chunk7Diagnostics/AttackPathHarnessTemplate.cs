@@ -366,6 +366,8 @@ namespace Kingmaker.EntitySystem.Entities
         // Native UnitCondition.DisableAttacksOfOpportunity and ImmuneToAttackOfOpportunity (read by UnitCombatState.AttackOfOpportunity).
         public bool DisableAttacksOfOpportunity, ImmuneToAttackOfOpportunity;
         public bool IsUnconscious => !IsConscious;
+        public bool Staggered;
+        public bool HasCondition(Kingmaker.UnitLogic.UnitCondition condition) => condition == Kingmaker.UnitLogic.UnitCondition.Staggered && Staggered;
     }
 
     public sealed class UnitDescriptor
@@ -451,6 +453,9 @@ namespace Kingmaker.EntitySystem.Entities
         public float CurrentSpeedMps { get { if (CurrentSpeedFault != null && CurrentSpeedFault(this)) { CurrentSpeedFault = null; throw new InvalidOperationException("simulated CurrentSpeedMps getter failure"); } return CombatSpeedMps; } }
         public bool MoveRestricted;
         public bool IsMoveActionRestricted() => MoveRestricted;
+        public bool Surprising;
+        public bool IsSurprising() => Surprising;
+        public bool IsActingSurpriseCommands() => false;
         public bool UsedStandardAction() => !HasStandard || CombatState.Cooldown.StandardAction > 0f;
         public bool IsAbleToAct() => Descriptor.State.CanAct;
         // PR #70 R1-F9: an ordinary (full) plan whose first attack uses another weapon than a single attack would.
@@ -679,6 +684,7 @@ namespace Kingmaker.Enums
     public enum Concealment { None, Partial, Total }
 }
 
+namespace Kingmaker.UnitLogic { public enum UnitCondition { Staggered } }
 namespace Kingmaker.UnitLogic.Parts
 {
     using Kingmaker.EntitySystem.Entities;
@@ -2336,6 +2342,20 @@ namespace Harness
         private bool groundOrderRiderToMount;
         internal int DisplaceRiderObjectOrdersCount { get; private set; }
         private void DisplaceRiderObjectOrders(string newerOrder) { DisplaceRiderObjectOrdersCount++; }
+        /* CONTROLLER_ORDER_IDENTITY */
+        /* CONTROLLER_CHARGE_BEGIN */
+        // The charge record is a log only; the drain and its hand-over call run in the opening-charge harness.
+        private void ObserveChargeStrike(MountedPairAttackCommand command, bool orderOwned, MountedAttackEndCause cause) { }
+        private void AbandonDrainedCharge(string reason) { }
+        internal string ChargeHandOver(UnitEntityData target)
+        {
+            var turnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
+            var reason = BeginChargeFollowThrough(relationship.Rider, relationship.Mount, target,
+                turnBased ? Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn : null, turnBased, 41);
+            if (reason != null && IsChargeFollowThroughOrder) ClearStockAttackIntent("charge follow-through: " + reason, false);
+            return reason;
+        }
+        internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
         internal string LastGroundMoveResult { get; private set; }
         internal string LastGroundMoveExecutorId { get; private set; }
@@ -6401,6 +6421,45 @@ namespace Harness
                 var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
                 if (horse != null && horse.IsStarted && !horse.IsActed) horse.ActEventDue = true;
                 NativeTick(world, world.Horse);
+            }
+        }
+
+        // The mount's attack after a delivered Mounted Charge, through the production hand-over, drive, dispatch plan, submission, wrapper and
+        // terminal settlement. The rider's strike is spent; the horse has a two-attack routine and must make exactly one attack.
+        private static void ChargeFollowThrough()
+        {
+            foreach (var turnBased in new[] { true, false })
+            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "horse spent" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(3.5f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
+                world.Rider.WeaponRange = 3.0f;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                var b = kase == "target fell, B in reach" ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
+                var controller = Controller7(world, turnBased);
+                if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting;
+                var wrappers = RecordHorseWrappers(world);
+                world.Rider.HasStandard = false;
+                if (kase == "horse spent") world.Horse.HasStandard = false;
+                if (kase.StartsWith("target fell")) Fall(world.Target);
+                var start = world.Horse.Position;
+                var reason = controller.ChargeHandOver(world.Target);
+                var logged = reason == null ? controller.LoggedOrder : "<none>";
+                DriveHorse(world, controller, 8);
+                var waited = wrappers.Count == 0 && controller.HasStockAttackIntent;
+                if (kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; DriveHorse(world, controller, 8); }
+                // Whatever recovers afterwards, the finished order starts nothing more.
+                var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
+                var ended = !controller.HasStockAttackIntent;
+                world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
+                for (var tick = 0; tick < 4; tick++) { controller.Drive(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                var strikes = kase == "target stands" || kase == "target fell, B in reach" || kase == "horse spent" && !turnBased;
+                var expected = b ?? world.Target;
+                var label = "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": reason " + (reason ?? "<none>") + ", horse wrappers " + wrappers.Count +
+                    ", strikes " + struck.Count + ", order ended " + ended + ", rider acts " + UnitAttack.Acts(world.Rider) + ", warnings " + controller.Warnings.Count + ", logged" + logged;
+                Check((reason == null) == strikes && ended && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == expected) &&
+                    UnitAttack.Acts(world.Rider) == 0 && controller.Warnings.Count == 0 && world.Horse.Position.Equals(start) &&
+                    (kase != "horse spent" || turnBased || waited) &&
+                    (!strikes || logged.Contains("orderId=41;") && logged.Contains(b != null ? "origin=carried-past-fallen-target;" : "origin=charge-follow-through;")), label);
             }
         }
 
@@ -21114,6 +21173,7 @@ namespace Harness
             try { RangedPairFollowThroughLifecycle(); } catch (Exception exception) { Check(false, "ranged pair follow-through lifecycle threw " + exception); }
             try { MountedRangedProvocation(); } catch (Exception exception) { Check(false, "mounted ranged provocation threw " + exception); }
             try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
+            try { ChargeFollowThrough(); } catch (Exception exception) { Check(false, "charge follow-through threw " + exception); }
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }
             try { Alpha8PartnerCursor(); } catch (Exception exception) { Check(false, "PR #75 partner cursor threw " + exception); }
             try { Alpha8ArrivalFacing(); } catch (Exception exception) { Check(false, "alpha.8 arrival facing threw " + exception); }

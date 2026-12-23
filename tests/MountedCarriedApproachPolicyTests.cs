@@ -84,10 +84,11 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "A targetless click moved the mount.");
             npc.HasTargetUnit = true;
             npc.PlayerOrder = table.PlayerOrder = false;
-            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.None && Kind(table) == MountedCarriedCommandKind.None, "Scripted order carried.");
+            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.None, "Scripted order carried.");
+            TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "An unmarked table order is an ordinary check, not a kingdom entry.");
             table.PlayerOrder = true;
             table.ComponentTeleport = true;
-            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(table), "Table marker bypassed teleport exclusion.");
+            TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "Table marker turned a passage into a kingdom entry.");
         }
 
         private static void CarriesRiderAbilityAndTrap()

@@ -878,7 +878,8 @@ namespace KingmakerMountedCombat.Integration
                     HandleCommandTerminal,
                     allowApproach,
                     // PR #70 R1-F6 (round 7): a provisional order is the ordinary order it may become (the plan its click proved).
-                    !ordinaryIntent && provisional == null);
+                    // A charge ends with exactly one attack of the mount, never its full routine.
+                    !ordinaryIntent && provisional == null || ordinaryIntent && IsChargeFollowThroughOrder);
                 command.NativePartnerMovement = settings.EnablePairedActivation;
                 if (ordinaryIntent)
                 {
@@ -981,6 +982,7 @@ namespace KingmakerMountedCombat.Integration
                     "; actorId=" + actionActor.UniqueId +
                     "; targetId=" + target.UniqueId +
                     "; commandOwner=" + command.Executor.UniqueId +
+                    DescribeOrder(ordinaryIntent, provisional) +
                     "; feedback=" + LastFeedback);
                 return MountedCombatClickResult.HandledAccepted;
             }
@@ -1066,7 +1068,10 @@ namespace KingmakerMountedCombat.Integration
             }
 
             ObserveEngagementProgress();
+            HandOverDrainedCharge();
             TryDriveStockAttackIntent();
+            SettleChargeRecord();
+            SettleObservedInteractions();
             // R12-F4 (round 13): outstanding owned cleanup keeps being retried after a dismount or a refused teardown.
             if (HasOutstandingCleanup) TrySettleOutstandingCleanup();
         }
@@ -1610,6 +1615,8 @@ namespace KingmakerMountedCombat.Integration
             public UnitMoveTo CarrierMove;
             public MountedFirstTickProposalState State;
             public string GeometryDeferral;
+            // The id this order logs (IntentOrderId); the intent it becomes keeps it.
+            public long OrderId;
             public bool Retired;
             public string Detail = "<pending>";
             public float AllowedMetres = float.NaN;
@@ -2779,6 +2786,7 @@ namespace KingmakerMountedCombat.Integration
             }
             if (chargeOwner != null && !TryDrainChargeOwnership(reason))
                 throw new InvalidOperationException("Mounted charge cleanup remains owned: " + ChargeCleanupStatus);
+            AbandonDrainedCharge(reason);
             // PR #70 R1-F6 (rounds 6-9): a pending provisional order ends refused with its exact command and carrier (a commit never runs
             // CancelCore since round 9).
             RetireFirstTickProposal("cancelled: " + reason);
@@ -2965,6 +2973,8 @@ namespace KingmakerMountedCombat.Integration
             var click = StockClickTargetCanContinue(principal, target, stockIntent.TargetUnconsciousWhenOrdered, out var orderedWhileUnconscious)
                 ? ObserveStockClick(target, turn, ownerIsMount, rider, mount, weapon, mountWeapon, (int)action)
                 : MountedStockClick.NewRequest;
+            // Real time: the player's click on the charged enemy is a full order of the pair, not the mount's one owed attack.
+            if (!turnBased && IsChargeFollowThroughOrder) click = MountedStockClick.NewRequest;
             if (turnBased && !ownerIsMount && clickProof != null && clickProof.FirstTick && click != MountedStockClick.Continue)
             {
                 BeginProvisionalOrder(principal, target, turn, clickProof);
@@ -3096,6 +3106,7 @@ namespace KingmakerMountedCombat.Integration
                 stockIntentCommand = command;
                 stockIntent.ObserveDispatch(false);
                 StockAttackRiderDispatchCount++;
+                BindIntentOrder(p.OrderId);
                 var ownGeneration = generation;
                 command.OwnCommandIssuing = issued => retainedOrder.RecordOwnIssued(ownGeneration, issued);
                 command.RetainedOrderSupersededCheck = () => retainedOrder.Superseded(ownGeneration);
@@ -4744,6 +4755,8 @@ namespace KingmakerMountedCombat.Integration
                 LastFeedback = "Open an approached door during the rider's turn.";
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.WrongTurn };
                 logger.Info("Rejected mounted door interaction (nothing replaced): " + LastFeedback);
+                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, "not the rider's turn");
+                WarnPlayer(LastFeedback, MountedCombatRejectionCode.WrongTurn);
                 return false;
             }
             if (!MountedDoorApproachPolicy.PlanMutates(plan))
@@ -4752,6 +4765,9 @@ namespace KingmakerMountedCombat.Integration
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
                 if (plan == MountedDoorAdmissionPlan.RetainSameDoor) DoorInteractionRetainedClickCount++;
                 logger.Info(LastFeedback);
+                var retained = plan == MountedDoorAdmissionPlan.RetainSameDoor;
+                ObserveDoorDecision(exactDoor, retained ? MountedInteractionDecision.Carried : MountedInteractionDecision.Declined, disposition.ToString());
+                if (!retained) WarnPlayer(LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
                 return false;
             }
 
@@ -4809,6 +4825,8 @@ namespace KingmakerMountedCombat.Integration
                 LastFeedback = MountedDoorApproachPolicy.Feedback(disposition, MountDisplayName);
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
                 logger.Warning("Mounted door interaction replacement did not free the pair: plan=" + plan + "; " + LastFeedback);
+                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, disposition.ToString());
+                WarnPlayer(LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
                 return false;
             }
 
@@ -4833,6 +4851,7 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Mounted door interaction routed: riderId=" + relationship.Rider.UniqueId +
                 "; mountId=" + relationship.Mount.UniqueId +
                 "; door=" + exactDoor.name + "; feedback=" + LastFeedback);
+            ObserveDoorDecision(exactDoor, MountedInteractionDecision.Carried, "door approach");
             return true;
         }
 
@@ -5179,6 +5198,7 @@ namespace KingmakerMountedCombat.Integration
             }
             LastOutcome = outcome;
             finishedCommandPendingSweep = command;
+            TryContain("Charge strike record", () => ObserveChargeStrike(command, stockIntentOwned, outcome.EndCause));
             if (activeCommand == command && !command.ChargeMode)
             {
                 activeCommand = null;
@@ -5434,37 +5454,19 @@ namespace KingmakerMountedCombat.Integration
 
         internal long CarriedApproachReplacedTravelCount { get; private set; }
 
-        // Exact native component types only: a derived chest, loot, skill-check or door type is "Other" and stays native.
+        // What the object does when it completes never decides whether its approach is carried; Direct interactions, which act
+        // at once from any distance, are the one kind of map object that stays native.
         // A corpse click is the exact native UnitLootUnit (a Standard command on the dead unit, ApproachRadius 1 m,
-        // opened by its own OnAction); a derived command type stays native. Mudleaf mission: an ordinary exact
-        // InteractionSkillCheck of type Approach is carried; the decision is MountedCarriedInteractionClassifier's.
+        // opened by its own OnAction); a derived command type is declined. The decision is
+        // MountedCarriedInteractionClassifier's.
         internal static MountedCarriedInteractionClass ClassifyCarriedInteraction(UnitCommand command, UnitInteractWithObject interaction)
         {
             return MountedCarriedInteractionClassifier.Classify(MountedCarriedInteractionFactReader.Read(command, interaction));
         }
 
-        // Mudleaf mission diagnostic: an exact skill-check order of this rider that stays native says why, once per command
-        // and at most SkillCheckNativeNoticeLimit times a session. Read only; it never changes the decision.
-        private const int SkillCheckNativeNoticeLimit = 32;
-        private static int skillCheckNativeNoticeCount;
-        private UnitCommand lastSkillCheckNativeNotice;
-
-        // Codex round 3 F3: the facts and detail are the deciding read's, so the logged refusal is the one that sent the tick native.
-        private void NoteSkillCheckLeftNative(UnitCommand command, UnitInteractWithObject interaction, MountedCarriedInteractionFacts facts, string found)
-        {
-            if (interaction == null || ReferenceEquals(lastSkillCheckNativeNotice, command) || command.Executor != relationship.Rider ||
-                relationship.State != RelationshipState.Mounted || skillCheckNativeNoticeCount >= SkillCheckNativeNoticeLimit) return;
-            lastSkillCheckNativeNotice = command;
-            var refusal = facts.ExactInteractWithObject ? MountedCarriedInteractionClassifier.SkillCheckRefusal(facts) : "not an exact interaction command";
-            if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck || refusal == null) return;
-            skillCheckNativeNoticeCount++;
-            TryLog(() => "Mounted skill check left to the native approach: refusal=" + refusal +
-                (found != null ? "; action=" + found : string.Empty) + "; riderId=" + relationship.Rider.UniqueId +
-                "; target=" + interaction.Interaction.name + "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") + ".");
-        }
-
         // Called from the TickApproaching prefix for every unstarted native command. Returns true when the mount
-        // approaches for the rider's own command this tick and the native rider approach must be skipped; false
+        // approaches for the rider's own command this tick (or an interaction nobody can carry was just declined, see
+        // SettleUncarriedInteraction) and the native rider approach must be skipped; false
         // leaves the native code untouched (not a carried command, the command is in range, or another pair
         // operation owns the mount, in which case the command waits natively exactly as before).
         internal bool TryTickCarriedApproach(UnitCommand command, bool relationshipControlShell)
@@ -5496,10 +5498,7 @@ namespace KingmakerMountedCombat.Integration
                 if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, command) && !command.IsStarted && !command.IsFinished &&
                     !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick)
                     ReleaseCarriedApproach("command no longer carried");
-                if (kind == MountedCarriedCommandKind.None && interaction != null && !command.IsStarted && !command.IsFinished &&
-                    !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick)
-                    NoteSkillCheckLeftNative(command, interaction, facts, readDetail);
-                return false;
+                return SettleUncarriedInteraction(command, interaction, facts, readDetail);
             }
             if (carriedApproach != null && !ReferenceEquals(carriedApproach.Command, command))
             {
@@ -5513,6 +5512,7 @@ namespace KingmakerMountedCombat.Integration
                     pendingDoorSettlement?.RecoveryMove != null)
                 {
                     LastCarriedApproachObservation = "deferred: another pair operation owns the mount";
+                    ObserveInteraction(command, interaction, MountedInteractionDecision.Deferred, "another pair operation owns the mount", facts, readDetail);
                     return false;
                 }
                 // F4 review MAJOR-1: a new ordinary chest/loot order (Mudleaf mission: or ordinary skill check; one eligibility
@@ -5544,6 +5544,7 @@ namespace KingmakerMountedCombat.Integration
                 if (MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(relationship.Mount?.Commands, null))
                 {
                     LastCarriedApproachObservation = "deferred: another command owns the mount's movement";
+                    ObserveInteraction(command, interaction, MountedInteractionDecision.Deferred, "another command owns the mount's movement", facts, readDetail);
                     return false;
                 }
                 // A settlement still sampling the last door click yields to the pair's new movement intent.
@@ -5559,11 +5560,12 @@ namespace KingmakerMountedCombat.Integration
                 LastCarriedApproachOutcome = null;
                 LastFeedback = MountedCarriedApproachPolicy.Feedback(kind, MountDisplayName);
                 LastCarriedApproachObservation = "bound: " + command.GetType().Name;
+                ObserveInteraction(command, interaction, MountedInteractionDecision.Carried, kind.ToString(), facts, readDetail);
                 // Codex round 1 note: the diagnostic line is formatted inside the guarded logger.
                 TryLog(() => "Mounted carried approach bound: kind=" + kind + "; command=" + command.GetType().Name +
                     "; riderId=" + relationship.Rider.UniqueId + "; mountId=" + relationship.Mount.UniqueId +
                     "; target=" + (command.TargetUnit?.UniqueId ?? interaction?.Interaction?.name ?? "<point>") +
-                    (kind == MountedCarriedCommandKind.SkillCheckInteraction
+                    (interaction?.Interaction is InteractionSkillCheck
                         ? "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") +
                           "; skill=" + ((InteractionSkillCheck)interaction.Interaction).Skill
                         : string.Empty) +
@@ -5742,7 +5744,12 @@ namespace KingmakerMountedCombat.Integration
                 CarriedApproachExhaustedCount++;
                 LastFeedback = MountedCarriedApproachPolicy.ExhaustedFeedback(
                     MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName, outcome.TerminalReason);
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.NoPath };
+                WarnPlayer(LastFeedback, MountedCombatRejectionCode.NoPath);
+            }
+            else if (outcome.NativeApproachEndSignalled && !outcome.Satisfied)
+            {
+                var shortEnd = MountedCarriedApproachPolicy.ShortEndFeedback(MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
+                if (shortEnd != null) WarnPlayer(shortEnd, MountedCombatRejectionCode.NoPath);
             }
             LastCarriedApproachObservation = "released: " + outcome.Result + "; satisfied=" + outcome.Satisfied;
             logger.Info("Mounted carried approach terminal: kind=" + outcome.Kind + "; command=" + outcome.CommandType +
@@ -5836,7 +5843,7 @@ namespace KingmakerMountedCombat.Integration
             var command = finishedCommandPendingSweep;
             if (command != null && command.ChargeMode)
             {
-                if (command.IsFinished) TryDrainChargeOwnership("terminal sweep");
+                if (command.IsFinished) TryDrainChargeOwnership(MountedChargeFollowThroughPolicy.TerminalSweep);
                 return;
             }
             if (command == null || !command.IsFinished)

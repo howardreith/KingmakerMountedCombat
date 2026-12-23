@@ -547,8 +547,9 @@ public static class KmcSkillCheckProbe
             var facts=read.Invoke(null,new object[]{args[0],args[1],null});
             var cls=classifier.GetMethod("Classify").Invoke(null,new[]{facts});
             var kind=policy.GetMethod("Classify").Invoke(null,new object[]{false,cls});
-            var refusal=(string)classifier.GetMethod("SkillCheckRefusal").Invoke(null,new[]{facts});
-            return cls+"/"+kind+(refusal!=null && a.Class==SkillCheck?" ("+refusal+")":"");
+            // The outcome is logged only; the class and the kind decide.
+            var outcome=(string)classifier.GetMethod("DescribeOutcome").Invoke(null,new[]{facts});
+            return cls+"/"+kind+(outcome!="ordinary" && a.Class==SkillCheck?" ("+outcome+")":"");
         };
         Func<bool,bool,object> npc=(player,hasTarget)=>{
             var cmd=blank(unitClick);
@@ -659,7 +660,8 @@ public static class KmcSkillCheckProbe
                 };
                 var carried=readTable(table,true,table.KingdomMarker,false);
                 Console.WriteLine("INFO KingdomEnter: "+carried);
-                const string rejected="Other/None";
+                // Without the exact marker, player origin or authored trees it is an ordinary check, still carried.
+                const string rejected="SkillCheck/SkillCheckInteraction";
                 if(carried!="KingdomEntry/KingdomInteraction" || readTable(table,false,true,false)!=rejected ||
                     readTable(table,true,false,false)!=rejected || readTable(table,true,true,true)!=rejected) return false;
                 components=extra;
@@ -706,21 +708,21 @@ public static class KmcSkillCheckProbe
                 playerArgs=build(table,false);
                 var changed=Interactions("level251",native).Single(a=>a.GameObject=="KingdomEnter" && a.Class==SkillCheck);
                 changed.Type=0;
-                if(readTable(changed,true,true,false)!=rejected) return false;
+                if(readTable(changed,true,true,false)!="Other/None") return false;
                 changed.Type=1;
                 changed.Failed.Nested.Add(new KmcAuthoredAction{Class="Kingmaker.Designers.EventConditionActionSystem.Actions.RunCommand"});
                 return readTable(changed,true,true,false)==rejected;
             });
         Check("PRODUCT-EXECUTED the product's reader and classifier, run on the engine's own objects built from each authored Mudleaf, carry it as an ordinary skill check (SkillCheck/SkillCheckInteraction)",
             ()=>{ var r=narlmarches.Where(isMudleaf).Select(a=>classify(a,false)).ToList(); Console.WriteLine("INFO Mudleaf: "+string.Join(",",r.Distinct().ToArray())); return r.Count==6 && r.All(x=>x=="SkillCheck/SkillCheckInteraction"); });
-        Check("PRODUCT-EXECUTED the same reader leaves every authored passage native: the six bridges (component teleport) and Candlemere's FindWay (a TeleportParty inside a Conditional, and its flags) are Other/None",
+        Check("PRODUCT-EXECUTED the same reader carries every authored passage: the six bridges (component teleport) and Candlemere's FindWay (a TeleportParty inside a Conditional, and its flags) are SkillCheck/SkillCheckInteraction, their outcome named",
             ()=>{
                 var bridges=narlmarches.Where(a=>a.Class==SkillCheck && !isMudleaf(a)).Select(a=>classify(a,false)).ToList();
                 var wade=classify(candlemere.Single(a=>a.Class==SkillCheck && a.GameObject=="FindWay"),false);
                 Console.WriteLine("INFO bridges: "+string.Join(",",bridges.Distinct().ToArray())+"; FindWay: "+wade);
-                return bridges.Count==6 && bridges.All(x=>x=="Other/None (component teleport)") && wade=="Other/None (non-ordinary action)";
+                return bridges.Count==6 && bridges.All(x=>x=="SkillCheck/SkillCheckInteraction (component teleport)") && wade=="SkillCheck/SkillCheckInteraction (scripted action)";
             });
-        Check("PRODUCT-EXECUTED a Mudleaf variant on the engine's objects stays native when it gains a RunCommand inside a RandomAction, an authored after-interaction callback, a trap or Direct type; the unchanged Mudleaf with its pass list wrapped in Conditional, RandomAction and RunActionHolder-free branches is still carried",
+        Check("PRODUCT-EXECUTED a Mudleaf variant on the engine's objects is still carried, its outcome named, when it gains a RunCommand inside a RandomAction, an authored after-interaction callback, a trap or a buff; only Direct type is not; the unchanged Mudleaf with its pass list wrapped in Conditional, RandomAction and RunActionHolder-free branches is still carried",
             ()=>{
                 var baseHerb=narlmarches.First(isMudleaf);
                 Func<Action<KmcAuthoredInteraction>,KmcAuthoredInteraction> variant=change=>{
@@ -734,10 +736,10 @@ public static class KmcSkillCheckProbe
                 var buff=variant(v=>v.Passed.Nested.Add(new KmcAuthoredAction{Class=A+"AttachBuff"}));
                 var results=new[]{ classify(run,false), classify(baseHerb,true), classify(trapped,false), classify(direct,false), classify(wrapped,false), classify(buff,false) };
                 Console.WriteLine("INFO variants: runCommand="+results[0]+"; callback="+results[1]+"; trap="+results[2]+"; direct="+results[3]+"; wrapped="+results[4]+"; buff="+results[5]);
-                return results[0]=="Other/None (non-ordinary action)" && results[1]=="Other/None (after-interaction callback)" && results[2]=="Other/None (trap)" &&
-                    results[3]=="Other/None (not an approach interaction)" && results[4]=="SkillCheck/SkillCheckInteraction" && results[5]=="Other/None (non-ordinary action)";
+                return results[0]=="SkillCheck/SkillCheckInteraction (scripted action)" && results[1]=="SkillCheck/SkillCheckInteraction (after-interaction callback)" && results[2]=="SkillCheck/SkillCheckInteraction (trap)" &&
+                    results[3]=="Other/None" && results[4]=="SkillCheck/SkillCheckInteraction" && results[5]=="SkillCheck/SkillCheckInteraction (scripted action)";
             });
-        Check("PRODUCT-EXECUTED the reader's cache follows the trigger lists: the same Mudleaf objects read with no SkillCheckInteractionTrigger lists are carried, read again with a trigger list holding RunCommand stay native, and with the empty lists again are carried",
+        Check("PRODUCT-EXECUTED the reader's cache follows the trigger lists: the same Mudleaf objects read with no SkillCheckInteractionTrigger lists are ordinary, read again with a trigger list holding RunCommand are scripted, and with the empty lists again are ordinary",
             ()=>{
                 var read=reader.GetMethods(BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public).Single(m=>m.Name=="Read" && m.GetParameters().Length==3 && !m.GetParameters()[2].ParameterType.IsByRef);
                 var args=build(narlmarches.First(isMudleaf),false);
@@ -749,12 +751,12 @@ public static class KmcSkillCheckProbe
                 var empty=Activator.CreateInstance(triggerListType);
                 var scripted=Activator.CreateInstance(triggerListType);
                 ((IList)scripted).Add(actionList(new[]{ blank(native.GetType("Kingmaker.Designers.EventConditionActionSystem.Actions.RunCommand",true)) }));
-                Func<object,string> kind=lists=>classifier.GetMethod("Classify").Invoke(null,new[]{read.Invoke(null,new[]{args[0],args[1],lookup(lists)})}).ToString();
+                Func<object,string> kind=lists=>(string)classifier.GetMethod("DescribeOutcome").Invoke(null,new[]{read.Invoke(null,new[]{args[0],args[1],lookup(lists)})});
                 var first=kind(empty); var second=kind(scripted); var third=kind(empty);
                 Console.WriteLine("INFO cache: empty="+first+" runCommandTrigger="+second+" emptyAgain="+third);
-                return first=="SkillCheck" && second=="Other" && third=="SkillCheck";
+                return first=="ordinary" && second=="scripted action" && third=="ordinary";
             });
-        Check("PRODUCT-EXECUTED (owner review of PR #93, P3) the product's reader finds a sole disallowed action (RunCommand) wherever the production reader looks: in a Conditional's IfFalse, in the failed-check list, and behind a RunActionHolder's holder; each such Mudleaf stays native, and the otherwise identical Mudleaf with SpawnFx in that place is carried",
+        Check("PRODUCT-EXECUTED (owner review of PR #93, P3) the product's reader finds a sole scripted action (RunCommand) wherever the production reader looks: in a Conditional's IfFalse, in the failed-check list, and behind a RunActionHolder's holder; each such Mudleaf is named scripted, and the otherwise identical Mudleaf with SpawnFx in that place is ordinary",
             ()=>{
                 const string A="Kingmaker.Designers.EventConditionActionSystem.Actions.";
                 var herb=narlmarches.First(isMudleaf);
@@ -773,7 +775,7 @@ public static class KmcSkillCheckProbe
                     new[]{ place(herbPassed,inFailed,"RunCommand"), place(herbPassed,inFailed,"SpawnFx") },
                     new[]{ place(behindHolder,herbFailed,"RunCommand"), place(behindHolder,herbFailed,"SpawnFx") } };
                 Console.WriteLine("INFO P3: ifFalse="+rows[0][0]+" / control "+rows[0][1]+"; failed list="+rows[1][0]+" / control "+rows[1][1]+"; holder="+rows[2][0]+" / control "+rows[2][1]);
-                return rows.All(r=>r[0]=="Other/None (non-ordinary action)" && r[1]=="SkillCheck/SkillCheckInteraction");
+                return rows.All(r=>r[0]=="SkillCheck/SkillCheckInteraction (scripted action)" && r[1]=="SkillCheck/SkillCheckInteraction");
             });
         Check("PRODUCT-EXECUTED (owner review of PR #93, P2) on a genuine rider UnitCommands container built without the game, the product's RetireRiderOrders, stick capture and decisions: (1) a stick takeover before the first approach tick ends the older distant plant in the rider's slot and nothing else; (2) a stick admission that fails leaves the slot and the queued interaction; (3) an in-range chest under a held stick is not captured and survives; (4) a ground redirect or accepted attack ends the eligible slot and queued object orders and leaves unrelated slot and queued work, (5) redirects also retire a player NPC click in the slot and queue while a scripted one stays",
             ()=>{
@@ -861,7 +863,7 @@ public static class KmcSkillCheckProbe
                 Console.WriteLine("INFO P2 containers: "+string.Join("; ",outcomes.ToArray())+" (native Interrupt is recorded through the interrupt seam: it needs the engine)");
                 return ok;
             });
-        Check("PRODUCT-EXECUTED the reader keeps the scene's other interactions in their 0.2.21 classes (approach loot components Container, the gate Door, barks and dialogs Other); the live entry MountedCombatController.ClassifyCarriedInteraction treats a component Unity reports destroyed (these uninitialized objects compare equal to null) as no component, as the 0.2.21 Unity test did: NotInteraction",
+        Check("PRODUCT-EXECUTED the reader keeps the scene's approach loot components Container and the gate Door, and carries the barks and dialogs the rider must reach as objects; the live entry MountedCombatController.ClassifyCarriedInteraction treats a component Unity reports destroyed (these uninitialized objects compare equal to null) as no component, as the 0.2.21 Unity test did: NotInteraction",
             ()=>{
                 Func<KmcAuthoredInteraction,string> seam=a=>classify(a,false);
                 var loot=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" && a.Type==1).Select(seam).Distinct().ToList();
@@ -870,7 +872,7 @@ public static class KmcSkillCheckProbe
                 var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
                 var destroyed=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" || isMudleaf(a)).Select(a=>{ var args=build(a,false); return live.Invoke(null,new[]{args[0],args[1]}).ToString(); }).Distinct().ToList();
                 Console.WriteLine("INFO loot="+string.Join(",",loot.ToArray())+" door="+string.Join(",",door.ToArray())+" others="+string.Join(",",others.ToArray())+"; live entry on destroyed components="+string.Join(",",destroyed.ToArray()));
-                return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/None"}) && others.SequenceEqual(new[]{"Other/None"}) &&
+                return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/None"}) && others.All(x=>x=="Object/ObjectInteraction" || x=="Other/None") && others.Contains("Object/ObjectInteraction") &&
                     destroyed.SequenceEqual(new[]{"NotInteraction"});
             });
         Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, with unit and kingdom clicks sharing exactly the same redirect rules",
@@ -881,7 +883,7 @@ public static class KmcSkillCheckProbe
                 var yes=new List<string>(); var ended=new List<string>();
                 foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false})) ended.Add(k.ToString()); }
                 var skill=Enum.Parse(commandKind,"SkillCheckInteraction");
-                const string expected="ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction";
+                const string expected="ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction,ObjectInteraction";
                 return string.Join(",",yes.ToArray())==expected && string.Join(",",ended.ToArray())==expected &&
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});

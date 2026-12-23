@@ -1,0 +1,284 @@
+using System;
+using System.Globalization;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using KingmakerMountedCombat.Domain;
+using TurnBased.Controllers;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // The mount's one attack after a delivered Mounted Charge, and the order identity every accepted pair command logs.
+    //
+    // A charge used to end with the rider's strike: admitting it retired the pair's ordinary order and queued the rider's
+    // command alone, so nothing was left to give the mount its attack. The drained charge now hands on an ordinary pair
+    // order whose rider has struck and whose mount is owed its attack: exactly the state MountedOrderHandoffLedger keeps
+    // for an order carried past a fallen target. That order dispatches only the mount, only from where it stands, spends
+    // the mount's own native Standard once and then completes. Nothing here grants, clears or refunds an action.
+    internal sealed partial class MountedCombatController
+    {
+        private long orderSequence;
+        private long intentOrderGeneration = -1;
+        private long intentOrderId;
+        private long chargeFollowThroughGeneration = -1;
+        private UnitEntityData chargeFollowThroughTarget;
+        private ChargeRecord chargeRecord;
+
+        private sealed class ChargeRecord
+        {
+            internal long OrderId;
+            internal MountedPairAttackCommand Command;
+            internal UnitEntityData Rider, Mount, Target;
+            internal bool TurnBased, Restricted, Terminal, Cancelled, Issued;
+            internal string RiderStrike = "none", MountStrike;
+            internal long Generation = -1;
+            internal double Began;
+        }
+
+        // One id per order: every command one ordinary order issues carries its generation's id; a charge and the mount's
+        // attack after it share the charge's.
+        private long IntentOrderId()
+        {
+            if (intentOrderGeneration != stockIntent.Generation) BindIntentOrder(++orderSequence);
+            return intentOrderId;
+        }
+
+        private void BindIntentOrder(long orderId)
+        {
+            intentOrderGeneration = stockIntent.Generation;
+            intentOrderId = orderId;
+        }
+
+        private bool IsChargeFollowThroughOrder => HasStockAttackIntent && chargeFollowThroughGeneration == stockIntent.Generation;
+
+        private string DescribeOrder(bool ordinaryIntent, FirstTickProposal provisional)
+        {
+            var origin = MountedOrderOrigin.PlayerClick;
+            long orderId;
+            if (ordinaryIntent)
+            {
+                orderId = IntentOrderId();
+                var charge = IsChargeFollowThroughOrder;
+                origin = MountedOrderOriginPolicy.Resolve(stockIntent.Automatic,
+                    orderHandoff.Carried(stockIntent.Generation) && !(charge && stockIntentTarget == chargeFollowThroughTarget),
+                    charge, stockIntent.HasDispatched);
+            }
+            else
+            {
+                orderId = ++orderSequence;
+                if (provisional != null) provisional.OrderId = orderId;
+            }
+            return "; origin=" + MountedOrderOriginPolicy.Text(origin) + "; orderId=" + orderId + "; frame=" + Time.frameCount;
+        }
+
+        private string BeginChargeRecord(MountedPairAttackCommand command, UnitEntityData rider, UnitEntityData mount, UnitEntityData target)
+        {
+            FlushChargeRecord("replaced by a new charge");
+            chargeRecord = new ChargeRecord
+            {
+                OrderId = ++orderSequence, Command = command, Rider = rider, Mount = mount, Target = target,
+                TurnBased = CombatController.IsInTurnBasedCombat(), Restricted = rider.IsMoveActionRestricted()
+            };
+            return "; origin=" + MountedOrderOriginPolicy.Text(MountedOrderOrigin.PlayerClick) + "; orderId=" + chargeRecord.OrderId +
+                "; frame=" + Time.frameCount;
+        }
+
+        // Every attack terminal passes here: the charge's own strike, and the strike of the order that follows it.
+        private void ObserveChargeStrike(MountedPairAttackCommand command, bool orderOwned, MountedAttackEndCause cause)
+        {
+            var record = chargeRecord;
+            if (record == null) return;
+            var strike = !command.StrikeReleased ? "not-delivered" : command.LastAttackRule?.AttackRoll == null ? "delivered"
+                : command.LastAttackRule.AttackRoll.IsHit ? "hit" : "miss";
+            if (ReferenceEquals(record.Command, command))
+            {
+                record.Terminal = true;
+                record.RiderStrike = strike;
+                record.Cancelled = cause == MountedAttackEndCause.Cancelled || cause == MountedAttackEndCause.Replaced || cause == MountedAttackEndCause.Fault;
+            }
+            else if (orderOwned && record.Generation == stockIntent.Generation && command.Action == MountedCombatActionKind.MountPrimaryNatural)
+            {
+                record.MountStrike = strike;
+            }
+        }
+
+        private ChargeOwner drainedCharge;
+        private string drainedChargeTrigger;
+
+        // Called once by the drain that settled the charge's ownership. A drain can run inside another order's admission,
+        // a save or a cancellation, so nothing is begun here: the next pair update hands the order over, or drops it.
+        private void FinishDrainedCharge(ChargeOwner owner, string trigger)
+        {
+            if (chargeRecord == null || owner.Command == null || !ReferenceEquals(chargeRecord.Command, owner.Command)) return;
+            var endedBy = disposed ? "disposal" : MountedChargeFollowThroughPolicy.EndedBy(trigger);
+            if (endedBy != null) { FlushChargeRecord("ended by " + endedBy); return; }
+            drainedCharge = owner;
+            drainedChargeTrigger = trigger;
+        }
+
+        // Stop, a new order or a boundary between the drain and the hand-over.
+        private void AbandonDrainedCharge(string reason)
+        {
+            if (drainedCharge == null) return;
+            drainedCharge = null;
+            FlushChargeRecord("ended by " + reason);
+        }
+
+        // From the pair update, before its ordinary order drive, which then dispatches the mount in the same update.
+        private void HandOverDrainedCharge()
+        {
+            var owner = drainedCharge;
+            if (owner == null) return;
+            drainedCharge = null;
+            var record = chargeRecord;
+            if (record == null || !ReferenceEquals(record.Command, owner.Command)) return;
+            try
+            {
+                var reason = SkipChargeFollowThrough(owner, record, drainedChargeTrigger);
+                if (reason != null)
+                {
+                    // The order begun for the mount could not go on.
+                    if (IsChargeFollowThroughOrder) ClearStockAttackIntent("charge follow-through: " + reason, false);
+                    FlushChargeRecord(reason);
+                }
+            }
+            catch (Exception exception)
+            {
+                TryLogException("Mounted charge follow-through", exception);
+                if (IsChargeFollowThroughOrder) ClearStockAttackIntent("charge follow-through fault", true);
+                FlushChargeRecord("fault " + exception.GetType().Name);
+            }
+        }
+
+        // Null: the order is begun and its mount may strike.
+        private string SkipChargeFollowThrough(ChargeOwner owner, ChargeRecord record, string trigger)
+        {
+            var rider = relationship.Rider;
+            var mount = relationship.Mount;
+            var target = owner.Target;
+            var turnBased = CombatController.IsInTurnBasedCombat();
+            var turn = turnBased ? Game.Instance?.TurnBasedCombatController?.CurrentTurn : null;
+            var skip = MountedChargeFollowThroughPolicy.SkipReason(new MountedChargeFollowThroughFacts
+            {
+                RiderStrikeDelivered = record.Terminal && owner.Command.StrikeReleased,
+                ChargeCancelled = record.Cancelled || owner.AdmissionCompensation,
+                EndedBy = MountedChargeFollowThroughPolicy.EndedBy(trigger),
+                NewerOrder = MountedChargeFollowThroughPolicy.IsNewerOrder(trigger) || HasStockAttackIntent || HasActiveCommand ||
+                    PendingReplacement || HasActiveDoorInteraction || HasActiveGroundMovement,
+                SamePair = relationship.State == RelationshipState.Mounted && rider != null && mount != null && rider == owner.Rider &&
+                    mount == owner.Mount && owner.Generation == relationship.MountedPairGeneration,
+                SameCombatMode = turnBased == owner.AdmittedTurnBased,
+                RiderTurnLive = !turnBased || turn != null && turn.Unit == rider && turn.IsActing,
+                MountSharesTurn = !turnBased || settings.EnablePairedActivation || settings.UseLegacyUnifiedTurn
+            });
+            if (skip != null) return skip;
+            record.Began = Game.Instance.TimeController.GameTime.TotalSeconds;
+            skip = BeginChargeFollowThrough(rider, mount, target, turn, turnBased, record.OrderId);
+            record.Generation = stockIntent.Generation;
+            record.Issued = skip == null;
+            return skip;
+        }
+
+        // Begins the order whose rider has struck and whose mount is owed one attack on the charged enemy, or on the enemy the
+        // ordinary carry picks when the charged one fell. Returns why the mount has none; the caller then retires the order.
+        private string BeginChargeFollowThrough(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, TurnController turn, bool turnBased, long orderId)
+        {
+            stockIntent.Begin(target, turn, false, IsPairInCombat(), rider, mount, rider.GetFirstWeapon(), mount.GetFirstWeapon(),
+                (int)MountedCombatActionKind.RiderMelee);
+            var generation = stockIntent.Generation;
+            retainedOrder.Begin(generation, false, true);
+            BindIntentOrder(orderId);
+            chargeFollowThroughGeneration = generation;
+            chargeFollowThroughTarget = target;
+            orderHandoff.ObserveStrike(generation, false);
+            ObserveIntent("begin", rider, "charge follow-through");
+
+            var state = target?.Descriptor?.State;
+            if (target == null || !target.IsInState || state == null ||
+                !UnifiedMountedStockAttackPolicy.TargetLifeAdmits(state.IsConscious, state.IsDead, state.IsFinallyDead, false))
+            {
+                // As for an ordinary pair order: the partner's attack is carried to an enemy the mount already reaches.
+                return TryCarryOrderPastFallenTarget(turnBased) ? null : "the target fell and the mount reaches no other enemy";
+            }
+            // Turn-based, the mount's own admission is final now; in real time a mount still recovering strikes when ready.
+            var admission = turnBased ? EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target) : null;
+            if (admission != null && !admission.IsAllowed) return "mount: " + admission.Feedback;
+            if (turnBased && !unifiedTurn.CanAddressActor(mount, turn)) return "the mount cannot act on this turn";
+            if (!FollowThroughStrikeAdmissibleNow(target)) return "the target is out of the mount's reach";
+            orderHandoff.ObserveCarry(generation, false, MountedHandoffBinding.Partner, true, target, null, 0);
+            return null;
+        }
+
+        // Once per charge, when the order that followed it is over (its generation ended) or was never begun.
+        private void SettleChargeRecord()
+        {
+            if (chargeRecord == null || chargeRecord.Generation < 0) return;
+            if (chargeRecord.Generation == stockIntent.Generation)
+            {
+                // Real time only: a mount that cannot act within one round of the charge has lost this attack, and the
+                // rider's own automatic orders are not held back for it any longer.
+                if (stockIntent.HasDispatched || CombatController.IsInTurnBasedCombat() ||
+                    !MountedChargeFollowThroughPolicy.WaitExpired(Game.Instance.TimeController.GameTime.TotalSeconds - chargeRecord.Began)) return;
+                ClearStockAttackIntent("the mount had no action within a round of the charge", true);
+            }
+            FlushChargeRecord(chargeRecord.MountStrike != null && chargeRecord.MountStrike != "not-delivered" ? null : LastStockAttackObservation);
+        }
+
+        private void FlushChargeRecord(string reason)
+        {
+            var record = chargeRecord;
+            chargeRecord = null;
+            if (record == null) return;
+            var issued = record.Issued && record.MountStrike != null;
+            TryLog(() => "Mounted charge summary: orderId=" + record.OrderId + "; riderId=" + (record.Rider?.UniqueId ?? "<none>") +
+                "; mountId=" + (record.Mount?.UniqueId ?? "<none>") + "; targetId=" + (record.Target?.UniqueId ?? "<none>") +
+                "; turnBased=" + record.TurnBased + "; restrictedTurn=" + record.Restricted + "; riderStrike=" + record.RiderStrike +
+                "; mountStrike=" + (issued ? "issued(" + record.MountStrike + ")" : "skipped") + "; reason=" + (reason ?? "<none>") +
+                "; riderStandard=" + Cooldown(record.Rider, true) + "; riderMove=" + Cooldown(record.Rider, false) +
+                "; mountStandard=" + Cooldown(record.Mount, true) + "; mountMove=" + Cooldown(record.Mount, false) +
+                "; frame=" + Time.frameCount + ".");
+        }
+
+        private static string Cooldown(UnitEntityData unit, bool standard)
+        {
+            var cooldown = unit?.CombatState?.Cooldown;
+            return cooldown == null ? "<none>" : (standard ? cooldown.StandardAction : cooldown.MoveAction).ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        // One line per target the player clicked during charge selection that the charge refused, with the delivery's fields.
+        internal void LogRejectedChargeTarget(UnitEntityData caster, UnitEntityData target, string shown)
+        {
+            var request = CaptureMountedChargeRequest(caster, target);
+            var availability = EvaluateMountedChargeRequest(request, caster);
+            TryLog(() => "Mounted charge target rejected: casterId=" + (caster?.UniqueId ?? "<none>") + "; targetId=" + (target?.UniqueId ?? "<none>") +
+                "; " + DescribeChargeRequest(request) + "; allowed=" + availability.IsAllowed +
+                "; check=" + (availability.RejectionCode?.ToString() ?? "<none>") + "; reason=" + availability.Reason +
+                "; shown=" + (shown ?? "<none>") + "; frame=" + Time.frameCount + ".");
+        }
+
+        private static string DescribeChargeRequest(MountedChargeRequest request) =>
+            "turnBased=" + request.TurnBased + "; surprise=" + request.Surprising + "; ownShell=" + request.DeliveringOwnShell +
+            "; riderStandardCooldown=" + request.RiderStandardCooldown.ToString("0.###", CultureInfo.InvariantCulture) +
+            "; distance=" + request.Distance.ToString("0.###", CultureInfo.InvariantCulture) +
+            "; minimum=" + request.MinimumRange.ToString("0.###", CultureInfo.InvariantCulture) +
+            "; maximum=" + request.MaximumRange.ToString("0.###", CultureInfo.InvariantCulture) +
+            "; straight=" + request.StraightRoute + "; landingBlocked=" + request.LandingBlocked;
+
+        private string lastChargeRefusalKey;
+
+        // Mounted Charge's availability refusal, once per change, in the form of the Mount and Dismount lines.
+        private void ObserveChargeAvailability(UnitEntityData caster, MountedChargeRequest request, MountedChargeAvailability availability)
+        {
+            if (availability.IsAllowed) { lastChargeRefusalKey = null; return; }
+            var key = caster?.UniqueId + "|" + availability.Reason;
+            if (key == lastChargeRefusalKey) return;
+            lastChargeRefusalKey = key;
+            TryLog(() => "Mounted player action unavailable: action=MountedCharge; caster=" + (caster?.UniqueId ?? "none") +
+                "; shown=" + MountedChargeSafetyPolicy.PresentPublicReason(availability.Reason) + "; evaluator=" + availability.RejectionCode +
+                "; inCombat=" + request.InCombat + "; turnBased=" + request.TurnBased + "; surprise=" + request.Surprising +
+                "; riderTurn=" + request.RiderTurn + "; riderStandard=" + Cooldown(relationship.Rider, true) + "; riderMove=" + Cooldown(relationship.Rider, false) +
+                "; mountStandard=" + Cooldown(relationship.Mount, true) + "; mountMove=" + Cooldown(relationship.Mount, false) +
+                "; mountMoved=" + request.MountHasMoved + "; mountIdle=" + request.MountCommandsIdle + ".");
+        }
+    }
+}

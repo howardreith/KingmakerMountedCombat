@@ -11,7 +11,7 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
-            runner.Run("F4 WORLD-03 a rider's exact chest or loot order is carried; doors, devices and derived kinds stay native", ContainerOrdersCarried);
+            runner.Run("F4 WORLD-03 a rider's exact chest or loot order is carried; doors keep their own route and other approach objects are carried as objects", ContainerOrdersCarried);
             runner.Run("F4 WORLD-03 the terminal kind text keeps its own exhausted wording", TerminalKindWording);
             runner.Run("F4 WORLD-02 the native trap-click stop reaches the mount only inside an accepted real click", TrapGroupStopScope);
             runner.Run("F4 WORLD-03 a new real-time chest order replaces only the pair's own player travel, on its first tick", ContainerOrderReplacesOwnTravel);
@@ -22,7 +22,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("F4 GAIT-01 only the unimpaired party-paced Horse shows its run cycle; every other regime keeps the native gait", HorseGait);
             runner.Run("exploration L1 a mounted corpse loot order is carried like a container order and replaces only the pair's own travel", CorpseLootOrdersCarried);
             runner.Run("Mudleaf: the observed Narlmarches Mudleaf (exact approach InteractionSkillCheck, no teleport, dialog, trap, callback or non-ordinary action) is carried", MudleafSkillCheckCarried);
-            runner.Run("Mudleaf: scene passages, scripted checks, Direct and derived checks stay native; the existing classes are unchanged", ScriptedAndOtherChecksStayNative);
+            runner.Run("Mudleaf: what a check does when it completes never decides whether its approach is carried; Direct checks act at once", OutcomeNeverDecidesTheApproach);
+            runner.Run("an interaction no carrier owns acts in range, stays the AI's, or is declined with a message; none is left pending", UncarriedInteractionsAreSettled);
             runner.Run("Mudleaf: the action scan admits only verified ordinary leaves and walked wrappers at any nesting; any other action or an unfinished scan is non-ordinary", OrdinaryActionScan);
             runner.Run("Mudleaf: an admitted pair ground order ends the rider's own pending map-object order as native Run would; nothing else", GroundOrderDisplacement);
             runner.Run("Mudleaf (owner review P2): a stick takeover retires the captured out-of-range plant order only at its own command's admission for the same pair", StickTakeoverCapture);
@@ -64,7 +65,7 @@ namespace KingmakerMountedCombat.Tests
             }, out found);
             TestRunner.True(!scripted && found == null, "The observed Mudleaf pass and fail lists hold only verified ordinary actions.");
             mudleaf.NonOrdinaryAction = scripted;
-            TestRunner.Equal<string>(null, MountedCarriedInteractionClassifier.SkillCheckRefusal(mudleaf), "The observed Mudleaf must not be refused.");
+            TestRunner.Equal("ordinary", MountedCarriedInteractionClassifier.DescribeOutcome(mudleaf), "The observed Mudleaf only rewards or hurts.");
             var cls = MountedCarriedInteractionClassifier.Classify(mudleaf);
             TestRunner.Equal(MountedCarriedInteractionClass.SkillCheck, cls, "The observed Mudleaf was not classified as an ordinary skill check.");
             var kind = MountedCarriedApproachPolicy.Classify(false, cls);
@@ -75,10 +76,10 @@ namespace KingmakerMountedCombat.Tests
                 "A dismounted control must keep the native approach.");
             // Before this change (0.2.21) every skill check was Other, so the order waited on the rider's disabled agent.
             TestRunner.Equal(MountedCarriedCommandKind.None, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClass.Other),
-                "Other map objects must stay uncarried.");
+                "A map object that needs no approach must stay uncarried.");
         }
 
-        private static void ScriptedAndOtherChecksStayNative()
+        private static void OutcomeNeverDecidesTheApproach()
         {
             MountedCarriedInteractionFacts With(Action<MountedCarriedInteractionFacts[]> change)
             {
@@ -88,26 +89,28 @@ namespace KingmakerMountedCombat.Tests
             }
             // level342 Bush_Bridge*/NewBridge*: InteractionSkillCheck, Approach, radius 2, a component TeleportOnSuccess.
             var bridge = With(f => f[0].ComponentTeleport = true);
-            TestRunner.Equal("component teleport", MountedCarriedInteractionClassifier.SkillCheckRefusal(bridge), "A bridge passage must be refused for its component teleport.");
+            TestRunner.Equal("component teleport", MountedCarriedInteractionClassifier.DescribeOutcome(bridge), "The log names what the check does.");
             // level348 FindWay ("Wade through"): Approach, radius 4, no component teleport, a Conditional choosing TeleportParty.
             var wade = With(f => f[0].NonOrdinaryAction = true);
-            TestRunner.Equal("non-ordinary action", MountedCarriedInteractionClassifier.SkillCheckRefusal(wade), "Candlemere's crossing must be refused for its non-ordinary action.");
+            TestRunner.Equal("scripted action", MountedCarriedInteractionClassifier.DescribeOutcome(wade), "The log names what the check does.");
             var direct = With(f => f[0].ApproachType = false);
-            TestRunner.Equal("not an approach interaction", MountedCarriedInteractionClassifier.SkillCheckRefusal(direct), "A Direct check acts natively at once and never approaches.");
             // Codex round 1 F3: an authored after-interaction scene callback (native Interact invokes it) keeps the check native.
             var callback = With(f => f[0].AfterInteractionCallback = true);
-            TestRunner.Equal("after-interaction callback", MountedCarriedInteractionClassifier.SkillCheckRefusal(callback), "An authored scene callback must keep the check native.");
+            TestRunner.Equal("after-interaction callback", MountedCarriedInteractionClassifier.DescribeOutcome(callback), "The log names what the check does.");
             var unreadable = With(f => f[0].Unreadable = true);
-            TestRunner.Equal("unreadable component", MountedCarriedInteractionClassifier.SkillCheckRefusal(unreadable), "A check the reader could not read must stay native and say so.");
+            TestRunner.Equal("unreadable component", MountedCarriedInteractionClassifier.DescribeOutcome(unreadable), "The log names what the check does.");
             var dialog = With(f => f[0].Dialog = true);
-            TestRunner.Equal("dialog", MountedCarriedInteractionClassifier.SkillCheckRefusal(dialog), "An authored dialog must keep the check native.");
+            TestRunner.Equal("dialog", MountedCarriedInteractionClassifier.DescribeOutcome(dialog), "The log names what the check does.");
             var trapped = With(f => f[0].Trap = true);
-            TestRunner.Equal("trap", MountedCarriedInteractionClassifier.SkillCheckRefusal(trapped), "A trapped check keeps the native trap path.");
+            TestRunner.Equal("trap", MountedCarriedInteractionClassifier.DescribeOutcome(trapped), "The log names what the check does.");
             var derived = With(f => f[0].Component = MountedInteractionComponentKind.Other);
             var notExactCommand = With(f => f[0].ExactInteractWithObject = false);
-            foreach (var facts in new[] { bridge, wade, direct, callback, unreadable, dialog, trapped, derived })
-                TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(facts), "A refused or derived skill check must stay Other.");
-            TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(notExactCommand), "A derived command type must stay native.");
+            foreach (var facts in new[] { bridge, wade, callback, unreadable, dialog, trapped })
+                TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClassifier.Classify(facts)),
+                    "A check was left to an approach the carried rider cannot make.");
+            TestRunner.Equal(MountedCarriedInteractionClass.Object, MountedCarriedInteractionClassifier.Classify(derived), "A derived check is carried as an object.");
+            TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(direct), "A Direct check acts natively at once and never approaches.");
+            TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(notExactCommand), "A derived command type is not carried.");
 
             // The 0.2.21 classes from their own facts.
             var chest = new MountedCarriedInteractionFacts { ExactInteractWithObject = true, Component = MountedInteractionComponentKind.ExactChest, ApproachType = true };
@@ -124,12 +127,27 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(directLoot), "A non-approach loot component must stay Other.");
             TestRunner.Equal(MountedCarriedInteractionClass.Door, MountedCarriedInteractionClassifier.Classify(door), "Doors keep their own routing.");
             TestRunner.Equal(MountedCarriedInteractionClass.TrapDisarm, MountedCarriedInteractionClassifier.Classify(trap), "The trap class changed.");
-            TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(device), "Devices, buttons, barks and dialogs stay native.");
+            TestRunner.Equal(MountedCarriedInteractionClass.Object, MountedCarriedInteractionClassifier.Classify(device), "Devices, buttons, barks and dialogs the rider must reach are carried.");
+            var directDevice = device;
+            directDevice.ApproachType = false;
+            TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(directDevice), "A Direct device acts at once and never approaches.");
+            TestRunner.Equal(MountedCarriedCommandKind.ObjectInteraction, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClass.Object), "An object order was left waiting.");
             TestRunner.Equal(MountedCarriedInteractionClass.UnitLoot, MountedCarriedInteractionClassifier.Classify(corpse), "The corpse class changed.");
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(corpseless), "A corpse order without a target is not an interaction.");
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(noComponent), "An interaction without a component is not carried.");
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(new MountedCarriedInteractionFacts()), "A non-interaction command is not carried.");
             TestRunner.Equal(MountedCarriedCommandKind.None, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClassifier.Classify(door)), "A door must not become a carried kind.");
+        }
+
+        private static void UncarriedInteractionsAreSettled()
+        {
+            TestRunner.Equal(MountedInteractionDecision.Declined, MountedInteractionDecisionPolicy.Uncarried(false, true), "An order was left to an approach the rider cannot make.");
+            TestRunner.Equal(MountedInteractionDecision.Native, MountedInteractionDecisionPolicy.Uncarried(false, false), "An order in range must act.");
+            TestRunner.Equal(MountedInteractionDecision.Native, MountedInteractionDecisionPolicy.Uncarried(true, true), "Native ends the AI's own orders.");
+            TestRunner.True(MountedInteractionDecisionPolicy.DeclinedFeedback("Horse").Contains("Horse"), "The player is told who cannot reach it.");
+            foreach (MountedCarriedCommandKind kind in Enum.GetValues(typeof(MountedCarriedCommandKind)))
+                TestRunner.Equal(kind == MountedCarriedCommandKind.None || kind == MountedCarriedCommandKind.Ability,
+                    MountedCarriedApproachPolicy.ShortEndFeedback(kind, "Horse") == null, "Turn-based short end feedback of " + kind + ".");
         }
 
         private static void OrdinaryActionScan()
@@ -261,7 +279,8 @@ namespace KingmakerMountedCombat.Tests
             var skill = MountedCarriedCommandKind.SkillCheckInteraction;
             foreach (MountedCarriedCommandKind kind in Enum.GetValues(typeof(MountedCarriedCommandKind)))
                 TestRunner.Equal(kind == MountedCarriedCommandKind.ContainerInteraction || kind == skill ||
-                    kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction,
+                    kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction ||
+                    kind == MountedCarriedCommandKind.ObjectInteraction,
                     MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(kind),
                     "The shared travel eligibility changed for " + kind + ".");
             bool Replace(bool first = true, bool tb = false, bool player = true, bool ownTravel = true, bool otherSlot = false, bool queueEmpty = true) =>

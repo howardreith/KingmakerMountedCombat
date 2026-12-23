@@ -19,12 +19,13 @@ namespace KingmakerMountedCombat.Domain
         // LootComponent through UnitInteractWithObject). Native SelectUnit already chose the rider as the one
         // interactor; without a carrier the order waited forever on the rider's disabled stock agent.
         ContainerInteraction,
-        // Mudleaf mission: the rider's ordinary skill-check order (an exact native InteractionSkillCheck of type Approach
-        // that neither moves the party, opens a dialog nor plays a cutscene; MountedCarriedInteractionClassifier). The
-        // native command keeps its skill, roll, rewards, damage and consumption; only the approach is the mount's.
+        // The rider's skill-check order (an exact native InteractionSkillCheck of type Approach), whatever the check does when
+        // it completes. The native command keeps its skill, roll, rewards, damage and consumption; only the approach is the mount's.
         SkillCheckInteraction,
         UnitInteraction,
-        KingdomInteraction
+        KingdomInteraction,
+        // Every other map object the rider must reach: levers, buttons, devices, scripted objects and derived types.
+        ObjectInteraction
     }
 
     // The native interaction command and, for map objects, its exact component type.
@@ -39,17 +40,17 @@ namespace KingmakerMountedCombat.Domain
         UnitLoot,
         // Doors keep their own Sprint 2 routing (MountedDoorInteractionCommand).
         Door,
-        // Every other map-object kind (devices, buttons, scripted skill checks, derived types) stays native: no blind
-        // generalisation to all map objects.
+        // A map object that never makes its user approach (Direct and proximity interactions).
         Other,
-        // Mudleaf mission: an ordinary skill check (MountedCarriedInteractionClassifier.SkillCheckRefusal is null).
         SkillCheck,
         UnitClick,
-        KingdomEntry
+        KingdomEntry,
+        // Any other approach interaction: buttons, devices, dialogs, barks and derived types.
+        Object
     }
 
     // What the native interaction component of a UnitInteractWithObject is, by its exact runtime type (derived chest,
-    // loot and skill-check types are Other; the trap and door rules keep their existing "is" tests).
+    // loot, door and skill-check types are Other; the trap rule keeps its existing "is" test).
     public enum MountedInteractionComponentKind
     {
         None,
@@ -77,7 +78,8 @@ namespace KingmakerMountedCombat.Domain
         public MountedInteractionComponentKind Component;
         // InteractionComponent.Type == InteractionType.Approach.
         public bool ApproachType;
-        // Skill checks only: a field the reader needs could not be read (the check then stays native).
+        // The remaining facts describe what a skill check does when it completes. They never decide whether it is carried.
+        // A field the reader needs could not be read.
         public bool Unreadable;
         // Skill checks only: InteractionSkillCheck.TeleportOnSuccess or TeleportOnFail is authored (native Game.Teleport).
         public bool ComponentTeleport;
@@ -90,6 +92,35 @@ namespace KingmakerMountedCombat.Domain
         // A pass/fail action tree (the component's and its SkillCheckInteractionTrigger's) holds an action outside the
         // verified ordinary set (MountedSkillCheckActionScan), or the bounded scan could not finish.
         public bool NonOrdinaryAction;
+    }
+
+    // What becomes of one interaction ordered while mounted.
+    public enum MountedInteractionDecision
+    {
+        Carried,
+        // Another pair operation owns the mount; the order is decided again when that ends.
+        Deferred,
+        // The rider acts from where it is, or the order is the party AI's own.
+        Native,
+        // Interrupted with a message to the player.
+        Declined
+    }
+
+    public static class MountedInteractionDecisionPolicy
+    {
+        // An order no carrier owns. The invariant: a player's order that needs an approach is never left to the rider's own.
+        public static MountedInteractionDecision Uncarried(bool aiOriginated, bool needsApproach) =>
+            aiOriginated || !needsApproach ? MountedInteractionDecision.Native : MountedInteractionDecision.Declined;
+
+        public static string DeclineReason(MountedCarriedInteractionFacts facts) =>
+            facts.Component == MountedInteractionComponentKind.Door ? "a door order given before mounting"
+                : facts.ExactInteractWithUnit || facts.ExactUnitLootUnit ? "not a player order for a present unit"
+                : !facts.ExactInteractWithObject ? "an unknown interaction command" : "the object is gone or never approached";
+
+        public static string DeclinedFeedback(string mountDisplayName) =>
+            mountDisplayName + " cannot carry the rider to this. Dismount or move closer to use it.";
+
+        public static string Text(MountedInteractionDecision decision) => decision.ToString().ToLowerInvariant();
     }
 
     public static class MountedCarriedInteractionClassifier
@@ -114,29 +145,26 @@ namespace KingmakerMountedCombat.Domain
                 case MountedInteractionComponentKind.ExactLoot:
                     return facts.ApproachType ? MountedCarriedInteractionClass.Container : MountedCarriedInteractionClass.Other;
                 case MountedInteractionComponentKind.ExactSkillCheck:
-                    if (facts.KingdomEntry)
-                        return facts.PlayerOrder && SkillCheckComponentRefusal(facts) == null
-                            ? MountedCarriedInteractionClass.KingdomEntry : MountedCarriedInteractionClass.Other;
-                    return SkillCheckRefusal(facts) == null ? MountedCarriedInteractionClass.SkillCheck : MountedCarriedInteractionClass.Other;
+                    if (!facts.ApproachType) return MountedCarriedInteractionClass.Other;
+                    return facts.KingdomEntry && facts.PlayerOrder && ComponentOutcome(facts) == null
+                        ? MountedCarriedInteractionClass.KingdomEntry : MountedCarriedInteractionClass.SkillCheck;
                 default:
-                    return MountedCarriedInteractionClass.Other;
+                    return facts.ApproachType ? MountedCarriedInteractionClass.Object : MountedCarriedInteractionClass.Other;
             }
         }
 
-        // Why an exact skill check stays native, or null for an ordinary one. Native ClickMapObjectHandler.TryInteract issues
-        // UnitInteractWithObject only for Approach; a Direct check acts at once from any distance and never approaches. A
-        // component teleport is an area passage (the Narlmarches bridges); a dialog, a trap, an authored scene callback or an
-        // action outside the verified ordinary set (Candlemere's "Wade through" TeleportParty, cutscenes, spawns, commands,
-        // flags and objectives other scripts react to) makes it a scripted interaction with its own lifecycle.
-        public static string SkillCheckRefusal(MountedCarriedInteractionFacts facts)
+        // What an interaction does when it completes, for the decision log. Until 0.2.24 any answer but "ordinary" left a skill
+        // check to the native approach, which the carried rider's disabled agent never walks, so the order waited forever. The
+        // outcome runs after the native command started in range, exactly as when the rider stands there: a dialog, a cutscene
+        // and scene staging keep the pair through their own paths, and a party teleport moves it by the native crossing.
+        public static string DescribeOutcome(MountedCarriedInteractionFacts facts)
         {
-            return SkillCheckComponentRefusal(facts) ?? (facts.NonOrdinaryAction ? "non-ordinary action" : null);
+            return facts.Component != MountedInteractionComponentKind.ExactSkillCheck ? "native"
+                : ComponentOutcome(facts) ?? (facts.NonOrdinaryAction ? "scripted action" : "ordinary");
         }
 
-        private static string SkillCheckComponentRefusal(MountedCarriedInteractionFacts facts)
+        private static string ComponentOutcome(MountedCarriedInteractionFacts facts)
         {
-            if (facts.Component != MountedInteractionComponentKind.ExactSkillCheck) return "not an exact skill check";
-            if (!facts.ApproachType) return "not an approach interaction";
             if (facts.Unreadable) return "unreadable component";
             if (facts.ComponentTeleport) return "component teleport";
             if (facts.Dialog) return "dialog";
@@ -291,6 +319,8 @@ namespace KingmakerMountedCombat.Domain
                     return MountedCarriedCommandKind.UnitInteraction;
                 case MountedCarriedInteractionClass.KingdomEntry:
                     return MountedCarriedCommandKind.KingdomInteraction;
+                case MountedCarriedInteractionClass.Object:
+                    return MountedCarriedCommandKind.ObjectInteraction;
                 default:
                     return MountedCarriedCommandKind.None;
             }
@@ -303,7 +333,8 @@ namespace KingmakerMountedCombat.Domain
         public static bool ReplacesOwnPlayerTravel(MountedCarriedCommandKind kind)
         {
             return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction ||
-                kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction;
+                kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction ||
+                kind == MountedCarriedCommandKind.ObjectInteraction;
         }
 
         // Codex rounds 1 to 3: whether the rider's newer player order that the pair runs elsewhere (the ground order rewritten to the
@@ -425,6 +456,8 @@ namespace KingmakerMountedCombat.Domain
                     return mountDisplayName + " is approaching for the rider to interact.";
                 case MountedCarriedCommandKind.KingdomInteraction:
                     return mountDisplayName + " is approaching the kingdom table.";
+                case MountedCarriedCommandKind.ObjectInteraction:
+                    return "Mounted interaction accepted: " + mountDisplayName + " approach, rider acts.";
                 case MountedCarriedCommandKind.SkillCheckInteraction:
                     return "Mounted skill check accepted: " + mountDisplayName + " approach, rider attempts.";
                 default:
@@ -435,11 +468,18 @@ namespace KingmakerMountedCombat.Domain
         public static string ExhaustedFeedback(MountedCarriedCommandKind kind, string mountDisplayName, string reason)
         {
             return (kind == MountedCarriedCommandKind.TrapInteraction ? "Mounted trap interaction"
-                    : kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.UnitInteraction ? "Mounted interaction"
+                    : kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.UnitInteraction ||
+                        kind == MountedCarriedCommandKind.ObjectInteraction ? "Mounted interaction"
                     : kind == MountedCarriedCommandKind.KingdomInteraction ? "Kingdom table approach"
                     : kind == MountedCarriedCommandKind.SkillCheckInteraction ? "Mounted skill check" : "Mounted ability approach") +
                 " cancelled: " + mountDisplayName + " cannot reach the target (" + (reason ?? "no progress") + ").";
         }
+
+        // Turn-based, the mount's movement ended before the rider was in range and native ends the order. A held touch spell
+        // stays held, so only interactions say so.
+        public static string ShortEndFeedback(MountedCarriedCommandKind kind, string mountDisplayName) =>
+            kind == MountedCarriedCommandKind.Ability || kind == MountedCarriedCommandKind.None ? null
+                : mountDisplayName + " could not bring the rider within reach this turn. Order it again next turn.";
 
         // The terminal outcome records its kind as text; an unknown text maps to the ability wording, as before.
         public static MountedCarriedCommandKind ParseKind(string kind)
