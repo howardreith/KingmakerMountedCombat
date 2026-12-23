@@ -4,7 +4,7 @@ A Unity Mod Manager (UMM) mod for Pathfinder: Kingmaker (engine build 2.1.7b) th
 companion: a Horse or Riding Dog added by the mod, or a supported stock Mammoth. Rider and mount keep their own actions,
 health and defenses. No other mod is required.
 
-Release notes: [0.2.23](docs/RELEASE-NOTES-0.2.23.md) (current), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+Release notes: [0.2.24](docs/RELEASE-NOTES-0.2.24.md) (current), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
 prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
 [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
 [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
@@ -19,6 +19,9 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
+- **[0.2.24](docs/RELEASE-NOTES-0.2.24.md)** fixes a real-time reach attack interrupted by the horse turning
+  with Proper Flanking 2, a lost turn-based melee order after path rejection and an opening Mounted Charge
+  that could disappear when combat began.
 - **[0.2.23](docs/RELEASE-NOTES-0.2.23.md)** fixes mounted approaches to merchants and the throne-room table.
   You can exit kingdom management, save and reload without losing your Mount / Dismount shortcut choices.
   Keep a pre-upgrade save if you might roll back while in management.

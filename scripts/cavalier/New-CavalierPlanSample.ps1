@@ -107,6 +107,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true }; events = $played.events; forced = $played.forced; errors = $played.errors; steps = $played.steps
             finish = [ordered]@{ unusedDice = $played.unused; selection = $true; peace = $true; mounted = 0; marks = 0; drained = @(0, 0, 0, 0); aiReasserted = 0; controls = $controls; mode = $(if ($orders) { $played.mode } else { [ordered]@{ turnBased = $false; autoEndRestored = $true; modeRestored = $true } }); f = 999999 }; diceReleased = $played.released } }
     $request = [ordered]@{ runId = $RunId; scenario = 'cavalier-plan'; commit = 'a' * 40; dllSha256 = 'b' * 64; cavalierCold = $source; cavalierPlan = $selection }
+    if ($selection.name -ceq 'bond-after') { Set-KmcBondAfterSample $fixture.plan }
     $game = [ordered]@{ scenario = 'cavalier-plan'; nativeCastRequestCount = $controls.requests; dispatchAcceptedCount = $controls.accepted; dispatchRejectedCount = 0; registeredRelationshipShellCount = $controls.shells
         relationshipProcessBindingCount = $controls.bindings; cavalierIsolatedCold = [ordered]@{ owner = [ordered]@{ id = $units.owner.id }; combatFixture = $fixture } }
     # A plan with the save step: the Manual's receipt and the peace around it are SYNTHETIC; the two records are the world's.
@@ -127,6 +128,62 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             manual = [ordered]@{ fileName = $script:KmcOwnLeaf; internalName = 'KMC_CAV_OWN'; gameId = $source.manual.gameId; gameName = 'Synthetic'; area = $source.manual.area; sha256 = 'd' * 64; length = 1000 }; callbacks = 1; loads = 1; writes = 1 }
     }
     return (ConvertTo-Json -InputObject ([ordered]@{ synthetic = $true; reports = @($played.reports); request = $request; game = $game }) -Depth 30 -Compress)
+}
+
+# The detached order world supplies the actors, trace and steps. Its builder and
+# membership lists are stand-ins. Exercise manual and synchronous animal levels.
+function Set-KmcBondAfterSample($Plan) {
+    $rider = $Plan.units.rider.id
+    $horse = $Plan.units.riderMount.id
+    $levelUp = @($Plan.steps | Where-Object id -ceq 'divine')[0]
+    $bench = @($Plan.steps | Where-Object id -ceq 'roster')[0]
+    function Snapshot([int]$At, [int]$Paladin, [bool]$Active = $true) {
+        $hd = @(2,2,2,2,2,6,6,7)[$Paladin]
+        $party = @($Plan.units.main.id,$Plan.units.owner.id)
+        $remote = @()
+        if ($Active) { $party += $rider } else { $remote += $rider }
+        return @{
+            frame=$At; rider=$rider; horse=$horse; linked=$horse; master=$rider; same=$true; type='4016c7db400ab721ff125aef9e65e202'
+            sources=@(@{fact='b9cfcda10883b8e6a33f85f7ba829127'; pet=$horse; rank='1670990255e4fe948a863bafd5dbda5d'}); owned=@($horse)
+            level=1+$Paladin; cavalier=1; paladin=$Paladin; experience=1000*$Paladin; sword=$true; divine=($Paladin -ge 5); weapon=$false
+            rank=$(if ($Paladin -lt 5) {1} else {1+$Paladin}); hd=$hd; classHd=$hd; petExperience=1000*$hd; pending=$false
+            party=$party; remote=$remote; riderActive=$Active; horseActive=$Active; destroyed=$false; mounted=$false
+        }
+    }
+    $Plan.actors.rider.levels = @(@{
+        nextLevel=1; class='CavalierClass'; CavalierOrderSelectionDuplicateAccepted=$false; CavalierMountSelectionDuplicateAccepted=$false
+        CavalierOrderSelectionIllegalAttempts=@(); CavalierMountSelectionIllegalAttempts=@()
+        choices=@('CavalierOrderSelection=CavalierOrderSwordProgression','CavalierMountSelection=CavalierMountHorse')
+    })
+    $d = $levelUp.result
+    $d.sheet.cavalier = 1
+    $d.baseline = Snapshot $levelUp.f 0
+    $d.advancement = @()
+    for ($p = 1; $p -le 7; $p++) {
+        $level = @{ nextLevel=1+$p; mode='LevelUp'; class='PaladinClass' }
+        $manual = @()
+        if ($p -eq 5) {
+            $level.choices = @('DivineBondSelection=DivineMountSelection','DivineMountSelection=AnimalCompanionEmptyCompanion')
+            $level.DivineBondSelectionDuplicateAccepted = $false
+            $level.DivineMountSelectionDuplicateAccepted = $false
+            $level.DivineMountSelectionOffered = @('AnimalCompanionEmptyCompanion')
+            $level.DivineBondSelectionIllegalAttempts = @()
+            $level.DivineMountSelectionIllegalAttempts = @(@{ name='DivineMountHorseFeature'; accepted=$false }, @{ name='DivineMountRidingDogFeature'; accepted=$false })
+            $manual = @(foreach ($hd in 3..6) {
+                @{ canLevelUp=$true; complete=$true; committed=$true; nextLevel=$hd
+                   before=@{ id=$horse; master=$rider; characterLevel=$hd-1; classLevel=$hd-1 }
+                   after=@{ id=$horse; master=$rider; characterLevel=$hd; classLevel=$hd } }
+            })
+        }
+        $d.levels += $level
+        $d.advancement += @{ from=1000*($p-1); threshold=1000*$p; rate=100; petLevels=$manual; readyHd=@(2,2,2,2,2,2,6,7)[$p]
+            settled=(Snapshot ($levelUp.f+$p) $p) }
+    }
+    $d.secondCommits = @()
+    $d.second = Snapshot $levelUp.done.f 7
+    $away = Snapshot ($bench.f+6) 7 $false
+    $away.horseActive = !$bench.result.horseAway
+    $bench.result = @{ before=(Snapshot $bench.f 7); away=$away; returned=(Snapshot $bench.done.f 7) }
 }
 # The loaded run after an own-save sample, from the same world played on (CavalierOwnWorld.cs): SYNTHETIC in everything but the records of the
 # units and the native ends of their effects.

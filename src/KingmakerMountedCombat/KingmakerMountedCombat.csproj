@@ -280,7 +280,10 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierParty.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
     <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
+    <Compile Include="Diagnostics\CrowdedMoveEnd.cs" />
+    <Compile Include="Diagnostics\CrowdedEncounterObserver.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBondAfter.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
@@ -762,6 +765,7 @@
     <Compile Include="Integration\MountedRangedProvocationBridge.cs" />
     <Compile Include="Integration\MountedRangedProvocationSeam.cs" />
     <Compile Include="Integration\ProperFlankingCoverCompatibility.cs" />
+    <Compile Include="Integration\ProperFlankingReach.cs" />
     <Compile Include="Integration\MountedReactionTrace.cs" />
     <Compile Include="Integration\MountedFeatSelectorRefreshService.cs" />
     <Compile Include="Integration\NativeMountedDismissInventorySafety.cs" />

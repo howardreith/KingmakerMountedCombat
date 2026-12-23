@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "name": "partner-cover",
+  "purpose": "Query Proper Flanking 2 at the same points with the same enemy, first against the stock unpaired main character, then against a Cavalier on foot. In a second encounter verify the mounted Horse cannot block its rider's actual opportunity attack.",
+  "cases": [
+    "Q12 the same unrelated Horse contributes the same cover against the stock and unmounted Cavalier targets",
+    "Q12 the seated rider takes an opportunity attack through its own Horse with no partner cover"
+  ],
+  "actors": {
+    "rider": {"level": 5, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest-one", "do": "rest", "actor": "rider"},
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "stock", "do": "place", "unit": "main", "lane": 4},
+    {"id": "clear", "do": "spawn", "target": "guard", "as": "t-far", "actor": "rider", "lane": 10},
+    {"id": "stock-cover", "do": "place", "unit": "ownerMount", "lane": 7},
+    {"id": "aside", "do": "place", "unit": "main", "lane": 2},
+    {"id": "foot-cover", "do": "place", "unit": "rider", "lane": 4},
+    {"id": "end-one", "do": "remove", "unit": "t-far"},
+    {"id": "arena-two", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-close", "do": "spawn", "target": "guard", "as": "t-close", "actor": "rider", "lane": 5},
+    {"id": "ready", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "close", "do": "place", "unit": "t-close", "lane": 2},
+    {"id": "reaction", "do": "attack", "actor": "rider", "target": "t-close", "opportunity": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "end-two", "do": "remove", "unit": "t-close"}
+  ]
+}

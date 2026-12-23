@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "reach-tb",
+  "purpose": "Separate PF2 longspear controls. Rank clear lanes by terrain rise and qualify the settled first weapon gate before interpreting retreat.",
+  "cases": [
+    "D2 longspear already legal",
+    "D2 longspear retreat"
+  ],
+  "actors": {
+    "rider": {
+      "level": 3,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "equip-open", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest-open", "do": "rest", "actor": "rider"},
+    {"id": "arena-open", "do": "arena", "actor": "rider"},
+    {"id": "mount-open", "do": "mount", "actor": "rider"},
+    {"id": "equip-legal", "do": "equip", "actor": "rider", "item": "b0bd0c5931513cd43b0fe1182eaf7651"},
+    {"id": "spawn-legal", "do": "spawn", "target": "foe", "as": "t-legal", "actor": "rider", "lane": 6},
+    {"id": "turn-legal", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-legal", "do": "place", "unit": "t-legal", "lane": 2.55},
+    {"id": "hit-legal", "do": "attack", "actor": "rider", "target": "t-legal"},
+    {"id": "clear-legal", "do": "remove", "unit": "t-legal"},
+    {"id": "spawn-near", "do": "spawn", "target": "foe", "as": "t-near", "actor": "rider", "lane": 6},
+    {"id": "turn-near", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-near", "do": "place", "unit": "t-near", "lane": 1.6},
+    {"id": "hit-near", "do": "attack", "actor": "rider", "target": "t-near"},
+    {"id": "clear-near", "do": "remove", "unit": "t-near"}
+  ]
+}

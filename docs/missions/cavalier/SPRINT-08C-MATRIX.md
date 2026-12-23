@@ -1,7 +1,6 @@
 # Sprint 08C · What must have been seen
 
-The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. The 15 unmapped points each have a note that
-names the missing evidence. Each row starts with the charter's wording.
+The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. Each row starts with the charter's wording. The ledger names any missing evidence. A mapped assertion earns credit only from a qualified observation on the candidate.
 
 A point needs a passing route with **every** named assertion. A failed alternative takes precedence over a pass. `case ...` is a case of that plan. `identity`, `hires`, `steps`
 and `arithmetic` are what a plan's reader asserts of every plan. Where a scenario's reader names no assertions, the names are observations, and the last section says which values of the record they
@@ -46,7 +45,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q02.before** (base Paw): a companion from before the Cavalier level goes on as the same animal at the joint rank.
   - `cavalier-isolated-paladin`: the older companion goes on
 - **Q02.after** (base): a companion class taken after Cavalier raises the same animal.
-  - **Open.** No scenario takes a companion class after Cavalier. Next: Extend cavalier-isolated-paladin by one Paladin or Ranger level after Cavalier.
+  - Run `plan/bond-after` and require the following observations.
+    - case Q02.after Paladin levels advance the Cavalier's original Horse once at the joint rank
 - **Q02.duplicate** (negative control): a second settlement adds nothing.
   - `cavalier-isolated-paladin`: a second settlement adds nothing
 - **Q02.unsuitable** (negative control, base Paw): an unsuitable companion is refused, and the cancelled preview leaves the Paladin's bond as it was.
@@ -173,7 +173,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q06.thirty** (negative control, real time): the share reaches inside 30 feet and not outside.
   - plan `lion-share`: case Q06 his share costs one use and reaches every ally within 30 feet, the trained one at the edge and untrained horses, for 5 rounds, and not the one beyond; case Q06 who leaves the 30 feet keeps the share, and who comes in afterwards has nothing of it
 - **Q06.sixty** (negative control, base Lion, real time): Lion's Call reaches just inside 60 feet and not just outside.
-  - **Open.** Plan lion-call stands no ally on the 60 foot edge. Next: One ally just inside and one just outside 60 feet of Lion's Call.
+  - Run `plan/lion-edge` and require the following observations.
+    - case Q06 Lion's Call reaches the visible ally just inside 60 feet and leaves the visible ally just outside untouched
 - **Q06.adjacent** (base Lion, real time): Shield of the Liege beside him and away.
   - plan `lion-shield`: case C05B-3 an adjacent ally has 3 more armor class and a distant one has not; case C05B-3 a stronger real shield keeps its own value
 - **Q06.call** (base Lion, real time): each Lion's Call alone and both together, and the shorter one ends alone.
@@ -222,7 +223,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q07.immune** (negative control, Cockatrice, real time): a foe immune to opportunity attacks is not answered, and nothing is paid.
   - plan `orders-gendarme`: case Q07 an ally's critical hit on a foe immune to opportunity attacks gives him none and costs nothing
 - **Q07.critimmune** (negative control, Cockatrice, real time): Moment of Triumph confirms nothing against a foe immune to critical hits.
-  - **Open.** No Cockatrice plan has a foe immune to critical hits. Next: One threat during Moment of Triumph against such a foe.
+  - Run `plan/cockatrice-immune` and require the following observations.
+    - case Q07 Moment of Triumph confirms the matched ordinary threat but never bypasses native critical immunity
 - **Q07.triumph** (base Cockatrice, real time): Moment of Triumph: its bonuses, its confirmed threat, once a day.
   - plan `cockatrice-l15`: case C05C-3 in real time the moment costs no movement or other action; case C05C-3 it adds Charisma to his attack and damage rolls and on the sheet to saves, armor class and Persuasion; case C05C-3 it confirms his threat without a roll; case C05C-3 a second use is refused and a rest returns it
 - **Q07.turns** (base Cockatrice, turn-based): one answer in an ally's turn.
@@ -313,7 +315,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q10.obstruction** (negative control, Flame): a creature where the charge would end refuses it under Blaze of Glory, and it costs nothing.
   - plan `flame-pair`: case Q10 a creature on the landing point stops the mounted charge with Blaze of Glory and without it, and costs him nothing
 - **Q10.barrier** (negative control, Flame): a wall in the way still refuses the charge under Blaze of Glory.
-  - **Open.** Plan flame-pair shows the refusal for a creature on the landing point. The arena of the plans is clear of walls. Next: One charge past a wall under Blaze of Glory, and its refusal.
+  - Run `plan/flame-barrier` and require the following observations.
+    - case Q10 a native barrier blocks a mounted charge under Blaze of Glory while the same foe on a clear line is chargeable
 - **Q10.turns** (base Flame, turn-based): offer, continuation and Daunting Success in turn-based combat.
   - plan `flame-turns`: case C07A-1 he uses that offer in his very next turn for that turn's swift action, nothing of it is left, and the chain counts one; case C07A-1 mounted, an unused offer stands through the others' turns and all of his next turn, and is gone when the very next turn begins; case C07B-2 his critical that fells the mark demoralizes the standing foe once for that turn's swift action, and the offer stands beside it; case C07B-2 a critical off his turn demoralizes both foes, and his next turn starts without its swift action
 - **Q10.rushturns** (Flame, turn-based): the Rush and the charge through difficult terrain in turn-based combat.
@@ -350,7 +353,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q11.respec**: two Cavaliers retrained by the game leave nothing of the class behind.
   - `cavalier-removal`: both retrained
 - **Q11.bench**: a Cavalier and his animal left behind and taken back.
-  - **Open.** No scenario leaves a Cavalier behind and takes him back. Next: Swap him out and in through the game's own party change, and compare the pair.
+  - Run `plan/bond-after` and require the following observations.
+    - case Q11.bench the same rider and Horse leave the party, return and mount
 - **Q11.transfer**: the pair through a change of area.
   - **Open.** No Cavalier scenario changes the area. Next: One change of area with a mounted Cavalier.
 - **Q11.recover**: the pair after an interrupted session.
@@ -375,9 +379,11 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q12.cotw**: a pet and a charge on Call of the Wild's own paths beside the Cavalier's.
   - **Open.** A recorded roster establishes which mods were active. Compare a Call of the Wild companion and charge beside a Cavalier with the same actions without the Cavalier.
 - **Q12.partner**: the pair's own cover and opportunity attacks under Proper Flanking 2.
-  - **Open.** Some plans record opportunity attacks. The Horse control recorded partial soft cover. A matched Proper Flanking 2 test must identify the partner, measure each direction of cover and check both actors' opportunity attacks against the same foe.
+  - Run `plan/partner-cover` and require the following observations.
+    - case Q12 the seated rider takes an opportunity attack through its own Horse with no partner cover
 - **Q12.cover** (negative control): cover from a unit that is no partner is the same as without a Cavalier.
-  - **Open.** Nothing compares cover from an unrelated unit. Next: The same shot past a stranger with and without a Cavalier in the party.
+  - Run `plan/partner-cover` and require the following observations.
+    - case Q12 the same unrelated Horse contributes the same cover against the stock and unmounted Cavalier targets
 - **Q12.gun**: the Gunslinger's class and the Cavalier once each in one list.
   - `cavalier-public-create`: the Gunslinger beside him
 - **Q12.order**: the applicable load orders of the installed partners.

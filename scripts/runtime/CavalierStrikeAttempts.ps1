@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'OrdinaryAttackFoundation.ps1')
 . (Join-Path $PSScriptRoot 'CavalierPublic.ps1')
 # Explicit, case-sensitive attempt sets. Old evidence shapes stay tied to their original IDs.
 function Get-KmcStrikeAttempts([string]$Kind) {
@@ -131,6 +132,7 @@ function Test-KmcOwnProfile([string]$Scenario,[string]$Id,[bool]$Base,[bool]$Ret
     return $true
 }
 function Test-KmcPlanFoundation([string]$RunId,[string]$Producer,[string]$Sha) {
+    if (Test-KmcOrdinaryRun $RunId) { return Test-KmcAttackFoundation $RunId $Producer $Sha }
     if (Test-KmcCleanWriter $RunId) {
         return $Producer -ceq 'cav08-minimal-horse-02' -and $Sha -ceq '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
     }
