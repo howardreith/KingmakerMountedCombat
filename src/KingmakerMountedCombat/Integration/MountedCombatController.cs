@@ -3506,6 +3506,8 @@ namespace KingmakerMountedCombat.Integration
         // admission on an unrun MountedPairSingleAttack built exactly as the pair command builds its child (rider melee:
         // mount-origin reach; horse natural attack: the horse executes), never a separate reach formula.
         internal long PlannedStrikeProbeCount { get; private set; }
+        // What the last probe found: Unavailable also when it could not be read.
+        private MountedPairNativeAdmissionState lastPlannedStrikeAdmission;
 
         // PR-1 review R1-F1: a turn-based horse follow-through is offered only while the planned horse strike's own production
         // admission passes from where the pair stands (exact native distance, planned weapon, command sight).
@@ -3515,6 +3517,7 @@ namespace KingmakerMountedCombat.Integration
         private bool PlannedStrikeAdmissibleNow(MountedCombatActionKind action, UnitEntityData target)
         {
             PlannedStrikeProbeCount++;
+            lastPlannedStrikeAdmission = MountedPairNativeAdmissionState.Unavailable;
             var rider = relationship.Rider;
             var mount = relationship.Mount;
             if (rider?.View == null || mount?.View == null || target?.View == null) return false;
@@ -3523,7 +3526,8 @@ namespace KingmakerMountedCombat.Integration
                 var mountStrike = action == MountedCombatActionKind.MountPrimaryNatural;
                 var probe = new MountedPairSingleAttack(target, rider, mount, !mountStrike);
                 probe.Init(mountStrike ? mount : rider);
-                return probe.EvaluateCurrentNativeAdmission() == MountedPairNativeAdmissionState.Admitted;
+                lastPlannedStrikeAdmission = probe.EvaluateCurrentNativeAdmission();
+                return lastPlannedStrikeAdmission == MountedPairNativeAdmissionState.Admitted;
             }
             catch (Exception exception)
             {
@@ -5743,17 +5747,19 @@ namespace KingmakerMountedCombat.Integration
             LastCarriedApproachOutcome = outcome;
             CarriedApproachTerminalCount++;
             if (ReferenceEquals(carriedApproach, approach)) carriedApproach = null;
+            // An order a cutscene issued is not the player's to be told about.
+            var tellPlayer = approach.Command?.Cutscene != true;
             if (outcome.TerminalReason != null && !outcome.Satisfied)
             {
                 CarriedApproachExhaustedCount++;
                 LastFeedback = MountedCarriedApproachPolicy.ExhaustedFeedback(
                     MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
-                WarnPlayer(LastFeedback, MountedCombatRejectionCode.NoPath);
+                if (tellPlayer) WarnPlayer(LastFeedback, MountedCombatRejectionCode.NoPath);
             }
             else if (outcome.NativeApproachEndSignalled && !outcome.Satisfied)
             {
                 var shortEnd = MountedCarriedApproachPolicy.ShortEndFeedback(MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
-                if (shortEnd != null) WarnPlayer(shortEnd, MountedCombatRejectionCode.NoPath);
+                if (shortEnd != null && tellPlayer) WarnPlayer(shortEnd, MountedCombatRejectionCode.NoPath);
             }
             LastCarriedApproachObservation = "released: " + outcome.Result + "; satisfied=" + outcome.Satisfied;
             logger.Info("Mounted carried approach terminal: kind=" + outcome.Kind + "; command=" + outcome.CommandType +

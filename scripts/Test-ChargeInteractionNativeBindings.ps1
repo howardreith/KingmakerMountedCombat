@@ -3,7 +3,7 @@
 #                 replacement and binds every parameter and field name. Only the jump into the live original is left out, as in
 #                 Test-GunslingerClickComposition.ps1. A patch with a wrong name must fail there.
 #   GATES         every check a full-round ability passes on a surprise turn, from the slot click to OnAction, and a scan of the whole
-#                 assembly for any other reader of the charge component, the full-round budget or the surprise flag.
+#                 assembly for any other reader of the charge component or the full-round budget.
 #   ORDERS        every native site that issues an interaction order, and how a command ends when it is interrupted.
 # No game method runs. Not native gameplay evidence.
 [CmdletBinding()]
@@ -91,7 +91,7 @@ public static class KmcBindingProbe
     static List<string> Calls(MethodBase method) { return Read(method).Where(IsCall).Select(i => Name(Resolve(method, i.Token))).ToList(); }
 
     // ---- registration ----------------------------------------------------------------------------------------------------
-    static string Register(Harmony12.HarmonyInstance harmony, MethodBase original, string prefix, string postfix)
+    static string Register(Harmony12.HarmonyInstance harmony, MethodBase original, string prefix, string postfix, string transpiler = null)
     {
         var controller = product.GetType("KingmakerMountedCombat.Integration.MountedPatchController", true);
         var instance = FormatterServices.GetUninitializedObject(controller);
@@ -99,7 +99,7 @@ public static class KmcBindingProbe
         try
         {
             controller.GetMethod("PatchExact", All).Invoke(instance, new object[] { original.DeclaringType, original.Name, original.MetadataToken,
-                original.GetParameters().Select(p => p.ParameterType).ToArray(), prefix, postfix, null });
+                original.GetParameters().Select(p => p.ParameterType).ToArray(), prefix, postfix, transpiler });
             return null;
         }
         catch (Exception error) { var root = Root(error); return root.GetType().Name + ": " + root.Message; }
@@ -129,8 +129,8 @@ public static class KmcBindingProbe
             Check("REGISTRATION CanUseByActionType builds its replacement with SurpriseChargeSlotPostfix", error == null && skipped == before + 1, error);
             before = skipped; error = Register(mounted, interact, "TrapClickScopePrefix", "TrapClickScopePostfix");
             Check("REGISTRATION TryInteract builds its replacement with TrapClickScopePrefix and TrapClickScopePostfix", error == null && skipped == before + 1, error);
-            before = skipped; error = Register(mounted, icon, "InteractionIconPrefix", null);
-            Check("REGISTRATION the interaction icon's OnClick builds its replacement with InteractionIconPrefix", error == null && skipped == before + 1, error);
+            before = skipped; error = Register(mounted, icon, "InteractionIconPrefix", null, "InteractionIconTranspiler");
+            Check("REGISTRATION the interaction icon's OnClick builds its replacement with InteractionIconPrefix and InteractionIconTranspiler", error == null && skipped == before + 1, error);
             before = skipped; string refusal = null;
             try { mounted.Patch(slot, null, new Harmony12.HarmonyMethod(typeof(KmcBindingProbe).GetMethod("WrongName")), null); }
             catch (Exception fault) { refusal = Root(fault).Message; }
@@ -145,7 +145,8 @@ public static class KmcBindingProbe
         var slotType = Type("Kingmaker.UI.UnitSettings.MechanicActionBarSlot");
         var baseTurn = Calls(slotType.GetMethod("CanUseIfTurnBased", All));
         Check("GATE 1 slot turn check: the turn's Unit is the slot's, not prone, able to end the turn; no component, budget or surprise test",
-            has(baseTurn, "TurnController.get_Unit") || Read(slotType.GetMethod("CanUseIfTurnBased", All)).Any(i => i.Code == OpCodes.Ldfld) && has(baseTurn, "TurnController.CanEndTurnAndNoActing") && blind(baseTurn), string.Join(", ", baseTurn.ToArray()));
+            Read(slotType.GetMethod("CanUseIfTurnBased", All)).Count(i => i.Code == OpCodes.Ldfld && native.ManifestModule.ResolveField(i.Token).Name == "Unit") >= 2 &&
+            has(baseTurn, "ProneState.get_Active") && has(baseTurn, "TurnController.CanEndTurnAndNoActing") && blind(baseTurn), string.Join(", ", baseTurn.ToArray()));
         var abilityTurn = Calls(Type("Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility").GetMethod("CanUseIfTurnBased", All));
         Check("GATE 2 the ability slot asks gate 1 before CanUseByActionType", abilityTurn.IndexOf("MechanicActionBarSlot.CanUseIfTurnBased") == 0 && abilityTurn.Last() == "MechanicActionBarSlot.CanUseByActionType", string.Join(", ", abilityTurn.ToArray()));
         var slotCalls = Calls(slot);
@@ -153,6 +154,8 @@ public static class KmcBindingProbe
             slotCalls.Count(c => c == "UnitEntityData.IsSurprising") == 2 && slotCalls.Any(c => c.EndsWith(Charge)) && has(slotCalls, "ActionsState.get_Standard") && has(slotCalls, "CombatAction.get_CanUseAbility") && !slotCalls.Any(c => c.EndsWith(".HasFullRoundAction")), null);
         var turn = Calls(slotType.GetMethod("get_TurnController", All)); var state = Calls(slotType.GetMethod("get_TurnState", All));
         Check("GATE 3 that Standard is CurrentTurn's, the one the postfix reads", turn.Last() == "CombatController.get_CurrentTurn" && state.Contains("MechanicActionBarSlot.get_TurnController") && state.Last() == "TurnController.get_ActionsStates", string.Join(", ", turn.Concat(state).ToArray()));
+        var postfixCalls = Calls(product.GetType("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods", true).GetMethod("SurpriseChargeSlotPostfix", All));
+        Check("GATE 3 the product's postfix reads CurrentTurn's Standard by the same getters", new[] { "CombatController.get_CurrentTurn", "TurnController.get_ActionsStates", "ActionsState.get_Standard", "CombatAction.get_CanUseAbility" }.All(postfixCalls.Contains), null);
         var available = Calls(At(0x06002B49));
         Check("GATE 4 IsAvailableForCast 06002B49 tests a staggered caster for a full-round ability; no component, budget or surprise test",
             has(available, "AbilityData.get_RequireFullRoundAction") && has(available, "UnitState.HasCondition") && blind(available), null);
@@ -169,7 +172,7 @@ public static class KmcBindingProbe
         var start = Calls(Type("Kingmaker.Controllers.Units.UnitActionController").GetMethod("ShouldStartCommand", All));
         Check("GATE 8 ShouldStartCommand asks gate 6; busy hands only delay it", has(start, "UnitCombatState.HasCooldownForCommand") && has(start, "UnitCommand.get_DontWaitForHands") && blind(start), null);
         var act = Calls(At(0x06002737));
-        Check("GATE 9 UnitUseAbility.OnAction asks IsAvailable again; no component, budget or surprise test", has(act, "AbilityData.get_IsAvailable") && blind(act), null);
+        Check("GATE 9 UnitUseAbility.OnAction asks IsAvailable and CanTarget again; no component, budget or surprise test", has(act, "AbilityData.get_IsAvailable") && has(act, "AbilityData.CanTarget") && blind(act), null);
 
         // ---- the whole assembly
         var readers = new Dictionary<string, SortedSet<string>>();

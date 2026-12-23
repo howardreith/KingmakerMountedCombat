@@ -208,7 +208,10 @@ namespace KingmakerMountedCombat.Integration
             var admission = turnBased ? EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target) : null;
             if (admission != null && !admission.IsAllowed) return "mount: " + admission.Feedback;
             if (turnBased && !unifiedTurn.CanAddressActor(mount, turn)) return "the mount cannot act on this turn";
-            if (!FollowThroughStrikeAdmissibleNow(target)) return MountedChargeFollowThroughPolicy.OutOfMountReach;
+            if (!FollowThroughStrikeAdmissibleNow(target))
+                return lastPlannedStrikeAdmission == MountedPairNativeAdmissionState.OutsidePairRange ||
+                    lastPlannedStrikeAdmission == MountedPairNativeAdmissionState.OutsideNativeDistance
+                    ? MountedChargeFollowThroughPolicy.OutOfMountReach : "the mount's strike is not possible from here: " + lastPlannedStrikeAdmission;
             orderHandoff.ObserveCarry(generation, false, MountedHandoffBinding.Partner, true, target, null, 0);
             return null;
         }

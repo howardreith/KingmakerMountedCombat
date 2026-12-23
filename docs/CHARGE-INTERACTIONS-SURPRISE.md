@@ -66,7 +66,7 @@ cancelled with a message. None is left waiting on the rider's own approach.
 | Direct interaction (rest object, some checks and buttons) | Native | Acts at once from any distance, without a command |
 | Proximity object (buffing area, hidden object) | Native | Acts when somebody comes near. It is never ordered |
 | Corpse loot, talking to a unit | Carried | As before. A gamepad conversation order is now carried too |
-| An order a cutscene issues | Native | Not a player order. It is never interrupted and shows no message |
+| An order a cutscene issues (none in the game) | As in 0.2.24 | Corpse and object orders are carried, a conversation is left to the game. Never interrupted, no message |
 | Ranged and touch abilities | Carried | As before |
 | Area transition | Mount's own native group member | As before |
 | Camp and rest group commands | Pair suspended and restored | As before |
@@ -84,7 +84,8 @@ player input. A scan of the whole installed assembly finds these sites that issu
 | Conversation, corpse | `ClickUnitHandler.OnClick` | `InGameInputLayer.OnInteract` (gamepad) |
 
 All are player input. No cutscene, etude or script issues one, so an unmarked order is a player's order. In case another mod
-issues one from a cutscene, the game's own mark for that (`UnitCommand.Cutscene`) leaves the order to the game.
+issues one from a cutscene, the game's own mark for that (`UnitCommand.Cutscene`) keeps the order's 0.2.24 treatment and keeps
+every message away from the player.
 
 A declined order is interrupted and explained once. The game marks a command finished before anything in its ending can throw,
 and a second interrupt does nothing. Both are pinned.
@@ -106,7 +107,7 @@ place.
 decides. In a surprise round no Move time is recorded on the mount, because there any Move spends its only action. Everything
 else on a restricted turn is as it was.
 
-**Every check of the game on that path.** Read from the installed assembly and pinned in
+**The game's checks on that path.** Read from the installed assembly and pinned in
 `scripts/Test-ChargeInteractionNativeBindings.ps1`:
 
 | Check | Tests the charge component | Tests the full-round budget | On a surprise turn |
@@ -118,7 +119,10 @@ else on a restricted turn is as it was.
 | Command restriction (`ShouldRestrictCommand` 06009396) | No | Yes | Exempts a surprising unit for **every** full-round ability |
 | Unstarted command (`TickCommandTurnBased` 0600911D) | No | Through the restriction | Same two answers as above |
 | Start (`ShouldStartCommand`) | Only as a wait for busy hands | Through the restriction | The mounted ability waits until the rider's hands are free. Stock Charge does not wait |
-| `OnAction` 06002737 | No | No | Asks for availability again |
+| While casting and `OnAction` 06002737 | No | No | Ask for a valid target and availability again |
+
+The two command checks also require a unit that can act, is not nauseated and has rolled initiative, as on any turn. None of that
+depends on the surprise round or the charge component.
 
 The scan finds two more readers of the charge component, neither on this path: the drawn charge path and the activation of a
 kinetic blade. The slot check and the patch read the same Standard, that of `CurrentTurn`. The turn check has already required

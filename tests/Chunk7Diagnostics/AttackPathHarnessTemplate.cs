@@ -2211,6 +2211,7 @@ namespace Harness
         internal long StockAttackIntentCancelCount;
         internal long AutomaticQueuedRefusedCount;
         internal int PlannedStrikeProbeCount;
+        private MountedPairNativeAdmissionState lastPlannedStrikeAdmission;
         internal string LastCompetingWorkDetail { get; private set; }
         internal MountedRetainedOrderLedger Ledger => retainedOrder;
         internal MountedPairAttackCommand Active => activeCommand;
