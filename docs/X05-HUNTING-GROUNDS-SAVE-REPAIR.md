@@ -77,7 +77,7 @@ does not create the defect. No change to that mod is proposed. Watching and skip
 - **A battle the party opens.** Party combat begins only when an enemy notices, and a held attack is never noticed. The first
   attack by or at the party, or a hostile spell of theirs, now starts at once and overtakes every earlier save request. A spell
   is hostile if it is aimed at an enemy, or if it is aimed at a place and the game marks it as harmful to enemies and not as
-  helpful to allies. Healing and other orders stay held, and the save they wait for is written. A save requested during combat keeps its hold in that battle.
+  helpful to allies. Healing and other orders stay held and do not cancel the save. A save requested during combat keeps its hold in that battle.
 - **Mod disabled.** Nothing is ended, held or waited for. A save requested during an unfinished attack, spell or projectile is
   still refused, as before, but it no longer returns to the main menu: the player sees why and can save again.
 - Save wait lines add whether anything can still tick the attacker's command (section 2). Each retirement logs how many
@@ -120,7 +120,7 @@ The engine, worker and event timing are modelled. No case dispatches an area loa
   one, a mass inflict spell, a spell the game does not mark as harmful, and scripted actions. A Mounted Charge ordered during the wait is refused,
   as before, because a waiting save closes charge admission; an ordinary attack ends that wait. An opening attack gives up
   the waiting save even if nobody notices it, or if a later guard then refuses the order. The player is told, and can save
-  again.
+  again. The same happens with Guarded Hearth, a protective ward that the game marks like a hostile area spell.
 - **Dropped travel autosave.** If combat begins while the autosave before an area exit waits, that autosave is dropped at
   once and the unload stays queued behind it. Before, it blocked for up to 30 seconds and was then dropped the same way. The
   tests show the queue only, with a stand-in for the unload.
