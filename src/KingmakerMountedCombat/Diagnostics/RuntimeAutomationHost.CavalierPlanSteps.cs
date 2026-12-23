@@ -209,6 +209,14 @@ namespace KingmakerMountedCombat.Diagnostics
                         var middle = Vector3.Lerp(home, end, m / length);
                         return new[] { width, -width }.All(w => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(middle, middle + side * w), middle + side * w) < .05f);
                     })) continue;
+                    // The product samples a lane more closely than every metre: ask its own body width every 10 cm too, and the centre line to each
+                    // place where a charge may put its foe. A notch between two samples once refused every charge of a plan.
+                    if (!Enumerable.Range(0, 111).All(m =>
+                    {
+                        var middle = Vector3.Lerp(home, end, m * .1f / length);
+                        return new[] { mover.View.Corpulence, -mover.View.Corpulence }.All(w => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(middle, middle + side * w), middle + side * w) < .05f);
+                    })) continue;
+                    if (!Enumerable.Range(14, 9).All(m => { Vector3 foe; return PlanGround(home + PlanFlat(end - home).normalized * (m * .5f), out foe) && ObstacleAnalyzer.TraceAlongNavmesh(home, foe) == foe; })) continue;
                     float Off(Vector3 p) { var d = PlanFlat(p - home); return (d - along * Mathf.Clamp(Vector3.Dot(d, along), -3f, length + 3f)).magnitude; }
                     if (strangers.Any(u => Off(u.Position) <= u.View.Corpulence + width + .5f)) continue;
                     var taken = new List<Vector3>();
@@ -1242,6 +1250,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             result["ability"] = CavalierPlanTrace.Of(nativeControls.MountedChargeAbility);
             result["policy"] = ready.Reason;
+            // One refusal stands for the centre line and for the flanks: say which.
+            if (!ready.IsAllowed && !refuse) result["line"] = new JObject { ["centre"] = ObstacleAnalyzer.TraceAlongNavmesh(mount.Position, target.Position) == target.Position,
+                ["flanks"] = MountedChargeGeometry.FootprintClear(mount, actor, target), ["body"] = mount.View?.Corpulence };
             result["distance"] = BannerDistance(mount.Position, target.Position);
             result["range"] = MountedChargeGeometry.MaximumRange(mount);
             var admitted = pair.MountedChargeAdmittedCount;

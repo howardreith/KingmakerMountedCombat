@@ -91,7 +91,8 @@ $schemas = [ordered]@{
     Settle = Get-WriterKeys (Get-Region $bannerText '["frames"] = frames' 'yield break;')
     Foe = Get-WriterKeys (Get-Region $save '["id"] = target.UniqueId' 'tactician["hostile"]')
     Party = [string[]]@((Get-WriterKeys $save 'tactician') + (Get-WriterKeys $hires 'into') + (Get-WriterKeys $peace 'log') + (Get-WriterKeys $guarded 'into') + @('hire0','hire1','layout') | Sort-Object -Unique)
-    Cold = [string[]]@((Get-WriterKeys $cold 'party') + (Get-WriterKeys $peace 'log') + (Get-WriterKeys $guarded 'into'))
+    # The Lion's Call load alone adds its ride, which has a reader of its own.
+    Cold = [string[]]@(((Get-WriterKeys $cold 'party') | Where-Object { $_ -cne 'ride' }) + (Get-WriterKeys $peace 'log') + (Get-WriterKeys $guarded 'into'))
     Guard = Get-WriterKeys (Get-Region $partyText '["probeGuard"] = new JObject' '};').Substring(16)
     Round = Get-WriterKeys (Get-Region $partyText 'rounds.Add(new JObject' '});')
     Turn = Get-WriterKeys (Get-Region ([IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.CavalierTacticianCombat.cs'))) 'private static JObject TacticianTurn(' '// Wait for the actor')
@@ -214,6 +215,7 @@ $samples = [ordered]@{ Unit=$st.tactician[2]; Share=$st.tactician[2].shares[0]; 
     Cold=[pscustomobject]@{savedGameSeconds=1;peace=1;expiries=1;expiryCalm=1;rounds=1;mode=1;hostile=1;first=1;settled=1;later=1;probes=1;probeGuard=1;final=1}
     Checkpoint=$saveCase.cold.combatFixture.checkpoint; Manual=$saveCase.cold.combatFixture.checkpoint.manual; Cleanup=$saveCase.cold.combatFixture.cleanup
     Probe=$null; Guard=$s.probeGuard }
+Check ([regex]::Matches($partyText, 'party\["ride"\]').Count -eq 1 -and $cold -match 'if \(lion\)\s*\{\s*var use = new JObject\(\);\s*party\["ride"\] = use;') 'only a Lion''s Call load writes a ride'
 $probeSample = Probe 'x'; $probeSample['savesSkipped'] = 'guard'; $probeSample['attackSkipped'] = 'guard'; $samples['Probe'] = Copy-Evidence $probeSample
 # The passing evidence is the compiled output: the same serialized casts, the same member order and JSON types in every unit record.
 $json = { param($V) (ConvertTo-Json -InputObject $V -Depth 20 -Compress) -replace '(\d)\.0(?=[,}\]])', '$1' }
@@ -697,9 +699,10 @@ Check ($partyText.Contains('coldPause = game.IsPaused;') -and $partyText.Contain
     $coldText.Contains('if (coldPause == true) Game.Instance.IsPaused = true; else if (coldPause == false) ResumePlay();')) 'the cold run unpauses after the first frame and restores the loaded pause, keeps custody every frame and ends only turn-based turns natively'
 $hostText = [IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.cs'))
 $order = { param($Text, [string[]]$Parts) $at = -1; foreach ($part in $Parts) { $next = $Text.IndexOf($part, $at + 1, [StringComparison]::Ordinal); if ($next -lt 0) { return $false }; $at = $next }; $true }
-Check ((& $order $partyText @('PartyPeace(true);','SpawnForCavalier(')) -and (& $order $coldText @('PartyPeace(true);','LoadGame(coldIsolation.Source);','if (WaitForChallengeTargetCleanup()) return;','PartyPeace(false);','coldFinished = true;')) -and
+Check ((& $order $partyText @('PartyPeace(true);','SpawnForCavalier(')) -and (& $order $coldText @('PartyPeace(true);','if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);','LoadGame(coldIsolation.Source);','if (WaitForChallengeTargetCleanup()) return;','PartyPeace(false);','coldFinished = true;')) -and
     (& $order $partyText @('if (!mode.TemporaryValueIsCurrent) continue;','PartyPeace(false);','owner.Group.Memory.Add(foe)')) -and (& $order $hostText @('private void Complete(string status','PartyPeace(false);','if (IsManualReview)')) -and
-    ([regex]::Matches($partyText + $coldText, 'PartyPeace\(true\);')).Count -eq 2) 'the guard is held before the spawn and before the load, released when turn-based mode is current, else after the hostile is gone, and before any result is completed'
+    $coldText.Contains('if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);') -and $coldText.Contains('party; if (!ReloadPaidMarks) PartyPeace(true); }') -and
+    ([regex]::Matches($partyText + $coldText, 'PartyPeace\(true\);')).Count -eq 3) 'the guard is held before the spawn and before the load, released when turn-based mode is current, else after the hostile is gone, and before any result is completed'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json')
 Check ($map.Contains('scripts/Test-CavalierPartyReader.ps1') -and $map.Contains('scripts/runtime/CavalierParty.ps1')) 'the impact map names the party reader and its self-test'
 Write-Host "PASS Cavalier party reader checks $checks"

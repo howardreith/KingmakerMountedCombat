@@ -158,7 +158,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (threshold > before) progression.GainExperience(threshold - before, false);
             row["xpAfter"] = progression.Experience;
             if (progression.Experience != threshold) throw new InvalidOperationException("XP threshold missed");
-            row["builder"] = builder.CommitOwnLevel(unit);
+            row["builder"] = WhileOffered(graph, () => builder.CommitOwnLevel(unit));
             row["classLevel"] = progression.GetClassLevel(graph.Class);
             if (fixtureAdmission.ThresholdSelection || terminalLevels) row["demanding"] = progression.Features.HasFact(graph.DemandingChallenge);
             row["challenge"] = ObserveChallenge(unit, graph);
@@ -166,6 +166,32 @@ namespace KingmakerMountedCombat.Diagnostics
                 graph.ChallengeResource.GetMaxAmount(unit) != CavalierChallengeRules.DailyUses(next) ||
                 (terminalLevels && (int)row["challenge"]["resourceLeft"] != 0))
                 throw new InvalidOperationException("Cavalier level or uses mismatch");
+        }
+
+        // A new choice of the class needs its offer at that moment (CavalierLevelSessions.Admits). A plan levels inside its hires' publication; any
+        // other fixture gets the same guarded one here, for this one level, and it is gone again before the next frame.
+        private JObject WhileOffered(CavalierClassGraph graph, Func<JObject> level)
+        {
+            var service = CavalierClass;
+            if (service.PrivatelyPublished) return level();
+            var classes = BlueprintRoot.Instance.Progression;
+            var original = classes.CharacterClasses.ToArray();
+            if (original.Contains(graph.Class)) throw new InvalidOperationException("The class is listed without an offer");
+            var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken);
+            if (authorization == null) throw new InvalidOperationException("Missing private level authority");
+            try
+            {
+                if (!service.PublishPrivately(out var error, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot)) ||
+                    !classes.CharacterClasses.SequenceEqual(original.Concat(new[] { graph.Class })))
+                    throw new InvalidOperationException("Guarded level publication failed: " + error);
+                return level();
+            }
+            finally
+            {
+                var withdrawn = WithdrawCreatePublication(service);
+                if (withdrawn) authorization.Dispose(); else cavalierHeldAuthorization = authorization;
+                if (!withdrawn || !classes.CharacterClasses.SequenceEqual(original)) throw new InvalidOperationException("Level visibility leak");
+            }
         }
 
         private bool ChallengePetSettled(UnitEntityData owner, UnitEntityData pet, JArray levels)
