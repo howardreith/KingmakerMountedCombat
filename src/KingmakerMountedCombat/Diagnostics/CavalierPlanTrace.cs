@@ -404,6 +404,14 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
+        // After a mounted charge the mount strikes once, by an ordinary command of its own that begins when the charge has ended.
+        internal void ArmFollowThrough(UnitEntityData mount, Func<UnitCommand> current)
+        {
+            if (primary?.Charge != true || companion != null || ReferenceEquals(mount, primary.Actor))
+                throw new InvalidOperationException("Unexpected attack after the charge of " + Step);
+            companion = new AttackOrder { Actor = mount, Target = primary.Target, Current = current };
+        }
+
         internal int PlanAttacks => primary?.Attacks ?? 0;
 
         private void Delivered(RuleAttackWithWeapon attack, UnitCommand exact)

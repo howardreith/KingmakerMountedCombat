@@ -20,13 +20,13 @@
     {"id": "sneak", "do": "inject", "unit": "rider", "stat": "SneakAttack", "set": 1},
     {"id": "spawn-unconfirmed", "do": "spawn", "target": "plain", "as": "t-unconfirmed", "actor": "rider", "lane": 9},
     {"id": "expose-unconfirmed", "do": "inject", "unit": "t-unconfirmed", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-unconfirmed", "do": "charge", "actor": "rider", "target": "t-unconfirmed", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-unconfirmed", "do": "charge", "actor": "rider", "target": "t-unconfirmed", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "strike-ordinary", "do": "attack", "actor": "rider", "target": "t-unconfirmed", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "clear-unconfirmed", "do": "remove", "unit": "t-unconfirmed"},
     {"id": "home", "do": "move", "actor": "rider"},
     {"id": "spawn-confirmed", "do": "spawn", "target": "plain", "as": "t-confirmed", "actor": "rider", "lane": 9},
     {"id": "expose-confirmed", "do": "inject", "unit": "t-confirmed", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-confirmed", "do": "charge", "actor": "rider", "target": "t-confirmed", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-confirmed", "do": "charge", "actor": "rider", "target": "t-confirmed", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "clear-confirmed", "do": "remove", "unit": "t-confirmed"}
   ]
 }

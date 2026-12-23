@@ -11,11 +11,12 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability'); save = @(),@()
 }
+$script:KmcPlanFollows = @('attack',"the target is out of the mount's reach")
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
@@ -172,6 +173,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'arena' { $arena = $true }
             'mount' { $ridden[[string]$step.actor] = $true }
             'dismount' { $ridden[[string]$step.actor] = $false; if ($held) { Fail "$where leaves the held order of $held." } }
+            'charge' {
+                # What the mount does after a delivered mounted charge: its one attack, or the product's own reason for none.
+                $follow = Get-KmcPlanField $step 'follow'; $owes = $ridden[[string]$step.actor] -and -not (Get-KmcPlanField $step 'refuse')
+                if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
+                if ($owes -and ($follow -isnot [string] -or $script:KmcPlanFollows -cnotcontains $follow)) { Fail "$where names an unknown end of the mount's part." }
+            }
             'move' { if (-not $arena) { Fail "$where needs an arena." } }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'spawn' {
@@ -369,6 +376,29 @@ function Test-KmcPlanRidden($Plan, [string]$Step) {
     throw "The plan has no step $Step."
 }
 
+# After a mounted charge the mount makes exactly one ordinary attack on the charged foe, by a command of its own that begins when the charge has
+# ended and costs its own standard action, or none for the reason the plan declares. The product's own summary must say the same.
+function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
+    $step = [string]$Row.id; $mount = [string]$Want.actor + 'Mount'; $follow = [string](Get-KmcPlanField $Want 'follow'); $seen = Get-KmcPlanField $Row.result 'follow'
+    if ($seen -isnot [pscustomobject] -or (Get-KmcPlanField $seen 'strike') -isnot [string]) { throw "$step does not show how its mount's part ended." }
+    $own = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $step -and $_.by -ceq $mount -and -not $_.opportunity })
+    if ($follow -cne 'attack') {
+        if ($own.Count) { throw "$mount attacked after $step although the plan says: $follow." }
+        if ($seen.strike -cne 'skipped' -or $seen.reason -cne $follow) { throw "The mount's part of $step ended as '$($seen.strike)', '$($seen.reason)'." }
+        return
+    }
+    if ($own.Count -ne 1) { throw "$mount made $($own.Count) attacks after $step ('$($seen.strike)', '$($seen.reason)')." }
+    $a = $own[0]; $order = Get-KmcPlanField $Row.result 'alsoOrder'
+    if ($a.charge -or $a.to -cne $Want.target -or $a.order -ne $order -or $order -eq $Row.result.order) { throw "The mount's attack after $step is not its own ordinary one." }
+    $commands = @($Run.events | Where-Object { $_.k -ceq 'command' }); $ended = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
+    $phases = @{}; foreach ($phase in 'start','act','end') { $phases[$phase] = @($commands | Where-Object { $_.command -eq $order -and $_.phase -ceq $phase }); if ($phases[$phase].Count -ne 1) { throw "The mount's attack after $step has no single $phase." } }
+    if ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
+    if ($phases.end[0].result -cne 'Success') { throw "The mount's attack after $step ended as $($phases.end[0].result)." }
+    $paid = Get-KmcPlanField $phases.act[0] 'paid'; if ($null -eq $paid -or [double]@($paid)[0] -le 0) { throw "The mount's attack after $step cost no standard action." }
+    $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
+    if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
+}
+
 # The end of an attack order that never began: finished by the game without a start event. Native does that in turn-based combat when the standard action is
 # used up or the unit cannot act, or when the approach stands still (UnitActionController.TickCommandTurnBased).
 function Get-KmcPlanUnstarted($Events, [string]$Step, [string]$By) {
@@ -401,6 +431,8 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
     $ordered[$actor] = Get-KmcPlanField $Row.result 'order'
     $also = Get-KmcPlanField $Want 'also'
     if ($also) { $ordered[$also] = Get-KmcPlanField $Row.result 'alsoOrder' }
+    $follower = if ($charge -and (Get-KmcPlanField $Want 'follow') -ceq 'attack') { $actor + 'Mount' }
+    if ($follower) { $ordered[$follower] = Get-KmcPlanField $Row.result 'alsoOrder' }
     $attacks = @($events.Where({ $_.k -ceq 'attack' }))
     $commands = @($events.Where({ $_.k -ceq 'command' }))
     $ridden = $Want.do -ceq 'wait' -or (Test-KmcPlanRidden $Run.plan $step)
@@ -426,20 +458,21 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         if ($unit -ceq $actor -and $Want.do -cne 'wait' -and (!(Test-KmcPlanInteger $Row.result.attacks) -or $Row.result.attacks -ne $own.Count)) { throw "$step has the wrong number of attacks of $unit." }
         $acts = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $order }))
         if ($acts.Count -ne $own.Count) { throw "$step has no matching act for each attack of $unit." }
-        $expected = if ($reaction) { 'UnitAttackOfOpportunity' } elseif ($ridden -and $unit -ceq $actor) { 'MountedPairAttackCommand' } else { 'UnitAttack' }
+        $expected = if ($reaction) { 'UnitAttackOfOpportunity' } elseif ($ridden -and ($unit -ceq $actor -or $unit -ceq $follower)) { 'MountedPairAttackCommand' } else { 'UnitAttack' }
         if (!$charge -and $unit -ceq $actor -and (($expected -ceq 'UnitAttack') -or $null -ne (Get-KmcPlanField $Row.result 'command')) -and
             (Get-KmcPlanField $Row.result 'command') -ne $order) { throw "$step attacked on a different command." }
+        $charged = $charge -and $unit -cne $follower
         for ($i = 0; $i -lt $own.Count; $i++) {
             $a = $own[$i]; $act = $acts[$i]
             if ($a.n -le $issued -or !(Test-KmcPlanInteger $a.order) -or $a.by -cne $unit -or $a.to -cne $target -or $a.opportunity -isnot [bool] -or $a.opportunity -ne $reaction -or
-                $a.charge -isnot [bool] -or $a.charge -ne $charge -or !(Test-KmcPlanInteger $a.number) -or $a.number -ne $i -or
+                $a.charge -isnot [bool] -or $a.charge -ne $charged -or !(Test-KmcPlanInteger $a.number) -or $a.number -ne $i -or
                 $act.unit -cne $unit -or $act.to -cne $target -or $act.n -le $a.n -or $act.type -cne $expected) {
                 throw "$step lacks the declared attack of $unit on order $order."
             }
             if ($reaction -and ((Get-KmcPlanField $a 'cause') -ne 0 -or $act.cause -ne 0 -or $null -ne (Get-KmcPlanField $act 'request'))) {
                 throw "$step substituted a follow-up for its requested opportunity."
             }
-            if ($charge -and ($cast[0].n -ge $a.n -or (!$ridden -and (!(Test-KmcPlanInteger (Get-KmcPlanField $act 'shell')) -or $act.shell -ne $shell)))) {
+            if ($charged -and ($cast[0].n -ge $a.n -or (!$ridden -and (!(Test-KmcPlanInteger (Get-KmcPlanField $act 'shell')) -or $act.shell -ne $shell)))) {
                 throw "$step lacks the attack issued by its charge shell."
             }
         }
@@ -1087,9 +1120,10 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
             $holder = $holders[[string]$e.step]; if ($holder -and [string]$e.by -cin @($holder, ($holder + 'Mount'))) { continue }
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }
-            # A charge is its rider's one strike; an ordinary order of a mounted pair belongs to both.
+            # A charge is its rider's strike, with his mount's own after it where the plan says so; an ordinary order of a mounted pair belongs to both.
             $want = @($plan.steps | Where-Object { $_.id -ceq $e.step })[0]; $actor = [string]$want.actor
-            if ($e.by -cne $actor -and $e.by -cne [string](Get-KmcPlanField $want 'also') -and -not ($kinds[[string]$e.step] -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
+            if ($e.by -cne $actor -and $e.by -cne [string](Get-KmcPlanField $want 'also') -and -not ($kinds[[string]$e.step] -ceq 'attack' -and $e.by -ceq $actor + 'Mount') -and
+                -not ((Get-KmcPlanField $want 'follow') -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
         $heldTarget = $null
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
@@ -1112,6 +1146,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                     if ($row.result.attacks -ne $swung) { throw "Step $($row.id) counts $($row.result.attacks) charged attacks and holds $swung." }
                 }
                 Assert-KmcPlanAttackOwnership $run $row $want
+                if ($null -ne (Get-KmcPlanField $want 'follow')) { Assert-KmcPlanFollowThrough $run $row $want }
             }
         }
     }

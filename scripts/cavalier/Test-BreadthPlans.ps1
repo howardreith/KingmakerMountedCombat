@@ -57,6 +57,16 @@ Wide 'charge-tb' 'guard-twice' 'requests and 2 opportunity attacks' 'one hostile
 Wide 'charge-tb' 'charge-lasts' 'the whole attack bonus of' 'the charge''s bonus lasts into the next turn'
 Wide 'charge-tb' 'stun-hollow' 'holds the buff and is not stunned' 'the stun has no effect'
 Check ($null -eq (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'charge-late') $null)) 'OFFLINE charge-tb: a paid ability whose order begins a second later is accepted'
+# The mount's own attack after the charge: one, ordinary, paid by the mount, or none for the plan's reason, and said so by the product.
+Wide 'charge-tb' 'follow-lost' 'lacks an order for riderMount' 'the mount makes no attack after a charge it stands beside'
+Wide 'charge-tb' 'follow-twice' 'is not swing 0 of the ordered attack' 'the mount attacks twice after a charge'
+Wide 'charge-tb' 'follow-charged' 'is a charge that no one ability paid' 'the mount''s own attack counts as the charge''s'
+Wide 'charge-tb' 'follow-unpaid' 'cost no standard action' 'the mount''s attack costs it nothing'
+Wide 'charge-tb' 'follow-silent' 'does not show how its mount''s part ended' 'the product says nothing of the mount''s part'
+Wide 'orders-gendarme' 'follow-reaches' 'riderMount attacked in the step charge-spear' 'the mount attacks a foe out of its reach'
+Wide 'orders-gendarme' 'follow-other' 'The mount''s part of charge-spear ended as' 'the mount''s attack is skipped for another reason'
+Alter 'charge-tb' 'began before the charge of charge-low had ended' 'a mount''s attack inside the charge' { param($p) $r = (Row $p 'charge-low').result; $s = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $r.alsoOrder -and $_.phase -ceq 'start' })[0]; $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $r.order -and $_.phase -ceq 'end' })[0]; $s.command = $r.order; $s.phase = 'end'; $s.unit = 'rider'; $e.command = $r.alsoOrder; $e.phase = 'start'; $e.unit = 'riderMount' }
+Alter 'charge-tb' 'is not what its mount did' 'a hit the product calls a miss' { param($p) $f = (Row $p 'charge-low').result.follow; $f.strike = $(if ($f.strike -ceq 'hit') { 'miss' } else { 'hit' }) }
 Alter 'charge-tb' 'was not before' 'a mount that was not first' { param($p) @($p.events | Where-Object { $_.step -ceq 'spawn-last' -and $_.k -ceq 'init' -and $_.by -ceq 'riderMount' })[0].result = -90 }
 Alter 'charge-tb' 'The mount moved' 'a charge in which the mount stood still' { param($p) (Seen $p 'charge-low' 'riderMount').at = (Seen $p 'charge-low' 'riderMount' 'before').at }
 Alter 'charge-tb' 'qualifying strike' 'a second swing that owns the charge''s effects' { param($p) @($p.events | Where-Object { $_.step -ceq 'charge-pounce' -and $_.k -ceq 'attack' })[1].qualifies = $true }

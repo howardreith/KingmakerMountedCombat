@@ -493,6 +493,25 @@ public static partial class CavalierChassisProbe
         Order held;
         // From the start of an order to its first act, as the native strikes of the first records took; a cast with its full animation is slower.
         const double Strikes = 0.75, ChargeStrike = 0.65, Casts = 2.0;
+        // The product hands a finished mounted charge on to the mount: one ordinary attack by a command of its own from where it stands, or none and why.
+        bool following;
+        void FollowThrough(string declared, string by, string at, JObject result)
+        {
+            if (declared == null) return;
+            string mount = Mover(by); UnitAttack own = null; bool strikes = declared == "attack" ? orderFault != "follow-lost" : orderFault == "follow-reaches";
+            InvokeOn(trace, "ArmFollowThrough", units[mount], (Func<UnitCommand>)(() => own)); int from = Events.Count;
+            for (int n = 0; strikes && n < (orderFault == "follow-twice" ? 2 : 1); n++)
+            {
+                Ready(mount, false, false); Order order; following = true; try { order = Begin(mount, at, false, new JObject()); } finally { following = false; }
+                order.Charge = orderFault == "follow-charged"; own = order.Command; Pass(Strikes); Strike(order);
+                if (orderFault == "follow-unpaid") order.Actor.CombatState.Cooldown.StandardAction = 0f;
+                Phase(order.Command, false, UnitCommand.ResultType.Success);
+            }
+            InvokeOn(trace, "Flush"); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == mount);
+            if (orderFault == "follow-silent") return;
+            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" },
+                { "reason", strikes ? null : declared == "attack" ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : declared }, { "distance", Ground.Apart(units[mount], units[at]) } };
+        }
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
         void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); if (charge) Land(); }
         void Finish(Order order, string by, JObject result, double after = 0.1)
@@ -590,9 +609,9 @@ public static partial class CavalierChassisProbe
         }
         Order Begin(string by, string at, bool charge, JObject result)
         {
-            var actor = units[by]; var target = units[at]; var weapon = OrderStubs.Hands[actor]; bool arrived = charge || Approach(by, at); SetMember(actor.CombatState, "LastTarget", target);
+            var actor = units[by]; var target = units[at]; var weapon = OrderStubs.Hands[actor]; bool arrived = charge || following || Approach(by, at); SetMember(actor.CombatState, "LastTarget", target);
             var wrapper = new TargetWrapper(target); Type pair = K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"); UnitAttack command;
-            bool mounted = Mover(by) != by || beginning && by == "riderMount" && Riding;
+            bool mounted = Mover(by) != by || beginning && by == "riderMount" && Riding || following;
             if (charge && mounted && !Stranger(by)) { var made = new ChargeCommand(actor, units[Mover(by)], target); command = (UnitAttack)made.Command; CavalierChassisProbe.Put(command, "Strike", made.Scope); } else command = (UnitAttack)Blank(mounted ? pair : typeof(UnitAttack));
             CavalierChassisProbe.Put(command, "Target", wrapper); CavalierChassisProbe.Put(command, "Executor", actor);
             if (mounted)
@@ -601,7 +620,7 @@ public static partial class CavalierChassisProbe
                 CavalierChassisProbe.Put(command, "deliveredStrikeTargets", new List<UnitEntityData>()); CavalierChassisProbe.Put(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
             }
             FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); int swings = (charge ? actor.Descriptor.State.Features.Pounce : Riding && by == "rider") ? 1 + Math.Max(0, (actor.Stats.BaseAttackBonus.BaseValue - 1) / 5) : 1; for (int i = 0; i < swings; i++) planned.Add(System.Runtime.Serialization.FormatterServices.GetUninitializedObject(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
-            if (!beginning && (!charge || mounted)) ArmOrder(by, at, () => holding != null && by == "rider" && biting != null ? biting.Command : command);
+            if (!beginning && !following && (!charge || mounted)) ArmOrder(by, at, () => holding != null && by == "rider" && biting != null ? biting.Command : command);
             if (charge)
             {
                 var shell = (UnitUseAbility)Blank(typeof(UnitUseAbility)); CavalierChassisProbe.Put(shell, "Executor", actor); CavalierChassisProbe.Put(shell, "Target", wrapper); SetMember(shell, "Spell", new AbilityData((BlueprintAbility)Print(mounted ? "d79eaec224a7a832e738eb81baef9d49" : "c78506dd0e14f7c45a599990e4e65038"), actor.Descriptor));
@@ -793,7 +812,7 @@ public static partial class CavalierChassisProbe
                             if (Refused(step, result)) break;
                             Ready(actor, false, true); Swing(actor, target, true, result);
                             if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
-                            result["admissions"] = 1; result["attacks"] = PlanAttacks; Pass(0.3); break;
+                            result["admissions"] = 1; result["attacks"] = PlanAttacks; FollowThrough((string)step["follow"], actor, target, result); Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             InterveningReaction(id, "before");

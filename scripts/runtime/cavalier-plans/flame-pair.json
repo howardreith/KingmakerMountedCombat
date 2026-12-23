@@ -39,7 +39,7 @@
     {"id": "turn-four", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "wall-blaze", "do": "charge", "actor": "rider", "target": "t-foe", "refuse": true},
     {"id": "main-aside", "do": "place", "unit": "main", "of": "t-foe", "min": 3.5, "max": 7, "beside": "riderMount", "least": 12, "most": 18},
-    {"id": "charge-terrain", "do": "charge", "actor": "rider", "target": "t-foe", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "charge-terrain", "do": "charge", "actor": "rider", "target": "t-foe", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "turn-five", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "blaze-again", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility", "refuse": true},
     {"id": "clear", "do": "remove", "unit": "t-foe"}

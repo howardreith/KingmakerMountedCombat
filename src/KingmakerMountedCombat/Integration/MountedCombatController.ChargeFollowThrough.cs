@@ -236,12 +236,19 @@ namespace KingmakerMountedCombat.Integration
                 : HasStockAttackIntent ? "a newer order" : LastStockAttackObservation);
         }
 
+        // For the test engine only, read-only: whether a charge still owes its mount's attack, and how the last one ended.
+        internal bool ChargeFollowThroughPending => drainedCharge != null || chargeRecord != null;
+        internal string LastChargeMountStrike { get; private set; }
+        internal string LastChargeMountReason { get; private set; }
+
         private void FlushChargeRecord(string reason)
         {
             var record = chargeRecord;
             chargeRecord = null;
             if (record == null) return;
             var issued = record.Issued && record.MountStrike != null;
+            LastChargeMountStrike = issued ? record.MountStrike : "skipped";
+            LastChargeMountReason = reason;
             TryLog(() => "Mounted charge summary: orderId=" + record.OrderId + "; riderId=" + (record.Rider?.UniqueId ?? "<none>") +
                 "; mountId=" + (record.Mount?.UniqueId ?? "<none>") + "; targetId=" + (record.Target?.UniqueId ?? "<none>") +
                 "; turnBased=" + record.TurnBased + "; restrictedTurn=" + record.Restricted + "; riderStrike=" + record.RiderStrike +

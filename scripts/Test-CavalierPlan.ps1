@@ -102,6 +102,15 @@ $good = (Get-KmcCavalierPlanSelection ([string]$mutationPlan[0].runs[0])).text
 function Broken([scriptblock]$Edit, [string]$Name) { $plan = ConvertFrom-Json -InputObject $good; $null = & $Edit $plan; Check ($null -ne (Reason { Assert-KmcCavalierPlanDocument $plan })) "refused: $Name" }
 function Put($Object, [string]$Name, $Value) { $Object | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force }
 Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject $good) })) 'the unedited plan is accepted'
+# What the mount does after a mounted charge is declared for each such charge that is delivered, and for no other.
+foreach ($case in @('charge-tb','charge-low','a mounted charge that says nothing of the mount',{ param($s) $s.PSObject.Properties.Remove('follow') }),
+    @('charge-tb','charge-low','an unknown reason for no attack of the mount',{ param($s) $s.follow = 'a newer order' }),
+    @('flame-blaze','charge-foot','an attack of the mount after a charge on foot',{ param($s) $s | Add-Member -NotePropertyName follow -NotePropertyValue 'attack' }),
+    @('flame-pair','wall-plain','an attack of the mount after a refused charge',{ param($s) $s | Add-Member -NotePropertyName follow -NotePropertyValue 'attack' })) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[1] })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) "$($case[0]) is accepted as written"; $null = & $case[3] $step; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
+    Check ($why -clike "*step $($case[1]) (charge) *mount*") "refused: $($case[2]) ($why)"
+}
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'
 Broken { param($p) Put $p 'grant' 1 } 'an unknown plan property'
@@ -236,7 +245,7 @@ Refuse $mighty 'dice:' 'a declared value changed in the trace' { param($p) (At $
 Refuse $mighty 'dice:' 'a roll whose d20 was never rolled' { param($p) (At $p 'charge-trip' 'roll').d20 = 14 }
 Refuse $mighty 'dice:' 'a declared 1d20 that answered another formula' { param($p) (At $p 'charge-trip' 'die').rolls = 2 }
 Refuse $mighty 'dice:' 'a confirmation that was never rolled' { param($p) (At $p 'charge-off' 'roll').confirmRoll = 2 }
-Refuse $mighty 'orders:' 'a command that acted twice' { param($p) $c = @($p.events | Where-Object { $_.step -ceq 'charge-trip' -and $_.k -ceq 'command' }); $c[1].command = $c[0].command }
+Refuse $mighty 'orders:' 'a command that acted twice' { param($p) $c = @($p.events | Where-Object { $_.step -ceq 'charge-trip' -and $_.k -ceq 'command' -and $_.phase -ceq 'act' }); $c[1].command = $c[0].command }
 Refuse $mighty 'orders:' 'the wrong actor' { param($p) (At $p 'charge-trip' 'command').unit = 'main' }
 Refuse $mighty 'orders:' 'an attack outside any order' { param($p) $e = At $p 'charge-trip' 'attack'; $e.step = 'spawn-trip' }
 Refuse $mighty 'orders:' 'a blow of the mount inside a charge' { param($p) $e = At $p 'charge-trip' 'attack'; $e.by = 'riderMount' }
@@ -289,6 +298,9 @@ Refuse $mighty 'native control count' 'one dispatch too many' { param($p) $p.fin
 # One native chain of one first strike, to the intended target, and nothing else.
 Defect 'mighty-l11' 'redirected' 'is not its attack''s own on t-trip' 'the damage goes to somebody else'
 Defect 'mighty-l11' 'second-swing' 'not exactly one attack of rider' 'the charge strikes twice'
+foreach ($case in @('follow-lost','lacks an order for riderMount','the mount makes no attack after the charge'), @('follow-twice','is not swing 0 of the ordered attack','the mount attacks twice after the charge'), @('follow-charged','lacks an order for riderMount','the mount''s own attack counts as the charge''s'),
+    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part'),
+    @('follow-reaches','riderMount attacked in the step charge-rush','the mount attacks a foe out of its reach'), @('follow-other','The mount''s part of charge-rush ended as','the mount''s attack is skipped for another reason')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
 Defect 'mighty-l11' 'extra-delivery' 'holds 2 deliveries of its attack' 'the strike deals damage twice'
 Refuse $mighty 'hit points' 'a delivery that cost no hit points' { param($p) $r = Row $p 'charge-trip'; @($r.after | Where-Object { $_.unit -ceq 't-trip' })[0].hp = 3000 }
 Refuse $mighty 'not the first of its own order' 'a follow-up attack credited as the strike' { param($p) $e = At $p 'charge-trip' 'attack'; $e.first = $false; $e.number = 1 }

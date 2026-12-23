@@ -30,7 +30,7 @@ function Once([string]$Step) {
         $act = $order[$i + 1]; if ($swings[$i].order -ne $r.order -or $swings[$i].n -gt $act.n -or ($i -and $swings[$i].n -lt $order[$i].n) -or $act.n -lt $shell[2].n -or $act.result -cne $(if ($i -eq $swings.Count - 1) { 'Success' } else { 'None' })) { throw "Act $i of $Step is not its own swing's." }
         $gone = [double]$act.t - [double]$shell[1].t; $now = @($act.paid); if ([Math]::Abs([double]$now[0] - $(if ($turns) { 6 } else { [Math]::Max(0.0, [double]$paid[0] - $gone) })) -gt 0.15 -or [double]$now[1] -ne [double]$paid[1]) { throw "Act $i of $Step left $($now -join '/') $gone s after $($paid -join '/')." }
     }
-    if (@(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' } | Where-Object { $_.command -notin @($r.command, $r.order) -and $_.type -cne 'UnitAttackOfOpportunity' }).Count -or @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }).Count) { throw "$Step holds an act beside the charge." }
+    if (@(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' } | Where-Object { $_.command -notin @($r.command, $r.order) -and $_.type -cne 'UnitAttackOfOpportunity' }).Count -or @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }).Count -ne 1) { throw "$Step holds an act beside the charge and the mount's one attack after it." }
     $ridden = Moved $Step 'riderMount'; Assert-KmcPlanTrue ($ridden -gt 3 -and $ridden -le [double]$r.distance + 0.5) "The mount moved $ridden m in $Step."
     $at = $swings[0].standing; Assert-KmcPlanTrue ([Math]::Abs($at.rider[0] - $at.riderMount[0]) + [Math]::Abs($at.rider[1] - $at.riderMount[1]) -lt 1.5) "He was not on his mount at the strike of $Step."; Assert-KmcPlanEqual ([double]$at.riderMount[2]) 0 "$Step standard action of the mount"
 }
@@ -79,10 +79,10 @@ function Recovery {
         Actions $before @(0,0,0) "$step after recovery"
     }
 }
-# The charge in his own turn: the whole of it, and the mount's standard action untouched.
+# The charge in his own turn: the whole of it, and the mount's standard action untouched until its own one attack after it.
 function Whole([string]$Step) {
     Once $Step; $s = Get-KmcPlanStrike $Run $Step; Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual (Turn $s.attack) 'rider' "the turn of $Step"; $b = @((Get-KmcPlanState $Run $Step 'rider').actions)
-    Assert-KmcPlanEqual ([double]$b[0]) 6 "$Step standard action after"; Assert-KmcPlanEqual ([double]$b[1]) 3 "$Step move action after"; Assert-KmcPlanEqual ([double](Get-KmcPlanState $Run $Step 'riderMount').actions[0]) 0 "$Step standard action of the mount"; return $s
+    Assert-KmcPlanEqual ([double]$b[0]) 6 "$Step standard action after"; Assert-KmcPlanEqual ([double]$b[1]) 3 "$Step move action after"; Assert-KmcPlanEqual ([double](Get-KmcPlanState $Run $Step 'riderMount').actions[0]) 6 "$Step standard action of the mount after its attack"; return $s
 }
 Case 'Q04 at 3 the first strike of a delivered charge has the feature''s 2 over the stock 2, the native threat range and no maneuver' {
     Assert-KmcPlanEqual $Run.actors.rider.sheet.level 3 'level'; $s = Get-KmcPlanStrike $Run 'charge-low'; $o = Get-KmcPlanStrike $Run 'strike-low' -Charge $false; Assert-KmcPlanEqual $s.roll.hit $true 'the hit'; Assert-KmcPlanFactor $s 1 'charge-low'
@@ -97,7 +97,7 @@ Case 'Q04 at 11 a charge with Pounce is one command of three complete swings; on
     Assert-KmcPlanEqual @(Get-KmcPlanEvents $Run 'charge-pounce' 'prone' @{ unit = 't-pounce'; by = 'rider' }).Count 1 'falls of the charged foe'
 }
 Case 'Q04 each charge is one admission, one ability that pays the whole full-round action, one order that pays nothing, and one ride of the mount with the rider on it' { foreach ($step in $charges) { Once $step } }
-Case 'Q04 in turn-based combat, with the rider first in initiative, the charge takes his whole turn and leaves the mount its standard action' { Order 'spawn-first' 'rider' 'riderMount'; $s = Whole 'charge-first'; Total $s.roll (Get-KmcPlanStrike $Run 'strike-next' -Charge $false).roll 2 0 'charge-first'; Range $s.roll 17 'charge-first'; Assert-KmcPlanFactor $s 1 'charge-first' }
+Case 'Q04 in turn-based combat, with the rider first in initiative, the charge takes his whole turn and leaves the mount its standard action for its own one attack' { Order 'spawn-first' 'rider' 'riderMount'; $s = Whole 'charge-first'; Total $s.roll (Get-KmcPlanStrike $Run 'strike-next' -Charge $false).roll 2 0 'charge-first'; Range $s.roll 17 'charge-first'; Assert-KmcPlanFactor $s 1 'charge-first' }
 Case 'Q04 with the mount first in initiative it is the same one charge in the rider''s turn' { Recovery; Order 'spawn-last' 'riderMount' 'rider'; $s = Whole 'charge-last'; Assert-KmcPlanEqual (Sum $s.roll.sources { [string]$_.s -clike "${feature}:*" }) 2 'the feature bonus'; Range $s.roll 17 'charge-last' }
 Case 'Q04 a hostile whose reach the pair leaves makes one opportunity attack for it, and the charge still ends in its one strike' {
     Once 'charge-guarded'; $s = Get-KmcPlanStrike $Run 'charge-guarded'; Assert-KmcPlanEqual $s.roll.hit $true 'the hit'; Total $s.roll (Get-KmcPlanStrike $Run 'strike-next' -Charge $false).roll 2 0 'charge-guarded'; $steps = 'charge-guarded','seen-guarded'

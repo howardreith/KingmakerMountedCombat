@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse follow" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
         };
@@ -1294,6 +1294,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 result["command"] = CavalierPlanTrace.Id(shell);
                 planTrace.ArmAttack(actor, target, () => ReferenceEquals(pair.OwnedChargeShell, shell) ? pair.OwnedChargeCommand : null);
+                planTrace.ArmFollowThrough(mount, () => pair.CurrentPairCommand?.ActionActor == mount ? pair.CurrentPairCommand : null);
                 if (opening && !fixtureTargets.QueueBidirectionalCombatMemory(actor, target))
                     throw new InvalidOperationException("The opening hostile's combat memory was refused");
                 var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
@@ -1306,6 +1307,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["order"] = CavalierPlanTrace.Id(order);
                 result["result"] = order?.Result.ToString();
                 result["sequence"] = order?.ChargeSequence;
+                // The pair's next update hands the finished charge on to the mount. The step ends when its attack is over or was skipped:
+                // an earlier end would leave that attack to the next step, or take it away with the hostile.
+                yield return PlanWait(() => !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty, 12, "the mount's attack after the charge");
+                result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["reason"] = pair.LastChargeMountReason,
+                    ["distance"] = BannerDistance(mount.Position, target.Position) };
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;

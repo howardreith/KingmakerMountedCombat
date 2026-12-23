@@ -10,6 +10,8 @@
         $all = [Collections.Generic.List[object]]@($p.events); $hit = At $p 'charge-confirmed' 'attack'; $at = $all.IndexOf($hit)
         $row = [pscustomobject]@{ n = $hit.n; f = $hit.f; t = $hit.t; step = 'charge-confirmed'; k = 'die'; rule = 999999; roll = 'dice'; by = 'rider'; rolls = $rolls; die = 0; value = 0 }
         $all.Insert($at + 1, $row); for ($i = 0; $i -lt $all.Count; $i++) { $all[$i].n = $i + 1 }; $p.events = $all.ToArray()
+        # The declared dice thrown after it (the mount's own, for one) lie one event later too.
+        foreach ($force in $p.forced) { $force.used = @($force.used | ForEach-Object { if ($_ -gt $at + 1) { $_ + 1 } else { $_ } }) }
         # Every step counts the events before it and at its end: one more from here on.
         $later = $false
         foreach ($step in $p.steps) { if ($later) { $step.events++ }; if ($step.id -ceq 'charge-confirmed') { $later = $true }; if ($later) { $step.done.events++ } }

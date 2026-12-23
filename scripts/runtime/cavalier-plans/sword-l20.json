@@ -53,13 +53,13 @@
     {"id": "swift-ready", "do": "wait", "for": "seconds", "unit": "rider", "count": 6.5},
     {"id": "challenge-beside", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-beside", "refuse": true},
     {"id": "clear-beside", "do": "remove", "unit": "t-beside"},
-    {"id": "charge-knight", "do": "charge", "actor": "rider", "target": "t-knight", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "charge-knight", "do": "charge", "actor": "rider", "target": "t-knight", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "clear-knight", "do": "remove", "unit": "t-knight"},
     {"id": "home-knight", "do": "move", "actor": "rider"},
     {"id": "spawn-plain", "do": "spawn", "target": "foe", "as": "t-plain", "actor": "rider", "lane": 9},
     {"id": "knights-spent", "do": "cast", "actor": "rider", "ability": "Order.Sword.KnightsAbility", "target": "t-plain", "refuse": true},
     {"id": "challenge-15", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-plain"},
-    {"id": "charge-plain", "do": "charge", "actor": "rider", "target": "t-plain", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}]},
+    {"id": "charge-plain", "do": "charge", "actor": "rider", "target": "t-plain", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "clear-plain", "do": "remove", "unit": "t-plain"},
     {"id": "down-15", "do": "dismount", "actor": "rider"},
     {"id": "level-20", "do": "levelUp", "actor": "rider", "to": 20},
@@ -69,7 +69,7 @@
     {"id": "mount-20", "do": "mount", "actor": "rider"},
     {"id": "spawn-last", "do": "spawn", "target": "foe", "as": "t-last", "actor": "rider", "lane": 9},
     {"id": "knights-20", "do": "cast", "actor": "rider", "ability": "Order.Sword.KnightsAbility", "target": "t-last"},
-    {"id": "charge-last", "do": "charge", "actor": "rider", "target": "t-last", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "t-last", "roll": "save", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "dice", "die": "1d4", "values": [3]}]},
+    {"id": "charge-last", "do": "charge", "actor": "rider", "target": "t-last", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "t-last", "roll": "save", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "dice", "die": "1d4", "values": [3]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "clear-last", "do": "remove", "unit": "t-last"}
   ]
 }

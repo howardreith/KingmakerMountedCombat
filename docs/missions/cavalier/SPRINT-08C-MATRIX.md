@@ -114,7 +114,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
   - plan `charge-tb`: case Q04 a hostile whose reach the pair leaves makes one opportunity attack for it, and the charge still ends in its one strike
 - **Q04.rider** (turn-based): turn-based, the rider first in initiative.
   - `cavalier-strike-rider`: the rider first in initiative
-  - plan `charge-tb`: case Q04 in turn-based combat, with the rider first in initiative, the charge takes his whole turn and leaves the mount its standard action; case Q04 each charge is one admission, one ability that pays the whole full-round action, one order that pays nothing, and one ride of the mount with the rider on it
+  - plan `charge-tb`: case Q04 in turn-based combat, with the rider first in initiative, the charge takes his whole turn and leaves the mount its standard action for its own one attack; case Q04 each charge is one admission, one ability that pays the whole full-round action, one order that pays nothing, and one ride of the mount with the rider on it
 - **Q04.mount** (turn-based): turn-based, the mount first in initiative.
   - `cavalier-strike-horse`: the mount first in initiative
   - plan `charge-tb`: case Q04 with the mount first in initiative it is the same one charge in the rider's turn; case Q04 each charge is one admission, one ability that pays the whole full-round action, one order that pays nothing, and one ride of the mount with the rider on it

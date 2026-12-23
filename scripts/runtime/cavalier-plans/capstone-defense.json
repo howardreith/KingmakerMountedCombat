@@ -21,13 +21,13 @@
     {"id": "sneak", "do": "inject", "unit": "rider", "stat": "SneakAttack", "set": 1},
     {"id": "spawn-plain", "do": "spawn", "target": "plain", "as": "t-plain", "actor": "rider", "lane": 9},
     {"id": "expose-plain", "do": "inject", "unit": "t-plain", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-plain", "do": "charge", "actor": "rider", "target": "t-plain", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [5, 6]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-plain", "do": "charge", "actor": "rider", "target": "t-plain", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [5, 6]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "strike-ordinary", "do": "attack", "actor": "rider", "target": "t-plain", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "clear-plain", "do": "remove", "unit": "t-plain"},
     {"id": "home", "do": "move", "actor": "rider"},
     {"id": "spawn-guarded", "do": "spawn", "target": "guarded", "as": "t-guarded", "actor": "rider", "lane": 9},
     {"id": "expose-guarded", "do": "inject", "unit": "t-guarded", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-guarded", "do": "charge", "actor": "rider", "target": "t-guarded", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [5, 6]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-guarded", "do": "charge", "actor": "rider", "target": "t-guarded", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d8", "values": [5, 6]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "clear-guarded", "do": "remove", "unit": "t-guarded"}
   ]
 }
