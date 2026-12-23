@@ -13,6 +13,8 @@ These changes passed offline tests and two reviews. **They have not been run in 
 
 You still cannot open a turn-based fight from exploration with Mounted Charge. Wait for the rider's turn.
 
+**Known limit.** If the rider gets an attack of opportunity while the charge attack is still finishing, the mount may skip its attack. A critical hit with Outflank or Seize the Moment can cause this. In 0.2.25 the mount never attacked after a charge.
+
 ## Install and rollback
 
 1. Close Kingmaker and back up your saves. Keep a save from before the upgrade.

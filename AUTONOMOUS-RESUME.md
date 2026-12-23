@@ -9,6 +9,14 @@ for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
 
+# Release 0.2.26 · 23 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.26.md) cover the mount's attack after a charge, the surprise round and carried
+interactions from #123. Tag `v0.2.26` identifies `baaa67a8`. [Checks and hashes](docs/evidence/release-0.2.26/INDEX.md)
+record Candidate 25/25, the identical packaged DLL, validation 12/12 and the startup dry run. Nothing was run in the game;
+the owner tests it with the [checklist](docs/CHARGE-INTERACTIONS-SURPRISE.md). Known limit, not repaired: a rider's attack of
+opportunity queued while the charge ends makes the mount skip its attack.
+
 # Release 0.2.25 · 23 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.25.md) cover the save wait and new battle repair from #121. Tag `v0.2.25`
