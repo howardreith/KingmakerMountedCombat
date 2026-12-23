@@ -97,6 +97,7 @@ namespace KingmakerMountedCombat.Integration
             if (facts.ExactUnitLootUnit || facts.ExactInteractWithUnit) facts.HasTargetUnit = command.TargetUnit != null;
             facts.PlayerOrder = IsPlayerOrder(command);
             facts.AiOrder = !ReferenceEquals(command.AiAction, null);
+            facts.CutsceneOrder = command.Cutscene;
             facts.ExactInteractWithObject = commandType == typeof(UnitInteractWithObject);
             var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
             if (ReferenceEquals(component, null)) return facts;

@@ -756,16 +756,19 @@ namespace KingmakerMountedCombat.Integration
             partnerContext.Prepare();
             SynchronizePartnerPhase(turn);
             logger.Info("Paired activation prepared: " + activation.Identity + ";principal=" + turn.Unit.UniqueId +
-                ";partner=" + activation.Partner.UniqueId + ";native-preparations=2;" +
-                DescribeTurnRestriction("rider", turn.Unit) + ";" + DescribeTurnRestriction("mount", activation.Partner) + ".");
+                ";partner=" + activation.Partner.UniqueId + ";native-preparations=2" + MountedTurnRestriction.Guarded(() =>
+                    DescribeTurnRestriction(turn.Unit) + ";" + DescribeTurnRestriction(activation.Partner)) + ".");
         }
 
         // Read only: native's own answers right after its preparation of both actors.
-        private static string DescribeTurnRestriction(string name, UnitEntityData unit)
+        private string DescribeTurnRestriction(UnitEntityData unit)
         {
+            // Either actor can be the turn's principal.
+            var name = unit == relationship.Rider ? "rider" : "mount";
             var reason = MountedTurnRestriction.Describe(unit.IsMoveActionRestricted(), unit.IsSurprising() && !unit.IsActingSurpriseCommands(),
                 unit.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered));
-            return name + "Restricted=" + (reason != null) + "(" + (reason ?? "none") + ");" + name + "HasStandard=" + unit.HasStandardAction() +
+            return name + "Restricted=" + (reason != null) + "(" + (reason ?? "none") + ");" + name + "Surprising=" + unit.IsSurprising() + ";" +
+                name + "ActingSurprise=" + unit.IsActingSurpriseCommands() + ";" + name + "HasStandard=" + unit.HasStandardAction() +
                 ";" + name + "HasMove=" + unit.HasMoveAction() + ";" + name + "HasFullRound=" + unit.HasFullRoundAction();
         }
 

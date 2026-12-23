@@ -55,11 +55,11 @@ namespace Kingmaker.UnitLogic.Commands.Base
     public abstract class UnitCommand
     {
         public enum ResultType { None, Success, Fail, Interrupt }
-        public UnitEntityData Executor, TargetUnit; public object AiAction; public bool CreatedByPlayer = true, IsStarted, IsFinished, Near;
+        public UnitEntityData Executor, TargetUnit; public object AiAction; public bool CreatedByPlayer = true, IsStarted, IsFinished, Near, Cutscene, NeverEnds;
         public ResultType Result; public float ApproachRadius = 4f; public int Interrupts;
         public virtual Vector3 ApproachPoint => new Vector3(10f, 0f, 0f);
         public virtual bool ShouldUnitApproach => !Near;
-        public void Interrupt() { Interrupts++; IsFinished = true; Result = ResultType.Interrupt; OnEnded(); }
+        public void Interrupt() { Interrupts++; IsFinished = !NeverEnds; Result = ResultType.Interrupt; OnEnded(); }
         protected virtual void OnEnded() { }
     }
 }
@@ -126,20 +126,22 @@ internal static class Program
         Check(skipped && order.Interrupts == 1 && pair.Warnings.Count == 1 && pair.Log.Count == 2 && pair.Log[0].Contains("target=<gone>; targetId=<none>; distance=<unreadable>;") && !pair.Log.Any(l => l.StartsWith("LOST")),
             "an order for a destroyed object is declined instead of throwing every tick: " + string.Join(" | ", pair.Log));
 
-        foreach (var kase in new[] { "in range", "party AI", "started", "finished", "another unit", "dismounted", "simulated click", "ability" })
+        foreach (var kase in new[] { "in range", "party AI", "cutscene", "started", "finished", "another unit", "dismounted", "simulated click", "ability" })
         {
             pair = new MountedCombatController();
             UnitCommand command = kase == "ability" ? new UnitUseAbility { Executor = pair.relationship.Rider } : (UnitCommand)Order(pair, new StandardButton());
             if (kase == "in range") command.Near = true;
             if (kase == "party AI") command.AiAction = new object();
+            command.Cutscene = kase == "cutscene";
             command.IsStarted = kase == "started"; command.IsFinished = kase == "finished";
             if (kase == "another unit") command.Executor = new UnitEntityData();
             if (kase == "dismounted") pair.relationship.State = RelationshipState.Unmounted;
             PointerController.SimulatingClick = kase == "simulated click";
             for (var tick = 0; tick < 3; tick++) skipped = pair.Settle(command, Unknown);
             PointerController.SimulatingClick = false;
-            var lines = kase == "in range" || kase == "party AI" ? 1 : 0;
-            Check(!skipped && command.Interrupts == 0 && pair.Warnings.Count == 0 && pair.Log.Count == lines && (lines == 0 || pair.Log[0].Contains("decision=native;")),
+            var lines = kase == "in range" || kase == "party AI" || kase == "cutscene" ? 1 : 0;
+            Check(!skipped && command.Interrupts == 0 && pair.Warnings.Count == 0 && pair.Log.Count == lines && (lines == 0 || pair.Log[0].Contains("decision=native;")) &&
+                (kase != "cutscene" || pair.Log[0].Contains("origin=cutscene;") && pair.Log[0].Contains("reason=cutscene order;")),
                 kase + ": left to the game, " + pair.Log.Count + " line(s) over three ticks");
         }
 
@@ -150,6 +152,14 @@ internal static class Program
         order.IsFinished = true; pair.Update();
         Check(pair.Log.Count == 2 && pair.Log[0].Contains("decision=deferred;") && pair.Log[1].Contains("decision=carried;") && pair.Observed == 0,
             "a deferred order that is then carried logs each decision once and leaves its end to the carrier");
+
+        pair = new MountedCombatController();
+        order = Order(pair, new StandardButton()); order.NeverEnds = true;
+        pair.Decide(order, MountedInteractionDecision.Deferred, "waiting");
+        skipped = true;
+        for (var tick = 0; tick < 5; tick++) skipped &= pair.Settle(order, Unknown);
+        Check(skipped && order.Interrupts == 1 && pair.Warnings.Count == 1 && pair.Log.Count == 2,
+            "an order that does not end when it is interrupted is declined once and never walked: " + order.Interrupts + " interrupt(s), " + pair.Warnings.Count + " message(s) over five ticks");
 
         pair = new MountedCombatController();
         for (var index = 0; index < 20; index++) pair.Decide(Order(pair, new StandardButton()), MountedInteractionDecision.Deferred, "waiting");

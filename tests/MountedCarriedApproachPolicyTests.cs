@@ -88,6 +88,9 @@ namespace KingmakerMountedCombat.Tests
             npc.AiOrder = true;
             TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "The brain's own order was carried.");
             npc.AiOrder = false;
+            npc.CutsceneOrder = true;
+            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "Scripted order carried.");
+            npc.CutsceneOrder = false;
             TestRunner.True(!MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "InvalidOperationException: x").Contains("Exception") &&
                 MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", true, "InvalidOperationException: Refused before interaction").Contains("standing in the doorway") &&
                 MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "Door is not usable while the rider is in combat.").Contains("while the rider is in combat"),

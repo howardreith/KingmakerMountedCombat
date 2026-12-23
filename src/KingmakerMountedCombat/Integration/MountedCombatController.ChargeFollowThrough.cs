@@ -141,6 +141,9 @@ namespace KingmakerMountedCombat.Integration
                     // The order begun for the mount could not go on.
                     if (IsChargeFollowThroughOrder) ClearStockAttackIntent("charge follow-through: " + reason, false);
                     FlushChargeRecord(reason);
+                    // To the player this one skip looks like a mount that forgot to attack.
+                    if (reason == MountedChargeFollowThroughPolicy.OutOfMountReach)
+                        WarnPlayer(MountedChargeFollowThroughPolicy.OutOfMountReachFeedback(MountDisplayName), MountedCombatRejectionCode.OutsideSupportedRange);
                 }
             }
             catch (Exception exception)
@@ -205,7 +208,7 @@ namespace KingmakerMountedCombat.Integration
             var admission = turnBased ? EvaluateStockActor(MountedCombatActionKind.MountPrimaryNatural, target) : null;
             if (admission != null && !admission.IsAllowed) return "mount: " + admission.Feedback;
             if (turnBased && !unifiedTurn.CanAddressActor(mount, turn)) return "the mount cannot act on this turn";
-            if (!FollowThroughStrikeAdmissibleNow(target)) return "the target is out of the mount's reach";
+            if (!FollowThroughStrikeAdmissibleNow(target)) return MountedChargeFollowThroughPolicy.OutOfMountReach;
             orderHandoff.ObserveCarry(generation, false, MountedHandoffBinding.Partner, true, target, null, 0);
             return null;
         }
@@ -292,5 +295,27 @@ namespace KingmakerMountedCombat.Integration
                 "; mountStandard=" + Cooldown(relationship.Mount, true) + "; mountMove=" + Cooldown(relationship.Mount, false) +
                 "; mountMoved=" + request.MountHasMoved + "; mountIdle=" + request.MountCommandsIdle + ".");
         }
+
+        private string lastStockChargeSlot, lastMountedChargeSlot;
+
+        // The game's own turn-based check of the Charge slot, once per change: for the stock Charge the player sees and for the
+        // mounted ability its click runs. The mod's refusals have the line above; this one shows a refusal only the game makes.
+        internal void ObserveChargeSlot(UnitEntityData unit, bool mountedAbility, bool nativeUsable, bool standardUsable, bool usable)
+        {
+            var decision = "caster=" + unit.UniqueId + "; ability=" + (mountedAbility ? "mounted" : "stock") + "; native=" + nativeUsable +
+                "; standardUsable=" + standardUsable + "; usable=" + usable + "; " + DescribeSurprise(unit);
+            if (decision == (mountedAbility ? lastMountedChargeSlot : lastStockChargeSlot)) return;
+            if (mountedAbility) lastMountedChargeSlot = decision; else lastStockChargeSlot = decision;
+            TryLog(() => "Mounted charge slot decision: " + decision + "; frame=" + Time.frameCount + ".");
+        }
+
+        // One line per click on the Charge slot, whichever check answered it. A second click ends the selection: targeting=False.
+        internal void ObserveChargeSlotClick(UnitEntityData unit, bool delivered, bool available, bool usable, bool targeting) =>
+            TryLog(() => "Mounted charge slot click: caster=" + unit.UniqueId + "; mountedAbility=" + delivered + "; available=" + available +
+                "; usable=" + usable + "; targeting=" + targeting + "; turnBased=" + CombatController.IsInTurnBasedCombat() + "; " +
+                DescribeSurprise(unit) + "; frame=" + Time.frameCount + ".");
+
+        private static string DescribeSurprise(UnitEntityData unit) =>
+            "surprising=" + unit.IsSurprising() + "; actingSurprise=" + unit.IsActingSurpriseCommands();
     }
 }

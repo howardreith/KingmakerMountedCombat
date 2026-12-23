@@ -19,7 +19,9 @@ arrived. It made the rider's strike reliable and added nothing for the mount.
 
 **Change.** The drained charge hands on an ordinary pair order whose rider has struck and whose mount is owed its attack.
 This is the state an order carried past a fallen target already has, so dispatch, reach, spending and completion are the
-existing ones. The mount makes one attack, not its full routine, from where it stands, with its own Standard action.
+existing ones. The old behavior was a qualified rule, not an omission: `Diagnostics/Sprint7ChargeScenario.cs:639` reads "The
+mount keeps its own Standard action and its own ordinary attack", and the player had to click for it. The owner's report
+replaces that rule. The mount makes one attack, not its full routine, from where it stands, with its own Standard action.
 
 - The hand-over runs in the next pair update, never inside the drain, because a drain can run during another order's
   admission, a save or a Stop.
@@ -64,6 +66,7 @@ cancelled with a message. None is left waiting on the rider's own approach.
 | Direct interaction (rest object, some checks and buttons) | Native | Acts at once from any distance, without a command |
 | Proximity object (buffing area, hidden object) | Native | Acts when somebody comes near. It is never ordered |
 | Corpse loot, talking to a unit | Carried | As before. A gamepad conversation order is now carried too |
+| An order a cutscene issues | Native | Not a player order. It is never interrupted and shows no message |
 | Ranged and touch abilities | Carried | As before |
 | Area transition | Mount's own native group member | As before |
 | Camp and rest group commands | Pair suspended and restored | As before |
@@ -71,6 +74,20 @@ cancelled with a message. None is left waiting on the rider's own approach.
 | Rider already in range | Native | No approach needed |
 | Another pair operation owns the mount | Deferred, then decided again | The order is not lost |
 | Any other interaction out of range | Declined | Cancelled with a message |
+
+**Orders without the player's mark.** The game marks a scenery or unit click as the player's (`CreatedByPlayer`), but not every
+player input. A scan of the whole installed assembly finds these sites that issue an interaction order, and no others:
+
+| Order | Marked | Not marked |
+| --- | --- | --- |
+| Object | `ClickMapObjectHandler.TryInteract` | `InteractiveObjectOvertipController.OnClick` (the object's icon), `EntityOvertipVM.Interact` (gamepad label) |
+| Conversation, corpse | `ClickUnitHandler.OnClick` | `InGameInputLayer.OnInteract` (gamepad) |
+
+All are player input. No cutscene, etude or script issues one, so an unmarked order is a player's order. In case another mod
+issues one from a cutscene, the game's own mark for that (`UnitCommand.Cutscene`) leaves the order to the game.
+
+A declined order is interrupted and explained once. The game marks a command finished before anything in its ending can throw,
+and a second interrupt does nothing. Both are pinned.
 
 A carried order that cannot arrive also tells the player: when the path is exhausted, when a door approach fails, and in
 turn-based combat when the mount's movement ends short. While an order is deferred nothing is shown.
@@ -88,6 +105,24 @@ place.
 **Change.** Both refusals are gone and the mounted ability gets the stock answer from the slot check: the rider's Standard
 decides. In a surprise round no Move time is recorded on the mount, because there any Move spends its only action. Everything
 else on a restricted turn is as it was.
+
+**Every check of the game on that path.** Read from the installed assembly and pinned in
+`scripts/Test-ChargeInteractionNativeBindings.ps1`:
+
+| Check | Tests the charge component | Tests the full-round budget | On a surprise turn |
+| --- | --- | --- | --- |
+| Slot turn check (`CanUseIfTurnBased`) | No | No | The turn is the rider's, nobody is acting, the rider is not prone |
+| Slot action check (`CanUseByActionType` 06002F3C) | **Yes** | Move and Standard | The only check that refused the mounted ability. Answered by the patch |
+| `IsAvailableForCast` 06002B49 | No | Only a staggered caster | Same for stock Charge |
+| Target click (`OnClick` 060093F6) | No | No | Asks only for a valid target |
+| Command restriction (`ShouldRestrictCommand` 06009396) | No | Yes | Exempts a surprising unit for **every** full-round ability |
+| Unstarted command (`TickCommandTurnBased` 0600911D) | No | Through the restriction | Same two answers as above |
+| Start (`ShouldStartCommand`) | Only as a wait for busy hands | Through the restriction | The mounted ability waits until the rider's hands are free. Stock Charge does not wait |
+| `OnAction` 06002737 | No | No | Asks for availability again |
+
+The scan finds two more readers of the charge component, neither on this path: the drawn charge path and the activation of a
+kinetic blade. The slot check and the patch read the same Standard, that of `CurrentTurn`. The turn check has already required
+that turn to be the slot unit's, and the patch requires it again.
 
 **Distance.** Stock Charge has no shorter limit in the surprise round, so the mounted one has none either. The tabletop allows
 only a single move then. This is kept for parity and flagged for the owner.
@@ -107,25 +142,31 @@ One line each in the log. `|` separates possible values.
 Mounted combat command accepted: … ; origin=player-click|pair-follow-through|charge-follow-through|carried-past-fallen-target|party-brain; orderId=N; frame=N; feedback=…
 Mounted charge accepted: riderId=…; targetId=…; queuedFirst=true; ignoreCooldown=true; origin=player-click; orderId=N; frame=N.
 Mounted charge summary: orderId=N; riderId=…; mountId=…; targetId=…; turnBased=…; restrictedTurn=…; riderStrike=hit|miss|delivered|not-delivered|none; mountStrike=issued(hit|miss|delivered|not-delivered)|skipped; reason=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; frame=N.
-Paired activation prepared: … ;native-preparations=2;riderRestricted=True(surprise round)|False(none);riderHasStandard=…;riderHasMove=…;riderHasFullRound=…;mountRestricted=…;mountHasStandard=…;mountHasMove=…;mountHasFullRound=….
+Paired activation prepared: … ;native-preparations=2;riderRestricted=True(surprise round)|False(none);riderSurprising=…;riderActingSurprise=…;riderHasStandard=…;riderHasMove=…;riderHasFullRound=…;mountRestricted=…;mountSurprising=…;mountActingSurprise=…;mountHasStandard=…;mountHasMove=…;mountHasFullRound=….
 Mounted player action unavailable: action=MountedCharge; caster=…; shown=…; evaluator=…; inCombat=…; turnBased=…; surprise=…; riderTurn=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; mountMoved=…; mountIdle=….
+Mounted charge slot decision: caster=…; ability=stock|mounted; native=…; standardUsable=…; usable=…; surprising=…; actingSurprise=…; frame=N.
+Mounted charge slot click: caster=…; mountedAbility=…; available=…; usable=…; targeting=…; turnBased=…; surprising=…; actingSurprise=…; frame=N.
+Charge ownership barrier: … ;committed=…;shellStarted=…;shellResult=…; …
 Mounted charge target rejected: casterId=…; targetId=…; turnBased=…; surprise=…; ownShell=…; riderStandardCooldown=…; distance=…; minimum=…; maximum=…; straight=…; landingBlocked=…; allowed=…; check=…; reason=…; shown=…; frame=N.
-Mounted interaction decision: part=…; type=…; command=…; origin=player|party-ai|unmarked; decision=carried|deferred|native|declined; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; radius=…; frame=N.
+Mounted interaction decision: part=…; type=…; command=…; origin=player|party-ai|cutscene|unmarked; decision=carried|deferred|native|declined; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; radius=…; frame=N.
 Mounted interaction decision: part=StandardDoor; … ; command=MountedDoorInteractionCommand; … ; outcome=door; …
 Mounted interaction decision: … ; type=Direct; command=none; … ; decision=native; reason=acts at once from any distance; outcome=native; …
 Mounted interaction terminal: command=…; decision=…; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; elapsedSeconds=…; frame=N.
 ```
 
 The charge and the mount's attack after it share one `orderId`. The unavailable line is written once per change of reason,
-and only when the mod refuses. When the game itself blocks the button, for example while a command is running, the game shows its
-own message. The terminal line is written for ordered interactions that were not carried. Carried ones keep "Mounted carried
+and only when the mod refuses. The slot decision line shows the game's own answer in turn-based combat, once per change, for the
+Charge on the bar (`stock`) and for the ability its click runs (`mounted`). The click line is written for every click on Charge,
+so a click that does nothing still leaves a line. A second click ends the selection and reads `targeting=False`. The barrier line
+shows an order the game ended before it started. If the turn flags cannot be read, the activation line ends after
+`native-preparations=2`. The terminal line is written for ordered interactions that were not carried. Carried ones keep "Mounted carried
 approach terminal". A refused door click and a Direct interaction end on the spot, so their decision line is their only line.
 With a gamepad, a Direct interaction chosen from the object's label is not logged.
 
 ## Known limits
 
 - With a reach weapon the pair stops at the rider's reach. If the mount is then out of its own reach, its attack is skipped
-  with that reason. It does not walk closer.
+  with that reason and a message on screen. It does not walk closer.
 - With both paired turns and the older unified turn switched off, the mount has its own turn and gets no attack here.
 - In real time a mount still recovering attacks when ready, for up to 6.5 s. After that the attack is lost.
 
@@ -143,12 +184,39 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 - `scripts/Test-SkillCheckApproachContracts.ps1`: the installed scenes' own skill checks, now carried whatever they do.
 - Charge policy, charge safety, order and carried-approach unit tests follow the new rules.
 
-Fast passed 13 of 13 stages on `f325845c`. The first Candidate run, on `821575ec`, failed in `Test-Harness.ps1`
-with 61 checks because Kingmaker was running on the computer, which those checks refuse. The repeat is recorded in the pull request. Two independent Claude reviewers went through three rounds and ended without open findings. No offline test
-covers the slot check that opens Mounted Charge in the surprise round: it was only read, so checklist step 4 is its first test.
+- `scripts/Test-ChargeInteractionNativeBindings.ps1` (new): the three patches that bind native names go through the product's own
+  `PatchExact` and the installed Harmony, which builds each replacement. A wrong parameter name fails there, so such a mistake
+  would stop the mod from starting. Also the checks of section 3, the order sites of section 2 and how a command ends.
+- `scripts/Test-AssemblyContracts.ps1`: the same three members with return type, parameter types and names, and the icon's field.
+
+| Run | Commit | Result |
+| --- | --- | --- |
+| Fast | `f325845c` | 13 of 13 stages |
+| Candidate | `821575ec` | Failed: 61 checks of `Test-Harness.ps1` refuse to run while Kingmaker is running on the computer |
+| Candidate | `6edd251e` | 19 of 19 stages in 9.47 min, game closed |
+
+Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
+The Candidate for the version after Pro's review is recorded in pull request #123.
+
+Two independent Claude reviewers went through three rounds on the first version. Pro then reviewed `6edd251e`, and this version
+answers that review. The slot patch is now built offline and its inputs are pinned, but it has not run on a live surprise turn:
+checklist step 4 is its first test.
 
 Two older scripts, `chunk7/Test-Chunk7NativeMoveCallback.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1`, do not compile on
 unchanged main either, with the same errors. `Test-CityAreaAdapterBaseline.ps1` fails on unchanged main as well.
+
+## Next native charge qualification
+
+No native row asserts the new rule yet. Nothing needs to run for this now. Before the next run these must change:
+
+- `Diagnostics/Sprint7ChargeScenario.cs`, row `S7-tb-charge`, steps 6 to 8: the click for the mount's own attack now races the
+  automatic strike. Wait for the strike and the summary line instead, then prove that one more click is refused.
+- `scripts/runtime/Sprint7ChargeEvidence.ps1:160`: "the mount's Standard is unspent" is true at the charge's end only. Read it before
+  the hand-over, then require exactly one mount attack, without the charge flag (line 162 stays), and a spent Standard.
+- `scripts/runtime/Sprint7ChargeEvidence.ps1:159`: `0 < mountMove <= 3.05` stays for a normal turn. A surprise turn needs its own row
+  that requires exactly 0.
+- `scripts/Test-Sprint7ChargeReaders.ps1`: add rejected cases for no strike, two strikes, and Move recorded on a surprise turn.
+- `S7-rt-charge` needs the same single strike after the charge ends. The saved-charge case must accept that a save drops the strike.
 
 ## Checklist for the owner
 
@@ -157,20 +225,27 @@ Use a disposable save. After each step look for the quoted line in the log.
 1. **Charge, turn-based.** On the rider's normal turn, use Mounted Charge on a durable enemy and give no further input.
    *Pass:* the rider strikes, the mount attacks once, and the summary reads `mountStrike=issued(…)`. There is exactly one
    accepted line with `origin=charge-follow-through` and the charge's `orderId`. Click the enemy again: the click is refused.
-   *Fail:* `mountStrike=skipped` while the mount stands next to the enemy, or a second mount attack.
+   *Fail:* `mountStrike=skipped` while the mount stands next to the enemy, or a second mount attack. If the rider uses a reach
+   weapon, repeat once with it: either the mount attacks, or a message says that it cannot reach the target.
 2. **Charge that kills.** Charge a nearly dead enemy, once with another enemy next to the mount and once without. *Pass:*
    `origin=carried-past-fallen-target` in the first case. In the second, `mountStrike=skipped; reason=the target fell and the
    mount reaches no other enemy`. The turn can be ended normally both times.
 3. **Charge, real time.** Repeat step 1 in real time. *Pass:* the same single mount attack, perhaps after a short wait.
 4. **Surprise round.** In turn-based mode start a fight so that the rider gets a surprise turn. *Pass:* the activation line
    has `riderRestricted=True(surprise round)`, Mounted Charge can be used, and step 1's summary appears with
-   `restrictedTurn=True`. *Fail:* `Mounted player action unavailable: action=MountedCharge` with `surprise=True` and the
-   rider's Standard still at 0.
-5. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
+   `restrictedTurn=True` and `mountStrike=issued(…)`. *Fail:* `Mounted player action unavailable: action=MountedCharge` with
+   `surprise=True`, a `Mounted charge slot decision` line with `usable=False` before the rider has acted, or a Charge that looks
+   usable and does nothing. In the last case the `slot click` and `Charge ownership barrier` lines show where it stopped.
+5. **Opening a turn-based fight.** In turn-based mode, from exploration, try to open the fight with Mounted Charge. *Expected
+   today:* refused with "Charge must wait for the rider's turn in turn-based mode." and one `Mounted player action unavailable:
+   action=MountedCharge` line with `evaluator=NotInCombat; inCombat=False`. If this is what you met before, tell us: it is a
+   different rule from step 4 and is not changed here.
+6. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
    screen and one `Mounted charge target rejected` line with the same reason.
-6. **Interactions.** In the tomb from the report, click each object that did not work, from out of range. Add a lever or button
+7. **Interactions.** In the tomb from the report, click each object that did not work, from out of range. Add a lever or button
    and a chest. *Pass:* the mount walks there and the interaction runs. The log has `decision=carried`, then "Mounted
    carried approach terminal" with `satisfied=True` and `moveStarts` of at least 1. *Fail:* the pair stands still, or
-   `decision=declined`.
-7. **No regressions.** An ordinary mounted attack (rider and mount both attack), an opening Mounted Charge in real time, a
+   `decision=declined`. Add one skill check that moves the party, for example Candlemere's `FindWay` or a Narlmarches
+   bridge. *Pass:* the party arrives and the rider is still mounted. This was left to the game on purpose until now.
+8. **No regressions.** An ordinary mounted attack (rider and mount both attack), an opening Mounted Charge in real time, a
    conversation while mounted, a mounted area change, and a save and load while mounted.

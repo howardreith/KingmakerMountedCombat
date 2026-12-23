@@ -468,7 +468,7 @@ namespace KingmakerMountedCombat.Integration
                 LastChargeCompensationActiveCommandCleared = complete;
             }
             TryLog(() => "Charge ownership barrier: generation=" + owner.Generation + ";trigger=" + trigger +
-                ";committed=" + owner.Committed + ";" + owner.Ownership.LastAttempt?.Describe());
+                ";committed=" + owner.Committed + ";shellStarted=" + owner.Shell?.IsStarted + ";shellResult=" + owner.Shell?.Result + ";" + owner.Ownership.LastAttempt?.Describe());
             if (!complete) return false;
             LastDrainedChargeOwnership = DescribeChargeOwner(owner);
             if (ReferenceEquals(activeCommand, owner.Command)) activeCommand = null;

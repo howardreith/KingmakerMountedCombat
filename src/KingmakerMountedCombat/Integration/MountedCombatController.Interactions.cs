@@ -40,12 +40,15 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!IsInteractionOrder(command) || PointerController.SimulatingClick || relationship.State != RelationshipState.Mounted ||
                 command.Executor == null || command.Executor != relationship.Rider || command.IsStarted || command.IsFinished) return false;
-            var decision = MountedInteractionDecisionPolicy.Uncarried(command.AiAction != null, NeedsApproach(command));
+            // The game marks what a cutscene issues. Those orders and the party AI's are not the player's to be told about.
+            var decision = MountedInteractionDecisionPolicy.Uncarried(command.AiAction != null || command.Cutscene, NeedsApproach(command));
             var reason = decision == MountedInteractionDecision.Native
-                ? command.AiAction != null ? "party AI order" : "already in range"
+                ? command.AiAction != null ? "party AI order" : command.Cutscene ? "cutscene order" : "already in range"
                 : MountedInteractionDecisionPolicy.DeclineReason(facts);
+            var declinedBefore = observedInteractions.Exists(entry => ReferenceEquals(entry.Command, command) && entry.Decision == MountedInteractionDecision.Declined);
             ObserveInteraction(command, interaction, decision, reason, facts, detail);
             if (decision != MountedInteractionDecision.Declined) return false;
+            if (declinedBefore) return true;
             // Native ends the command first and then plays the object's stop sound, which a destroyed object cannot do.
             TryContain("Declined interaction", () => command.Interrupt());
             WarnPlayer(MountedInteractionDecisionPolicy.DeclinedFeedback(MountDisplayName), MountedCombatRejectionCode.NoPath);
@@ -74,7 +77,7 @@ namespace KingmakerMountedCombat.Integration
             known.Reason = reason;
             TryLog(() => "Mounted interaction decision: part=" + (interaction == null ? "unit" : interaction.Interaction?.GetType().Name ?? "<none>") +
                 "; type=" + (interaction?.Interaction?.Type.ToString() ?? "Approach") + "; command=" + command.GetType().Name +
-                "; origin=" + (command.AiAction != null ? "party-ai" : MountedCarriedInteractionFactReader.IsPlayerOrder(command) ? "player" : "unmarked") +
+                "; origin=" + (command.AiAction != null ? "party-ai" : command.Cutscene ? "cutscene" : MountedCarriedInteractionFactReader.IsPlayerOrder(command) ? "player" : "unmarked") +
                 "; decision=" + MountedInteractionDecisionPolicy.Text(decision) + "; reason=" + reason +
                 "; outcome=" + MountedCarriedInteractionClassifier.DescribeOutcome(facts) + (detail != null ? "(" + detail + ")" : string.Empty) +
                 DescribeInteractionTarget(command, interaction) + "; radius=" + command.ApproachRadius.ToString("F2", CultureInfo.InvariantCulture) +

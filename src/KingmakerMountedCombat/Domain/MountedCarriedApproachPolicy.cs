@@ -71,6 +71,8 @@ namespace KingmakerMountedCombat.Domain
         public bool HasTargetUnit;
         // UnitCommand.AiAction is set: the brain's own order.
         public bool AiOrder;
+        // UnitCommand.Cutscene: native sets it on every command constructed inside a cutscene.
+        public bool CutsceneOrder;
         public bool ExactInteractWithUnit;
         public bool PlayerOrder;
         // Exact native table marker and verified entry actions. Never an ordinary skill check.
@@ -102,7 +104,7 @@ namespace KingmakerMountedCombat.Domain
         Carried,
         // Another pair operation owns the mount; the order is decided again when that ends.
         Deferred,
-        // The rider acts from where it is, or the order is the party AI's own.
+        // The rider acts from where it is, or the order is the party AI's or a cutscene's own.
         Native,
         // Interrupted with a message to the player.
         Declined
@@ -111,8 +113,8 @@ namespace KingmakerMountedCombat.Domain
     public static class MountedInteractionDecisionPolicy
     {
         // An order no carrier owns. The invariant: a player's order that needs an approach is never left to the rider's own.
-        public static MountedInteractionDecision Uncarried(bool aiOriginated, bool needsApproach) =>
-            aiOriginated || !needsApproach ? MountedInteractionDecision.Native : MountedInteractionDecision.Declined;
+        public static MountedInteractionDecision Uncarried(bool notThePlayers, bool needsApproach) =>
+            notThePlayers || !needsApproach ? MountedInteractionDecision.Native : MountedInteractionDecision.Declined;
 
         public static string DeclineReason(MountedCarriedInteractionFacts facts) =>
             facts.Component == MountedInteractionComponentKind.Door ? "a door order given before mounting"
@@ -134,8 +136,10 @@ namespace KingmakerMountedCombat.Domain
             if (facts.ExactUnitLootUnit)
                 return facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitLoot : MountedCarriedInteractionClass.NotInteraction;
             if (facts.ExactInteractWithUnit)
-                // The gamepad's own conversation order is not marked as the player's, so only the brain's orders are excluded.
-                return facts.HasTargetUnit && !facts.AiOrder ? MountedCarriedInteractionClass.UnitClick : MountedCarriedInteractionClass.NotInteraction;
+                // The gamepad's own conversation order (InGameInputLayer.OnInteract) is not marked as the player's, so the
+                // brain's and a cutscene's orders are excluded by their own marks. Every native site that issues an interaction
+                // order is player input (Test-ChargeInteractionNativeBindings.ps1).
+                return facts.HasTargetUnit && !facts.AiOrder && !facts.CutsceneOrder ? MountedCarriedInteractionClass.UnitClick : MountedCarriedInteractionClass.NotInteraction;
             if (!facts.ExactInteractWithObject || facts.Component == MountedInteractionComponentKind.None)
                 return MountedCarriedInteractionClass.NotInteraction;
             switch (facts.Component)

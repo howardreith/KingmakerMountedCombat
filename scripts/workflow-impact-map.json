@@ -689,7 +689,8 @@
       ],
       "focusedTests": [
         "Test-MountedAlpha2AttackPathHarness.ps1",
-        "Test-MarkerOwnershipContracts.ps1"
+        "Test-MarkerOwnershipContracts.ps1",
+        "Test-ChargeInteractionNativeBindings.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [
@@ -709,11 +710,13 @@
         "src/KingmakerMountedCombat/Integration/MountedCombatController.Interactions.cs",
         "tests/Chunk7Diagnostics/InteractionOrders.cs",
         "scripts/Test-MountedInteractionOrders.ps1",
+        "scripts/Test-ChargeInteractionNativeBindings.ps1",
         "scripts/Test-SkillCheckApproachContracts.ps1"
       ],
       "focusedTests": [
         "Test-MountedInteractionOrders.ps1",
-        "Test-SkillCheckApproachContracts.ps1"
+        "Test-SkillCheckApproachContracts.ps1",
+        "Test-ChargeInteractionNativeBindings.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": ["mounted doors keep their own route (MountedDoorInteractionCommand.cs)", "carried approach driver (MountedCarriedApproach.cs)"],

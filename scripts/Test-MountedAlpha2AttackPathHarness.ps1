@@ -199,6 +199,7 @@ $members=[ordered]@{
  'CONTROLLER_OVERRIDE_MOUNT'=(Extract $controller 'public bool TryOverrideMountTurnMovement(')
  'CONTROLLER_RUN_KEEPS_HOLD'=(Extract $controller 'internal bool NativeRunKeepsHold(UnitEntityData owner, UnitCommand command, bool fromQueue, bool doNotClearQueue)')
  # The mount's attack after a charge: the production record, drain hand-over, order identity and summary.
+ 'CONTROLLER_CHARGE_SLOT'=($followThrough.Substring($followThrough.IndexOf('        private string lastStockChargeSlot, lastMountedChargeSlot;')) -replace '\r?\n    }\r?\n}\s*$','')
  'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -replace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
  'CONTROLLER_COMMIT_PROVISIONAL'=(Extract $controller 'private bool CommitAcceptedProvisional(')
  'PAIR_ELIGIBLE'=(Extract $lifecycle 'internal bool NativeActorEligibleForCommand(UnitEntityData actor, UnitCommand command)')

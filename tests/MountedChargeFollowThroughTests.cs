@@ -68,6 +68,12 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal("surprise round and staggered", MountedTurnRestriction.Describe(true, true, true), "both");
             });
 
+            runner.Run("a turn description that cannot be read costs its text, never the turn", () =>
+            {
+                TestRunner.Equal(";riderRestricted=False", MountedTurnRestriction.Guarded(() => "riderRestricted=False"), "read");
+                TestRunner.Equal("", MountedTurnRestriction.Guarded(() => throw new System.InvalidOperationException("native read")), "faulted read");
+            });
+
             runner.Run("each accepted command names its origin", () =>
             {
                 string Origin(bool automatic = false, bool carried = false, bool charge = false, bool dispatched = false) =>

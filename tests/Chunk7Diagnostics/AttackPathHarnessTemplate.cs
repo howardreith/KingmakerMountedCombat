@@ -2345,6 +2345,7 @@ namespace Harness
         internal int DisplaceRiderObjectOrdersCount { get; private set; }
         private void DisplaceRiderObjectOrders(string newerOrder) { DisplaceRiderObjectOrdersCount++; }
         /* CONTROLLER_CHARGE_FOLLOW_THROUGH */
+        /* CONTROLLER_CHARGE_SLOT */
         private bool HasActiveDoorInteraction => false;
         internal bool RiderPlayerOperation;
         internal readonly List<string> Log = new List<string>();
@@ -2426,6 +2427,8 @@ namespace Harness
         private readonly MountedAutomaticAttackGate automaticGate = new MountedAutomaticAttackGate();
         // The player-facing warning (production: EventBus IWarningNotificationUIHandler.HandleWarning(LastFeedback)), captured here.
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
+        // MountedCombatController.Interactions.cs, whose own harness compiles the production body.
+        private void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; LastRejectionCodes = new[] { code }; ShowStockFeedback(); }
         private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }
         /* CONTROLLER_MOVEMENT_FORBIDDEN */
         private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount) => RiderPlayerOperation;
@@ -6499,10 +6502,26 @@ namespace Harness
                 var summary = summaries.Count == 1 ? summaries[0] : "<" + summaries.Count + " summaries>";
                 var summaryRight = strikes ? summary.Contains("riderStrike=hit; mountStrike=issued(hit); reason=<none>;") : summary.Contains("mountStrike=skipped; reason=" + reasons[kase]);
                 Check(nothingInsideTheDrain && ended && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == (b ?? world.Target)) &&
-                    UnitAttack.Acts(world.Rider) == riderActs && controller.Warnings.Count == 0 && world.Horse.Position.Equals(start) && summaryRight &&
+                    UnitAttack.Acts(world.Rider) == riderActs && world.Horse.Position.Equals(start) && summaryRight &&
+                    // Only a mount left out of its own reach is explained on screen, once.
+                    (kase == "target out of the horse's reach" ? controller.Warnings.Count == 1 && controller.Warnings[0] == MountedChargeFollowThroughPolicy.OutOfMountReachFeedback("Horse")
+                        : controller.Warnings.Count == 0) &&
                     (kase != "horse never ready" && (kase != "horse spent" || turnBased) || waited),
                     "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": horse wrappers " + wrappers.Count + ", strikes " + struck.Count + ", order ended " + ended +
                     ", rider acts after the charge " + (UnitAttack.Acts(world.Rider) - riderActs) + ", warnings " + controller.Warnings.Count + "; " + summary);
+            }
+
+            // The slot record: one line per change for the stock Charge and for the mounted ability, however often native polls the slot.
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, true);
+                var controller = Controller7(world, true);
+                for (var poll = 0; poll < 5; poll++) { controller.ObserveChargeSlot(world.Rider, false, true, true, true); controller.ObserveChargeSlot(world.Rider, true, false, true, true); }
+                for (var poll = 0; poll < 5; poll++) controller.ObserveChargeSlot(world.Rider, true, false, false, false);
+                controller.ObserveChargeSlotClick(world.Rider, true, true, false, false);
+                var lines = controller.Log.Where(line => line.StartsWith("Mounted charge slot")).ToList();
+                Check(lines.Count == 4 && lines[0].Contains("ability=stock; native=True; standardUsable=True; usable=True; surprising=") &&
+                    lines[1].Contains("ability=mounted; native=False; standardUsable=True; usable=True;") && lines[2].Contains("ability=mounted; native=False; standardUsable=False; usable=False;") &&
+                    lines[3].Contains("slot click: ") && lines[3].Contains("available=True; usable=False; targeting=False;"), "charge slot record: " + string.Join(" | ", lines));
             }
 
             // The rider's own newer spell (not an attack order, so nothing else records it) drops the mount's attack.

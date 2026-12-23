@@ -1069,11 +1069,35 @@ namespace KingmakerMountedCombat.Integration
             internal static void SurpriseChargeSlotPostfix(Kingmaker.UI.UnitSettings.MechanicActionBarSlot __instance,
                 bool requiredFullRound, ref bool __result)
             {
-                if (__result || !requiredFullRound) return;
+                if (!requiredFullRound) return;
                 var ability = (__instance as Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility)?.Ability;
-                if (ability == null) return;
-                var standard = Kingmaker.Game.Instance?.TurnBasedCombatController?.CurrentTurn?.ActionsStates?.Standard;
-                __result = MountedChargeSafetyService.AdmitsSurpriseCharge(ability, __instance.Unit, standard != null && standard.CanUseAbility);
+                var delivery = ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountedChargeAbilityGuid;
+                if (!delivery && !IsMountedChargeSlot(ability)) return;
+                var native = __result;
+                // Native's own branch reads this same Standard, CurrentTurn's, after CanUseIfTurnBased required that turn to be
+                // the slot unit's.
+                var turn = Kingmaker.Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+                var standardUsable = turn != null && turn.Unit == __instance.Unit && turn.ActionsStates?.Standard?.CanUseAbility == true;
+                if (!native) __result = MountedChargeSafetyService.AdmitsSurpriseCharge(ability, __instance.Unit, standardUsable);
+                try { PatchBridge.CombatFor(__instance.Unit)?.ObserveChargeSlot(__instance.Unit, delivery, native, standardUsable, __result); }
+                catch (Exception exception) { ReportPresentationFault("charge slot record", exception); }
+            }
+
+            // The stock Charge that stands for the mounted one.
+            private static bool IsMountedChargeSlot(Kingmaker.UnitLogic.Abilities.AbilityData ability) =>
+                ability != null && PatchBridge.ChargeSafety?.Route(ability) == MountedChargeRoute.Mounted;
+
+            // Log only, while the slot still holds the ability its click ran: what native answered for that click.
+            private static void ObserveChargeSlotClick(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility slot, bool delivered)
+            {
+                try
+                {
+                    var ability = slot.Ability;
+                    if (ability?.Blueprint?.AssetGuid != NativeMountedControlService.MountedChargeAbilityGuid && (delivered || !IsMountedChargeSlot(ability))) return;
+                    PatchBridge.CombatFor(slot.Unit)?.ObserveChargeSlotClick(slot.Unit, delivered, ability.IsAvailable, slot.IsPossibleActive,
+                        ReferenceEquals(Kingmaker.Game.Instance?.SelectedAbilityHandler?.Ability, ability));
+                }
+                catch (Exception exception) { ReportPresentationFault("charge slot click record", exception); }
             }
 
             internal static bool ChargeAvailabilityPrefix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref bool __result)
@@ -1110,6 +1134,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void PublicSlotClickPostfix(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility __instance,
                 Kingmaker.UnitLogic.Abilities.AbilityData __state)
             {
+                ObserveChargeSlotClick(__instance, __state != null);
                 if (__state == null) return;
                 var delivery = __instance.Ability;
                 __instance.Ability = __state;

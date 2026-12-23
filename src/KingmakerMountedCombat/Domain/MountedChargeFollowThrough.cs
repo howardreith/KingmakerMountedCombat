@@ -27,6 +27,13 @@ namespace KingmakerMountedCombat.Domain
             if (!restricted) return null;
             return surpriseRound ? staggered ? "surprise round and staggered" : "surprise round" : staggered ? "staggered" : "unknown";
         }
+
+        // The log text runs inside native turn preparation: a read that throws costs the text and nothing else.
+        public static string Guarded(Func<string> describe)
+        {
+            try { return ";" + describe(); }
+            catch (Exception) { return string.Empty; }
+        }
     }
 
     // Where one accepted pair command came from, for the log only.
@@ -88,6 +95,11 @@ namespace KingmakerMountedCombat.Domain
 
         // One combat round and a frame's margin: every Standard spent before the charge has recovered by then.
         public const double MaximumWaitSeconds = 6.5d;
+
+        public const string OutOfMountReach = "the target is out of the mount's reach";
+
+        public static string OutOfMountReachFeedback(string mountDisplayName) =>
+            mountDisplayName + " cannot reach the charge's target from here and does not attack.";
 
         public static bool WaitExpired(double seconds) => !(seconds >= 0d && seconds <= MaximumWaitSeconds);
 
