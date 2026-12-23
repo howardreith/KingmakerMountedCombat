@@ -246,10 +246,11 @@ Use a disposable save. After each step look for the quoted line in the log.
    `origin=carried-past-fallen-target` in the first case. In the second, `mountStrike=skipped; reason=the target fell and the
    mount reaches no other enemy`. The turn can be ended normally both times.
 3. **Charge, real time.** Repeat step 1 in real time. *Pass:* the same single mount attack, perhaps after a short wait.
-   Then charge into a group, so that an enemy next to the rider moves, shoots or casts while the strike lands. A reach weapon makes
+   Then, with the fight already under way, charge into a group, so that an enemy next to the rider moves, shoots or casts while the strike lands. A reach weapon makes
    this more likely. *Pass:* the rider makes its attack of opportunity once and the summary reads `mountStrike=issued(…)`. If the
    reaction released the charge, the barrier line reads `trigger=charge-over-reaction`. *In 0.2.26* the same moment reads
-   `mountStrike=skipped; reason=a newer order`. That is the known limit, not a new fault.
+   `mountStrike=skipped; reason=a newer order`. That is the known limit, not a new fault. A charge that opens the fight cannot
+   show this: the mod holds the rider's reaction back until such a charge has ended, and the reaction is not spent.
 4. **Surprise round.** In turn-based mode start a fight so that the rider gets a surprise turn. *Pass:* the activation line
    has `riderRestricted=True(surprise round)`, Mounted Charge can be used, and step 1's summary appears with
    `restrictedTurn=True` and `mountStrike=issued(…)`. *Fail:* `Mounted player action unavailable: action=MountedCharge` with

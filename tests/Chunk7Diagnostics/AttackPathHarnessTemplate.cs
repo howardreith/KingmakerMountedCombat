@@ -6447,7 +6447,7 @@ namespace Harness
             foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "horse spent",
                 "horse never ready", "newer player order", "party AI released the charge", "charge replaced by a brain command", "charge cancelled", "Stop before the hand-over",
                 "save released the charge", "strike not delivered", "rider's turn ended", "separate turns", "rider's reaction waits", "player's order waits",
-                "rider's reaction runs", "player's order runs", "mount's reaction waits" })
+                "rider's reaction runs", "player's order runs", "player's order in the slot", "mount's reaction waits" })
             {
                 if (turnBased ? kase == "horse never ready" : kase == "rider's turn ended" || kase == "separate turns") continue;
                 var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(3.5f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
@@ -6467,7 +6467,7 @@ namespace Harness
                 // The usual order: the game queues the reaction behind the landed strike and promotes it, and that promotion releases the
                 // charge. The reaction then runs in the rider's own slot while the mount is given its attack.
                 UnitCommand running = kase == "rider's reaction runs" ? new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(world.Target) :
-                    kase == "player's order runs" ? (UnitCommand)new UnitAttack(world.Target) : null;
+                    kase == "player's order runs" || kase == "player's order in the slot" ? (UnitCommand)new UnitAttack(world.Target) : null;
                 var reactions = Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity.Rules.Count;
                 if (running != null)
                 {
@@ -6475,8 +6475,9 @@ namespace Harness
                     var promotion = UnitCommands.PromotionPrefix;
                     UnitCommands.PromotionPrefix = command =>
                     {
+                        // In the slot case nothing but the production reader of the slots can tell the order from the reaction.
                         if (command == running) controller.EndCharge(charge, world.Target, kase == "rider's reaction runs" ? MountedChargeFollowThroughPolicy.OverReaction :
-                            MountedChargeFollowThroughPolicy.OverSuccessor, MountedAttackEndCause.Unrecorded);
+                            kase == "player's order in the slot" ? MountedChargeFollowThroughPolicy.OrdinaryUpdate : MountedChargeFollowThroughPolicy.OverSuccessor, MountedAttackEndCause.Unrecorded);
                         return promotion == null || promotion(command);
                     };
                     world.Rider.Commands.RemoveFinishedAndUpdateQueue();
@@ -6537,7 +6538,7 @@ namespace Harness
                 var reasons = new Dictionary<string, string>
                 {
                     { "target fell, nobody in reach", "the target fell and the mount reaches no other enemy" }, { "target out of the horse's reach", "the target is out of the mount's reach" },
-                    { "horse spent", "mount: " }, { "horse never ready", "the mount had no action within a round of the charge" }, { "newer player order", "a newer order" }, { "player's order waits", "a newer order" }, { "player's order runs", "a newer order" }, { "mount's reaction waits", "the mount's own attack of opportunity waits" },
+                    { "horse spent", "mount: " }, { "horse never ready", "the mount had no action within a round of the charge" }, { "newer player order", "a newer order" }, { "player's order waits", "a newer order" }, { "player's order runs", "a newer order" }, { "player's order in the slot", "a newer order" }, { "mount's reaction waits", "the mount's own attack of opportunity waits" },
                     { "charge cancelled", "the charge was cancelled" }, { "Stop before the hand-over", "ended by Stop" }, { "save released the charge", "ended by deferred save" },
                     { "strike not delivered", "the rider's strike was not delivered" }, { "rider's turn ended", "the rider's turn ended" }, { "separate turns", "the mount takes its own separate turn" }
                 };
