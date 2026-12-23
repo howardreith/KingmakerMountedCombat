@@ -25,7 +25,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
         internal bool Dual => request.Scenario == "cavalier-strike-dual";
         internal bool Company => request.Scenario == "cavalier-strike-company";
-        internal bool HasRanger => Ranger || Company;
+        internal bool CotwComparison => Plan && request.CavalierPlan?.Name == "cotw-charge" &&
+            (RunId == "cav08-plan-cotw-charge-01" || RunId == "cav08-plan-cotw-charge-02" ||
+             RunId == "cav08-plan-cotw-charge-03" || RunId == "cav08-plan-cotw-charge-04");
+        internal bool HasRanger => Ranger || Company || CotwComparison;
         internal bool SecondCavalier => OverlapSelection || Dual;
         internal bool OtherOwner => Dual || HasRanger;
         internal bool OnFoot => request.Scenario == "cavalier-strike-foot";

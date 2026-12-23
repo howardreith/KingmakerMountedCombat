@@ -121,33 +121,48 @@ namespace KingmakerMountedCombat.Diagnostics
         // callers. Only the paired sample is followed by an opportunity order.
         private void PlanPartnerCover(CavalierClassGraph graph, string step, JObject result)
         {
-            if (step != "clear" && step != "stock-cover" && step != "foot-cover" && step != "close") return;
+            if (step != "clear" && step != "stock-cover" && step != "foot-cover" && step != "between" && step != "settle") return;
             var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "ProperFlanking20");
             if (assembly.ManifestModule.ModuleVersionId != new Guid("980f03cb-a29f-4ed1-9903-086f5ab23328") ||
                 !ProperFlankingCoverCompatibility.AnyBound ||
                 !ProperFlankingCoverCompatibility.Resolve(assembly, out var cover, out var provider, out _))
                 throw new InvalidOperationException("Missing the qualified PF2 cover methods");
-            var pair = step == "close";
-            var subject = planUnits[pair || step == "foot-cover" ? "rider" : "main"];
-            var foe = planUnits[pair ? "t-close" : "t-far"];
-            var helper = planUnits[pair ? "riderMount" : "ownerMount"];
-            var attacker = pair ? subject : foe;
-            var target = pair ? foe : subject;
-            var weapon = attacker.GetFirstWeapon();
-            if (weapon == null || !weapon.Blueprint.IsMelee || !attacker.IsEnemy(target) || !helper.IsInGame ||
-                helper.View == null || !helper.Descriptor.State.IsConscious || !helper.IsAlly(subject))
-                throw new InvalidOperationException("No matching hostile, weapon or conscious cover provider");
+            // PF2's own refusal must be in the native method. A disabled patch would let every opportunity attack pass.
+            var reaction = typeof(Kingmaker.Controllers.Combat.UnitCombatState).GetMethod("AttackOfOpportunity", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            var refusals = ProperFlankingCoverCompatibility.BoundHarmony.GetPatchInfo(reaction)?.Prefixes
+                .Count(patch => patch.patch.DeclaringType?.FullName == ProperFlankingCoverCompatibility.ReactionPatchTypeName) ?? 0;
+            var registry = relationship.World.Registry;
+            var samples = new JArray();
             PlanLive();
-            var raw = Convert.ToInt32(provider.Invoke(null, new object[] { helper, target, attacker, AttackType.Melee }));
-            var effective = Convert.ToInt32(cover.Invoke(null, new object[] { target, attacker, AttackType.Melee, weapon }));
-            result["cover"] = new JObject {
-                ["module"] = assembly.ManifestModule.ModuleVersionId.ToString("D"), ["version"] = assembly.GetName().Version.ToString(),
-                ["subject"] = PlanFootControl(graph, subject), ["actor"] = attacker.UniqueId, ["target"] = target.UniqueId,
-                ["weapon"] = weapon.Blueprint.AssetGuid, ["provider"] = helper.UniqueId,
-                ["master"] = helper.Descriptor.Master.Value?.UniqueId, ["paired"] = ReferenceEquals(PlanMountOf(subject), helper),
-                ["providerPaired"] = PlanMountOf(helper) != null, ["raw"] = raw, ["effective"] = effective,
-                ["at"] = StrikeXYZ(subject.Position), ["body"] = StrikeXYZ(helper.Position), ["foe"] = StrikeXYZ(foe.Position)
-            };
+            void Sample(UnitEntityData subject, UnitEntityData foe, UnitEntityData helper, bool attacks)
+            {
+                var attacker = attacks ? subject : foe;
+                var target = attacks ? foe : subject;
+                var weapon = attacker.GetFirstWeapon();
+                if (weapon == null || !weapon.Blueprint.IsMelee || !attacker.IsEnemy(target) || !helper.IsInGame ||
+                    helper.View == null || !helper.Descriptor.State.IsConscious || !helper.IsAlly(subject))
+                    throw new InvalidOperationException("No matching hostile, weapon or conscious cover provider");
+                var pair = registry.FindActive(subject);
+                var raw = Convert.ToInt32(provider.Invoke(null, new object[] { helper, target, attacker, AttackType.Melee }));
+                var before = ProperFlankingCoverCompatibility.ActiveExcludedContributions;
+                var effective = Convert.ToInt32(cover.Invoke(null, new object[] { target, attacker, AttackType.Melee, weapon }));
+                samples.Add(new JObject {
+                    ["module"] = assembly.ManifestModule.ModuleVersionId.ToString("D"), ["version"] = assembly.GetName().Version.ToString(),
+                    ["refusals"] = refusals, ["subject"] = PlanFootControl(graph, subject), ["actor"] = attacker.UniqueId, ["target"] = target.UniqueId,
+                    ["weapon"] = weapon.Blueprint.AssetGuid, ["provider"] = helper.UniqueId,
+                    ["master"] = helper.Descriptor.Master.Value?.UniqueId, ["partner"] = pair != null && ReferenceEquals(pair, registry.FindActive(helper)),
+                    ["providerPaired"] = registry.FindActive(helper) != null, ["raw"] = raw, ["effective"] = effective,
+                    ["excluded"] = new JArray(before, ProperFlankingCoverCompatibility.ActiveExcludedContributions),
+                    ["at"] = StrikeXYZ(subject.Position), ["body"] = StrikeXYZ(helper.Position), ["foe"] = StrikeXYZ(foe.Position)
+                });
+            }
+            if (step == "between" || step == "settle")
+                foreach (var attacks in new[] { true, false })
+                    foreach (var name in new[] { "rider", "riderMount" })
+                        Sample(planUnits[name], planUnits["t-close"],
+                            planUnits[step == "between" ? "ownerMount" : name == "rider" ? "riderMount" : "rider"], attacks);
+            else Sample(planUnits[step == "foot-cover" ? "rider" : "main"], planUnits["t-far"], planUnits["ownerMount"], false);
+            result["cover"] = samples;
         }
 
         // A lane of 11 m over which the mover's body passes, with no unit outside the plan on it. The mover starts at its near end, its rider
@@ -185,6 +200,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         rise = PlanOnSurface(near).y - PlanOnSurface(home).y;
                         if (rise <= bestRise) continue;
                     }
+                    // The seated rider is 1.4 m above his Horse. On a foe standing lower than the Horse, PF2 measures the height instead of
+                    // the way and never asks about him: the last lane of the partner's cover must not fall.
+                    if (name == "partner-cover" && PlanOnSurface(home + along * 6f).y < PlanOnSurface(home + along * 4.5f).y - .05f) continue;
                     // The same flank test as the product's charge policy (MountedChargeGeometry.FootprintClear), over the whole lane.
                     if (!Enumerable.Range(0, 12).All(m =>
                     {

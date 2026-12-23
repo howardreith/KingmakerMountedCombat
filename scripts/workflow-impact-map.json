@@ -774,6 +774,9 @@
       "paths": [
         "src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.Cotw.cs",
+        "scripts/Test-CavalierCotw.ps1",
+        "scripts/cavalier/CavalierInstalledOrder.ps1",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs",
         "scripts/runtime/CavalierPlan.ps1",
         "scripts/runtime/cavalier-plans/*",

@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "name": "partner-cover",
-  "purpose": "Query Proper Flanking 2 at the same points with the same enemy, first against the stock unpaired main character, then against a Cavalier on foot. In a second encounter verify the mounted Horse cannot block its rider's actual opportunity attack.",
+  "purpose": "Query Proper Flanking 2 at the same points with the same enemy, first against the stock unpaired main character, then against a Cavalier on foot. In a second encounter place the same unrelated Horse between a mounted pair and its foe, then let the pair approach by its native attack, bring the foe close enough for both riders' seats, query each partner as the other's cover in all four directions, and take one opportunity attack with each.",
   "cases": [
     "Q12 the same unrelated Horse contributes the same cover against the stock and unmounted Cavalier targets",
-    "Q12 the seated rider takes an opportunity attack through its own Horse with no partner cover"
+    "Q12 an unrelated Horse between a mounted pair and its foe keeps its whole cover in all four directions",
+    "Q12 neither partner gives cover in any of the four directions, and rider and Horse each take an opportunity attack past the other"
   ],
   "actors": {
     "rider": {"level": 5, "order": "Sword", "mount": "Horse"}
   },
   "targets": {
-    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2}}
+    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2}},
+    "bones": {"blueprint": "63276a7a516ffbf4abc8b94d0874200a", "hp": 3000, "fit": {"AC": 2}}
   },
   "steps": [
     {"id": "real-time", "do": "mode", "turnBased": false},
@@ -25,10 +27,15 @@
     {"id": "end-one", "do": "remove", "unit": "t-far"},
     {"id": "arena-two", "do": "arena", "actor": "rider"},
     {"id": "mount", "do": "mount", "actor": "rider"},
-    {"id": "spawn-close", "do": "spawn", "target": "guard", "as": "t-close", "actor": "rider", "lane": 5},
+    {"id": "spawn-close", "do": "spawn", "target": "bones", "as": "t-close", "actor": "rider", "lane": 6.5},
     {"id": "ready", "do": "wait", "for": "ready", "unit": "rider"},
-    {"id": "close", "do": "place", "unit": "t-close", "lane": 2},
+    {"id": "between", "do": "place", "unit": "ownerMount", "lane": 3},
+    {"id": "beside", "do": "place", "unit": "ownerMount", "lane": 10},
+    {"id": "approach", "do": "attack", "actor": "rider", "target": "t-close", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "close", "do": "place", "unit": "t-close", "lane": 6},
+    {"id": "settle", "do": "wait", "for": "idle", "unit": "rider", "count": 10, "within": 20},
     {"id": "reaction", "do": "attack", "actor": "rider", "target": "t-close", "opportunity": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
+    {"id": "reaction-horse", "do": "attack", "actor": "riderMount", "target": "t-close", "opportunity": true, "dice": [{"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [15]}]},
     {"id": "end-two", "do": "remove", "unit": "t-close"}
   ]
 }

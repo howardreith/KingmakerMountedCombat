@@ -53,6 +53,29 @@ Check-PaidPair { $cold.lionManual='other/88' } $false 'rejects crossed Manual'
 Check-PaidPair { $cold.runId='cav08-lion-cold-01' } $false 'rejects control'
 Check-PaidPair { $held['plan/mark-save'] += @{runId='cav08-plan-mark-save-02'; result='PASS'; started=30} } $false 'rejects newer unmatched writer'
 
+function Check-TransferPair($Change, [bool]$Expected, [string]$Name) {
+    $writer = @{runId='cav08-plan-own-save-15'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10}
+    $minimal = @{runId='cav08-plan-own-save-16'; result='PASS'; producer='cav08-minimal-horse-02'; inventory='c'*64; started=20; ended=30}
+    $cold = @{runId='cav08-transfer-cold-01'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11}
+    $held = @{'plan/own-save'=@($writer,$minimal); 'transfer/reload'=@($cold)}
+    & $Change
+    Check ((Test-KmcTransferVerdictPair $held) -eq $Expected) "Mounted transfer pairing $Name"
+}
+Check-TransferPair {} $true 'latest mod-present save, inventory and later load'
+Check-TransferPair { $writer.runId='cav08-plan-own-save-17'; $cold.runId='cav08-transfer-cold-02'; $cold.producer=$writer.runId } $true 'second declared pair'
+Check-TransferPair { $cold.runId='cav08-transfer-cold-02' } $false 'refuses the other writer''s load'
+Check-TransferPair { $cold.producer='cav08-plan-own-save-17' } $false 'refuses another source'
+Check-TransferPair { $cold.runId='cav08-own-cold-29' } $false 'refuses an ordinary load'
+Check-TransferPair { $cold.runId='cav08-transfer-cold-03' } $false 'refuses an unlisted load'
+Check-TransferPair { $writer.result='FAIL' } $false 'refuses a failed writer'
+Check-TransferPair { $cold.result='FAIL' } $false 'refuses a failed load'
+Check-TransferPair { $cold.started=10 } $false 'refuses an overlap'
+Check-TransferPair { $writer.ended=$null } $false 'refuses a writer without an end'
+Check-TransferPair { $cold.inventory='b'*64 } $false 'refuses changed mods'
+Check-TransferPair { $writer.inventory=$cold.inventory='' } $false 'refuses missing inventories'
+Check-TransferPair { $held['plan/own-save']=@($minimal) } $false 'refuses the minimal writer alone'
+Check-TransferPair { $held['plan/own-save'] += @{runId='cav08-plan-own-save-17'; result='FAIL'; started=40; ended=50; inventory='a'*64} } $false 'refuses a newer failed writer'
+
 # The Lion control uses the OWN launcher but can never fill an OWN observation.
 function Check-LionControls($Change, [int]$Wrong, [int]$Missing, [string]$Name) {
     $writer = @{runId='cav08-plan-lion-keep-07'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10; lionManual='full/88'}
@@ -284,14 +307,14 @@ try {
         param($b) Edit-Receipt $b (Get-RunName 'cavalier-removal') { param($j) $j.restoredAtUtc = ([DateTimeOffset]$j.preparedAtUtc).AddSeconds(3).ToString('o') }
     }
     $book = Get-Book; $book.recommendation = 'HOLD'
-    $case = Get-Case $book 'cavalier-own-cold'; $case.attempts = @($case.attempts | Where-Object runId -cne 'cav08-own-cold-03')
-    Remove-Run 'cav08-own-cold-03'; Remove-Launch 'cav08-own-cold-03'
+    $case = Get-Case $book 'cavalier-own-cold'; $case.attempts = @($case.attempts | Where-Object runId -cne 'cav08-own-cold-30')
+    Remove-Run 'cav08-own-cold-30'; Remove-Launch 'cav08-own-cold-30'
     $half = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full; Undo-All
     Check ($half.label -ceq 'VALIDATOR TEST ONLY: HOLD' -and (Find-Text $half.gaps 'both real-time and turn-based cold passes')) 'one cold mode cannot stand for both'
     foreach ($bad in 'string','number','array') {
         Refuse "profile settlement as a $bad" 'not recorded as put back' {
             param($b)
-            Edit-Run $b 'cav08-own-cold-01' 'cavalier-profile-settled.json' {
+            Edit-Run $b 'cav08-own-cold-29' 'cavalier-profile-settled.json' {
                 param($j)
                 if ($bad -eq 'array') { $j.profileRestoredAndVerified = @($true) }
                 elseif ($bad -eq 'number') { $j.profileRestoredAndVerified = 1 }
@@ -303,10 +326,10 @@ try {
         param($b) Edit-Run $b 'cav08-own-cold-05' 'runtime-result.json' { param($j) $j.saveProtectionPassed=1 }
     }
     Refuse 'singleton array for transaction restoration' 'restoration is not complete' {
-        param($b) Edit-Receipt $b 'cav08-own-cold-03' { param($j) $j.modsRestored=@($true) }
+        param($b) Edit-Receipt $b 'cav08-own-cold-30' { param($j) $j.modsRestored=@($true) }
     }
     foreach ($fault in 'disabled','absent','identical','changed','injected','capture','crossed','binary') {
-        $caseId = if ($fault -cin 'injected','crossed') { 'cav08-own-cold-05' } else { 'cav08-own-cold-01' }
+        $caseId = if ($fault -cin 'injected','crossed') { 'cav08-own-cold-05' } else { 'cav08-own-cold-29' }
         $reason = if ($fault -eq 'capture') { 'inside the game' } elseif ($fault -eq 'injected') { 'missing prior qualified producer' } else { 'OWN loader inventory refused' }
         Refuse "OWN resealed loader $fault" $reason {
             param($b)
@@ -346,14 +369,14 @@ try {
     Refuse 'OWN sourced from the other profile' 'missing prior qualified producer' {
         param($b)
         $id='cav08-own-cold-06'
-        Edit-Run $b $id 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId='cav08-plan-own-save-01' }
+        Edit-Run $b $id 'runtime-request.json' { param($j) $j.cavalierCold.producerRunId='cav08-plan-own-save-15' }
         Edit-Run $b $id 'cavalier-display-start.json' { param($j) $j.requestHash=Get-KmcVerdictSha256 (Get-RunPath $id 'runtime-request.json') }
         Edit-Run $b $id 'orchestration.json' { param($j) $j.cavalierDisplayReceiptSha256=Get-KmcVerdictSha256 (Get-RunPath $id 'cavalier-display-start.json') }
     }
     Refuse 'a failed real-time repeat before a successful turn-based load' 'both real-time and turn-based cold passes' {
         param($b)
         $case = Get-Case $b 'cavalier-own-cold'
-        $first = [DateTimeOffset](@((Read-Own $budgetPath).entries | Where-Object { $_.selection -clike '*/launch/cav08-own-cold-01' })[0].startedUtc)
+        $first = [DateTimeOffset](@((Read-Own $budgetPath).entries | Where-Object { $_.selection -clike '*/launch/cav08-own-cold-29' })[0].startedUtc)
         $bad = Add-Run $b 'cavalier-own-cold' 'cav08-own-cold-02' 'FAIL' ($first.AddSeconds(60).ToString('o')) @()
         $case.attempts += $bad
     }
@@ -468,7 +491,7 @@ try {
     }
     Refuse 'a producer still running during cold admission' 'missing prior qualified producer' {
         param($b)
-        Edit-Budget { param($j) @($j.entries | Where-Object { $_.selection -clike '*/launch/cav08-plan-own-save-01' })[0].endedUtc = '2026-12-19T12:00:00Z' }
+        Edit-Budget { param($j) @($j.entries | Where-Object { $_.selection -clike '*/launch/cav08-plan-own-save-15' })[0].endedUtc = '2026-12-19T12:00:00Z' }
     }
     Refuse 'an omitted path' '^Q09\.base \(base Paw, real time' { param($b) Set-Unrun $b 'plan/paw-base' }
     Refuse 'an omitted order' '^C12\.base\.Lion \(base Lion' { param($b) foreach ($way in @(@($points | Where-Object { $_.id -ceq 'C12.base.Lion' })[0].shown)) { Set-Unrun $b ([string]@($way)[0]) } }

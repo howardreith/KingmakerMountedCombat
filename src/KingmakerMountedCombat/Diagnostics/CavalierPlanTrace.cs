@@ -764,6 +764,8 @@ namespace KingmakerMountedCombat.Diagnostics
             catch (Exception error) { Fault(kind, error); }
         }
 
+        internal Func<UnitEntityData, JObject> ChargeObservation;
+
         private void Write(JObject row, string kind, RulebookEvent rule)
         {
             switch (kind)
@@ -806,6 +808,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     var roll = (RuleAttackRoll)rule;
                     row["attack"] = Id(roll.RuleAttackWithWeapon);
                     row["charge"] = roll.RuleAttackWithWeapon?.IsCharge == true;
+                    if (ChargeObservation != null && roll.RuleAttackWithWeapon?.IsCharge == true)
+                        row["chargePath"] = ChargeObservation(roll.Initiator);
                     row["bonus"] = roll.AttackBonus;
                     row["sources"] = Sources(roll.AttackBonusRule?.BonusSources);
                     row["modifiers"] = Modifiers(roll.Initiator.Stats.AdditionalAttackBonus);

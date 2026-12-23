@@ -53,11 +53,12 @@ function Get-RunName([string]$Selection) {
     if ($Selection -ceq 'plan/lion-keep') { return 'cav08-plan-lion-keep-07' }
     if ($Selection -ceq 'plan/mark-save') { return 'cav08-plan-mark-save-01' }
     if ($Selection -ceq 'mark/reload') { return 'cav08-mark-cold-01' }
+    if ($Selection -ceq 'transfer/reload') { return 'cav08-transfer-cold-01' }
     if ($Selection -ceq 'lion/reload') { return 'cav08-lion-cold-07' }
     if ($Selection -ceq 'cavalier-mammoth-save') { return 'cav08-mammoth-save-01' }
     if ($Selection -ceq 'cavalier-mammoth-cold') { return 'cav08-mammoth-cold-01' }
-    if ($Selection -ceq 'plan/own-save') { return 'cav08-plan-own-save-01' }
-    if ($Selection -ceq 'cavalier-own-cold') { return 'cav08-own-cold-01' }
+    if ($Selection -ceq 'plan/own-save') { return 'cav08-plan-own-save-15' }
+    if ($Selection -ceq 'cavalier-own-cold') { return 'cav08-own-cold-29' }
     return ('synthetic-' + $Selection.Replace('/', '-') + '-01')
 }
 $budgetPath = Join-Path $lab 'runtime-state\workflow-budgets\synthetic-budget.json'; $script:entries = New-Object Collections.Generic.List[object]
@@ -96,7 +97,7 @@ function New-SyntheticRun([string]$Selection, [string]$Run, [string]$Status, [st
             elseif ($Run -cin 'cav08-own-cold-29','cav08-own-cold-30') { 'cav08-plan-own-save-15' }
             elseif ($Run -cin 'cav08-own-cold-31','cav08-own-cold-32') { 'cav08-plan-own-save-16' }
             elseif ($Run -cin 'cav08-own-cold-33','cav08-own-cold-34') { 'cav08-plan-own-save-17' }
-            elseif ($Run -cin 'cav08-own-cold-19','cav08-own-cold-20') { 'cav08-plan-own-save-10' } elseif ($Run -cin 'cav08-own-cold-21','cav08-own-cold-22') { 'cav08-plan-own-save-11' } elseif ($Run -cin 'cav08-own-cold-23','cav08-own-cold-24') { 'cav08-plan-own-save-12' } elseif ($Run -cin 'cav08-own-cold-25','cav08-own-cold-26') { 'cav08-plan-own-save-13' } elseif ($Run -cin 'cav08-own-cold-09','cav08-own-cold-10') { 'cav08-plan-own-save-05' } elseif ($Run -cin 'cav08-own-cold-07','cav08-own-cold-08') { 'cav08-plan-own-save-04' } elseif ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-01' }) }
+            elseif ($Run -cin 'cav08-own-cold-19','cav08-own-cold-20') { 'cav08-plan-own-save-10' } elseif ($Run -cin 'cav08-own-cold-21','cav08-own-cold-22') { 'cav08-plan-own-save-11' } elseif ($Run -cin 'cav08-own-cold-23','cav08-own-cold-24') { 'cav08-plan-own-save-12' } elseif ($Run -cin 'cav08-own-cold-25','cav08-own-cold-26') { 'cav08-plan-own-save-13' } elseif ($Run -cin 'cav08-own-cold-09','cav08-own-cold-10') { 'cav08-plan-own-save-05' } elseif ($Run -cin 'cav08-own-cold-07','cav08-own-cold-08') { 'cav08-plan-own-save-04' } elseif ($Run -cin 'cav08-own-cold-05','cav08-own-cold-06') { 'cav08-plan-own-save-03' } elseif ($Run -cin 'cav08-own-cold-02','cav08-own-cold-04') { 'cav08-plan-own-save-02' } else { 'cav08-plan-own-save-15' }) }
     }
     if ($Selection -ceq 'plan/own-save') {
         $request.cavalierCold = [ordered]@{ producerRunId = $(if ($Run -cin 'cav08-plan-own-save-03','cav08-plan-own-save-05','cav08-plan-own-save-10','cav08-plan-own-save-12','cav08-plan-own-save-14','cav08-plan-own-save-16') { 'cav08-minimal-horse-02' } else { 'cav02-foundation-horse-01' }) }
@@ -295,9 +296,9 @@ $NewSet = {
     $dllBytes = $utf8.GetBytes($note); $script:dll = Get-KmcVerdictHash $dllBytes; $package = New-Package 'synthetic' $script:commit $dllBytes; $script:packageHash = $package.packageSha256
     $observer = New-Package 'synthetic-observer' $script:commit ($utf8.GetBytes('observer, ' + $note)); $script:observerHash = $observer.packageSha256
     $minute = 0
-    $cases = foreach ($selection in @($selections | Sort-Object { $_ -cin 'cavalier-own-cold','lion/reload','mark/reload','cavalier-mammoth-cold' }, { $_ -cne 'cavalier-public-create' }, { $_ })) {
+    $cases = foreach ($selection in @($selections | Sort-Object { $_ -cin 'cavalier-own-cold','lion/reload','mark/reload','transfer/reload','cavalier-mammoth-cold' }, { $_ -cne 'cavalier-public-create' }, { $_ })) {
         $run = Get-RunName $selection; $minute++; $when = ([DateTimeOffset]'2026-12-19T11:00:00Z').AddMinutes($minute); $manual = $selection -clike 'manual/*'; $native = $(if ($manual) { 'synthetic-manual-session' } else { $selection })
-        if ($selection -cin 'lion/reload','mark/reload') { $native = 'cavalier-own-cold' }
+        if ($selection -cin 'lion/reload','mark/reload','transfer/reload') { $native = 'cavalier-own-cold' }
         [void](Add-Launch $native $run 'completed' $when); New-SyntheticRun $native $run 'PASS' $when.ToString('o') $wanted[$selection]; Write-Budget; $attempt = Get-KmcVerdictAttempt $lab $run
         if ($manual) {
             $record = 'play/' + $run + '.json'; $session = 'play-synthetic-' + $selection.Substring(7).ToLowerInvariant()
@@ -307,7 +308,7 @@ $NewSet = {
         }
         $attempts = @($attempt)
         $extra = @(switch -CaseSensitive ($selection) {
-            'cavalier-own-cold' { 'cav08-own-cold-03','cav08-own-cold-05','cav08-own-cold-06' }
+            'cavalier-own-cold' { 'cav08-own-cold-30','cav08-own-cold-05','cav08-own-cold-06' }
             'plan/own-save' { 'cav08-plan-own-save-03' }
             'lion/reload' { 'cav08-lion-cold-06' }
             'plan/lion-keep' { 'cav08-plan-lion-keep-06' }

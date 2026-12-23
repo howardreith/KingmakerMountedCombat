@@ -440,32 +440,28 @@
       "attempts": [],
       "blocked": null,
       "next": "Run the guarded partner-cover plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/cotw-charge",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded cotw-charge plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "transfer/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Take the mounted pair of the latest passing mod-present OWN save through one area change, with no save written."
     }
   ],
   "uncovered": [
     {
-      "point": "Q11.transfer",
-      "cause": "technical",
-      "reason": "No Cavalier scenario changes the area.",
-      "next": "One change of area with a mounted Cavalier."
-    },
-    {
       "point": "Q11.recover",
       "cause": "technical",
-      "reason": "No Cavalier scenario recovers a pair after an interrupted session.",
-      "next": "One cold start from a save whose session was ended by force."
-    },
-    {
-      "point": "Q12.cotw",
-      "cause": "time",
-      "reason": "Call of the Wild is active in every run but the minimal one, so nothing of it breaks them. No run uses a pet or a charge of that mod.",
-      "next": "One companion and one charge of that mod beside a Cavalier's, compared with the same without him."
-    },
-    {
-      "point": "Q12.order",
-      "cause": "time",
-      "reason": "SPRINT-08B-DESIGN.md plans no load orders beyond the manager's own.",
-      "next": "Name the orders that can differ and run cavalier-public-create in each."
+      "reason": "Nothing ends a Cavalier session by force under the guards. Cancelling an observer interrupts no session.",
+      "next": "Review a guarded way to end a disposable session by force, then cold-start from its save."
     }
   ],
   "earlier": [

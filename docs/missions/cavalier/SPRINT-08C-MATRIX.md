@@ -356,9 +356,9 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
   - Run `plan/bond-after` and require the following observations.
     - case Q11.bench the same rider and Horse leave the party, return and mount
 - **Q11.transfer**: the pair through a change of area.
-  - **Open.** No Cavalier scenario changes the area. Next: One change of area with a mounted Cavalier.
+  - `transfer/reload`: the mounted pair in the next area. The run loads the save of the latest passing mod-present OWN writer (`cav08-transfer-cold-01` reads `cav08-plan-own-save-15`, `cav08-transfer-cold-02` reads `cav08-plan-own-save-17`), finishes the ordinary cold checks, then enters one area with the pair mounted. It writes no save.
 - **Q11.recover**: the pair after an interrupted session.
-  - **Open.** Qualify a reviewed, guarded interruption procedure on a disposable session before testing cold recovery. Never interrupt a human session.
+  - **Open.** Nothing ends a session by force under the guards. A run that only cancels its own observer interrupts nothing, so it cannot answer this point. Qualify a reviewed, guarded interruption procedure on a disposable session before testing cold recovery. Never interrupt a human session.
 - **Q11.remove**: the preparation accepted once nothing is left, with one clean save.
   - `cavalier-removal`: the preparation accepted
 - **Q11.refuse** (negative control): the preparation refused by name while a Cavalier remains, and nothing written.
@@ -377,17 +377,22 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q12.versions**: the exact version of every active mod, recorded by the run.
   - `cavalier-public-create` reports **all active UMM versions**. The ordered IDs and Info.Version strings from the hire must match every active entry in the native loader inventory. A missing or conflicting version leaves this point open.
 - **Q12.cotw**: a pet and a charge on Call of the Wild's own paths beside the Cavalier's.
-  - **Open.** A recorded roster establishes which mods were active. Compare a Call of the Wild companion and charge beside a Cavalier with the same actions without the Cavalier.
+  - Run `plan/cotw-charge` and require the following observations. An ordinary Ranger with his own Horse is the comparison.
+    - case Q12 the mixed companion choice accepts the Ranger and the Sword with their own Horses before and after combat and refuses the fighter
+    - case Q12 the Ranger uses the same augmented Charge with no Cavalier acting and against the Sword's mark without borrowing either bonus
+    - case Q12 the Sword rides his own Horse through the same augmented Charge and alone receives the Cavalier bonus and armor exemption
 - **Q12.partner**: the pair's own cover and opportunity attacks under Proper Flanking 2.
   - Run `plan/partner-cover` and require the following observations.
-    - case Q12 the seated rider takes an opportunity attack through its own Horse with no partner cover
+    - case Q12 neither partner gives cover in any of the four directions, and rider and Horse each take an opportunity attack past the other
+  - For the rider's attack and both attacks of the foe, this mod's own count of removed partner contributions must rise by one. Without that the partner was never asked, and nothing is shown. For the Horse's attack Proper Flanking 2 itself gives no cover of the smaller rider, so there nothing may be removed.
 - **Q12.cover** (negative control): cover from a unit that is no partner is the same as without a Cavalier.
   - Run `plan/partner-cover` and require the following observations.
     - case Q12 the same unrelated Horse contributes the same cover against the stock and unmounted Cavalier targets
+    - case Q12 an unrelated Horse between a mounted pair and its foe keeps its whole cover in all four directions
 - **Q12.gun**: the Gunslinger's class and the Cavalier once each in one list.
   - `cavalier-public-create`: the Gunslinger beside him
-- **Q12.order**: the applicable load orders of the installed partners.
-  - **Open.** SPRINT-08B-DESIGN.md plans no load orders beyond the manager's own. Next: Name the orders that can differ and run cavalier-public-create in each.
+- **Q12.order**: the one load order the mod manager gives the installed partners.
+  - `cavalier-public-create`: the installed load order. The manager sorts the mods by their declared requirements and gives one order for one installation. The run must record Call of the Wild, Gunslinger, this mod and Proper Flanking 2 in that order, each active once in its known build. Another installation can have another order; this point does not speak for it.
 - **Q12.mounted** (negative control): an ordinary mounted pair on the candidate.
   - `cavalier-strike-ranger`: an ordinary rider
 - **Q12.unmounted** (negative control): an ordinary fighter on foot on the candidate.
@@ -480,6 +485,8 @@ Each is a value of the run's game record, read only after the candidate's own re
 - `cavalier-public-create`, **the human refused the Paw with a reason**: `cavalierIsolatedCreate.public.sword.ladder[order=Paw].can` is `false`; `cavalierIsolatedCreate.public.sword.ladder[order=Paw].reason` matches `\S`
 - `cavalier-public-create`, **the Gunslinger beside him**: `cavalierIsolatedCreate.public.mods` holds `KingmakerGunslinger`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `abca4797366d4df0831a418eee39069a`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `a6e90935699aeabbd4a3f3b15fe9f5f0`
 - `cavalier-public-create` checks **all active UMM versions**. At the hire and in the native inventory every active ID must have the same nonempty version. KMC must report the version of this build.
+- `cavalier-public-create`, **the installed load order**: the native loader inventory lists `CallOfTheWild`, `KingmakerGunslinger`, `KingmakerMountedCombat` and `ProperFlanking2` in that order, each enabled and active once, with the known versions and file identities, and this mod in the version of the build.
+- `transfer/reload`, **the mounted pair in the next area**: `cavalierIsolatedCold.party.transfer` has the pair seated before and after, `Mounted` in area `fd1b6fa9f788ca24e86bd922a10da080`, with `1` suspension, `1` resume, `0` failed pairs, `0` save writes and no automatic save.
 - `cavalier-public-base`, **the mod alone**: `cavalierIsolatedCreate.public.mods` is `["KingmakerMountedCombat"]`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `a6e90935699aeabbd4a3f3b15fe9f5f0`; `cavalierIsolatedCreate.public.sword.created.orders` is `["Sword"]`; `cavalierIsolatedCreate.public.paw.created.orders` is `["Paw"]`
 - `cavalier-public-cold`, **both pairs after a cold load**: `cavalierIsolatedCold.public.sword.loaded.classes` is `["CavalierClass:1"]`; `cavalierIsolatedCold.public.sword.loaded.rank` is `1`; `cavalierIsolatedCold.public.paw.loaded.classes` is `["CavalierClass:2/CavalierGendarmeArchetype"]`; `cavalierIsolatedCold.public.paw.loaded.rank` is `2`
 - `cavalier-public-cold`, **the next level after a cold load**: `cavalierIsolatedCold.public.sword.advanced.classes` is `["CavalierClass:2"]`; `cavalierIsolatedCold.public.sword.advanced.rank` is `2`

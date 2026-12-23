@@ -152,7 +152,22 @@ function Get-KmcVerdictSelections($Contract) {
     $named = @($Contract.points | ForEach-Object { foreach ($way in @($_.shown)) { [string]@($way)[0] } })
     if ('cavalier-own-cold' -cin $named) { $named += 'plan/own-save','plan/lion-keep','lion/reload','cavalier-mammoth-save','cavalier-mammoth-cold' }
     if ('mark/reload' -cin $named) { $named += 'plan/mark-save' }
+    if ('transfer/reload' -cin $named) { $named += 'plan/own-save' }
     return @($named | Sort-Object -Unique)
+}
+
+# The area transfer loads the save of one listed mod-present OWN writer. The latest such writer must have passed, on the same
+# package and mods, and have ended before the load began.
+function Test-KmcTransferVerdictPair($Held) {
+    $saved = @($Held['plan/own-save'] | Where-Object { $null -ne $_ -and !(Test-KmcVerdictMinimalOwn $_.runId) } | Sort-Object { $_.started })
+    $loaded = @($Held['transfer/reload'] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
+    if (!$saved.Count -or !$loaded.Count) { return $false }
+    $cold = $loaded[-1]
+    $wanted = @{ 'cav08-transfer-cold-01'='cav08-plan-own-save-15'; 'cav08-transfer-cold-02'='cav08-plan-own-save-17' }[[string]$cold.runId]
+    $prior = $saved[-1]
+    return $null -ne $wanted -and $cold.result -ceq 'PASS' -and $prior.result -ceq 'PASS' -and $prior.runId -ceq $wanted -and
+        $cold.producer -ceq $wanted -and $null -ne $prior.ended -and $prior.ended -lt $cold.started -and
+        $prior.inventory -cmatch '^[0-9a-f]{64}\z' -and $cold.inventory -ceq $prior.inventory
 }
 
 function Test-KmcPaidVerdictPair($Held) {
@@ -761,7 +776,7 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         }
         if ($null -ne $loader -and ((Read-KmcVerdict $loader 'runId') -cne $run -or (Read-KmcVerdict $loader 'commit') -cne $Candidate.commit -or (Read-KmcVerdict $loader 'dllSha256') -cne $Candidate.dllSha256 -or (Read-KmcVerdict $loader 'dllMvid') -cne $Candidate.dllMvid -or (Read-KmcVerdict $loader 'scenario') -cne (Read-KmcVerdict $request 'scenario') -or $process -ceq '' -or [string](Read-KmcVerdict $loader 'observations.processId') -cne $process)) { $wrong.Add('runtime-loader-inventory.json is not of this run and its process') }
         if ($null -ne $loader -and ((Read-KmcVerdict $loader 'status') -cne 'PASS' -or -not (Test-KmcVerdictNone $loader 'errors') -or !(Test-KmcVerdictTrue $loader 'observations.capturedInNativeProcess'))) { $wrong.Add('runtime-loader-inventory.json does not say that it was taken whole, inside the game') }
-        if ($claimed -ceq 'PASS' -and $Selection -cin 'plan/own-save','plan/lion-keep','plan/mark-save','cavalier-own-cold','cavalier-mammoth-save','cavalier-mammoth-cold') {
+        if ($claimed -ceq 'PASS' -and $Selection -cin 'plan/own-save','plan/lion-keep','plan/mark-save','plan/partner-cover','plan/cotw-charge','cavalier-own-cold','cavalier-mammoth-save','cavalier-mammoth-cold') {
             try { $outcome.inventory = Get-KmcVerdictOwnInventory $loader $Candidate (Test-KmcVerdictMinimalOwn $run) $ValidatorTest }
             catch { $wrong.Add('OWN loader inventory refused: ' + $_.Exception.Message) }
         }
@@ -1141,9 +1156,12 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
                 if ((Read-KmcVerdict $native 'refused') -ne $true) { if ($run -in $listedRuns) { $refusals.Add($name + 'one run is listed twice.'); $sound = $false }; $listedRuns.Add($run) }
             }
             if ($null -eq $candidate) { $refusals.Add($name + 'an attempt without a sound candidate proves nothing.'); continue }
-            $scenarioSelection = if ($selection -cin 'lion/reload','mark/reload') { 'cavalier-own-cold' } else { $selection }
+            $scenarioSelection = if ($selection -cin 'lion/reload','mark/reload','transfer/reload') { 'cavalier-own-cold' } else { $selection }
             if ($selection -ceq 'mark/reload' -and $run -cnotmatch '^cav08-mark-cold-0[1-4]\z') {
                 $refusals.Add($name + 'not a paid mark reload.'); $sound = $false
+            }
+            if ($selection -ceq 'transfer/reload' -and $run -cnotmatch '^cav08-transfer-cold-0[12]\z') {
+                $refusals.Add($name + 'not a mounted area transfer.'); $sound = $false
             }
             if ($selection -ceq 'cavalier-own-cold' -and $run -cnotmatch '^cav08-own-cold-(0[1-9]|10|19|2[0-9]|3[0-4])$') {
                 $refusals.Add($name + 'not a scored ownership run.'); $sound = $false
@@ -1194,6 +1212,10 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
     if ($state['mark/reload'] -ceq 'PASS' -and ($state['plan/mark-save'] -cne 'PASS' -or !(Test-KmcPaidVerdictPair $held))) {
         $refusals.Add('The paid mark cold load does not follow its latest passing writer with the same Manual and inventory.')
         $shown['mark/reload'] = @()
+    }
+    if ($state['transfer/reload'] -ceq 'PASS' -and !(Test-KmcTransferVerdictPair $held)) {
+        $refusals.Add('The mounted area transfer does not follow the latest passing mod-present OWN writer with the same inventory.')
+        $shown['transfer/reload'] = @()
     }
     if ($state['plan/mark-save'] -ceq 'FAIL') {
         foreach ($table in $state,$why,$next) { $table['mark/reload'] = $table['plan/mark-save'] }

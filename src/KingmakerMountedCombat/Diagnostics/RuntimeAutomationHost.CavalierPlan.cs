@@ -167,6 +167,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var publication = new JObject();
             plan["publication"] = publication;
             yield return PlanPublished(game, graph, publication, PlanFlatten(PlanHires(game, graph, actors), PlanLive));
+            if (fixtureAdmission.CotwComparison) yield return PlanRanger(game, graph, actors);
             PlanBind("owner", fixtureAdmission.Rider);
             PlanBind("ownerMount", fixtureAdmission.Horse);
             PlanBind("main", game.Player.MainCharacter.Value);
@@ -174,6 +175,7 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLease(planUnits.Values.ToArray());
 
             planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount, PlanHeld, planUnits.Values, PlanOrderOf);
+            if (fixtureAdmission.CotwComparison) planTrace.ChargeObservation = ObserveCotwCharge;
             plan["events"] = planTrace.Events;
             plan["forced"] = planTrace.Forced;
             plan["errors"] = planTrace.Errors;
@@ -229,6 +231,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             foreach (var actor in ((JObject)planDocument["actors"]).Properties())
             {
+                // The ordinary Ranger is built after the private class offer has closed.
+                if (fixtureAdmission.CotwComparison && actor.Name == "second") continue;
                 var spec = (JObject)actor.Value;
                 var record = new JObject();
                 into[actor.Name] = record;
@@ -407,6 +411,11 @@ namespace KingmakerMountedCombat.Diagnostics
             finish["drained"] = PlanDrained();
             for (var rider = PlanMountedRider(); rider != null; rider = PlanMountedRider()) yield return PlanDismount(rider, new JObject());
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls");
+            if (fixtureAdmission.CotwComparison)
+            {
+                yield return PlanWait(RestoreRangerHands, 20, "the Ranger's initial weapon set");
+                finish["companions"] = ObserveCotwPets(game);
+            }
             if (planMode != null) finish["mode"] = PlanEndMode();
             yield return PlanFrames(10);
             finish["selection"] = PlanReselect();

@@ -86,6 +86,9 @@ namespace KingmakerMountedCombat.Integration
         // Contributions removed since binding (the partner's own, non-zero ones).
         internal long ExcludedContributions { get; private set; }
 
+        // The same count of the owner in effect, for diagnostics; -1 when none is.
+        internal static long ActiveExcludedContributions => active?.ExcludedContributions ?? -1;
+
         internal long Faults { get; private set; }
 
         // Whether a rewrite is registered AND in effect (a registration whose site another transpiler hides is not).

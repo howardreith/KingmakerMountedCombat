@@ -62,6 +62,7 @@ foreach ($row in $manifest.plans) {
         'crowded-tb' { '03','04' }
         'crowded-rt' { '01','02','03','04' }
         'capstone-gpackets' { '01','02','03','04' }
+        'cotw-charge' { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
