@@ -498,7 +498,10 @@ public static partial class CavalierChassisProbe
         void FollowThrough(string declared, string by, string at, JObject result)
         {
             if (declared == null) return;
-            string mount = Mover(by); UnitAttack own = null; bool strikes = declared == "attack" ? orderFault != "follow-lost" : orderFault == "follow-reaches";
+            string mount = Mover(by); UnitAttack own = null; float reach = Ground.Reach(units[mount], units[at]);
+            // The charge of a longspear ends at either side of the mount's own reach.
+            if (declared != "attack" && (orderFault == "spear-near" || orderFault == "spear-far")) Place(units[mount], units[at].Position.x - Math.Sign(units[at].Position.x - units[mount].Position.x) * (reach + (orderFault == "spear-near" ? -0.1f : 0.04f)));
+            float gap = Ground.Apart(units[mount], units[at]); bool within = gap <= reach, strikes = within ? orderFault != "follow-lost" : orderFault == "follow-reaches"; if (orderFault == "follow-misread") within = !within;
             InvokeOn(trace, "ArmFollowThrough", units[mount], (Func<UnitCommand>)(() => own)); int from = Events.Count;
             for (int n = 0; strikes && n < (orderFault == "follow-twice" ? 2 : 1); n++)
             {
@@ -510,7 +513,7 @@ public static partial class CavalierChassisProbe
             InvokeOn(trace, "Flush"); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == mount);
             if (orderFault == "follow-silent") return;
             result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" },
-                { "reason", strikes ? null : declared == "attack" ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : declared }, { "distance", Ground.Apart(units[mount], units[at]) } };
+                { "reason", strikes ? null : gap <= reach ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "distance", gap }, { "reach", reach }, { "within", within } };
         }
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
         void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); if (charge) Land(); }

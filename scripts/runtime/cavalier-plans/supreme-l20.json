@@ -74,17 +74,17 @@
     {"id": "mount-spear", "do": "mount", "actor": "rider"},
     {"id": "spawn-spearhit", "do": "spawn", "target": "wall", "as": "t-spearhit", "actor": "rider", "lane": 9},
     {"id": "expose-spearhit", "do": "inject", "unit": "t-spearhit", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-spearhit", "do": "charge", "actor": "rider", "target": "t-spearhit", "follow": "the target is out of the mount's reach", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "charge-spearhit", "do": "charge", "actor": "rider", "target": "t-spearhit", "follow": "as its reach allows", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
     {"id": "clear-spearhit", "do": "remove", "unit": "t-spearhit"},
     {"id": "home-spearhit", "do": "move", "actor": "rider"},
     {"id": "spawn-spearcritical", "do": "spawn", "target": "wall", "as": "t-spearcritical", "actor": "rider", "lane": 9},
     {"id": "expose-spearcritical", "do": "inject", "unit": "t-spearcritical", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-spearcritical", "do": "charge", "actor": "rider", "target": "t-spearcritical", "follow": "the target is out of the mount's reach", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, {"unit": "t-spearcritical", "roll": "save", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "dice", "die": "1d4", "values": [2]}]},
+    {"id": "charge-spearcritical", "do": "charge", "actor": "rider", "target": "t-spearcritical", "follow": "as its reach allows", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, {"unit": "t-spearcritical", "roll": "save", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "dice", "die": "1d4", "values": [2]}]},
     {"id": "clear-spearcritical", "do": "remove", "unit": "t-spearcritical"},
     {"id": "home-spearcritical", "do": "move", "actor": "rider"},
     {"id": "spawn-spearmiss", "do": "spawn", "target": "wall", "as": "t-spearmiss", "actor": "rider", "lane": 9},
     {"id": "expose-spearmiss", "do": "inject", "unit": "t-spearmiss", "condition": "LoseDexterityToAC", "on": true},
-    {"id": "charge-spearmiss", "do": "charge", "actor": "rider", "target": "t-spearmiss", "follow": "the target is out of the mount's reach", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "charge-spearmiss", "do": "charge", "actor": "rider", "target": "t-spearmiss", "follow": "as its reach allows", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "clear-spearmiss", "do": "remove", "unit": "t-spearmiss"}
   ]
 }

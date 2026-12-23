@@ -262,7 +262,10 @@ public static partial class CavalierChargeProbe
         void FollowThrough(string declared, string target, JObject result)
         {
             if (declared == null) return;
-            var mount = units["riderMount"]; var victim = units[target]; UnitAttack command = null; int from = Events.Count; bool strikes = declared == "attack" ? planFault != "follow-lost" : planFault == "follow-reaches";
+            var mount = units["riderMount"]; var victim = units[target]; UnitAttack command = null; int from = Events.Count;
+            // Where native charges ended (cav04 to cav08): 2.1 m from the foe with a sword, 3.23 to 3.48 m with a longspear, and beyond where it was pushed.
+            float reach = 0.9f + 0.7f + 6f.Feet().Meters, gap = Math.Abs(victim.Position.x - mount.Position.x) - Reach - 1.3f + (ReferenceEquals(hands[units["rider"]], spear) ? planFault == "spear-far" ? 3.46f : 3.33f : 2.1f);
+            bool within = gap <= reach, strikes = within ? planFault != "follow-lost" : planFault == "follow-reaches"; if (planFault == "follow-misread") within = !within;
             traceType.GetMethod("ArmFollowThrough", F).Invoke(trace, new object[] { mount, (Func<UnitCommand>)(() => command) });
             if (!hands.ContainsKey(mount)) { var bite = Make("Bite1d4", 20, DamageCriticalModifierType.X2, WeaponCategory.Bite, false, false); Set(bite, "Wielder", mount.Descriptor); hands[mount] = bite; }
             for (int n = 0; strikes && n < (planFault == "follow-twice" ? 2 : 1); n++)
@@ -282,7 +285,7 @@ public static partial class CavalierChargeProbe
             }
             traceType.GetMethod("Flush", F).Invoke(trace, null); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == "riderMount");
             if (planFault == "follow-silent") return;
-            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : declared == "attack" ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : declared }, { "distance", 2.1 } };
+            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "distance", gap }, { "reach", reach }, { "within", within } };
         }
 
         void Act(UnitCommand command) { Set(command, "Type", UnitCommand.CommandType.Standard); ((IUnitCommandActHandler)trace).HandleUnitCommandDidAct(command); }

@@ -59,11 +59,12 @@ Wide 'charge-tb' 'stun-hollow' 'holds the buff and is not stunned' 'the stun has
 Check ($null -eq (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'charge-late') $null)) 'OFFLINE charge-tb: a paid ability whose order begins a second later is accepted'
 # The mount's own attack after the charge: one, ordinary, paid by the mount, or none for the plan's reason, and said so by the product.
 Wide 'charge-tb' 'follow-lost' 'lacks an order for riderMount' 'the mount makes no attack after a charge it stands beside'
-Wide 'charge-tb' 'follow-twice' 'is not swing 0 of the ordered attack' 'the mount attacks twice after a charge'
-Wide 'charge-tb' 'follow-charged' 'is a charge that no one ability paid' 'the mount''s own attack counts as the charge''s'
+Wide 'charge-tb' 'follow-twice' 'made 2 attacks after charge-low' 'the mount attacks twice after a charge'
+Wide 'charge-tb' 'follow-charged' 'lacks an order for riderMount' 'the mount''s own attack counts as the charge''s'
 Wide 'charge-tb' 'follow-unpaid' 'cost no standard action' 'the mount''s attack costs it nothing'
 Wide 'charge-tb' 'follow-silent' 'does not show how its mount''s part ended' 'the product says nothing of the mount''s part'
-Wide 'orders-gendarme' 'follow-reaches' 'riderMount attacked in the step charge-spear' 'the mount attacks a foe out of its reach'
+foreach ($side in 'spear-near','spear-far') { Accept (New-KmcPlanSample $kmc 'cav08-plan-orders-gendarme-01' $side) "orders-gendarme with the longspear's charge ending at $side" }
+Wide 'charge-tb' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'
 Wide 'orders-gendarme' 'follow-other' 'The mount''s part of charge-spear ended as' 'the mount''s attack is skipped for another reason'
 Alter 'charge-tb' 'began before the charge of charge-low had ended' 'a mount''s attack inside the charge' { param($p) $r = (Row $p 'charge-low').result; $s = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $r.alsoOrder -and $_.phase -ceq 'start' })[0]; $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $r.order -and $_.phase -ceq 'end' })[0]; $s.command = $r.order; $s.phase = 'end'; $s.unit = 'rider'; $e.command = $r.alsoOrder; $e.phase = 'start'; $e.unit = 'riderMount' }
 Alter 'charge-tb' 'is not what its mount did' 'a hit the product calls a miss' { param($p) $f = (Row $p 'charge-low').result.follow; $f.strike = $(if ($f.strike -ceq 'hit') { 'miss' } else { 'hit' }) }

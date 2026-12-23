@@ -60,7 +60,9 @@ function Read-Charge([string]$Kind, [string]$Actor) {
         $on[0].n -ge $s.roll.n -or $off[0].n -le $s.roll.n -or $off[0].n -gt (Get-KmcPlanRow $Run "quiet-$Kind").done.events) { throw "$step charge buff lifetime" }
 
     Assert-KmcPlanCost $Run $step $Actor 0
-    $acts = @(Get-KmcPlanEvents $Run $step 'command' @{ phase='act' })
+    # The rider's two acts, and after them the mount's own one, which its own action pays.
+    $all = @(Get-KmcPlanEvents $Run $step 'command' @{ phase='act' }); $acts = @($all | Where-Object { $_.unit -ceq $Actor }); $own = @($all | Where-Object { $_.unit -ceq $mount })
+    if ($all.Count -ne 3 -or $own.Count -ne 1 -or $own[0].command -ne $s.step.result.alsoOrder -or $own[0].free -isnot [bool] -or $own[0].free) { throw "$step mount's payment" }
     if ($acts.Count -ne 2 -or $acts[0].command -ne $s.step.result.command -or $acts[1].command -ne $s.step.result.order -or
         $acts[0].free -isnot [bool] -or $acts[0].free -or $acts[1].free -isnot [bool] -or !$acts[1].free) { throw "$step payment ownership" }
     $at = $s.attack.standing

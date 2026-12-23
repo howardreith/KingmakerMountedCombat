@@ -16,7 +16,9 @@ $script:KmcPlanShapes = [ordered]@{
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability'); save = @(),@()
 }
-$script:KmcPlanFollows = @('attack',"the target is out of the mount's reach")
+# The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
+$script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
+$script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
@@ -178,6 +180,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $follow = Get-KmcPlanField $step 'follow'; $owes = $ridden[[string]$step.actor] -and -not (Get-KmcPlanField $step 'refuse')
                 if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
                 if ($owes -and ($follow -isnot [string] -or $script:KmcPlanFollows -cnotcontains $follow)) { Fail "$where names an unknown end of the mount's part." }
+                if ($owes -and $follow -cne 'attack' -and @((Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.unit -ceq [string]$step.actor + 'Mount' }).Count) { Fail "$where declares a die for an attack of the mount that may not come." }
             }
             'move' { if (-not $arena) { Fail "$where needs an arena." } }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
@@ -376,11 +379,22 @@ function Test-KmcPlanRidden($Plan, [string]$Step) {
     throw "The plan has no step $Step."
 }
 
+# What the mount owed after one mounted charge: 'attack', the reason for none, or nothing for any other step.
+function Get-KmcPlanFollow($Row, $Want) {
+    $follow = Get-KmcPlanField $Want 'follow'; if ($null -eq $follow -or $follow -cne $script:KmcPlanByReach) { return $follow }
+    $within = Get-KmcPlanField (Get-KmcPlanField $Row.result 'follow') 'within'; if ($within -isnot [bool]) { throw "$($Row.id) does not show how its mount's part ended." }
+    if ($within) { return 'attack' }; return $script:KmcPlanOutOfReach
+}
 # After a mounted charge the mount makes exactly one ordinary attack on the charged foe, by a command of its own that begins when the charge has
 # ended and costs its own standard action, or none for the reason the plan declares. The product's own summary must say the same.
 function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
-    $step = [string]$Row.id; $mount = [string]$Want.actor + 'Mount'; $follow = [string](Get-KmcPlanField $Want 'follow'); $seen = Get-KmcPlanField $Row.result 'follow'
+    $step = [string]$Row.id; $mount = [string]$Want.actor + 'Mount'; $follow = [string](Get-KmcPlanFollow $Row $Want); $seen = Get-KmcPlanField $Row.result 'follow'
     if ($seen -isnot [pscustomobject] -or (Get-KmcPlanField $seen 'strike') -isnot [string]) { throw "$step does not show how its mount's part ended." }
+    # From where the charge ended: the bodies and the mount's own weapon, and the same answer from the numbers (rounding aside).
+    $gap = Get-KmcPlanField $seen 'distance'; $reach = Get-KmcPlanField $seen 'reach'; $within = Get-KmcPlanField $seen 'within'
+    if ($within -isnot [bool] -or @($gap,$reach | Where-Object { $_ -isnot [double] -and $_ -isnot [decimal] -and !(Test-KmcPlanInteger $_) }).Count -or $null -eq $gap -or $null -eq $reach -or $gap -le 0 -or $reach -le 0 -or
+        ([Math]::Abs([double]$gap - [double]$reach) -gt 0.001 -and $within -ne ([double]$gap -le [double]$reach))) { throw "$step does not measure the mount's reach." }
+    if ($within -ne ($follow -ceq 'attack')) { throw "After $step the mount stood $gap m from the target and reaches $reach m, but the plan says: $follow." }
     $own = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $step -and $_.by -ceq $mount -and -not $_.opportunity })
     if ($follow -cne 'attack') {
         if ($own.Count) { throw "$mount attacked after $step although the plan says: $follow." }
@@ -431,7 +445,7 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
     $ordered[$actor] = Get-KmcPlanField $Row.result 'order'
     $also = Get-KmcPlanField $Want 'also'
     if ($also) { $ordered[$also] = Get-KmcPlanField $Row.result 'alsoOrder' }
-    $follower = if ($charge -and (Get-KmcPlanField $Want 'follow') -ceq 'attack') { $actor + 'Mount' }
+    $follower = if ($charge -and (Get-KmcPlanFollow $Row $Want) -ceq 'attack') { $actor + 'Mount' }
     if ($follower) { $ordered[$follower] = Get-KmcPlanField $Row.result 'alsoOrder' }
     $attacks = @($events.Where({ $_.k -ceq 'attack' }))
     $commands = @($events.Where({ $_.k -ceq 'command' }))
@@ -1123,7 +1137,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             # A charge is its rider's strike, with his mount's own after it where the plan says so; an ordinary order of a mounted pair belongs to both.
             $want = @($plan.steps | Where-Object { $_.id -ceq $e.step })[0]; $actor = [string]$want.actor
             if ($e.by -cne $actor -and $e.by -cne [string](Get-KmcPlanField $want 'also') -and -not ($kinds[[string]$e.step] -ceq 'attack' -and $e.by -ceq $actor + 'Mount') -and
-                -not ((Get-KmcPlanField $want 'follow') -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
+                -not ((Get-KmcPlanFollow (Get-KmcPlanRow $run ([string]$e.step)) $want) -ceq 'attack' -and $e.by -ceq $actor + 'Mount')) { throw "$($e.by) attacked in the step $($e.step) of $actor." } }
         $heldTarget = $null
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]

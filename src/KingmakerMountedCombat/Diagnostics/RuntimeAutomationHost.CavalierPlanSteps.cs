@@ -1309,9 +1309,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["sequence"] = order?.ChargeSequence;
                 // The pair's next update hands the finished charge on to the mount. The step ends when its attack is over or was skipped:
                 // an earlier end would leave that attack to the next step, or take it away with the hostile.
+                // Whether it reaches the target from where the charge ended is measured here from the native bodies and its native weapon.
+                var gap = GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
+                var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f);
                 yield return PlanWait(() => !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty, 12, "the mount's attack after the charge");
                 result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["reason"] = pair.LastChargeMountReason,
-                    ["distance"] = BannerDistance(mount.Position, target.Position) };
+                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach };
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;

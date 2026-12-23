@@ -35,7 +35,7 @@
     {"id": "home-spear", "do": "move", "actor": "rider"},
     {"id": "spear", "do": "equip", "actor": "rider", "item": "f28f6031c2908d84d945865a80f67177"},
     {"id": "spawn-spear", "do": "spawn", "target": "foe", "actor": "rider", "lane": 9, "as": "t-spear"},
-    {"id": "charge-spear", "do": "charge", "actor": "rider", "target": "t-spear", "follow": "the target is out of the mount's reach", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "charge-spear", "do": "charge", "actor": "rider", "target": "t-spear", "follow": "as its reach allows", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "strike-spear", "do": "attack", "actor": "rider", "target": "t-spear", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
     {"id": "clear-spear", "do": "remove", "unit": "t-spear"},
     {"id": "down", "do": "dismount", "actor": "rider"},

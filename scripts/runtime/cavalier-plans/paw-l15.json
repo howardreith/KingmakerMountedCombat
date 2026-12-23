@@ -54,7 +54,7 @@
     {"id": "home", "do": "move", "actor": "rider"},
     {"id": "trip-on", "do": "toggle", "actor": "rider", "ability": "MightyCharge.TripToggle", "on": true},
     {"id": "spawn-lane", "do": "spawn", "target": "lane", "as": "t-lane", "actor": "rider", "lane": 9},
-    {"id": "charge", "do": "charge", "actor": "rider", "target": "t-lane", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "maneuver", "die": "1d20", "values": [11]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "charge", "do": "charge", "actor": "rider", "target": "t-lane", "follow": "as its reach allows", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "maneuver", "die": "1d20", "values": [11]}]},
     {"id": "clear-lane", "do": "remove", "unit": "t-lane"},
     {"id": "home-again", "do": "move", "actor": "rider"},
     {"id": "spawn-one", "do": "spawn", "target": "caster", "as": "t-one", "actor": "rider", "lane": 6},
