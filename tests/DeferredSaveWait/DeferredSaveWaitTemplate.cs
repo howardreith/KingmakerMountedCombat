@@ -19,7 +19,7 @@ namespace KingmakerMountedCombat.Integration
 {
     using Kingmaker.GameModes;
 
-    class Player { }
+    class Player { internal bool IsInCombat; }
     class Game
     {
         internal static Game Instance = new Game();
@@ -455,6 +455,133 @@ __NATIVE_METHODS__
                 True(threw && persistence.Released == 1 && persistence.LastSaveWaitOutcome == SaveWaitOutcome.Faulted &&
                     persistence.logger.Lines.Last().Contains("outcome=Faulted") && persistence.logger.Lines.Last().Contains("writer dispose failed"),
                     "cleanup fault: " + Lines(persistence));
+            });
+
+            // X05 (Hunting Grounds, 2026-12-22): a pending exploration save must never stop a new battle.
+            Check("combat that begins while exploration saves wait frees orders at once and retires every one of them", () =>
+            {
+                var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Ancient Wyvern's UnitAttack" };
+                var first = persistence.Wrap(out var w1); var second = persistence.Wrap(out var w2); var third = persistence.Wrap(out var w3);
+                Activate(first);
+                True(Tick(first) && !DoorAdmitted(), "the exploration wait did not hold");
+                Game.Instance.Player.IsInCombat = true;
+                True(DoorAdmitted() && !LoadingProcess.Instance.IsLoadingInProcess, "the first combat tick still refused an order or suspended the world");
+                True(!Tick(first), "the overtaken save kept waiting");
+                foreach (var queued in new[] { second, third })
+                {
+                    Activate(queued);
+                    True(DoorAdmitted() && !queued.Waiting && !queued.SerializationStarted, "a queued exploration save renewed the hold or serialized in combat");
+                    True(!Tick(queued), "a retired queued save restarted");
+                }
+                True(NativeDeferredSave.Retired.Count == 3 && NativeDeferredSave.Retired.All(m => m.Contains("combat began")) &&
+                    NativeDeferredSave.Retired[0].Contains("Ancient Wyvern's UnitAttack"), "outcomes: " + string.Join(" | ", NativeDeferredSave.Retired));
+                True(w1.Moves + w2.Moves + w3.Moves == 0 && w1.Disposals + w2.Disposals + w3.Disposals == 3 && persistence.Released == 3 &&
+                    Clock.Now == 0 && persistence.LastSaveWaitOutcome.ToString() == "CombatStarted", "an overtaken save wrote, leaked or waited");
+                Game.Instance.Player.IsInCombat = false; persistence.Blocker = SaveWaitBlockerKind.None;
+                var later = persistence.Wrap(out var w4);
+                Activate(later); while (Tick(later)) { }
+                True(w4.Moves == 2 && w4.Disposals == 1 && DoorAdmitted() && LoadingProcess.Instance.CurrentProcess == null, "a later save did not complete");
+            });
+
+            Check("the step on which the last blocker settles as combat begins retires the save", () =>
+            {
+                var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                var operation = persistence.Wrap(out var writer);
+                Activate(operation);
+                persistence.Blocker = SaveWaitBlockerKind.None; Game.Instance.Player.IsInCombat = true;
+                True(!Tick(operation) && !operation.SerializationStarted && NativeDeferredSave.Screens == 0 && writer.Moves == 0, "the save was written into the new battle");
+                True(NativeDeferredSave.Retired.Count == 1 && persistence.Released == 1 && DoorAdmitted(), "the save was not retired cleanly");
+            });
+
+            Check("a queued exploration save activated in combat retires although nothing blocks it", () =>
+            {
+                var persistence = new Persistence();
+                var operation = persistence.Wrap(out var writer);
+                Game.Instance.Player.IsInCombat = true;
+                Activate(operation);
+                True(!operation.Waiting && !operation.SerializationStarted && NativeDeferredSave.Screens == 0 && writer.Moves == 0 && writer.Disposals == 1,
+                    "a ready exploration save serialized in combat");
+                True(NativeDeferredSave.Retired.Count == 1 && NativeDeferredSave.Retired[0] == "Save was not written: combat began before it could start." &&
+                    persistence.Notices.Count == 0 && persistence.Released == 1, "outcome: " + string.Join(" | ", NativeDeferredSave.Retired));
+            });
+
+            Check("a deliberate combat save keeps its wait, its hold and its write in the same battle", () =>
+            {
+                Game.Instance.Player.IsInCombat = true;
+                var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                var operation = persistence.Wrap(out var writer);
+                Activate(operation);
+                True(Tick(operation) && operation.Waiting && !DoorAdmitted() && PatchMethods.SaveCommandStartPrefix(new ReactionCommand()), "the combat save lost its wait or hold");
+                persistence.Blocker = SaveWaitBlockerKind.None;
+                while (Tick(operation)) { }
+                True(writer.Moves == 2 && NativeDeferredSave.Retired.Count == 0 && persistence.LastSaveWaitOutcome == SaveWaitOutcome.ReadyToSerialize && DoorAdmitted(),
+                    "the combat save was not written");
+            });
+
+            Check("a combat save that outlives its battle is written after it, or retired by the next one", () =>
+            {
+                foreach (var nextBattle in new[] { false, true })
+                {
+                    Game.Instance.Player.IsInCombat = true; NativeDeferredSave.Retired.Clear();
+                    var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                    var operation = persistence.Wrap(out var writer);
+                    Activate(operation);
+                    Game.Instance.Player.IsInCombat = false;
+                    True(Tick(operation) && operation.Waiting, "the end of its battle ended the save");
+                    if (nextBattle)
+                    {
+                        Game.Instance.Player.IsInCombat = true;
+                        True(DoorAdmitted() && !Tick(operation) && writer.Moves == 0 && NativeDeferredSave.Retired.Count == 1, "an old save held the next battle");
+                        continue;
+                    }
+                    persistence.Blocker = SaveWaitBlockerKind.None;
+                    while (Tick(operation)) { }
+                    True(writer.Moves == 2 && NativeDeferredSave.Retired.Count == 0, "the save was not written after its battle");
+                }
+            });
+
+            Check("an overtaken save restores only its own pause, and never pauses another world", () =>
+            {
+                foreach (var paused in new[] { true, false })
+                {
+                    Game.Instance = new Game { IsPaused = paused };
+                    var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Projectile, Subject = new object(), Summary = "a projectile" };
+                    var operation = persistence.Wrap(out var writer);
+                    Activate(operation);
+                    True(!Game.Instance.IsPaused, "the wait kept the world paused");
+                    Game.Instance.Player.IsInCombat = true;
+                    True(!Tick(operation) && Game.Instance.IsPaused == paused, "pause ownership changed; paused=" + paused);
+                }
+                Game.Instance = new Game { IsPaused = true };
+                var replaced = new Persistence { Blocker = SaveWaitBlockerKind.Projectile, Subject = new object(), Summary = "a projectile" };
+                var old = replaced.Wrap(out var oldWriter);
+                Activate(old);
+                Game.Instance.Player = new Player { IsInCombat = true };
+                True(!Tick(old) && !Game.Instance.IsPaused && replaced.LastSaveWaitOutcome == SaveWaitOutcome.WorldReplaced && oldWriter.Moves == 0, "a replaced world was paused or misnamed");
+            });
+
+            Check("combat that begins after the writer started never stops it", () =>
+            {
+                var persistence = new Persistence();
+                var operation = persistence.Wrap(out var writer);
+                Activate(operation);
+                Game.Instance.Player.IsInCombat = true;
+                while (Tick(operation)) { }
+                True(writer.Moves == 2 && writer.Disposals == 1 && NativeDeferredSave.Retired.Count == 0 && persistence.Released == 0, "a started writer was stopped");
+            });
+
+            Check("a settled manual save from its full-screen window is written; an unsettled one is refused and holds nothing", () =>
+            {
+                Game.Instance.CurrentMode = GameModeType.FullScreenUi;
+                var settled = new Persistence();
+                var written = settled.Wrap(out var w1);
+                Activate(written); while (Tick(written)) { }
+                True(w1.Moves == 2 && NativeDeferredSave.Retired.Count == 0, "a settled full-screen save was refused");
+                var unsettled = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                var refused = unsettled.Wrap(out var w2);
+                Activate(refused);
+                True(!refused.Waiting && w2.Moves == 0 && NativeDeferredSave.Retired.Count == 1 && unsettled.LastSaveWaitOutcome == SaveWaitOutcome.ModeChanged &&
+                    unsettled.Released == 1 && DoorAdmitted(), "an unsettled full-screen save was admitted or left a hold");
             });
 
             Console.WriteLine("DEFERRED SAVE WAIT ACTUAL METHODS PASS=" + pass + " FAIL=" + fail +

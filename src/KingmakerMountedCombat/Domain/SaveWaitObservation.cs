@@ -41,6 +41,7 @@ namespace KingmakerMountedCombat.Domain
         ModeChanged,
         LoadingScreen,
         WorldReplaced,
+        CombatStarted,
         Cancelled,
         Faulted
     }
@@ -91,6 +92,11 @@ namespace KingmakerMountedCombat.Domain
                     throw new ArgumentOutOfRangeException(nameof(state), "An unchanged world is not a failed wait.");
             }
         }
+
+        // The save was asked for before this battle. Written now it would be a different save from the one requested.
+        internal static string CombatStartedMessage(string waitingFor) =>
+            "Save was not written: combat began " + (string.IsNullOrEmpty(waitingFor) ? "before it could start" :
+                "while it waited for " + waitingFor) + ".";
 
         internal static string TimeoutMessage(double seconds, string waitingFor) =>
             "Save was not written: " + (string.IsNullOrEmpty(waitingFor) ? "the current native effect" : waitingFor) +

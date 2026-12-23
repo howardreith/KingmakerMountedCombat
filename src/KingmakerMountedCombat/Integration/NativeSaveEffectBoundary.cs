@@ -85,7 +85,36 @@ namespace KingmakerMountedCombat.Integration
             // Match native unmounted approach: position/debt can snapshot until
             // the real attack sequence begins; never classify its effects as movement.
             (!(command is MountedPairAttackCommand mounted) || mounted.NativeSequenceStarted) &&
-            (command.IsRunning || command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command));
+            (command.IsRunning || command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command)) &&
+            !IsStrandedByFinalDeath(command);
+
+        // X05: native death interrupts a unit's commands, but UnitCommands.InterruptAll skips one that has acted while its
+        // animation still plays (the space between two hits of a full attack). UnitLifeController repeats that interruption
+        // every tick only until the unit is finally dead, and UnitActionController never ticks a dead unit. A finally dead
+        // unit's running command is therefore never ticked, finished or removed again: nothing it still owed can be delivered,
+        // and commands are not part of a save. It is not an effect in flight. Life state decides, never a name, time,
+        // visibility or the acted flag: a living, unconscious or not yet finally dead unit's command still holds the save.
+        // Projectiles and ability processes it already launched keep their own terms. A charged reaction, a committed touch
+        // and the mounted attack wrapper (ended by its own pair cleanup) are not covered.
+        internal static bool IsStrandedByFinalDeath(UnitCommand command)
+        {
+            if (command == null || !command.IsRunning || command is MountedPairAttackCommand || MayStartDuringWait(command)) return false;
+            var executor = command.Executor;
+            var state = executor?.Descriptor?.State;
+            return state != null && state.IsDead && state.IsFinallyDead && executor.Commands != null &&
+                System.Array.IndexOf(executor.Commands.Raw, command) >= 0;
+        }
+
+        // Only a resurrection could make a stranded command tick again, and it would then deliver hits the snapshot has
+        // already left out. At the snapshot barrier the interruption that native death skipped is therefore completed for
+        // exactly these commands, through the native overload that ends and removes the commands it is given. It spends,
+        // refunds and delivers nothing.
+        internal static int RetireStrandedCommands(UnitEntityData unit)
+        {
+            var count = unit.Commands.Raw.Count(IsStrandedByFinalDeath);
+            if (count != 0) unit.Commands.InterruptAll(IsStrandedByFinalDeath);
+            return count;
+        }
 
         // Native reaction debt is charged when Run queues this command, before
         // Start. It must be allowed to deliver before a save can snapshot it.
@@ -141,7 +170,15 @@ namespace KingmakerMountedCombat.Integration
         internal static string ConditionOfCommand(UnitCommand command, bool queued) =>
             "ownership=" + (queued ? "queue" : "raw") + "; started=" + command.IsStarted + "; running=" + command.IsRunning +
             "; acted=" + command.IsActed + "; finished=" + command.IsFinished + "; result=" + command.Result +
-            (command is MountedPairAttackCommand mounted ? "; mountedNativeSequence=" + mounted.NativeSequenceStarted : string.Empty);
+            (command is MountedPairAttackCommand mounted ? "; mountedNativeSequence=" + mounted.NativeSequenceStarted : string.Empty) +
+            "; " + DescribeLife(command.Executor);
+
+        // X05: whether anything can still tick the executor's command. The incident's log could not tell.
+        private static string DescribeLife(UnitEntityData executor)
+        {
+            var state = executor?.Descriptor?.State;
+            return state == null ? "life=<none>" : "life=" + state.LifeState + "; finallyDead=" + state.IsFinallyDead;
+        }
 
         internal static string SummarizeAbility(AbilityExecutionProcess process)
         {
@@ -169,7 +206,8 @@ namespace KingmakerMountedCombat.Integration
                 "; finished=" + command.IsFinished + "; result=" + command.Result + "; sinceStart=" +
                 command.TimeSinceStart.ToString("0.00") + "s; reaction=" + (command is UnitAttackOfOpportunity) +
                 "; committedTouch=" + IsCommittedTouchDelivery(command) +
-                (mounted == null ? string.Empty : "; mountedNativeSequence=" + mounted.NativeSequenceStarted);
+                (mounted == null ? string.Empty : "; mountedNativeSequence=" + mounted.NativeSequenceStarted) +
+                "; " + DescribeLife(command.Executor);
         }
     }
 }

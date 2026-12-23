@@ -47,6 +47,7 @@ __PATCH_METHODS__
 static class NativeDeferredSave{
  internal static DeferredSaveEnumerator<object> Operation;internal static bool ForceWaiting;internal static int Screens;
  internal static bool Waiting(LoadingProcess p){return Operation!=null?Operation.Waiting:ForceWaiting;}
+ internal static bool HoldsCommands(LoadingProcess p){return Operation!=null?Operation.HoldsCommands:ForceWaiting;}
  private static IEnumerator Enumerator(object q){return q as IEnumerator;}
  private static readonly MethodInfo ShowScreen=typeof(NativeDeferredSave).GetMethod("Screen",BindingFlags.Static|BindingFlags.NonPublic);
  private static void Screen(ILoadingScreen s){Screens++;Game.Instance.CurrentMode=GameModeType.Saving;}

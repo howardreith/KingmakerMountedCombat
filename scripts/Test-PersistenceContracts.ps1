@@ -192,6 +192,104 @@ public static class KmcPersistenceContractProbe
             "completed touch delivery cannot run again or delay the save");
     }
 
+    // X05 (Hunting Grounds, 2026-12-22): a scripted kill ends an attacker between two hits of its full attack. Real native
+    // objects and controller gates; only the object graph is built here. Not gameplay evidence.
+    private static void VerifyFinalDeathStrandedCommand(Assembly native, Assembly candidate)
+    {
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        Func<string,Type> type=n=>native.GetType(n,true);
+        Func<Type,object> blank=t=>System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t);
+        var unitType=type("Kingmaker.EntitySystem.Entities.UnitEntityData");var descriptorType=type("Kingmaker.UnitLogic.UnitDescriptor");
+        var stateType=type("Kingmaker.UnitLogic.UnitState");var lifeType=stateType.GetProperty("LifeState").PropertyType;
+        var commandsType=type("Kingmaker.UnitLogic.Commands.UnitCommands");var commandType=type("Kingmaker.UnitLogic.Commands.Base.UnitCommand");
+        var attackType=type("Kingmaker.UnitLogic.Commands.UnitAttack");var reactionType=type("Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity");
+        var handleType=commandType.GetProperty("Animation").PropertyType;
+        Action<Type,object,string,object> put=(owner,instance,name,value)=>{
+            var field=owner.GetField(name,flags) ?? owner.GetField("<"+name+">k__BackingField",flags);
+            if(field==null) throw new InvalidOperationException("Missing native member "+owner.Name+"."+name);
+            field.SetValue(instance,value);
+        };
+        Func<string,bool,object> actor=(life,final)=>{
+            var unit=blank(unitType);var descriptor=blank(descriptorType);var state=blank(stateType);
+            put(unitType,unit,"Descriptor",descriptor);put(descriptorType,descriptor,"State",state);
+            put(stateType,state,"LifeState",Enum.Parse(lifeType,life));put(stateType,state,"IsFinallyDead",final);
+            put(unitType,unit,"Commands",Activator.CreateInstance(commandsType,new[]{unit}));
+            return unit;
+        };
+        Func<object,object> commands=unit=>unitType.GetProperty("Commands").GetValue(unit,null);
+        Func<object,Array> raw=unit=>(Array)commandsType.GetProperty("Raw").GetValue(commands(unit),null);
+        // Between two hits: started, acted, no result, and the hit's animation still playing.
+        Func<Type,object,bool,object> swing=(kind,unit,inRaw)=>{
+            var command=blank(kind);var handle=blank(handleType);
+            put(handleType.BaseType,handle,"IsReleased",true);
+            put(commandType,command,"Executor",unit);put(commandType,command,"IsStarted",true);
+            put(commandType,command,"IsActed",true);put(commandType,command,"Animation",handle);
+            put(commandType,command,"Type",Enum.Parse(commandType.GetNestedType("CommandType"),"Standard"));
+            if(inRaw) raw(unit).SetValue(command,(int)commandType.GetProperty("Type").GetValue(command,null));
+            return command;
+        };
+        Func<object,bool> running=c=>(bool)commandType.GetProperty("IsRunning").GetValue(c,null);
+        var interruptAll=commandsType.GetMethod("InterruptAll",new[]{typeof(bool)});
+        Func<string,object,bool> ticks=(controller,unit)=>(bool)type("Kingmaker.Controllers.Units."+controller).GetMethod("ShouldTickOnUnit",flags)
+            .Invoke(blank(type("Kingmaker.Controllers.Units."+controller)),new[]{unit});
+
+        var corpse=actor("Dead",true);var stranded=swing(attackType,corpse,true);
+        interruptAll.Invoke(commands(corpse),new object[]{false});
+        Check(running(stranded) && ReferenceEquals(raw(corpse).GetValue((int)commandType.GetProperty("Type").GetValue(stranded,null)),stranded),
+            "native death interruption skips an acted attack whose animation still plays and leaves it running in its slot");
+        Check(!ticks("UnitActionController",corpse) && !ticks("UnitLifeController",corpse),
+            "no native controller ticks a finally dead unit, so neither its command nor its death interruption runs again");
+        var fallen=actor("Dead",false);var retried=swing(attackType,fallen,true);
+        Check(!ticks("UnitActionController",fallen) && ticks("UnitLifeController",fallen),
+            "a dead unit that is not finally dead still gets its native death interruption every tick");
+        var retriedHandle=commandType.GetProperty("Animation").GetValue(retried,null);
+
+        var effect=candidate.GetType("KingmakerMountedCombat.Integration.NativeSaveEffectBoundary",true);
+        var settle=effect.GetMethod("CommandNeedsSettlement",BindingFlags.Static|BindingFlags.NonPublic);
+        Func<object,bool> holds=c=>(bool)settle.Invoke(null,new[]{c});
+        var living=actor("Conscious",false);var live=swing(attackType,living,true);
+        Check(holds(live),"a living unit's attack with the same visible state still holds the save");
+        Check(holds(swing(attackType,actor("Unconscious",false),true)),"an unconscious unit's running attack still holds the save");
+        Check(holds(retried),"a dead unit's attack holds the save while native death still settles it");
+        put(handleType.BaseType,retriedHandle,"IsFinished",true);
+        interruptAll.Invoke(commands(fallen),new object[]{false});
+        Check(!running(retried) && !holds(retried),"native death settles that attack itself once its animation ends");
+        Check(holds(swing(reactionType,actor("Dead",true),true)),"a finally dead unit's charged reaction stays protected");
+        Check(holds(swing(attackType,actor("Dead",true),false)),"a command outside its own executor's native slots stays protected");
+        var wrapper=candidate.GetType("KingmakerMountedCombat.Integration.MountedPairAttackCommand",true);
+        var mounted=swing(wrapper,actor("Dead",true),true);
+        var transactionType=candidate.GetType("KingmakerMountedCombat.Domain.MountedCombatTransaction",true);
+        var transaction=Activator.CreateInstance(transactionType);
+        wrapper.GetField("transaction",flags).SetValue(mounted,transaction);
+        transactionType.GetMethod("Arm").Invoke(transaction,new[]{Enum.Parse(candidate.GetType("KingmakerMountedCombat.Domain.MountedCombatActionKind",true),"RiderMelee")});
+        transactionType.GetMethod("AcceptTarget").Invoke(transaction,new object[]{"owned-target",true});
+        transactionType.GetMethod("Arrive").Invoke(transaction,new object[]{"owned-target"});
+        transactionType.GetMethod("TryStartSingleAttack").Invoke(transaction,new object[]{"owned-target"});
+        Check(holds(mounted),"a mounted attack wrapper stays with its own pair cleanup and is never treated as stranded");
+        Check(!holds(stranded),"a finally dead unit's stranded attack no longer holds the save");
+
+        var retire=effect.GetMethod("RetireStrandedCommands",BindingFlags.Static|BindingFlags.NonPublic);
+        Check((int)retire.Invoke(null,new[]{living})==0 && running(live) && holds(live),"retirement leaves a living unit's attack untouched");
+        Check((int)retire.Invoke(null,new[]{corpse})==1 && !running(stranded) &&
+            raw(corpse).GetValue((int)commandType.GetProperty("Type").GetValue(stranded,null))==null &&
+            commandType.GetProperty("Result").GetValue(stranded,null).ToString()=="Interrupt",
+            "the stranded attack ends through the native interruption and leaves its slot, so a revived unit cannot resume it");
+        Check((int)retire.Invoke(null,new[]{corpse})==0,"retirement is exactly once");
+    }
+
+    private static void VerifyStrandedRetirementOrder(Assembly candidate, MethodInfo read)
+    {
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        var service=candidate.GetType("KingmakerMountedCombat.Integration.MountedPersistenceService",true);
+        var pin=RouteCalls(read,service.GetMethod("PinWorldSaveScope",flags));
+        var ready=RouteIndex(pin,m=>m.Name=="SaveEffectsReady");var fence=RouteIndex(pin,m=>m.Name=="AcquireWorldSaveFence");
+        var retire=RouteIndex(pin,m=>m.Name=="RetireStrandedCommands");
+        Check(ready>=0 && fence>ready && retire>fence,"the snapshot barrier accepts the whole world before it ends any stranded command");
+        foreach(var name in new[]{"EvaluateSaveEffects","SaveEffectsReady"})
+            Check(RouteIndex(RouteCalls(read,service.GetMethod(name,flags)),m=>m.Name=="RetireStrandedCommands"||m.Name=="InterruptAll")<0,
+                name+" only reads the world");
+    }
+
     private static void VerifyNativeAbilitySettlement(Assembly native, Assembly candidate)
     {
         var controllerType=native.GetType("Kingmaker.Controllers.AbilityExecutionController",true);
@@ -433,6 +531,24 @@ public static class KmcPersistenceContractProbe
             timeoutInner.Disposals==1 && timeoutInner.Moves==0 && timeoutRestored==1 &&
             object.ReferenceEquals(ownerType.GetField("m_CurrentProcess",flags).GetValue(owner),failedRecord),
             "owned timeout retires only its success callback after full cleanup and retains native queue ownership");
+        // X05: combat overtakes a waiting exploration save, here the travel autosave ahead of the native area unload.
+        var fighting=false;var holds=adapter.GetMethod("HoldsCommands",BindingFlags.NonPublic|BindingFlags.Static);
+        var travelInner=new DisposeProbe();var travelRestored=0;var queuedBefore=(int)queue.GetType().GetProperty("Count").GetValue(queue,null);
+        var travel=constructor.Invoke(new object[]{travelInner,new Func<bool>(()=>{ if(fighting) throw new InvalidOperationException("combat began"); return false; }),
+            new Func<double>(()=>0),new Action(()=>{}),new Action(()=>{}),new Action(()=>travelRestored++),30d,null,null,null,new Func<bool>(()=>fighting)});
+        wrapperType.GetMethod("Activate",flags).Invoke(travel,new object[]{new Action(()=>{})});
+        var travelRecord=Activator.CreateInstance(queuedType,true);process.SetValue(travelRecord,travel);callbackField.SetValue(travelRecord,callback);
+        ownerType.GetField("m_CurrentProcess",flags).SetValue(owner,travelRecord);
+        Check((bool)waiting.Invoke(null,new[]{owner}) && (bool)holds.Invoke(null,new[]{owner}),"a waiting exploration save holds new commands");
+        fighting=true;
+        Check((bool)waiting.Invoke(null,new[]{owner}) && !(bool)holds.Invoke(null,new[]{owner}),
+            "combat lifts the command hold at once while the native queue still owns the unfinished wait");
+        Check(!(bool)tick.Invoke(null,new object[]{travel,owner}) && callbackField.GetValue(travelRecord)==null && travelInner.Moves==0 &&
+            travelInner.Disposals==1 && travelRestored==1 && !(bool)waiting.Invoke(null,new[]{owner}) &&
+            (int)queue.GetType().GetProperty("Count").GetValue(queue,null)==queuedBefore,
+            "the overtaken save retires unwritten without its success callback, and the native operations queued behind it remain");
+        ownerType.GetField("m_CurrentProcess",flags).SetValue(owner,null);
+        Check(!(bool)holds.Invoke(null,new[]{owner}),"no current save holds no command");
         foreach(var phase in new[]{"foreign","serialized","cleanup","unselected"})
         {
             var inner=new DisposeProbe { FailMove=phase=="foreign"||phase=="serialized",FailDispose=phase=="cleanup" };
@@ -1357,6 +1473,8 @@ public static class KmcPersistenceContractProbe
             VerifySaveObservationIsolation(candidate,read);
             VerifyNativeAbilitySettlement(native,candidate);
             VerifyNativeTouchCommitment(native,candidate);
+            VerifyFinalDeathStrandedCommand(native,candidate);
+            VerifyStrandedRetirementOrder(candidate,read);
             var saveGate=native.ManifestModule.ResolveMethod(0x06008028);
             var saveInstructions=(System.Collections.IEnumerable)read.Invoke(null,new object[]{saveGate,null});
             var saveLegacy=(System.Collections.IList)Activator.CreateInstance(listType);

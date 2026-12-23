@@ -119,6 +119,30 @@ namespace KingmakerMountedCombat.Integration
             return default(SaveReadiness);
         }
 
+        // X05: the readiness above does not wait for a finally dead unit's stranded command. Once the world is accepted at
+        // the snapshot barrier, end those commands so that the live world cannot resume what this save leaves out. A
+        // failure is reported and changes nothing about the save: a finally dead unit still never ticks.
+        private void RetireStrandedCommands()
+        {
+            // Collected first: ending a command raises native events, and a handler may change the unit pool.
+            var stranded = new List<UnitEntityData>();
+            foreach (var unit in Game.Instance.State.Units)
+                if (unit.Commands.Raw.Any(NativeSaveEffectBoundary.IsStrandedByFinalDeath)) stranded.Add(unit);
+            foreach (var unit in stranded)
+                try
+                {
+                    var command = unit.Commands.Raw.FirstOrDefault(NativeSaveEffectBoundary.IsStrandedByFinalDeath);
+                    if (command == null) continue;
+                    var detail = NativeSaveEffectBoundary.DescribeCommand(unit, command, false);
+                    var count = NativeSaveEffectBoundary.RetireStrandedCommands(unit);
+                    logger.Info("Mounted save ended " + count + " command(s) a finally dead unit could no longer finish: " + detail + ".");
+                }
+                catch (Exception error)
+                {
+                    try { logger.Exception("A finally dead unit's command could not be ended before the snapshot", error); } catch { }
+                }
+        }
+
         // Player-facing short name and full log detail of one readiness result.
         // Called only when the observed blocker changes, in the frame it was read.
         private string SummarizeReadiness(SaveReadiness readiness)
@@ -248,6 +272,15 @@ namespace KingmakerMountedCombat.Integration
             SaveWaitOutcome? refused = null;
             string refusedReason = null;
             DeferredSaveEnumerator<object> operation = null;
+            // X05: this runs when the save is requested. A save asked for outside combat, or whose own battle has since
+            // ended, must neither hold a later battle's orders nor be written in the middle of it.
+            var battleSave = Game.Instance?.Player?.IsInCombat == true;
+            Func<bool> overtaken = () =>
+            {
+                var fighting = Game.Instance?.Player?.IsInCombat == true;
+                if (!fighting) battleSave = false;
+                return fighting && !battleSave;
+            };
             Action tick = () =>
             {
                 var game = Game.Instance;
@@ -275,6 +308,14 @@ namespace KingmakerMountedCombat.Integration
                     refusedReason = "player replaced";
                     throw new InvalidOperationException(SaveWaitWorldPolicy.FailureMessage(
                         SaveWaitWorldState.WorldReplaced, null, observation.WaitingFor));
+                }
+                // Read by both ways into serialization (activation and every later step) before anything is fenced, so the
+                // tick on which the last blocker settles as combat begins retires the save too.
+                if (overtaken())
+                {
+                    refused = SaveWaitOutcome.CombatStarted;
+                    refusedReason = "requested outside this combat";
+                    throw new InvalidOperationException(SaveWaitWorldPolicy.CombatStartedMessage(observation.WaitingFor));
                 }
                 // Same order and short-circuit as before: the admission fence, then
                 // the diagnostic fault, then the effect terms. An exception here ends
@@ -307,7 +348,7 @@ namespace KingmakerMountedCombat.Integration
                     // through ReleaseSaveScope/the existing deferred-worker drain.
                     if (!scope.Began) ReleaseUnstartedSaveFence(scope);
                 }, () => SaveWaitWorldPolicy.TimeoutMessage(SaveWaitWorldPolicy.MaximumWaitSeconds, observation?.WaitingFor),
-                () => ReportSaveWaitEnd(observation, operation, refused, refusedReason, clock()));
+                () => ReportSaveWaitEnd(observation, operation, refused, refusedReason, clock()), overtaken);
             return operation;
         }
 

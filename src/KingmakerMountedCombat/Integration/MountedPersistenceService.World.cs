@@ -138,6 +138,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!SaveEffectsReady() || !AcquireWorldSaveFence(scope))
                 throw new InvalidOperationException("The complete mounted world is not settled at the native snapshot barrier.");
+            RetireStrandedCommands();
             scope.Relationships = WorldRelationships;
             foreach (var owner in scope.Relationships) owner.SaveSerializationSuspended = true;
         }
