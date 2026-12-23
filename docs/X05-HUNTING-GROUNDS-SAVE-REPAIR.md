@@ -166,12 +166,15 @@ Independent Claude reviewers, not Codex, read the engine source and ran their ow
   independent Claude review of that correction found held openers and errors in this document. The first answer to it,
   letting bursts around the caster through, would have let ordinary healing cancel a waiting save, because the game marks
   healing as harmful to the undead. The reviewer caught it; it is withdrawn, and healing at a place is excluded too.
+- **Review of `13f0ed09`: ready for the game run, no blocking defect; not ready to merge without game evidence.** It asked for
+  step 4 of section 6. The owner decided on 2026-12-23 to merge and release first.
 
 ## 6. Next step
 
 Owner: supply a disposable copy of the reported save, approve a guarded run, or play the reproduction on a copy with a
 private build. Compare the watched and the skipped scene separately. Then make a quicksave and a manual save in a new slot,
-fight and open a door without pressing Esc, travel until the next area is reached, and load a save cold.
+fight and open a door without pressing Esc, travel until the next area is reached, and load a save cold. Copy the whole save
+folder first: quicksave slots rotate, and later play can overwrite the save from before the wyvern.
 
 **1. The save.** No single log line proves recovery. Correlate, for one save request:
 
@@ -187,9 +190,16 @@ fight and open a door without pressing Esc, travel until the next area is reache
 | A wait naming the wyvern, `body=gettingUp`, that does not end | Its stand-up animation is stuck. The repair does not cover this. |
 | A wait naming the wyvern, `life=Dead; finallyDead=False` | It died but not for good, and its animation has not ended. The repair does not cover this. |
 | A wait naming the wyvern, `actionTick=True; awake=True; body=free` | The attack is running normally, or the cause is still unknown. |
+| Anything else | Not foreseen here. Keep the whole line. |
 
 **3. The save list.** On a disposable copy: switch Mounted Combat off in the mod manager and quicksave **outside combat**, in
 the middle of casting a spell with a long casting time. Expect "Save was not written: an action was still unfinished when the save started", not
 the main menu. The game's own message that saving is impossible in combat proves nothing here: that refusal comes earlier.
 Check that the earlier quicksave is still listed. Then save again after the cast, and confirm that the slot is listed once
 and loads.
+
+**4. Combat during a wait.** Once the first defect is gone, no save waits during that fight, so steps 1 to 3 do not reach the
+overtaking code. Make a wait on purpose, with the mod on and outside combat: start a spell with a long casting time and
+quicksave in the middle of it. Then shoot an enemy that has not noticed the party, with another character. The shot should
+start at once, with "combat began while it waited". Repeat, but heal an ally instead of shooting. The heal should wait and
+the save should complete.
