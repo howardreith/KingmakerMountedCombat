@@ -54,15 +54,28 @@ namespace KingmakerMountedCombat.Integration
         internal readonly UnitCommand[] Raw = new UnitCommand[4];
         internal readonly LinkedList<UnitCommand> Queue = new LinkedList<UnitCommand>();
         // Native death: an acted command whose animation still plays is skipped.
+        // The queue is cleared only when nothing was skipped.
         internal void InterruptAll()
         {
+            var skipped = false;
             for (var i = 0; i < Raw.Length; i++)
-                if (Raw[i] != null && !Raw[i].IsFinished && Raw[i].IsInterruptible) { Raw[i].Interrupt(); Raw[i] = null; }
+            {
+                if (Raw[i] == null || Raw[i].IsFinished) continue;
+                if (!Raw[i].IsInterruptible) { skipped = true; continue; }
+                Raw[i].Interrupt(); Raw[i] = null;
+            }
+            if (!skipped) Queue.Clear();
         }
         internal void InterruptAll(Func<UnitCommand, bool> pred)
         {
             for (var i = 0; i < Raw.Length; i++)
                 if (Raw[i] != null && pred(Raw[i])) { Raw[i].Interrupt(); Raw[i] = null; }
+            for (var node = Queue.First; node != null;)
+            {
+                var next = node.Next;
+                if (pred(node.Value)) { node.Value.Interrupt(); Queue.Remove(node); }
+                node = next;
+            }
         }
     }
 
@@ -76,7 +89,13 @@ namespace KingmakerMountedCombat.Integration
         internal T Get<T>() where T : class => Touch as T;
         internal TCommand Run<TCommand>(TCommand command, int slot = 0) where TCommand : UnitCommand
         {
+            if (Descriptor.State.LifeState != UnitLifeState.Conscious) throw new InvalidOperationException("native Run refuses a unit that is not conscious");
             command.Executor = this; command.Slot = slot; command.IsStarted = true; Commands.Raw[slot] = command;
+            return command;
+        }
+        internal TCommand Enqueue<TCommand>(TCommand command, int slot = 0) where TCommand : UnitCommand
+        {
+            command.Executor = this; command.Slot = slot; Commands.Queue.AddLast(command);
             return command;
         }
         internal void Kill(bool final)
@@ -96,6 +115,8 @@ namespace KingmakerMountedCombat.Integration
                 Commands.Raw[i].Tick();
                 if (Commands.Raw[i].IsFinished) Commands.Raw[i] = null;
             }
+            var first = Commands.Queue.First?.Value;
+            if (first != null && Commands.Raw[first.Slot] == null) { Commands.Queue.RemoveFirst(); Run(first, first.Slot); }
         }
     }
 
@@ -206,23 +227,53 @@ __RETIRE_METHOD__
                 Ticks(10);
                 True(save.SaveEffectsReady() && live.Delivered == 3 && stranded.Delivered == 1, "delivery changed");
             });
-            Check("a second effect on the same dead unit stays protected", () =>
+            Check("effects a dead unit already launched, and its mounted wrapper, stay protected", () =>
             {
-                var wyvern = Unit("wyvern"); MidSwing(wyvern); wyvern.Kill(true);
-                var reaction = wyvern.Run(new UnitAttackOfOpportunity(), 1);
-                True(ReferenceEquals(save.EvaluateSaveEffects().Subject, reaction), "a charged reaction was skipped");
-                wyvern.Commands.Raw[1] = null;
-                var data = new AbilityData(); wyvern.Touch = new UnitPartTouch { Ability = new Ability { Data = data } };
-                var touch = wyvern.Run(new UnitUseAbility { Spell = data }, 1);
-                True(ReferenceEquals(save.EvaluateSaveEffects().Subject, touch), "a committed touch was skipped");
-                wyvern.Commands.Raw[1] = null;
-                var mounted = wyvern.Run(new MountedPairAttackCommand { NativeSequenceStarted = true }, 1);
+                var rider = Unit("rider");
+                var mounted = rider.Run(new MountedPairAttackCommand { NativeSequenceStarted = true, Owed = 3 }); mounted.Tick();
+                rider.Kill(true);
                 True(ReferenceEquals(save.EvaluateSaveEffects().Subject, mounted), "a mounted wrapper was skipped");
-                wyvern.Commands.Raw[1] = null;
+                rider.Commands.Raw[0] = null;
+                MidSwing(Unit("wyvern")).Executor.Kill(true);
                 NativeSaveEffectBoundary.Projectile = new object();
                 True(save.EvaluateSaveEffects().Kind == SaveWaitBlockerKind.Projectile, "a projectile in flight was skipped");
                 NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = new object();
                 True(save.EvaluateSaveEffects().Kind == SaveWaitBlockerKind.Ability, "a running ability was skipped");
+            });
+            Check("a reaction queued behind the stranded attack is stranded with it, and is protected while its unit lives", () =>
+            {
+                foreach (var final in new[] { true, false })
+                {
+                    Game.Instance = new Game(); Ended.Clear();
+                    var attack = MidSwing(Unit("wyvern")); var wyvern = attack.Executor;
+                    var reaction = wyvern.Enqueue(new UnitAttackOfOpportunity());
+                    attack.Animation.IsFinished = true; attack.IsFinished = true; wyvern.Commands.Raw[0] = null;
+                    True(ReferenceEquals(save.EvaluateSaveEffects().Subject, reaction), "a living unit's queued reaction was skipped");
+                    attack.IsFinished = false; attack.Animation.IsFinished = false; wyvern.Commands.Raw[0] = attack;
+                    if (final)
+                    {
+                        wyvern.Kill(true); Ticks(100);
+                        True(wyvern.Commands.Queue.Contains(reaction) && !reaction.IsStarted, "the fixture did not strand the queue");
+                        True(save.SaveEffectsReady(), "the queued reaction of a finally dead unit still blocks: " + save.EvaluateSaveEffects().Subject);
+                        save.Snapshot();
+                        True(wyvern.Commands.Queue.Count == 0 && reaction.Delivered == 0 && Ended.Count == 2, "the queue was not ended with it");
+                        wyvern.Resurrect(); Ticks(10);
+                        True(reaction.Delivered == 0 && attack.Delivered == 1, "a revived unit resumed the queue");
+                        continue;
+                    }
+                    Ticks(20);
+                    True(reaction.Delivered == 1 && attack.Delivered == 3 && save.SaveEffectsReady(), "the living unit's owed effects changed");
+                }
+            });
+            Check("a committed touch whose clip outlived its caster is stranded, and is protected while the caster lives", () =>
+            {
+                var caster = Unit("caster"); var data = new AbilityData(); caster.Touch = new UnitPartTouch { Ability = new Ability { Data = data } };
+                var touch = caster.Run(new UnitUseAbility { Spell = data }); touch.Tick();
+                True(ReferenceEquals(save.EvaluateSaveEffects().Subject, touch), "a living caster's touch was skipped");
+                caster.Kill(true); Ticks(100);
+                True(touch.IsRunning && save.SaveEffectsReady(), "the touch of a finally dead caster still blocks");
+                save.Snapshot();
+                True(touch.IsFinished && caster.Commands.Raw[0] == null && touch.Delivered == 1, "the touch was not ended once");
             });
             Check("a dead unit that is not finally dead holds the save until native death settles it", () =>
             {

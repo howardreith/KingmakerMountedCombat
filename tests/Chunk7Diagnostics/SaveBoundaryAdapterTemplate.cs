@@ -65,6 +65,7 @@ __READINESS_TYPE__
 __OBSERVE_METHOD__
 __END_METHOD__
 __OUTCOME_PROPERTY__
+ private int peaceObserved; internal void ObservePeace(){peaceObserved++;}
 __DEFER_METHOD__
  internal DeferredSaveEnumerator<object> Wrap(IEnumerator<object> inner){return (DeferredSaveEnumerator<object>)DeferNativeSave(inner,null,new SaveScope());}
 }

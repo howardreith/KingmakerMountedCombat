@@ -102,6 +102,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
 __READINESS_TYPE__
+__PEACE_MEMBERS__
 __DEFER_METHOD__
 __OBSERVE_METHOD__
 __END_METHOD__
@@ -538,6 +539,40 @@ __NATIVE_METHODS__
                     while (Tick(operation)) { }
                     True(writer.Moves == 2 && NativeDeferredSave.Retired.Count == 0, "the save was not written after its battle");
                 }
+            });
+
+            // The peace between two battles is seen by the save at the head of the queue, or only reported by the native
+            // end of party combat when a load or another mod's process is at the head.
+            foreach (var reported in new[] { false, true })
+            Check("a combat save still queued when its battle ends never holds or enters the next one; peace " + (reported ? "reported by the end of combat" : "seen by the save ahead"), () =>
+            {
+                Game.Instance.Player.IsInCombat = true;
+                var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                var first = persistence.Wrap(out var w1); var second = persistence.Wrap(out var w2);
+                if (!reported) { Activate(first); True(Tick(first) && first.Waiting, "the combat save did not wait in its own battle"); }
+                Game.Instance.Player.IsInCombat = false;
+                if (reported) persistence.ObservePeace(); else True(Tick(first), "the end of its battle ended the save");
+                Game.Instance.Player.IsInCombat = true;
+                if (!reported) True(!Tick(first), "the active save held the next battle");
+                Activate(second);
+                True(DoorAdmitted() && !second.Waiting, "a queued save from the last battle held the next one");
+                persistence.Blocker = SaveWaitBlockerKind.None;
+                True(!Tick(second) && w1.Moves + w2.Moves == 0 && persistence.LastSaveWaitOutcome.ToString() == "CombatStarted", "a save from the last battle was written into the next one");
+                var current = persistence.Wrap(out var w3);
+                Activate(current); while (Tick(current)) { }
+                True(w3.Moves == 2, "a save requested in the new battle was refused");
+            });
+
+            Check("two combat saves requested in one battle are both written in it", () =>
+            {
+                Game.Instance.Player.IsInCombat = true;
+                var persistence = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
+                var first = persistence.Wrap(out var w1); var second = persistence.Wrap(out var w2);
+                Activate(first); True(Tick(first) && first.Waiting, "the first save did not wait");
+                persistence.Blocker = SaveWaitBlockerKind.None;
+                while (Tick(first)) { }
+                Activate(second); while (Tick(second)) { }
+                True(w1.Moves == 2 && w2.Moves == 2 && NativeDeferredSave.Retired.Count == 0, "a deliberate combat save was dropped");
             });
 
             Check("an overtaken save restores only its own pause, and never pauses another world", () =>

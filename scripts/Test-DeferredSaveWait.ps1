@@ -91,6 +91,8 @@ function Invoke-Harness([hashtable]$Text, [string]$Label, [switch]$Echo) {
         (Get-ActualMember $Text.patch 'internal static void DeferredSaveLoadingPostfix(')
     $adapter = [IO.File]::ReadAllText($templateSource).
         Replace('__READINESS_TYPE__', (Get-ActualMember $Text.defer 'internal struct SaveReadiness')).
+        Replace('__PEACE_MEMBERS__', $(if ($ProductionCommit -and $Text.defer.IndexOf('private int peaceObserved;') -lt 0) { 'internal void ObservePeace() { }' }
+            else { 'private int peaceObserved;' + [Environment]::NewLine + (Get-ActualMember $Text.defer 'internal void ObservePeace()') })).
         Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(')).
         Replace('__OBSERVE_METHOD__', (Get-ActualMember $Text.defer 'private void ObserveSaveWait(')).
         Replace('__END_METHOD__', (Get-ActualMember $Text.defer 'private void ReportSaveWaitEnd(')).
@@ -119,6 +121,8 @@ function Invoke-Stranded([hashtable]$Text, [string]$Label, [switch]$Echo) {
     $effect = [Regex]::Replace($Text.effect, '(?m)^[ \t]*//[^\r\n]*', '')
     $predicate = @(
         (Get-ActualMember $effect 'internal static bool CommandNeedsSettlement(UnitCommand command)'),
+        (Get-MemberOr $effect 'private static bool Unsettled(UnitCommand command)' ''),
+        (Get-MemberOr $effect 'internal static UnitCommand FirstStrandedCommand(UnitEntityData unit)' ''),
         (Get-ActualMember $effect 'internal static bool MayStartDuringWait(UnitCommand command)'),
         (Get-ActualMember $effect 'internal static bool IsCommittedTouchDelivery(UnitCommand command)'),
         (Get-MemberOr $effect 'internal static bool IsStrandedByFinalDeath(UnitCommand command)' ''),
@@ -152,8 +156,8 @@ if ($ProductionCommit) {
     if ($failed -ne 0) { exit 1 }
     exit 0
 }
-if (@($stranded.Values | Where-Object { $_ -ne 'PASS' }).Count -ne 0 -or $stranded.Count -lt 7) { throw 'Stranded-command regression failed.' }
-if (@($baseline.Values | Where-Object { $_ -ne 'PASS' }).Count -ne 0 -or $baseline.Count -lt 24) {
+if (@($stranded.Values | Where-Object { $_ -ne 'PASS' }).Count -ne 0 -or $stranded.Count -lt 9) { throw 'Stranded-command regression failed.' }
+if (@($baseline.Values | Where-Object { $_ -ne 'PASS' }).Count -ne 0 -or $baseline.Count -lt 27) {
     throw 'Deferred-save wait regression failed.'
 }
 
@@ -183,8 +187,12 @@ $mutations = @(
            'a queued exploration save activated in combat retires although nothing blocks it') }
     @{ id = 'D10-combat-save-treated-as-exploration'; file = 'defer'; old = 'var battleSave = Game.Instance?.Player?.IsInCombat == true;'; new = 'var battleSave = false;'
        cases = @('a deliberate combat save keeps its wait, its hold and its write in the same battle') }
-    @{ id = 'D11-old-battle-save-holds-the-next'; file = 'defer'; old = 'if (!fighting) battleSave = false;'; new = ';'
-       cases = @('a combat save that outlives its battle is written after it, or retired by the next one') }
+    @{ id = 'D11-old-battle-save-holds-the-next'; file = 'defer'; old = 'return !battleSave || peaceAtRequest != peaceObserved;'; new = 'return !battleSave;'
+       cases = @('a combat save that outlives its battle is written after it, or retired by the next one',
+           "a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead",
+           "a combat save still queued when its battle ends never holds or enters the next one; peace reported by the end of combat") }
+    @{ id = 'D13-peace-seen-by-the-head-not-shared'; file = 'defer'; old = '{ ObservePeace(); return false; }'; new = '{ battleSave = false; return false; }'
+       cases = @('a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead') }
     @{ id = 'D12-hold-kept-until-retirement'; file = 'native'; old = 'operation && operation.HoldsCommands;'; new = 'operation && operation.Waiting;'
        cases = @('combat that begins while exploration saves wait frees orders at once and retires every one of them') }
 )
@@ -202,15 +210,19 @@ foreach ($mutation in $mutations) {
     Write-Output ('KILLED ' + $mutation.id + ' (' + $mutation.cases.Count + ' named case(s) failed)')
 }
 $strandedMutations = @(
-    @{ id = 'S1-stranded-attack-still-blocks'; file = 'effect'; old = "            !IsStrandedByFinalDeath(command);"; new = '            true;'
+    @{ id = 'S1-stranded-attack-still-blocks'; file = 'effect'; old = 'Unsettled(command) && !IsStrandedByFinalDeath(command);'; new = 'Unsettled(command);'
        cases = @('an attacker killed for good between two hits no longer blocks a save') }
     @{ id = 'S2-any-acted-attack-exempt'; file = 'effect'; old = 'state.IsDead && state.IsFinallyDead &&'; new = 'command.IsActed &&'
        cases = @('a living attacker with the same visible state holds the save until every owed hit lands exactly once',
            'a second live attacker behind the stranded one stays protected and is the one named') }
     @{ id = 'S3-recoverable-death-exempt'; file = 'effect'; old = 'state.IsDead && state.IsFinallyDead &&'; new = 'state.IsDead &&'
        cases = @('a dead unit that is not finally dead holds the save until native death settles it') }
-    @{ id = 'S4-protected-effects-exempt'; file = 'effect'; old = '|| command is MountedPairAttackCommand || MayStartDuringWait(command)) return false;'; new = ') return false;'
-       cases = @('a second effect on the same dead unit stays protected') }
+    @{ id = 'S4-mounted-wrapper-exempt'; file = 'effect'; old = '|| command is MountedPairAttackCommand) return false;'; new = ') return false;'
+       cases = @('effects a dead unit already launched, and its mounted wrapper, stay protected') }
+    @{ id = 'S6-queue-left-behind'; file = 'effect'; old = ' || executor.Commands.Queue.Contains(command)'; new = ''
+       cases = @('a reaction queued behind the stranded attack is stranded with it, and is protected while its unit lives') }
+    @{ id = 'S7-held-touch-still-blocks'; file = 'effect'; old = '|| command is MountedPairAttackCommand) return false;'; new = '|| command is MountedPairAttackCommand || MayStartDuringWait(command)) return false;'
+       cases = @('a committed touch whose clip outlived its caster is stranded, and is protected while the caster lives') }
     @{ id = 'S5-not-retired-at-the-snapshot'; file = 'effect'; old = 'if (count != 0) unit.Commands.InterruptAll(IsStrandedByFinalDeath);'; new = ';'
        cases = @('the snapshot ends the stranded attack once, so a revived unit resumes nothing') }
 )

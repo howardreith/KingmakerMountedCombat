@@ -79,39 +79,44 @@ namespace KingmakerMountedCombat.Integration
         internal static AbilityExecutionProcess[] CaptureAbilities(AbilityExecutionController controller, AbilityExecutionContext context) =>
             ((List<AbilityExecutionProcess>)Abilities.GetValue(controller)).Where(p => ReferenceEquals(p.Context, context)).ToArray();
 
-        internal static bool CommandNeedsSettlement(UnitCommand command) =>
+        internal static bool CommandNeedsSettlement(UnitCommand command) => Unsettled(command) && !IsStrandedByFinalDeath(command);
+
+        private static bool Unsettled(UnitCommand command) =>
             command != null && !command.IsFinished && command.GetType() != typeof(UnitMoveContiniously) &&
             // The mounted wrapper starts to own approach before UnitAttack.OnStart.
             // Match native unmounted approach: position/debt can snapshot until
             // the real attack sequence begins; never classify its effects as movement.
             (!(command is MountedPairAttackCommand mounted) || mounted.NativeSequenceStarted) &&
-            (command.IsRunning || command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command)) &&
-            !IsStrandedByFinalDeath(command);
+            (command.IsRunning || command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command));
 
         // X05: native death interrupts a unit's commands, but UnitCommands.InterruptAll skips one that has acted while its
-        // animation still plays (the space between two hits of a full attack). UnitLifeController repeats that interruption
-        // every tick only until the unit is finally dead, and UnitActionController never ticks a dead unit. A finally dead
-        // unit's running command is therefore never ticked, finished or removed again: nothing it still owed can be delivered,
-        // and commands are not part of a save. It is not an effect in flight. Life state decides, never a name, time,
-        // visibility or the acted flag: a living, unconscious or not yet finally dead unit's command still holds the save.
-        // Projectiles and ability processes it already launched keep their own terms. A charged reaction, a committed touch
-        // and the mounted attack wrapper (ended by its own pair cleanup) are not covered.
+        // animation still plays (the space between two hits of a full attack) and then also leaves the queue behind it.
+        // UnitLifeController repeats that interruption every tick only until the unit is finally dead. UnitActionController,
+        // the only caller that ticks commands or takes them from the queue, never visits a dead unit. A finally dead unit's
+        // commands are therefore never started, ticked, finished or removed again: nothing they still owed can be delivered,
+        // a charged reaction or a held touch included, and commands are not part of a save. They are not effects in flight.
+        // Life state decides, never a name, time, visibility or the acted flag: a living, unconscious or not yet finally dead
+        // unit's command still holds the save. Projectiles and ability processes already launched keep their own terms, and
+        // the mounted attack wrapper is ended by its own pair's death cleanup.
         internal static bool IsStrandedByFinalDeath(UnitCommand command)
         {
-            if (command == null || !command.IsRunning || command is MountedPairAttackCommand || MayStartDuringWait(command)) return false;
+            if (!Unsettled(command) || command is MountedPairAttackCommand) return false;
             var executor = command.Executor;
             var state = executor?.Descriptor?.State;
             return state != null && state.IsDead && state.IsFinallyDead && executor.Commands != null &&
-                System.Array.IndexOf(executor.Commands.Raw, command) >= 0;
+                (System.Array.IndexOf(executor.Commands.Raw, command) >= 0 || executor.Commands.Queue.Contains(command));
         }
+
+        internal static UnitCommand FirstStrandedCommand(UnitEntityData unit) =>
+            unit.Commands.Raw.Concat(unit.Commands.Queue).FirstOrDefault(IsStrandedByFinalDeath);
 
         // Only a resurrection could make a stranded command tick again, and it would then deliver hits the snapshot has
         // already left out. At the snapshot barrier the interruption that native death skipped is therefore completed for
-        // exactly these commands, through the native overload that ends and removes the commands it is given. It spends,
-        // refunds and delivers nothing.
+        // exactly these commands, through the native overload that ends and removes the commands it is given, queue
+        // included. It spends, refunds and delivers nothing.
         internal static int RetireStrandedCommands(UnitEntityData unit)
         {
-            var count = unit.Commands.Raw.Count(IsStrandedByFinalDeath);
+            var count = unit.Commands.Raw.Concat(unit.Commands.Queue).Count(IsStrandedByFinalDeath);
             if (count != 0) unit.Commands.InterruptAll(IsStrandedByFinalDeath);
             return count;
         }

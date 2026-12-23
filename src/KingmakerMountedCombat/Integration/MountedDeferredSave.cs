@@ -119,6 +119,12 @@ namespace KingmakerMountedCombat.Integration
             return default(SaveReadiness);
         }
 
+        // X05: counts sightings of a party out of combat, so that two battles are never mistaken for one. The end of party
+        // combat reports here (MountedLifecycleSubscriber), and so does every held save that sees peace. One counter serves
+        // all requests: a save still in the native queue cannot watch the world for itself.
+        private int peaceObserved;
+        internal void ObservePeace() => peaceObserved++;
+
         // X05: the readiness above does not wait for a finally dead unit's stranded command. Once the world is accepted at
         // the snapshot barrier, end those commands so that the live world cannot resume what this save leaves out. A
         // failure is reported and changes nothing about the save: a finally dead unit still never ticks.
@@ -127,15 +133,15 @@ namespace KingmakerMountedCombat.Integration
             // Collected first: ending a command raises native events, and a handler may change the unit pool.
             var stranded = new List<UnitEntityData>();
             foreach (var unit in Game.Instance.State.Units)
-                if (unit.Commands.Raw.Any(NativeSaveEffectBoundary.IsStrandedByFinalDeath)) stranded.Add(unit);
+                if (NativeSaveEffectBoundary.FirstStrandedCommand(unit) != null) stranded.Add(unit);
             foreach (var unit in stranded)
                 try
                 {
-                    var command = unit.Commands.Raw.FirstOrDefault(NativeSaveEffectBoundary.IsStrandedByFinalDeath);
+                    var command = NativeSaveEffectBoundary.FirstStrandedCommand(unit);
                     if (command == null) continue;
-                    var detail = NativeSaveEffectBoundary.DescribeCommand(unit, command, false);
+                    var detail = NativeSaveEffectBoundary.DescribeCommand(unit, command, unit.Commands.Queue.Contains(command));
                     var count = NativeSaveEffectBoundary.RetireStrandedCommands(unit);
-                    logger.Info("Mounted save ended " + count + " command(s) a finally dead unit could no longer finish: " + detail + ".");
+                    logger.Info("Mounted save barrier ended " + count + " command(s) a finally dead unit could no longer finish (whether or not the save completes): " + detail + ".");
                 }
                 catch (Exception error)
                 {
@@ -273,13 +279,14 @@ namespace KingmakerMountedCombat.Integration
             string refusedReason = null;
             DeferredSaveEnumerator<object> operation = null;
             // X05: this runs when the save is requested. A save asked for outside combat, or whose own battle has since
-            // ended, must neither hold a later battle's orders nor be written in the middle of it.
+            // ended, must neither hold a later battle's orders nor be written in the middle of it. That stays true for a
+            // request that was still queued while its battle ended and the next one began.
             var battleSave = Game.Instance?.Player?.IsInCombat == true;
+            var peaceAtRequest = peaceObserved;
             Func<bool> overtaken = () =>
             {
-                var fighting = Game.Instance?.Player?.IsInCombat == true;
-                if (!fighting) battleSave = false;
-                return fighting && !battleSave;
+                if (Game.Instance?.Player?.IsInCombat != true) { ObservePeace(); return false; }
+                return !battleSave || peaceAtRequest != peaceObserved;
             };
             Action tick = () =>
             {

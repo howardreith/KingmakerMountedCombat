@@ -254,8 +254,21 @@ public static class KmcPersistenceContractProbe
         put(handleType.BaseType,retriedHandle,"IsFinished",true);
         interruptAll.Invoke(commands(fallen),new object[]{false});
         Check(!running(retried) && !holds(retried),"native death settles that attack itself once its animation ends");
-        Check(holds(swing(reactionType,actor("Dead",true),true)),"a finally dead unit's charged reaction stays protected");
-        Check(holds(swing(attackType,actor("Dead",true),false)),"a command outside its own executor's native slots stays protected");
+        Check(holds(swing(attackType,actor("Dead",true),false)),"a command its own executor's native slots and queue do not hold stays protected");
+        // A reaction already charged when its unit dies mid-swing: native death leaves the queue behind the skipped attack.
+        Func<object,System.Collections.IEnumerable> queued=unit=>(System.Collections.IEnumerable)commandsType.GetProperty("Queue").GetValue(commands(unit),null);
+        Func<object,int> depth=unit=>(int)queued(unit).GetType().GetProperty("Count").GetValue(queued(unit),null);
+        Func<object,object> behind=unit=>{ var command=blank(reactionType);put(commandType,command,"Executor",unit);
+            queued(unit).GetType().GetMethod("AddLast",new[]{commandType}).Invoke(queued(unit),new[]{command});return command; };
+        var watcher=actor("Conscious",false);swing(attackType,watcher,true);
+        Check(holds(behind(watcher)),"a living unit's queued reaction still holds the save");
+        var slain=actor("Dead",true);var slainAttack=swing(attackType,slain,true);var owedReaction=behind(slain);
+        interruptAll.Invoke(commands(slain),new object[]{false});
+        Check(depth(slain)==1,"native death interruption that skips an acted attack also leaves the queue behind it");
+        Check(!holds(slainAttack) && !holds(owedReaction),"a finally dead unit's queued reaction is stranded with its attack");
+        var before=actor("Dead",true);swing(attackType,before,true);
+        commandsType.GetMethod("Run",new[]{commandType}).Invoke(commands(before),new[]{blank(reactionType)});
+        Check(depth(before)==0,"native Run refuses a dead unit, so nothing new can join a stranded command");
         var wrapper=candidate.GetType("KingmakerMountedCombat.Integration.MountedPairAttackCommand",true);
         var mounted=swing(wrapper,actor("Dead",true),true);
         var transactionType=candidate.GetType("KingmakerMountedCombat.Domain.MountedCombatTransaction",true);
@@ -275,6 +288,8 @@ public static class KmcPersistenceContractProbe
             commandType.GetProperty("Result").GetValue(stranded,null).ToString()=="Interrupt",
             "the stranded attack ends through the native interruption and leaves its slot, so a revived unit cannot resume it");
         Check((int)retire.Invoke(null,new[]{corpse})==0,"retirement is exactly once");
+        Check((int)retire.Invoke(null,new[]{slain})==2 && depth(slain)==0 && commandType.GetProperty("Result").GetValue(owedReaction,null).ToString()=="Interrupt",
+            "retirement ends the queue left behind the stranded attack as well");
     }
 
     private static void VerifyStrandedRetirementOrder(Assembly candidate, MethodInfo read)
@@ -285,6 +300,10 @@ public static class KmcPersistenceContractProbe
         var ready=RouteIndex(pin,m=>m.Name=="SaveEffectsReady");var fence=RouteIndex(pin,m=>m.Name=="AcquireWorldSaveFence");
         var retire=RouteIndex(pin,m=>m.Name=="RetireStrandedCommands");
         Check(ready>=0 && fence>ready && retire>fence,"the snapshot barrier accepts the whole world before it ends any stranded command");
+        var ended=RouteCalls(read,candidate.GetType("KingmakerMountedCombat.Integration.MountedLifecycleSubscriber",true).GetMethod("HandlePartyCombatStateChanged",flags));
+        var peace=RouteIndex(ended,m=>m.Name=="ObservePeace");
+        Check(peace>=0 && peace<RouteIndex(ended,m=>m.Name=="ClearPendingRangedTravel"),
+            "the native end of party combat reports peace to every queued save before any fallible cleanup");
         foreach(var name in new[]{"EvaluateSaveEffects","SaveEffectsReady"})
             Check(RouteIndex(RouteCalls(read,service.GetMethod(name,flags)),m=>m.Name=="RetireStrandedCommands"||m.Name=="InterruptAll")<0,
                 name+" only reads the world");
