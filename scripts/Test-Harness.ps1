@@ -5138,13 +5138,15 @@ try {
         $hasTravel = $project.Contains('<Compile Include="Domain\MountedRealTimeTravel.cs"')
         Assert-Test ($hasTravel -eq $project.Contains('<Compile Include="Integration\MountedRangedTravelRecord.cs"')) 'inconsistent real-time travel membership'
         function Test-PartyCombatBoundary([string]$Source, [bool]$Travel) {
-            $begin = 'public void HandlePartyCombatStateChanged(bool inCombat) { if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); } else { '
+            # X05: the save wait learns of every battle first; the report only sets two fields and cannot stop the cleanup.
+            $begin = 'public void HandlePartyCombatStateChanged(bool inCombat) { persistence.ObservePartyCombat(inCombat); if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); } else { '
             $cleanup = if ($Travel) { 'MountedRangedMovementService.Current?.ResetRealTime(); persistence.ClearPendingRangedTravel(); ' } else { '' }
             $end = 'VisitCombatOwners(owner => owner.Cancel("party combat ended")); Observe(NativeLifecycleBoundary.CombatEnded, "IPartyCombatHandler.HandlePartyCombatStateChanged(false)"); } }'
             return ($Source -replace '\s+', ' ').Contains($begin + $cleanup + $end)
         }
         Assert-Test (-not (Test-PartyCombatBoundary $subscriberSource (!$hasTravel))) 'wrong party-end travel contract accepted'
         Assert-Test (-not (Test-PartyCombatBoundary $subscriberSource.Replace('VisitCombatOwners(owner => owner.Cancel("party combat ended"));','') $hasTravel)) 'missing party-end cancellation accepted'
+        Assert-Test (-not (Test-PartyCombatBoundary $subscriberSource.Replace('persistence.ObservePartyCombat(inCombat);','') $hasTravel)) 'missing battle report to the save wait accepted'
         if ($hasTravel) {
             $reset = 'MountedRangedMovementService.Current?.ResetRealTime();'
             $clear = 'persistence.ClearPendingRangedTravel();'
