@@ -150,7 +150,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   cutscene, loading screen, replaced world or the 30-second limit), and the log records each held save
   (`Mounted save wait`). Opening a menu while a save waits ends that attempt; the previous complete save is unchanged.
   New actions, doors included, are held only while a save waits. **Unresolved:** the post-combat save and door lock (X05)
-  has no established cause.
+  has no established cause. *2026-12-23, unreleased:* a cause and a repair are proven offline and not yet played
+  ([handoff](X05-HUNTING-GROUNDS-SAVE-REPAIR.md)). Released versions through 0.2.24 still have the defect.
 
 ### Settings and diagnostics
 

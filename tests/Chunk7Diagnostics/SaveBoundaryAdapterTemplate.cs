@@ -32,6 +32,7 @@ class Identity{internal bool UnactedRequestComplete=true,Matches=true;internal b
 class Controls{internal bool HasUnsettledRelationshipTransition;internal bool SerializationSuspended,OwnsShell=true;internal Relationship Pending;internal Identity Identity=new Identity();internal object MountAbility=new object();internal Identity CaptureRelationshipCommandIdentity(UnitCommand s){return Identity;}internal bool OwnsUnsettledRelationshipShell(UnitCommand s){return OwnsShell&&s!=null&&!s.IsFinished;}internal bool HasUnsettledShellFor(Relationship p){return ReferenceEquals(p,Pending);}}
 class Unified{internal bool HasUnsettledPreparation;internal bool MayStartNativePreparationDuringSave(UnitCommand c){return false;}}
 class Persistence{
+ internal bool YieldToOpeningAttack(UnitCommand c){return false;}
  internal NativeSaveCompletion LastCompletedSave;internal int SnapshotCount,CompletedSaveCount,DrainedSaveCount,DeferredSaveCount,FailedSaveCount,DeferredSaveCancellationCount,ActiveSaveWorkerId=-1;internal bool Enabled=true,CombatRestorationPending,HasActiveSaveScope,HasSaveAdmissionFence,SaveSuspended,SaveDraining,ActiveSaveWorkerRunning,ActiveSaveWorkerCached,WorldHoldReleasePending,LastDrainedSaveCommitted,LastDrainedSaveOutcomeEstablished;internal string ActiveSaveLeaf,LastDrainedSavePath;
  internal bool ThrowStartAdd,ThrowStageAdd,ThrowStartRemove,ThrowStageRemove;internal Action Starting,Staged;
  internal event Action SaveSnapshotStarting{add{Starting+=value;if(ThrowStartAdd)throw new Exception("partial starting subscription");}remove{if(ThrowStartRemove)throw new Exception("starting release pending");Starting-=value;}}
@@ -47,13 +48,14 @@ __PATCH_METHODS__
 static class NativeDeferredSave{
  internal static DeferredSaveEnumerator<object> Operation;internal static bool ForceWaiting;internal static int Screens;
  internal static bool Waiting(LoadingProcess p){return Operation!=null?Operation.Waiting:ForceWaiting;}
+ internal static bool HoldsCommands(LoadingProcess p){return Operation!=null?Operation.HoldsCommands:ForceWaiting;}
  private static IEnumerator Enumerator(object q){return q as IEnumerator;}
  private static readonly MethodInfo ShowScreen=typeof(NativeDeferredSave).GetMethod("Screen",BindingFlags.Static|BindingFlags.NonPublic);
  private static void Screen(ILoadingScreen s){Screens++;Game.Instance.CurrentMode=GameModeType.Saving;}
  private static bool RetireFailedSave(object q,DeferredSaveEnumerator<object> op,Exception e){return false;}
 __START_SCREEN__
 }
-class SaveWaitFault{internal bool Active;}class SaveScope{internal bool Began;internal SaveInfo Requested;}
+class SaveWaitFault{internal bool Active;}class SaveScope{ internal Action RequireOwnBattle;internal bool Began;internal SaveInfo Requested;}
 class WaitLogger{internal List<string> Lines=new List<string>();internal void Info(string s){Lines.Add(s);}}
 class DeferredAdapter{
  internal int DeferredSaveCount,Fences,Released;internal bool Ready;internal readonly WaitLogger logger=new WaitLogger();private long saveWaitSequence;
@@ -64,6 +66,7 @@ __READINESS_TYPE__
 __OBSERVE_METHOD__
 __END_METHOD__
 __OUTCOME_PROPERTY__
+ private bool partyFighting; private int battlesBegun; internal void ObservePartyCombat(bool fighting){if(fighting&&!partyFighting)battlesBegun++;partyFighting=fighting;} private bool RetireStrandedCommands()=>false; private SaveReadiness EvaluateSnapshotReadiness()=>EvaluateSaveEffects();
 __DEFER_METHOD__
  internal DeferredSaveEnumerator<object> Wrap(IEnumerator<object> inner){return (DeferredSaveEnumerator<object>)DeferNativeSave(inner,null,new SaveScope());}
 }

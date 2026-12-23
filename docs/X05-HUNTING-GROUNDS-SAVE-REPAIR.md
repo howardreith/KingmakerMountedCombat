@@ -1,0 +1,205 @@
+# X05: Hunting Grounds save, door and combat lock (2026-12-22/23)
+
+Branch `codex/x05-hunting-grounds-save-repair`, from main `fd80fb12466a205851e94cd142f22f6aa0d7eed2`. The product source,
+tests and scripts at that base equal `v0.2.24` (`5cd93d2c`). Earlier record: [the 2026-11-22 handoff](SAVE-AND-DOOR-LOCK-HANDOFF.md).
+Owner log `output_log(20261222-153219).txt`, sha256 `bfaf35ed3fe6f8f042934f6a8108df1ccb2c2fa6b9b9921a44d276a47c46fadd`,
+as quoted in the mission. The log itself and the matching save were not available here.
+
+## 1. Verdicts
+
+**X05 stays open. Both defects are corrected in code and proven offline. Nothing was run in the game.**
+
+| Outcome | Verdict |
+|---|---|
+| Saving | Corrected offline. The attack that held every save no longer counts as unfinished once its attacker is finally dead. Not run in the game. |
+| Combat continuity | Corrected offline. Combat that overtakes an exploration save ends its command hold at once and retires the save unwritten, for good, whatever it waited for. That includes a battle the party opens itself. Not run in the game. |
+| World-map transfer | Not established. The autosave ahead of the area unload waited on the same attack, so the same correction applies to it. The tests show only that an operation queued behind a refused save stays queued and runs. No area was unloaded and no arrival was observed. |
+| Cold reload | Not established. Commands are not part of a save (engine source). No archive was written or loaded. |
+
+## 2. Root cause
+
+**Saving.** One stranded command, not a succession.
+
+1. The hunting scene gives the wyvern two scripted full attacks on the lead hunter, then kills the wyvern for good while an
+   attack can still be in progress (scene data: attack track 4, then `SwitchToEnemy` and `Kill`).
+2. Native death calls `UnitCommands.InterruptAll()`, which skips a command that has acted while its animation still plays.
+   Between two hits of a full attack that is the normal state: started, running, acted, no result.
+3. A scripted kill makes the unit finally dead at once. `UnitActionController` never ticks a dead unit, and
+   `UnitLifeController`, which repeats the interruption every tick, stops once the unit is finally dead. The attack is never
+   ticked, finished or removed again, so its time stays frozen (1.81 s in the log).
+4. The scene does not clean up either: `CommandBase.Stop` runs `OnTurnOff` first, which drops the reference that
+   `CommandUnitAttack.OnStop` would have interrupted.
+5. Mounted Combat treated any running command as unfinished, so every save waited for it.
+
+**Combat.** While a save waits, Mounted Combat refuses ordinary command starts for every unit. An exploration save still
+waiting when a battle began kept that hold for up to 30 seconds.
+
+**Confidence.** Steps 2 and 3 are confirmed against the installed engine's own types; steps 1 and 4 from scene data and
+engine source. **That the wyvern was finally dead in the owner's session is an inference**: the log recorded neither life
+state nor a lasting command identity. Engine source rules out two alternatives. The save scan goes through the game's unit
+pool, which skips units that are not in the game, so the wyvern was not hidden or removed. An in-game unit with a command in
+a slot is never put to sleep. The source shows no other realistic cause, but the log cannot exclude one: a living attacker is
+passed over while it gets up, which lasts long only if that animation sticks, and a dead unit that is not finally dead keeps
+its attack until the animation ends. The repair acts on neither, and such an attack would still hold saves. The save wait
+lines now record life, presence, wakefulness, the controller's own decision and the state of the body. The case is not
+specific to this scene: any unit killed for good between two hits can strand an attack.
+
+**Cutscene Skip.** It runs whole native controller ticks in native order, so it can move the kill relative to the swing but
+does not create the defect. No change to that mod is proposed. Watching and skipping were not compared in the game.
+
+## 3. What changed
+
+- `NativeSaveEffectBoundary.IsStrandedByFinalDeath`: a command in the native slots or queue of an executor that is dead and
+  finally dead no longer holds a save, a charged reaction or held touch included. Native death leaves the queue behind an
+  attack it skips, and nothing visits a finally dead unit's commands again. Living, unconscious and not yet finally dead
+  units are unaffected. Launched projectiles, ability processes and mounted attack wrappers keep their protection. No name,
+  ID, area, time or visibility is consulted. A live blocker behind a stranded one still holds the save and is the one named.
+- `RetireStrandedCommands`: once everything else is ready, and while the save still only waits, those commands are ended
+  through the native interruption that death skipped, so a later resurrection cannot resume hits the save has left out.
+  Success is read from the commands themselves. An error while describing, logging or interrupting decides nothing. If one is
+  still resumable, the save is refused before the native routine starts.
+- Ending a command raises native events. The world, the battle and the complete readiness are therefore read again
+  afterwards, once per step. A new projectile, or an attacker revived by a handler, is waited for within the same 30 seconds.
+- `PinWorldSaveScope`: the snapshot barrier ends nothing. It verifies the same readiness, stranded commands included, and
+  refuses the save if anything changed since the wait. Orders stay held until the writer's first step, so no
+  ordinary order can start in the rest of the tick that admits a save.
+- **What a refusal at the barrier does.** Kingmaker 2.1.7b rethrows from the header block of `SaveRoutine`; it does not
+  swallow the error, as an old comment here and the review assumed. The loading queue answers an unknown error by dropping
+  every queued operation, an area unload included, and returning to the main menu. Any failure while Mounted Combat prepares
+  its part of a save now retires only that save, and `NativeRefusedSaveRecovery` puts the previous save back in the game's
+  list and clears the "saving" notice, as the game's own worker does when a write fails. The previous archive is not touched.
+- `DeferNativeSave`: each request remembers how many battles had begun. A battle that begins later overtakes it for good,
+  queued or active, even if that battle is over before the request is looked at again. Party combat events, new requests and
+  the command hold all report to the same count. This is checked until the snapshot is captured. A save requested in the
+  current battle stays valid, and a writer that has started is never cancelled.
+- `NativeDeferredSave.HoldsCommands`: the command hold ends on the same tick as combat starts; the queue retires the save on
+  its next step. The player sees "Save was not written: combat began while it waited for …".
+- **A battle the party opens.** Party combat begins only when an enemy notices, and a held attack is never noticed. The first
+  attack by or at the party, or a hostile spell of theirs, now starts at once and overtakes every earlier save request. A spell
+  is hostile if it is aimed at an enemy, or if it is aimed at a place and the game marks it as harmful to enemies and not as
+  helpful to allies. Healing and other orders stay held and do not cancel the save. A save requested during combat keeps its hold in that battle.
+- **Mod disabled.** Nothing is ended, held or waited for. A save requested during an unfinished attack, spell or projectile is
+  still refused, as before, but it no longer returns to the main menu: the player sees why and can save again.
+- Save wait lines add whether anything can still tick the attacker's command (section 2). Each retirement logs how many
+  commands ended and how many are still stranded.
+
+Unchanged: the 30-second bound, refusals for menus, dialogs, cutscenes and loading screens, combat saves in their own
+battle, and the save format.
+
+## 4. Evidence (offline, induced stalls)
+
+| Check | Base `fd80fb12` | Reviewed `af4108c6` | This revision |
+|---|---|---|---|
+| Deferred wait, queue adapter and command hold (production code, fake world) | 23 of 36 pass | 30 of 36 | 36 of 36 |
+| Whole save route: wrapper, wait, retirement, header hook, barrier, release (production code, modelled engine, real files) | 7 of 40 pass | 15 of 40 | 40 of 40 |
+| Real native types: death interruption, controller gates, retirement, queue adapter, header rethrow, save list recovery | fails at the stranded attack | not selected | 264 of 264 |
+| Production mutations | not selected | not selected | 52 of 52 caught |
+| Order of the readiness terms, 1,024 states, with a stand-in for the changed command predicate | not selected | not selected | 0 differences |
+| Chunk7 save-boundary adapter | 86 of 86 | 86 of 86 | 86 of 86 |
+
+Repeat the before/after with `scripts\Test-DeferredSaveWait.ps1 -ProductionCommit <commit>`. For the three commits in
+`tests/DeferredSaveWait/ExpectedBaselines.json` it passes only if exactly the recorded cases fail. Every run must print one
+verdict for each recorded case name, and a summary and exit code that agree. `source-receipt.json` records the commit and,
+for every input compiled, its Git blob and hash.
+
+The reviewer's own patch, run here unchanged on `af4108c6`, gives their result: 45 cases, 9 failed. All nine are now in the two
+suites above and pass; the six snapshot cases run through the whole route instead of the barrier alone. Manual, Quick and Auto
+requests are each built as such. Enabled, disabled and re-enabled saves go through the real wrapper and header hook.
+
+On `fd80fb12` some cases fail only because the original stall comes first, so that column shows the defect, not each title.
+The engine, worker and event timing are modelled. No case dispatches an area load.
+
+## 5. Not established
+
+- No game run. This machine has no qualified save fixture (`fixture-qualification.json` is absent), no existing scenario stages
+  this incident, and the only `Quick_433.zks` found is dated 2026-09-07, so it is not the reported save. It was not opened.
+- Hunting Grounds replay, watched against skipped; a quicksave, a manual slot and the travel autosave in one session;
+  world-map arrival; a cold load; damage, ammunition and resources across a reload.
+- **Opening attack.** Some openers are still held until the enemy notices, the save ends, or 30 seconds pass: a spell aimed
+  at a neutral or friendly unit, a harmful channel or burst around its caster, which the game marks exactly like a healing
+  one, a mass inflict spell, a spell the game does not mark as harmful, and scripted actions. A Mounted Charge ordered during the wait is refused,
+  as before, because a waiting save closes charge admission; an ordinary attack ends that wait. An opening attack gives up
+  the waiting save even if nobody notices it, or if a later guard then refuses the order. The player is told, and can save
+  again. The same happens with Guarded Hearth, a protective ward that the game marks like a hostile area spell.
+- **Dropped travel autosave.** If combat begins while the autosave before an area exit waits, that autosave is dropped at
+  once and the unload stays queued behind it. Before, it blocked for up to 30 seconds and was then dropped the same way. The
+  tests show the queue only, with a stand-in for the unload.
+- **Possible extra pause.** Ending a dead caster's stranded spell raises the native end event, so a player with "pause when a
+  spell is interrupted" enabled can see one pause at the save.
+- **Reaction in the admitting tick.** An attack of opportunity is never held. If one starts in the rest of the tick that admits a
+  save, that save is refused with a message, and saving again works.
+- **Unloading the mod.** If Mounted Combat is unloaded while a save still waits behind another loading operation, that save would
+  fail inside the native queue. Older for enabled saves, new for a disabled mod. Found by source reading only.
+- **Isolated automation.** A save refused at the header now gives back its write lease, so the lease no longer stops a
+  guarded run from saving again. Some scenarios also allow only one native write. No such run was made. Ordinary play takes
+  no lease.
+- **Log line.** The states `physics`, `gettingUp` and `free` of the attacker's body, and its wakefulness, need the running game
+  and were not produced in a test.
+- **List recovery.** The step that restores the save list runs in the tests on the game's own types, and the private fields are
+  bound to the installed game. The surrounding lock, the ironman descriptor and the notice were only read. **This needs
+  evidence from the game before a release** (section 6, step 3).
+- **Mounted wrapper after an internal error.** A mounted attack stays protected because its pair's death cleanup ends it. If
+  Mounted Combat itself threw just after issuing the attack, and that rider or mount was then killed for good mid-swing, the
+  wrapper could still hold saves. Found by source reading, not reproduced, and older than this change. No test here runs
+  that death cleanup.
+- A manual save asked for from its full-screen window is written if the world is settled and refused if anything is
+  unfinished, as before. The refusal says the window "opened" during the wait although it was already open. Not changed here.
+
+### Review
+
+Independent Claude reviewers, not Codex, read the engine source and ran their own probes.
+
+- **Round 1, `a32664d2`: not ready.** A save queued in one battle could hold or enter the next one, and a finally dead unit's
+  queued reaction or held touch still blocked saves. All corrected.
+- **Round 2, `6fb75f4a`: ready.** Two low items, both covered by the mounted wrapper limit above.
+- **Pro review R1, `af4108c6`: changes requested.** A failed interruption could still authorize a save; native events could
+  invalidate the last readiness check; an overtaken save could resume after the battle; a disabled mod still ended commands;
+  and the comparison receipt, exit path and request types were weak. All corrected, as described in sections 3 and 4.
+- **Round 3, `2c03c2cd`: not ready.** Two reviewers, one for the product code and one for the tests. Both found that a disabled
+  mod's save could still return to the main menu. They also found a gap of one tick after a save is admitted, other header
+  failures that ended the session, and weak spots in the new tests. All corrected.
+- **Round 4, `929bb7c3`: ready.** Neither reviewer found a blocking defect. The low items are in the limits above. The
+  tests reviewer named three product lines without a test; those cases were added afterwards and pass, with no product change.
+- **Review of `e924463f`: ready for the next round, not for merge.** It asked for a log that can settle the cause, live
+  evidence for the save list, and records that call the cause inferred, and it noted that the party's own opening attack was
+  still held. The mission requires that last one, so it is corrected. The disabled mod's refusal is now recorded as X06. An
+  independent Claude review of that correction found held openers and errors in this document. The first answer to it,
+  letting bursts around the caster through, would have let ordinary healing cancel a waiting save, because the game marks
+  healing as harmful to the undead. The reviewer caught it; it is withdrawn, and healing at a place is excluded too.
+- **Review of `13f0ed09`: ready for the game run, no blocking defect; not ready to merge without game evidence.** It asked for
+  step 4 of section 6. The owner decided on 2026-12-23 to merge and release first.
+
+## 6. Next step
+
+Owner: supply a disposable copy of the reported save, approve a guarded run, or play the reproduction on a copy with a
+private build. Compare the watched and the skipped scene separately. Then make a quicksave and a manual save in a new slot,
+fight and open a door without pressing Esc, travel until the next area is reached, and load a save cold. Copy the whole save
+folder first: quicksave slots rotate, and later play can overwrite the save from before the wyvern.
+
+**1. The save.** No single log line proves recovery. Correlate, for one save request:
+
+- `Mounted save wait: a finally dead unit's commands ended=1 of 1; stillStranded=0`, with the actor and target named in it;
+- the end of that same request as completed, and the new archive on disk;
+- for travel, the area unload and the arrival after it.
+
+**2. If saves still fail,** the log now separates the causes:
+
+| In the log | Meaning |
+|---|---|
+| `stillStranded=1`, "could not be ended" | The cause is right, but the game's interruption fails on a real corpse. Every save is refused, as in 0.2.24. |
+| A wait naming the wyvern, `body=gettingUp`, that does not end | Its stand-up animation is stuck. The repair does not cover this. |
+| A wait naming the wyvern, `life=Dead; finallyDead=False` | It died but not for good, and its animation has not ended. The repair does not cover this. |
+| A wait naming the wyvern, `actionTick=True; awake=True; body=free` | The attack is running normally, or the cause is still unknown. |
+| Anything else | Not foreseen here. Keep the whole line. |
+
+**3. The save list.** On a disposable copy: switch Mounted Combat off in the mod manager and quicksave **outside combat**, in
+the middle of casting a spell with a long casting time. Expect "Save was not written: an action was still unfinished when the save started", not
+the main menu. The game's own message that saving is impossible in combat proves nothing here: that refusal comes earlier.
+Check that the earlier quicksave is still listed. Then save again after the cast, and confirm that the slot is listed once
+and loads.
+
+**4. Combat during a wait.** Once the first defect is gone, no save waits during that fight, so steps 1 to 3 do not reach the
+overtaking code. Make a wait on purpose, with the mod on and outside combat: start a spell with a long casting time and
+quicksave in the middle of it. Then shoot an enemy that has not noticed the party, with another character. The shot should
+start at once, with "combat began while it waited". Repeat, but heal an ally instead of shooting. The heal should wait and
+the save should complete.

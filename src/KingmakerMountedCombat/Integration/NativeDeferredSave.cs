@@ -40,6 +40,10 @@ namespace KingmakerMountedCombat.Integration
         internal static bool Waiting(LoadingProcess owner) =>
             !ReferenceEquals(owner, null) && Enumerator(Current.GetValue(owner)) is DeferredSaveEnumerator<object> operation && operation.Waiting;
 
+        // The command hold only. Waiting still answers for the loading queue until the operation really retires.
+        internal static bool HoldsCommands(LoadingProcess owner) =>
+            !ReferenceEquals(owner, null) && Enumerator(Current.GetValue(owner)) is DeferredSaveEnumerator<object> operation && operation.HoldsCommands;
+
         internal static void StartScreen(LoadingProcess owner, ILoadingScreen screen, object queued)
         {
             Action start = () => ShowScreen.Invoke(owner, new object[] { screen });

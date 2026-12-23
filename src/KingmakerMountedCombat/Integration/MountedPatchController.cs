@@ -1486,7 +1486,7 @@ namespace KingmakerMountedCombat.Integration
                 (PatchBridge.Persistence?.Enabled != true || NativeSaveEffectBoundary.MayStartDuringWait(__instance) ||
                  PatchBridge.NativeControls?.OwnsUnsettledRelationshipShell(__instance) == true ||
                  PatchBridge.UnifiedTurn?.MayStartNativePreparationDuringSave(__instance) == true ||
-                 !NativeDeferredSave.Waiting(LoadingProcess.Instance)) &&
+                 !NativeDeferredSave.HoldsCommands(LoadingProcess.Instance) || PatchBridge.Persistence.YieldToOpeningAttack(__instance)) &&
                 ChargeExecutionPrefix(__instance);
 
             internal static void DeferredSaveLoadingPostfix(LoadingProcess __instance, ref bool __result)

@@ -1,3 +1,14 @@
+# X05 save, door and combat lock, 23 December 2026
+
+**X05 stays open: corrected in code and proven offline, not run in the game.** Draft PR from
+`codex/x05-hunting-grounds-save-repair` (base `fd80fb12`). [Cause, evidence, limits and next step](docs/X05-HUNTING-GROUNDS-SAVE-REPAIR.md).
+The most likely cause, inferred because the log did not record the attacker's life state: a unit killed for good between two
+hits left an attack running for ever, and every save waited for it. Such an attack no longer holds a save. A battle that
+overtakes an exploration save, the party's own opening attack included, ends its command hold at once and retires that save
+for good. Pro review R1 and the review of `e924463f` are answered, and the PR is back with the owner. A save that Mounted Combat refuses
+no longer returns the player to the main menu, with the mod enabled or disabled. No package, release, live run or
+installation. Confirming it needs the owner: a disposable copy of the reported save or an approved guarded run.
+
 # Mounted reach decision, 22 December 2026 UTC
 
 **#118 READY WITH DOCUMENTED LIMITATIONS.** Keep the PR in draft for owner approval. [Two-slope evidence and verified recovery](docs/CROWDED-ATTACKS.md). From the exact failing PF2 pose the horse held its heading and the rider spent Standard once on ordinary order 14. The swing missed normally. At the second pose the horse turned and order 33 hit for 18. Neither produced a reaction or Move debit.

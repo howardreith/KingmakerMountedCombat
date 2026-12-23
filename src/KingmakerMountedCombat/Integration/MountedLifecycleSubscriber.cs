@@ -60,6 +60,7 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandlePartyCombatStateChanged(bool inCombat)
         {
+            persistence.ObservePartyCombat(inCombat);
             if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); }
             else
             {

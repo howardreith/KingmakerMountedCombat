@@ -59,6 +59,10 @@ namespace KingmakerMountedCombat.Tests
                 "Loading screen misnamed.");
             TestRunner.Equal("Save was not written: Akasa's UnitAttack did not finish within 30 seconds.",
                 SaveWaitWorldPolicy.TimeoutMessage(30d, "Akasa's UnitAttack"), "Timeout text.");
+            TestRunner.Equal("Save was not written: combat began while it waited for Akasa's UnitAttack.",
+                SaveWaitWorldPolicy.CombatStartedMessage("Akasa's UnitAttack"), "Combat text.");
+            TestRunner.Equal("Save was not written: combat began before it could start.",
+                SaveWaitWorldPolicy.CombatStartedMessage(null), "Combat text without a wait.");
         }
 
         private static void Transitions()

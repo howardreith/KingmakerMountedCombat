@@ -25,13 +25,19 @@ namespace KingmakerMountedCombat.Domain
         private readonly Action terminal;
         private readonly Func<string> timeoutMessage;
         private readonly Action serializationStarted;
+        private readonly Func<bool> overtaken;
         private Action startSerialization;
         private double beganAt;
         private bool activated;
         private bool waitingScope;
         private bool disposed;
+        private bool stepped;
 
         internal bool Waiting { get; private set; }
+        // Whether this save may still refuse new commands: while it waits, and after it was admitted until its writer's first
+        // step, because the world may finish the tick that admitted it. Combat that overtakes an exploration save lifts the
+        // hold at once; the next queue step retires the save itself.
+        internal bool HoldsCommands => (Waiting || SerializationStarted && !stepped && !disposed) && !(overtaken?.Invoke() ?? false);
         internal bool SerializationStarted { get; private set; }
         internal bool FailedBeforeSerialization { get; private set; }
         internal bool FailedAfterNativeCleanup { get; private set; }
@@ -45,8 +51,9 @@ namespace KingmakerMountedCombat.Domain
 
         internal DeferredSaveEnumerator(IEnumerator<T> inner, Func<bool> ready, Func<double> elapsed,
             Action beginWait, Action tickWait, Action endWait, double maximumWait, Action terminal = null,
-            Func<string> timeoutMessage = null, Action serializationStarted = null)
+            Func<string> timeoutMessage = null, Action serializationStarted = null, Func<bool> overtaken = null)
         {
+            this.overtaken = overtaken;
             this.timeoutMessage = timeoutMessage;
             this.serializationStarted = serializationStarted;
             this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -100,6 +107,7 @@ namespace KingmakerMountedCombat.Domain
                         return true;
                     }
                 }
+                stepped = true;
                 if (inner.MoveNext()) return true;
             }
             catch (Exception exception) { Fail(exception); throw; }
