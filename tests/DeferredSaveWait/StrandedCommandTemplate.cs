@@ -53,7 +53,7 @@ namespace KingmakerMountedCombat.Integration
     class UnitAttack : UnitCommand { }
     class UnitAttackOfOpportunity : UnitCommand { }
     enum AbilityEffectOnUnit { None, Harmful, Helpful }
-    class BlueprintAbility { internal AbilityEffectOnUnit EffectOnEnemy; }
+    class BlueprintAbility { internal AbilityEffectOnUnit EffectOnEnemy, EffectOnAlly; }
     class AbilityData { internal BlueprintAbility Blueprint = new BlueprintAbility(); }
     // Isolated automation: a write lease that only a worker's end, or a refusal, gives back.
     static class NativePersistenceIsolation
@@ -817,7 +817,7 @@ __SCOPE_TYPE__
             };
             Check("the party's opening blow starts at once and retires every exploration save made before it", () =>
             {
-                foreach (var kind in new[] { "attack", "attack neutral", "attacked", "harmful", "harmful at a place", "harmful around the caster", "touch" })
+                foreach (var kind in new[] { "attack", "attack neutral", "attacked", "harmful", "harmful at a place", "touch" })
                     foreach (var settledFirst in new[] { false, true })
                     {
                         Reset();
@@ -827,7 +827,7 @@ __SCOPE_TYPE__
                         if (!settledFirst) Frames(3);
                         True(!Admitted() && !PatchMethods.SaveCommandStartPrefix(order("other", hero, foe)), kind + ": precondition");
                         True(PatchMethods.SaveCommandStartPrefix(order(kind.Split(' ')[0].Replace("attacked", "attack"), kind == "attacked" ? foe : hero,
-                            kind == "attacked" ? hero : kind == "harmful at a place" ? null : kind == "harmful around the caster" ? hero : foe)), kind + ": the opening blow was held");
+                            kind == "attacked" ? hero : kind == "harmful at a place" ? null : foe)), kind + ": the opening blow was held");
                         True(Admitted(), kind + ": the rest of the party stayed held");
                         NativeSaveEffectBoundary.Projectile = null; Frames(20);
                         True(!first.Succeeded && !queued.Succeeded && Game.Instance.SaveManager.Snapshots == 0 && save.Failures.Count == 2 && save.Failures.All(f => f.Contains("combat began")) &&
@@ -839,7 +839,9 @@ __SCOPE_TYPE__
             {
                 var hero = Unit("hero"); hero.IsPlayerFaction = true; var friend = Unit("friend"); friend.IsPlayerFaction = true; var foe = Unit("foe"); var other = Unit("other");
                 NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
-                foreach (var command in new[] { order("other", hero, foe), order("helpful", hero, null), order("harmful", hero, friend), order("helpful", hero, hero), order("attack", foe, other), order("harmful", foe, null), order("attack", hero, null) })
+                // Healing carries the harmful mark too, for the undead: a cure on oneself, a channel, a mass cure at a place.
+                var massCure = order("harmful", hero, null); ((UnitUseAbility)massCure).Spell.Blueprint.EffectOnAlly = AbilityEffectOnUnit.Helpful;
+                foreach (var command in new[] { massCure, order("harmful", hero, hero), order("other", hero, foe), order("helpful", hero, null), order("harmful", hero, friend), order("helpful", hero, hero), order("attack", foe, other), order("harmful", foe, null), order("attack", hero, null) })
                     True(!PatchMethods.SaveCommandStartPrefix(command), "admitted " + command.GetType().Name + " by " + command.Executor.Name);
                 NativeSaveEffectBoundary.Projectile = null; Frames(10); True(request.Succeeded && save.Failures.Count == 0, "the save was lost");
             });

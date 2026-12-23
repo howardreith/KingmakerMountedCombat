@@ -76,8 +76,8 @@ does not create the defect. No change to that mod is proposed. Watching and skip
   its next step. The player sees "Save was not written: combat began while it waited for …".
 - **A battle the party opens.** Party combat begins only when an enemy notices, and a held attack is never noticed. The first
   attack by or at the party, or a hostile spell of theirs, now starts at once and overtakes every earlier save request. A spell
-  is hostile if it is aimed at an enemy, or if it is aimed at a place or centred on its caster and the game marks it as harmful
-  to enemies. Other orders stay held. A save requested during combat keeps its hold in that battle.
+  is hostile if it is aimed at an enemy, or if it is aimed at a place and the game marks it as harmful to enemies and not as
+  helpful to allies. Healing and other orders stay held, and the save they wait for is written. A save requested during combat keeps its hold in that battle.
 - **Mod disabled.** Nothing is ended, held or waited for. A save requested during an unfinished attack, spell or projectile is
   still refused, as before, but it no longer returns to the main menu: the player sees why and can save again.
 - Save wait lines add whether anything can still tick the attacker's command (section 2). Each retirement logs how many
@@ -116,10 +116,11 @@ The engine, worker and event timing are modelled. No case dispatches an area loa
 - Hunting Grounds replay, watched against skipped; a quicksave, a manual slot and the travel autosave in one session;
   world-map arrival; a cold load; damage, ammunition and resources across a reload.
 - **Opening attack.** Some openers are still held until the enemy notices, the save ends, or 30 seconds pass: a spell aimed
-  at a neutral or friendly unit, a spell the game does not mark as harmful, and scripted actions. A Mounted Charge ordered
-  during the wait is refused, as before, because a waiting save closes charge admission; an ordinary attack ends that wait.
-  An opening attack gives up the waiting save even if nobody notices it, or if a later guard then refuses the order. The
-  player is told, and can save again.
+  at a neutral or friendly unit, a harmful channel or burst around its caster, which the game marks exactly like a healing
+  one, a mass inflict spell, a spell the game does not mark as harmful, and scripted actions. A Mounted Charge ordered during the wait is refused,
+  as before, because a waiting save closes charge admission; an ordinary attack ends that wait. An opening attack gives up
+  the waiting save even if nobody notices it, or if a later guard then refuses the order. The player is told, and can save
+  again.
 - **Dropped travel autosave.** If combat begins while the autosave before an area exit waits, that autosave is dropped at
   once and the unload stays queued behind it. Before, it blocked for up to 30 seconds and was then dropped the same way. The
   tests show the queue only, with a stand-in for the unload.
@@ -132,6 +133,8 @@ The engine, worker and event timing are modelled. No case dispatches an area loa
 - **Isolated automation.** A save refused at the header now gives back its write lease, so the lease no longer stops a
   guarded run from saving again. Some scenarios also allow only one native write. No such run was made. Ordinary play takes
   no lease.
+- **Log line.** The states `physics`, `gettingUp` and `free` of the attacker's body, and its wakefulness, need the running game
+  and were not produced in a test.
 - **List recovery.** The step that restores the save list runs in the tests on the game's own types, and the private fields are
   bound to the installed game. The surrounding lock, the ironman descriptor and the notice were only read. **This needs
   evidence from the game before a release** (section 6, step 3).
@@ -160,8 +163,9 @@ Independent Claude reviewers, not Codex, read the engine source and ran their ow
 - **Review of `e924463f`: ready for the next round, not for merge.** It asked for a log that can settle the cause, live
   evidence for the save list, and records that call the cause inferred, and it noted that the party's own opening attack was
   still held. The mission requires that last one, so it is corrected. The disabled mod's refusal is now recorded as X06. An
-  independent Claude review of that correction found no serious code defect. It found one held opener, a burst centred on
-  its caster, now corrected, and errors in this document, also corrected.
+  independent Claude review of that correction found held openers and errors in this document. The first answer to it,
+  letting bursts around the caster through, would have let ordinary healing cancel a waiting save, because the game marks
+  healing as harmful to the undead. The reviewer caught it; it is withdrawn, and healing at a place is excluded too.
 
 ## 6. Next step
 
@@ -185,7 +189,7 @@ fight and open a door without pressing Esc, travel until the next area is reache
 | A wait naming the wyvern, `actionTick=True; awake=True; body=free` | The attack is running normally, or the cause is still unknown. |
 
 **3. The save list.** On a disposable copy: switch Mounted Combat off in the mod manager and quicksave **outside combat**, in
-the middle of casting a long buff. Expect "Save was not written: an action was still unfinished when the save started", not
+the middle of casting a spell with a long casting time. Expect "Save was not written: an action was still unfinished when the save started", not
 the main menu. The game's own message that saving is impossible in combat proves nothing here: that refusal comes earlier.
 Check that the earlier quicksave is still listed. Then save again after the cast, and confirm that the slot is listed once
 and loads.

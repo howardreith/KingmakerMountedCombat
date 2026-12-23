@@ -120,8 +120,9 @@ namespace KingmakerMountedCombat.Integration
 
         // X05: the first blow of a battle, struck by or at the party. Party combat begins only once the other side notices,
         // and a blow that is held is never noticed, so waiting for the combat flag would keep the battle from starting.
-        // A spell aimed at a place, or centred on its caster, counts when it harms enemies; aimed at another unit, only when
-        // that unit is an enemy.
+        // A spell aimed at a unit counts only when that unit is an enemy; aimed at a place, when it harms enemies and does not
+        // help allies. The game marks healing as harmful to enemies, for the undead, so that mark alone would let every heal
+        // after a fight cost the player a waiting save. A burst around its caster cannot be told from a healing channel: held.
         internal static bool OpensBattle(UnitCommand command)
         {
             var executor = command.Executor;
@@ -129,7 +130,8 @@ namespace KingmakerMountedCombat.Integration
             if (executor == null || !executor.IsPlayerFaction && (target == null || !target.IsPlayerFaction)) return false;
             if (command is UnitAttack) return target != null;
             return command is UnitUseAbility cast && cast.Spell != null &&
-                (target != null && target != executor ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful);
+                (target != null ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful &&
+                    cast.Spell.Blueprint.EffectOnAlly != AbilityEffectOnUnit.Helpful);
         }
 
         // Native reaction debt is charged when Run queues this command, before

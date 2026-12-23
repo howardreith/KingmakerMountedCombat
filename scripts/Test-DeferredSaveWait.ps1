@@ -329,10 +329,10 @@ $strandedMutations = @(
        cases = @("the party's opening blow starts at once and retires every exploration save made before it") }
     @{ id = 'S32-combat-save-yields-to-its-own-battle'; file = 'defer'; old = 'Game.Instance?.Player?.IsInCombat != false || '; new = ''
        cases = @("a save made during combat keeps its hold on that battle's attacks") }
-    @{ id = 'S33-every-spell-opens-a-battle'; file = 'effect'; old = '(target != null && target != executor ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful);'; new = 'true;'
+    @{ id = 'S33-every-spell-opens-a-battle'; file = 'effect'; old = '(target != null ? executor.IsEnemy(target) :'; new = '(target != null ? true :'
        cases = @('orders that open no battle stay held and cost the save nothing') }
-    @{ id = 'S35-burst-around-the-caster-held'; file = 'effect'; old = ' && target != executor'; new = ''
-       cases = @("the party's opening blow starts at once and retires every exploration save made before it") }
+    @{ id = 'S35-mass-heal-opens-a-battle'; file = 'effect'; old = 'cast.Spell.Blueprint.EffectOnAlly != AbilityEffectOnUnit.Helpful'; new = 'true'
+       cases = @('orders that open no battle stay held and cost the save nothing') }
     @{ id = 'S34-isolated-lease-kept'; file = 'service'; old = 'NativePersistenceIsolation.ObserveWorkerComplete(scope.Prepared);'; new = ';'
        cases = @('any failure while Mounted Combat prepares its part refuses only that save, fence=False') }
     @{ id = 'S14-header-trusts-the-wait'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))'; new = 'if (!AcquireWorldSaveFence(scope))'

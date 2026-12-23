@@ -245,7 +245,7 @@ public static class KmcPersistenceContractProbe
             "a dead unit that is not finally dead still gets its native death interruption every tick");
         var describe=effect0.GetMethod("ConditionOfCommand",BindingFlags.Static|BindingFlags.NonPublic);
         var corpseLine=(string)describe.Invoke(null,new object[]{stranded,false});var fallenLine=(string)describe.Invoke(null,new object[]{retried,false});
-        Check(corpseLine.Contains("life=Dead; finallyDead=True; inGame=") && corpseLine.Contains("; actionTick=False; awake=") && corpseLine.Contains("; body=<no view>") && fallenLine.Contains("finallyDead=False"),
+        Check(corpseLine.Contains("life=Dead; finallyDead=True; inGame=False; ") && corpseLine.Contains("; actionTick=False; awake=") && corpseLine.Contains("; body=<no view>") && fallenLine.Contains("finallyDead=False"),
             "a held save's line names life, presence and the native action controller's own decision: "+corpseLine);
         var retriedHandle=commandType.GetProperty("Animation").GetValue(retried,null);
 
@@ -253,7 +253,8 @@ public static class KmcPersistenceContractProbe
         var settle=effect.GetMethod("CommandNeedsSettlement",BindingFlags.Static|BindingFlags.NonPublic);
         Func<object,bool> holds=c=>(bool)settle.Invoke(null,new[]{c});
         var living=actor("Conscious",false);var live=swing(attackType,living,true);
-        Check(((string)describe.Invoke(null,new object[]{live,false})).Contains("; actionTick=True; "),"a living unit's line says that the native action controller accepts it");
+        put(unitType.BaseType,live.GetType().GetProperty("Executor").GetValue(live,null),"m_IsInGame",true);
+        Check(((string)describe.Invoke(null,new object[]{live,false})).Contains("; inGame=True; actionTick=True; "),"a living unit's line says that the native action controller accepts it");
         Check(holds(live),"a living unit's attack with the same visible state still holds the save");
         Check(holds(swing(attackType,actor("Unconscious",false),true)),"an unconscious unit's running attack still holds the save");
         Check(holds(retried),"a dead unit's attack holds the save while native death still settles it");
