@@ -15,7 +15,7 @@ namespace KingmakerMountedCombat.Domain
     {
         FeatureDisabled, RelationshipInvalidated, WrongActorOrSelection, LifecycleBoundary, WrongActionState,
         NotInCombat, TargetInvalid, TargetNotVisible, TargetNotHostile, TargetNotAttackable, NoEligibleWeapon,
-        MountedRangedUnsupported, AlreadyActiveCommand, WrongTurn, OutsideSupportedRange, NoPath
+        MountedRangedUnsupported, AlreadyActiveCommand, WrongTurn, OutsideSupportedRange, NoPath, CommandAdmissionFailure
     }
 }
 namespace Kingmaker.Controllers.Combat
@@ -89,7 +89,7 @@ class UnitEntityData
     public UnitEntityData() { CombatState.Unit = this; }
     public UnitEntityData Unit => this;
     public string UniqueId = "unit";
-    public bool IsInState = true, IsVisibleForPlayer = true, IsConscious = true, IsInCombat;
+    public bool IsInState = true, IsVisibleForPlayer = true, IsConscious = true, IsFinallyDead, IsInCombat;
     public UnitEntityData Descriptor => this;
     public UnitEntityData State => this;
     public bool IsEnemy(UnitEntityData target) => true;
@@ -158,7 +158,7 @@ class OrdinaryFollowUp : UnitCommand
 }
 class UnitCommand
 {
-    public enum ResultType { None, Interrupt }
+    public enum ResultType { None, Interrupt, Success }
     public object AiAction;
     public bool IsStarted, IsActed, IsFinished;
     public int Type;
@@ -175,6 +175,10 @@ class UnitUseAbility : UnitCommand
     public UnitEntityData Caster => Executor;
     public TargetWrapper Target;
     public AbilityExecutionProcess ExecutionProcess;
+    // Installed UnitUseAbility.OnAction and OnTick: only the shared component's answer tells an ability that outlives its action
+    // from one that does not, and only as long as it answers so does the end of the delivery end the ability.
+    public void NativeAct(bool engages) { IsActed = true; if (!engages) { IsFinished = true; Result = ResultType.Success; } }
+    public void NativeTick(bool engages) { if (!IsFinished && engages && ExecutionProcess.IsEnded) { IsFinished = true; Result = ResultType.Success; } }
 }
 class AbilityExecutionProcess { public AbilityExecutionContext Context; public bool IsEnded; }
 class RuleCastSpell : AbilityExecutionProcess { public AbilityExecutionProcess ExecutionProcess; }
@@ -214,7 +218,18 @@ class GameMountedRelationshipService
 }
 abstract class Ability { public abstract IEnumerator<AbilityDeliveryTarget> Deliver(AbilityExecutionContext context, TargetWrapper target); }
 class Delivery : Ability { /*DELIVERY*/ }
-enum NativeMountedControlKind { MountedCharge }
+enum NativeMountedControlKind { MountedCharge, MountCompanion, Dismount }
+enum MountedCombatClickResult { NotHandled, HandledAccepted, HandledRejected }
+class DispatchRefusal { public NativeMountedControlKind Kind; public string CasterId, TargetId, Reason; }
+class MountedPlayerActionController { public string LastFeedback; }
+class Log { public void Info(string text) { } }
+class World
+{
+    readonly Controller[] pairs;
+    public World(params Controller[] all) { pairs = all; }
+    Controller[] PairSnapshot => pairs;
+    /*HELD*/
+}
 class NativeMountedAbilityBridge { public static NativeMountedControlService Service; }
 
 class NativeMountedControlService
@@ -227,10 +242,17 @@ class NativeMountedControlService
         owner.WaitForOpeningCharge(rider,target,context);
     public bool TryDispatch(NativeMountedControlKind kind, UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context)
     {
-        if (Attempts++ != 0 || !owner.Dispatch(rider,target,context)) return false;
+        if (Attempts++ != 0) return false;
+        if (owner.Dispatch(rider,target,context) != MountedCombatClickResult.HandledAccepted) { RejectDispatch(kind,rider,target,null,null,owner); return false; }
         Delivered++;
         return true;
     }
+    readonly Log logger = new Log();
+    int DispatchRejectedCount;
+    DispatchRefusal LastDispatchRefusal;
+    string DescribeRefusal(NativeMountedControlKind kind, UnitEntityData caster, UnitEntityData target) => "The mounted control target is no longer valid.";
+    void RaiseWarning(string message) => owner.Warnings.Add(message);
+    /*REJECT*/
 }
 class Controller
 {
@@ -241,13 +263,26 @@ class Controller
     bool ChargeSerializationBusy, ChargeNativeBoundaryPending, ChargeNativeWorldLoading, disposed;
     bool EnableMountedCharge = true, EnableUnsafeMovementExperiment = true, routeClear = true;
     bool LastChargeCompensationComplete, LastChargeCompensationCommandResident, LastChargeCompensationLeaseRestored, LastChargeCompensationActiveCommandCleared;
-    string LastFeedback, LastChargeCompensation, LastChargeCompensationUnmet;
+    public string LastFeedback; string LastChargeCompensation, LastChargeCompensationUnmet;
     object LastDrainedChargeOwnership;
     MountedPairAttackCommand activeCommand, finishedCommandPendingSweep;
-    void TryLog(Func<string> message) { }
+    public readonly List<string> Logs = new List<string>();
+    void TryLog(Func<string> message) { Logs.Add(message()); }
+    static string DescribeOpening(ChargeOwner owner) => "facts";
+    readonly Log logger = new Log();
+    static string DescribeChargeRequest(MountedChargeRequest request) => "";
+    int MountedChargeRefusedCount;
+    string LastMountedChargeRefusal;
+    MountedCombatRejectionCode[] LastRejectionCodes;
+    public bool LastMountedChargeRefusalShown;
+    public Controller Combat => this;
+    /*REFUSE*/
     void TryLogException(string message, Exception ex) { }
     public readonly List<string> Warnings = new List<string>();
-    void WarnPlayer(string message, MountedCombatRejectionCode code) { Warnings.Add(message); }
+    void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; Warnings.Add(message); }
+    // Whatever ends a paid charge before its delivery, the player reads one sentence, and never the mod's own words for it.
+    bool ToldOnce(string text = null) => Warnings.Count == 1 && !Warnings[0].Contains("Mounted Charge") && !Warnings[0].Contains("native") &&
+        (text == null || Warnings[0].Contains(text));
     ChargeOwner drainedCharge;
     bool HasStockAttackIntent, IsChargeFollowThroughOrder;
     // The hand-over itself is engine-bound; the drain must reach it exactly once, after it released the owner.
@@ -285,14 +320,15 @@ class Controller
     }
     static MountedChargeAvailability EvaluateMountedChargeRequest(MountedChargeRequest request, UnitEntityData rider) =>
         MountedChargePolicy.Evaluate(request);
-    public bool Dispatch(UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context)
+    public MountedCombatClickResult Dispatch(UnitEntityData caster, UnitEntityData target, AbilityExecutionContext context)
     {
-        if (!OwnsChargeDelivery(context) || !MountedChargePolicy.Evaluate(CaptureMountedChargeRequest(rider,target,context)).IsAllowed)
-            return false;
+        /*REFUSAL*/
+        var rider = caster;
         var command = chargeOwner.Command = activeCommand = new MountedPairAttackCommand();
         var queuedContainer = rider.Commands;
         /*HANDOFF*/
-        return command.Executor == rider && (queuedContainer.Contains(command) || queuedContainer.Queue.Contains(command));
+        return command.Executor == rider && (queuedContainer.Contains(command) || queuedContainer.Queue.Contains(command)) ?
+            MountedCombatClickResult.HandledAccepted : MountedCombatClickResult.NotHandled;
     }
     // Execute the stock prefix and Run gate. The facade models the installed
     // Run-before-decrement ordering and a later rule for accepted requests.
@@ -406,7 +442,7 @@ class Controller
             if (which == "stop-before")
             {
                 TryDrainChargeOwnership("stop");
-                Check(!iterator.MoveNext() && service.Delivered == 0, "Stop before delivery");
+                Check(!iterator.MoveNext() && service.Delivered == 0 && ToldOnce(MountedChargeOpening.Cancelled), "Stop before delivery");
                 shell.ExecutionProcess.IsEnded = true;
                 UpdateChargeCleanup();
                 Check(!HasChargeOwnership, "pre-poll stop drained");
@@ -489,6 +525,9 @@ class Controller
         Check((before || party || waited) && (valid ? pending && iterator.Current != null && service.Delivered == 1 :
             !pending && service.Delivered == 0) && !iterator.MoveNext() && service.Attempts <= 1 && shell.IsActed,
             "paid " + which + " waited=" + waited + " attempts=" + service.Attempts + " delivered=" + service.Delivered);
+        var said = which == "timeout" || which == "deadline" || which == "reversal" || which == "partial-reversal" ? MountedChargeOpening.NotReadyInTime :
+            which == "stop" || which == "dismount" || which == "interrupt" || which == "save" ? MountedChargeOpening.Cancelled : null;
+        Check(valid ? Warnings.Count == 0 : ToldOnce(said), "one message " + which + ": " + string.Join("|",Warnings));
         if (valid && which != "started") Protected("child handoff " + which);
         if (which == "just-in-time")
         {
@@ -544,7 +583,7 @@ class Controller
             // An enemy noticed the party before the ability acted, or the mode was switched on after a real-time order.
             Rider.IsInCombat = Horse.IsInCombat = game.Turn = true;
             Check(KeepOrDrainOpeningCharge(true,"native-PartyCombat") && !HasChargeOwnership && shell.IsFinished && !shell.IsActed &&
-                game.Notices.Count == 0 && Warnings.Count(w => w == MountedChargeOpening.BattleBeganFirst) == (which == "battle first" ? 1 : 0),
+                game.Notices.Count == 0 && Logs.Count(l => l.Contains("cause=battle-first")) == (which == "battle first" ? 1 : 0) && Warnings.Count(w => w == MountedChargeOpening.BattleBeganFirst) == (which == "battle first" ? 1 : 0),
                 "TB opener gives up unspent: " + which);
             return;
         }
@@ -570,6 +609,7 @@ class Controller
             Check(iterator.MoveNext(), "TB opener still waits at 2.9 s");
             game.GameTime = TimeSpan.FromSeconds(3);
             Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Single() == MountedChargeOpening.NoBattle, "TB opener ends without a battle");
+            Check(Logs.Any(l => l.StartsWith("Mounted charge opening: lost; cause=expired; waited=3.0;")), "TB opener logs its cause " + which);
             settle();
             Check(!HasChargeOwnership && shell.IsFinished && !HoldsOpeningShell && slots.Standard == null, "TB opener without a battle leaves nothing");
             return;
@@ -577,24 +617,43 @@ class Controller
         if (which == "target fell") enemy.IsConscious = false;
         if (which == "ability ended") shell.IsFinished = true;
         if (which == "mode off") game.TurnSetting = false;
-        Rider.IsInCombat = Horse.IsInCombat = true; game.Turn = game.TurnSetting;
+        var partial = which == "party" || which == "rider" || which == "mount";
+        Rider.IsInCombat = !partial || which == "rider"; Horse.IsInCombat = !partial || which == "mount"; game.Turn = game.TurnSetting;
         var kept = KeepOrDrainOpeningCharge(game.TurnSetting,"native-PartyCombat");
         if (which == "target fell" || which == "ability ended" || which == "mode off")
         {
-            var before = service.Delivered;
+            // Native ticks the ability once more before it is over.
+            var refused = !iterator.MoveNext() && service.Delivered == 0;
             settle();
-            Check(!iterator.MoveNext() && service.Delivered == before && before == 0 && !HasChargeOwnership && shell.IsFinished &&
-                Warnings.Count == 1 && !HoldsOpeningShell, "TB opener ends at the battle start: " + which + " " + string.Join("|",Warnings));
+            Check(refused && !HasChargeOwnership && shell.IsFinished &&
+                ToldOnce(MountedChargeOpening.Interrupted) && !HoldsOpeningShell, "TB opener ends at the battle start: " + which + " " + string.Join("|",Warnings));
             return;
         }
         Check(kept && HasChargeOwnership && chargeOwner.AdmittedTurnBased && HoldsOpeningShell && !shell.IsFinished, "TB opener keeps its charge into the battle " + which);
         Check(!KeepOpeningCharge(true), "TB opener joins one battle only " + which);
         UpdateChargeCleanup();
         Check(HasChargeOwnership, "TB opener outlives the update between start and turn " + which);
+        if (partial || which == "never joins")
+        {
+            // Native announces the battle to the party. Should the rider be missing from it, native calls it neither surprising nor
+            // ready. That is no answer yet, and neither is the ordinary rules' view of a pair outside combat.
+            if (which == "never joins") Rider.IsInCombat = Horse.IsInCombat = false;
+            game.TurnBasedCombatController.Surprise = which == "rider";
+            game.GameTime = TimeSpan.FromSeconds(1);
+            Check(iterator.MoveNext() && iterator.Current == null && Warnings.Count == 0, "TB opener waits for the missing half of the pair " + which);
+            if (which == "never joins")
+            {
+                game.GameTime = TimeSpan.FromSeconds(1 + MountedChargeOpening.TurnWait);
+                Check(!iterator.MoveNext() && ToldOnce(MountedChargeOpening.NoOpeningTurn) && Logs.Any(l => l.Contains("cause=expired")), "TB opener does not wait forever for its rider");
+                settle(); Check(!HasChargeOwnership && shell.IsFinished, "TB opener without its rider leaves nothing");
+                return;
+            }
+            Rider.IsInCombat = Horse.IsInCombat = true;
+        }
         // Native decides whether there is a surprise round, and who acts first in it.
         game.TurnBasedCombatController.Surprise = which != "no surprise round";
         game.GameTime = TimeSpan.FromSeconds(4);
-        if (which == "companion first" || which == "target falls to a companion" || which == "companion blocks the lane" || which == "companion attacks first")
+        if (which == "companion first" || which == "target falls to a companion" || which == "companion blocks the lane" || which.StartsWith("companion attacks first"))
         {
             Check(iterator.MoveNext() && iterator.Current == null, "TB opener waits for the first turn " + which);
             game.TurnBasedCombatController.CurrentTurn = new TurnController { Unit = new UnitEntityData(), IsActing = true };
@@ -606,11 +665,12 @@ class Controller
             routeClear = false;
             Check(iterator.MoveNext(), "TB opener keeps its charge while somebody crosses the lane " + which);
             routeClear = true;
-            if (which == "companion attacks first")
+            if (which.StartsWith("companion attacks first"))
             {
                 // TurnBasedCommandCancelController interrupts the ability of every other party member, whatever it says of itself.
                 shell.Interrupt(true);
-                Check(!iterator.MoveNext() && service.Delivered == 0, "TB opener delivers nothing once interrupted");
+                if (which.EndsWith("update")) { UpdateChargeCleanup(); Check(HasChargeOwnership, "TB opener settles only after its delivery has ended"); }
+                Check(!iterator.MoveNext() && service.Delivered == 0 && ToldOnce(MountedChargeOpening.Interrupted), "TB opener delivers nothing once interrupted " + which);
                 settle();
                 Check(!HasChargeOwnership && slots.Standard == null && Warnings.Single() == MountedChargeOpening.Interrupted && !HoldsOpeningShell, "TB opener explains the interruption: " + string.Join("|",Warnings));
                 UpdateChargeCleanup();
@@ -621,7 +681,7 @@ class Controller
             {
                 if (which == "companion blocks the lane") game.TurnBasedCombatController.CurrentTurn = null;
                 if (which == "target falls to a companion") enemy.IsConscious = false; else routeClear = false;
-                Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Count == 1 && Warnings[0].Contains(which == "target falls to a companion" ? "living target" : "obstructed"),
+                Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Count == 1 && ToldOnce(which == "target falls to a companion" ? "living target" : "obstructed") && Logs.Any(l => l.Contains("cause=obstacle")),
                     "TB opener ends before its turn is charged: " + which + ": " + string.Join("|",Warnings));
                 settle();
                 Check(!HasChargeOwnership && shell.IsFinished && slots.Standard == null, "TB opener leaves the rider's turn free: " + which);
@@ -632,7 +692,7 @@ class Controller
         }
         if (which == "no surprise round")
         {
-            Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Single() == MountedChargeOpening.NoOpeningTurn, "TB opener without a surprise round");
+            Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Single() == MountedChargeOpening.NoOpeningTurn && Logs.Any(l => l.Contains("cause=lost")), "TB opener without a surprise round");
             settle();
             Check(!HasChargeOwnership && shell.IsFinished, "TB opener without a surprise round leaves nothing");
             return;
@@ -660,7 +720,8 @@ class Controller
         var delivered = iterator.MoveNext() && iterator.Current != null;
         if (which == "stop" || which == "blocked")
         {
-            Check(!delivered && service.Delivered == 0 && activeCommand == null, "TB opener refused in its turn: " + which);
+            Check(!delivered && service.Delivered == 0 && activeCommand == null && ToldOnce(which == "stop" ? MountedChargeOpening.Cancelled : "obstructed"),
+                "TB opener refused in its turn: " + which + " " + string.Join("|",Warnings));
             settle(); Check(!HasChargeOwnership && shell.IsFinished && !HoldsOpeningTurn(turn), "TB opener refusal leaves nothing " + which);
             return;
         }
@@ -690,14 +751,74 @@ class Controller
         HasStockAttackIntent = false;
         Check(handOver && strike && ticks * 0.5 == MountedChargeOpening.TurnHold && !HoldsOpeningTurn(turn) && !HoldsOpeningTurn(new TurnController { Unit = Rider }),
             "opening turn held through the mount's strike, within its bound: " + ticks);
+        UpdateChargeCleanup();
+        Check(openingTurn != null, "the opening turn is known until it ends");
+        game.TurnBasedCombatController.CurrentTurn = null;
+        UpdateChargeCleanup();
+        Check(openingTurn == null && openingTurnOwner == null && Warnings.Count == 0, "nothing of the opener outlives its turn");
+    }
+    // The ability component is shared. While this pair's opener waits for its turn, the other pair's rider has one and charges.
+    void SharedAnswerCase(Controller other, bool openerEnds)
+    {
+        var game = Game.Instance;
+        var world = new World(this,other);
+        game.TurnSetting = true;
+        var waiting = Shell(); Rider.Commands.Combat = this; Rider.Commands.Owner = Rider;
+        if (!AdmitChargeCommand(Rider.Commands,waiting)) throw new Exception("Missing lawful opener");
+        Rider.Commands.Standard = waiting; waiting.IsStarted = true;
+        var close = BeginChargeNativeAction(waiting);
+        var context = new AbilityExecutionContext { Caster = Rider };
+        CaptureChargeNativeRule(waiting,new RuleCastSpell { Context = context },new AbilityExecutionController());
+        waiting.ExecutionProcess = new AbilityExecutionProcess { Context = context };
+        waiting.NativeAct(world.HoldsOpeningShell); close(true);
+        Check(!waiting.IsFinished, "the opener's ability outlives its action");
+        Rider.IsInCombat = Horse.IsInCombat = other.Rider.IsInCombat = other.Horse.IsInCombat = game.Turn = true;
+        if (!KeepOrDrainOpeningCharge(true,"native-PartyCombat")) throw new Exception("Missing joined opener");
+        other.Rider.CombatState.CanActInCombat = other.Horse.CombatState.CanActInCombat = true;
+        game.TurnBasedCombatController.CurrentTurn = new TurnController { Unit = other.Rider, IsActing = true };
+        other.OrdinaryChargeBeside(world,() => { if (openerEnds) { TryDrainChargeOwnership("stop"); waiting.ExecutionProcess.IsEnded = true; UpdateChargeCleanup(); } });
+        Check(openerEnds ? !HasChargeOwnership && !world.HoldsOpeningShell : HasChargeOwnership && !waiting.IsFinished && world.HoldsOpeningShell, "the opener is unharmed by it, ends=" + openerEnds);
+    }
+    void OrdinaryChargeBeside(World world, Action between)
+    {
+        var slots = Rider.Commands; slots.Combat = this; slots.Owner = Rider;
+        var service = NativeMountedAbilityBridge.Service = new NativeMountedControlService(this);
+        var shell = Shell();
+        Check(AdmitChargeCommand(slots,shell) && chargeOwner.Opening == null && chargeOwner.AdmittedTurnBased, "an ordinary charge beside an opener");
+        slots.Standard = shell; shell.IsStarted = true;
+        Check(!HoldsOpeningShell, "an ordinary charge does not ask to outlive its action");
+        var close = BeginChargeNativeAction(shell);
+        var context = new AbilityExecutionContext { Caster = Rider };
+        CaptureChargeNativeRule(shell,new RuleCastSpell { Context = context },new AbilityExecutionController());
+        shell.ExecutionProcess = new AbilityExecutionProcess { Context = context };
+        shell.NativeAct(world.HoldsOpeningShell); close(true);
+        var iterator = new Delivery().Deliver(context,shell.Target);
+        Check(!shell.IsFinished && iterator.MoveNext() && iterator.Current != null && !iterator.MoveNext() && service.Delivered == 1 && slots.Queue.Single() == activeCommand,
+            "its attack is queued once, behind its ability");
+        shell.ExecutionProcess.IsEnded = true;
+        between();
+        UpdateChargeCleanup();
+        shell.NativeTick(world.HoldsOpeningShell);
+        Check(shell.IsFinished && shell.Result == UnitCommand.ResultType.Success && HasChargeOwnership, "its ability ends on the next tick");
+        slots.Standard = null; slots.Promote();
+        Check(slots.Standard == activeCommand && AllowChargeExecution(activeCommand), "its attack starts");
+        activeCommand.IsStarted = activeCommand.IsActed = activeCommand.IsFinished = true;
+        UpdateChargeCleanup();
+        Check(!HasChargeOwnership && Finished.Single() == "True:" + MountedChargeFollowThroughPolicy.OrdinaryUpdate && Warnings.Count == 0, "it settles as ever");
     }
     static int Main()
     {
-        foreach (var which in new[] { "opening turn","battle first","real-time order","no battle","target fell","ability ended","mode off","no surprise round","companion first","target falls to a companion","companion blocks the lane","companion attacks first",
+        foreach (var which in new[] { "opening turn","battle first","real-time order","no battle","target fell","ability ended","mode off","no surprise round","companion first","target falls to a companion","companion blocks the lane","companion attacks first","companion attacks first, update",
+            "party","rider","mount","never joins",
             "never acts","stop","blocked" })
         {
             Game.Instance = new Game();
             new Controller().TurnBasedCase(which);
+        }
+        foreach (var ends in new[] { false,true })
+        {
+            Game.Instance = new Game();
+            new Controller().SharedAnswerCase(new Controller(),ends);
         }
         foreach (bool first in new[] { false,true })
         foreach (var which in new[] { "idle","busy","older","busy older","mount","locked" })

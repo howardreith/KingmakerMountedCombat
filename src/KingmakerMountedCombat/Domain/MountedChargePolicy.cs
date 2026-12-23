@@ -16,6 +16,9 @@ namespace KingmakerMountedCombat.Domain
         // The battle has been asked for once.
         public bool Announced { get; set; }
 
+        // The first look at the battle after it began has been logged.
+        public bool TurnAwaited { get; set; }
+
         // Seconds. Native starts the battle on its next combat tick; a longer wait means that nothing answers the charge.
         public const double BattleWait = 3d;
         // The time without any unit's turn before the rider's: the start window, the scrolling and initiatives that pass.
@@ -24,6 +27,9 @@ namespace KingmakerMountedCombat.Domain
         public const double TurnHold = 12d;
 
         public const string BattleBeganFirst = "The battle began before the charge did. Order the charge again on the rider's turn.";
+        public const string NotReadyInTime = "The charge did not start: the rider and the mount were not ready in time. Order it again.";
+        // A stop, a dismount or another order ended the charge before its delivery.
+        public const string Cancelled = "The charge was cancelled.";
         public const string NoBattle = "The charge did not start: no battle began.";
         public const string Interrupted = "The charge was interrupted before the rider's turn. Order it again on the rider's turn.";
         public const string NoOpeningTurn = "The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn.";
@@ -171,11 +177,9 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // While a turn-based opener waits for its turn: the reason why it can no longer be delivered, or null. It must end then.
-        // Once native prepares the turn it charges the running ability, whether or not the charge is possible. During another
-        // unit's turn only the loss of the target counts: somebody who crosses the lane may be gone by the rider's turn.
-        public static string OpeningObstacle(MountedChargeRequest request, bool othersTurn)
+        // Once native prepares the turn it charges the running ability, whether or not the charge is possible.
+        public static string OpeningObstacle(MountedChargeRequest request)
         {
-            if (othersTurn && request.TargetValid && request.TargetHostile) return null;
             // What the rider's own turn grants or decides.
             request.TurnBased = false;
             request.RiderCanActInCombat = request.DeliveringOwnShell = request.MountCommandsIdle = true;
@@ -183,6 +187,12 @@ namespace KingmakerMountedCombat.Domain
             var result = Evaluate(request);
             return result.IsAllowed ? null : result.Reason;
         }
+
+        // During another unit's turn only the loss of the target counts: somebody who crosses the lane may be gone by the rider's turn.
+        public static string OpeningTargetObstacle(bool valid, bool hostile) => !valid ? NoTarget : hostile ? null : NotHostile;
+
+        private const string NoTarget = "Mounted Charge requires a living target.";
+        private const string NotHostile = "Mounted Charge requires a hostile target.";
 
         public static MountedChargeAvailability Evaluate(MountedChargeRequest request)
         {
@@ -230,7 +240,7 @@ namespace KingmakerMountedCombat.Domain
 
             if (!request.TargetValid)
             {
-                return Refuse("Mounted Charge requires a living target.", MountedCombatRejectionCode.TargetInvalid);
+                return Refuse(NoTarget, MountedCombatRejectionCode.TargetInvalid);
             }
 
             if (!request.TargetVisible)
@@ -240,7 +250,7 @@ namespace KingmakerMountedCombat.Domain
 
             if (!request.TargetHostile)
             {
-                return Refuse("Mounted Charge requires a hostile target.", MountedCombatRejectionCode.TargetNotHostile);
+                return Refuse(NotHostile, MountedCombatRejectionCode.TargetNotHostile);
             }
 
             if (!request.TargetAttackable)

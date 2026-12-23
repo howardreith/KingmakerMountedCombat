@@ -40,11 +40,11 @@ namespace KingmakerMountedCombat.Tests
             };
         }
 
-        private static string Obstacle(System.Action<MountedChargeRequest> change, bool othersTurn = false)
+        private static string Obstacle(System.Action<MountedChargeRequest> change)
         {
             var request = Lawful();
             change(request);
-            return MountedChargePolicy.OpeningObstacle(request, othersTurn);
+            return MountedChargePolicy.OpeningObstacle(request);
         }
 
         private static MountedChargeAvailability Evaluate(System.Action<MountedChargeRequest> change)
@@ -120,8 +120,8 @@ namespace KingmakerMountedCombat.Tests
                     Obstacle(r => r.TargetAttackable = false) != null && Obstacle(r => r.StraightRoute = false) != null &&
                     Obstacle(r => r.WeaponIsRanged = true) != null && Obstacle(r => r.MountCanMove = false) != null && Obstacle(r => r.RiderDirectlyControllable = false) != null &&
                     Obstacle(r => r.LandingBlocked = true) != null && Obstacle(r => r.Distance = r.MaximumRange + 1f) != null, "A waiting opener kept a charge that is no longer possible.");
-                TestRunner.True(Obstacle(r => { r.StraightRoute = r.TargetVisible = r.TargetAttackable = r.MountCanMove = false; r.LandingBlocked = true; }, true) == null &&
-                    Obstacle(r => r.TargetValid = false, true) != null && Obstacle(r => r.TargetHostile = false, true) != null, "Another unit's turn ended the charge for something that can pass.");
+                TestRunner.True(MountedChargePolicy.OpeningTargetObstacle(true, true) == null && MountedChargePolicy.OpeningTargetObstacle(false, true) == Obstacle(r => r.TargetValid = false) &&
+                    MountedChargePolicy.OpeningTargetObstacle(true, false) == Obstacle(r => r.TargetHostile = false), "Another unit's turn judged the target differently.");
                 TestRunner.Equal(MountedChargeOpeningTurn.Ready, MountedChargeOpening.DecideTurn(true, true), "Opening turn not used.");
                 TestRunner.Equal(MountedChargeOpeningTurn.Ready, MountedChargeOpening.DecideTurn(true, false), "The rider's own turn not used.");
                 TestRunner.Equal(MountedChargeOpeningTurn.Waiting, MountedChargeOpening.DecideTurn(false, true), "Gave up before the opening turn.");

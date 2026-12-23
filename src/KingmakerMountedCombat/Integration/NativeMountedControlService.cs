@@ -1215,7 +1215,8 @@ namespace KingmakerMountedCombat.Integration
             }
             if (string.IsNullOrWhiteSpace(refusal)) refusal = DescribeRefusal(kind, caster, target);
             LastDispatchRefusal = new DispatchRefusal { Kind = kind, CasterId = caster?.UniqueId, TargetId = target?.UniqueId, Reason = refusal };
-            RaiseWarning(refusal);
+            if (kind != NativeMountedControlKind.MountedCharge || combat?.LastMountedChargeRefusalShown != true)
+                RaiseWarning(MountedChargeSafetyPolicy.PresentPublicReason(refusal));
             logger.Info("Native mounted dispatch refusal: " + refusal);
         }
 

@@ -50,6 +50,7 @@ namespace KingmakerMountedCombat.Integration
             // Its battle has begun and nothing has moved yet: from here on this is a turn-based charge.
             owner.AdmittedTurnBased = true;
             owner.WaitStarted = null;
+            LogOpening("the battle was joined", owner);
             return true;
         }
 
@@ -58,7 +59,8 @@ namespace KingmakerMountedCombat.Integration
             if (KeepOpeningCharge(turnBased)) return true;
             var owner = chargeOwner;
             if (owner?.Opening?.TurnBased == true && !owner.Ownership.CleanupRequested)
-                WarnPlayer(MountedChargeOpening.BattleBeganFirst, MountedCombatRejectionCode.NotInCombat);
+                LoseOpeningCharge(owner, owner.Opening.Announced ? MountedChargeOpening.Interrupted : MountedChargeOpening.BattleBeganFirst,
+                    owner.Opening.Announced ? "not-live" : "battle-first");
             return TryDrainChargeOwnership(reason);
         }
 

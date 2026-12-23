@@ -24,6 +24,12 @@ $owner=(Segment $cleanup 'private sealed class ChargeOwner' 'internal JObject La
 $iterator=Segment $deliver 'public override IEnumerator<AbilityDeliveryTarget> Deliver' 'public override void Cleanup'
 $test=[IO.File]::ReadAllText((Join-Path $root 'tests/Chunk7Diagnostics/OpeningChargeCallbacks.cs'))
 $test=$test.Replace('/*OWNER*/',$owner).Replace('/*DELIVERY*/',$iterator)
+# What the player reads about a refused delivery is production code too: the refusal itself and the service that shows it.
+$refusal=Segment $charge 'LastMountedChargeRefusalShown = false;' 'if (HasStockAttackIntent)'
+$refuse=Segment $charge 'private MountedCombatClickResult RefuseMountedCharge' "`n    }"
+$reject=Segment (IntegrationSource 'NativeMountedControlService') 'private void RejectDispatch(' 'internal IEnumerator<object> WrapSaveRoutine'
+$held=Segment (IntegrationSource 'MountedWorldService') 'internal bool HoldsOpeningShell' 'internal bool DrainChargeOwnership'
+$test=$test.Replace('/*REFUSAL*/',$refusal).Replace('/*REFUSE*/',$refuse).Replace('/*REJECT*/',$reject.Replace('MountedCombatController ','Controller ')).Replace('/*HELD*/',$held)
 $handoff=Segment $charge 'queuedContainer.AddToQueueFirst(command);' 'queuedOnRider = true;'
 $test=$test.Replace('/*HANDOFF*/',$handoff)
 $prefix=Segment (IntegrationSource 'MountedPatchController') 'internal static bool AttackOfOpportunityPrefix(' '// Mounted ranged provocation: the helpers'

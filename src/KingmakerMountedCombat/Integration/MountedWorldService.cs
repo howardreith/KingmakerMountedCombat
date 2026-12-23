@@ -353,8 +353,10 @@ namespace KingmakerMountedCombat.Integration
         {
             get
             {
-                foreach (var pair in PairSnapshot) if (pair.Combat.HoldsOpeningShell) return true;
-                return false;
+                var held = false;
+                foreach (var pair in PairSnapshot) if (pair.Combat.HoldsOpeningShell) held = true;
+                if (held) foreach (var pair in PairSnapshot) pair.Combat.HoldRunningShell();
+                return held;
             }
         }
 

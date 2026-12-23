@@ -175,6 +175,7 @@ public static class KmcBindingProbe
         Check("GATE 9 UnitUseAbility.OnAction asks IsAvailable and CanTarget again; no component, budget or surprise test", has(act, "AbilityData.get_IsAvailable") && has(act, "AbilityData.CanTarget") && blind(act), null);
 
         // ---- the whole assembly
+        var engageReaders = new SortedSet<string>(StringComparer.Ordinal); var joiners = new SortedSet<string>(StringComparer.Ordinal);
         var readers = new Dictionary<string, SortedSet<string>>();
         foreach (var key in new[] { "component", "fullRound", "UnitInteractWithObject", "UnitInteractWithUnit", "UnitLootUnit" }) readers[key] = new SortedSet<string>(StringComparer.Ordinal);
         var unread = 0; var bodies = 0; var cache = new Dictionary<int, string>();
@@ -193,6 +194,8 @@ public static class KmcBindingProbe
                     try { name = Name(Resolve(method, ins.Token)); } catch (Exception) { name = ""; unread++; }
                     cache[ins.Token] = name;
                 }
+                if (name.EndsWith(".get_IsEngageUnit")) engageReaders.Add(Name(method));
+                else if (name.EndsWith(".JoinCombat")) joiners.Add(Name(method));
                 if (name.EndsWith(Charge)) readers["component"].Add(Name(method));
                 else if (name == "UnitEntityData.HasFullRoundAction") readers["fullRound"].Add(Name(method));
                 else if (ins.Code == OpCodes.Newobj && name.EndsWith("..ctor") && readers.ContainsKey(name.Substring(0, name.Length - 6))) readers[name.Substring(0, name.Length - 6)].Add(type.FullName + "." + method.Name);
@@ -240,6 +243,28 @@ public static class KmcBindingProbe
         var announce = Calls(product.GetType("KingmakerMountedCombat.Integration.MountedCombatController", true).GetMethod("AnnounceOpeningCharge", All)).Where(c => c.StartsWith("EventBus.")).ToArray();
         Check("OPENING the product raises exactly those", announce.SequenceEqual(Calls(one1(notices, "RaiseEvents")).Where(c => c.StartsWith("EventBus."))), string.Join(", ", announce));
         Check("OPENING the notice puts each side in the other's memory", Calls(memory).Count(c => c == "UnitMemoryController.AddToMemory") == 2, null);
+        Check("OPENING the engaging answer is read by the process and by the ability command's three members only, no other rule",
+            engageReaders.SetEquals(new[] { "AbilityExecutionProcess.get_IsEngageUnit", "UnitUseAbility.OnAction", "UnitUseAbility.OnTick", "UnitUseAbility.get_IsInterruptible" }), string.Join(", ", engageReaders.ToArray()));
+        Func<string, string[]> listeners = name => native.GetTypes().Where(t => !t.IsInterface && Type("Kingmaker.PubSubSystem." + name).IsAssignableFrom(t)).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        var everyone = listeners("IUnitMakeOffensiveActionGlobalHandler"); var ownNotice = listeners("IUnitMakeOffensiveActionHandler");
+        Check("OPENING the first notice reaches auto-pause, the command cancel, memory and stealth only", everyone.SequenceEqual(new[] { "AutoPauseController", "TurnBasedCommandCancelController", "UnitMemoryController", "UnitStealthController" }), string.Join(", ", everyone));
+        Check("OPENING the second reaches the rider's own invisibility and offensive-action triggers only", ownNotice.SequenceEqual(new[] { "AddOffensiveActionTrigger", "BuffInvisibility" }), string.Join(", ", ownNotice));
+        var cancelOthers = one1(Type("TurnBased.Controllers.TurnBasedCommandCancelController"), "HandleUnitMakeOffensiveAction"); var cancelCalls = Calls(cancelOthers);
+        Check("OPENING only the unit that opened the battle cancels, and only the other controllable members' attack and ability",
+            called(cancelOthers, "CombatController.IsActingSurpriseCommands") >= 0 && called(cancelOthers, "CombatController.IsActingSurpriseCommands") < called(cancelOthers, "UnitCommand.Interrupt") &&
+            cancelCalls.Count(c => c == "UnitCommand.Interrupt") == 2 && cancelCalls.Count(c => c == "UnitCommands.GetCommand<UnitAttack>") == 1 && cancelCalls.Count(c => c == "UnitCommands.GetCommand<UnitUseAbility>") == 1 &&
+            cancelCalls.Count(c => c == "UnitEntityData.get_IsDirectlyControllable") == 2 && Read(cancelOthers).FindLastIndex(i => i.Code == OpCodes.Ldfld && native.ManifestModule.ResolveField(i.Token).Name == "executor") > called(cancelOthers, "Enumerator.get_Current"), string.Join(", ", cancelCalls.ToArray()) + " | " + string.Join(" ", Read(cancelOthers).Select(i => i.Code.Name).ToArray()));
+        Check("OPENING that interruption does not ask whether the command can be interrupted", !Calls(Type("Kingmaker.UnitLogic.Commands.Base.UnitCommand").GetMethod("Interrupt", All)).Contains("UnitCommand.get_IsInterruptible"), null);
+        Check("OPENING the first place compares only the seconds since the last surprise action", beginCalls.Count(c => c == "UnitCombatState.get_LastSurpriseActionTime") == 1 && beginCalls.Count(c => c == "TimeSpan.get_Seconds") == 1 && !beginCalls.Contains("TimeSpan.get_TotalSeconds"), null);
+        Check("OPENING the selection it counts is SelectionManager.Instance's, the one the product counts", has(beginCalls, "SelectionManager.get_Instance"), null);
+        var join = Type("Kingmaker.Controllers.Combat.UnitCombatJoinController"); var joinTick = one1(join, "Tick"); var joinUnit = one1(join, "TickUnit");
+        Check("OPENING units join only there, and always their whole group in one step", joiners.SetEquals(new[] { "UnitCombatJoinController.TickUnit", "UnitEntityData.JoinCombat" }) &&
+            called(joinUnit, "UnitGroup.get_Count") >= 0 && Calls(joinUnit).Count(c => c == "UnitEntityData.JoinCombat") == 1, string.Join(", ", joiners.ToArray()));
+        Check("OPENING every unit has joined before the party's combat is announced", called(joinTick, "UnitCombatJoinController.TickUnit") >= 0 &&
+            called(joinTick, "UnitCombatJoinController.TickUnit") < Read(joinTick).FindLastIndex(i => IsCall(i) && Name(Resolve(joinTick, i.Token)).StartsWith("EventBus.RaiseEvent<IPartyCombatHandler>")), string.Join(", ", Calls(joinTick).ToArray()));
+        var surprising = one1(battle, "IsSurprising");
+        Check("OPENING a unit outside native's list is not surprising, and asking is safe", Calls(one1(battle, "FindUnitInfo")).Any(c => c.Contains(".FirstOrDefault<")) && has(Calls(surprising), "CombatController.FindUnitInfo") &&
+            string.Join(" ", Read(surprising).Select(i => i.Code.Name).ToArray()).Contains("call dup brtrue.s pop ldc.i4.0 ret ldfld ret"), string.Join(", ", Calls(one1(battle, "FindUnitInfo")).ToArray()) + " | " + string.Join(" ", Read(surprising).Select(i => i.Code.Name).ToArray()));
         Check("OPENING native joins a battle by that memory", has(Calls(one1(Type("Kingmaker.Controllers.Combat.UnitCombatJoinController"), "ShouldEngageEnemy")), "UnitGroupMemory.Contains"), null);
 
         // ---- how a command ends

@@ -45,6 +45,9 @@ namespace KingmakerMountedCombat.Integration
             internal MountedChargeOpening Opening;
             internal double? WaitStarted;
             internal double LastWaitSample;
+            internal bool TurnBegan;
+            internal bool ShellHeld;
+            internal string Told;
         }
 
         private ChargeOwner chargeOwner;
@@ -502,13 +505,11 @@ namespace KingmakerMountedCombat.Integration
         internal void UpdateChargeCleanup()
         {
             if (ChargeSerializationBusy) return;
+            ForgetOpeningTurn();
             var owner = chargeOwner;
             if (owner == null) { ResumeChargeNativeBoundaries(); return; }
             ObserveChargeProcess(owner.Shell);
-            // Native ends the other party members' abilities when a companion opens the battle with an attack of its own.
-            if (owner.Opening?.TurnBased == true && owner.AdmittedTurnBased && !owner.Ownership.CleanupRequested &&
-                !ReferenceEquals(openingTurnOwner, owner) && owner.Shell?.Result == UnitCommand.ResultType.Interrupt)
-                LoseOpeningCharge(owner, MountedChargeOpening.Interrupted);
+            ExplainInterruptedOpening(owner);
             if (owner.Ownership.CleanupRequested || !settings.EnableMountedCharge || !settings.EnableUnsafeMovementExperiment ||
                 owner.AdmittedTurnBased != TurnBased.Controllers.CombatController.IsInTurnBasedCombat() ||
                 owner.Generation != relationship.MountedPairGeneration || owner.Rider != relationship.Rider || owner.Mount != relationship.Mount ||
