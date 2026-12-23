@@ -1,3 +1,11 @@
+# X05 save, door and combat lock, 23 December 2026
+
+**X05 stays open: corrected in code and proven offline, not run in the game.** Draft PR from
+`codex/x05-hunting-grounds-save-repair` (base `fd80fb12`). [Cause, evidence, limits and next step](docs/X05-HUNTING-GROUNDS-SAVE-REPAIR.md).
+A unit killed for good between two hits left an attack running for ever, and every save waited for it. That attack no longer
+holds a save, and combat that overtakes an exploration save ends its command hold at once. No package, release, live run or
+installation. Confirming it needs the owner: a disposable copy of the reported save or an approved guarded run.
+
 # Release 0.2.24 · 22 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.24.md) cover opening Charge, reach and turn-based
