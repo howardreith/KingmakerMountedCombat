@@ -166,8 +166,9 @@ function Set-KmcBondAfterSample($Plan) {
             $level.choices = @('DivineBondSelection=DivineMountSelection','DivineMountSelection=AnimalCompanionEmptyCompanion')
             $level.DivineBondSelectionDuplicateAccepted = $false
             $level.DivineMountSelectionDuplicateAccepted = $false
+            $level.DivineMountSelectionOffered = @('AnimalCompanionEmptyCompanion')
             $level.DivineBondSelectionIllegalAttempts = @()
-            $level.DivineMountSelectionIllegalAttempts = @(@{ name='DivineMountHorseFeature'; accepted=$false })
+            $level.DivineMountSelectionIllegalAttempts = @(@{ name='DivineMountHorseFeature'; accepted=$false }, @{ name='DivineMountRidingDogFeature'; accepted=$false })
             $manual = @(foreach ($hd in 3..6) {
                 @{ canLevelUp=$true; complete=$true; committed=$true; nextLevel=$hd
                    before=@{ id=$horse; master=$rider; characterLevel=$hd-1; classLevel=$hd-1 }

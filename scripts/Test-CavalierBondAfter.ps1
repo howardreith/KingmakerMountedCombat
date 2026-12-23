@@ -91,5 +91,23 @@ Reject-Bond 'rank drift on return' 'Paladin 7 rank' { param($d,$b) $b.returned.r
 Reject-Bond 'stale roster observation' 'out of sequence' { param($d,$b) $b.away.frame=$b.before.frame }
 Reject-Bond 'ride the wrong Horse' 'mounted pair' { param($d,$b,$p) $p.steps[3].result.pair.mount=$p.units.ownerMount.id }
 Reject-Bond 'unfinished dismount' 'Dismount after return' { param($d,$b,$p) $p.steps[4].result.dismounted=$false }
+Reject-Bond 'additional mount permitted' 'mount offer' { param($d) $d.levels[4].DivineMountSelectionOffered=@('AnimalCompanionEmptyCompanion','DivineMountHorseFeature') }
+Reject-Bond 'missing refusal' 'new Horse refusal' { param($d) $d.levels[4].DivineMountSelectionIllegalAttempts=@() }
+Reject-Bond 'different refusal' 'new Horse refusal' { param($d) $d.levels[4].DivineMountSelectionIllegalAttempts[0].name='Other' }
+Reject-Bond 'unknown extra refusal' 'new Horse refusal' { param($d) $d.levels[4].DivineMountSelectionIllegalAttempts[1].name='Other' }
+Reject-Bond 'no recorded offer' 'mount offer' { param($d) $d.levels[4].PSObject.Properties.Remove('DivineMountSelectionOffered') }
+Reject-Bond 'bond opened on a later level' 'unexpected bond' { param($d) $d.levels[6]|Add-Member -NotePropertyName DivineMountSelectionIllegalAttempts -NotePropertyValue @() -Force }
+$why = Read-Bond { param($d) $d.levels[4].DivineMountSelectionIllegalAttempts = @($d.levels[4].DivineMountSelectionIllegalAttempts[0]) }
+Check (!$why) "OFFLINE: a registry without the Riding Dog refuses the Horse alone. $why"
+Reject-Bond 'repeated bond' 'unexpected bond' { param($d) $d.levels[5]|Add-Member -NotePropertyName choices -NotePropertyValue @('DivineBondSelection=DivineMountSelection') -Force }
+Reject-Bond 'repeated mount selection' 'unexpected bond' { param($d) $d.levels[6]|Add-Member -NotePropertyName choices -NotePropertyValue @('DivineMountSelection=AnimalCompanionEmptyCompanion') -Force }
+Reject-Bond 'different rider' 'ride activation' { param($d,$b,$p) foreach ($e in $p.events) { if ($e.step -ceq 'ride') { $e.unit='owner' } } }
+Reject-Bond 'different pet' 'ride activation' { param($d,$b,$p) $p.events[1].to='ownerMount' }
+Reject-Bond 'wrong ability' 'down ability' { param($d,$b,$p) $p.events[4].ability=$p.events[1].ability }
+Reject-Bond 'missing act' 'ride activation' { param($d,$b,$p) $p.events[1].phase='end' }
+Reject-Bond 'repeated start' 'ride activation' { param($d,$b,$p) $p.events[1].phase='start' }
+Reject-Bond 'duplicate command' 'down command' { param($d,$b,$p) foreach ($i in 3..5) { $p.events[$i].command=$p.events[0].command } }
+Reject-Bond 'reversed commands' 'down command' { param($d,$b,$p) foreach ($i in 0..2) { $p.events[$i].command=$p.events[3].command + 1 } }
+Reject-Bond 'dismount failure' 'down activation' { param($d,$b,$p) $p.events[5].result='Fail' }
 Write-Output "TOTAL PASS=$script:pass FAIL=$script:fail"
 if ($script:fail -or !$script:pass) { exit 1 }

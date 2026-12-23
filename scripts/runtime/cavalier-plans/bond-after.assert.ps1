@@ -27,6 +27,40 @@ function Assert-BondChoice($Level, [string]$Selection, [string]$Choice) {
     $matches = @($Level.choices | Where-Object { $_ -is [string] -and $_.StartsWith($Selection + '=', [StringComparison]::Ordinal) })
     Assert-BondList $matches @("$Selection=$Choice") "$Selection choice"
 }
+# The existing animal is the only one he may take, and the native controller refused a new Horse. The
+# Riding Dog is listed only where the small mounts are registered, and must then be refused as well.
+function Assert-BondOffer($Level) {
+    # Read the property itself: a helper's return would unroll its single entry.
+    $entry = $Level.PSObject.Properties['DivineMountSelectionOffered']
+    $offered = $null; if ($null -ne $entry) { $offered = $entry.Value }
+    if ($offered -isnot [array] -or $offered.Count -ne 1 -or $offered[0] -isnot [string] -or $offered[0] -cne 'AnimalCompanionEmptyCompanion') {
+        throw "The native mount offer is not the existing companion alone: $($offered -join ',')."
+    }
+    $refused = @($Level.DivineMountSelectionIllegalAttempts | ForEach-Object { Get-KmcPlanField $_ 'name' })
+    if (@($refused | Where-Object { $_ -ceq 'DivineMountHorseFeature' }).Count -ne 1 -or
+        @($refused | Where-Object { $_ -ceq 'DivineMountRidingDogFeature' }).Count -gt 1 -or
+        @($refused | Where-Object { $_ -isnot [string] -or $_ -cnotin 'DivineMountHorseFeature','DivineMountRidingDogFeature' }).Count) {
+        throw "No single new Horse refusal by the native controller: $($refused -join ',')."
+    }
+}
+# No other level may open or answer either bond selection, not even with a refusal.
+function Assert-BondClosed($Level, [string]$Where) {
+    $answers = @(Get-KmcPlanField $Level 'choices') | Where-Object { [string]$_ -cmatch 'Divine(Bond|Mount)Selection' }
+    if (@($answers).Count -or @($Level.PSObject.Properties | Where-Object { $_.Name -cmatch '^Divine(Bond|Mount)Selection' }).Count) { throw "$Where shows an unexpected bond selection." }
+}
+# The one ability order of a step, start to end by the declared unit on the declared target. Returns its command number.
+function Assert-BondOrder([string]$Step, [string]$Target, [string]$Ability) {
+    $events = @(Get-KmcPlanEvents $Run $Step 'command' @{ type = 'UnitUseAbility' })
+    if (($events.phase -join ',') -cne 'start,act,end' -or ($events.result -join ',') -cne 'None,Success,Success') { throw "The $Step activation is not one successful order." }
+    $before = -1
+    foreach ($e in $events) {
+        if (!(Test-KmcPlanInteger $e.command) -or $e.command -ne $events[0].command -or !(Test-KmcPlanInteger $e.n) -or $e.n -le $before -or
+            $e.unit -isnot [string] -or $e.unit -cne 'rider' -or $e.to -isnot [string] -or $e.to -cne $Target) { throw "The $Step activation is not the rider's one order on $Target." }
+        if ($e.ability -isnot [string] -or (Get-KmcPlanGuid $e.ability) -cne $Ability) { throw "The $Step ability is $($e.ability)." }
+        $before = $e.n
+    }
+    return $events[0].command
+}
 function Assert-BondState($State, [int]$Paladin, [bool]$Active, $Row) {
     $rider = $Run.units.rider.id
     $horse = $Run.units.riderMount.id
@@ -78,7 +112,9 @@ Case "Q02.after Paladin levels advance the Cavalier's original Horse once at the
         if ($p -eq 5) {
             Assert-BondChoice $level 'DivineBondSelection' 'DivineMountSelection'
             Assert-BondChoice $level 'DivineMountSelection' 'AnimalCompanionEmptyCompanion'
+            Assert-BondOffer $level
         }
+        else { Assert-BondClosed $level "Paladin $p" }
         Assert-BondState $state $p $true $row
         Assert-BondFields $advance @{ from=$prior.experience; rate=100; threshold=$state.experience } "Level $p XP"
         if ($state.experience -le $prior.experience -or $state.frame -le $prior.frame) { throw "Level $p did not advance." }
@@ -112,4 +148,7 @@ Case 'Q11.bench the same rider and Horse leave the party, return and mount' {
     }
     Assert-KmcPlanMountRecord (Get-KmcPlanRow $Run 'ride').result.pair $Run.units.rider.id $Run.units.riderMount.id
     Assert-KmcPlanEqual (Get-KmcPlanRow $Run 'down').result.dismounted $true 'Dismount after return'
+    $ride = Assert-BondOrder 'ride' 'riderMount' 'f053faad986631688defa003cd7bda0e'
+    $down = Assert-BondOrder 'down' 'rider' '3af2b81f4d72bbb30501fa730fcdf36e'
+    if ($down -le $ride) { throw "The down command $down does not follow the ride command $ride." }
 }
