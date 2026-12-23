@@ -131,7 +131,7 @@ that turn to be the slot unit's, and the patch requires it again.
 only a single move then. This is kept for parity and flagged for the owner.
 
 **Opening a fight from exploration.** In turn-based mode this is still refused, by a different rule: "Mounted Charge must wait
-for the rider's turn in turn-based mode." (`MountedChargePolicy.cs:170`). It is not the same gate, so it is not changed. In
+for the rider's turn in turn-based mode." (`MountedChargePolicy.cs:167`). It is not the same gate, so it is not changed. In
 real time an opening Mounted Charge works since 0.2.24.
 
 **KingmakerBugfixes 1.3.3.** Its surprise-round patch corrects how elapsed time is compared at the start of combat. It decides
@@ -186,7 +186,6 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 - `scripts/Test-OpeningChargeCallbacks.ps1`: the real cleanup hands the charge over exactly once.
 - `scripts/Test-SkillCheckApproachContracts.ps1`: the installed scenes' own skill checks, now carried whatever they do.
 - Charge policy, charge safety, order and carried-approach unit tests follow the new rules.
-
 - `scripts/Test-ChargeInteractionNativeBindings.ps1` (new): the three patches that bind native names go through the product's own
   `PatchExact` and the installed Harmony, which builds each replacement. A wrong parameter name fails there, so such a mistake
   would stop the mod from starting. Also the checks of section 3, the order sites of section 2 and how a command ends.
@@ -197,12 +196,13 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 | Fast | `f325845c` | 13 of 13 stages |
 | Candidate | `821575ec` | Failed: 61 checks of `Test-Harness.ps1` refuse to run while Kingmaker is running on the computer |
 | Candidate | `6edd251e` | 19 of 19 stages in 9.47 min, game closed |
+| Candidate, after Pro's review | `840b7b67` | 21 of 21 stages in 12.07 min, game closed |
+| Candidate, final code | `00597dc5` | 21 of 21 stages in 9.07 min, game closed |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
-The Candidate for the version after Pro's review is recorded in pull request #123.
 
 Two independent Claude reviewers went through three rounds on the first version. Pro then reviewed `6edd251e`, and this version
-answers that review. The slot patch is now built offline and its inputs are pinned, but it has not run on a live surprise turn:
+answers that review. A Claude reviewer checked it in three rounds and has no open findings on `00597dc5`. The slot patch is now built offline and its inputs are pinned, but it has not run on a live surprise turn:
 checklist step 4 is its first test.
 
 Two older scripts, `chunk7/Test-Chunk7NativeMoveCallback.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1`, do not compile on
@@ -240,7 +240,7 @@ Use a disposable save. After each step look for the quoted line in the log.
    `surprise=True`, a `Mounted charge slot decision` line with `usable=False` before the rider has acted, or a Charge that looks
    usable and does nothing. In the last case the `slot click` and `Charge ownership barrier` lines show where it stopped.
 5. **Opening a turn-based fight.** In turn-based mode, from exploration, try to open the fight with Mounted Charge. *Expected
-   today:* refused with "Charge must wait for the rider's turn in turn-based mode." and one `Mounted player action unavailable:
+   today:* refused with "Mounted Charge must wait for the rider's turn in turn-based mode." and one `Mounted player action unavailable:
    action=MountedCharge` line with `evaluator=NotInCombat; inCombat=False`. If this is what you met before, tell us: it is a
    different rule from step 4 and is not changed here.
 6. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
