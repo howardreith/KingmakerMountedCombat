@@ -281,6 +281,9 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 | Candidate, final code | `00597dc5` | 21 of 21 stages in 9.07 min, game closed |
 | Candidate, rider's reaction (after 0.2.26) | `5e462059` | 21 of 21 stages in 13.25 min, game closed |
 | Candidate, section 4 (after 0.2.26) | `bed69d49` | 21 of 21 stages in 15.37 min, game closed |
+| Candidate, #125 and #126 merged, 0.2.27-alpha.1 | `92f57cb6` | 19 of 19 stages in 6.43 min, game closed |
+| Beside it, same commit: attack-path harness, tier selection | `92f57cb6` | 1572/0 and 30/0 |
+| Attack-path harness after the last test and wording changes | `7c31d2ba` | 1574/0; no product code changed since `92f57cb6` |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
 
