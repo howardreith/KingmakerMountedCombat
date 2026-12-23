@@ -240,7 +240,7 @@ Use a disposable save. After each step look for the quoted line in the log.
    `surprise=True`, a `Mounted charge slot decision` line with `usable=False` before the rider has acted, or a Charge that looks
    usable and does nothing. In the last case the `slot click` and `Charge ownership barrier` lines show where it stopped.
 5. **Opening a turn-based fight.** In turn-based mode, from exploration, try to open the fight with Mounted Charge. *Expected
-   today:* refused with "Mounted Charge must wait for the rider's turn in turn-based mode." and one `Mounted player action unavailable:
+   today:* refused with "Charge must wait for the rider's turn in turn-based mode." and one `Mounted player action unavailable:
    action=MountedCharge` line with `evaluator=NotInCombat; inCombat=False`. If this is what you met before, tell us: it is a
    different rule from step 4 and is not changed here.
 6. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
