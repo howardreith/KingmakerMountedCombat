@@ -136,7 +136,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The paid order opens a turn-based battle. It asks native for the battle once, as every hostile ability does when it
-        // reaches its target, then waits for the opening turn. Nothing moves before that turn, so the mount rides on the
+        // reaches its target, then waits for the rider's turn in the surprise round. Nothing moves before that turn, so the mount rides on the
         // movement native granted it there. The ordinary turn-based rules decide the delivery.
         private bool WaitForOpeningTurn(ChargeOwner owner)
         {
@@ -156,11 +156,16 @@ namespace KingmakerMountedCombat.Integration
                 if (turn == MountedChargeOpeningTurn.Ready)
                 {
                     owner.WaitStarted = null;
+                    BeginOpeningTurn(owner, Game.Instance.TurnBasedCombatController.CurrentTurn);
                     TryLog(() => "Mounted charge opening: the rider's opening turn; riderId=" + owner.Rider.UniqueId + ".");
                     return false;
                 }
+                // A companion's turn takes as long as the player likes. The surprise round itself bounds that wait.
+                if (Game.Instance.TurnBasedCombatController.CurrentTurn != null) owner.WaitStarted = null;
                 if (turn == MountedChargeOpeningTurn.Lost || OpeningExpired(owner))
                     return LoseOpeningCharge(owner, MountedChargeOpening.NoOpeningTurn);
+                var obstacle = MountedChargePolicy.OpeningObstacle(CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true));
+                if (obstacle != null) return LoseOpeningCharge(owner, MountedChargeSafetyPolicy.PresentPublicReason(obstacle));
             }
             if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Game.Instance.TimeController.GameTime.TotalSeconds;
             return true;
@@ -181,7 +186,7 @@ namespace KingmakerMountedCombat.Integration
             var controller = Game.Instance.TurnBasedCombatController;
             var turn = controller?.CurrentTurn;
             return MountedChargeOpening.DecideTurn(turn != null && turn.Unit == owner.Rider && turn.IsActing,
-                controller != null && controller.IsActingSurpriseCommands(owner.Rider));
+                controller != null && controller.IsSurprising(owner.Rider));
         }
 
         // The two notices OffensiveActionsController raises for a hostile ability at its target. The target's group learns of the
@@ -202,26 +207,26 @@ namespace KingmakerMountedCombat.Integration
         internal bool HoldsOpeningShell => chargeOwner?.Opening?.TurnBased == true && chargeOwner.Shell?.IsFinished == false;
 
         private ChargeOwner openingTurnOwner;
-        private double openingTurnStarted;
+        private TurnController openingTurn;
+        private double openingTurnHeld;
 
-        private void BeginOpeningTurn(ChargeOwner owner)
+        private void BeginOpeningTurn(ChargeOwner owner, TurnController turn)
         {
             openingTurnOwner = owner;
-            openingTurnStarted = Game.Instance.TimeController.GameTime.TotalSeconds;
+            openingTurn = turn;
+            openingTurnHeld = 0d;
         }
 
         // Native ends the opening turn once its unit has been idle for a moment. The pair is not idle between the ride, the
-        // rider's strike and the mount's. Bounded, so that nothing can hold the turn.
+        // rider's strike, the settling of the charge and the mount's strike. Asked once in every tick in which native would end
+        // the turn. GameTime stands still during a turn, so the bound adds up the ticks themselves.
         internal bool HoldsOpeningTurn(TurnController turn)
         {
-            var owner = openingTurnOwner;
-            if (owner == null || turn == null || turn.Unit != owner.Rider) return false;
-            var elapsed = Game.Instance.TimeController.GameTime.TotalSeconds - openingTurnStarted;
-            if (elapsed >= 0d && elapsed < MountedChargeOpening.TurnHold &&
-                (ReferenceEquals(chargeOwner, owner) && !owner.Ownership.CleanupRequested || ReferenceEquals(drainedCharge, owner) ||
-                    HasStockAttackIntent && IsChargeFollowThroughOrder)) return true;
-            openingTurnOwner = null;
-            return false;
+            if (turn == null || !ReferenceEquals(turn, openingTurn) || openingTurnHeld >= MountedChargeOpening.TurnHold ||
+                !ReferenceEquals(chargeOwner, openingTurnOwner) && !ReferenceEquals(drainedCharge, openingTurnOwner) &&
+                !(HasStockAttackIntent && IsChargeFollowThroughOrder)) return false;
+            openingTurnHeld += Game.Instance.TimeController.GameDeltaTime;
+            return true;
         }
 
         private static bool OpeningPairReady(UnitEntityData rider, UnitEntityData mount, bool delivering)
@@ -264,7 +269,8 @@ namespace KingmakerMountedCombat.Integration
                 InCombat = rider != null && rider.IsInCombat,
                 TurnBasedSetting = opening && TurnBasedSettingOn,
                 PairSharesTurn = settings.EnablePairedActivation,
-                SeveralUnitsSelected = SelectionManager.Instance?.SelectedUnits.Count > 1,
+                // The order was given to the rider alone. What is selected afterwards is native's to judge.
+                SeveralUnitsSelected = chargeOwner == null && SelectionManager.Instance?.SelectedUnits.Count > 1,
                 OpeningDelivery = openingDelivery,
                 OpeningInitiativePending = openingDelivery && OpeningPending(rider, mount),
                 OpeningReady = opening && (!delivering || openingDelivery && HasLiveOpeningCharge(chargeOwner) &&
@@ -402,6 +408,9 @@ namespace KingmakerMountedCombat.Integration
                 "; allowed=" + availability.IsAllowed + "; reason=" + availability.Reason);
             if (!availability.IsAllowed)
             {
+                // The lane was clear at the click and may not be any more once the battle has begun.
+                if (chargeOwner.Opening?.TurnBased == true)
+                    WarnPlayer(MountedChargeSafetyPolicy.PresentPublicReason(availability.Reason), availability.RejectionCode ?? MountedCombatRejectionCode.WrongActionState);
                 return RefuseMountedCharge(availability.Reason, availability.RejectionCode ?? MountedCombatRejectionCode.WrongActionState);
             }
 

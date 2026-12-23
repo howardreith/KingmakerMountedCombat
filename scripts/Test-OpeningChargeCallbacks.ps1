@@ -36,7 +36,7 @@ if(-not$compiler -or -not(Test-Path -LiteralPath $compiler)){throw 'csc.exe not 
 $dir=Join-Path $root ('obj/OpeningCharge/'+[guid]::NewGuid().ToString('N'))
 [void](New-Item -Type Directory -Path $dir)
 [IO.File]::WriteAllText("$dir/probe.cs",$test)
-$files=@('MountedChargePolicy','MountedChargeFollowThrough','MountedChargeRequestPolicy','MountedChargeOwnership','MountedChargeCompensation') |
+$files=@('MountedChargePolicy','MountedChargeSafetyPolicy','MountedChargeFollowThrough','MountedChargeRequestPolicy','MountedChargeOwnership','MountedChargeCompensation') |
     ForEach-Object { Join-Path $domain ($_+'.cs') }
 & $compiler /nologo /langversion:7.3 /warn:0 /target:exe "/out:$dir/probe.exe" "$dir/probe.cs" @files
 if ($LASTEXITCODE) { throw 'Opening callback harness compilation failed' }

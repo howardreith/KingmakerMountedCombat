@@ -36,8 +36,8 @@ namespace TurnBased.Controllers
     {
         public static bool IsInTurnBasedCombat() => Game.Instance.Turn;
         public TurnController CurrentTurn;
-        public UnitEntityData Opener;
-        public bool IsActingSurpriseCommands(UnitEntityData unit) => unit == Opener;
+        public bool Surprise;
+        public bool IsSurprising(UnitEntityData unit) => Surprise;
     }
 }
 namespace Kingmaker.UI.SettingsUI
@@ -78,6 +78,7 @@ namespace Kingmaker
         public GameModes.GameModeType CurrentMode;
         public Game TimeController => this;
         public TimeSpan GameTime;
+        public float GameDeltaTime = 0.5f;
     }
 }
 class Time { public static int frameCount; }
@@ -199,7 +200,7 @@ class NativeSaveEffectBoundary
 class MountedChargeAdmissionFault { public static void FireCleanup(string step) { } }
 enum MountedPairOwnershipState { Active }
 class MountedPairOwner<T,U> { public MountedPairOwnershipState State; }
-enum RelationshipState { Mounted }
+public enum RelationshipState { Mounted }
 class GameMountedRelationshipService
 {
     public RelationshipState State => RelationshipState.Mounted;
@@ -590,14 +591,35 @@ class Controller
         Check(!KeepOpeningCharge(true), "TB opener joins one battle only " + which);
         UpdateChargeCleanup();
         Check(HasChargeOwnership, "TB opener outlives the update between start and turn " + which);
-        // Native decides who opens. With several units selected, or an earlier opener, it is somebody else.
-        game.TurnBasedCombatController.Opener = which == "not the opener" ? Horse : Rider;
+        // Native decides whether there is a surprise round, and who acts first in it.
+        game.TurnBasedCombatController.Surprise = which != "no surprise round";
         game.GameTime = TimeSpan.FromSeconds(4);
-        if (which == "not the opener")
+        if (which == "companion first" || which == "target falls to a companion" || which == "companion blocks the lane")
         {
-            Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Single() == MountedChargeOpening.NoOpeningTurn, "TB opener without the opening turn");
+            Check(iterator.MoveNext() && iterator.Current == null, "TB opener waits for the first turn " + which);
+            game.TurnBasedCombatController.CurrentTurn = new TurnController { Unit = new UnitEntityData(), IsActing = true };
+            for (var second = 5; second < 90; second += 5)
+            {
+                game.GameTime = TimeSpan.FromSeconds(second);
+                if (!iterator.MoveNext() || service.Attempts != 0) throw new Exception("TB opener gave up during a companion's turn");
+            }
+            if (which != "companion first")
+            {
+                if (which == "target falls to a companion") enemy.IsConscious = false; else routeClear = false;
+                Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Count == 1 && Warnings[0].Contains(which == "target falls to a companion" ? "living target" : "obstructed"),
+                    "TB opener ends before its turn is charged: " + which + ": " + string.Join("|",Warnings));
+                settle();
+                Check(!HasChargeOwnership && shell.IsFinished && slots.Standard == null, "TB opener leaves the rider's turn free: " + which);
+                return;
+            }
+            game.TurnBasedCombatController.CurrentTurn = null;
+            game.GameTime = TimeSpan.FromSeconds(95);
+        }
+        if (which == "no surprise round")
+        {
+            Check(!iterator.MoveNext() && service.Delivered == 0 && Warnings.Single() == MountedChargeOpening.NoOpeningTurn, "TB opener without a surprise round");
             settle();
-            Check(!HasChargeOwnership && shell.IsFinished, "TB opener without the opening turn leaves nothing");
+            Check(!HasChargeOwnership && shell.IsFinished, "TB opener without a surprise round leaves nothing");
             return;
         }
         Check(iterator.MoveNext() && iterator.Current == null, "TB opener waits for its turn " + which);
@@ -606,6 +628,9 @@ class Controller
         if (which == "stop") TryDrainChargeOwnership("stop");
         if (which == "never acts")
         {
+            // The clock runs only while no unit has its turn.
+            game.TurnBasedCombatController.CurrentTurn = null;
+            Check(iterator.MoveNext(), "TB opener waits between turns");
             game.GameTime = TimeSpan.FromSeconds(16);
             Check(!iterator.MoveNext() && Warnings.Single() == MountedChargeOpening.NoOpeningTurn && service.Delivered == 0, "TB opener wait is bounded");
             settle(); Check(!HasChargeOwnership && shell.IsFinished, "TB opener bounded wait leaves nothing");
@@ -613,6 +638,7 @@ class Controller
         }
         Rider.CombatState.CanActInCombat = Horse.CombatState.CanActInCombat = true;
         turn.IsActing = true;
+        Check(!HoldsOpeningTurn(turn), "nothing is held before the charge has its turn " + which);
         if (which == "blocked") routeClear = false;
         var delivered = iterator.MoveNext() && iterator.Current != null;
         if (which == "stop" || which == "blocked")
@@ -632,20 +658,25 @@ class Controller
         activeCommand.IsStarted = activeCommand.IsActed = true;
         var finished = chargeOwner;
         activeCommand.IsFinished = true;
+        // The strike's terminal retires the charge before the next update drains it.
+        finished.Ownership.Retire();
+        Check(HoldsOpeningTurn(turn), "opening turn held while the finished charge settles");
         UpdateChargeCleanup();
         Check(!HasChargeOwnership && Finished.Single() == "True:" + MountedChargeFollowThroughPolicy.OrdinaryUpdate && Warnings.Count == 0, "TB opener hands over to the mount");
         drainedCharge = finished;
         var handOver = HoldsOpeningTurn(turn);
         drainedCharge = null; HasStockAttackIntent = IsChargeFollowThroughOrder = true;
         var strike = HoldsOpeningTurn(turn);
-        game.GameTime = TimeSpan.FromSeconds(18);
-        var bounded = !HoldsOpeningTurn(turn);
-        game.GameTime = TimeSpan.FromSeconds(5);
-        Check(handOver && strike && bounded && !HoldsOpeningTurn(turn), "opening turn held through the mount's strike, within its bound");
+        // Game time does not move during a turn; only the ticks do. Four half seconds have been held so far.
+        var ticks = 4;
+        while (ticks < 1000 && HoldsOpeningTurn(turn)) ticks++;
+        HasStockAttackIntent = false;
+        Check(handOver && strike && ticks * 0.5 == MountedChargeOpening.TurnHold && !HoldsOpeningTurn(turn) && !HoldsOpeningTurn(new TurnController { Unit = Rider }),
+            "opening turn held through the mount's strike, within its bound: " + ticks);
     }
     static int Main()
     {
-        foreach (var which in new[] { "opening turn","battle first","real-time order","no battle","target fell","ability ended","mode off","not the opener",
+        foreach (var which in new[] { "opening turn","battle first","real-time order","no battle","target fell","ability ended","mode off","no surprise round","companion first","target falls to a companion","companion blocks the lane",
             "never acts","stop","blocked" })
         {
             Game.Instance = new Game();

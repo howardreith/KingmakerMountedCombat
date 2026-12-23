@@ -157,15 +157,16 @@ prepared, and nothing had been worked out for a paid charge in between.
 1. The ability is paid for and keeps running. Nothing moves yet.
 2. The mod raises the notice the game itself raises when a hostile ability reaches its target. The enemy group learns of the
    rider and the game starts the battle, rolls initiative and chooses the turns.
-3. The game gives the rider the opening turn in the surprise round. The mount is prepared with the rider, as on any shared turn.
+3. The game gives the rider the opening turn in the surprise round. If it gives that place to a companion, the charge waits for
+   the rider's own surprise turn. The mount is prepared with the rider, as on any shared turn.
 4. The ordinary turn-based rules decide the charge again. The mount carries it, the rider strikes, the mount attacks once.
 5. The game ends that turn by itself, as it does for the ordinary Charge. The mod keeps it open only while the ride or one of
-   the two strikes is still under way, for 18 s of game time at most.
+   the two strikes is still under way, and adds 12 s to it at most.
 
 The mod gives no turn, action or initiative and clears no cooldown.
 
-**When it does not open the battle.** Each case ends the order, shows a message and leaves the pair free. A turn that comes
-later is a full one, because the game clears the cooldowns when it prepares it.
+**When it does not open the battle.** Each case ends the order, shows a message and leaves the pair free. Except in the last
+case, a turn that comes later is a full one, because the game clears the cooldowns when it prepares it.
 
 | Case | Message |
 | --- | --- |
@@ -173,12 +174,19 @@ later is a full one, because the game clears the cooldowns when it prepares it.
 | Paired turns are switched off | Refused before the click: only when the rider and the mount share one turn |
 | An enemy notices the party before the ability has started | The battle began before the charge did. Order the charge again on the rider's turn. |
 | No battle begins within 3 s | The charge did not start: no battle began. |
-| The game gives the opening turn to another unit | The charge did not start: the rider did not get the opening turn. Order it again on the rider's turn. |
+| There is no surprise round, or it ends without a turn for the rider | The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn. |
+| A companion acts first and fells the target or blocks the lane | The rule's own message. The rider's turn stays free |
+| The charge becomes impossible at the very moment of the rider's turn | The rule's own message. The game has already charged the action by then, so that turn is spent |
+
+**Who acts first.** The game gives the first place to one unit: the first in its own list that has an unfinished attack or
+ability, or that seems to have just opened a fight. It compares only the seconds of that time, not the minutes, so by itself it
+can pick a companion or the mount about one time in ten. KingmakerBugfixes corrects the comparison. The charge works either way.
 
 **Differences from the ordinary Charge.**
 
 - The ordinary Charge starts running at once and the battle begins when somebody notices it, or at the strike. The mounted one
   begins the battle first and then rides. The enemies are surprised in both cases.
+- Effects that react to an offensive action see two for this charge: the notice and the strike.
 - The notice also ends stealth and ordinary invisibility, so a hidden rider loses them before the ride, not at the strike.
 
 ## Log lines
@@ -239,7 +247,7 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
   `PatchExact` and the installed Harmony, which builds each replacement. A wrong parameter name fails there, so such a mistake
   would stop the mod from starting. Also the checks of section 3, the order sites of section 2 and how a command ends.
 - After 0.2.26, for section 4: `scripts/Test-OpeningChargeCallbacks.ps1` runs the real opener through a simulated battle start and
-  opening turn, and through every way to lose it. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
+  opening turn, behind a companion's turn, and through every way to lose it. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
   section 4's first table and the two notices.
 - `scripts/Test-AssemblyContracts.ps1`: the same three members with return type, parameter types and names, and the icon's field.
 

@@ -16,14 +16,14 @@ namespace KingmakerMountedCombat.Domain
         // The battle has been asked for once.
         public bool Announced { get; set; }
 
-        // Game seconds. Native starts the battle on its next combat tick; a longer wait means that nothing answers the charge.
+        // Seconds. Native starts the battle on its next combat tick; a longer wait means that nothing answers the charge.
         public const double BattleWait = 3d;
-        // The whole opening turn: the ride (six seconds at most), both strikes and their animations.
-        public const double TurnHold = 18d;
+        // All the time native would have ended the opening turn and the charge kept it open: the gaps between ride and strikes.
+        public const double TurnHold = 12d;
 
         public const string BattleBeganFirst = "The battle began before the charge did. Order the charge again on the rider's turn.";
         public const string NoBattle = "The charge did not start: no battle began.";
-        public const string NoOpeningTurn = "The charge did not start: the rider did not get the opening turn. Order it again on the rider's turn.";
+        public const string NoOpeningTurn = "The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn.";
 
         public MountedChargeOpening(object player, object shell, bool turnBased = false)
         {
@@ -32,9 +32,11 @@ namespace KingmakerMountedCombat.Domain
             TurnBased = turnBased;
         }
 
-        public static MountedChargeOpeningTurn DecideTurn(bool riderTurnActing, bool ridersOpeningTurn) =>
+        // Native usually lets the unit that opened the battle act first, but can pass that place to a companion. The rider then
+        // acts later in the same surprise round, and the running ability is still there: native never interrupts it.
+        public static MountedChargeOpeningTurn DecideTurn(bool riderTurnActing, bool riderSurprising) =>
             riderTurnActing ? MountedChargeOpeningTurn.Ready :
-                ridersOpeningTurn ? MountedChargeOpeningTurn.Waiting : MountedChargeOpeningTurn.Lost;
+                riderSurprising ? MountedChargeOpeningTurn.Waiting : MountedChargeOpeningTurn.Lost;
 
         public bool Matches(object currentPlayer, object currentShell) =>
             player != null && shell != null &&
@@ -162,6 +164,28 @@ namespace KingmakerMountedCombat.Domain
         private static MountedChargeAvailability Refuse(string reason, MountedCombatRejectionCode code)
         {
             return new MountedChargeAvailability(false, reason, code);
+        }
+
+        // While a turn-based opener waits for its turn: the reason why its target or lane can no longer be charged, or null. It
+        // must end then. Once native prepares the turn it charges the running ability, whether or not the charge is possible.
+        public static string OpeningObstacle(MountedChargeRequest request)
+        {
+            if (request == null) return null;
+            request.TurnBased = false;
+            request.RiderCanActInCombat = true;
+            var result = Evaluate(request);
+            switch (result.RejectionCode)
+            {
+                case MountedCombatRejectionCode.TargetInvalid:
+                case MountedCombatRejectionCode.TargetNotVisible:
+                case MountedCombatRejectionCode.TargetNotHostile:
+                case MountedCombatRejectionCode.TargetNotAttackable:
+                case MountedCombatRejectionCode.OutsideSupportedRange:
+                case MountedCombatRejectionCode.NoPath:
+                    return result.Reason;
+                default:
+                    return null;
+            }
         }
 
         public static MountedChargeAvailability Evaluate(MountedChargeRequest request)

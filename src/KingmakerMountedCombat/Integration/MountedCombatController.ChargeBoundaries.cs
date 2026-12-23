@@ -50,7 +50,6 @@ namespace KingmakerMountedCombat.Integration
             // Its battle has begun and nothing has moved yet: from here on this is a turn-based charge.
             owner.AdmittedTurnBased = true;
             owner.WaitStarted = null;
-            BeginOpeningTurn(owner);
             return true;
         }
 
