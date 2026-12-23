@@ -78,6 +78,8 @@ namespace KingmakerMountedCombat.Domain
         public bool SamePair, SameCombatMode, RiderTurnLive, MountSharesTurn;
         // A newer player order already owns the pair.
         public bool NewerOrder;
+        // The mount's own attack of opportunity waits in its queue. Its strike after the charge would clear it.
+        public bool MountReactionWaits;
         // What ended the charge's ownership when it was not its own ordinary completion (Stop, a save, an area change).
         public string EndedBy;
     }
@@ -92,6 +94,8 @@ namespace KingmakerMountedCombat.Domain
         public const string OverNewRequest = "charge-over-new-request";
         public const string OverSuccessor = "charge-over-successor";
         public const string OverAutomaticRequest = "charge-over-automatic-request";
+        // An attack of opportunity the game made: no order either, and named apart so that the log can show that it happened.
+        public const string OverReaction = "charge-over-reaction";
 
         // One combat round and a frame's margin: every Standard spent before the charge has recovered by then.
         public const double MaximumWaitSeconds = 6.5d;
@@ -106,13 +110,14 @@ namespace KingmakerMountedCombat.Domain
         public static bool IsNewerOrder(string trigger) => trigger == OverNewRequest || trigger == OverSuccessor;
 
         public static string EndedBy(string trigger) => IsNewerOrder(trigger) || trigger == OrdinaryUpdate || trigger == TerminalSweep ||
-            trigger == OverAutomaticRequest ? null : string.IsNullOrEmpty(trigger) ? "an unnamed boundary" : trigger;
+            trigger == OverAutomaticRequest || trigger == OverReaction ? null : string.IsNullOrEmpty(trigger) ? "an unnamed boundary" : trigger;
 
         public static string SkipReason(MountedChargeFollowThroughFacts facts)
         {
             if (facts.ChargeCancelled) return "the charge was cancelled";
             if (!facts.RiderStrikeDelivered) return "the rider's strike was not delivered";
             if (facts.NewerOrder) return "a newer order";
+            if (facts.MountReactionWaits) return "the mount's own attack of opportunity waits";
             if (facts.EndedBy != null) return "ended by " + facts.EndedBy;
             if (!facts.SamePair) return "the pair is no longer mounted";
             if (!facts.SameCombatMode) return "the combat mode changed";

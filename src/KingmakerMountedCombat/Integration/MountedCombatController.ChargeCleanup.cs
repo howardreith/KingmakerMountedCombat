@@ -114,7 +114,9 @@ namespace KingmakerMountedCombat.Integration
 
         // Nobody ordered it: the brain's own command, or an attack of opportunity the game made. Native queues the latter while
         // the charge's landed strike still plays, so it is often what releases the charge.
-        private static bool IsAutomaticRequest(UnitCommand command) => command?.AiAction != null || command is UnitAttackOfOpportunity;
+        private static string ReleaseTrigger(UnitCommand command, string playersOrder) =>
+            command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest :
+                command is UnitAttackOfOpportunity ? MountedChargeFollowThroughPolicy.OverReaction : playersOrder;
 
         // A charge in flight: not retired, its attack not finished, and its shell not interrupted before delivering one.
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
@@ -166,12 +168,12 @@ namespace KingmakerMountedCombat.Integration
                     case MountedChargeRequestDecision.ReturnToQueue:
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainElseReturnToQueue:
-                        if (TryDrainChargeOwnership(IsAutomaticRequest(command) ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverSuccessor)) break;
+                        if (TryDrainChargeOwnership(ReleaseTrigger(command, MountedChargeFollowThroughPolicy.OverSuccessor))) break;
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainThenRefuse:
                         TryDrainChargeOwnership("charge-over-owned-request"); return false;
                     case MountedChargeRequestDecision.DrainThenPass:
-                        if (!TryDrainChargeOwnership(IsAutomaticRequest(command) ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverNewRequest)) return false;
+                        if (!TryDrainChargeOwnership(ReleaseTrigger(command, MountedChargeFollowThroughPolicy.OverNewRequest))) return false;
                         break;
                 }
             }

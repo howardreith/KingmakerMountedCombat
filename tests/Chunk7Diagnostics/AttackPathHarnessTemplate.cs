@@ -2432,8 +2432,12 @@ namespace Harness
         private void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; LastRejectionCodes = new[] { code }; ShowStockFeedback(); }
         private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }
         /* CONTROLLER_MOVEMENT_FORBIDDEN */
-        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool riderReactionMayWait = false) =>
-            RiderPlayerOperation || riderReactionMayWait && CountForeignQueued(rider, true) + CountForeignQueued(mount, false) != 0;
+        // The charge's hand-over is answered by the production reader of slots and queues; the older fixtures set the answer.
+        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool reactionsMayWait = false) =>
+            RiderPlayerOperation || reactionsMayWait && ReadPlayerOperation(rider, mount, true);
+        internal string LastPlayerOperationDetail;
+        private static string DescribePlayerOperation(UnitEntityData rider, UnitEntityData mount) => "operation";
+        /* CONTROLLER_PLAYER_OPERATION */
         /* CONTROLLER_FOREIGN_QUEUED */
         private bool IsTargetInRiderReach(UnitEntityData target) => false;
         internal void CancelForNewOrder() => RetireOrderForCancel("new stock hostile attack", true);
@@ -6442,7 +6446,8 @@ namespace Harness
             foreach (var turnBased in new[] { true, false })
             foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "horse spent",
                 "horse never ready", "newer player order", "party AI released the charge", "charge replaced by a brain command", "charge cancelled", "Stop before the hand-over",
-                "save released the charge", "strike not delivered", "rider's turn ended", "separate turns", "rider's reaction waits", "player's order waits" })
+                "save released the charge", "strike not delivered", "rider's turn ended", "separate turns", "rider's reaction waits", "player's order waits",
+                "rider's reaction runs", "player's order runs", "mount's reaction waits" })
             {
                 if (turnBased ? kase == "horse never ready" : kase == "rider's turn ended" || kase == "separate turns") continue;
                 var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(3.5f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
@@ -6459,7 +6464,25 @@ namespace Harness
                 if (kase == "horse spent" || kase == "horse never ready") world.Horse.HasStandard = false;
                 if (kase.StartsWith("target fell")) Fall(world.Target);
                 var start = world.Horse.Position;
-                controller.EndCharge(charge, world.Target,
+                // The usual order: the game queues the reaction behind the landed strike and promotes it, and that promotion releases the
+                // charge. The reaction then runs in the rider's own slot while the mount is given its attack.
+                UnitCommand running = kase == "rider's reaction runs" ? new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(world.Target) :
+                    kase == "player's order runs" ? (UnitCommand)new UnitAttack(world.Target) : null;
+                var reactions = Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity.Rules.Count;
+                if (running != null)
+                {
+                    running.Init(world.Rider); world.Rider.Commands.Queue.AddLast(running);
+                    var promotion = UnitCommands.PromotionPrefix;
+                    UnitCommands.PromotionPrefix = command =>
+                    {
+                        if (command == running) controller.EndCharge(charge, world.Target, kase == "rider's reaction runs" ? MountedChargeFollowThroughPolicy.OverReaction :
+                            MountedChargeFollowThroughPolicy.OverSuccessor, MountedAttackEndCause.Unrecorded);
+                        return promotion == null || promotion(command);
+                    };
+                    world.Rider.Commands.RemoveFinishedAndUpdateQueue();
+                    UnitCommands.PromotionPrefix = promotion;
+                }
+                else controller.EndCharge(charge, world.Target,
                     kase == "party AI released the charge" ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : kase == "newer player order" ? MountedChargeFollowThroughPolicy.OverNewRequest :
                         kase == "save released the charge" ? "deferred save" : MountedChargeFollowThroughPolicy.OrdinaryUpdate,
                     kase == "charge cancelled" ? MountedAttackEndCause.Cancelled : kase == "charge replaced by a brain command" ? MountedAttackEndCause.Replaced : MountedAttackEndCause.Unrecorded);
@@ -6474,7 +6497,8 @@ namespace Harness
                 // Still queued behind the landed strike when the pair's own update releases the charge: the game's reaction, or an order.
                 var waiting = kase == "rider's reaction waits" ? new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(world.Target) :
                     kase == "player's order waits" ? (Kingmaker.UnitLogic.Commands.Base.UnitCommand)new UnitAttack(world.Target) : null;
-                if (waiting != null) { waiting.Init(world.Rider); world.Rider.Commands.Queue.AddLast(waiting); }
+                if (kase == "mount's reaction waits") { waiting = new Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity(world.Target); waiting.Init(world.Horse); world.Horse.Commands.Queue.AddLast(waiting); }
+                else if (waiting != null) { waiting.Init(world.Rider); world.Rider.Commands.Queue.AddLast(waiting); }
                 var keptWaiting = true;
                 if (kase == "rider's turn ended") Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Ended;
                 if (kase == "separate turns") controller.SettingsForHarness.EnablePairedActivation = false;
@@ -6483,10 +6507,11 @@ namespace Harness
                     for (var tick = 0; tick < ticks; tick++)
                     {
                         controller.UpdateWithCharge();
-                        keptWaiting &= waiting == null || world.Rider.Commands.Queue.Contains(waiting) && !waiting.IsFinished;
+                        keptWaiting &= (waiting == null || waiting.Executor.Commands.Queue.Contains(waiting) && !waiting.IsFinished) &&
+                            (running == null || world.Rider.Commands.Contains(running) && !running.IsFinished);
                         var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
                         if (horse != null && horse.IsStarted && !horse.IsActed) horse.ActEventDue = true;
-                        NativeTick(world, world.Horse);
+                        if (kase != "mount's reaction waits") NativeTick(world, world.Horse);
                     }
                     controller.UpdateWithCharge();
                 };
@@ -6494,17 +6519,25 @@ namespace Harness
                 var waited = wrappers.Count == 0 && controller.HasStockAttackIntent && controller.Log.Count(line => line.StartsWith("Mounted charge summary")) == 0;
                 if (kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(8); }
                 if (kase == "horse never ready") { Kingmaker.Game.Instance.TimeController.GameTime += TimeSpan.FromSeconds(6.6); drive(2); }
+                if (kase == "rider's reaction runs")
+                {
+                    // Only now does it get its hit: exactly one, and nothing of the mount's attack interrupted or repeated it.
+                    for (var tick = 0; tick < 6; tick++) { if (running.IsStarted && !running.IsActed) running.ActEventDue = true; NativeTick(world, world.Rider); }
+                    keptWaiting &= running.IsFinished && running.Result == UnitCommand.ResultType.Success && Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity.Rules.Count == reactions + 1;
+                }
+                else if (running != null) { running.Interrupt(); world.Rider.Commands.RemoveFinishedAndUpdateQueue(); }
                 var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
                 var ended = !controller.HasStockAttackIntent && !controller.HandOverPending;
                 // Whatever recovers afterwards, the finished order starts nothing more.
                 world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
                 for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
-                if (waiting != null) world.Rider.Commands.Queue.Remove(waiting);
-                var strikes = kase == "target stands" || kase == "rider's reaction waits" || b != null || kase == "horse spent" && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
+                if (waiting != null) waiting.Executor.Commands.Queue.Remove(waiting);
+                keptWaiting &= Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity.Rules.Count == reactions + (kase == "rider's reaction runs" ? 1 : 0);
+                var strikes = kase == "target stands" || kase == "rider's reaction waits" || kase == "rider's reaction runs" || b != null || kase == "horse spent" && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
                 var reasons = new Dictionary<string, string>
                 {
                     { "target fell, nobody in reach", "the target fell and the mount reaches no other enemy" }, { "target out of the horse's reach", "the target is out of the mount's reach" },
-                    { "horse spent", "mount: " }, { "horse never ready", "the mount had no action within a round of the charge" }, { "newer player order", "a newer order" }, { "player's order waits", "a newer order" },
+                    { "horse spent", "mount: " }, { "horse never ready", "the mount had no action within a round of the charge" }, { "newer player order", "a newer order" }, { "player's order waits", "a newer order" }, { "player's order runs", "a newer order" }, { "mount's reaction waits", "the mount's own attack of opportunity waits" },
                     { "charge cancelled", "the charge was cancelled" }, { "Stop before the hand-over", "ended by Stop" }, { "save released the charge", "ended by deferred save" },
                     { "strike not delivered", "the rider's strike was not delivered" }, { "rider's turn ended", "the rider's turn ended" }, { "separate turns", "the mount takes its own separate turn" }
                 };

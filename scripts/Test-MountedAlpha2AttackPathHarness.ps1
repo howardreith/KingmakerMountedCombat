@@ -32,9 +32,8 @@ $lifecyclePath=Join-Path $integration 'PairedActivationLifecycle.cs';$lifecycle=
 $adapterPath=Join-Path $integration 'MountedMovementStateAdapter.cs';$adapter=[IO.File]::ReadAllText($adapterPath)
 $controllerPath=Join-Path $integration 'MountedCombatController.cs';$controller=[IO.File]::ReadAllText($controllerPath)
 $followThrough=[IO.File]::ReadAllText((Join-Path $integration 'MountedCombatController.ChargeFollowThrough.cs'))
-# The harness stands in for HasRiderPlayerOperation, so its two production links around the extracted queue count are pinned here.
+# The harness runs the production HasRiderPlayerOperation where the hand-over asks for it. That the hand-over does ask so is pinned here.
 if(-not$followThrough.Contains('HasRiderPlayerOperation(relationship.Rider, relationship.Mount, true)')){throw 'The hand-over no longer looks past a rider reaction that waits.'}
-if(-not[IO.File]::ReadAllText((Join-Path $integration 'MountedCombatController.cs')).Contains('CountForeignQueued(rider, riderReactionMayWait) + CountForeignQueued(mount, false)')){throw 'The queue count behind HasRiderPlayerOperation changed.'}
 $terminalBranchesPath=Join-Path $integration 'NativeCommandTerminalBranches.cs';$terminalBranches=[IO.File]::ReadAllText($terminalBranchesPath)
 $directInputPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/NativeOrdinaryAttackInput.cs';$directInput=[IO.File]::ReadAllText($directInputPath)
 $encounterPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/CrowdedEncounterObserver.cs'
@@ -203,6 +202,7 @@ $members=[ordered]@{
  'CONTROLLER_RUN_KEEPS_HOLD'=(Extract $controller 'internal bool NativeRunKeepsHold(UnitEntityData owner, UnitCommand command, bool fromQueue, bool doNotClearQueue)')
  # The mount's attack after a charge: the production record, drain hand-over, order identity and summary.
  'CONTROLLER_FOREIGN_QUEUED'=(Extract $controller 'private static int CountForeignQueued(UnitEntityData unit, bool reactionMayWait)')
+ 'CONTROLLER_PLAYER_OPERATION'=((Extract $controller 'private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool reactionsMayWait = false)').Replace('HasRiderPlayerOperation(','ReadPlayerOperation('))
  'CONTROLLER_CHARGE_SLOT'=($followThrough.Substring($followThrough.IndexOf('        private string lastStockChargeSlot, lastMountedChargeSlot;')) -replace '\r?\n    }\r?\n}\s*$','')
  'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -replace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
  'CONTROLLER_COMMIT_PROVISIONAL'=(Extract $controller 'private bool CommitAcceptedProvisional(')

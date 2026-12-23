@@ -3552,7 +3552,7 @@ namespace KingmakerMountedCombat.Integration
                 MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mount?.Commands, stockIntentCommand?.DelegatedMove);
         }
 
-        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool riderReactionMayWait = false)
+        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool reactionsMayWait = false)
         {
             var slots = new List<MountedAutomaticSlotFacts>();
             var raw = rider?.Commands?.Raw;
@@ -3589,7 +3589,7 @@ namespace KingmakerMountedCombat.Integration
                     });
                 }
             }
-            var live = MountedAutomaticAttackPolicy.HasPlayerOperation(slots, CountForeignQueued(rider, riderReactionMayWait) + CountForeignQueued(mount, false));
+            var live = MountedAutomaticAttackPolicy.HasPlayerOperation(slots, CountForeignQueued(rider, reactionsMayWait) + CountForeignQueued(mount, reactionsMayWait));
             // F4 decision snapshot (r03 Hold stall): the exact operations that made this predicate true, overwritten only
             // when it is true, so a refusal can always be attributed to a named command.
             if (live)
@@ -3644,8 +3644,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Native Run can queue the pair's own command behind a running one: that is the intent itself, not a newer order.
-        // A rider's waiting attack of opportunity is no order either, but any later Run on the rider clears it: only a caller
-        // that goes on to command the mount alone may look past it.
+        // A waiting attack of opportunity is no order either, but any later Run on its unit clears it. The charge's hand-over may
+        // look past it: it goes on to command the mount alone, and judges a reaction the mount itself waits for by its own name.
         private static int CountForeignQueued(UnitEntityData unit, bool reactionMayWait)
         {
             var queue = unit?.Commands?.Queue;

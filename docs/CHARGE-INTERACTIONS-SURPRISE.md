@@ -149,7 +149,7 @@ Paired activation prepared: … ;native-preparations=2;riderRestricted=True(surp
 Mounted player action unavailable: action=MountedCharge; caster=…; shown=…; evaluator=…; inCombat=…; turnBased=…; surprise=…; riderTurn=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; mountMoved=…; mountIdle=….
 Mounted charge slot decision: caster=…; ability=stock|mounted; native=…; standardUsable=…; usable=…; surprising=…; actingSurprise=…; frame=N.
 Mounted charge slot click: caster=…; mountedAbility=…; available=…; usable=…; targeting=…; turnBased=…; surprising=…; actingSurprise=…; frame=N.
-Charge ownership barrier: … ;committed=…;shellStarted=…;shellResult=…; …
+Charge ownership barrier: … ;trigger=…|charge-over-reaction|charge-over-automatic-request|charge-over-new-request|charge-over-successor;committed=…;shellStarted=…;shellResult=…; …
 Mounted charge target rejected: casterId=…; targetId=…; turnBased=…; surprise=…; ownShell=…; riderStandardCooldown=…; distance=…; minimum=…; maximum=…; straight=…; landingBlocked=…; allowed=…; check=…; reason=…; shown=…; frame=N.
 Mounted interaction decision: part=…; type=…; command=…; origin=player|party-ai|cutscene|unmarked; decision=carried|deferred|native|declined; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; radius=…; frame=N.
 Mounted interaction decision: part=StandardDoor; … ; command=MountedDoorInteractionCommand; … ; outcome=door; …
@@ -172,7 +172,7 @@ With a gamepad, a Direct interaction chosen from the object's label is not logge
   still ending, counted as a newer order, so the mount's attack was skipped with `reason=a newer order`. Now the mount
   attacks, and the reaction stays with the game: it is neither cancelled nor repeated.
 - A second reaction of the mount's own, still waiting when the charge is released, does skip the attack: the attack's order
-  would clear that reaction. This is rare.
+  would clear that reaction. This is rare. The log then reads `reason=the mount's own attack of opportunity waits`.
 - An order the player queues during the charge strike can be dropped by the game itself when a reaction then starts. The mount
   attacks in that case. Give the order again.
 - With a reach weapon the pair stops at the rider's reach. If the mount is then out of its own reach, its attack is skipped
@@ -246,6 +246,10 @@ Use a disposable save. After each step look for the quoted line in the log.
    `origin=carried-past-fallen-target` in the first case. In the second, `mountStrike=skipped; reason=the target fell and the
    mount reaches no other enemy`. The turn can be ended normally both times.
 3. **Charge, real time.** Repeat step 1 in real time. *Pass:* the same single mount attack, perhaps after a short wait.
+   Then charge into a group, so that an enemy next to the rider moves, shoots or casts while the strike lands. A reach weapon makes
+   this more likely. *Pass:* the rider makes its attack of opportunity once and the summary reads `mountStrike=issued(…)`. If the
+   reaction released the charge, the barrier line reads `trigger=charge-over-reaction`. *In 0.2.26* the same moment reads
+   `mountStrike=skipped; reason=a newer order`. That is the known limit, not a new fault.
 4. **Surprise round.** In turn-based mode start a fight so that the rider gets a surprise turn. *Pass:* the activation line
    has `riderRestricted=True(surprise round)`, Mounted Charge can be used, and step 1's summary appears with
    `restrictedTurn=True` and `mountStrike=issued(…)`. *Fail:* `Mounted player action unavailable: action=MountedCharge` with

@@ -494,7 +494,7 @@ class Controller
         if (queued) slots.Queue.AddLast(request);
         activeCommand.IsFinished = true;
         if (queued) slots.Promote(); else Check(AdmitChargeCommand(slots,request), "request runs after the charge " + which);
-        var expected = which != "player" ? MountedChargeFollowThroughPolicy.OverAutomaticRequest :
+        var expected = which == "reaction" ? MountedChargeFollowThroughPolicy.OverReaction : which == "brain" ? MountedChargeFollowThroughPolicy.OverAutomaticRequest :
             queued ? MountedChargeFollowThroughPolicy.OverSuccessor : MountedChargeFollowThroughPolicy.OverNewRequest;
         Check(Finished.Count == 1 && Finished[0] == "True:" + expected && !HasChargeOwnership && (!queued || slots.Standard == request) &&
             MountedChargeFollowThroughPolicy.IsNewerOrder(expected) == (which == "player"),
