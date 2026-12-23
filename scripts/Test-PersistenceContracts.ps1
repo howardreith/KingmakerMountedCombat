@@ -233,6 +233,7 @@ public static class KmcPersistenceContractProbe
         Func<string,object,bool> ticks=(controller,unit)=>(bool)type("Kingmaker.Controllers.Units."+controller).GetMethod("ShouldTickOnUnit",flags)
             .Invoke(blank(type("Kingmaker.Controllers.Units."+controller)),new[]{unit});
 
+        var effect0=candidate.GetType("KingmakerMountedCombat.Integration.NativeSaveEffectBoundary",true);
         var corpse=actor("Dead",true);var stranded=swing(attackType,corpse,true);
         interruptAll.Invoke(commands(corpse),new object[]{false});
         Check(running(stranded) && ReferenceEquals(raw(corpse).GetValue((int)commandType.GetProperty("Type").GetValue(stranded,null)),stranded),
@@ -242,12 +243,17 @@ public static class KmcPersistenceContractProbe
         var fallen=actor("Dead",false);var retried=swing(attackType,fallen,true);
         Check(!ticks("UnitActionController",fallen) && ticks("UnitLifeController",fallen),
             "a dead unit that is not finally dead still gets its native death interruption every tick");
+        var describe=effect0.GetMethod("ConditionOfCommand",BindingFlags.Static|BindingFlags.NonPublic);
+        var corpseLine=(string)describe.Invoke(null,new object[]{stranded,false});var fallenLine=(string)describe.Invoke(null,new object[]{retried,false});
+        Check(corpseLine.Contains("life=Dead; finallyDead=True; inGame=") && corpseLine.Contains("; actionTick=False; awake=") && corpseLine.Contains("; body=<no view>") && fallenLine.Contains("finallyDead=False"),
+            "a held save's line names life, presence and the native action controller's own decision: "+corpseLine);
         var retriedHandle=commandType.GetProperty("Animation").GetValue(retried,null);
 
         var effect=candidate.GetType("KingmakerMountedCombat.Integration.NativeSaveEffectBoundary",true);
         var settle=effect.GetMethod("CommandNeedsSettlement",BindingFlags.Static|BindingFlags.NonPublic);
         Func<object,bool> holds=c=>(bool)settle.Invoke(null,new[]{c});
         var living=actor("Conscious",false);var live=swing(attackType,living,true);
+        Check(((string)describe.Invoke(null,new object[]{live,false})).Contains("; actionTick=True; "),"a living unit's line says that the native action controller accepts it");
         Check(holds(live),"a living unit's attack with the same visible state still holds the save");
         Check(holds(swing(attackType,actor("Unconscious",false),true)),"an unconscious unit's running attack still holds the save");
         Check(holds(retried),"a dead unit's attack holds the save while native death still settles it");
@@ -306,6 +312,14 @@ public static class KmcPersistenceContractProbe
         Check(step.MetadataToken==0x0600BEF3 && catches.Length==1 && catches[0].CatchType==typeof(Exception) &&
             il[catches[0].HandlerOffset+catches[0].HandlerLength-2]==0xFE && il[catches[0].HandlerOffset+catches[0].HandlerLength-1]==0x1A,
             "native SaveRoutine rethrows from its only catch, the header block; it does not swallow the failure");
+        var headers=new System.Collections.Generic.List<int>();
+        for(var i=0;i+4<il.Length;i++) if(il[i]==0x72 && il[i+4]==0x70)
+        { try{ if(step.Module.ResolveString(BitConverter.ToInt32(il,i+1))=="header") headers.Add(i); }catch(ArgumentException){} }
+        var written=-1;
+        for(var i=headers.Count==1?headers[0]+5:il.Length;written<0 && i+4<il.Length;i++) if(il[i]==0x6F)
+        { try{ if(step.Module.ResolveMethod(BitConverter.ToInt32(il,i+1)).Name=="SaveJson") written=i; }catch(ArgumentException){} }
+        Check(headers.Count==1 && headers[0]>=catches[0].TryOffset && written>headers[0] && written+5<=catches[0].TryOffset+catches[0].TryLength,
+            "the one native header write, where Mounted Combat's hook runs, stands inside that rethrowing block");
         var update=RouteCalls(read,native.GetType("Kingmaker.EntitySystem.Persistence.LoadingProcess",true).GetMethod("Update",flags));
         var report=native.GetType("Kingmaker.Runner",true).GetMethod("ReportException",BindingFlags.Static|BindingFlags.Public);
         Check(RouteIndex(update,m=>m.Name=="Clear")>=0 && RouteIndex(update,m=>m.Name=="ReportException")>=0 &&

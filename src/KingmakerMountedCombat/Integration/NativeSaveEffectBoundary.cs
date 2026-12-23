@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -7,6 +8,7 @@ using Kingmaker.Controllers.Projectiles;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Parts;
 
@@ -116,6 +118,19 @@ namespace KingmakerMountedCombat.Integration
         // delivers nothing. It raises native events, so the caller must read the world again afterwards.
         internal static void EndStrandedCommands(UnitEntityData unit) => unit.Commands.InterruptAll(IsStrandedByFinalDeath);
 
+        // X05: the first blow of a battle, struck by or at the party. Party combat begins only once the other side notices,
+        // and a blow that is held is never noticed, so waiting for the combat flag would keep the battle from starting.
+        // A spell aimed at a place counts when it harms enemies; aimed at a unit, only when that unit is an enemy.
+        internal static bool OpensBattle(UnitCommand command)
+        {
+            var executor = command.Executor;
+            var target = command.TargetUnit;
+            if (executor == null || !executor.IsPlayerFaction && (target == null || !target.IsPlayerFaction)) return false;
+            if (command is UnitAttack) return target != null;
+            return command is UnitUseAbility cast && cast.Spell != null &&
+                (target != null ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful);
+        }
+
         // Native reaction debt is charged when Run queues this command, before
         // Start. It must be allowed to deliver before a save can snapshot it.
         internal static bool MayStartDuringWait(UnitCommand command) =>
@@ -173,11 +188,39 @@ namespace KingmakerMountedCombat.Integration
             (command is MountedPairAttackCommand mounted ? "; mountedNativeSequence=" + mounted.NativeSequenceStarted : string.Empty) +
             "; " + DescribeLife(command.Executor);
 
-        // X05: whether anything can still tick the executor's command. The incident's log could not tell.
+        // X05: whether anything can still tick the executor's command. The incident's log could not tell. A command advances
+        // only if the unit is awake (UnitActionController visits no other), the controller's own test accepts it, and its body
+        // is neither under physics control nor getting up.
         private static string DescribeLife(UnitEntityData executor)
         {
             var state = executor?.Descriptor?.State;
-            return state == null ? "life=<none>" : "life=" + state.LifeState + "; finallyDead=" + state.IsFinallyDead;
+            if (state == null) return "life=<none>";
+            var life = "life=" + state.LifeState + "; finallyDead=" + state.IsFinallyDead + "; inGame=" + executor.IsInGame;
+            try { life += "; actionTick=" + ActionTick.Accepts(executor); } catch (Exception) { life += "; actionTick=<unknown>"; }
+            try { life += "; awake=" + IsAwake(executor); } catch (Exception) { life += "; awake=<unknown>"; }
+            try { return life + "; body=" + DescribeBody(executor); } catch (Exception) { return life + "; body=<unknown>"; }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsAwake(UnitEntityData unit) => Game.Instance.State.AwakeUnits.Contains(unit);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string DescribeBody(UnitEntityData unit)
+        {
+            var view = unit.View;
+            if (ReferenceEquals(view, null)) return "<no view>";
+            return view.RigidbodyController && view.RigidbodyController.IsControllingRigidbody ? "physics" : view.IsGetUp ? "gettingUp" : "free";
+        }
+
+        // The native decision itself, which reads the unit and nothing else. Its own class: a changed signature may only cost
+        // this text.
+        private static class ActionTick
+        {
+            private static readonly Func<UnitEntityData, bool> Test = (Func<UnitEntityData, bool>)Delegate.CreateDelegate(
+                typeof(Func<UnitEntityData, bool>), new Kingmaker.Controllers.Units.UnitActionController(),
+                typeof(Kingmaker.Controllers.Units.UnitActionController).GetMethod("ShouldTickOnUnit",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+            internal static bool Accepts(UnitEntityData unit) => Test(unit);
         }
 
         internal static string SummarizeAbility(AbilityExecutionProcess process)

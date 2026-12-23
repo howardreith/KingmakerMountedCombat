@@ -119,7 +119,8 @@ __OUTCOME_PROPERTY__
         internal static void ReportFailedNativeLoading(Exception exception) { NativeLoadingFailures.Add(exception.Message); }
     }
 
-    class BridgePersistence { internal bool Enabled = true, CombatRestorationPending; }
+    // The opening attack runs on the actual route in StrandedCommandTemplate.cs.
+    class BridgePersistence { internal bool Enabled = true, CombatRestorationPending; internal bool YieldToOpeningAttack(UnitCommand command) => false; }
     class BridgeControls { internal bool OwnsUnsettledRelationshipShell(UnitCommand command) => false; }
     class BridgeTurn { internal bool MayStartNativePreparationDuringSave(UnitCommand command) => false; }
     static class PatchBridge

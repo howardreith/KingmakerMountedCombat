@@ -130,6 +130,15 @@ namespace KingmakerMountedCombat.Integration
             partyFighting = fighting;
         }
 
+        // X05: whether a held order opens a battle. It then begins here, before native code has noticed: every request made
+        // before it is overtaken, and the order may start. A save requested during combat keeps its hold in that battle.
+        internal bool YieldToOpeningAttack(UnitCommand command)
+        {
+            if (Game.Instance?.Player?.IsInCombat != false || !NativeSaveEffectBoundary.OpensBattle(command)) return false;
+            battlesBegun++;
+            return true;
+        }
+
         // X05: readiness for the snapshot itself. The effects above do not wait for a finally dead unit's stranded command,
         // but the snapshot leaves commands out, so none of them may still be resumable. Read only. A disabled mod ends
         // nothing (RetireStrandedCommands), so it does not refuse a save for a stranded command either.

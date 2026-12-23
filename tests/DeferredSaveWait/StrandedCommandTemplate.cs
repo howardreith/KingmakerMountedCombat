@@ -32,7 +32,7 @@ namespace KingmakerMountedCombat.Integration
     class UnitCommand
     {
         internal enum ResultType { None, Success, Interrupt }
-        internal UnitEntityData Executor;
+        internal UnitEntityData Executor, TargetUnit;
         internal int Slot;
         internal bool IsStarted, IsActed, IsFinished;
         internal ResultType Result;
@@ -52,7 +52,15 @@ namespace KingmakerMountedCombat.Integration
     class UnitMoveContiniously : UnitCommand { }
     class UnitAttack : UnitCommand { }
     class UnitAttackOfOpportunity : UnitCommand { }
-    class AbilityData { }
+    enum AbilityEffectOnUnit { None, Harmful, Helpful }
+    class BlueprintAbility { internal AbilityEffectOnUnit EffectOnEnemy; }
+    class AbilityData { internal BlueprintAbility Blueprint = new BlueprintAbility(); }
+    // Isolated automation: a write lease that only a worker's end, or a refusal, gives back.
+    static class NativePersistenceIsolation
+    {
+        internal static readonly HashSet<SaveInfo> Leases = new HashSet<SaveInfo>();
+        internal static void ObserveWorkerComplete(SaveInfo save) { Leases.Remove(save); }
+    }
     class Ability { internal AbilityData Data; }
     class UnitPartTouch { internal Ability Ability; }
     class UnitUseAbility : UnitCommand { internal AbilityData Spell; }
@@ -100,6 +108,8 @@ namespace KingmakerMountedCombat.Integration
         internal readonly UnitDescriptor Descriptor = new UnitDescriptor();
         internal readonly UnitCommands Commands = new UnitCommands();
         internal UnitPartTouch Touch;
+        internal bool IsPlayerFaction, Neutral;
+        internal bool IsEnemy(UnitEntityData unit) => !Neutral && !unit.Neutral && IsPlayerFaction != unit.IsPlayerFaction;
         internal UnitEntityData(string name) { Name = name; }
         internal T Get<T>() where T : class => Touch as T;
         internal TCommand Run<TCommand>(TCommand command, int slot = 0) where TCommand : UnitCommand
@@ -193,7 +203,7 @@ namespace KingmakerMountedCombat.Integration
             var isNew = !requested.IsActuallySaved;
             LoadingProcess.Instance.LockedNotification = true;
             var prepared = new SaveInfo { Type = requested.Type, Name = requested.Name, FolderName = System.IO.Path.Combine(Root, "new-" + ++Sequence + ".zks") };
-            PatchBridge.Persistence.ObservePreparedSave(prepared);
+            PatchBridge.Persistence.ObservePreparedSave(prepared); NativePersistenceIsolation.Leases.Add(prepared);
             Saves.Remove(requested); Saves.Add(prepared);
             if (requested.Type == SaveInfo.SaveType.Auto) yield return null;
             try { prepared.Saver.SaveJson("header", "{}"); }
@@ -214,7 +224,7 @@ namespace KingmakerMountedCombat.Integration
                 NativeMountedArchiveCommit.CommitCount++;
                 Warnings.Add("GameSaved");
             }
-            LoadingProcess.Instance.LockedNotification = false;
+            LoadingProcess.Instance.LockedNotification = false; NativePersistenceIsolation.ObserveWorkerComplete(prepared);
             yield return null;
         }
     }
@@ -423,7 +433,7 @@ __SCOPE_TYPE__
         static void Reset()
         {
             Game.Instance = new Game(); LoadingProcess.Instance = new LoadingProcess(); save = PatchBridge.Persistence = new Persistence(); Ended.Clear();
-            NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0;
+            NativePersistenceIsolation.Leases.Clear(); NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0;
             NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = null; NativeSaveEffectBoundary.FailDescription = false;
         }
         static void Frames(int count) { for (var i = 0; i < count; i++) Game.Instance.Frame(); }
@@ -437,6 +447,7 @@ __SCOPE_TYPE__
             True(Game.Instance.MainMenu == null, because + ": returned to the main menu: " + Game.Instance.MainMenu);
             True(save.Failures.Count == 1 && save.Failures[0].StartsWith("Save was not written"), because + ": failures " + string.Join(" | ", save.Failures));
             True(request.Archive == "previous archive" && manager.Saves.Count == 1 && ReferenceEquals(manager.Saves[0], request.Save), because + ": the previous archive or its listing changed");
+            True(NativePersistenceIsolation.Leases.Count == 0, because + ": the isolated write lease was kept");
             True(save.Idle && Admitted() && !LoadingProcess.Instance.LockedNotification, because + ": something stayed held");
         }
         static void True(bool condition, string message) { if (!condition) throw new Exception(message); }
@@ -796,6 +807,48 @@ __SCOPE_TYPE__
                         var request = save.Request(type); Frames(frames); save.FenceRefused = true; Frames(10);
                         save.FenceRefused = false; Refused(request, type + " after " + frames + " frame(s)"); save.Failures.Clear(); save.Snapshot();
                     }
+            });
+            // Review of e924463f: the party opens the battle itself, and nobody has noticed yet.
+            Func<string, UnitEntityData, UnitEntityData, UnitCommand> order = (kind, by, at) =>
+            {
+                var command = kind == "attack" ? new UnitAttack() : kind == "other" ? new UnitCommand() : (UnitCommand)new UnitUseAbility { Spell = new AbilityData() };
+                if (kind == "harmful") ((UnitUseAbility)command).Spell.Blueprint.EffectOnEnemy = AbilityEffectOnUnit.Harmful;
+                command.Executor = by; command.TargetUnit = at; return command;
+            };
+            Check("the party's opening blow starts at once and retires every exploration save made before it", () =>
+            {
+                foreach (var kind in new[] { "attack", "attack neutral", "attacked", "harmful", "harmful at a place", "touch" })
+                    foreach (var settledFirst in new[] { false, true })
+                    {
+                        Reset();
+                        var hero = Unit("hero"); hero.IsPlayerFaction = true; var foe = Unit("foe"); foe.Neutral = kind == "attack neutral";
+                        if (!settledFirst) NativeSaveEffectBoundary.Projectile = new object();
+                        var first = save.Request(SaveInfo.SaveType.Quick); var queued = save.Request(SaveInfo.SaveType.Auto);
+                        if (!settledFirst) Frames(3);
+                        True(!Admitted() && !PatchMethods.SaveCommandStartPrefix(order("other", hero, foe)), kind + ": precondition");
+                        True(PatchMethods.SaveCommandStartPrefix(order(kind.Split(' ')[0].Replace("attacked", "attack"), kind == "attacked" ? foe : hero,
+                            kind == "attacked" ? hero : kind == "harmful at a place" ? null : foe)), kind + ": the opening blow was held");
+                        True(Admitted(), kind + ": the rest of the party stayed held");
+                        NativeSaveEffectBoundary.Projectile = null; Frames(20);
+                        True(!first.Succeeded && !queued.Succeeded && Game.Instance.SaveManager.Snapshots == 0 && save.Failures.Count == 2 && save.Failures.All(f => f.Contains("combat began")) &&
+                            save.Idle && Game.Instance.MainMenu == null && NativePersistenceIsolation.Leases.Count == 0, kind + ": " + string.Join(" | ", save.Failures));
+                        Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true); save.Failures.Clear(); save.Snapshot();
+                    }
+            });
+            Check("orders that open no battle stay held and cost the save nothing", () =>
+            {
+                var hero = Unit("hero"); hero.IsPlayerFaction = true; var friend = Unit("friend"); friend.IsPlayerFaction = true; var foe = Unit("foe"); var other = Unit("other");
+                NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
+                foreach (var command in new[] { order("other", hero, foe), order("helpful", hero, null), order("harmful", hero, friend), order("harmful", hero, hero), order("attack", foe, other), order("harmful", foe, null), order("attack", hero, null) })
+                    True(!PatchMethods.SaveCommandStartPrefix(command), "admitted " + command.GetType().Name + " by " + command.Executor.Name);
+                NativeSaveEffectBoundary.Projectile = null; Frames(10); True(request.Succeeded && save.Failures.Count == 0, "the save was lost");
+            });
+            Check("a save made during combat keeps its hold on that battle's attacks", () =>
+            {
+                var hero = Unit("hero"); hero.IsPlayerFaction = true; Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true);
+                NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
+                True(!PatchMethods.SaveCommandStartPrefix(order("attack", hero, Unit("foe"))), "a deliberate combat save lost its hold");
+                NativeSaveEffectBoundary.Projectile = null; Frames(10); True(request.Succeeded, "the combat save was lost");
             });
             Check("a failed travel autosave reports once, claims nothing and leaves the area unload queued", () =>
             {

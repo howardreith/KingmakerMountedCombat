@@ -160,7 +160,7 @@ __BASELINE_METHOD__
             try { noWorld.EvaluateSaveEffects(); } catch (InvalidOperationException) { candidateThrew = true; }
             if (!baselineThrew || !candidateThrew) { failures++; Console.WriteLine("FAIL no-world refusal baseline=" + baselineThrew + " candidate=" + candidateThrew); }
             Console.WriteLine((failures == 0 ? "PASS" : "FAIL") + " readiness equivalence against baseline 61519031 over " + combinations +
-                " term combinations plus the no-world refusal; failures=" + failures);
+                " term combinations plus the no-world refusal; the command predicate is a stand-in, so this covers the order of the terms only; failures=" + failures);
             return failures == 0 ? 0 : 1;
         }
     }

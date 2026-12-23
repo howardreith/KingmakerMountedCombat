@@ -75,6 +75,9 @@
       "any failure while Mounted Combat prepares its part refuses only that save, fence=True",
       "a failure after the capture, or while its own error cannot be logged, still restores the previous save",
       "a fence lost between admission and the header refuses only that save",
+      "the party's opening blow starts at once and retires every exploration save made before it",
+      "orders that open no battle stay held and cost the save nothing",
+      "a save made during combat keeps its hold on that battle's attacks",
       "a failed travel autosave reports once, claims nothing and leaves the area unload queued"
     ]
   },
@@ -126,7 +129,8 @@
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=False",
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
-        "stranded: a fence lost between admission and the header refuses only that save"
+        "stranded: a fence lost between admission and the header refuses only that save",
+        "stranded: the party's opening blow starts at once and retires every exploration save made before it"
       ]
     },
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
@@ -165,7 +169,8 @@
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=False",
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
-        "stranded: a fence lost between admission and the header refuses only that save"
+        "stranded: a fence lost between admission and the header refuses only that save",
+        "stranded: the party's opening blow starts at once and retires every exploration save made before it"
       ]
     },
     "af4108c6d7116d011b439f2575fdfc4426721784": {
@@ -200,7 +205,8 @@
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=False",
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
         "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
-        "stranded: a fence lost between admission and the header refuses only that save"
+        "stranded: a fence lost between admission and the header refuses only that save",
+        "stranded: the party's opening blow starts at once and retires every exploration save made before it"
       ]
     }
   }

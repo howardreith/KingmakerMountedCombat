@@ -141,7 +141,8 @@ function Get-StrandedSource([hashtable]$Text) {
         (Get-ActualMember $plain.effect 'internal static bool IsCommittedTouchDelivery(UnitCommand command)'),
         (Get-MemberOr $plain.effect 'internal static bool IsStrandedByFinalDeath(UnitCommand command)' ''),
         (Get-MemberOr $plain.effect 'internal static UnitCommand[] StrandedCommands(UnitEntityData unit)' ''),
-        (Get-MemberOr $plain.effect 'internal static void EndStrandedCommands(UnitEntityData unit)' '')) -join [Environment]::NewLine
+        (Get-MemberOr $plain.effect 'internal static void EndStrandedCommands(UnitEntityData unit)' ''),
+        (Get-MemberOr $plain.effect 'internal static bool OpensBattle(UnitCommand command)' '')) -join [Environment]::NewLine
     if ($ProductionCommit) {
         # Members of the earlier repair commits, absent since.
         foreach ($earlier in @('internal static UnitCommand FirstStrandedCommand(UnitEntityData unit)', 'internal static int RetireStrandedCommands(UnitEntityData unit)')) {
@@ -166,7 +167,7 @@ function Get-StrandedSource([hashtable]$Text) {
         Replace('__EVALUATE_METHOD__', ((Get-ActualMember $plain.defer 'internal SaveReadiness EvaluateSaveEffects()') + [Environment]::NewLine +
             (Get-MemberOr $plain.defer 'internal SaveReadiness EvaluateSnapshotReadiness()' ''))).
         Replace('__RETIRE_METHOD__', (Get-MemberOr $plain.defer $retire '')).
-        Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $plain.defer)).
+        Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $plain.defer) + [Environment]::NewLine + (Get-MemberOr $plain.defer 'internal bool YieldToOpeningAttack(UnitCommand command)' '')).
         Replace('__DEFER_METHODS__', (Get-MemberOr $plain.defer 'private static IEnumerator<object> AdmitNativeSave(' '') + [Environment]::NewLine + (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
             'internal SaveWaitOutcome? LastSaveWaitOutcome', 'private void RequireChargeSaveBarrier(SaveScope scope)')))
     if ($source -match '__[A-Z_]+__') { throw 'An unspliced placeholder remains in the stranded-command harness.' }
@@ -250,7 +251,7 @@ $mutations = @(
        cases = @('queued requests during the menu each retire with their own named refusal and nothing holds afterwards', 'native cancellation while waiting reports Cancelled and releases the fence, pause and hold') }
     @{ id = 'D5-observer-not-contained'; file = 'defer'; old = 'catch { /* An unloggable observation leaves the save decision untouched. */ }'; new = 'catch { throw; }'
        cases = @('a failing logger changes no refusal, outcome, fence or pause') }
-    @{ id = 'D6-hold-ignores-wait'; file = 'patch'; old = '!NativeDeferredSave.HoldsCommands(LoadingProcess.Instance)) &&'; new = 'true) &&'
+    @{ id = 'D6-hold-ignores-wait'; file = 'patch'; old = '!NativeDeferredSave.HoldsCommands(LoadingProcess.Instance)'; new = 'true'
        cases = @('a menu opened during the wait refuses before serialization and names the menu and the blocker') }
     @{ id = 'D7-queue-time-counted-as-waiting'; file = 'defer'; old = 'new SaveWaitObservation(request, label, wrappedAt, now)'; new = 'new SaveWaitObservation(request, label, wrappedAt, wrappedAt)'
        cases = @('a request queued 20 s then waiting 30.01 s times out with active-wait times and its blocker named') }
@@ -322,6 +323,16 @@ $strandedMutations = @(
        cases = @('a failure after the capture, or while its own error cannot be logged, still restores the previous save') }
     @{ id = 'S29-lost-fence-reaches-the-main-menu'; file = 'defer'; old = 'throw new CompletedSaveFailureException("Save was not written: charge'; new = 'throw new InvalidOperationException("Save was not written: charge'
        cases = @('a fence lost between admission and the header refuses only that save') }
+    @{ id = 'S30-opening-blow-held'; file = 'patch'; old = ' || PatchBridge.Persistence.YieldToOpeningAttack(__instance)'; new = ''
+       cases = @("the party's opening blow starts at once and retires every exploration save made before it") }
+    @{ id = 'S31-opening-blow-overtakes-nothing'; file = 'defer'; old = '!NativeSaveEffectBoundary.OpensBattle(command)) return false;'; new = '!NativeSaveEffectBoundary.OpensBattle(command)) return false; return true;'
+       cases = @("the party's opening blow starts at once and retires every exploration save made before it") }
+    @{ id = 'S32-combat-save-yields-to-its-own-battle'; file = 'defer'; old = 'Game.Instance?.Player?.IsInCombat != false || '; new = ''
+       cases = @("a save made during combat keeps its hold on that battle's attacks") }
+    @{ id = 'S33-every-spell-opens-a-battle'; file = 'effect'; old = '(target != null ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful);'; new = 'true;'
+       cases = @('orders that open no battle stay held and cost the save nothing') }
+    @{ id = 'S34-isolated-lease-kept'; file = 'service'; old = 'NativePersistenceIsolation.ObserveWorkerComplete(scope.Prepared);'; new = ';'
+       cases = @('any failure while Mounted Combat prepares its part refuses only that save, fence=False') }
     @{ id = 'S14-header-trusts-the-wait'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))'; new = 'if (!AcquireWorldSaveFence(scope))'
        cases = @('a world unsettled between the wait and the header refuses only that Quick save', 'a stranded attack that appears after the wait is never ended at the header, only refused') }
     @{ id = 'S15-header-skips-stranded'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready ||'; new = 'if (!SaveEffectsReady() ||'

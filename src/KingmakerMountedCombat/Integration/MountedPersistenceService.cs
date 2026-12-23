@@ -163,6 +163,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 try { NativeRefusedSaveRecovery.Restore(Game.Instance?.SaveManager, scope.Requested, scope.Prepared); }
                 catch (Exception error) { logger.Exception("A refused save could not be taken back out of the native save list", error); }
+                // Isolated automation only: no worker will end this write, so its lease ends here.
+                NativePersistenceIsolation.ObserveWorkerComplete(scope.Prepared);
             };
             var scoped = new ScopedEnumerator<object>(TrackNativeSave(routine, scope), () =>
             {
