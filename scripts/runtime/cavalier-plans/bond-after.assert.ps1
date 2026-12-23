@@ -76,7 +76,8 @@ function Assert-BondState($State, [int]$Paladin, [bool]$Active, $Row) {
         !(Test-KmcPlanInteger $State.experience) -or $State.experience -lt 0 -or
         !(Test-KmcPlanInteger $State.petExperience) -or $State.petExperience -lt 0) { throw "$where invalid frame or XP." }
     Assert-BondList $State.owned @($horse) "$where owned pets"
-    if (@($State.horses) -cnotcontains $horse) { throw "$where does not hold his Horse in the world." }
+    # The fixture's other Horse stands beside his. The list itself must stay as it was before the Paladin levels.
+    foreach ($known in $horse, $Run.units.ownerMount.id) { if (@($State.horses) -cnotcontains $known) { throw "$where does not hold his Horse and the owner's in the world." } }
     Assert-BondList $State.horses @((Get-KmcPlanRow $Run 'divine').result.baseline.horses) "$where Horses in the world"
     if ($State.sources -isnot [array] -or $State.sources.Count -ne 1) { throw "$where must have a single pet source." }
     Assert-BondFields $State.sources[0] @{ fact='b9cfcda10883b8e6a33f85f7ba829127'; pet=$horse; rank='1670990255e4fe948a863bafd5dbda5d' } "$where source"

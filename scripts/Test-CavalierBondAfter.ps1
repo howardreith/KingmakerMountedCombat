@@ -78,6 +78,7 @@ Reject-Bond 'missing manual levels' 'manual handoff' { param($d) $d.advancement[
 Reject-Bond 'extra pet' 'owned pets' { param($d,$b,$p) $d.advancement[4].settled.owned+=$p.units.ownerMount.id }
 Reject-Bond 'a stray Horse without a master' 'Paladin 5 Horses in the world' { param($d) $d.advancement[4].settled.horses+='stray' }
 Reject-Bond 'his Horse gone from the world' 'does not hold his Horse' { param($d,$b,$p) $b.returned.horses=@($p.units.ownerMount.id) }
+Reject-Bond 'the owner''s Horse gone from the world' 'does not hold his Horse' { param($d,$b,$p) $b.away.horses=@($p.units.riderMount.id) }
 Reject-Bond 'new pet source' 'single pet source' { param($d) $d.advancement[4].settled.sources+=$d.baseline.sources[0] }
 Reject-Bond 'stale source' 'Paladin 7 source' { param($d,$b,$p) $d.second.sources[0].pet=$p.units.ownerMount.id }
 Reject-Bond 'swapped pet with same blueprint' 'Paladin 5 linked' { param($d,$b,$p) $d.advancement[4].settled.linked=$p.units.ownerMount.id }

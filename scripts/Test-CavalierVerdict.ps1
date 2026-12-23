@@ -75,6 +75,7 @@ Check-TransferPair { $cold.inventory='b'*64 } $false 'refuses changed mods'
 Check-TransferPair { $writer.inventory=$cold.inventory='' } $false 'refuses missing inventories'
 Check-TransferPair { $held['plan/own-save']=@($minimal) } $false 'refuses the minimal writer alone'
 Check-TransferPair { $held['plan/own-save'] += @{runId='cav08-plan-own-save-17'; result='PASS'; started=40; ended=50; inventory='a'*64} } $true 'stands beside a newer passing writer'
+Check-TransferPair { $held['plan/own-save'] += @{runId='cav08-plan-own-save-17'; result='PASS'; started=40; ended=50; inventory='b'*64} } $false 'refuses a newer writer on other mods'
 Check-TransferPair { $held['plan/own-save'] += $writer } $false 'refuses a writer listed twice'
 Check-TransferPair { $held['plan/own-save'] += @{runId='cav08-plan-own-save-17'; result='FAIL'; started=40; ended=50; inventory='a'*64} } $false 'refuses a newer failed writer'
 

@@ -453,7 +453,7 @@
       "status": "NOT RUN",
       "attempts": [],
       "blocked": null,
-      "next": "Take the mounted pair of the latest passing mod-present OWN save through one area change, with no save written."
+      "next": "Take the mounted pair of its own passing mod-present OWN save through one area change, with no save written."
     }
   ],
   "uncovered": [

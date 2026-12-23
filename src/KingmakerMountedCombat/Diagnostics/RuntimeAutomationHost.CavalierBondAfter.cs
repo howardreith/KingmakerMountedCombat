@@ -166,13 +166,20 @@ namespace KingmakerMountedCombat.Diagnostics
                 returned = true;
             }
             finally {
-                // A fault while he is away: put him back if the fixture still owns him, and say so either way. The run has failed.
-                if (!returned && player.RemoteCompanions.Any(u => u.UniqueId == rider.UniqueId)) {
-                    try {
-                        if (!rider.Destroyed && !rider.ShouldBeDestroyed) { player.AddCompanion(rider); rider.IsInGame = true; }
-                    }
-                    catch (Exception error) { result["putBackError"] = error.GetType().Name; }
-                    result["leftBenched"] = player.RemoteCompanions.Any(u => u.UniqueId == rider.UniqueId);
+                // A fault while he is away. He is put back only while the run may still change the game, else the return is
+                // held, recorded and fails. The run has failed either way, and the record says where he was left.
+                if (!returned) {
+                    result["leftBenched"] = true;
+                    ReturnWhenClear("Benched hire", () => {
+                        if (rider.Destroyed || rider.ShouldBeDestroyed) return;
+                        // Its own fault is recorded beside the first one and never replaces it.
+                        try {
+                            if (player.RemoteCompanions.Any(u => u.UniqueId == rider.UniqueId)) player.AddCompanion(rider);
+                            if (player.PartyCharacters.Any(u => u.UniqueId == rider.UniqueId)) rider.IsInGame = true;
+                            result["leftBenched"] = !rider.IsInGame || player.RemoteCompanions.Any(u => u.UniqueId == rider.UniqueId);
+                        }
+                        catch (Exception error) { coldFailures.Add("Benched hire: " + error); }
+                    });
                 }
             }
             yield return PlanFrames(5);

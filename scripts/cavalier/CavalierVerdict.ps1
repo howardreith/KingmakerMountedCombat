@@ -157,7 +157,7 @@ function Get-KmcVerdictSelections($Contract) {
 }
 
 # The area transfer loads the save of its one listed mod-present OWN writer, which must have passed on the same package and mods and
-# have ended before the load began. A later writer may stand beside it, but the latest one must have passed too.
+# have ended before the load began. A later writer may stand beside it, but the latest one must have passed too, with the same mods.
 function Test-KmcTransferVerdictPair($Held) {
     $saved = @($Held['plan/own-save'] | Where-Object { $null -ne $_ -and !(Test-KmcVerdictMinimalOwn $_.runId) } | Sort-Object { $_.started })
     $loaded = @($Held['transfer/reload'] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
@@ -169,7 +169,7 @@ function Test-KmcTransferVerdictPair($Held) {
     $prior = $source[0]
     return $null -ne $wanted -and $cold.result -ceq 'PASS' -and $prior.result -ceq 'PASS' -and $saved[-1].result -ceq 'PASS' -and
         $cold.producer -ceq $wanted -and $null -ne $prior.ended -and $prior.ended -lt $cold.started -and
-        $prior.inventory -cmatch '^[0-9a-f]{64}\z' -and $cold.inventory -ceq $prior.inventory
+        $prior.inventory -cmatch '^[0-9a-f]{64}\z' -and $cold.inventory -ceq $prior.inventory -and $saved[-1].inventory -ceq $prior.inventory
 }
 
 function Test-KmcPaidVerdictPair($Held) {
@@ -1216,7 +1216,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $shown['mark/reload'] = @()
     }
     if ($state['transfer/reload'] -ceq 'PASS' -and !(Test-KmcTransferVerdictPair $held)) {
-        $refusals.Add('The mounted area transfer does not follow its own passing mod-present OWN writer with the same inventory, or the latest such writer failed.')
+        $refusals.Add('The mounted area transfer does not follow its own passing mod-present OWN writer with the same inventory, or the latest such writer failed or had other mods.')
         $shown['transfer/reload'] = @()
     }
     if ($state['plan/mark-save'] -ceq 'FAIL') {
