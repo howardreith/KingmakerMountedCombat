@@ -1,13 +1,20 @@
 # X05 save, door and combat lock, 23 December 2026
 
-**X05 stays open: corrected in code and proven offline, not run in the game.** Draft PR from
-`codex/x05-hunting-grounds-save-repair` (base `fd80fb12`). [Cause, evidence, limits and next step](docs/X05-HUNTING-GROUNDS-SAVE-REPAIR.md).
+**X05 stays open: corrected in code and proven offline, not run in the game.** Merged in #121
+and released in 0.2.25 by owner decision, before the game run. [Cause, evidence, limits and next step](docs/X05-HUNTING-GROUNDS-SAVE-REPAIR.md).
 The most likely cause, inferred because the log did not record the attacker's life state: a unit killed for good between two
 hits left an attack running for ever, and every save waited for it. Such an attack no longer holds a save. A battle that
 overtakes an exploration save, the party's own opening attack included, ends its command hold at once and retires that save
-for good. Pro review R1 and the review of `e924463f` are answered, and the PR is back with the owner. A save that Mounted Combat refuses
-no longer returns the player to the main menu, with the mod enabled or disabled. No package, release, live run or
-installation. Confirming it needs the owner: a disposable copy of the reported save or an approved guarded run.
+for good. Three reviews are answered. A save that Mounted Combat refuses
+no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
+installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.2.25 · 23 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.25.md) cover the save wait and new battle repair from #121. Tag `v0.2.25`
+identifies `bcc22daf`. [Checks and hashes](docs/evidence/release-0.2.25/INDEX.md) record a first Candidate run that
+failed one outdated source check, then Candidate 13/13, the identical packaged DLL, validation 12/12 and the startup
+dry run. Nothing was run in the game.
 
 # Mounted reach decision, 22 December 2026 UTC
 
