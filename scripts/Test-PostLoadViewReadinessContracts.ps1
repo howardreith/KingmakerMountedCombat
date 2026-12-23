@@ -472,7 +472,7 @@ public static class KmcPostLoadViewReadinessProbe
             ()=>{
                 var begin=Body(Method(persistence,"BeginAreaTransition",4));
                 var seed=One(begin,"MountedPersistenceService","EnsureLoadedPlacement");
-                var header=Body(Method(persistence,"BeforeNativeHeader",2));
+                var header=Body(Method(persistence,"CaptureNativeHeader",2));
                 var beforeSave=One(header,"MountedPersistenceService","EnsureLoadedPlacement");
                 var ensure=Body(Method(persistence,"EnsureLoadedPlacement",1));
                 var apply=One(ensure,"NativeMountedControlService","SeedLoadedPlacement");

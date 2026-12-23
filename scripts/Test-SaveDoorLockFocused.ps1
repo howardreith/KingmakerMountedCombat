@@ -5,9 +5,8 @@ param()
 #   1. Test-DeferredSaveWait.ps1: the production deferred wait, its readiness result and observers, the native loading-queue
 #      adapter and the command hold, spliced verbatim; lifecycle cases (menu/loading/world refusals named, queued
 #      requests, door hold released, pause, cancellation, faults, timing from activation, same-owner condition changes,
-#      contained logging, no retention, combat overtaking an exploration save), the command predicate, scan and barrier
-#      retirement for a finally dead unit's stranded attack (X05), and production mutations in generated copies; then the
-#      production
+#      contained logging, no retention, combat overtaking an exploration save), the whole save route over a modelled engine
+#      for a finally dead unit's stranded attack (X05), and production mutations in generated copies; then the production
 #      readiness evaluation against the baseline 61519031 predicate over 1,024 term combinations.
 #   2. Test-PersistenceContracts.ps1: the installed Kingmaker 2.1.7b persistence contracts, including the first-offender
 #      projectile/ability/command queries and their read-only describers against real native types.

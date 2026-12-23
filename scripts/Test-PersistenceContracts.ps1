@@ -313,11 +313,13 @@ public static class KmcPersistenceContractProbe
             "an unknown failure in the native loading queue drops every queued operation and returns to the main menu");
         var saveType=native.GetType("Kingmaker.EntitySystem.Persistence.SaveInfo",true);
         var blank=new Func<Type,object>(t=>System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t));
-        var restore=candidate.GetType("KingmakerMountedCombat.Integration.NativeRefusedSaveRecovery",true).GetMethod("RestoreList",BindingFlags.Static|BindingFlags.NonPublic);
+        var recovery=candidate.GetType("KingmakerMountedCombat.Integration.NativeRefusedSaveRecovery",true);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(recovery.TypeHandle);
+        Check(true,"the refused save recovery binds the exact private save list, ironman and lock fields");
+        var restore=recovery.GetMethod("RestoreList",BindingFlags.Static|BindingFlags.NonPublic);
         foreach(var existing in new[]{true,false})
         {
-            // The class initializer of the recovery binds the exact private list, ironman and lock fields. SaveManager itself
-            // cannot be initialized outside the engine.
+            // SaveManager itself cannot be initialized outside the engine, so only the list step runs here.
             var saves=(System.Collections.IList)Activator.CreateInstance(managerType.GetField("m_SavedGames",flags).FieldType);
             var other=blank(saveType);var requested=blank(saveType);var prepared=blank(saveType);var folder=saveType.GetProperty("FolderName");
             if(existing) folder.SetValue(requested,"owned-previous.zks",null);folder.SetValue(prepared,"owned-new.zks",null);

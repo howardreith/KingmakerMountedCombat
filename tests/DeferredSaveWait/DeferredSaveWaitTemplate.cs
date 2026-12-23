@@ -43,7 +43,7 @@ namespace KingmakerMountedCombat.Integration
     class DoorCommand : UnitCommand { }
     class ReactionCommand : UnitCommand { }
     class SaveInfo { internal enum SaveType { Manual, Quick, Auto } internal SaveType Type = SaveType.Quick; internal string Name = "Quicksave1"; }
-    class SaveScope { internal bool Began; internal SaveInfo Requested = new SaveInfo(); }
+    class SaveScope { internal Action RequireOwnBattle; internal bool Began; internal SaveInfo Requested = new SaveInfo(); }
     class SaveWaitFault { internal bool Active; }
     class Logger
     {
@@ -198,7 +198,7 @@ __NATIVE_METHODS__
 
         static int Main()
         {
-            Check("an idle world serializes at once: no wait, no notice, no hold, no wait lines", () =>
+            Check("an idle world serializes at once: no wait, no notice, no hold once it writes, no wait lines", () =>
             {
                 var persistence = new Persistence();
                 var operation = persistence.Wrap(out var writer);
@@ -206,7 +206,8 @@ __NATIVE_METHODS__
                 True(!operation.Waiting && operation.SerializationStarted && NativeDeferredSave.Screens == 1, "idle save did not serialize at once");
                 True(persistence.DeferredSaveCount == 0 && persistence.Notices.Count == 0 && persistence.logger.Lines.Count == 0,
                     "idle save waited, notified or logged a wait: " + Lines(persistence));
-                True(DoorAdmitted(), "a door command was held although no save waits");
+                // Until the writer's first step an order is held (StrandedCommandTemplate.cs); from then on it is not.
+                True(Tick(operation) && writer.Moves == 1 && DoorAdmitted(), "a door command was held although no save waits");
                 while (Tick(operation)) { }
                 True(writer.Disposals == 1 && persistence.Released == 0 && persistence.LastSaveWaitOutcome == SaveWaitOutcome.ReadyToSerialize &&
                     persistence.logger.Lines.Count == 0, "idle save cleanup changed or a settled-at-once wait logged");

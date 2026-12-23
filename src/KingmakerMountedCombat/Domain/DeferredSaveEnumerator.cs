@@ -31,11 +31,13 @@ namespace KingmakerMountedCombat.Domain
         private bool activated;
         private bool waitingScope;
         private bool disposed;
+        private bool stepped;
 
         internal bool Waiting { get; private set; }
-        // Whether this wait may still refuse new commands. Combat that overtakes an exploration save lifts the hold at
-        // once; the next queue step retires the save itself.
-        internal bool HoldsCommands => Waiting && !(overtaken?.Invoke() ?? false);
+        // Whether this save may still refuse new commands: while it waits, and after it was admitted until its writer's first
+        // step, because the world may finish the tick that admitted it. Combat that overtakes an exploration save lifts the
+        // hold at once; the next queue step retires the save itself.
+        internal bool HoldsCommands => (Waiting || SerializationStarted && !stepped && !disposed) && !(overtaken?.Invoke() ?? false);
         internal bool SerializationStarted { get; private set; }
         internal bool FailedBeforeSerialization { get; private set; }
         internal bool FailedAfterNativeCleanup { get; private set; }
@@ -105,6 +107,7 @@ namespace KingmakerMountedCombat.Domain
                         return true;
                     }
                 }
+                stepped = true;
                 if (inner.MoveNext()) return true;
             }
             catch (Exception exception) { Fail(exception); throw; }

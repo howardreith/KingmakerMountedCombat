@@ -54,7 +54,7 @@ static class NativeDeferredSave{
  private static bool RetireFailedSave(object q,DeferredSaveEnumerator<object> op,Exception e){return false;}
 __START_SCREEN__
 }
-class SaveWaitFault{internal bool Active;}class SaveScope{internal bool Began;internal SaveInfo Requested;}
+class SaveWaitFault{internal bool Active;}class SaveScope{ internal Action RequireOwnBattle;internal bool Began;internal SaveInfo Requested;}
 class WaitLogger{internal List<string> Lines=new List<string>();internal void Info(string s){Lines.Add(s);}}
 class DeferredAdapter{
  internal int DeferredSaveCount,Fences,Released;internal bool Ready;internal readonly WaitLogger logger=new WaitLogger();private long saveWaitSequence;

@@ -136,11 +136,9 @@ namespace KingmakerMountedCombat.Integration
 
         private void PinWorldSaveScope(SaveScope scope)
         {
-            // Reads only: the wait has already ended what had to be ended (X05). Native SaveRoutine rethrows from its header
-            // block, and the loading queue answers an unknown failure by dropping every queued operation and returning to
-            // the main menu. This type retires only this save (DeferredSaveEnumerator.FailedAfterNativeCleanup).
+            // Reads only: the wait has already ended what had to be ended (X05).
             if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))
-                throw new CompletedSaveFailureException("Save was not written: the world was no longer settled when the save started.");
+                throw new CompletedSaveFailureException("Save was not written: an action was still unfinished when the save started. Save again in a moment.");
             scope.Relationships = WorldRelationships;
             foreach (var owner in scope.Relationships) owner.SaveSerializationSuspended = true;
         }

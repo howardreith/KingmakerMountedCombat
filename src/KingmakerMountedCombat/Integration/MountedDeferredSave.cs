@@ -132,7 +132,7 @@ namespace KingmakerMountedCombat.Integration
 
         // X05: readiness for the snapshot itself. The effects above do not wait for a finally dead unit's stranded command,
         // but the snapshot leaves commands out, so none of them may still be resumable. Read only. A disabled mod ends
-        // nothing (RetireStrandedCommands) and saves as the native game does, which never waits for a command.
+        // nothing (RetireStrandedCommands), so it does not refuse a save for a stranded command either.
         internal SaveReadiness EvaluateSnapshotReadiness()
         {
             var readiness = EvaluateSaveEffects();
@@ -286,7 +286,12 @@ namespace KingmakerMountedCombat.Integration
             // After this exact scope captured its header, queued lifecycle notifications
             // must wait for serialization to finish. They must not abort its worker or
             // start cleanup against the live graph. New captures still require no queue.
-            if (!(scope.Json == null ? AcquireWorldSaveFence(scope) : ContinueWorldSaveFence(scope)))
+            if (scope.Json == null)
+            {
+                // Before the snapshot this refuses only this save, wherever the native routine stands.
+                if (!AcquireWorldSaveFence(scope)) throw new CompletedSaveFailureException("Save was not written: charge cleanup ownership is unresolved.");
+            }
+            else if (!ContinueWorldSaveFence(scope))
                 throw new InvalidOperationException("Save deferred: charge cleanup ownership is unresolved.");
         }
 
@@ -298,6 +303,14 @@ namespace KingmakerMountedCombat.Integration
         {
             var timer = Stopwatch.StartNew();
             return () => timer.Elapsed.TotalSeconds;
+        }
+
+        // A disabled mod neither waits nor holds anything, but its header hook can still refuse. The queue then has to retire
+        // that one save, as it does for a deferred one, instead of ending the session.
+        private static IEnumerator<object> AdmitNativeSave(IEnumerator<object> routine)
+        {
+            Action nothing = () => { };
+            return new DeferredSaveEnumerator<object>(routine, () => true, SaveWaitClock(), nothing, nothing, nothing, SaveWaitWorldPolicy.MaximumWaitSeconds);
         }
 
         private IEnumerator<object> DeferNativeSave(IEnumerator<object> routine, SaveWaitFault fault, SaveScope scope)
@@ -327,6 +340,11 @@ namespace KingmakerMountedCombat.Integration
                 var fighting = player?.IsInCombat == true;
                 ObservePartyCombat(fighting);
                 return battlesBegun != battleAtRequest || fighting && !ReferenceEquals(player, requestedIn);
+            };
+            scope.RequireOwnBattle = () =>
+            {
+                if (!overtaken()) return;
+                throw new CompletedSaveFailureException(SaveWaitWorldPolicy.CombatStartedMessage(observation?.WaitingFor));
             };
             Action tick = () =>
             {

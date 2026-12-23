@@ -153,7 +153,12 @@ namespace KingmakerMountedCombat.Integration
         internal IEnumerator<object> WrapSaveRoutine(IEnumerator<object> routine, SaveInfo requestedSave)
         {
             var scope = new SaveScope { Requested = requestedSave, RequestedPath = requestedSave?.FolderName };
-            scope.BeforeNativeStep = () => RequireChargeSaveBarrier(scope);
+            scope.BeforeNativeStep = () =>
+            {
+                RequireChargeSaveBarrier(scope);
+                // Until the snapshot is captured, a battle that begins still overtakes this save. Afterwards nothing does.
+                if (scope.Json == null) scope.RequireOwnBattle?.Invoke();
+            };
             scope.RecoverRefusedHeader = () =>
             {
                 try { NativeRefusedSaveRecovery.Restore(Game.Instance?.SaveManager, scope.Requested, scope.Prepared); }
@@ -198,7 +203,7 @@ namespace KingmakerMountedCombat.Integration
                 ReleaseSaveScope(scope);
             });
             var fault = diagnosticWait?.TryClaim(requestedSave) == true ? diagnosticWait : null;
-            var operation = Enabled ? DeferNativeSave(scoped, fault, scope) : scoped;
+            var operation = Enabled ? DeferNativeSave(scoped, fault, scope) : AdmitNativeSave(scoped);
             // The object handed to the native queue is the key a retired failure
             // comes back with, so its outcome is described from its own scope.
             ScopesByOperation.Add(operation, scope);
@@ -387,7 +392,8 @@ namespace KingmakerMountedCombat.Integration
                 while (true)
                 {
                     // Outside SaveRoutine's header block, before even ISaver.Clear. That block logs and rethrows.
-                    scope.BeforeNativeStep?.Invoke();
+                    try { scope.BeforeNativeStep?.Invoke(); }
+                    catch (CompletedSaveFailureException) { scope.RecoverRefusedHeader?.Invoke(); throw; }
                     NativeSaveWorkerBoundary.RestoreCompletedPlayerReference(routine, scope.World, scope.PartyState);
                     // The step itself publishes the worker, so the cache is
                     // refreshed on BOTH sides of it. Reading only before MoveNext
@@ -402,8 +408,8 @@ namespace KingmakerMountedCombat.Integration
                     try { moved = routine.MoveNext(); }
                     catch (CompletedSaveFailureException)
                     {
-                        // The snapshot barrier refused: nothing is staged, serialized or turned off, and no worker exists.
-                        if (scope.Json == null) scope.RecoverRefusedHeader?.Invoke();
+                        // The header hook refused: nothing is serialized or turned off, and no worker exists.
+                        if (scope.HeaderRefused) scope.RecoverRefusedHeader?.Invoke();
                         throw;
                     }
                     finally { CaptureWorker(routine, scope); }
@@ -666,6 +672,21 @@ namespace KingmakerMountedCombat.Integration
             var scope = activeSave;
             if (scope == null || name != "header" || !ReferenceEquals(scope.Prepared?.Saver, saver)) return;
             if (scope.Json != null) throw new InvalidOperationException("A native save crossed the snapshot barrier twice.");
+            // Native SaveRoutine rethrows from its header block, and the loading queue answers an unknown failure by dropping
+            // every queued operation and returning to the main menu. Nothing has been written, serialized or turned off yet,
+            // so any failure here refuses only this save (CompletedSaveFailureException, NativeDeferredSave).
+            try { CaptureNativeHeader(scope, saver); }
+            catch (Exception error)
+            {
+                scope.HeaderRefused = true;
+                if (error is CompletedSaveFailureException) throw;
+                try { logger.Exception("Mounted Combat could not prepare its part of a save", error); } catch { }
+                throw new CompletedSaveFailureException("Save was not written: Mounted Combat could not prepare its part of it. " + error.Message);
+            }
+        }
+
+        private void CaptureNativeHeader(SaveScope scope, ISaver saver)
+        {
             RequireChargeSaveBarrier(scope);
             // This call is in SaveRoutine's game-thread header block, before
             // TurnOff/PreSave or any entity serialization worker is started.
@@ -693,7 +714,6 @@ namespace KingmakerMountedCombat.Integration
             if (retainedRecord != null) NativeMountedSaveStorage.StageRetainedIntent(saver, retainedRecord);
             SnapshotCount++;
             SaveSnapshotStaged?.Invoke();
-            // An error here would reach the native header block, and through it end the game session (PinWorldSaveScope).
             try { logger.Info("Mounted immutable snapshot staged at native header barrier; capture=" + SnapshotCount + "."); } catch { }
         }
 
@@ -981,7 +1001,10 @@ namespace KingmakerMountedCombat.Integration
         private sealed class SaveScope
         {
             internal Action BeforeNativeStep;
+            // Set by DeferNativeSave: throws once another battle has begun since the request.
+            internal Action RequireOwnBattle;
             internal Action RecoverRefusedHeader;
+            internal bool HeaderRefused;
             internal SaveInfo Prepared;
             // The descriptor the native routine was asked to write. The engine
             // works on a copy (Prepared) and, for a first-ever save, this one
