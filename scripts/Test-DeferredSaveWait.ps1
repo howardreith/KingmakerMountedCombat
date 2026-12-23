@@ -11,7 +11,8 @@ evidence of the wait's lifecycle, never native gameplay evidence.
 [CmdletBinding()]
 param(
     # Before/after evidence only: read the production members from this commit instead of the worktree and run the wait and
-    # stranded-command cases once, without mutations. A member that commit lacks is replaced by its absent behaviour.
+    # stranded-command cases once, without mutations. A member that commit lacks is replaced by its absent behaviour. A commit
+    # listed in tests/DeferredSaveWait/ExpectedBaselines.json must fail exactly the cases recorded there, no more and no fewer.
     [ValidatePattern('^[0-9a-f]{40}$')][string]$ProductionCommit
 )
 $ErrorActionPreference = 'Stop'
@@ -45,121 +46,177 @@ function Get-Sha256([string]$Path) {
     try { return ([BitConverter]::ToString($algorithm.ComputeHash([IO.File]::ReadAllBytes($Path))) -replace '-', '').ToLowerInvariant() }
     finally { $algorithm.Dispose() }
 }
-$receipt = [ordered]@{ template = Get-Sha256 $templateSource }
-foreach ($source in @($deferSource, $nativeSource, $patchSource) + $domain) { $receipt[[IO.Path]::GetFileName($source)] = Get-Sha256 $source }
-$receipt['actualMembers'] = $true; $receipt['nativeEvidence'] = $false
-$receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $probe 'source-receipt.json')
 $vs = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
 $compiler = @(& $vs -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/Roslyn/csc.exe') | Select-Object -First 1
 if (-not $compiler) { throw 'Roslyn csc.exe was not found through vswhere.' }
 
-$effectSource = Join-Path $repo 'src/KingmakerMountedCombat/Integration/NativeSaveEffectBoundary.cs'
-$production = @{
-    defer = [IO.File]::ReadAllText($deferSource)
-    native = [IO.File]::ReadAllText($nativeSource)
-    patch = [IO.File]::ReadAllText($patchSource)
-    effect = [IO.File]::ReadAllText($effectSource)
+$strandedTemplate = Join-Path $repo 'tests/DeferredSaveWait/StrandedCommandTemplate.cs'
+$paths = [ordered]@{
+    defer = 'src/KingmakerMountedCombat/Integration/MountedDeferredSave.cs'
+    native = 'src/KingmakerMountedCombat/Integration/NativeDeferredSave.cs'
+    patch = 'src/KingmakerMountedCombat/Integration/MountedPatchController.cs'
+    effect = 'src/KingmakerMountedCombat/Integration/NativeSaveEffectBoundary.cs'
+    service = 'src/KingmakerMountedCombat/Integration/MountedPersistenceService.cs'
+    world = 'src/KingmakerMountedCombat/Integration/MountedPersistenceService.World.cs'
 }
+$read = { param([string]$Path)
+    if (-not $ProductionCommit) { return [IO.File]::ReadAllText((Join-Path $repo $Path)) }
+    $text = (& git -C $repo show ($ProductionCommit + ':' + $Path)) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or -not $text) { throw ('Unavailable at ' + $ProductionCommit + ': ' + $Path) }
+    $text }
+$production = @{}
+foreach ($key in $paths.Keys) { $production[$key] = & $read $paths[$key] }
 if ($ProductionCommit) {
-    $read = { param([string]$Path)
-        $text = (& git -C $repo show ($ProductionCommit + ':' + $Path)) -join "`n"
-        if ($LASTEXITCODE -ne 0 -or -not $text) { throw ('Unavailable at ' + $ProductionCommit + ': ' + $Path) }
-        $text }
-    $production = @{
-        defer = & $read 'src/KingmakerMountedCombat/Integration/MountedDeferredSave.cs'
-        native = & $read 'src/KingmakerMountedCombat/Integration/NativeDeferredSave.cs'
-        patch = & $read 'src/KingmakerMountedCombat/Integration/MountedPatchController.cs'
-        effect = & $read 'src/KingmakerMountedCombat/Integration/NativeSaveEffectBoundary.cs'
-    }
     $domain = @('DeferredSaveEnumerator.cs', 'SaveWaitObservation.cs') | ForEach-Object {
         $copy = Join-Path $probe $_
         [IO.File]::WriteAllText($copy, (& $read ('src/KingmakerMountedCombat/Domain/' + $_)))
         $copy }
 }
+$scopedSource = Join-Path $probe 'ScopedEnumerator.cs'
+[IO.File]::WriteAllText($scopedSource, (& $read 'src/KingmakerMountedCombat/Domain/ScopedEnumerator.cs'))
+# What was really compiled, recorded after the selection. Text read from a commit is hashed as the text spliced here.
+$receipt = [ordered]@{ productionCommit = $(if ($ProductionCommit) { $ProductionCommit } else { 'worktree' }); worktreeHead = [string](& git -C $repo rev-parse HEAD)
+    driver = Get-Sha256 $PSCommandPath; waitTemplate = Get-Sha256 $templateSource; strandedTemplate = Get-Sha256 $strandedTemplate }
+foreach ($key in $paths.Keys) {
+    $selected = Join-Path $probe ('selected-' + [IO.Path]::GetFileName($paths[$key])); [IO.File]::WriteAllText($selected, $production[$key])
+    $receipt[$paths[$key]] = Get-Sha256 $selected
+}
+foreach ($source in @($domain) + $scopedSource) { $receipt['src/KingmakerMountedCombat/Domain/' + [IO.Path]::GetFileName($source)] = Get-Sha256 $source }
+$receipt['actualMembers'] = $true; $receipt['nativeEvidence'] = $false
+$receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $probe 'source-receipt.json')
 function Get-MemberOr([string]$Text, [string]$Signature, [string]$Absent) {
     if ($ProductionCommit -and $Text.IndexOf($Signature) -lt 0) { return $Absent }
     Get-ActualMember $Text $Signature
 }
 
-# Builds the adapter from (possibly mutated) production text, runs it, and returns case -> PASS/FAIL.
-function Invoke-Harness([hashtable]$Text, [string]$Label, [switch]$Echo) {
-    $nativeMethods = (Get-ActualMember $Text.native 'internal static bool Waiting(LoadingProcess owner)') + [Environment]::NewLine +
-        (Get-MemberOr $Text.native 'internal static bool HoldsCommands(LoadingProcess owner)' '') + [Environment]::NewLine +
-        (Get-ActualMember $Text.native 'internal static void StartScreen(') + [Environment]::NewLine +
-        (Get-ActualMember $Text.native 'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)')
-    $patchMethods = (Get-ActualMember $Text.patch 'internal static bool SaveCommandStartPrefix(') + [Environment]::NewLine +
-        (Get-ActualMember $Text.patch 'internal static void DeferredSaveLoadingPostfix(')
+function Get-CombatMembers([string]$Defer) {
+    if ($Defer.IndexOf('internal void ObservePartyCombat(') -ge 0) {
+        return 'private bool partyFighting; private int battlesBegun;' + [Environment]::NewLine + (Get-ActualMember $Defer 'internal void ObservePartyCombat(bool fighting)') }
+    if (-not $ProductionCommit) { throw 'Missing exact production member ObservePartyCombat' }
+    if ($Defer.IndexOf('internal void ObservePeace()') -ge 0) { return 'private int peaceObserved; internal void ObservePeace() => peaceObserved++; internal void ObservePartyCombat(bool fighting) { if (!fighting) ObservePeace(); }' }
+    'internal void ObservePartyCombat(bool fighting) { }'
+}
+function Join-Members([string]$Text, [string[]]$Signatures) { ($Signatures | ForEach-Object { Get-ActualMember $Text $_ }) -join [Environment]::NewLine }
+
+# The deferred wait from (possibly mutated) production text.
+function Get-WaitSource([hashtable]$Text) {
+    $nativeMethods = (Join-Members $Text.native @('internal static bool Waiting(LoadingProcess owner)', 'internal static void StartScreen(', 'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)')) +
+        [Environment]::NewLine + (Get-MemberOr $Text.native 'internal static bool HoldsCommands(LoadingProcess owner)' '')
     $adapter = [IO.File]::ReadAllText($templateSource).
         Replace('__READINESS_TYPE__', (Get-ActualMember $Text.defer 'internal struct SaveReadiness')).
-        Replace('__PEACE_MEMBERS__', $(if ($ProductionCommit -and $Text.defer.IndexOf('private int peaceObserved;') -lt 0) { 'internal void ObservePeace() { }' }
-            else { 'private int peaceObserved;' + [Environment]::NewLine + (Get-ActualMember $Text.defer 'internal void ObservePeace()') })).
+        Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $Text.defer)).
         Replace('__DEFER_METHOD__', (Get-ActualMember $Text.defer 'private IEnumerator<object> DeferNativeSave(')).
         Replace('__OBSERVE_METHOD__', (Get-ActualMember $Text.defer 'private void ObserveSaveWait(')).
         Replace('__END_METHOD__', (Get-ActualMember $Text.defer 'private void ReportSaveWaitEnd(')).
         Replace('__OUTCOME_PROPERTY__', (Get-ActualMember $Text.defer 'internal SaveWaitOutcome? LastSaveWaitOutcome')).
         Replace('__NATIVE_METHODS__', $nativeMethods).
-        Replace('__PATCH_METHODS__', $patchMethods)
+        Replace('__PATCH_METHODS__', (Join-Members $Text.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(')))
     if ($adapter -match '__[A-Z_]+__') { throw 'An unspliced production placeholder remains in the deferred-save harness.' }
-    $directory = Join-Path $probe $Label
-    [void][IO.Directory]::CreateDirectory($directory)
-    $adapterPath = Join-Path $directory 'DeferredSaveWait.cs'
-    [IO.File]::WriteAllText($adapterPath, $adapter)
-    $exe = Join-Path $directory 'DeferredSaveWait.exe'
-    $compile = & $compiler /nologo /target:exe /langversion:7.3 /nowarn:0649,0169,0414 "/out:$exe" $adapterPath @domain 2>&1
-    if ($LASTEXITCODE -ne 0) { $compile | Out-Host; throw "Deferred-save wait harness compilation failed ($Label)." }
-    $output = @(& $exe)
-    if ($Echo) { $output | Out-Host }
-    $verdicts = [ordered]@{}
-    foreach ($line in $output) { if ($line -match '^(PASS|FAIL) (.+?)( :: .*)?$') { $verdicts[$Matches[2]] = $Matches[1] } }
-    return $verdicts
+    $adapter
 }
 
-# X05: the production readiness scan, command predicate and barrier retirement over a modelled engine.
-$strandedTemplate = Join-Path $repo 'tests/DeferredSaveWait/StrandedCommandTemplate.cs'
-function Invoke-Stranded([hashtable]$Text, [string]$Label, [switch]$Echo) {
-    # Whole-line comments are dropped first: one inside the predicate contains a semicolon, which would end the splice early.
-    $effect = [Regex]::Replace($Text.effect, '(?m)^[ \t]*//[^\r\n]*', '')
+# X05: the whole save route, with the production readiness scan, command predicate and retirement, over a modelled engine.
+function Get-StrandedSource([hashtable]$Text) {
+    # Whole-line comments are dropped first: one inside a member may contain a semicolon or brace, which would end the splice early.
+    $plain = @{}; foreach ($key in $paths.Keys) { $plain[$key] = [Regex]::Replace($Text[$key], '(?m)^[ \t]*//[^\r\n]*', '') }
     $predicate = @(
-        (Get-ActualMember $effect 'internal static bool CommandNeedsSettlement(UnitCommand command)'),
-        (Get-MemberOr $effect 'private static bool Unsettled(UnitCommand command)' ''),
-        (Get-MemberOr $effect 'internal static UnitCommand FirstStrandedCommand(UnitEntityData unit)' ''),
-        (Get-ActualMember $effect 'internal static bool MayStartDuringWait(UnitCommand command)'),
-        (Get-ActualMember $effect 'internal static bool IsCommittedTouchDelivery(UnitCommand command)'),
-        (Get-MemberOr $effect 'internal static bool IsStrandedByFinalDeath(UnitCommand command)' ''),
-        (Get-MemberOr $effect 'internal static int RetireStrandedCommands(UnitEntityData unit)' '')) -join [Environment]::NewLine
+        (Get-ActualMember $plain.effect 'internal static bool CommandNeedsSettlement(UnitCommand command)'),
+        (Get-MemberOr $plain.effect 'private static bool Unsettled(UnitCommand command)' ''),
+        (Get-ActualMember $plain.effect 'internal static bool MayStartDuringWait(UnitCommand command)'),
+        (Get-ActualMember $plain.effect 'internal static bool IsCommittedTouchDelivery(UnitCommand command)'),
+        (Get-MemberOr $plain.effect 'internal static bool IsStrandedByFinalDeath(UnitCommand command)' ''),
+        (Get-MemberOr $plain.effect 'internal static UnitCommand[] StrandedCommands(UnitEntityData unit)' ''),
+        (Get-MemberOr $plain.effect 'internal static void EndStrandedCommands(UnitEntityData unit)' '')) -join [Environment]::NewLine
+    if ($ProductionCommit) {
+        # Members of the earlier repair commits, absent since.
+        foreach ($earlier in @('internal static UnitCommand FirstStrandedCommand(UnitEntityData unit)', 'internal static int RetireStrandedCommands(UnitEntityData unit)')) {
+            $predicate += [Environment]::NewLine + (Get-MemberOr $plain.effect $earlier '') }
+    }
+    $retire = 'private bool RetireStrandedCommands()'
+    if ($ProductionCommit -and $plain.defer.IndexOf($retire) -lt 0) { $retire = 'private void RetireStrandedCommands()' }
     $source = [IO.File]::ReadAllText($strandedTemplate).
         Replace('__PREDICATE_METHODS__', $predicate).
-        Replace('__READINESS_TYPE__', (Get-ActualMember $Text.defer 'internal struct SaveReadiness')).
-        Replace('__READY_METHOD__', (Get-ActualMember $Text.defer 'internal bool SaveEffectsReady()')).
-        Replace('__EVALUATE_METHOD__', (Get-ActualMember $Text.defer 'internal SaveReadiness EvaluateSaveEffects()')).
-        Replace('__RETIRE_METHOD__', (Get-MemberOr $Text.defer 'private void RetireStrandedCommands()' 'private void RetireStrandedCommands() { }'))
+        Replace('__PATCH_METHODS__', (Join-Members $plain.patch @('internal static bool SaveCommandStartPrefix(', 'internal static void DeferredSaveLoadingPostfix(',
+            'internal static void SavePostfix(SaveInfo saveInfo, ref IEnumerator<object> __result, bool __state)', 'internal static void NativeSaveHeaderPrefix('))).
+        Replace('__NATIVE_METHODS__', ((Join-Members $plain.native @('internal static bool Waiting(LoadingProcess owner)', 'internal static void StartScreen(',
+            'internal static bool MoveNext(IEnumerator iterator, LoadingProcess owner)', 'private static bool RetireFailedSave(')) + [Environment]::NewLine +
+            (Get-MemberOr $plain.native 'internal static bool HoldsCommands(LoadingProcess owner)' ''))).
+        Replace('__SERVICE_METHODS__', ((Join-Members $plain.service @('internal IEnumerator<object> WrapSaveRoutine(', 'private static IEnumerator<object> TrackNativeSave(',
+            'private static void CaptureWorker(', 'private static bool ResolveWorker(', 'private void ReleaseSaveScope(SaveScope scope)', 'internal void BeforeNativeHeader(')) + [Environment]::NewLine +
+            (Get-ActualMember $plain.world 'private void PinWorldSaveScope(SaveScope scope)'))).
+        Replace('__SCOPE_TYPE__', (Get-ActualMember $plain.service 'private sealed class SaveScope')).
+        Replace('__READINESS_TYPE__', (Get-ActualMember $plain.defer 'internal struct SaveReadiness')).
+        Replace('__READY_METHOD__', (Get-ActualMember $plain.defer 'internal bool SaveEffectsReady()')).
+        Replace('__EVALUATE_METHOD__', ((Get-ActualMember $plain.defer 'internal SaveReadiness EvaluateSaveEffects()') + [Environment]::NewLine +
+            (Get-MemberOr $plain.defer 'internal SaveReadiness EvaluateSnapshotReadiness()' ''))).
+        Replace('__RETIRE_METHOD__', (Get-MemberOr $plain.defer $retire '')).
+        Replace('__COMBAT_MEMBERS__', (Get-CombatMembers $plain.defer)).
+        Replace('__DEFER_METHODS__', (Join-Members $plain.defer @('private IEnumerator<object> DeferNativeSave(', 'private void ObserveSaveWait(', 'private void ReportSaveWaitEnd(',
+            'internal SaveWaitOutcome? LastSaveWaitOutcome', 'private void RequireChargeSaveBarrier(SaveScope scope)')))
     if ($source -match '__[A-Z_]+__') { throw 'An unspliced placeholder remains in the stranded-command harness.' }
-    $directory = Join-Path $probe ('stranded-' + $Label)
-    [void][IO.Directory]::CreateDirectory($directory)
-    $path = Join-Path $directory 'StrandedCommand.cs'
-    [IO.File]::WriteAllText($path, $source)
-    $exe = Join-Path $directory 'StrandedCommand.exe'
-    $compile = & $compiler /nologo /target:exe /langversion:7.3 /nowarn:0649,0169,0414 "/out:$exe" $path @domain 2>&1
-    if ($LASTEXITCODE -ne 0) { $compile | Out-Host; throw "Stranded-command harness compilation failed ($Label)." }
-    $output = @(& $exe)
-    if ($Echo) { $output | Out-Host }
-    $verdicts = [ordered]@{}
-    foreach ($line in $output) { if ($line -match '^(PASS|FAIL) (.+?)( :: .*)?$') { $verdicts[$Matches[2]] = $Matches[1] } }
-    return $verdicts
+    $source
 }
 
-$baseline = Invoke-Harness $production 'unmutated' -Echo
-$stranded = Invoke-Stranded $production 'unmutated' -Echo
+# Compiles and runs generated harnesses, a few at a time. Each result is accepted only if the program ran to its own end:
+# one verdict per distinct case, the full case count, and a summary line and exit code that agree with the verdicts.
+$suites = @{
+    wait = @{ summary = 'DEFERRED SAVE WAIT ACTUAL METHODS'; cases = 36 }
+    stranded = @{ summary = 'STRANDED COMMAND ACTUAL METHODS'; cases = 24 }
+}
+function Invoke-Suites([object[]]$Jobs, [switch]$Echo) {
+    $run = { param([object[]]$Batch, [scriptblock]$Start)
+        $processes = @(foreach ($job in $Batch) { $process = & $Start $job; $null = $process.Handle; $process })
+        foreach ($process in $processes) { $process.WaitForExit() }
+        , $processes }
+    for ($first = 0; $first -lt $Jobs.Count; $first += 6) {
+        $batch = @($Jobs[$first..([Math]::Min($first + 5, $Jobs.Count - 1))])
+        foreach ($job in $batch) {
+            $job.directory = Join-Path $probe ($job.suite + '-' + $job.label); [void][IO.Directory]::CreateDirectory($job.directory)
+            [IO.File]::WriteAllText((Join-Path $job.directory 'Suite.cs'), $job.source)
+            [IO.File]::WriteAllLines((Join-Path $job.directory 'Suite.rsp'), [string[]](@('/nologo', '/target:exe', '/langversion:7.3', '/nowarn:0649,0169,0414,0067', '"/out:Suite.exe"', '"Suite.cs"') +
+                @(@($domain) + $scopedSource | ForEach-Object { '"' + $_ + '"' })))
+        }
+        $compiled = & $run $batch { param($job) Start-Process -FilePath $compiler -ArgumentList '/noconfig', '/r:System.dll', '/r:System.Core.dll', '@Suite.rsp' -WorkingDirectory $job.directory -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $job.directory 'compile.txt') }
+        for ($i = 0; $i -lt $batch.Count; $i++) {
+            if ($compiled[$i].ExitCode -ne 0) { Get-Content -LiteralPath (Join-Path $batch[$i].directory 'compile.txt') | Select-Object -First 20 | Out-Host; throw ('Harness compilation failed: ' + $batch[$i].suite + ' ' + $batch[$i].label) }
+        }
+        $ran = & $run $batch { param($job) Start-Process -FilePath (Join-Path $job.directory 'Suite.exe') -WorkingDirectory $job.directory -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $job.directory 'output.txt') -RedirectStandardError (Join-Path $job.directory 'error.txt') }
+        for ($i = 0; $i -lt $batch.Count; $i++) {
+            $job = $batch[$i]; $suite = $suites[$job.suite]; $label = $job.suite + ' ' + $job.label
+            $output = [IO.File]::ReadAllLines((Join-Path $job.directory 'output.txt'))
+            if ($Echo) { $output | Out-Host }
+            $verdicts = [ordered]@{}
+            foreach ($line in $output) { if ($line -cmatch '^(PASS|FAIL) (.+?)( :: .*)?$') {
+                if ($verdicts.Contains($Matches[2])) { throw ('Duplicate case in ' + $label + ': ' + $Matches[2]) }
+                $verdicts[$Matches[2]] = $Matches[1] } }
+            $failed = @($verdicts.Values | Where-Object { $_ -ceq 'FAIL' }).Count
+            $summary = @($output | Where-Object { $_.StartsWith($suite.summary + ' PASS=' + ($verdicts.Count - $failed) + ' FAIL=' + $failed + ';') })
+            if ($summary.Count -ne 1 -or $verdicts.Count -ne $suite.cases -or $ran[$i].ExitCode -ne [int]($failed -ne 0)) {
+                Get-Content -LiteralPath (Join-Path $job.directory 'error.txt') | Select-Object -First 10 | Out-Host
+                throw ('Incomplete run of ' + $label + ': cases=' + $verdicts.Count + ' of ' + $suite.cases + '; exit=' + $ran[$i].ExitCode + '; matching summaries=' + $summary.Count)
+            }
+            $job.verdicts = $verdicts
+        }
+    }
+}
+
+$plainRuns = @(@{ suite = 'wait'; label = 'unmutated'; source = (Get-WaitSource $production) }, @{ suite = 'stranded'; label = 'unmutated'; source = (Get-StrandedSource $production) })
+Invoke-Suites $plainRuns -Echo
+$failedCases = @(foreach ($job in $plainRuns) { foreach ($case in $job.verdicts.Keys) { if ($job.verdicts[$case] -cne 'PASS') { $job.suite + ': ' + $case } } })
+$caseCount = $plainRuns[0].verdicts.Count + $plainRuns[1].verdicts.Count
 if ($ProductionCommit) {
-    $failed = @(@($baseline.Values) + @($stranded.Values) | Where-Object { $_ -ne 'PASS' }).Count
-    Write-Output ('PRODUCTION AT ' + $ProductionCommit + ': cases=' + ($baseline.Count + $stranded.Count) + ' failed=' + $failed + '; evidence run, mutations not selected')
-    if ($failed -ne 0) { exit 1 }
+    Write-Output ('PRODUCTION AT ' + $ProductionCommit + ': cases=' + $caseCount + ' failed=' + $failedCases.Count + '; evidence run, mutations not selected; receipt ' + (Join-Path $probe 'source-receipt.json'))
+    $expected = ([IO.File]::ReadAllText((Join-Path $repo 'tests/DeferredSaveWait/ExpectedBaselines.json')) | ConvertFrom-Json).PSObject.Properties[$ProductionCommit]
+    if ($expected) {
+        $difference = @(Compare-Object -CaseSensitive @($expected.Value.failed) $failedCases)
+        if ($difference.Count -ne 0) { $difference | ForEach-Object { Write-Output ($_.SideIndicator + ' ' + $_.InputObject) }; throw 'The recorded red baseline differs: <= expected to fail but passed, => failed but not expected.' }
+        Write-Output ('EXPECTED RED BASELINE REPRODUCED: exactly the ' + $failedCases.Count + ' recorded case(s) failed')
+        exit 0
+    }
+    if ($failedCases.Count -ne 0) { exit 1 }
     exit 0
 }
-if (@($stranded.Values | Where-Object { $_ -ne 'PASS' }).Count -ne 0 -or $stranded.Count -lt 9) { throw 'Stranded-command regression failed.' }
-if (@($baseline.Values | Where-Object { $_ -ne 'PASS' }).Count -ne 0 -or $baseline.Count -lt 27) {
-    throw 'Deferred-save wait regression failed.'
-}
+if ($failedCases.Count -ne 0) { throw ('Deferred-save regression failed: ' + ($failedCases -join '; ')) }
 
 # One production line per mutation, in the generated copy only. Each must fail every named case.
 $mutations = @(
@@ -185,30 +242,26 @@ $mutations = @(
        cases = @('combat that begins while exploration saves wait frees orders at once and retires every one of them',
            'the step on which the last blocker settles as combat begins retires the save',
            'a queued exploration save activated in combat retires although nothing blocks it') }
-    @{ id = 'D10-combat-save-treated-as-exploration'; file = 'defer'; old = 'var battleSave = Game.Instance?.Player?.IsInCombat == true;'; new = 'var battleSave = false;'
-       cases = @('a deliberate combat save keeps its wait, its hold and its write in the same battle') }
-    @{ id = 'D11-old-battle-save-holds-the-next'; file = 'defer'; old = 'return !battleSave || peaceAtRequest != peaceObserved;'; new = 'return !battleSave;'
+    @{ id = 'D10-any-combat-overtakes'; file = 'defer'; old = 'return battlesBegun != battleAtRequest || fighting && !ReferenceEquals(player, requestedIn);'; new = 'return fighting;'
+       cases = @('a deliberate combat save keeps its wait, its hold and its write in the same battle',
+           'a save that released orders for combat cannot write when peace returns before its next tick') }
+    @{ id = 'D11-battle-identity-ignored'; file = 'defer'; old = 'battlesBegun != battleAtRequest || fighting &&'; new = 'fighting &&'
        cases = @('a combat save that outlives its battle is written after it, or retired by the next one',
-           "a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead",
-           "a combat save still queued when its battle ends never holds or enters the next one; peace reported by the end of combat") }
-    @{ id = 'D13-peace-seen-by-the-head-not-shared'; file = 'defer'; old = '{ ObservePeace(); return false; }'; new = '{ battleSave = false; return false; }'
-       cases = @('a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead') }
+           'a combat save still queued when its battle ends never holds or enters the next one; peace seen by the save ahead',
+           'an exploration retry cannot write after an intervening battle while still queued') }
+    @{ id = 'D13-battle-not-seen-by-the-hold'; file = 'defer'; old = "                ObservePartyCombat(fighting);`r`n"; new = "`r`n"
+       cases = @('an overtaken save cannot restore its command hold between combat end and queue tick') }
+    @{ id = 'D14-every-report-is-a-new-battle'; file = 'defer'; old = 'if (fighting && !partyFighting) battlesBegun++;'; new = 'if (fighting) battlesBegun++;'
+       cases = @('one battle reported again and again is still one battle for its own save') }
+    @{ id = 'D15-battle-start-not-counted'; file = 'defer'; old = 'if (fighting && !partyFighting) battlesBegun++;'; new = 'if (!fighting && partyFighting) battlesBegun++;'
+       cases = @('combat that begins while exploration saves wait frees orders at once and retires every one of them') }
+    @{ id = 'D16-loaded-battle-not-distinguished'; file = 'defer'; old = ' || fighting && !ReferenceEquals(player, requestedIn);'; new = ';'
+       cases = @('a combat save queued behind a load is not written into the loaded battle') }
+    @{ id = 'D17-not-read-again-after-retirement'; file = 'defer'; old = 'if (RetireStrandedCommands())'; new = 'if (RetireStrandedCommands() && false)'
+       cases = @('readiness is read again after other code ran, and a new effect is waited for within the same bound') }
     @{ id = 'D12-hold-kept-until-retirement'; file = 'native'; old = 'operation && operation.HoldsCommands;'; new = 'operation && operation.Waiting;'
        cases = @('combat that begins while exploration saves wait frees orders at once and retires every one of them') }
 )
-$killed = 0
-foreach ($mutation in $mutations) {
-    $text = @{ defer = $production.defer; native = $production.native; patch = $production.patch }
-    $source = $text[$mutation.file]
-    $at = $source.IndexOf($mutation.old)
-    if ($at -lt 0 -or $source.IndexOf($mutation.old, $at + 1) -ge 0) { throw ('Mutation target is not unique: ' + $mutation.id) }
-    $text[$mutation.file] = $source.Substring(0, $at) + $mutation.new + $source.Substring($at + $mutation.old.Length)
-    $verdicts = Invoke-Harness $text $mutation.id
-    $survivors = @($mutation.cases | Where-Object { $verdicts[$_] -ne 'FAIL' })
-    if ($survivors.Count -ne 0) { throw ('Mutation ' + $mutation.id + ' survived: ' + ($survivors -join '; ')) }
-    $killed++
-    Write-Output ('KILLED ' + $mutation.id + ' (' + $mutation.cases.Count + ' named case(s) failed)')
-}
 $strandedMutations = @(
     @{ id = 'S1-stranded-attack-still-blocks'; file = 'effect'; old = 'Unsettled(command) && !IsStrandedByFinalDeath(command);'; new = 'Unsettled(command);'
        cases = @('an attacker killed for good between two hits no longer blocks a save') }
@@ -223,23 +276,47 @@ $strandedMutations = @(
        cases = @('a reaction queued behind the stranded attack is stranded with it, and is protected while its unit lives') }
     @{ id = 'S7-held-touch-still-blocks'; file = 'effect'; old = '|| command is MountedPairAttackCommand) return false;'; new = '|| command is MountedPairAttackCommand || MayStartDuringWait(command)) return false;'
        cases = @('a committed touch whose clip outlived its caster is stranded, and is protected while the caster lives') }
-    @{ id = 'S5-not-retired-at-the-snapshot'; file = 'effect'; old = 'if (count != 0) unit.Commands.InterruptAll(IsStrandedByFinalDeath);'; new = ';'
+    @{ id = 'S5-not-retired-before-the-snapshot'; file = 'defer'; old = 'if (RetireStrandedCommands())'; new = 'if (false)'
        cases = @('the snapshot ends the stranded attack once, so a revived unit resumes nothing') }
+    @{ id = 'S8-unended-command-accepted'; file = 'defer'; old = 'if (left != 0)'; new = 'if (false)'
+       cases = @('a native interruption that ends nothing refuses the save before it starts, throws=True', 'a native interruption that ends nothing refuses the save before it starts, throws=False') }
+    @{ id = 'S9-description-decides'; file = 'defer'; old = 'catch (Exception error) { detail = "undescribed (" + error.GetType().Name + ")"; }'; new = 'catch (Exception) { throw; }'
+       cases = @('a failed description or logger cannot leave an omitted attack resumable') }
+    @{ id = 'S10-interrupt-error-decides'; file = 'defer'; old = 'var remaining = owed.Value.Count(NativeSaveEffectBoundary.IsStrandedByFinalDeath);'; new = 'var remaining = failure == null ? 0 : 1;'
+       cases = @('an interruption whose handler throws after the command ended is judged by the command', 'a native interruption that ends nothing refuses the save before it starts, throws=False') }
+    @{ id = 'S11-not-read-again-after-events'; file = 'defer'; old = 'if (RetireStrandedCommands())'; new = 'if (RetireStrandedCommands() && false)'
+       cases = @("a world replaced, or a battle begun, by a command's end refuses the save before it starts") }
+    @{ id = 'S12-disabled-mod-ends-commands'; file = 'defer'; old = 'if (!Enabled) return false;'; new = ';'
+       cases = @('a mod disabled while a save waits ends nothing and that save still completes') }
+    @{ id = 'S13-disabled-mod-refuses-stranded'; file = 'defer'; old = 'if (!readiness.Ready || !Enabled) return readiness;'; new = 'if (!readiness.Ready) return readiness;'
+       cases = @('a disabled mod ends nothing and saves as native does; enabled again, it ends it once') }
+    @{ id = 'S14-header-trusts-the-wait'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))'; new = 'if (!AcquireWorldSaveFence(scope))'
+       cases = @('a world unsettled between the wait and the header refuses only that Quick save', 'a stranded attack that appears after the wait is never ended at the header, only refused') }
+    @{ id = 'S15-header-skips-stranded'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready ||'; new = 'if (!SaveEffectsReady() ||'
+       cases = @('a stranded attack that appears after the wait is never ended at the header, only refused') }
+    @{ id = 'S16-header-refusal-reaches-the-main-menu'; file = 'world'; old = 'throw new CompletedSaveFailureException('; new = 'throw new InvalidOperationException('
+       cases = @('a world unsettled between the wait and the header refuses only that Quick save', 'a world unsettled between the wait and the header refuses only that Auto save') }
+    @{ id = 'S17-native-list-not-restored'; file = 'service'; old = 'if (scope.Json == null) scope.RecoverRefusedHeader?.Invoke();'; new = ';'
+       cases = @('a world unsettled between the wait and the header refuses only that Manual save') }
 )
-foreach ($mutation in $strandedMutations) {
-    $text = @{ defer = $production.defer; native = $production.native; patch = $production.patch; effect = $production.effect }
+$mutants = @(foreach ($mutation in $mutations + $strandedMutations) {
+    $suite = if ($mutation.id.StartsWith('S')) { 'stranded' } else { 'wait' }
+    $text = @{}; foreach ($key in $paths.Keys) { $text[$key] = $production[$key] }
     $source = $text[$mutation.file]
     $at = $source.IndexOf($mutation.old)
     if ($at -lt 0 -or $source.IndexOf($mutation.old, $at + 1) -ge 0) { throw ('Mutation target is not unique: ' + $mutation.id) }
     $text[$mutation.file] = $source.Substring(0, $at) + $mutation.new + $source.Substring($at + $mutation.old.Length)
-    $verdicts = Invoke-Stranded $text $mutation.id
-    $survivors = @($mutation.cases | Where-Object { $verdicts[$_] -ne 'FAIL' })
-    if ($survivors.Count -ne 0) { throw ('Mutation ' + $mutation.id + ' survived: ' + ($survivors -join '; ')) }
+    @{ suite = $suite; label = $mutation.id; cases = $mutation.cases; source = $(if ($suite -ceq 'wait') { Get-WaitSource $text } else { Get-StrandedSource $text }) }
+})
+Invoke-Suites $mutants
+$killed = 0
+foreach ($mutant in $mutants) {
+    $survivors = @($mutant.cases | Where-Object { $mutant.verdicts[$_] -cne 'FAIL' })
+    if ($survivors.Count -ne 0) { throw ('Mutation ' + $mutant.label + ' survived: ' + ($survivors -join '; ')) }
     $killed++
-    Write-Output ('KILLED ' + $mutation.id + ' (' + $mutation.cases.Count + ' named case(s) failed)')
+    Write-Output ('KILLED ' + $mutant.label + ' (' + $mutant.cases.Count + ' named case(s) failed)')
 }
-$mutations += $strandedMutations
-Write-Output ('DEFERRED SAVE WAIT MUTATIONS KILLED=' + $killed + ' OF ' + $mutations.Count + '; generated copies only, worktree unchanged')
+Write-Output ('DEFERRED SAVE WAIT MUTATIONS KILLED=' + $killed + ' OF ' + $mutants.Count + '; generated copies only, worktree unchanged')
 
 # Review of 0b4b8fa4: the production readiness evaluation against the v0.2.14 predicate it replaced.
 $baselineCommit = '6151903116d418d5c96d4862a3fb9a68c843b377'

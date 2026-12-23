@@ -90,19 +90,23 @@ namespace KingmakerMountedCombat.Integration
             if (ThrowReadiness) throw new InvalidOperationException("readiness probe failed");
             return Blocker == SaveWaitBlockerKind.None ? default(SaveReadiness) : new SaveReadiness { Kind = Blocker, Subject = Subject };
         }
+        // The retirement itself runs on the actual route in StrandedCommandTemplate.cs. Here it stands for "other code ran".
+        internal Func<bool> Retire;
+        private bool RetireStrandedCommands() => Retire?.Invoke() ?? false;
+        private SaveReadiness EvaluateSnapshotReadiness() => EvaluateSaveEffects();
         private string SummarizeReadiness(SaveReadiness readiness) => Summary;
         private string DescribeReadiness(SaveReadiness readiness) => "fake=" + readiness.Kind + "; at=" + Clock.Now.ToString("0.00");
         private string ConditionOfReadiness(SaveReadiness readiness) => Condition;
 
-        internal DeferredSaveEnumerator<object> Wrap(out Writer writer)
+        internal DeferredSaveEnumerator<object> Wrap(out Writer writer, SaveInfo.SaveType type = SaveInfo.SaveType.Quick)
         {
-            var scope = new SaveScope();
+            var scope = new SaveScope { Requested = new SaveInfo { Type = type, Name = type == SaveInfo.SaveType.Quick ? "Quicksave1" : type + "1" } };
             writer = new Writer(scope);
             return (DeferredSaveEnumerator<object>)DeferNativeSave(writer, null, scope);
         }
 
 __READINESS_TYPE__
-__PEACE_MEMBERS__
+__COMBAT_MEMBERS__
 __DEFER_METHOD__
 __OBSERVE_METHOD__
 __END_METHOD__
@@ -551,7 +555,7 @@ __NATIVE_METHODS__
                 var first = persistence.Wrap(out var w1); var second = persistence.Wrap(out var w2);
                 if (!reported) { Activate(first); True(Tick(first) && first.Waiting, "the combat save did not wait in its own battle"); }
                 Game.Instance.Player.IsInCombat = false;
-                if (reported) persistence.ObservePeace(); else True(Tick(first), "the end of its battle ended the save");
+                if (reported) persistence.ObservePartyCombat(false); else True(Tick(first), "the end of its battle ended the save");
                 Game.Instance.Player.IsInCombat = true;
                 if (!reported) True(!Tick(first), "the active save held the next battle");
                 Activate(second);
@@ -605,20 +609,101 @@ __NATIVE_METHODS__
                 True(writer.Moves == 2 && writer.Disposals == 1 && NativeDeferredSave.Retired.Count == 0 && persistence.Released == 0, "a started writer was stopped");
             });
 
-            Check("a settled manual save from its full-screen window is written; an unsettled one is refused and holds nothing", () =>
+            foreach (var type in new[] { SaveInfo.SaveType.Manual, SaveInfo.SaveType.Quick, SaveInfo.SaveType.Auto })
+            Check("a settled " + type + " save in a full-screen window is written; an unsettled one is refused and holds nothing", () =>
             {
                 Game.Instance.CurrentMode = GameModeType.FullScreenUi;
                 var settled = new Persistence();
-                var written = settled.Wrap(out var w1);
+                var written = settled.Wrap(out var w1, type);
                 Activate(written); while (Tick(written)) { }
                 True(w1.Moves == 2 && NativeDeferredSave.Retired.Count == 0, "a settled full-screen save was refused");
                 var unsettled = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object(), Summary = "Akasa's UnitAttack" };
-                var refused = unsettled.Wrap(out var w2);
+                var refused = unsettled.Wrap(out var w2, type);
                 Activate(refused);
                 True(!refused.Waiting && w2.Moves == 0 && NativeDeferredSave.Retired.Count == 1 && unsettled.LastSaveWaitOutcome == SaveWaitOutcome.ModeChanged &&
                     unsettled.Released == 1 && DoorAdmitted(), "an unsettled full-screen save was admitted or left a hold");
+                True(unsettled.logger.Lines.Any(l => l.Contains("name=" + type + ":")), "the request type was lost: " + Lines(unsettled));
             });
 
+
+            // Pro review R1 of af4108c6, finding 3: a battle that has begun overtakes an exploration save for good.
+            Check("a save that released orders for combat cannot write when peace returns before its next tick", () =>
+            {
+                var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object() };
+                var op = p.Wrap(out var writer); Activate(op);
+                True(op.Waiting && !DoorAdmitted(), "precondition");
+                Game.Instance.Player.IsInCombat = true;
+                True(DoorAdmitted(), "combat not observed");
+                Game.Instance.Player.IsInCombat = false; p.ObservePartyCombat(false);
+                p.Blocker = SaveWaitBlockerKind.None;
+                while (Tick(op)) { }
+                True(!op.SerializationStarted && writer.Moves == 0 && NativeDeferredSave.Retired.Count == 1,
+                     "stale write, writer moves=" + writer.Moves + ", retirements=" + NativeDeferredSave.Retired.Count);
+            });
+            Check("an overtaken save cannot restore its command hold between combat end and queue tick", () =>
+            {
+                var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object() };
+                var op = p.Wrap(out var writer); Activate(op);
+                Game.Instance.Player.IsInCombat = true;
+                True(DoorAdmitted(), "combat not observed");
+                Game.Instance.Player.IsInCombat = false; p.ObservePartyCombat(false);
+                var admittedAfter = DoorAdmitted();
+                var more = Tick(op);
+                True(admittedAfter && !more && writer.Moves == 0, "door admitted=" + admittedAfter + ", still waiting=" + op.Waiting);
+            });
+            Check("an exploration retry cannot write after an intervening battle while still queued", () =>
+            {
+                var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object() };
+                var lead = p.Wrap(out var first); var retry = p.Wrap(out var second);
+                Activate(lead);
+                Game.Instance.Player.IsInCombat = true;
+                True(!Tick(lead) && NativeDeferredSave.Retired.Count == 1, "precondition");
+                Game.Instance.Player.IsInCombat = false; p.ObservePartyCombat(false);
+                p.Blocker = SaveWaitBlockerKind.None;
+                Activate(retry); while (Tick(retry)) { }
+                True(!retry.SerializationStarted && second.Moves == 0 && NativeDeferredSave.Retired.Count == 2,
+                     "retry writer moves=" + second.Moves + ", total retirements=" + NativeDeferredSave.Retired.Count);
+            });
+            Check("a whole battle seen only through its native events overtakes active and queued exploration saves", () =>
+            {
+                var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object() };
+                var active = p.Wrap(out var w1); var queued = p.Wrap(out var w2); Activate(active);
+                p.ObservePartyCombat(true); p.ObservePartyCombat(false);
+                True(DoorAdmitted(), "the finished battle left the hold");
+                p.Blocker = SaveWaitBlockerKind.None;
+                True(!Tick(active), "the active save survived the battle"); Activate(queued); while (Tick(queued)) { }
+                True(w1.Moves + w2.Moves == 0 && NativeDeferredSave.Retired.Count == 2, "written after an unseen battle");
+                var fresh = p.Wrap(out var w3); Activate(fresh); while (Tick(fresh)) { }
+                True(w3.Moves == 2, "a save requested after the battle was refused");
+            });
+            Check("one battle reported again and again is still one battle for its own save", () =>
+            {
+                var p = new Persistence { Blocker = SaveWaitBlockerKind.Command, Subject = new object() };
+                Game.Instance.Player.IsInCombat = true; p.ObservePartyCombat(true);
+                var op = p.Wrap(out var writer); Activate(op);
+                p.ObservePartyCombat(true); True(Tick(op) && !DoorAdmitted(), "a repeated report ended a deliberate combat save");
+                p.Blocker = SaveWaitBlockerKind.None; while (Tick(op)) { }
+                True(writer.Moves == 2 && NativeDeferredSave.Retired.Count == 0, "a deliberate combat save was dropped");
+            });
+            Check("a combat save queued behind a load is not written into the loaded battle", () =>
+            {
+                Game.Instance.Player.IsInCombat = true;
+                var p = new Persistence(); var op = p.Wrap(out var writer);
+                Game.Instance.Player = new Player { IsInCombat = true };
+                Activate(op); while (Tick(op)) { }
+                True(writer.Moves == 0 && NativeDeferredSave.Retired.Count == 1, "written into another world's battle");
+            });
+            Check("readiness is read again after other code ran, and a new effect is waited for within the same bound", () =>
+            {
+                var p = new Persistence(); var ran = 0;
+                p.Retire = () => { if (ran++ != 0) return false; p.Blocker = SaveWaitBlockerKind.Projectile; p.Subject = new object(); return true; };
+                var op = p.Wrap(out var writer); Activate(op);
+                True(op.Waiting && !op.SerializationStarted && Tick(op) && writer.Moves == 0, "a new effect was left out");
+                Clock.Now = 31; True(!Tick(op) && op.TimedOut && writer.Moves == 0 && DoorAdmitted() && p.Released == 1, "the wait lost its bound");
+                p.Blocker = SaveWaitBlockerKind.None; ran = 0; p.Retire = () => throw new InvalidOperationException("Save was not written: unended");
+                var refused = p.Wrap(out var w2); Activate(refused);
+                True(w2.Moves == 0 && p.LastSaveWaitOutcome == SaveWaitOutcome.Faulted && DoorAdmitted() && NativeDeferredSave.Retired.Last().EndsWith("unended"), "a failed retirement was admitted");
+            });
             Console.WriteLine("DEFERRED SAVE WAIT ACTUAL METHODS PASS=" + pass + " FAIL=" + fail +
                 "; game objects and the readiness evaluation are fakes; no native gameplay claim");
             return fail == 0 ? 0 : 1;

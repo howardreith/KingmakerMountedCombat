@@ -107,19 +107,14 @@ namespace KingmakerMountedCombat.Integration
                 (System.Array.IndexOf(executor.Commands.Raw, command) >= 0 || executor.Commands.Queue.Contains(command));
         }
 
-        internal static UnitCommand FirstStrandedCommand(UnitEntityData unit) =>
-            unit.Commands.Raw.Concat(unit.Commands.Queue).FirstOrDefault(IsStrandedByFinalDeath);
+        internal static UnitCommand[] StrandedCommands(UnitEntityData unit) =>
+            unit.Commands.Raw.Concat(unit.Commands.Queue).Where(IsStrandedByFinalDeath).ToArray();
 
         // Only a resurrection could make a stranded command tick again, and it would then deliver hits the snapshot has
-        // already left out. At the snapshot barrier the interruption that native death skipped is therefore completed for
-        // exactly these commands, through the native overload that ends and removes the commands it is given, queue
-        // included. It spends, refunds and delivers nothing.
-        internal static int RetireStrandedCommands(UnitEntityData unit)
-        {
-            var count = unit.Commands.Raw.Concat(unit.Commands.Queue).Count(IsStrandedByFinalDeath);
-            if (count != 0) unit.Commands.InterruptAll(IsStrandedByFinalDeath);
-            return count;
-        }
+        // already left out. The interruption that native death skipped is therefore completed for exactly these commands,
+        // through the native overload that ends and removes the commands it is given, queue included. It spends, refunds and
+        // delivers nothing. It raises native events, so the caller must read the world again afterwards.
+        internal static void EndStrandedCommands(UnitEntityData unit) => unit.Commands.InterruptAll(IsStrandedByFinalDeath);
 
         // Native reaction debt is charged when Run queues this command, before
         // Start. It must be allowed to deliver before a save can snapshot it.

@@ -119,34 +119,71 @@ namespace KingmakerMountedCombat.Integration
             return default(SaveReadiness);
         }
 
-        // X05: counts sightings of a party out of combat, so that two battles are never mistaken for one. The end of party
-        // combat reports here (MountedLifecycleSubscriber), and so does every held save that sees peace. One counter serves
-        // all requests: a save still in the native queue cannot watch the world for itself.
-        private int peaceObserved;
-        internal void ObservePeace() => peaceObserved++;
-
-        // X05: the readiness above does not wait for a finally dead unit's stranded command. Once the world is accepted at
-        // the snapshot barrier, end those commands so that the live world cannot resume what this save leaves out. A
-        // failure is reported and changes nothing about the save: a finally dead unit still never ticks.
-        private void RetireStrandedCommands()
+        // X05: which battle this is. Every request compares the number of battles begun with its own, so a battle that
+        // begins after it, even one that is over before the request is looked at again, overtakes it for good. Party combat
+        // events report here (MountedLifecycleSubscriber), and so does every request and every held save.
+        private bool partyFighting;
+        private int battlesBegun;
+        internal void ObservePartyCombat(bool fighting)
         {
-            // Collected first: ending a command raises native events, and a handler may change the unit pool.
-            var stranded = new List<UnitEntityData>();
+            if (fighting && !partyFighting) battlesBegun++;
+            partyFighting = fighting;
+        }
+
+        // X05: readiness for the snapshot itself. The effects above do not wait for a finally dead unit's stranded command,
+        // but the snapshot leaves commands out, so none of them may still be resumable. Read only. A disabled mod ends
+        // nothing (RetireStrandedCommands) and saves as the native game does, which never waits for a command.
+        internal SaveReadiness EvaluateSnapshotReadiness()
+        {
+            var readiness = EvaluateSaveEffects();
+            if (!readiness.Ready || !Enabled) return readiness;
             foreach (var unit in Game.Instance.State.Units)
-                if (NativeSaveEffectBoundary.FirstStrandedCommand(unit) != null) stranded.Add(unit);
-            foreach (var unit in stranded)
+            {
+                var command = NativeSaveEffectBoundary.StrandedCommands(unit).FirstOrDefault();
+                if (command != null)
+                    return new SaveReadiness { Kind = SaveWaitBlockerKind.Command, Subject = command, Unit = unit, Queued = unit.Commands.Queue.Contains(command) };
+            }
+            return readiness;
+        }
+
+        // X05: ends every stranded command while the save is still only waiting, so that a failure can refuse it before the
+        // native routine has started. True when it ended something: ending a command raises native events, and what the
+        // caller read before is then out of date. Only the commands' own state afterwards counts as success. Describing and
+        // logging them can neither stop the work nor stand in for it.
+        private bool RetireStrandedCommands()
+        {
+            if (!Enabled) return false;
+            // Collected first: a handler may change the unit pool.
+            var stranded = new List<KeyValuePair<UnitEntityData, UnitCommand[]>>();
+            foreach (var unit in Game.Instance.State.Units)
+            {
+                var commands = NativeSaveEffectBoundary.StrandedCommands(unit);
+                if (commands.Length != 0) stranded.Add(new KeyValuePair<UnitEntityData, UnitCommand[]>(unit, commands));
+            }
+            if (stranded.Count == 0) return false;
+            var left = 0;
+            Exception fault = null;
+            foreach (var owed in stranded)
+            {
+                string detail;
+                try { detail = string.Join(" | ", owed.Value.Select(c => NativeSaveEffectBoundary.DescribeCommand(owed.Key, c, owed.Key.Commands.Queue.Contains(c))).ToArray()); }
+                catch (Exception error) { detail = "undescribed (" + error.GetType().Name + ")"; }
+                Exception failure = null;
+                try { NativeSaveEffectBoundary.EndStrandedCommands(owed.Key); }
+                catch (Exception error) { failure = error; fault = fault ?? error; }
+                var remaining = owed.Value.Count(NativeSaveEffectBoundary.IsStrandedByFinalDeath);
+                left += remaining;
                 try
                 {
-                    var command = NativeSaveEffectBoundary.FirstStrandedCommand(unit);
-                    if (command == null) continue;
-                    var detail = NativeSaveEffectBoundary.DescribeCommand(unit, command, unit.Commands.Queue.Contains(command));
-                    var count = NativeSaveEffectBoundary.RetireStrandedCommands(unit);
-                    logger.Info("Mounted save barrier ended " + count + " command(s) a finally dead unit could no longer finish (whether or not the save completes): " + detail + ".");
+                    logger.Info("Mounted save wait: a finally dead unit's commands ended=" + owed.Value.Count(c => c.IsFinished) + " of " +
+                        owed.Value.Length + "; stillStranded=" + remaining + "; nothing is written yet; " + detail + ".");
+                    if (failure != null) logger.Exception("Ending a finally dead unit's command raised an error", failure);
                 }
-                catch (Exception error)
-                {
-                    try { logger.Exception("A finally dead unit's command could not be ended before the snapshot", error); } catch { }
-                }
+                catch { /* An unloggable retirement is judged by the commands alone. */ }
+            }
+            if (left != 0)
+                throw new InvalidOperationException("Save was not written: an action left behind by a dead unit could not be ended.", fault);
+            return true;
         }
 
         // Player-facing short name and full log detail of one readiness result.
@@ -279,14 +316,17 @@ namespace KingmakerMountedCombat.Integration
             string refusedReason = null;
             DeferredSaveEnumerator<object> operation = null;
             // X05: this runs when the save is requested. A save asked for outside combat, or whose own battle has since
-            // ended, must neither hold a later battle's orders nor be written in the middle of it. That stays true for a
-            // request that was still queued while its battle ended and the next one began.
-            var battleSave = Game.Instance?.Player?.IsInCombat == true;
-            var peaceAtRequest = peaceObserved;
+            // ended, must neither hold a later battle's orders nor be written in or after it. That is settled once: when
+            // another battle has begun, the request stays overtaken, queued or active, whether or not that battle lasts.
+            var requestedIn = Game.Instance?.Player;
+            ObservePartyCombat(requestedIn?.IsInCombat == true);
+            var battleAtRequest = battlesBegun;
             Func<bool> overtaken = () =>
             {
-                if (Game.Instance?.Player?.IsInCombat != true) { ObservePeace(); return false; }
-                return !battleSave || peaceAtRequest != peaceObserved;
+                var player = Game.Instance?.Player;
+                var fighting = player?.IsInCombat == true;
+                ObservePartyCombat(fighting);
+                return battlesBegun != battleAtRequest || fighting && !ReferenceEquals(player, requestedIn);
             };
             Action tick = () =>
             {
@@ -309,27 +349,43 @@ namespace KingmakerMountedCombat.Integration
             {
                 var now = clock();
                 if (observation == null) observation = new SaveWaitObservation(request, label, wrappedAt, now);
-                if (world != null && !ReferenceEquals(Game.Instance?.Player, world))
-                {
-                    refused = SaveWaitOutcome.WorldReplaced;
-                    refusedReason = "player replaced";
-                    throw new InvalidOperationException(SaveWaitWorldPolicy.FailureMessage(
-                        SaveWaitWorldState.WorldReplaced, null, observation.WaitingFor));
-                }
                 // Read by both ways into serialization (activation and every later step) before anything is fenced, so the
                 // tick on which the last blocker settles as combat begins retires the save too.
-                if (overtaken())
+                Action<Player> requireSameWorldAndBattle = bound =>
                 {
-                    refused = SaveWaitOutcome.CombatStarted;
-                    refusedReason = "requested outside this combat";
-                    throw new InvalidOperationException(SaveWaitWorldPolicy.CombatStartedMessage(observation.WaitingFor));
-                }
+                    if (bound != null && !ReferenceEquals(Game.Instance?.Player, bound))
+                    {
+                        refused = SaveWaitOutcome.WorldReplaced;
+                        refusedReason = "player replaced";
+                        throw new InvalidOperationException(SaveWaitWorldPolicy.FailureMessage(
+                            SaveWaitWorldState.WorldReplaced, null, observation.WaitingFor));
+                    }
+                    if (overtaken())
+                    {
+                        refused = SaveWaitOutcome.CombatStarted;
+                        refusedReason = "another battle began after the request";
+                        throw new InvalidOperationException(SaveWaitWorldPolicy.CombatStartedMessage(observation.WaitingFor));
+                    }
+                };
+                requireSameWorldAndBattle(world);
                 // Same order and short-circuit as before: the admission fence, then
                 // the diagnostic fault, then the effect terms. An exception here ends
                 // the wait as Faulted through the operation's recorded Failure.
                 var readiness = !AcquireWorldSaveFence(scope) ? new SaveReadiness { Kind = SaveWaitBlockerKind.AdmissionFence } :
                     fault?.Active == true ? new SaveReadiness { Kind = SaveWaitBlockerKind.DiagnosticFault } :
                     EvaluateSaveEffects();
+                if (readiness.Ready)
+                {
+                    // The last act before serialization, and the last that can run other code. Everything is read again
+                    // after it, once: an effect it caused is waited for like any other, within the same bound.
+                    var player = Game.Instance?.Player;
+                    if (RetireStrandedCommands())
+                    {
+                        requireSameWorldAndBattle(player);
+                        readiness = !AcquireWorldSaveFence(scope) ? new SaveReadiness { Kind = SaveWaitBlockerKind.AdmissionFence } :
+                            EvaluateSnapshotReadiness();
+                    }
+                }
                 ObserveSaveWait(observation, readiness, now);
                 return readiness.Ready;
             };

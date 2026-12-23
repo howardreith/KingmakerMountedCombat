@@ -60,10 +60,10 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandlePartyCombatStateChanged(bool inCombat)
         {
+            persistence.ObservePartyCombat(inCombat);
             if (inCombat) { Observe(NativeLifecycleBoundary.CombatStarted, "IPartyCombatHandler.HandlePartyCombatStateChanged(true)"); }
             else
             {
-                persistence.ObservePeace();
                 MountedRangedMovementService.Current?.ResetRealTime();
                 persistence.ClearPendingRangedTravel();
                 VisitCombatOwners(owner => owner.Cancel("party combat ended"));

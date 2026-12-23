@@ -136,9 +136,11 @@ namespace KingmakerMountedCombat.Integration
 
         private void PinWorldSaveScope(SaveScope scope)
         {
-            if (!SaveEffectsReady() || !AcquireWorldSaveFence(scope))
-                throw new InvalidOperationException("The complete mounted world is not settled at the native snapshot barrier.");
-            RetireStrandedCommands();
+            // Reads only: the wait has already ended what had to be ended (X05). Native SaveRoutine rethrows from its header
+            // block, and the loading queue answers an unknown failure by dropping every queued operation and returning to
+            // the main menu. This type retires only this save (DeferredSaveEnumerator.FailedAfterNativeCleanup).
+            if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))
+                throw new CompletedSaveFailureException("Save was not written: the world was no longer settled when the save started.");
             scope.Relationships = WorldRelationships;
             foreach (var owner in scope.Relationships) owner.SaveSerializationSuspended = true;
         }

@@ -281,15 +281,52 @@ public static class KmcPersistenceContractProbe
         Check(holds(mounted),"a mounted attack wrapper stays with its own pair cleanup and is never treated as stranded");
         Check(!holds(stranded),"a finally dead unit's stranded attack no longer holds the save");
 
-        var retire=effect.GetMethod("RetireStrandedCommands",BindingFlags.Static|BindingFlags.NonPublic);
-        Check((int)retire.Invoke(null,new[]{living})==0 && running(live) && holds(live),"retirement leaves a living unit's attack untouched");
-        Check((int)retire.Invoke(null,new[]{corpse})==1 && !running(stranded) &&
+        var owed=effect.GetMethod("StrandedCommands",BindingFlags.Static|BindingFlags.NonPublic);
+        var end=effect.GetMethod("EndStrandedCommands",BindingFlags.Static|BindingFlags.NonPublic);
+        Func<object,int> retire=unit=>{ var owing=(Array)owed.Invoke(null,new[]{unit});end.Invoke(null,new[]{unit});
+            return owing.Length-((Array)owed.Invoke(null,new[]{unit})).Length; };
+        Check(retire(living)==0 && running(live) && holds(live),"retirement leaves a living unit's attack untouched");
+        Check(retire(corpse)==1 && !running(stranded) &&
             raw(corpse).GetValue((int)commandType.GetProperty("Type").GetValue(stranded,null))==null &&
             commandType.GetProperty("Result").GetValue(stranded,null).ToString()=="Interrupt",
             "the stranded attack ends through the native interruption and leaves its slot, so a revived unit cannot resume it");
-        Check((int)retire.Invoke(null,new[]{corpse})==0,"retirement is exactly once");
-        Check((int)retire.Invoke(null,new[]{slain})==2 && depth(slain)==0 && commandType.GetProperty("Result").GetValue(owedReaction,null).ToString()=="Interrupt",
+        Check(retire(corpse)==0,"retirement is exactly once");
+        Check(retire(slain)==2 && depth(slain)==0 && commandType.GetProperty("Result").GetValue(owedReaction,null).ToString()=="Interrupt",
             "retirement ends the queue left behind the stranded attack as well");
+    }
+
+    // Pro review R1 of af4108c6: what a refusal at the header really meets in Kingmaker 2.1.7b.
+    private static void VerifyRefusedHeader(Assembly native, Assembly candidate, MethodInfo read)
+    {
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        var managerType=native.GetType("Kingmaker.EntitySystem.Persistence.SaveManager",true);
+        var step=managerType.GetNestedType("<SaveRoutine>d__46",BindingFlags.NonPublic).GetMethod("MoveNext",flags);
+        var body=step.GetMethodBody();var il=body.GetILAsByteArray();
+        var catches=new System.Collections.Generic.List<ExceptionHandlingClause>(body.ExceptionHandlingClauses).FindAll(c=>c.Flags==ExceptionHandlingClauseOptions.Clause).ToArray();
+        Check(step.MetadataToken==0x0600BEF3 && catches.Length==1 && catches[0].CatchType==typeof(Exception) &&
+            il[catches[0].HandlerOffset+catches[0].HandlerLength-2]==0xFE && il[catches[0].HandlerOffset+catches[0].HandlerLength-1]==0x1A,
+            "native SaveRoutine rethrows from its only catch, the header block; it does not swallow the failure");
+        var update=RouteCalls(read,native.GetType("Kingmaker.EntitySystem.Persistence.LoadingProcess",true).GetMethod("Update",flags));
+        var report=native.GetType("Kingmaker.Runner",true).GetMethod("ReportException",BindingFlags.Static|BindingFlags.Public);
+        Check(RouteIndex(update,m=>m.Name=="Clear")>=0 && RouteIndex(update,m=>m.Name=="ReportException")>=0 &&
+            RouteIndex(RouteCalls(read,report),m=>m.Name=="ResetToMainMenu")>=0,
+            "an unknown failure in the native loading queue drops every queued operation and returns to the main menu");
+        var saveType=native.GetType("Kingmaker.EntitySystem.Persistence.SaveInfo",true);
+        var blank=new Func<Type,object>(t=>System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t));
+        var restore=candidate.GetType("KingmakerMountedCombat.Integration.NativeRefusedSaveRecovery",true).GetMethod("RestoreList",BindingFlags.Static|BindingFlags.NonPublic);
+        foreach(var existing in new[]{true,false})
+        {
+            // The class initializer of the recovery binds the exact private list, ironman and lock fields. SaveManager itself
+            // cannot be initialized outside the engine.
+            var saves=(System.Collections.IList)Activator.CreateInstance(managerType.GetField("m_SavedGames",flags).FieldType);
+            var other=blank(saveType);var requested=blank(saveType);var prepared=blank(saveType);var folder=saveType.GetProperty("FolderName");
+            if(existing) folder.SetValue(requested,"owned-previous.zks",null);folder.SetValue(prepared,"owned-new.zks",null);
+            saves.Add(other);saves.Add(prepared);
+            restore.Invoke(null,new[]{saves,requested,prepared});restore.Invoke(null,new[]{saves,requested,prepared});
+            Check(saves.Count==(existing?2:1) && ReferenceEquals(saves[0],other) && (!existing||ReferenceEquals(saves[1],requested)) && !saves.Contains(prepared) &&
+                folder.GetValue(prepared,null)==null,
+                "a refused save leaves the native save list as its own worker failure would; previous archive="+existing);
+        }
     }
 
     private static void VerifyStrandedRetirementOrder(Assembly candidate, MethodInfo read)
@@ -297,15 +334,16 @@ public static class KmcPersistenceContractProbe
         var flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
         var service=candidate.GetType("KingmakerMountedCombat.Integration.MountedPersistenceService",true);
         var pin=RouteCalls(read,service.GetMethod("PinWorldSaveScope",flags));
-        var ready=RouteIndex(pin,m=>m.Name=="SaveEffectsReady");var fence=RouteIndex(pin,m=>m.Name=="AcquireWorldSaveFence");
-        var retire=RouteIndex(pin,m=>m.Name=="RetireStrandedCommands");
-        Check(ready>=0 && fence>ready && retire>fence,"the snapshot barrier accepts the whole world before it ends any stranded command");
+        Check(RouteIndex(pin,m=>m.Name=="EvaluateSnapshotReadiness")>=0 && RouteIndex(pin,m=>m.Name=="AcquireWorldSaveFence")>=0 &&
+            RouteIndex(pin,m=>m.DeclaringType!=null && m.DeclaringType.Name=="CompletedSaveFailureException")>=0,
+            "the snapshot barrier verifies the whole world and refuses with the failure that retires only this save");
+        Check(RouteIndex(pin,m=>m.Name=="RetireStrandedCommands"||m.Name=="EndStrandedCommands"||m.Name=="InterruptAll")<0,"the snapshot barrier ends no command");
         var ended=RouteCalls(read,candidate.GetType("KingmakerMountedCombat.Integration.MountedLifecycleSubscriber",true).GetMethod("HandlePartyCombatStateChanged",flags));
-        var peace=RouteIndex(ended,m=>m.Name=="ObservePeace");
-        Check(peace>=0 && peace<RouteIndex(ended,m=>m.Name=="ClearPendingRangedTravel"),
-            "the native end of party combat reports peace to every queued save before any fallible cleanup");
-        foreach(var name in new[]{"EvaluateSaveEffects","SaveEffectsReady"})
-            Check(RouteIndex(RouteCalls(read,service.GetMethod(name,flags)),m=>m.Name=="RetireStrandedCommands"||m.Name=="InterruptAll")<0,
+        var battle=RouteIndex(ended,m=>m.Name=="ObservePartyCombat");
+        Check(battle>=0 && battle<RouteIndex(ended,m=>m.Name=="ClearPendingRangedTravel") && battle<RouteIndex(ended,m=>m.Name=="Observe"),
+            "both native party combat events reach every queued save before any fallible work");
+        foreach(var name in new[]{"EvaluateSaveEffects","SaveEffectsReady","EvaluateSnapshotReadiness"})
+            Check(RouteIndex(RouteCalls(read,service.GetMethod(name,flags)),m=>m.Name=="RetireStrandedCommands"||m.Name=="EndStrandedCommands"||m.Name=="InterruptAll")<0,
                 name+" only reads the world");
     }
 
@@ -1494,6 +1532,7 @@ public static class KmcPersistenceContractProbe
             VerifyNativeTouchCommitment(native,candidate);
             VerifyFinalDeathStrandedCommand(native,candidate);
             VerifyStrandedRetirementOrder(candidate,read);
+            VerifyRefusedHeader(native,candidate,read);
             var saveGate=native.ManifestModule.ResolveMethod(0x06008028);
             var saveInstructions=(System.Collections.IEnumerable)read.Invoke(null,new object[]{saveGate,null});
             var saveLegacy=(System.Collections.IList)Activator.CreateInstance(listType);
