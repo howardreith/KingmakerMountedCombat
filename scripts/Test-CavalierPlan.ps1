@@ -573,6 +573,9 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 # line in the synthetic ground. Only the guarded native plan can prove a barrier.
 $edge = New-KmcPlanSample $kmc 'cav08-plan-lion-edge-01'
 Accept $edge 'two visible allies across the edge of the same call'
+# The engine takes any free point of a band. Both ends must satisfy the reader for a body of 0.5 m, with 0.01 m to spare.
+$bands = @((ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'lion-edge.json')))).steps | Where-Object do -CEQ 'place'); $limit = 60 * 0.3048 + 0.5
+Check ($bands.Count -eq 2 -and $bands[0].id -ceq 'inside' -and $bands[0].beside -ceq $bands[0].of -and $limit - $bands[0].least -le 0.37 -and $limit - $bands[0].most -ge 0.05 -and $bands[1].id -ceq 'outside' -and $bands[1].beside -ceq $bands[1].of -and $bands[1].least - $limit -ge 0.05 -and $bands[1].most - $limit -le 0.37) 'every point the lion-edge bands allow lies within the reader''s margins'
 Refuse $edge '60 foot edge' 'a nearby ally that says nothing about the boundary' { param($p) $field=(Row $p 'call').result.field; ($field | Where-Object { $_[0] -ceq 'main' })[1] = 5.0 }
 Refuse $edge 'in sight' 'an outside ally hidden from view' { param($p) $field=(Row $p 'call').result.field; ($field | Where-Object { $_[0] -ceq 'owner' })[3] = $false }
 Refuse $edge 'owner attack bonus' 'a bonus past the limit' { param($p) ((Row $p 'after').result.units | Where-Object unit -ceq 'owner').stats.AdditionalAttackBonus++ }

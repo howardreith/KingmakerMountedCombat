@@ -199,7 +199,8 @@ does not grant another launch. None of these plans writes a save.
 
 - `lion-edge` compares two visible, conscious allies in one base Lion's Call.
   Their distances to the caster, less each ally's radius, must fall on opposite
-  sides of 18.288 m, between 4 and 38 cm from the boundary. The reader checks
+  sides of 18.288 m, between 4 and 38 cm from the boundary. Every point the two
+  placement bands allow keeps that margin for a body of 0.5 m. The reader checks
   positions, standard action payment, the buff's own duration and attack bonuses.
 - `cockatrice-immune` makes the same mounted attack on two foes with a rest
   between fights. Only the second has the native `ImmunityToCritical` fact.
@@ -208,6 +209,8 @@ does not grant another launch. None of these plans writes a save.
 - `flame-barrier` needs a clear 11 m lane and a separate route broken by native
   terrain. The `behind-wall` placement searches walkable endpoints in its band
   using the mount's position. It never adds a wall or changes navigation.
+  The foe must be visible to the player before the click, because a hidden foe
+  is refused for that instead.
   Both navmesh traces, taken in opposite directions before each click, must
   end inside the blocked segment and reach the opposite endpoint on the clear
   segment. Both landings and lanes must be free of other creatures. The first

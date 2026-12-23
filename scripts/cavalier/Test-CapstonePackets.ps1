@@ -4,6 +4,19 @@
     $gpackets = New-KmcPlanSample $kmc 'cav08-plan-capstone-gpackets-01'
     Accept $defense 'Supreme Charge with and without DR 5/bludgeoning'
     Accept $gpackets 'Sword Gendarme with a failed and a confirmed threat, precision and fire'
+    # The recorded Gendarme criticals (cav08-plan-orders-gendarme-02, event 51): Sickened asks for a duration of no dice.
+    $sicken = {
+        param($p, $rolls)
+        $all = [Collections.Generic.List[object]]@($p.events); $hit = At $p 'charge-confirmed' 'attack'; $at = $all.IndexOf($hit)
+        $row = [pscustomobject]@{ n = $hit.n; f = $hit.f; t = $hit.t; step = 'charge-confirmed'; k = 'die'; rule = 999999; roll = 'dice'; by = 'rider'; rolls = $rolls; die = 0; value = 0 }
+        $all.Insert($at + 1, $row); for ($i = 0; $i -lt $all.Count; $i++) { $all[$i].n = $i + 1 }; $p.events = $all.ToArray()
+        # Every step counts the events before it and at its end: one more from here on.
+        $later = $false
+        foreach ($step in $p.steps) { if ($later) { $step.events++ }; if ($step.id -ceq 'charge-confirmed') { $later = $true }; if ($later) { $step.done.events++ } }
+    }
+    $why = Read-Sample $gpackets { param($p) & $sicken $p 0 }
+    Check ($null -eq $why) ("OFFLINE the Sickened of a confirmed critical throws no die and is no duration of Transfixing Charge" + $(if ($why) { " -- $why" }))
+    foreach ($rolls in 1, $null) { Refuse $gpackets 'asked for a save or caused a condition' "a duration die thrown by the confirmed charge (rolls '$rolls')" { param($p) & $sicken $p $rolls } }
     foreach ($fault in @('defense','missing-dr','charge-guarded reduction'),@('defense','mastery-none','charge-plain lacks the damage'),
         @('gpackets','mastery-twice','charge-unconfirmed lacks the damage'),@('gpackets','other-capstone','charge-unconfirmed weapon multiplier'),
         @('gpackets','double-fire','charge-unconfirmed lacks the declared damage die of rider')) {

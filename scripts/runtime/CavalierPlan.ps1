@@ -824,7 +824,9 @@ function Get-KmcPlanSwordCharge($Run, [string]$Step, [int]$Factor, [int]$Reducti
             if ($chunk.precision) { Assert-KmcPlanEqual $chunk.after 4 "$id precision" }
             if ($chunk.type -ceq 'Fire') { Assert-KmcPlanEqual $chunk.after 3 "$id fire" }
         }
-        if (@(Get-KmcPlanEvents $Run $id 'save').Count -or @(Get-KmcPlanEvents $Run $id 'die' @{ roll = 'dice' }).Count -or
+        # The native Sickened of a confirmed Gendarme critical records a duration of no dice at all. Only thrown dice count.
+        $thrown = @(Get-KmcPlanEvents $Run $id 'die' @{ roll = 'dice' } | Where-Object { -not (Test-KmcPlanInteger $_.rolls) -or $_.rolls -ne 0 -or $_.die -ne 0 -or $_.value -ne 0 })
+        if (@(Get-KmcPlanEvents $Run $id 'save').Count -or $thrown.Count -or
             @(Get-KmcPlanEvents $Run $id 'buff+' | Where-Object { (Get-KmcPlanGuid $_.buff) -cin '09d39b38bb7c6014394b6daced9bacd3','df3950af5a783bd4d91ab73eb8fa0fd3' }).Count -or
             @(Get-KmcPlanEvents $Run $id 'cond' | Where-Object { $_.condition -cin 'Stunned','Staggered' }).Count -or
             @($s.step.after | Where-Object { @($_.conditions | Where-Object { $_ -cin 'Stunned','Staggered' }).Count }).Count) { throw "$id asked for a save or caused a condition." }

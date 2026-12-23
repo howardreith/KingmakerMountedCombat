@@ -14,8 +14,8 @@
   "steps": [
     {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "arena", "do": "arena", "actor": "rider"},
-    {"id": "inside", "do": "place", "unit": "main", "of": "rider", "min": 18.28, "max": 18.88},
-    {"id": "outside", "do": "place", "unit": "owner", "of": "rider", "min": 18.69, "max": 19.29},
+    {"id": "inside", "do": "place", "unit": "main", "of": "rider", "min": 18.28, "max": 18.88, "beside": "rider", "least": 18.43, "most": 18.73},
+    {"id": "outside", "do": "place", "unit": "owner", "of": "rider", "min": 18.69, "max": 19.29, "beside": "rider", "least": 18.85, "most": 19.15},
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 8},
     {"id": "before", "do": "observe", "units": ["main", "owner"]},
     {"id": "call", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},

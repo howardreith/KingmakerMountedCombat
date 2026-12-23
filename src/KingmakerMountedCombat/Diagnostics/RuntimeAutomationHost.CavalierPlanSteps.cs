@@ -223,6 +223,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (taken.Count != others.Length) continue;
                     if (FlameBarrierPlan)
                     {
+                        if (!PlanBarrierFree(home, end, strangers.Select(u => u.Position))) continue;
                         // At most one 3 x 72 search per walkable origin, independent
                         // of how many orientations the clear lane tries there.
                         if (barriers == null) barriers = PlanBarrierCandidates(home)
@@ -373,7 +374,10 @@ namespace KingmakerMountedCombat.Diagnostics
             result["from"] = StrikeXYZ(unit.Position);
             result["to"] = StrikeXYZ(point);
             unit.Position = point;
-            return PlanFrames(5);
+            if (!FlameBarrierPlan) return PlanFrames(5);
+            // An unseen foe is refused for that, before the charge asks about its line.
+            var until = Time.frameCount + 5;
+            return PlanWait(() => Time.frameCount >= until && unit.IsVisibleForPlayer, 5, "sight of the placed foe");
         }
 
         // What a unit's movement covered, frame by frame: metres, the game seconds of the frames in which it moved, and its speed. A speed that
