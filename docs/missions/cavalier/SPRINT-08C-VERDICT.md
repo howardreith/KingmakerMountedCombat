@@ -261,7 +261,7 @@ Open for the owner, if he wants it otherwise: bull rush for the dog on the pair'
   Native startup can still list saves before redirection. Keep the owner's real campaign out of every test.
 - **Saving in combat with a running mark.** The quiet writes cannot establish Q11.mark. The new mark-save writer and its matching cold consumer still need native proof.
   Retain any actual native refusal and test the nearest legal save separately. The detached serializer checks cannot replace those observations.
-- **All load orders of all optional mods.**
+- **All load orders of all optional mods.** Q12.order records only the one order the mod manager gives this installation; other orders were not run.
 - Further gaps found while running: Pending qualification.
 
 ## 10 · Upgrade and going back

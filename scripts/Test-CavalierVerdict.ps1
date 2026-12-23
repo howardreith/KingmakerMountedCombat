@@ -74,6 +74,8 @@ Check-TransferPair { $writer.ended=$null } $false 'refuses a writer without an e
 Check-TransferPair { $cold.inventory='b'*64 } $false 'refuses changed mods'
 Check-TransferPair { $writer.inventory=$cold.inventory='' } $false 'refuses missing inventories'
 Check-TransferPair { $held['plan/own-save']=@($minimal) } $false 'refuses the minimal writer alone'
+Check-TransferPair { $held['plan/own-save'] += @{runId='cav08-plan-own-save-17'; result='PASS'; started=40; ended=50; inventory='a'*64} } $true 'stands beside a newer passing writer'
+Check-TransferPair { $held['plan/own-save'] += $writer } $false 'refuses a writer listed twice'
 Check-TransferPair { $held['plan/own-save'] += @{runId='cav08-plan-own-save-17'; result='FAIL'; started=40; ended=50; inventory='a'*64} } $false 'refuses a newer failed writer'
 
 # The Lion control uses the OWN launcher but can never fill an OWN observation.
@@ -429,6 +431,8 @@ try {
             }
             $native = if ($sel -ceq 'lion/reload') { 'cavalier-own-cold' } else { $sel }
             $case = Get-Case $book $sel
+            # The set already holds the first mod-present writer and its two loads: the transfer needs them.
+            if (@($case.attempts | Where-Object runId -ceq ('cav08-'+$id)).Count) { continue }
             $case.attempts += Add-Run $book $native ('cav08-'+$id) 'PASS' (([DateTimeOffset]'2026-12-19T15:00:00Z').AddMinutes($minute++).ToString('o')) $wanted[$sel]
         }
         $r5 = Get-KmcVerdict $book $lab $source -ValidatorTest -ContractPath $full

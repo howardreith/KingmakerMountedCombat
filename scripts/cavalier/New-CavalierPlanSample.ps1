@@ -145,7 +145,7 @@ function Set-KmcBondAfterSample($Plan) {
         if ($Active) { $party += $rider } else { $remote += $rider }
         return @{
             frame=$At; rider=$rider; horse=$horse; linked=$horse; master=$rider; same=$true; type='4016c7db400ab721ff125aef9e65e202'
-            sources=@(@{fact='b9cfcda10883b8e6a33f85f7ba829127'; pet=$horse; rank='1670990255e4fe948a863bafd5dbda5d'}); owned=@($horse)
+            sources=@(@{fact='b9cfcda10883b8e6a33f85f7ba829127'; pet=$horse; rank='1670990255e4fe948a863bafd5dbda5d'}); owned=@($horse); horses=@(@($horse,$Plan.units.ownerMount.id) | Sort-Object)
             level=1+$Paladin; cavalier=1; paladin=$Paladin; experience=1000*$Paladin; sword=$true; divine=($Paladin -ge 5); weapon=$false
             rank=$(if ($Paladin -lt 5) {1} else {1+$Paladin}); hd=$hd; classHd=$hd; petExperience=1000*$hd; pending=$false
             party=$party; remote=$remote; riderActive=$Active; horseActive=$Active; destroyed=$false; mounted=$false

@@ -44,12 +44,16 @@ namespace KingmakerMountedCombat.Diagnostics
             var sources = progression.Features.RawFacts.SelectMany(fact => fact.Components.OfType<AddPet>()
                 .Select(part => new JObject { ["fact"] = fact.Blueprint.AssetGuid, ["pet"] = CavalierExistingPetPrerequisite.SpawnedPetId(part),
                     ["rank"] = part.LevelRank?.AssetGuid })).ToArray();
-            var owned = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>())
-                .Concat(new[] { owner.Pet }).Where(u => u != null && u.Descriptor.Master.UniqueId == rider.UniqueId).Distinct().ToArray();
+            var world = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>())
+                .Concat(new[] { owner.Pet }).Where(u => u != null).Distinct().ToArray();
+            var owned = world.Where(u => u.Descriptor.Master.UniqueId == rider.UniqueId).ToArray();
             return new JObject {
                 ["frame"] = Time.frameCount, ["rider"] = rider.UniqueId, ["horse"] = horse.UniqueId,
                 ["linked"] = owner.PetUniqueId, ["master"] = pet.Master.UniqueId, ["type"] = horse.Blueprint.AssetGuid,
                 ["same"] = ReferenceEquals(owner.Pet, horse) && ReferenceEquals(pet.Master.Value, rider),
+                // A Horse that a grant spawned without a master would not be among his own.
+                ["horses"] = new JArray(world.Where(u => u.Blueprint == horseCompanion.HorseUnit && !u.Destroyed)
+                    .Select(u => u.UniqueId).Distinct().OrderBy(id => id, StringComparer.Ordinal)),
                 ["owned"] = new JArray(owned.Select(u => u.UniqueId)), ["sources"] = new JArray(sources),
                 ["level"] = progression.CharacterLevel, ["cavalier"] = progression.GetClassLevel(graph.Class),
                 ["paladin"] = progression.GetClassLevel(horseCompanion.PaladinClass), ["experience"] = progression.Experience,
@@ -143,22 +147,37 @@ namespace KingmakerMountedCombat.Diagnostics
             result["before"] = BondAfterState(game, graph, rider, horse);
             PlanLease(planUnits.Values.Where(u => u != rider && u != horse).ToArray());
             PlanLive();
-            player.RemoveCompanion(rider);
+            var returned = false;
+            try {
+                player.RemoveCompanion(rider);
+                yield return PlanFrames(5);
+                result["away"] = BondAfterState(game, graph, rider, horse);
+                if (!player.PartyCharacters.Select(c => c.Value).SequenceEqual(party.Where(u => u != rider)) ||
+                    !player.RemoteCompanions.Select(c => c.Value).SequenceEqual(remote.Concat(new[] { rider })) ||
+                    rider.IsInGame || horse.IsInGame || rider.Destroyed || horse.Destroyed || rider.ShouldBeDestroyed || horse.ShouldBeDestroyed ||
+                    !ReferenceEquals(rider.Descriptor.Pet, horse) || !ReferenceEquals(horse.Descriptor.Master.Value, rider) || !PlanPeace(game))
+                    throw new InvalidOperationException("The benched pair or the rest of the roster changed");
+                PlanLive();
+                player.AddCompanion(rider);
+                PlanLive();
+                if (!player.PartyCharacters.Select(c => c.Value).SequenceEqual(party) || !ReferenceEquals(rider.Descriptor.Pet, horse))
+                    throw new InvalidOperationException("The hire did not rejoin with the original Horse");
+                rider.IsInGame = true;
+                returned = true;
+            }
+            finally {
+                // A fault while he is away: put him back if the fixture still owns him, and say so either way. The run has failed.
+                if (!returned && player.RemoteCompanions.Any(u => u.UniqueId == rider.UniqueId)) {
+                    try {
+                        if (!rider.Destroyed && !rider.ShouldBeDestroyed) { player.AddCompanion(rider); rider.IsInGame = true; }
+                    }
+                    catch (Exception error) { result["putBackError"] = error.GetType().Name; }
+                    result["leftBenched"] = player.RemoteCompanions.Any(u => u.UniqueId == rider.UniqueId);
+                }
+            }
             yield return PlanFrames(5);
-            result["away"] = BondAfterState(game, graph, rider, horse);
-            if (!player.PartyCharacters.Select(c => c.Value).SequenceEqual(party.Where(u => u != rider)) ||
-                !player.RemoteCompanions.Select(c => c.Value).SequenceEqual(remote.Concat(new[] { rider })) ||
-                rider.IsInGame || horse.IsInGame || rider.Destroyed || horse.Destroyed || rider.ShouldBeDestroyed || horse.ShouldBeDestroyed ||
-                !ReferenceEquals(rider.Descriptor.Pet, horse) || !ReferenceEquals(horse.Descriptor.Master.Value, rider) || !PlanPeace(game))
-                throw new InvalidOperationException("The benched pair or the rest of the roster changed");
-            PlanLive();
-            player.AddCompanion(rider);
-            PlanLive();
-            if (!player.PartyCharacters.Select(c => c.Value).SequenceEqual(party) || !ReferenceEquals(rider.Descriptor.Pet, horse))
-                throw new InvalidOperationException("The hire did not rejoin with the original Horse");
-            rider.IsInGame = true;
+            // The lease refuses a unit with an order, so nothing may pass between the quiet moment and it.
             yield return PlanWait(() => rider.IsInGame && horse.IsInGame && rider.View != null && horse.View != null && PlanIdle(), 20, "the returning hire and Horse");
-            yield return PlanFrames(5);
             BondAfterHire(game, graph, rider, 8);
             if (!player.PartyCharacters.Select(c => c.Value).SequenceEqual(party) || !player.RemoteCompanions.Select(c => c.Value).SequenceEqual(remote))
                 throw new InvalidOperationException("The party did not return intact");

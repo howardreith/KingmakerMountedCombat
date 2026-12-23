@@ -356,7 +356,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
   - Run `plan/bond-after` and require the following observations.
     - case Q11.bench the same rider and Horse leave the party, return and mount
 - **Q11.transfer**: the pair through a change of area.
-  - `transfer/reload`: the mounted pair in the next area. The run loads the save of the latest passing mod-present OWN writer (`cav08-transfer-cold-01` reads `cav08-plan-own-save-15`, `cav08-transfer-cold-02` reads `cav08-plan-own-save-17`), finishes the ordinary cold checks, then enters one area with the pair mounted. It writes no save.
+  - `transfer/reload`: the mounted pair in the next area. The run loads the save of its own passing mod-present OWN writer, and the latest such writer must have passed too (`cav08-transfer-cold-01` reads `cav08-plan-own-save-15`, `cav08-transfer-cold-02` reads `cav08-plan-own-save-17`), finishes the ordinary cold checks, then enters one area with the pair mounted. It writes no save.
 - **Q11.recover**: the pair after an interrupted session.
   - **Open.** Nothing ends a session by force under the guards. A run that only cancels its own observer interrupts nothing, so it cannot answer this point. Qualify a reviewed, guarded interruption procedure on a disposable session before testing cold recovery. Never interrupt a human session.
 - **Q11.remove**: the preparation accepted once nothing is left, with one clean save.

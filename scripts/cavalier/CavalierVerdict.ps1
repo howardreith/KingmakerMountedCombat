@@ -156,16 +156,18 @@ function Get-KmcVerdictSelections($Contract) {
     return @($named | Sort-Object -Unique)
 }
 
-# The area transfer loads the save of one listed mod-present OWN writer. The latest such writer must have passed, on the same
-# package and mods, and have ended before the load began.
+# The area transfer loads the save of its one listed mod-present OWN writer, which must have passed on the same package and mods and
+# have ended before the load began. A later writer may stand beside it, but the latest one must have passed too.
 function Test-KmcTransferVerdictPair($Held) {
     $saved = @($Held['plan/own-save'] | Where-Object { $null -ne $_ -and !(Test-KmcVerdictMinimalOwn $_.runId) } | Sort-Object { $_.started })
     $loaded = @($Held['transfer/reload'] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
     if (!$saved.Count -or !$loaded.Count) { return $false }
     $cold = $loaded[-1]
     $wanted = @{ 'cav08-transfer-cold-01'='cav08-plan-own-save-15'; 'cav08-transfer-cold-02'='cav08-plan-own-save-17' }[[string]$cold.runId]
-    $prior = $saved[-1]
-    return $null -ne $wanted -and $cold.result -ceq 'PASS' -and $prior.result -ceq 'PASS' -and $prior.runId -ceq $wanted -and
+    $source = @($saved | Where-Object { $_.runId -ceq $wanted })
+    if ($source.Count -ne 1) { return $false }
+    $prior = $source[0]
+    return $null -ne $wanted -and $cold.result -ceq 'PASS' -and $prior.result -ceq 'PASS' -and $saved[-1].result -ceq 'PASS' -and
         $cold.producer -ceq $wanted -and $null -ne $prior.ended -and $prior.ended -lt $cold.started -and
         $prior.inventory -cmatch '^[0-9a-f]{64}\z' -and $cold.inventory -ceq $prior.inventory
 }
@@ -1214,7 +1216,7 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $shown['mark/reload'] = @()
     }
     if ($state['transfer/reload'] -ceq 'PASS' -and !(Test-KmcTransferVerdictPair $held)) {
-        $refusals.Add('The mounted area transfer does not follow the latest passing mod-present OWN writer with the same inventory.')
+        $refusals.Add('The mounted area transfer does not follow its own passing mod-present OWN writer with the same inventory, or the latest such writer failed.')
         $shown['transfer/reload'] = @()
     }
     if ($state['plan/mark-save'] -ceq 'FAIL') {
