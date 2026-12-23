@@ -299,7 +299,7 @@ namespace KingmakerMountedCombat.Tests
             var kind = MountedCarriedCommandKind.SkillCheckInteraction;
             TestRunner.Equal("Mounted skill check accepted: Horse approach, rider attempts.", MountedCarriedApproachPolicy.Feedback(kind, "Horse"),
                 "A skill attempt must not be reported as opening a container.");
-            TestRunner.True(MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse", "no path").StartsWith("Mounted skill check cancelled: Horse cannot reach"),
+            TestRunner.True(MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse").StartsWith("Mounted skill check cancelled: Horse cannot reach"),
                 "An unreachable skill check must refuse with its own wording.");
             TestRunner.Equal(kind, MountedCarriedApproachPolicy.ParseKind("SkillCheckInteraction"), "The terminal kind text must round-trip.");
         }
@@ -351,7 +351,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedCommandKind.ContainerInteraction, MountedCarriedApproachPolicy.ParseKind("ContainerInteraction"), "Container kind text did not parse.");
             TestRunner.Equal(MountedCarriedCommandKind.TrapInteraction, MountedCarriedApproachPolicy.ParseKind("TrapInteraction"), "Trap kind text did not parse.");
             TestRunner.Equal(MountedCarriedCommandKind.Ability, MountedCarriedApproachPolicy.ParseKind("unexpected"), "An unknown kind must keep the ability wording.");
-            TestRunner.True(MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.ContainerInteraction, "Horse", "no path").StartsWith("Mounted interaction cancelled"),
+            TestRunner.True(MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.ContainerInteraction, "Horse").StartsWith("Mounted interaction cancelled"),
                 "An unreachable container must refuse with its own wording.");
         }
 

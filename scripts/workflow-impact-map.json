@@ -701,6 +701,25 @@
       ]
     },
     {
+      "id": "carried-interactions",
+      "title": "Interactions ordered while mounted: classification, decisions, messages and log lines",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedCarriedApproachPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCarriedInteractionFactReader.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.Interactions.cs",
+        "tests/Chunk7Diagnostics/InteractionOrders.cs",
+        "scripts/Test-MountedInteractionOrders.ps1",
+        "scripts/Test-SkillCheckApproachContracts.ps1"
+      ],
+      "focusedTests": [
+        "Test-MountedInteractionOrders.ps1",
+        "Test-SkillCheckApproachContracts.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": ["mounted doors keep their own route (MountedDoorInteractionCommand.cs)", "carried approach driver (MountedCarriedApproach.cs)"],
+      "safetyChecks": []
+    },
+    {
       "id": "save-boundary-scenario",
       "title": "The diagnostic scenario that holds, cancels and drains a native save worker",
       "paths": [

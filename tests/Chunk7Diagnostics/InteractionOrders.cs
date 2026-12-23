@@ -59,7 +59,8 @@ namespace Kingmaker.UnitLogic.Commands.Base
         public ResultType Result; public float ApproachRadius = 4f; public int Interrupts;
         public virtual Vector3 ApproachPoint => new Vector3(10f, 0f, 0f);
         public virtual bool ShouldUnitApproach => !Near;
-        public void Interrupt() { Interrupts++; IsFinished = true; Result = ResultType.Interrupt; }
+        public void Interrupt() { Interrupts++; IsFinished = true; Result = ResultType.Interrupt; OnEnded(); }
+        protected virtual void OnEnded() { }
     }
 }
 namespace Kingmaker.UnitLogic.Commands
@@ -67,6 +68,8 @@ namespace Kingmaker.UnitLogic.Commands
     public sealed class UnitInteractWithObject : UnitCommand
     {
         public InteractionComponent Interaction;
+        // Native reads the object once more after the command has ended.
+        protected override void OnEnded() { var unused = Interaction.name; }
         public override Vector3 ApproachPoint => Interaction.transform.position;
         public override bool ShouldUnitApproach { get { var unused = Interaction.transform; return base.ShouldUnitApproach; } }
     }
@@ -86,7 +89,7 @@ namespace KingmakerMountedCombat.Integration
         internal string MountDisplayName => "Horse";
         internal string LastFeedback; internal MountedCombatRejectionCode[] LastRejectionCodes;
         private void TryLog(Func<string> line) { try { Log.Add(line()); } catch (Exception error) { Log.Add("LOST " + error.GetType().Name); } }
-        private void TryContain(string phase, Action action) { action(); }
+        private void TryContain(string phase, Action action) { try { action(); } catch (Exception) { } }
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
         internal bool Settle(UnitCommand command, MountedCarriedInteractionFacts facts) => SettleUncarriedInteraction(command, command as UnitInteractWithObject, facts, null);
         internal void Decide(UnitCommand command, MountedInteractionDecision decision, string reason) =>

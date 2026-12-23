@@ -46,7 +46,8 @@ namespace KingmakerMountedCombat.Integration
                 : MountedInteractionDecisionPolicy.DeclineReason(facts);
             ObserveInteraction(command, interaction, decision, reason, facts, detail);
             if (decision != MountedInteractionDecision.Declined) return false;
-            command.Interrupt();
+            // Native ends the command first and then plays the object's stop sound, which a destroyed object cannot do.
+            TryContain("Declined interaction", () => command.Interrupt());
             WarnPlayer(MountedInteractionDecisionPolicy.DeclinedFeedback(MountDisplayName), MountedCombatRejectionCode.NoPath);
             return true;
         }

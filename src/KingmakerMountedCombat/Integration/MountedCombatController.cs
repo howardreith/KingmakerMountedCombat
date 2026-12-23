@@ -5747,7 +5747,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 CarriedApproachExhaustedCount++;
                 LastFeedback = MountedCarriedApproachPolicy.ExhaustedFeedback(
-                    MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName, outcome.TerminalReason);
+                    MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
                 WarnPlayer(LastFeedback, MountedCombatRejectionCode.NoPath);
             }
             else if (outcome.NativeApproachEndSignalled && !outcome.Satisfied)
@@ -5831,7 +5831,7 @@ namespace KingmakerMountedCombat.Integration
                 : "Mounted door interaction ended: " + outcome.Result + ".";
             // A newer order or Stop leaves no reason: only a door order that failed by itself tells the player.
             if (outcome.TerminalReason != null && outcome.Result != UnitCommand.ResultType.Success.ToString())
-                WarnPlayer(MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
+                WarnPlayer(MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.PreventionRefused, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
             logger.Info("Mounted door interaction terminal: result=" + outcome.Result +
                 "; interactions=" + outcome.InteractionCount +
                 "; moveStarts=" + outcome.DelegatedMoveStartCount +

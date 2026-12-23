@@ -468,14 +468,15 @@ namespace KingmakerMountedCombat.Domain
             }
         }
 
-        public static string ExhaustedFeedback(MountedCarriedCommandKind kind, string mountDisplayName, string reason)
+        // Why the route failed is in the terminal log line.
+        public static string ExhaustedFeedback(MountedCarriedCommandKind kind, string mountDisplayName)
         {
             return (kind == MountedCarriedCommandKind.TrapInteraction ? "Mounted trap interaction"
                     : kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.UnitInteraction ||
                         kind == MountedCarriedCommandKind.ObjectInteraction ? "Mounted interaction"
                     : kind == MountedCarriedCommandKind.KingdomInteraction ? "Kingdom table approach"
                     : kind == MountedCarriedCommandKind.SkillCheckInteraction ? "Mounted skill check" : "Mounted ability approach") +
-                " cancelled: " + mountDisplayName + " cannot reach the target (" + PlayerReason(reason, "no progress") + ").";
+                " cancelled: " + mountDisplayName + " cannot reach the target.";
         }
 
         // A caught exception is recorded as "SomeException: text" and stays in the log; the player reads plain words.
@@ -485,8 +486,8 @@ namespace KingmakerMountedCombat.Domain
             return string.IsNullOrEmpty(reason) || colon > 0 && reason.Substring(0, colon).EndsWith("Exception", StringComparison.Ordinal) ? otherwise : reason;
         }
 
-        public static string DoorFailureFeedback(string mountDisplayName, string reason) =>
-            "Mounted door interaction cancelled: " + PlayerReason(reason, mountDisplayName + " could not bring the rider to the door.");
+        public static string DoorFailureFeedback(string mountDisplayName, bool standingInDoorway, string reason) =>
+            "Mounted door interaction cancelled: " + (standingInDoorway ? "the pair is standing in the doorway. Move out of it first." : PlayerReason(reason, mountDisplayName + " could not bring the rider to the door."));
 
         // Turn-based, the mount's movement ended before the rider was in range and native ends the order. A held touch spell
         // stays held, so only interactions say so.

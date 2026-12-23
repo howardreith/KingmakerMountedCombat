@@ -77,7 +77,7 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, false, false, false) &&
                     !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false) &&
                     !MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, false, false, false, true), "Incorrect redirect.");
-                TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse", "unreachable").Contains("ability"),
+                TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse").Contains("ability"),
                     "An unreachable interaction was reported as an ability.");
             }
             npc.HasTargetUnit = false;
@@ -88,9 +88,9 @@ namespace KingmakerMountedCombat.Tests
             npc.AiOrder = true;
             TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "The brain's own order was carried.");
             npc.AiOrder = false;
-            TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.ObjectInteraction, "Horse", "NullReferenceException: x").Contains("Exception") &&
-                !MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", "InvalidOperationException: x").Contains("Exception") &&
-                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", "Refused at interaction: closing it").Contains("Refused at interaction: closing it"),
+            TestRunner.True(!MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "InvalidOperationException: x").Contains("Exception") &&
+                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", true, "InvalidOperationException: Refused before interaction").Contains("standing in the doorway") &&
+                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "Door is not usable while the rider is in combat.").Contains("while the rider is in combat"),
                 "A caught exception was shown to the player, or a readable reason was lost.");
             TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "An unmarked table order is an ordinary check, not a kingdom entry.");
             table.PlayerOrder = true;
@@ -542,7 +542,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedDoorApproachAction.Satisfied, life.Tick(obs(false, MountedDoorApproachMoveState.None, 2f)), "A satisfied lifecycle began another move.");
             TestRunner.Equal(1, life.MoveStarts, "More than one move was started for one in-range arrival.");
             TestRunner.True(!string.IsNullOrEmpty(MountedCarriedApproachPolicy.Feedback(MountedCarriedCommandKind.TrapInteraction, "Horse")) &&
-                MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.Ability, "Horse", "no progress").Contains("cannot reach"),
+                MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.Ability, "Horse").Contains("cannot reach"),
                 "Feedback strings are empty or lost the unreachable reason.");
         }
     }
