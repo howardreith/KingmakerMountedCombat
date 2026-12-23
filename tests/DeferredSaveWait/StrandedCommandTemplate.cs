@@ -1,0 +1,868 @@
+// X05 (Hunting Grounds, 2026-12-22): an attacker killed between two hits of its full attack, saved through the whole route.
+// scripts/Test-DeferredSaveWait.ps1 splices the production members in verbatim: the save wrapper and its scope, the deferred
+// wait, the readiness evaluation, the command predicate and retirement, the loading queue adapter, the command hold, the
+// header hook and the snapshot barrier. The engine is a model of Kingmaker 2.1.7b: command ticking, death, the interruption
+// that skips an acted command, resurrection, the loading queue (an unknown failure drops every queued operation and returns
+// to the main menu) and SaveRoutine (its header block rethrows). scripts/Test-PersistenceContracts.ps1 checks the same facts
+// on the real native types. Archives are real files. Induced stall, never a natural reproduction or gameplay evidence.
+using System;
+using System.Collections;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Kingmaker.GameModes;
+using System.Collections.Generic;
+using System.Linq;
+using KingmakerMountedCombat.Domain;
+
+namespace Kingmaker.EntitySystem { class SceneEntitiesState { } }
+namespace Kingmaker.GameModes { enum GameModeType { None, Default, GlobalMap, Dialog, Pause, FullScreenUi, EscMode, Cutscene, Rest } }
+
+namespace KingmakerMountedCombat.Integration
+{
+    enum UnitLifeState { Conscious, Unconscious, Dead }
+    class UnitState
+    {
+        internal UnitLifeState LifeState;
+        internal bool IsFinallyDead;
+        internal bool IsDead => LifeState == UnitLifeState.Dead;
+    }
+    class UnitDescriptor { internal UnitState State = new UnitState(); }
+    class Animation { internal bool IsFinished; }
+
+    class UnitCommand
+    {
+        internal enum ResultType { None, Success, Interrupt }
+        internal UnitEntityData Executor, TargetUnit;
+        internal int Slot;
+        internal bool IsStarted, IsActed, IsFinished;
+        internal ResultType Result;
+        internal Animation Animation;
+        internal int Owed = 1, Delivered;
+        internal bool IsRunning => IsStarted && !IsFinished;
+        internal bool IsInterruptible => !(IsStarted && IsActed && Animation != null) || Animation.IsFinished;
+        // One native step: a hit whose animation then has to finish before the next one starts.
+        internal void Tick()
+        {
+            if (Animation != null && !Animation.IsFinished) { Animation.IsFinished = true; return; }
+            if (Delivered < Owed) { Delivered++; IsActed = true; Animation = new Animation(); if (Delivered == Owed) Result = ResultType.Success; return; }
+            IsFinished = true;
+        }
+        internal void Interrupt() { if (IsFinished || Result == ResultType.Interrupt) return; Result = ResultType.Interrupt; IsFinished = true; Program.Ended.Add(this); }
+    }
+    class UnitMoveContiniously : UnitCommand { }
+    class UnitAttack : UnitCommand { }
+    class UnitAttackOfOpportunity : UnitCommand { }
+    enum AbilityEffectOnUnit { None, Harmful, Helpful }
+    class BlueprintAbility { internal AbilityEffectOnUnit EffectOnEnemy, EffectOnAlly; }
+    class AbilityData { internal BlueprintAbility Blueprint = new BlueprintAbility(); }
+    // Isolated automation: a write lease that only a worker's end, or a refusal, gives back.
+    static class NativePersistenceIsolation
+    {
+        internal static readonly HashSet<SaveInfo> Leases = new HashSet<SaveInfo>();
+        internal static void ObserveWorkerComplete(SaveInfo save) { Leases.Remove(save); }
+    }
+    class Ability { internal AbilityData Data; }
+    class UnitPartTouch { internal Ability Ability; }
+    class UnitUseAbility : UnitCommand { internal AbilityData Spell; }
+    class MountedPairAttackCommand : UnitAttack { internal bool NativeSequenceStarted; }
+
+    class UnitCommands
+    {
+        internal readonly UnitCommand[] Raw = new UnitCommand[4];
+        internal readonly LinkedList<UnitCommand> Queue = new LinkedList<UnitCommand>();
+        // Native death: an acted command whose animation still plays is skipped.
+        // The queue is cleared only when nothing was skipped.
+        internal void InterruptAll()
+        {
+            var skipped = false;
+            for (var i = 0; i < Raw.Length; i++)
+            {
+                if (Raw[i] == null || Raw[i].IsFinished) continue;
+                if (!Raw[i].IsInterruptible) { skipped = true; continue; }
+                Raw[i].Interrupt(); Raw[i] = null;
+            }
+            if (!skipped) Queue.Clear();
+        }
+        // The interruption raises native events; these stand in for their handlers and for its own failure.
+        internal Action OnInterrupt, AfterInterrupt;
+        internal bool SkipInterrupt;
+        internal void InterruptAll(Func<UnitCommand, bool> pred)
+        {
+            OnInterrupt?.Invoke();
+            if (SkipInterrupt) return;
+            for (var i = 0; i < Raw.Length; i++)
+                if (Raw[i] != null && pred(Raw[i])) { Raw[i].Interrupt(); Raw[i] = null; }
+            for (var node = Queue.First; node != null;)
+            {
+                var next = node.Next;
+                if (pred(node.Value)) { node.Value.Interrupt(); Queue.Remove(node); }
+                node = next;
+            }
+            AfterInterrupt?.Invoke();
+        }
+    }
+
+    class UnitEntityData
+    {
+        internal readonly string Name;
+        internal readonly UnitDescriptor Descriptor = new UnitDescriptor();
+        internal readonly UnitCommands Commands = new UnitCommands();
+        internal UnitPartTouch Touch;
+        internal bool IsPlayerFaction, Neutral;
+        internal bool IsEnemy(UnitEntityData unit) => !Neutral && !unit.Neutral && IsPlayerFaction != unit.IsPlayerFaction;
+        internal UnitEntityData(string name) { Name = name; }
+        internal T Get<T>() where T : class => Touch as T;
+        internal TCommand Run<TCommand>(TCommand command, int slot = 0) where TCommand : UnitCommand
+        {
+            if (Descriptor.State.LifeState != UnitLifeState.Conscious) throw new InvalidOperationException("native Run refuses a unit that is not conscious");
+            command.Executor = this; command.Slot = slot; command.IsStarted = true; Commands.Raw[slot] = command;
+            return command;
+        }
+        internal TCommand Enqueue<TCommand>(TCommand command, int slot = 0) where TCommand : UnitCommand
+        {
+            command.Executor = this; command.Slot = slot; Commands.Queue.AddLast(command);
+            return command;
+        }
+        internal void Kill(bool final)
+        {
+            Descriptor.State.LifeState = UnitLifeState.Dead; Descriptor.State.IsFinallyDead = final;
+            Commands.InterruptAll();
+        }
+        internal void Resurrect() { Descriptor.State.IsFinallyDead = false; Descriptor.State.LifeState = UnitLifeState.Conscious; }
+        // UnitActionController skips the dead; UnitLifeController skips only the finally dead and repeats the interruption.
+        internal void NativeTick()
+        {
+            var state = Descriptor.State;
+            if (state.IsDead) { foreach (var c in Commands.Raw) if (c?.Animation != null && !state.IsFinallyDead) c.Animation.IsFinished = true; if (!state.IsFinallyDead) Commands.InterruptAll(); return; }
+            for (var i = 0; i < Commands.Raw.Length; i++)
+            {
+                if (Commands.Raw[i] == null) continue;
+                Commands.Raw[i].Tick();
+                if (Commands.Raw[i].IsFinished) Commands.Raw[i] = null;
+            }
+            var first = Commands.Queue.First?.Value;
+            if (first != null && Commands.Raw[first.Slot] == null) { Commands.Queue.RemoveFirst(); Run(first, first.Slot); }
+        }
+    }
+
+    class Player { internal bool IsInCombat; internal Kingmaker.EntitySystem.SceneEntitiesState CrossSceneState = new Kingmaker.EntitySystem.SceneEntitiesState(); }
+    class WorldState { internal List<UnitEntityData> Units = new List<UnitEntityData>(); }
+    class Game
+    {
+        internal static Game Instance = new Game();
+        internal Player Player = new Player();
+        internal WorldState State = new WorldState();
+        internal SaveManager SaveManager = new SaveManager();
+        internal GameModeType CurrentMode = GameModeType.Default;
+        internal bool IsPaused;
+        internal string MainMenu;
+        // One frame: the world runs unless the loading queue owns the game, and then the queue advances.
+        internal void Frame()
+        {
+            if (!LoadingProcess.Instance.IsLoadingInProcess) foreach (var unit in State.Units.ToArray()) unit.NativeTick();
+            LoadingProcess.Instance.Update();
+        }
+    }
+
+    interface ISaver { void SaveJson(string name, string json); }
+    class ZipSaver : ISaver
+    {
+        internal readonly List<string> Members = new List<string>();
+        public void SaveJson(string name, string json) { PatchMethods.NativeSaveHeaderPrefix(this, name); Members.Add(name); }
+    }
+    class SaveInfo
+    {
+        internal enum SaveType { Manual, Quick, Auto }
+        internal enum StateType { None, Saving }
+        internal SaveType Type; internal string Name, FolderName; internal ISaver Saver = new ZipSaver(); internal StateType OperationState;
+        internal bool IsActuallySaved => !string.IsNullOrEmpty(FolderName);
+    }
+    // Native SaveRoutine 2.1.7b, reduced to its order: list replacement, header block (logs and rethrows), snapshot, worker.
+    class SaveManager
+    {
+        internal static string Root;
+        internal readonly List<SaveInfo> Saves = new List<SaveInfo>();
+        internal readonly List<string> Warnings = new List<string>();
+        internal bool WorkerFails;
+        internal int Sequence, Snapshots; internal bool? PairsSuspended;
+        internal SaveInfo Existing(SaveInfo.SaveType type)
+        {
+            var save = new SaveInfo { Type = type, Name = type + "1", FolderName = System.IO.Path.Combine(Root, Guid.NewGuid().ToString("N") + ".zks") };
+            System.IO.File.WriteAllText(save.FolderName, "previous archive"); Saves.Add(save);
+            return save;
+        }
+        internal IEnumerator<object> SaveRoutine(SaveInfo requested)
+        {
+            IEnumerator<object> routine = Body(requested);
+            PatchMethods.SavePostfix(requested, ref routine, true);
+            return routine;
+        }
+        private IEnumerator<object> Body(SaveInfo requested)
+        {
+            yield return null;
+            var isNew = !requested.IsActuallySaved;
+            LoadingProcess.Instance.LockedNotification = true;
+            var prepared = new SaveInfo { Type = requested.Type, Name = requested.Name, FolderName = System.IO.Path.Combine(Root, "new-" + ++Sequence + ".zks") };
+            PatchBridge.Persistence.ObservePreparedSave(prepared); NativePersistenceIsolation.Leases.Add(prepared);
+            Saves.Remove(requested); Saves.Add(prepared);
+            if (requested.Type == SaveInfo.SaveType.Auto) yield return null;
+            try { prepared.Saver.SaveJson("header", "{}"); }
+            catch (Exception) { throw; }
+            // What this archive leaves out: every command that native code could still resume.
+            Snapshots++; PairsSuspended = PatchBridge.Persistence.WorldRelationships.All(p => p.SaveSerializationSuspended);
+            var omitted = Game.Instance.State.Units.SelectMany(u => u.Commands.Raw.Concat(u.Commands.Queue)).Count(c => c != null && !c.IsFinished && !(c is UnitMoveContiniously));
+            NativeSaveWorkerBoundary.Task = System.Threading.Tasks.Task.FromResult(0);
+            if (WorkerFails)
+            {
+                prepared.FolderName = null; Saves.Remove(prepared); if (!isNew) Saves.Add(requested);
+                Warnings.Add("SavingError");
+            }
+            else
+            {
+                System.IO.File.WriteAllText(prepared.FolderName, "omitted=" + omitted);
+                if (!isNew) { System.IO.File.Delete(requested.FolderName); System.IO.File.Move(prepared.FolderName, requested.FolderName); prepared.FolderName = requested.FolderName; }
+                NativeMountedArchiveCommit.CommitCount++;
+                Warnings.Add("GameSaved");
+            }
+            LoadingProcess.Instance.LockedNotification = false; NativePersistenceIsolation.ObserveWorkerComplete(prepared);
+            yield return null;
+        }
+    }
+    static class NativeMountedArchiveCommit { internal static int CommitCount; }
+    static class NativeSaveWorkerBoundary
+    {
+        internal static System.Threading.Tasks.Task Task;
+        internal static System.Threading.Tasks.Task TaskOf(object routine) => Task;
+        internal static bool TryReadWorker(object routine, out System.Threading.Tasks.Task worker) { worker = Task; return true; }
+        internal static void RestoreCompletedPlayerReference(object routine, Player world, object party) { }
+        internal static bool CanReleaseScope(bool settled, System.Threading.Tasks.Task worker) => settled && (worker == null || worker.IsCompleted);
+    }
+    // The production recovery writes the private native list; Test-PersistenceContracts.ps1 runs it on the real type.
+    static class NativeRefusedSaveRecovery
+    {
+        internal static void Restore(SaveManager manager, SaveInfo requested, SaveInfo prepared)
+        {
+            manager.Saves.Remove(prepared); prepared.FolderName = null;
+            if (requested.IsActuallySaved && !manager.Saves.Contains(requested)) manager.Saves.Add(requested);
+            LoadingProcess.Instance.LockedNotification = false;
+        }
+    }
+
+    class ILoadingScreen { }
+    class QueuedProcess { internal IEnumerator Process; internal Action Callback; }
+    class LoadingProcess
+    {
+        internal static LoadingProcess Instance = new LoadingProcess();
+        internal bool IsManualLoadingScreenActive, LockedNotification;
+        internal object CurrentProcess;
+        internal readonly Queue<QueuedProcess> Queue = new Queue<QueuedProcess>();
+        internal bool IsLoadingInProcess
+        {
+            get { var result = CurrentProcess != null || Queue.Count > 0; PatchMethods.DeferredSaveLoadingPostfix(this, ref result); return result; }
+        }
+        internal void StartLoadingProcess(IEnumerator process, Action callback)
+        {
+            var queued = new QueuedProcess { Process = process, Callback = callback };
+            if (CurrentProcess != null || Queue.Count > 0) { Queue.Enqueue(queued); return; }
+            Start(queued);
+        }
+        private void Start(QueuedProcess queued) { NativeDeferredSave.StartScreen(this, new ILoadingScreen(), queued); CurrentProcess = queued; }
+        internal void Update()
+        {
+            try
+            {
+                if (CurrentProcess == null) return;
+                var current = (QueuedProcess)CurrentProcess;
+                if (NativeDeferredSave.MoveNext(current.Process, this)) return;
+                CurrentProcess = null;
+                current.Callback?.Invoke();
+                if (CurrentProcess == null && Queue.Count > 0) Start(Queue.Dequeue());
+            }
+            catch (Exception error) { CurrentProcess = null; Queue.Clear(); Game.Instance.MainMenu = error.Message; }
+        }
+    }
+
+    class GameMountedRelationshipService { internal bool SaveSerializationSuspended; internal string PairSaveRefusal; }
+    class MountedPairOwner<TActor, TBoundary> where TActor : class where TBoundary : class { internal TBoundary Boundary; }
+    class Relationship { internal bool SaveSerializationSuspended; internal MountedPairOwner<UnitEntityData, GameMountedRelationshipService> FirstUnreadySaveOwner => null; }
+    class UnifiedTurn { internal bool HasUnsettledPreparation; internal bool MayStartNativePreparationDuringSave(UnitCommand command) => false; }
+    class MountedCombatController { }
+    class Controls
+    {
+        internal bool HasUnsettledRelationshipTransition, Serializing;
+        internal bool HasUnsettledShellFor(GameMountedRelationshipService boundary) => false;
+        internal bool OwnsUnsettledRelationshipShell(UnitCommand command) => false;
+        internal bool BeginSaveSerializationScope() => Serializing = true;
+        internal void EndSaveSerializationScope() { Serializing = false; }
+        internal IEnumerator<object> WrapSaveRoutine(IEnumerator<object> routine) => routine;
+    }
+    class Logger
+    {
+        internal readonly List<string> Lines = new List<string>();
+        internal bool Throws;
+        internal void Info(string line) { if (Throws) throw new InvalidOperationException("logger failed"); Lines.Add(line); }
+        internal void Exception(string line, Exception error) { if (Throws) throw new InvalidOperationException("logger failed"); Lines.Add("ERROR " + line + ": " + error.Message); }
+    }
+    class MountedArchiveData { }
+    static class NativeMountedSaveFormat { internal static string CaptureOrPreserve(object loaded, Func<MountedArchiveData> capture) { capture(); return "{}"; } }
+    static class NativeMountedSaveStorage
+    {
+        internal static void Stage(ISaver saver, string json) { ((ZipSaver)saver).Members.Add("mounted"); }
+        internal static void StageRangedTravel(ISaver saver, string json) { }
+        internal static void StageRetainedIntent(ISaver saver, string json) { }
+    }
+
+    static class NativeSaveEffectBoundary
+    {
+        internal static object Projectile, Process;
+        internal static bool FailDescription;
+        internal static object FirstUnresolvedProjectile(out bool pending) { pending = false; return Projectile; }
+        internal static object FirstUnresolvedAbility() => Process;
+        internal static string DescribeCommand(UnitEntityData owner, UnitCommand command, bool queued) =>
+            FailDescription ? throw new InvalidOperationException("diagnostic failed") : owner.Name + "'s " + command.GetType().Name;
+__PREDICATE_METHODS__
+    }
+
+    static class MountedPatchController
+    {
+        internal static void ReportFailedNativeLoading(Exception exception) { }
+        internal static void ReportFailedSave(Exception exception, object operation) => PatchBridge.Persistence.Failures.Add(exception.Message);
+    }
+    static class PatchBridge
+    {
+        internal static Persistence Persistence;
+        internal static Controls NativeControls => Persistence.controls;
+        internal static UnifiedTurn UnifiedTurn => Persistence.unifiedTurn;
+    }
+    static class PatchMethods
+    {
+        internal static bool ChargeExecutionPrefix(UnitCommand command) => true;
+__PATCH_METHODS__
+    }
+    static class NativeDeferredSave
+    {
+        private static readonly FieldInfo Current = typeof(LoadingProcess).GetField("CurrentProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo Callback = typeof(QueuedProcess).GetField("Callback", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly MethodInfo ShowScreen = typeof(NativeDeferredSave).GetMethod("Screen", BindingFlags.Static | BindingFlags.NonPublic);
+        private static void Screen(ILoadingScreen screen) { }
+        private static IEnumerator Enumerator(object queued) => (queued as QueuedProcess)?.Process;
+__NATIVE_METHODS__
+    }
+
+    class SaveWaitFault { internal bool Active; internal bool TryClaim(SaveInfo save) => false; }
+
+    class Persistence
+    {
+        internal bool Enabled = true, CombatRestorationPending = false;
+        internal Relationship relationship = new Relationship();
+        internal UnifiedTurn unifiedTurn = new UnifiedTurn();
+        internal Controls controls = new Controls();
+        internal GameMountedRelationshipService[] WorldRelationships = new GameMountedRelationshipService[0];
+        internal readonly Logger logger = new Logger();
+        internal readonly List<string> Failures = new List<string>(), Notices = new List<string>();
+        internal int DeferredSaveCount, DeferredSaveCancellationCount, Fences, Completed, SnapshotCount;
+        internal SaveWaitFault diagnosticWait = null;
+        internal Action BeforeHeader;
+        private readonly object loadedArchive = null, loaded = null;
+        private bool ArchiveNativeEnabled => true;
+        private SaveScope activeSave, drainingSave, releasingSave;
+        private readonly ConditionalWeakTable<object, SaveScope> ScopesByOperation = new ConditionalWeakTable<object, SaveScope>();
+        internal event Action SaveSnapshotStarting, SaveSnapshotStaged;
+        private long saveWaitSequence;
+        private static double seconds;
+        private static Func<double> SaveWaitClock() => () => seconds += 0.01;
+        internal bool FenceRefused;
+        private bool AcquireWorldSaveFence(SaveScope scope) { if (FenceRefused) return false; Fences = 1; return true; }
+        private bool ContinueWorldSaveFence(SaveScope scope) => true;
+        private void ReleaseWorldSaveFence(SaveScope scope) { Fences = 0; }
+        private void ReleaseUnstartedSaveFence(SaveScope scope) { Fences = 0; }
+        private void ReportBegunSave(SaveScope scope) { }
+        private void HoldWorldForDrain() { }
+        private void RecordCompletedSave(SaveScope scope) { Completed++; }
+        private void ReportCompletedSave(SaveScope scope) { }
+        private void NotifySaveStatus(string message) { Notices.Add(message); }
+        private void EnsureLoadedPlacement(Player world) { BeforeHeader?.Invoke(); }
+        private MountedArchiveData CaptureArchive() => new MountedArchiveData();
+        private MountedArchiveData Capture() => new MountedArchiveData();
+        private string CaptureRangedTravel(MountedArchiveData archive, string json) => null;
+        private string CaptureRetainedIntentRecord() => null;
+        private void SuspendWorldSaveAi(SaveScope scope) { }
+        private string SummarizeReadiness(SaveReadiness readiness) => readiness.Kind.ToString();
+        private string DescribeReadiness(SaveReadiness readiness) => readiness.Kind.ToString();
+        private string ConditionOfReadiness(SaveReadiness readiness) => readiness.Kind.ToString();
+        internal bool Idle => activeSave == null && drainingSave == null && releasingSave == null && Fences == 0 && !controls.Serializing;
+        internal void ObservePreparedSave(SaveInfo prepared) { if (activeSave != null) activeSave.Prepared = prepared; }
+
+        // One save as the game asks for it, run until the queue is empty. Throws unless its archive was committed.
+        internal void Snapshot()
+        {
+            var request = Request(SaveInfo.SaveType.Quick);
+            for (var i = 0; i < 40 && LoadingProcess.Instance.CurrentProcess != null; i++) Game.Instance.Frame();
+            if (!request.Succeeded) throw new InvalidOperationException("not written: " + string.Join(" | ", Failures) + (Game.Instance.MainMenu == null ? "" : "; MAIN MENU " + Game.Instance.MainMenu));
+        }
+        internal Requested Request(SaveInfo.SaveType type, bool existing = true)
+        {
+            var manager = Game.Instance.SaveManager;
+            var request = new Requested { Save = existing ? manager.Existing(type) : new SaveInfo { Type = type, Name = "new" } };
+            request.Path = request.Save.FolderName;
+            LoadingProcess.Instance.StartLoadingProcess(manager.SaveRoutine(request.Save), () => request.Succeeded = true);
+            return request;
+        }
+__SERVICE_METHODS__
+__READINESS_TYPE__
+__READY_METHOD__
+__EVALUATE_METHOD__
+__RETIRE_METHOD__
+__COMBAT_MEMBERS__
+__DEFER_METHODS__
+__SCOPE_TYPE__
+    }
+    class Requested
+    {
+        internal SaveInfo Save; internal string Path; internal bool Succeeded;
+        internal string Archive => System.IO.File.Exists(Path) ? System.IO.File.ReadAllText(Path) : null;
+    }
+
+    static class Program
+    {
+        internal static readonly List<UnitCommand> Ended = new List<UnitCommand>();
+        static int pass, fail;
+        static Persistence save;
+        static UnitEntityData Unit(string name) { var unit = new UnitEntityData(name); Game.Instance.State.Units.Add(unit); return unit; }
+        static void Ticks(int count) { for (var i = 0; i < count; i++) foreach (var unit in Game.Instance.State.Units) unit.NativeTick(); }
+        static void Reset()
+        {
+            Game.Instance = new Game(); LoadingProcess.Instance = new LoadingProcess(); save = PatchBridge.Persistence = new Persistence(); Ended.Clear();
+            NativePersistenceIsolation.Leases.Clear(); NativeSaveWorkerBoundary.Task = null; NativeMountedArchiveCommit.CommitCount = 0;
+            NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = null; NativeSaveEffectBoundary.FailDescription = false;
+        }
+        static void Frames(int count) { for (var i = 0; i < count; i++) Game.Instance.Frame(); }
+        static bool Admitted() => PatchMethods.SaveCommandStartPrefix(new UnitAttack());
+        // A refused save: its old archive is untouched and still listed, nothing claims success, nothing stays held, and the
+        // player is still in the same world with whatever was queued behind it.
+        static void Refused(Requested request, string because)
+        {
+            var manager = Game.Instance.SaveManager;
+            True(!request.Succeeded && manager.Warnings.Count == 0 && NativeMountedArchiveCommit.CommitCount == 0 && save.Completed == 0, because + ": reported as written");
+            True(Game.Instance.MainMenu == null, because + ": returned to the main menu: " + Game.Instance.MainMenu);
+            True(save.Failures.Count == 1 && save.Failures[0].StartsWith("Save was not written"), because + ": failures " + string.Join(" | ", save.Failures));
+            True(request.Archive == "previous archive" && manager.Saves.Count == 1 && ReferenceEquals(manager.Saves[0], request.Save), because + ": the previous archive or its listing changed");
+            True(NativePersistenceIsolation.Leases.Count == 0, because + ": the isolated write lease was kept");
+            True(save.Idle && Admitted() && !LoadingProcess.Instance.LockedNotification, because + ": something stayed held");
+        }
+        static void True(bool condition, string message) { if (!condition) throw new Exception(message); }
+        static void Check(string name, Action test)
+        {
+            Reset();
+            try { test(); pass++; Console.WriteLine("PASS " + name); }
+            catch (Exception exception) { fail++; Console.WriteLine("FAIL " + name + " :: " + exception.Message); }
+        }
+        // The attacker has delivered one of its hits and that hit's animation still plays.
+        static UnitAttack MidSwing(UnitEntityData unit, int owed = 3)
+        {
+            var attack = unit.Run(new UnitAttack { Owed = owed });
+            attack.Tick();
+            True(attack.IsActed && attack.Delivered == 1 && attack.IsRunning && attack.Result == UnitCommand.ResultType.None, "fixture is not between two hits");
+            return attack;
+        }
+
+        static int Main()
+        {
+            SaveManager.Root = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "archives");
+            System.IO.Directory.CreateDirectory(SaveManager.Root);
+            Check("an attacker killed for good between two hits no longer blocks a save", () =>
+            {
+                var attack = MidSwing(Unit("wyvern"));
+                True(!save.SaveEffectsReady(), "the live attack did not hold the save");
+                attack.Executor.Kill(true);
+                Ticks(1000);
+                True(attack.IsRunning && attack.Delivered == 1, "the fixture did not strand the attack");
+                True(save.SaveEffectsReady(), "the stranded attack still blocks: " + save.EvaluateSaveEffects().Kind);
+                save.Snapshot();
+            });
+            Check("a living attacker with the same visible state holds the save until every owed hit lands exactly once", () =>
+            {
+                var attack = MidSwing(Unit("hunter"));
+                for (var i = 0; i < 1000; i++) True(!save.SaveEffectsReady(), "a paused live attack stopped holding the save");
+                var held = 0;
+                while (!save.SaveEffectsReady()) { Ticks(1); True(++held < 50, "the live attack never settled"); }
+                save.Snapshot();
+                True(attack.Delivered == 3 && attack.Result == UnitCommand.ResultType.Success && Ended.Count == 0, "owed hits: " + attack.Delivered);
+            });
+            Check("a second live attacker behind the stranded one stays protected and is the one named", () =>
+            {
+                var stranded = MidSwing(Unit("wyvern")); stranded.Executor.Kill(true);
+                var live = MidSwing(Unit("hunter"));
+                var readiness = save.EvaluateSaveEffects();
+                True(!readiness.Ready && ReferenceEquals(readiness.Subject, live) && ReferenceEquals(readiness.Unit, live.Executor), "the live attack hid behind the stranded one");
+                Ticks(10);
+                True(save.SaveEffectsReady() && live.Delivered == 3 && stranded.Delivered == 1, "delivery changed");
+            });
+            Check("effects a dead unit already launched, and its mounted wrapper, stay protected", () =>
+            {
+                var rider = Unit("rider");
+                var mounted = rider.Run(new MountedPairAttackCommand { NativeSequenceStarted = true, Owed = 3 }); mounted.Tick();
+                rider.Kill(true);
+                True(ReferenceEquals(save.EvaluateSaveEffects().Subject, mounted), "a mounted wrapper was skipped");
+                rider.Commands.Raw[0] = null;
+                MidSwing(Unit("wyvern")).Executor.Kill(true);
+                NativeSaveEffectBoundary.Projectile = new object();
+                True(save.EvaluateSaveEffects().Kind == SaveWaitBlockerKind.Projectile, "a projectile in flight was skipped");
+                NativeSaveEffectBoundary.Projectile = null; NativeSaveEffectBoundary.Process = new object();
+                True(save.EvaluateSaveEffects().Kind == SaveWaitBlockerKind.Ability, "a running ability was skipped");
+            });
+            Check("a reaction queued behind the stranded attack is stranded with it, and is protected while its unit lives", () =>
+            {
+                foreach (var final in new[] { true, false })
+                {
+                    Reset();
+                    var attack = MidSwing(Unit("wyvern")); var wyvern = attack.Executor;
+                    var reaction = wyvern.Enqueue(new UnitAttackOfOpportunity());
+                    attack.Animation.IsFinished = true; attack.IsFinished = true; wyvern.Commands.Raw[0] = null;
+                    True(ReferenceEquals(save.EvaluateSaveEffects().Subject, reaction), "a living unit's queued reaction was skipped");
+                    attack.IsFinished = false; attack.Animation.IsFinished = false; wyvern.Commands.Raw[0] = attack;
+                    if (final)
+                    {
+                        wyvern.Kill(true); Ticks(100);
+                        True(wyvern.Commands.Queue.Contains(reaction) && !reaction.IsStarted, "the fixture did not strand the queue");
+                        True(save.SaveEffectsReady(), "the queued reaction of a finally dead unit still blocks: " + save.EvaluateSaveEffects().Subject);
+                        save.Snapshot();
+                        True(wyvern.Commands.Queue.Count == 0 && reaction.Delivered == 0 && Ended.Count == 2, "the queue was not ended with it");
+                        wyvern.Resurrect(); Ticks(10);
+                        True(reaction.Delivered == 0 && attack.Delivered == 1, "a revived unit resumed the queue");
+                        continue;
+                    }
+                    Ticks(20);
+                    True(reaction.Delivered == 1 && attack.Delivered == 3 && save.SaveEffectsReady(), "the living unit's owed effects changed");
+                }
+            });
+            Check("a committed touch whose clip outlived its caster is stranded, and is protected while the caster lives", () =>
+            {
+                var caster = Unit("caster"); var data = new AbilityData(); caster.Touch = new UnitPartTouch { Ability = new Ability { Data = data } };
+                var touch = caster.Run(new UnitUseAbility { Spell = data }); touch.Tick();
+                True(ReferenceEquals(save.EvaluateSaveEffects().Subject, touch), "a living caster's touch was skipped");
+                caster.Kill(true); Ticks(100);
+                True(touch.IsRunning && save.SaveEffectsReady(), "the touch of a finally dead caster still blocks");
+                save.Snapshot();
+                True(touch.IsFinished && caster.Commands.Raw[0] == null && touch.Delivered == 1, "the touch was not ended once");
+            });
+            Check("a dead unit that is not finally dead holds the save until native death settles it", () =>
+            {
+                var companion = MidSwing(Unit("companion")); companion.Executor.Kill(false);
+                True(!save.SaveEffectsReady(), "a recoverable unit's attack stopped holding the save");
+                Ticks(1);
+                True(save.SaveEffectsReady() && companion.Result == UnitCommand.ResultType.Interrupt && companion.Delivered == 1, "native death did not settle it");
+            });
+            Check("the snapshot ends the stranded attack once, so a revived unit resumes nothing", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); var wyvern = attack.Executor; wyvern.Kill(true);
+                var bystander = Unit("bystander"); var walk = bystander.Run(new UnitMoveContiniously(), 1);
+                save.Snapshot();
+                True(attack.IsFinished && attack.Result == UnitCommand.ResultType.Interrupt && wyvern.Commands.Raw[0] == null && Ended.Count == 1, "not ended exactly once");
+                True(walk.IsRunning && ReferenceEquals(bystander.Commands.Raw[1], walk), "an unrelated command was ended");
+                True(save.logger.Lines.Count(l => l.Contains("wyvern's UnitAttack")) == 1, "not reported: " + string.Join(" | ", save.logger.Lines));
+                wyvern.Resurrect(); Ticks(10);
+                True(attack.Delivered == 1 && save.SaveEffectsReady(), "a revived unit resumed hits the save had left out");
+                save.Snapshot();
+                True(Ended.Count == 1 && save.logger.Lines.Count(l => l.Contains("wyvern's UnitAttack")) == 1, "retired twice");
+            });
+            Check("a unit revived before any save resumes natively and holds the save again", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                True(save.SaveEffectsReady() && attack.IsRunning, "reading readiness ended the attack or still blocked");
+                attack.Executor.Resurrect();
+                True(!save.SaveEffectsReady(), "a revived unit's live attack did not hold the save");
+                Ticks(10);
+                True(attack.Delivered == 3 && save.SaveEffectsReady(), "native resumption changed");
+            });
+
+            // Pro review R1 of af4108c6, findings 1, 2 and 4, on the actual route.
+            Check("a failed description or logger cannot leave an omitted attack resumable", () =>
+            {
+                foreach (var logging in new[] { false, true })
+                {
+                    Reset();
+                    var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                    if (logging) save.logger.Throws = true; else NativeSaveEffectBoundary.FailDescription = true;
+                    save.Snapshot();
+                    True(attack.IsFinished && Game.Instance.SaveManager.Saves.Count == 1, "not ended; logging=" + logging);
+                    attack.Executor.Resurrect(); Ticks(10);
+                    True(attack.Delivered == 1, "delivered after revival=" + attack.Delivered + " of " + attack.Owed + "; logging=" + logging);
+                }
+            });
+            foreach (var throws in new[] { true, false })
+            Check("a native interruption that ends nothing refuses the save before it starts, throws=" + throws, () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                attack.Executor.Commands.OnInterrupt = () => { if (throws) throw new InvalidOperationException("event failed"); };
+                attack.Executor.Commands.SkipInterrupt = true;
+                var request = save.Request(SaveInfo.SaveType.Quick); var travelled = false;
+                LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => travelled = true);
+                Frames(10);
+                Refused(request, "unended command");
+                True(Game.Instance.SaveManager.Snapshots == 0 && attack.IsRunning && travelled, "the native routine started, or the operation queued behind was lost");
+                True(!save.logger.Lines.Any(l => l.Contains("ended=1")) && save.logger.Lines.Any(l => l.Contains("ended=0 of 1; stillStranded=1")), "a false outcome was logged: " + string.Join(" | ", save.logger.Lines));
+                attack.Executor.Commands.OnInterrupt = null; attack.Executor.Commands.SkipInterrupt = false; save.Failures.Clear();
+                save.Snapshot();
+                True(attack.IsFinished, "a later save did not recover");
+            });
+            Check("an interruption whose handler throws after the command ended is judged by the command", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                attack.Executor.Commands.AfterInterrupt = () => throw new InvalidOperationException("late handler failed");
+                save.Snapshot();
+                True(attack.IsFinished && save.logger.Lines.Any(l => l.StartsWith("ERROR") && l.Contains("late handler failed")), "ended command refused, or its error hidden");
+            });
+            Check("a projectile launched by a command's end is waited for, once, before the snapshot", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                attack.Executor.Commands.AfterInterrupt = () => NativeSaveEffectBoundary.Projectile = new object();
+                var request = save.Request(SaveInfo.SaveType.Quick);
+                Frames(20);
+                True(!request.Succeeded && Game.Instance.SaveManager.Snapshots == 0 && save.Failures.Count == 0 && save.EvaluateSaveEffects().Kind == SaveWaitBlockerKind.Projectile, "a projectile in flight was left out");
+                NativeSaveEffectBoundary.Projectile = null; Frames(10);
+                True(request.Succeeded && request.Archive == "omitted=0" && Ended.Count == 1, "not written once it settled: " + request.Archive);
+            });
+            Check("another attacker revived by a command's end finishes its own attack before the snapshot", () =>
+            {
+                var first = MidSwing(Unit("first")); first.Executor.Kill(true);
+                var other = MidSwing(Unit("other")); other.Executor.Kill(true);
+                first.Executor.Commands.AfterInterrupt = () => other.Executor.Resurrect();
+                var request = save.Request(SaveInfo.SaveType.Quick);
+                True(!request.Succeeded && Game.Instance.SaveManager.Snapshots == 0 && !save.EvaluateSaveEffects().Ready, "the revived attack was left out");
+                Frames(30);
+                True(request.Succeeded && request.Archive == "omitted=0" && other.Delivered == 3 && first.Delivered == 1, "owed hits=" + other.Delivered + "; archive=" + request.Archive);
+            });
+            Check("an attack stranded by a command's end is ended on the next step, without a loop", () =>
+            {
+                var first = MidSwing(Unit("first")); first.Executor.Kill(true); UnitAttack second = null;
+                first.Executor.Commands.AfterInterrupt = () => { if (second == null) { second = MidSwing(Unit("second")); second.Executor.Kill(true); } };
+                var request = save.Request(SaveInfo.SaveType.Quick);
+                True(Game.Instance.SaveManager.Snapshots == 0 && first.IsFinished && second.IsRunning && Ended.Count == 1, "not left for the next step; ended=" + Ended.Count);
+                Frames(10);
+                True(request.Succeeded && request.Archive == "omitted=0" && second.IsFinished && Ended.Count == 2, "archive=" + request.Archive + "; ended=" + Ended.Count);
+            });
+            Check("every finally dead unit and every command of each is ended, or the save is refused", () =>
+            {
+                foreach (var stuck in new[] { -1, 0, 1, 2 })
+                {
+                    Reset();
+                    var attacks = new[] { MidSwing(Unit("a")), MidSwing(Unit("b")), MidSwing(Unit("c")) };
+                    foreach (var attack in attacks) { attack.Executor.Kill(true); attack.Executor.Commands.Queue.AddLast(new UnitAttackOfOpportunity { Executor = attack.Executor }); }
+                    if (stuck >= 0) attacks[stuck].Executor.Commands.SkipInterrupt = true;
+                    var request = save.Request(SaveInfo.SaveType.Quick); var refusals = save.Failures.Count; Frames(10);
+                    if (stuck < 0) { True(request.Succeeded && request.Archive == "omitted=0" && Ended.Count == 6, "archive=" + request.Archive + "; ended=" + Ended.Count); continue; }
+                    Refused(request, "unit " + stuck + " kept its commands"); True(refusals == 1, "not refused at once"); True(Game.Instance.SaveManager.Snapshots == 0 && Ended.Count == 4, "ended=" + Ended.Count);
+                }
+            });
+            Check("a pair fence that is refused holds the save, and the save writes once it is granted", () =>
+            {
+                save.FenceRefused = true; var request = save.Request(SaveInfo.SaveType.Quick); Frames(5);
+                True(!request.Succeeded && Game.Instance.SaveManager.Snapshots == 0 && save.Failures.Count == 0, "written without its fence");
+                save.FenceRefused = false; Frames(10); True(request.Succeeded, "not written once granted");
+                Reset(); var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                attack.Executor.Commands.AfterInterrupt = () => save.FenceRefused = true;
+                request = save.Request(SaveInfo.SaveType.Quick); Frames(5);
+                True(Game.Instance.SaveManager.Snapshots == 0 && save.Failures.Count == 0, "the fence was not read again after native events");
+                save.FenceRefused = false; Frames(10); True(request.Succeeded, "not written once granted again");
+            });
+            Check("every pair is suspended for the snapshot and released after it", () =>
+            {
+                var pair = new GameMountedRelationshipService(); save.WorldRelationships = new[] { pair };
+                save.Snapshot();
+                True(Game.Instance.SaveManager.PairsSuspended == true && !pair.SaveSerializationSuspended, "snapshot suspension");
+            });
+            foreach (var type in new[] { SaveInfo.SaveType.Quick, SaveInfo.SaveType.Manual, SaveInfo.SaveType.Auto })
+            Check("a world unsettled between the wait and the header refuses only that " + type + " save", () =>
+            {
+                var request = save.Request(type); var travelled = false;
+                LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => travelled = true);
+                save.BeforeHeader = () => NativeSaveEffectBoundary.Projectile = new object();
+                Frames(10);
+                Refused(request, "late effect"); True(travelled, "the operation queued behind the save was lost");
+                save.BeforeHeader = null; NativeSaveEffectBoundary.Projectile = null; save.Failures.Clear();
+                var next = save.Request(type, existing: false); Frames(10);
+                True(!next.Succeeded || Game.Instance.SaveManager.Warnings.Count == 1, "unreachable");
+                True(next.Succeeded && NativeMountedArchiveCommit.CommitCount == 1 && save.Idle, "the next save did not recover");
+            });
+            Check("a stranded attack that appears after the wait is never ended at the header, only refused", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Descriptor.State.LifeState = UnitLifeState.Conscious;
+                attack.IsFinished = true; Game.Instance.State.Units.Insert(0, new UnitEntityData("bystander")); var request = save.Request(SaveInfo.SaveType.Quick);
+                save.BeforeHeader = () => { attack.IsFinished = false; attack.Executor.Kill(true); };
+                Frames(10);
+                Refused(request, "late stranding");
+                True(attack.IsRunning && Ended.Count == 0, "the header ended a command");
+            });
+            Check("a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true); save.Enabled = false;
+                var request = save.Request(SaveInfo.SaveType.Quick); Frames(10);
+                True(request.Succeeded && request.Archive == "omitted=1" && Ended.Count == 0 && attack.IsRunning && save.DeferredSaveCount == 0,
+                    "disabled: interrupts=" + Ended.Count + "; archive=" + request.Archive + "; menu=" + Game.Instance.MainMenu);
+                True(!save.logger.Lines.Any(l => l.Contains("ended=")) && save.Idle && Admitted(), "disabled: reported or held something");
+                save.Enabled = true; save.Snapshot();
+                True(Ended.Count == 1 && attack.IsFinished, "enabled again: interrupts=" + Ended.Count);
+                save.Enabled = false; save.Snapshot();
+                True(Ended.Count == 1, "disabled again: interrupts=" + Ended.Count);
+            });
+            Check("a mod disabled while a save waits ends nothing and that save still completes", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true); NativeSaveEffectBoundary.Projectile = new object();
+                var request = save.Request(SaveInfo.SaveType.Quick); Frames(3);
+                True(!request.Succeeded && !Admitted(), "precondition");
+                save.Enabled = false; NativeSaveEffectBoundary.Projectile = null; Frames(10);
+                True(request.Succeeded && request.Archive == "omitted=1" && Ended.Count == 0 && save.Idle, "interrupts=" + Ended.Count + "; failures=" + string.Join(" | ", save.Failures));
+            });
+            Check("a world replaced, or a battle begun, by a command's end refuses the save before it starts", () =>
+            {
+                foreach (var replaced in new[] { true, false })
+                {
+                    Reset();
+                    var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true);
+                    attack.Executor.Commands.AfterInterrupt = () => { if (replaced) Game.Instance.Player = new Player(); else Game.Instance.Player.IsInCombat = true; };
+                    var request = save.Request(SaveInfo.SaveType.Quick); Frames(10);
+                    Refused(request, "replaced=" + replaced);
+                    True(Game.Instance.SaveManager.Snapshots == 0 && save.LastSaveWaitOutcome.ToString() == (replaced ? "WorldReplaced" : "CombatStarted"), "outcome " + save.LastSaveWaitOutcome);
+                }
+            });
+            // Claude review of 2c03c2cd: the disabled route, the rest of the tick that admits a save, and other header failures.
+            Check("a disabled mod's save refused during a live effect costs only that save, and the next one is written", () =>
+            {
+                foreach (var projectile in new[] { true, false })
+                {
+                    Reset(); save.Enabled = false;
+                    var attack = MidSwing(Unit("hunter")); if (projectile) { attack.IsFinished = true; NativeSaveEffectBoundary.Projectile = new object(); }
+                    var request = save.Request(SaveInfo.SaveType.Quick); var travelled = false;
+                    LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => travelled = true);
+                    Frames(5);
+                    Refused(request, "disabled, projectile=" + projectile); True(travelled && Ended.Count == 0, "the operation queued behind was lost");
+                    NativeSaveEffectBoundary.Projectile = null; save.Failures.Clear(); Frames(30); save.Snapshot();
+                }
+            });
+            Check("a save requested while disabled and refused after enabling costs only that save", () =>
+            {
+                var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true); save.Enabled = false;
+                var request = save.Request(SaveInfo.SaveType.Quick); save.Enabled = true; Frames(10);
+                Refused(request, "enabled before the header"); True(Ended.Count == 0, "ended outside a wait");
+                save.Failures.Clear(); save.Snapshot(); True(attack.IsFinished, "the next save did not end it");
+            });
+            Check("orders stay held for the rest of the tick that admits a save, and a disabled mod holds none", () =>
+            {
+                var request = save.Request(SaveInfo.SaveType.Quick);
+                True(!Admitted(), "an order could start behind the last readiness check");
+                Frames(10); True(request.Succeeded && Admitted(), "the hold outlived the save");
+                save.Enabled = false; request = save.Request(SaveInfo.SaveType.Quick); True(Admitted(), "a disabled mod held an order"); Frames(10); True(request.Succeeded, "disabled save");
+            });
+            foreach (var over in new[] { false, true })
+            Check("a battle that begins after a save is admitted refuses it up to the snapshot, already over=" + over, () =>
+            {
+                foreach (var type in new[] { SaveInfo.SaveType.Quick, SaveInfo.SaveType.Auto })
+                    for (var frames = 0; frames < (type == SaveInfo.SaveType.Auto ? 3 : 2); frames++)
+                    {
+                        Reset();
+                        var request = save.Request(type); Frames(frames);
+                        Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true);
+                        True(Admitted(), "the new battle is held");
+                        if (over) { Game.Instance.Player.IsInCombat = false; save.ObservePartyCombat(false); }
+                        Frames(10); Refused(request, type + " after " + frames + " frame(s)");
+                        True(save.Failures[0].Contains("combat began") && Game.Instance.SaveManager.Snapshots == 0, "wrong reason: " + save.Failures[0]);
+                    }
+            });
+            Check("a battle that begins once the snapshot is captured cancels nothing", () =>
+            {
+                var request = save.Request(SaveInfo.SaveType.Quick);
+                while (Game.Instance.SaveManager.Snapshots == 0) Frames(1);
+                Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true); Frames(10);
+                True(request.Succeeded && request.Archive == "omitted=0" && NativeMountedArchiveCommit.CommitCount == 1, "a started writer was cancelled: " + string.Join(" | ", save.Failures));
+            });
+            foreach (var fence in new[] { false, true })
+            Check("any failure while Mounted Combat prepares its part refuses only that save, fence=" + fence, () =>
+            {
+                var request = save.Request(SaveInfo.SaveType.Quick); var travelled = false;
+                LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => travelled = true);
+                save.BeforeHeader = () => { if (fence) save.FenceRefused = true; else throw new InvalidOperationException("capture failed"); };
+                Frames(10);
+                Refused(request, "header failure"); True(travelled, "the operation queued behind was lost");
+                save.BeforeHeader = null; save.FenceRefused = false; save.Failures.Clear(); save.Snapshot();
+            });
+            Check("a failure after the capture, or while its own error cannot be logged, still restores the previous save", () =>
+            {
+                foreach (var enabled in new[] { true, false })
+                    foreach (var logging in new[] { true, false })
+                    {
+                        Reset(); save.Enabled = enabled; save.logger.Throws = !logging; Action staged = () => throw new InvalidOperationException("staging failed");
+                        save.SaveSnapshotStaged += staged;
+                        var request = save.Request(enabled ? SaveInfo.SaveType.Quick : SaveInfo.SaveType.Auto); Frames(10);
+                        Refused(request, "staging, enabled=" + enabled + ", logging=" + logging);
+                        save.SaveSnapshotStaged -= staged; save.Failures.Clear(); save.Snapshot();
+                    }
+            });
+            Check("a fence lost between admission and the header refuses only that save", () =>
+            {
+                foreach (var type in new[] { SaveInfo.SaveType.Quick, SaveInfo.SaveType.Auto })
+                    for (var frames = 0; frames < (type == SaveInfo.SaveType.Auto ? 3 : 2); frames++)
+                    {
+                        Reset();
+                        var request = save.Request(type); Frames(frames); save.FenceRefused = true; Frames(10);
+                        save.FenceRefused = false; Refused(request, type + " after " + frames + " frame(s)"); save.Failures.Clear(); save.Snapshot();
+                    }
+            });
+            // Review of e924463f: the party opens the battle itself, and nobody has noticed yet.
+            Func<string, UnitEntityData, UnitEntityData, UnitCommand> order = (kind, by, at) =>
+            {
+                var command = kind == "attack" ? new UnitAttack() : kind == "other" ? new UnitCommand() : (UnitCommand)new UnitUseAbility { Spell = new AbilityData() };
+                if (kind == "harmful") ((UnitUseAbility)command).Spell.Blueprint.EffectOnEnemy = AbilityEffectOnUnit.Harmful;
+                command.Executor = by; command.TargetUnit = at; return command;
+            };
+            Check("the party's opening blow starts at once and retires every exploration save made before it", () =>
+            {
+                foreach (var kind in new[] { "attack", "attack neutral", "attacked", "harmful", "harmful at a place", "touch" })
+                    foreach (var settledFirst in new[] { false, true })
+                    {
+                        Reset();
+                        var hero = Unit("hero"); hero.IsPlayerFaction = true; var foe = Unit("foe"); foe.Neutral = kind == "attack neutral";
+                        if (!settledFirst) NativeSaveEffectBoundary.Projectile = new object();
+                        var first = save.Request(SaveInfo.SaveType.Quick); var queued = save.Request(SaveInfo.SaveType.Auto);
+                        if (!settledFirst) Frames(3);
+                        True(!Admitted() && !PatchMethods.SaveCommandStartPrefix(order("other", hero, foe)), kind + ": precondition");
+                        True(PatchMethods.SaveCommandStartPrefix(order(kind.Split(' ')[0].Replace("attacked", "attack"), kind == "attacked" ? foe : hero,
+                            kind == "attacked" ? hero : kind == "harmful at a place" ? null : foe)), kind + ": the opening blow was held");
+                        True(Admitted(), kind + ": the rest of the party stayed held");
+                        NativeSaveEffectBoundary.Projectile = null; Frames(20);
+                        True(!first.Succeeded && !queued.Succeeded && Game.Instance.SaveManager.Snapshots == 0 && save.Failures.Count == 2 && save.Failures.All(f => f.Contains("combat began")) &&
+                            save.Idle && Game.Instance.MainMenu == null && NativePersistenceIsolation.Leases.Count == 0, kind + ": " + string.Join(" | ", save.Failures));
+                        Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true); save.Failures.Clear(); save.Snapshot();
+                    }
+            });
+            Check("orders that open no battle stay held and cost the save nothing", () =>
+            {
+                var hero = Unit("hero"); hero.IsPlayerFaction = true; var friend = Unit("friend"); friend.IsPlayerFaction = true; var foe = Unit("foe"); var other = Unit("other");
+                NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
+                // Healing carries the harmful mark too, for the undead: a cure on oneself, a channel, a mass cure at a place.
+                var massCure = order("harmful", hero, null); ((UnitUseAbility)massCure).Spell.Blueprint.EffectOnAlly = AbilityEffectOnUnit.Helpful;
+                foreach (var command in new[] { massCure, order("harmful", hero, hero), order("other", hero, foe), order("helpful", hero, null), order("harmful", hero, friend), order("helpful", hero, hero), order("attack", foe, other), order("harmful", foe, null), order("attack", hero, null) })
+                    True(!PatchMethods.SaveCommandStartPrefix(command), "admitted " + command.GetType().Name + " by " + command.Executor.Name);
+                NativeSaveEffectBoundary.Projectile = null; Frames(10); True(request.Succeeded && save.Failures.Count == 0, "the save was lost");
+            });
+            Check("a save made during combat keeps its hold on that battle's attacks", () =>
+            {
+                var hero = Unit("hero"); hero.IsPlayerFaction = true; Game.Instance.Player.IsInCombat = true; save.ObservePartyCombat(true);
+                NativeSaveEffectBoundary.Projectile = new object(); var request = save.Request(SaveInfo.SaveType.Quick); Frames(2);
+                True(!PatchMethods.SaveCommandStartPrefix(order("attack", hero, Unit("foe"))), "a deliberate combat save lost its hold");
+                NativeSaveEffectBoundary.Projectile = null; Frames(10); True(request.Succeeded, "the combat save was lost");
+            });
+            Check("a failed travel autosave reports once, claims nothing and leaves the area unload queued", () =>
+            {
+                Game.Instance.SaveManager.WorkerFails = true;
+                var request = save.Request(SaveInfo.SaveType.Auto); var travelled = false;
+                LoadingProcess.Instance.StartLoadingProcess(Enumerable.Empty<object>().GetEnumerator(), () => travelled = true);
+                Frames(10);
+                True(!request.Succeeded && save.Failures.Count == 1 && NativeMountedArchiveCommit.CommitCount == 0 && request.Archive == "previous archive" && travelled && save.Idle &&
+                    Game.Instance.MainMenu == null, "failures=" + save.Failures.Count + "; travelled=" + travelled + "; menu=" + Game.Instance.MainMenu);
+            });
+            Console.WriteLine("STRANDED COMMAND ACTUAL METHODS PASS=" + pass + " FAIL=" + fail + "; induced stall over a modelled engine; no native gameplay claim");
+            return fail == 0 ? 0 : 1;
+        }
+    }
+}

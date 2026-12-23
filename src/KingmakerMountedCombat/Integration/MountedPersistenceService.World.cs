@@ -136,8 +136,9 @@ namespace KingmakerMountedCombat.Integration
 
         private void PinWorldSaveScope(SaveScope scope)
         {
-            if (!SaveEffectsReady() || !AcquireWorldSaveFence(scope))
-                throw new InvalidOperationException("The complete mounted world is not settled at the native snapshot barrier.");
+            // Reads only: the wait has already ended what had to be ended (X05).
+            if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))
+                throw new CompletedSaveFailureException("Save was not written: an action was still unfinished when the save started. Save again in a moment.");
             scope.Relationships = WorldRelationships;
             foreach (var owner in scope.Relationships) owner.SaveSerializationSuspended = true;
         }

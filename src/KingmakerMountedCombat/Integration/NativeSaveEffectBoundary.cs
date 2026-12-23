@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -7,6 +8,7 @@ using Kingmaker.Controllers.Projectiles;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Parts;
 
@@ -79,13 +81,58 @@ namespace KingmakerMountedCombat.Integration
         internal static AbilityExecutionProcess[] CaptureAbilities(AbilityExecutionController controller, AbilityExecutionContext context) =>
             ((List<AbilityExecutionProcess>)Abilities.GetValue(controller)).Where(p => ReferenceEquals(p.Context, context)).ToArray();
 
-        internal static bool CommandNeedsSettlement(UnitCommand command) =>
+        internal static bool CommandNeedsSettlement(UnitCommand command) => Unsettled(command) && !IsStrandedByFinalDeath(command);
+
+        private static bool Unsettled(UnitCommand command) =>
             command != null && !command.IsFinished && command.GetType() != typeof(UnitMoveContiniously) &&
             // The mounted wrapper starts to own approach before UnitAttack.OnStart.
             // Match native unmounted approach: position/debt can snapshot until
             // the real attack sequence begins; never classify its effects as movement.
             (!(command is MountedPairAttackCommand mounted) || mounted.NativeSequenceStarted) &&
             (command.IsRunning || command is UnitAttackOfOpportunity || IsCommittedTouchDelivery(command));
+
+        // X05: native death interrupts a unit's commands, but UnitCommands.InterruptAll skips one that has acted while its
+        // animation still plays (the space between two hits of a full attack) and then also leaves the queue behind it.
+        // UnitLifeController repeats that interruption every tick only until the unit is finally dead. UnitActionController,
+        // the only caller that ticks commands or takes them from the queue, never visits a dead unit. A finally dead unit's
+        // commands are therefore never started, ticked, finished or removed again: nothing they still owed can be delivered,
+        // a charged reaction or a held touch included, and commands are not part of a save. They are not effects in flight.
+        // Life state decides, never a name, time, visibility or the acted flag: a living, unconscious or not yet finally dead
+        // unit's command still holds the save. Projectiles and ability processes already launched keep their own terms, and
+        // the mounted attack wrapper is ended by its own pair's death cleanup.
+        internal static bool IsStrandedByFinalDeath(UnitCommand command)
+        {
+            if (!Unsettled(command) || command is MountedPairAttackCommand) return false;
+            var executor = command.Executor;
+            var state = executor?.Descriptor?.State;
+            return state != null && state.IsDead && state.IsFinallyDead && executor.Commands != null &&
+                (System.Array.IndexOf(executor.Commands.Raw, command) >= 0 || executor.Commands.Queue.Contains(command));
+        }
+
+        internal static UnitCommand[] StrandedCommands(UnitEntityData unit) =>
+            unit.Commands.Raw.Concat(unit.Commands.Queue).Where(IsStrandedByFinalDeath).ToArray();
+
+        // Only a resurrection could make a stranded command tick again, and it would then deliver hits the snapshot has
+        // already left out. The interruption that native death skipped is therefore completed for exactly these commands,
+        // through the native overload that ends and removes the commands it is given, queue included. It spends, refunds and
+        // delivers nothing. It raises native events, so the caller must read the world again afterwards.
+        internal static void EndStrandedCommands(UnitEntityData unit) => unit.Commands.InterruptAll(IsStrandedByFinalDeath);
+
+        // X05: the first blow of a battle, struck by or at the party. Party combat begins only once the other side notices,
+        // and a blow that is held is never noticed, so waiting for the combat flag would keep the battle from starting.
+        // A spell aimed at a unit counts only when that unit is an enemy; aimed at a place, when it harms enemies and does not
+        // help allies. The game marks healing as harmful to enemies, for the undead, so that mark alone would let every heal
+        // after a fight cost the player a waiting save. A burst around its caster cannot be told from a healing channel: held.
+        internal static bool OpensBattle(UnitCommand command)
+        {
+            var executor = command.Executor;
+            var target = command.TargetUnit;
+            if (executor == null || !executor.IsPlayerFaction && (target == null || !target.IsPlayerFaction)) return false;
+            if (command is UnitAttack) return target != null;
+            return command is UnitUseAbility cast && cast.Spell != null &&
+                (target != null ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful &&
+                    cast.Spell.Blueprint.EffectOnAlly != AbilityEffectOnUnit.Helpful);
+        }
 
         // Native reaction debt is charged when Run queues this command, before
         // Start. It must be allowed to deliver before a save can snapshot it.
@@ -141,7 +188,43 @@ namespace KingmakerMountedCombat.Integration
         internal static string ConditionOfCommand(UnitCommand command, bool queued) =>
             "ownership=" + (queued ? "queue" : "raw") + "; started=" + command.IsStarted + "; running=" + command.IsRunning +
             "; acted=" + command.IsActed + "; finished=" + command.IsFinished + "; result=" + command.Result +
-            (command is MountedPairAttackCommand mounted ? "; mountedNativeSequence=" + mounted.NativeSequenceStarted : string.Empty);
+            (command is MountedPairAttackCommand mounted ? "; mountedNativeSequence=" + mounted.NativeSequenceStarted : string.Empty) +
+            "; " + DescribeLife(command.Executor);
+
+        // X05: whether anything can still tick the executor's command. The incident's log could not tell. A command advances
+        // only if the unit is awake (UnitActionController visits no other), the controller's own test accepts it, and its body
+        // is neither under physics control nor getting up.
+        private static string DescribeLife(UnitEntityData executor)
+        {
+            var state = executor?.Descriptor?.State;
+            if (state == null) return "life=<none>";
+            var life = "life=" + state.LifeState + "; finallyDead=" + state.IsFinallyDead + "; inGame=" + executor.IsInGame;
+            try { life += "; actionTick=" + ActionTick.Accepts(executor); } catch (Exception) { life += "; actionTick=<unknown>"; }
+            try { life += "; awake=" + IsAwake(executor); } catch (Exception) { life += "; awake=<unknown>"; }
+            try { return life + "; body=" + DescribeBody(executor); } catch (Exception) { return life + "; body=<unknown>"; }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsAwake(UnitEntityData unit) => Game.Instance.State.AwakeUnits.Contains(unit);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string DescribeBody(UnitEntityData unit)
+        {
+            var view = unit.View;
+            if (ReferenceEquals(view, null)) return "<no view>";
+            return view.RigidbodyController && view.RigidbodyController.IsControllingRigidbody ? "physics" : view.IsGetUp ? "gettingUp" : "free";
+        }
+
+        // The native decision itself, which reads the unit and nothing else. Its own class: a changed signature may only cost
+        // this text.
+        private static class ActionTick
+        {
+            private static readonly Func<UnitEntityData, bool> Test = (Func<UnitEntityData, bool>)Delegate.CreateDelegate(
+                typeof(Func<UnitEntityData, bool>), new Kingmaker.Controllers.Units.UnitActionController(),
+                typeof(Kingmaker.Controllers.Units.UnitActionController).GetMethod("ShouldTickOnUnit",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
+            internal static bool Accepts(UnitEntityData unit) => Test(unit);
+        }
 
         internal static string SummarizeAbility(AbilityExecutionProcess process)
         {
@@ -169,7 +252,8 @@ namespace KingmakerMountedCombat.Integration
                 "; finished=" + command.IsFinished + "; result=" + command.Result + "; sinceStart=" +
                 command.TimeSinceStart.ToString("0.00") + "s; reaction=" + (command is UnitAttackOfOpportunity) +
                 "; committedTouch=" + IsCommittedTouchDelivery(command) +
-                (mounted == null ? string.Empty : "; mountedNativeSequence=" + mounted.NativeSequenceStarted);
+                (mounted == null ? string.Empty : "; mountedNativeSequence=" + mounted.NativeSequenceStarted) +
+                "; " + DescribeLife(command.Executor);
         }
     }
 }
