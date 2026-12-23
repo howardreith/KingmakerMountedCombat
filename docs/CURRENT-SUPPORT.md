@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.2.24](RELEASE-NOTES-0.2.24.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.24 has assembly version 0.1.0.0, and a
+For [0.2.25](RELEASE-NOTES-0.2.25.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.25 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -150,8 +150,11 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   cutscene, loading screen, replaced world or the 30-second limit), and the log records each held save
   (`Mounted save wait`). Opening a menu while a save waits ends that attempt; the previous complete save is unchanged.
   New actions, doors included, are held only while a save waits. **Unresolved:** the post-combat save and door lock (X05)
-  has no established cause. *2026-12-23, unreleased:* a cause and a repair are proven offline and not yet played
-  ([handoff](X05-HUNTING-GROUNDS-SAVE-REPAIR.md)). Released versions through 0.2.24 still have the defect.
+  has no confirmed cause.
+- **Since [0.2.25](RELEASE-NOTES-0.2.25.md) (offline-tested, not played):** an attack left behind by a unit that was killed for
+  good no longer holds a save, and a battle that begins while an exploration save waits cancels that save and is not held.
+  This corrects the most likely cause of X05, which stays open until it is confirmed in the game
+  ([handoff](X05-HUNTING-GROUNDS-SAVE-REPAIR.md)). Versions through 0.2.24 still have the defect.
 
 ### Settings and diagnostics
 
@@ -287,7 +290,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.24 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.25 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
