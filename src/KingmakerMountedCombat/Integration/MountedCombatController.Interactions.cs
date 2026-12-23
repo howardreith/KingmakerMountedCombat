@@ -114,11 +114,11 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private void ObserveDoorDecision(StandardDoor door, MountedInteractionDecision decision, string reason)
+        private void ObserveDoorDecision(StandardDoor door, MountedInteractionDecision decision, string reason, bool scripted)
         {
             if (PointerController.SimulatingClick) return;
             TryLog(() => "Mounted interaction decision: part=" + door.GetType().Name + "; type=" + door.Type +
-                "; command=" + nameof(MountedDoorInteractionCommand) + "; origin=player; decision=" + MountedInteractionDecisionPolicy.Text(decision) +
+                "; command=" + nameof(MountedDoorInteractionCommand) + "; origin=" + (scripted ? "cutscene" : "player") + "; decision=" + MountedInteractionDecisionPolicy.Text(decision) +
                 "; reason=" + reason + "; outcome=door; riderId=" + relationship.Rider?.UniqueId + "; target=" + ObjectName(door) +
                 "; targetId=" + ObjectId(door) + "; distance=" + ObjectDistance(relationship.Rider, door) + "; radius=" + ObjectRadius(door) +
                 "; frame=" + Time.frameCount + ".");
@@ -138,6 +138,12 @@ namespace KingmakerMountedCombat.Integration
                 relationship.Rider?.UniqueId + "; target=" + ObjectName(interaction) + "; targetId=" + ObjectId(interaction) +
                 "; distance=" + ObjectDistance(user, interaction) + "; radius=" + ObjectRadius(interaction) + "; frame=" + Time.frameCount + ".");
             return true;
+        }
+
+        // An order a cutscene issued is not the player's to be told about.
+        private void WarnUnlessScripted(bool scripted, string message, MountedCombatRejectionCode code)
+        {
+            if (!scripted) WarnPlayer(message, code);
         }
 
         private void WarnPlayer(string message, MountedCombatRejectionCode code)

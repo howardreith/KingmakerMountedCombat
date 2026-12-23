@@ -4732,6 +4732,7 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
 
+            var scripted = command.Cutscene;
             // Sprint 2 (DOOR-01): native replacement semantics. A click on the door already being approached keeps
             // the accepted command; a click on another door replaces it; the mount's ordinary real-time player move
             // yields to the door approach exactly as a native unit's own move yields to its new Standard command.
@@ -4760,8 +4761,8 @@ namespace KingmakerMountedCombat.Integration
                 LastFeedback = "Open an approached door during the rider's turn.";
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.WrongTurn };
                 logger.Info("Rejected mounted door interaction (nothing replaced): " + LastFeedback);
-                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, "not the rider's turn");
-                WarnPlayer(LastFeedback, MountedCombatRejectionCode.WrongTurn);
+                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, "not the rider's turn", scripted);
+                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.WrongTurn);
                 return false;
             }
             if (!MountedDoorApproachPolicy.PlanMutates(plan))
@@ -4771,8 +4772,8 @@ namespace KingmakerMountedCombat.Integration
                 if (plan == MountedDoorAdmissionPlan.RetainSameDoor) DoorInteractionRetainedClickCount++;
                 logger.Info(LastFeedback);
                 var retained = plan == MountedDoorAdmissionPlan.RetainSameDoor;
-                ObserveDoorDecision(exactDoor, retained ? MountedInteractionDecision.Carried : MountedInteractionDecision.Declined, disposition.ToString());
-                if (!retained) WarnPlayer(LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
+                ObserveDoorDecision(exactDoor, retained ? MountedInteractionDecision.Carried : MountedInteractionDecision.Declined, disposition.ToString(), scripted);
+                if (!retained) WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
                 return false;
             }
 
@@ -4830,8 +4831,8 @@ namespace KingmakerMountedCombat.Integration
                 LastFeedback = MountedDoorApproachPolicy.Feedback(disposition, MountDisplayName);
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
                 logger.Warning("Mounted door interaction replacement did not free the pair: plan=" + plan + "; " + LastFeedback);
-                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, disposition.ToString());
-                WarnPlayer(LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
+                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, disposition.ToString(), scripted);
+                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
                 return false;
             }
 
@@ -4844,7 +4845,7 @@ namespace KingmakerMountedCombat.Integration
                 relationship.Mount,
                 exactDoor,
                 logger,
-                HandleDoorInteractionTerminal);
+                (ended, outcome) => HandleDoorInteractionTerminal(ended, outcome, scripted));
             routed.NativePartnerMovement = settings.EnablePairedActivation;
             routed.MovementOpportunity = () => MountMovementOpportunityRecently;
             activeDoorInteraction = routed;
@@ -4856,7 +4857,7 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Mounted door interaction routed: riderId=" + relationship.Rider.UniqueId +
                 "; mountId=" + relationship.Mount.UniqueId +
                 "; door=" + exactDoor.name + "; feedback=" + LastFeedback);
-            ObserveDoorDecision(exactDoor, MountedInteractionDecision.Carried, "door approach");
+            ObserveDoorDecision(exactDoor, MountedInteractionDecision.Carried, "door approach", scripted);
             return true;
         }
 
@@ -5747,19 +5748,18 @@ namespace KingmakerMountedCombat.Integration
             LastCarriedApproachOutcome = outcome;
             CarriedApproachTerminalCount++;
             if (ReferenceEquals(carriedApproach, approach)) carriedApproach = null;
-            // An order a cutscene issued is not the player's to be told about.
-            var tellPlayer = approach.Command?.Cutscene != true;
+            var scripted = approach.Command?.Cutscene == true;
             if (outcome.TerminalReason != null && !outcome.Satisfied)
             {
                 CarriedApproachExhaustedCount++;
                 LastFeedback = MountedCarriedApproachPolicy.ExhaustedFeedback(
                     MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
-                if (tellPlayer) WarnPlayer(LastFeedback, MountedCombatRejectionCode.NoPath);
+                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.NoPath);
             }
             else if (outcome.NativeApproachEndSignalled && !outcome.Satisfied)
             {
                 var shortEnd = MountedCarriedApproachPolicy.ShortEndFeedback(MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
-                if (shortEnd != null && tellPlayer) WarnPlayer(shortEnd, MountedCombatRejectionCode.NoPath);
+                if (shortEnd != null) WarnUnlessScripted(scripted, shortEnd, MountedCombatRejectionCode.NoPath);
             }
             LastCarriedApproachObservation = "released: " + outcome.Result + "; satisfied=" + outcome.Satisfied;
             logger.Info("Mounted carried approach terminal: kind=" + outcome.Kind + "; command=" + outcome.CommandType +
@@ -5816,7 +5816,8 @@ namespace KingmakerMountedCombat.Integration
 
         private void HandleDoorInteractionTerminal(
             MountedDoorInteractionCommand command,
-            MountedDoorInteractionOutcome outcome)
+            MountedDoorInteractionOutcome outcome,
+            bool scripted)
         {
             LastDoorInteractionOutcome = outcome;
             if (activeDoorInteraction == command)
@@ -5837,7 +5838,7 @@ namespace KingmakerMountedCombat.Integration
                 : "Mounted door interaction ended: " + outcome.Result + ".";
             // A newer order or Stop leaves no reason: only a door order that failed by itself tells the player.
             if (outcome.TerminalReason != null && outcome.Result != UnitCommand.ResultType.Success.ToString())
-                WarnPlayer(MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.PreventionRefused, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
+                WarnUnlessScripted(scripted, MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.PreventionRefused, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
             logger.Info("Mounted door interaction terminal: result=" + outcome.Result +
                 "; interactions=" + outcome.InteractionCount +
                 "; moveStarts=" + outcome.DelegatedMoveStartCount +

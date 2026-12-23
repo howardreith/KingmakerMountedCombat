@@ -95,7 +95,11 @@ namespace KingmakerMountedCombat.Integration
         internal void Decide(UnitCommand command, MountedInteractionDecision decision, string reason) =>
             ObserveInteraction(command, command as UnitInteractWithObject, decision, reason, new MountedCarriedInteractionFacts(), null);
         internal void Update() => SettleObservedInteractions();
-        internal void Door(StandardDoor door) => ObserveDoorDecision(door, MountedInteractionDecision.Declined, "not the rider's turn");
+        internal void Door(StandardDoor door, bool scripted = false)
+        {
+            ObserveDoorDecision(door, MountedInteractionDecision.Declined, "not the rider's turn", scripted);
+            WarnUnlessScripted(scripted, "door refused", MountedCombatRejectionCode.WrongTurn);
+        }
         internal int Observed => observedInteractions.Count;
     }
 }
@@ -166,6 +170,10 @@ internal static class Program
         Check(pair.Observed == 8, "the observed orders stay bounded: " + pair.Observed);
 
         pair = new MountedCombatController();
+        var doors = new MountedCombatController(); doors.Door(new StandardDoor(), true);
+        Check(doors.Warnings.Count == 0 && doors.Log.Count == 1 && doors.Log[0].Contains("origin=cutscene"), "a refused door order of a cutscene is recorded as one and shows no message");
+        doors.Door(new StandardDoor());
+        Check(doors.Warnings.Count == 1 && doors.Log.Last().Contains("origin=player"), "a refused door order of the player shows its message");
         pair.Door(new StandardDoor());
         var direct = pair.ObserveDirectInteraction(pair.relationship.Rider, new StandardButton { Type = InteractionType.Direct });
         var other = pair.ObserveDirectInteraction(new UnitEntityData(), new StandardButton { Type = InteractionType.Direct });

@@ -93,7 +93,7 @@ namespace KingmakerMountedCombat.Tests
             npc.CutsceneOrder = false;
             foreach (var scripted in new[] { new MountedCarriedInteractionFacts { ExactUnitLootUnit = true, HasTargetUnit = true, CutsceneOrder = true },
                 new MountedCarriedInteractionFacts { ExactInteractWithObject = true, ApproachType = true, Component = MountedInteractionComponentKind.ExactChest, CutsceneOrder = true } })
-                TestRunner.True(Kind(scripted) != MountedCarriedCommandKind.None, "A cutscene's corpse or object order, carried in 0.2.24, was left waiting.");
+                TestRunner.True(Kind(scripted) != MountedCarriedCommandKind.None, "A cutscene's corpse or object order was left waiting.");
             TestRunner.True(!MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "InvalidOperationException: x").Contains("Exception") &&
                 MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", true, "InvalidOperationException: Refused before interaction").Contains("standing in the doorway") &&
                 MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "Door is not usable while the rider is in combat.").Contains("while the rider is in combat"),

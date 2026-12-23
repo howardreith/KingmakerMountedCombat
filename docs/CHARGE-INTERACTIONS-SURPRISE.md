@@ -66,7 +66,7 @@ cancelled with a message. None is left waiting on the rider's own approach.
 | Direct interaction (rest object, some checks and buttons) | Native | Acts at once from any distance, without a command |
 | Proximity object (buffing area, hidden object) | Native | Acts when somebody comes near. It is never ordered |
 | Corpse loot, talking to a unit | Carried | As before. A gamepad conversation order is now carried too |
-| An order a cutscene issues (none in the game) | As in 0.2.24 | Corpse and object orders are carried, a conversation is left to the game. Never interrupted, no message |
+| An order a cutscene issues (none in the game) | Carried or native | Corpse, object and door orders are handled like the player's, a conversation is left to the game. An order that is refused or cannot arrive ends without a message |
 | Ranged and touch abilities | Carried | As before |
 | Area transition | Mount's own native group member | As before |
 | Camp and rest group commands | Pair suspended and restored | As before |
@@ -84,8 +84,7 @@ player input. A scan of the whole installed assembly finds these sites that issu
 | Conversation, corpse | `ClickUnitHandler.OnClick` | `InGameInputLayer.OnInteract` (gamepad) |
 
 All are player input. No cutscene, etude or script issues one, so an unmarked order is a player's order. In case another mod
-issues one from a cutscene, the game's own mark for that (`UnitCommand.Cutscene`) keeps the order's 0.2.24 treatment and keeps
-every message away from the player.
+issues one from a cutscene, the game's own mark for that (`UnitCommand.Cutscene`) keeps every message away from the player.
 
 A declined order is interrupted and explained once. The game marks a command finished before anything in its ending can throw,
 and a second interrupt does nothing. Both are pinned.
@@ -119,7 +118,7 @@ else on a restricted turn is as it was.
 | Command restriction (`ShouldRestrictCommand` 06009396) | No | Yes | Exempts a surprising unit for **every** full-round ability |
 | Unstarted command (`TickCommandTurnBased` 0600911D) | No | Through the restriction | Same two answers as above |
 | Start (`ShouldStartCommand`) | Only as a wait for busy hands | Through the restriction | The mounted ability waits until the rider's hands are free. Stock Charge does not wait |
-| While casting and `OnAction` 06002737 | No | No | Ask for a valid target and availability again |
+| `OnAction` 06002737 | No | No | Asks for a valid target and availability again. While casting, the game also rechecks the target (read, not pinned) |
 
 The two command checks also require a unit that can act, is not nauseated and has rolled initiative, as on any turn. None of that
 depends on the surprise round or the charge component.

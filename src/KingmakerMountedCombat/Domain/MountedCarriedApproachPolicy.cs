@@ -133,7 +133,7 @@ namespace KingmakerMountedCombat.Domain
         // tests is the 0.2.21 classifier's: corpse loot, then the exact interaction command, trap, door, container.
         public static MountedCarriedInteractionClass Classify(MountedCarriedInteractionFacts facts)
         {
-            // A corpse or object order is carried whoever issued it, as in 0.2.24: a cutscene's would otherwise wait forever.
+            // A corpse or object order is carried whoever issued it: a cutscene's would otherwise wait forever.
             if (facts.ExactUnitLootUnit)
                 return facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitLoot : MountedCarriedInteractionClass.NotInteraction;
             if (facts.ExactInteractWithUnit)
