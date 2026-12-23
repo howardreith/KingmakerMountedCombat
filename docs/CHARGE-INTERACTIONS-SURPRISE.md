@@ -168,8 +168,9 @@ With a gamepad, a Direct interaction chosen from the object's label is not logge
 
 ## Known limits
 
-- An attack of opportunity by the rider that the game queues while the charge strike is still ending counts as a newer order:
-  the mount's attack is skipped with `reason=a newer order`. Found after the review, not repaired in 0.2.26.
+- Release 0.2.26 only, corrected in the code after it: an attack of opportunity by the rider, made while the charge strike was
+  still ending, counted as a newer order, so the mount's attack was skipped with `reason=a newer order`. Now only an order the
+  player gave does that. The mount attacks, and the reaction stays with the game: it is neither cancelled nor repeated.
 - With a reach weapon the pair stops at the rider's reach. If the mount is then out of its own reach, its attack is skipped
   with that reason and a message on screen. It does not walk closer.
 - With both paired turns and the older unified turn switched off, the mount has its own turn and gets no attack here.
@@ -182,7 +183,11 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 - `tests/MountedChargeFollowThroughTests.cs` (new): hand-over reasons, travel record, order origins, wait limit.
 - `scripts/Test-MountedAlpha2AttackPathHarness.ps1`: 28 new cases run the real hand-over, dispatch, completion and summary line, in
   turn-based and real time: a standing or fallen target, reach, a spent mount, the wait limit, Stop, a save, a newer order, a
-  party AI command, the end of the turn. Exactly one strike or none, and nothing more once both actors recover.
+  party AI command, the end of the turn. Exactly one strike or none, and nothing more once both actors recover. After 0.2.26,
+  four more: the rider's reaction, or a player's order, still queued when the charge is released. The mount attacks only over
+  the reaction, which stays queued.
+- `scripts/Test-OpeningChargeCallbacks.ps1` (after 0.2.26): the real request handling names a player's command, a brain command
+  and a reaction, each run at once and promoted from the queue.
 - `scripts/Test-MountedInteractionOrders.ps1` (new): the real interaction decisions, log lines and messages, a destroyed object
   and every kind of order that must be left alone.
 - `scripts/Test-OpeningChargeCallbacks.ps1`: the real cleanup hands the charge over exactly once.

@@ -104,6 +104,7 @@ class UnitCommands
         foreach (var c in Queue.Where(match).ToArray()) { c.Interrupt(false); Queue.Remove(c); }
     }
 }
+class UnitAttackOfOpportunity : UnitCommand { }
 class OrdinaryFollowUp : UnitCommand
 {
     public UnitEntityData Target;
@@ -479,8 +480,34 @@ class Controller
                 runs == 1 && rules == 1 && initiator == Rider && victim == enemy, "stock request after retirement " + which);
         }
     }
+    // What releases a finished charge before its own update does: only a player's order may be reported as one.
+    void ReleaseCase(string which, bool queued)
+    {
+        var slots = Rider.Commands; slots.Combat = this; slots.Owner = Rider;
+        var shell = Shell();
+        if (!AdmitChargeCommand(slots,shell)) throw new Exception("Missing lawful opener");
+        slots.Standard = null; shell.IsStarted = shell.IsActed = shell.IsFinished = true;
+        chargeOwner.Command = activeCommand = new MountedPairAttackCommand { Executor = Rider, IsStarted = true, IsActed = true };
+        UnitCommand request = which == "reaction" ? new UnitAttackOfOpportunity() : new UnitCommand();
+        if (which == "brain") request.AiAction = new object();
+        // Native queues a request while the landed strike cannot be interrupted, and promotes it once the strike is over.
+        if (queued) slots.Queue.AddLast(request);
+        activeCommand.IsFinished = true;
+        if (queued) slots.Promote(); else Check(AdmitChargeCommand(slots,request), "request runs after the charge " + which);
+        var expected = which != "player" ? MountedChargeFollowThroughPolicy.OverAutomaticRequest :
+            queued ? MountedChargeFollowThroughPolicy.OverSuccessor : MountedChargeFollowThroughPolicy.OverNewRequest;
+        Check(Finished.Count == 1 && Finished[0] == "True:" + expected && !HasChargeOwnership && (!queued || slots.Standard == request) &&
+            MountedChargeFollowThroughPolicy.IsNewerOrder(expected) == (which == "player"),
+            "released by " + which + (queued ? " from the queue: " : " at once: ") + string.Join(",", Finished));
+    }
     static int Main()
     {
+        foreach (var queued in new[] { false,true })
+        foreach (var which in new[] { "player","brain","reaction" })
+        {
+            Game.Instance = new Game();
+            new Controller().ReleaseCase(which,queued);
+        }
         foreach (bool first in new[] { false,true })
         foreach (var which in new[] { "idle","busy","older","busy older","mount","locked" })
         {

@@ -112,6 +112,10 @@ namespace KingmakerMountedCombat.Integration
             return ability?.Spell?.Blueprint?.AssetGuid == NativeMountedControlService.MountedChargeAbilityGuid;
         }
 
+        // Nobody ordered it: the brain's own command, or an attack of opportunity the game made. Native queues the latter while
+        // the charge's landed strike still plays, so it is often what releases the charge.
+        private static bool IsAutomaticRequest(UnitCommand command) => command?.AiAction != null || command is UnitAttackOfOpportunity;
+
         // A charge in flight: not retired, its attack not finished, and its shell not interrupted before delivering one.
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
             (owner.Command != null ? !owner.Command.IsFinished : owner.Shell == null || owner.Shell.Result != UnitCommand.ResultType.Interrupt);
@@ -162,12 +166,12 @@ namespace KingmakerMountedCombat.Integration
                     case MountedChargeRequestDecision.ReturnToQueue:
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainElseReturnToQueue:
-                        if (TryDrainChargeOwnership(command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverSuccessor)) break;
+                        if (TryDrainChargeOwnership(IsAutomaticRequest(command) ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverSuccessor)) break;
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainThenRefuse:
                         TryDrainChargeOwnership("charge-over-owned-request"); return false;
                     case MountedChargeRequestDecision.DrainThenPass:
-                        if (!TryDrainChargeOwnership(command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverNewRequest)) return false;
+                        if (!TryDrainChargeOwnership(IsAutomaticRequest(command) ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverNewRequest)) return false;
                         break;
                 }
             }

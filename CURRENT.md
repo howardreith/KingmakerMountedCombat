@@ -1,3 +1,9 @@
+# The mount's attack and the rider's reaction after a charge, 23 December 2026
+
+**Corrected in code after 0.2.26 and proven offline, not run in the game.** Unreleased, for review. When the rider made an attack
+of opportunity while the charge strike was still ending, the mount skipped its attack because the reaction counted as the
+player's newer order. Now only a player's order does that. [Details and checks](docs/CHARGE-INTERACTIONS-SURPRISE.md).
+
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 
 **Corrected in code and proven offline, not run in the game.** Merged in #123 and released in 0.2.26.
@@ -21,7 +27,7 @@ installation. Next: the owner plays section 6 of the handoff on a copy of the sa
 [Release notes](docs/RELEASE-NOTES-0.2.26.md) cover the mount's attack after a charge, the surprise round and carried
 interactions from #123. Tag `v0.2.26` identifies `baaa67a8`. [Checks and hashes](docs/evidence/release-0.2.26/INDEX.md)
 record Candidate 25/25, the identical packaged DLL, validation 12/12 and the startup dry run. Nothing was run in the game;
-the owner tests it with the [checklist](docs/CHARGE-INTERACTIONS-SURPRISE.md). Known limit, not repaired: a rider's attack of
+the owner tests it with the [checklist](docs/CHARGE-INTERACTIONS-SURPRISE.md). Known limit of 0.2.26, corrected after it: a rider's attack of
 opportunity queued while the charge ends makes the mount skip its attack.
 
 # Release 0.2.25 · 23 December 2026
