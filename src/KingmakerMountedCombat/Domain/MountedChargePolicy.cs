@@ -9,11 +9,32 @@ namespace KingmakerMountedCombat.Domain
         private readonly object shell;
         public bool Joined { get; private set; }
 
-        public MountedChargeOpening(object player, object shell)
+        // The battle this order opens is turn-based. The paid ability then stays the rider's one running command, as the ordinary
+        // Charge does, and the whole charge happens in the opening turn native gives the unit that opened the battle.
+        public bool TurnBased { get; }
+
+        // The battle has been asked for once.
+        public bool Announced { get; set; }
+
+        // Game seconds. Native starts the battle on its next combat tick; a longer wait means that nothing answers the charge.
+        public const double BattleWait = 3d;
+        // The whole opening turn: the ride (six seconds at most), both strikes and their animations.
+        public const double TurnHold = 18d;
+
+        public const string BattleBeganFirst = "The battle began before the charge did. Order the charge again on the rider's turn.";
+        public const string NoBattle = "The charge did not start: no battle began.";
+        public const string NoOpeningTurn = "The charge did not start: the rider did not get the opening turn. Order it again on the rider's turn.";
+
+        public MountedChargeOpening(object player, object shell, bool turnBased = false)
         {
             this.player = player;
             this.shell = shell;
+            TurnBased = turnBased;
         }
+
+        public static MountedChargeOpeningTurn DecideTurn(bool riderTurnActing, bool ridersOpeningTurn) =>
+            riderTurnActing ? MountedChargeOpeningTurn.Ready :
+                ridersOpeningTurn ? MountedChargeOpeningTurn.Waiting : MountedChargeOpeningTurn.Lost;
 
         public bool Matches(object currentPlayer, object currentShell) =>
             player != null && shell != null &&
@@ -30,6 +51,13 @@ namespace KingmakerMountedCombat.Domain
             Joined = true;
             return true;
         }
+    }
+
+    public enum MountedChargeOpeningTurn
+    {
+        Waiting,
+        Ready,
+        Lost
     }
 
     // Chunk 6B increment 6B.2: the availability and targeting policy of the pair-owned Mounted Charge.
@@ -53,6 +81,10 @@ namespace KingmakerMountedCombat.Domain
         public bool OpeningDelivery;
         public bool OpeningInitiativePending;
         public bool TurnBasedSetting;
+        // Read for an order that would open a turn-based battle. Native gives the opening turn to one unit, and only while no
+        // other unit is selected; the mount can ride in it only when the pair shares its turn.
+        public bool PairSharesTurn;
+        public bool SeveralUnitsSelected;
         // Reported only. Stock Charge is made on a restricted turn of the surprise round with the one Standard action the
         // checks below already require, at its ordinary full distance; the mounted Charge follows it.
         public bool Surprising;
@@ -159,12 +191,16 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Mounted Charge is unavailable across a mounted lifecycle boundary.", MountedCombatRejectionCode.LifecycleBoundary);
             }
 
-            // Outside combat the native turn controller is inactive even when the setting is on.
-            // Do not let a paid real-time shell straddle initiative and the first native Prepare.
+            // Outside combat the native turn controller is inactive even when the setting is on. An order that opens a turn-based
+            // battle is delivered in the opening turn, by the ordinary turn-based rules below. A real-time one never crosses over.
             if (!request.InCombat || request.OpeningDelivery)
             {
-                if (request.TurnBased || request.TurnBasedSetting)
+                if (request.TurnBased || request.OpeningDelivery && request.TurnBasedSetting)
                     return Refuse("Mounted Charge must wait for the rider's turn in turn-based mode.", MountedCombatRejectionCode.NotInCombat);
+                if (request.TurnBasedSetting && !request.PairSharesTurn)
+                    return Refuse("Mounted Charge can open a turn-based battle only when the rider and the mount share one turn.", MountedCombatRejectionCode.NotInCombat);
+                if (request.TurnBasedSetting && request.SeveralUnitsSelected)
+                    return Refuse("Mounted Charge can open a turn-based battle only while the rider alone is selected.", MountedCombatRejectionCode.WrongActorOrSelection);
                 if (!request.OpeningReady || request.OpeningDelivery && !request.DeliveringOwnShell)
                     return Refuse("Mounted Charge requires a ready pair and the rider's Charge before combat.", MountedCombatRejectionCode.NotInCombat);
                 if (!request.DeliveringOwnShell && request.RiderMoveCooldown > 0.001f ||

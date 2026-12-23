@@ -349,6 +349,15 @@ namespace KingmakerMountedCombat.Integration
             return errors == null ? Array.Empty<Exception>() : errors.ToArray();
         }
 
+        internal bool HoldsOpeningShell
+        {
+            get
+            {
+                foreach (var pair in PairSnapshot) if (pair.Combat.HoldsOpeningShell) return true;
+                return false;
+            }
+        }
+
         internal bool DrainChargeOwnership(string reason)
         {
             var ready = true;

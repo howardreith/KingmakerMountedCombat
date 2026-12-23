@@ -1583,6 +1583,8 @@ namespace KingmakerMountedCombat.Integration
             return intent?.Request.Boundary.CombatOwner?.WaitForOpeningCharge(caster, target, context) == true;
         }
 
+        internal bool HoldsOpeningShell => relationship.World?.HoldsOpeningShell ?? relationship.CombatOwner?.HoldsOpeningShell == true;
+
         internal float GetMountedChargeMinimumRange(UnitEntityData caster)
         {
             if (disposed || !enabled || !registered)

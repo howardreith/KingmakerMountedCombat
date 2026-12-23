@@ -22,27 +22,45 @@ namespace KingmakerMountedCombat.Integration
         private MountedChargeBoundaryQueue ChargeBoundaries => chargeBoundaries ?? (chargeBoundaries = new MountedChargeBoundaryQueue());
         private bool DrainBoundaryOwners(string reason) => relationship?.World?.DrainChargeOwnership(reason) ?? TryDrainChargeOwnership(reason);
 
-        // A party start in real time is the sole boundary which need not end a newly
-        // admitted opener. Neither a queued replay nor an arbitrary mode change qualifies.
+        // A party start is the sole boundary which need not end a newly admitted opener, and only one
+        // ordered for that kind of battle. Neither a queued replay nor an arbitrary mode change qualifies.
         private bool SettleCombatStart(CombatController controller, string reason)
         {
             if (controller == null || !ReferenceEquals(controller, Game.Instance?.TurnBasedCombatController) ||
-                Game.Instance.Player?.IsInCombat != true || SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue)
+                Game.Instance.Player?.IsInCombat != true)
                 return DrainBoundaryOwners(reason);
+            var turnBased = SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue;
             var world = relationship?.World;
-            if (world == null) return KeepOpeningCharge() || TryDrainChargeOwnership(reason);
+            if (world == null) return KeepOrDrainOpeningCharge(turnBased, reason);
             var ready = true;
             var errors = world.Visit(pair =>
             {
-                if (!pair.Combat.KeepOpeningCharge() && !pair.Combat.TryDrainChargeOwnership(reason)) ready = false;
+                if (!pair.Combat.KeepOrDrainOpeningCharge(turnBased, reason)) ready = false;
             });
             return ready && errors.Length == 0;
         }
 
-        private bool KeepOpeningCharge()
+        private bool KeepOpeningCharge(bool turnBased)
         {
             var owner = chargeOwner;
-            return HasLiveOpeningCharge(owner) && owner.Opening.TryJoin(Game.Instance.Player, owner.Shell);
+            if (!HasLiveOpeningCharge(owner) || owner.Opening.TurnBased != turnBased ||
+                turnBased && !CombatController.IsInTurnBasedCombat() ||
+                !owner.Opening.TryJoin(Game.Instance.Player, owner.Shell)) return false;
+            if (!turnBased) return true;
+            // Its battle has begun and nothing has moved yet: from here on this is a turn-based charge.
+            owner.AdmittedTurnBased = true;
+            owner.WaitStarted = null;
+            BeginOpeningTurn(owner);
+            return true;
+        }
+
+        private bool KeepOrDrainOpeningCharge(bool turnBased, string reason)
+        {
+            if (KeepOpeningCharge(turnBased)) return true;
+            var owner = chargeOwner;
+            if (owner?.Opening?.TurnBased == true && !owner.Ownership.CleanupRequested)
+                WarnPlayer(MountedChargeOpening.BattleBeganFirst, MountedCombatRejectionCode.NotInCombat);
+            return TryDrainChargeOwnership(reason);
         }
 
         // Update sees "out of combat" for every pre-aggro frame. Only a pending
@@ -66,6 +84,8 @@ namespace KingmakerMountedCombat.Integration
                 owner.Target == null || !owner.Target.IsInState || !owner.Target.IsVisibleForPlayer ||
                 !owner.Target.Descriptor.State.IsConscious || !owner.Rider.IsEnemy(owner.Target) || !owner.Rider.CanAttack(owner.Target))
                 return false;
+            // A turn-based opener is only ever its paid, still running shell: native finds the opener by it.
+            if (owner.Opening.TurnBased && (!owner.Committed || owner.Shell.IsFinished)) return false;
             // Aggro can arrive between Run installing the native Standard and
             // its first Start. Preserve that exact slot, never a waiting order.
             // After delivery only the exact resident follow-up qualifies.

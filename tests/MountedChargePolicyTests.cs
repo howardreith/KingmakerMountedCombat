@@ -102,7 +102,15 @@ namespace KingmakerMountedCombat.Tests
                     r.OpeningReady = true;
                 };
                 TestRunner.True(Evaluate(open).IsAllowed, "Legal real-time opener refused.");
-                Refuses(r => { open(r); r.TurnBasedSetting = true; }, MountedCombatRejectionCode.NotInCombat, "initiative transition");
+                TestRunner.True(Evaluate(r => { open(r); r.TurnBasedSetting = r.PairSharesTurn = true; }).IsAllowed, "Turn-based opener refused.");
+                Refuses(r => { open(r); r.TurnBasedSetting = true; }, MountedCombatRejectionCode.NotInCombat, "separate turns");
+                Refuses(r => { open(r); r.TurnBasedSetting = r.PairSharesTurn = r.SeveralUnitsSelected = true; }, MountedCombatRejectionCode.WrongActorOrSelection, "several units selected");
+                Refuses(r => { open(r); r.TurnBasedSetting = r.PairSharesTurn = r.OpeningDelivery = r.DeliveringOwnShell = true; }, MountedCombatRejectionCode.NotInCombat, "real-time order over a mode change");
+                TestRunner.True(Evaluate(r => { open(r); r.SeveralUnitsSelected = true; }).IsAllowed, "Real-time opener restricted by the selection.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Ready, MountedChargeOpening.DecideTurn(true, true), "Opening turn not used.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Ready, MountedChargeOpening.DecideTurn(true, false), "The rider's own turn not used.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Waiting, MountedChargeOpening.DecideTurn(false, true), "Gave up before the opening turn.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Lost, MountedChargeOpening.DecideTurn(false, false), "Waited for a turn native gave to another unit.");
                 Refuses(r => { open(r); r.TurnBased = true; }, MountedCombatRejectionCode.NotInCombat, "inconsistent turn");
                 Refuses(r => { open(r); r.LifecycleBoundary = true; }, MountedCombatRejectionCode.LifecycleBoundary, "loading");
                 Refuses(r => { open(r); r.TargetVisible = false; }, MountedCombatRejectionCode.TargetNotVisible, "invisible enemy");
