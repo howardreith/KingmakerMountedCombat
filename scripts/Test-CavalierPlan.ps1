@@ -59,6 +59,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair' } { '01','02','03','04' }
         'capstone-defense' { '01','02','03','04' }
         'capstone-gpackets' { '01','02','03','04' }
+        'cotw-charge' { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -588,6 +589,7 @@ Refuse $barrier 'unspent' 'a refused order that cost the rider his action' { par
 Refuse $barrier 'Control line is obstructed' 'a control with no clear lane' { param($p) $line=(Row $p 'clear').result.line; $line.forward=$line.from }
 Refuse $barrier 'under the same Blaze' 'a charge outside the activated buff' { param($p) ((Row $p 'blocked').before | Where-Object unit -ceq 'rider').buffs=@() }
 # End R5 controls.
+& (Join-Path $PSScriptRoot 'Test-CavalierCotw.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 
 # ---- 3. the compiled engine

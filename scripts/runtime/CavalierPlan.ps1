@@ -106,9 +106,17 @@ function Assert-KmcCavalierPlanDocument($Plan) {
     foreach ($name in 'owner','ownerMount','main') { $known.Add($name) }
     $riders = @(Get-KmcPlanNames $Plan.actors)
     if ($riders -cnotcontains 'rider' -or @($riders | Where-Object { $_ -cnotin @('rider','second') }).Count) { Fail 'its actors are rider and optionally second.' }
+    $ranger = $Plan.name -ceq 'cotw-charge'
+    if ($ranger -and $riders -cnotcontains 'second') { Fail 'the comparison needs the Ranger.' }
     $level = @{}
     foreach ($name in $riders) {
         $actor = $Plan.actors.$name
+        if ($ranger -and $name -ceq 'second') {
+            Names $actor @('level','class','mount') @() 'Ranger'
+            if (!(Test-KmcPlanInteger $actor.level) -or $actor.level -ne 4 -or $actor.class -cne 'Ranger' -or $actor.mount -cne 'Horse') { Fail 'the comparison requires the fixed Ranger and Horse.' }
+            $level[$name] = 4; $known.Add($name); $known.Add($name + 'Mount')
+            continue
+        }
         Names $actor @('level','order','mount') @('archetype','race','choices') "actor $name"
         if (-not (Test-KmcPlanInteger $actor.level) -or $actor.level -lt 1 -or $actor.level -gt 20) { Fail "actor $name level." }
         Build $actor "actor $name"
@@ -136,6 +144,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         $shape = $script:KmcPlanShapes[$do]
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
         if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
+        if ($ranger -and $do -cin 'levelUp','retrain','equip') { Fail 'the comparison retains both builds and their original equipment.' }
         if ($kept -and $do -cin @('attack','charge')) { Fail "$where breaks the peace of $kept." }
         foreach ($key in 'actor','unit','of','caster','also','beside','seen') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
@@ -513,7 +522,9 @@ function Get-KmcPlanStrike($Run, [string]$Step, [string]$By = 'rider', [string]$
     if (-not $Opportunity -and ($attack.first -ne ($At -eq 0) -or $attack.number -ne $At -or $attack.order -eq 0) -or ($Charge -and $attack.order -ne $row.result.order)) { throw "The attack of step $Step is not $(if ($At) { "number $At" } else { 'the first' }) of its own order." }
     # The product marks the one strike its charge effects act on: a mounted charge's first. Whether it is one, the plan says, and the record agrees.
     $ridden = $Charge -and (Test-KmcPlanRidden $Run.plan $Step); if ($Charge) { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') $ridden "$Step mounted charge" }
-    Assert-KmcPlanEqual $attack.qualifies ($ridden -and ($At -eq 0)) "$Step qualifying strike"
+    # A Ranger delivers a mounted charge without the Cavalier's qualifying bonus.
+    $ranger = $Run.plan.name -ceq 'cotw-charge' -and $By -ceq 'second'
+    Assert-KmcPlanEqual $attack.qualifies ($ridden -and ($At -eq 0) -and !$ranger) "$Step qualifying strike"
     $one = { param($Kind, [scriptblock]$Match) $all = @($Run.events | Where-Object { $_.k -ceq $Kind } | Where-Object $Match)
         if ($all.Count -ne 1 -or $all[0].step -cne $Step -or $all[0].by -cne $By) { throw "Step $Step does not bind one $Kind to its attack." }; $all[0] }
     $roll = & $one 'roll' { $_.id -eq $attack.roll -and $_.attack -eq $attack.id }
@@ -947,6 +958,12 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     Step 'hires' {
         foreach ($name in $riders) {
             $want = $plan.actors.$name; $sheet = $p.actors.$name.sheet
+            if ($plan.name -ceq 'cotw-charge' -and $name -ceq 'second') {
+                Assert-KmcPlanEqual $sheet.level 4 'Ranger level'
+                Assert-KmcPlanEqual $sheet.cavalier 0 'Ranger Cavalier levels'
+                if ($sheet.orders -isnot [array] -or $sheet.orders.Count -or $sheet.archetypes -isnot [array] -or $sheet.archetypes.Count) { throw 'Ranger has an order or archetype.' }
+                continue
+            }
             Assert-KmcPlanEqual $sheet.level $want.level "$name level"; Assert-KmcPlanEqual $sheet.cavalier $want.level "$name class level"
             if (@($p.actors.$name.levels).Count -lt $want.level -or (@($sheet.orders) -join ',') -cne [string]$want.order -or @($sheet.archetypes).Count -ne [int]($null -ne (Get-KmcPlanField $want 'archetype'))) {
                 throw "$name is not the declared build." }

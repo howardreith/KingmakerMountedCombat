@@ -103,10 +103,11 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
     $fixture = [ordered]@{ runId = $RunId; sourceRun = $source.producerRunId; sourceSha256 = $source.manual.sha256; candidate = 'a' * 40; dll = 'b' * 64; rider = $units.owner.id; horse = $units.ownerMount.id; control = $units.main.id
         controlIdentityBefore = $(if (Get-KmcPlanField $played 'control') { $played.control[0] } else { $control }); controlIdentityAfter = $(if (Get-KmcPlanField $played 'control') { $played.control[1] } else { $control }); levels = @(); stage = 13; cleanup = $cleanup
         plan = [ordered]@{ identity = [ordered]@{ version = 1; name = $selection.name; sha256 = $selection.sha256; manifestSha256 = $selection.manifestSha256; steps = $plan.steps.Count }; units = $units
-            actors = $(if ($orders) { $hires = [ordered]@{}; foreach ($name in @(Get-KmcPlanNames $plan.actors)) { $hires[$name] = Hire $plan.actors.$name }; $hires } else { [ordered]@{ rider = [ordered]@{ levels = @(1..$first | ForEach-Object { @{ nextLevel = $_ } }); petLevels = @(); sheet = Sheet $first } } })
+            actors = $(if ($orders) { $hires = [ordered]@{}; foreach ($name in @(Get-KmcPlanNames $plan.actors)) { $hires[$name] = if ($selection.name -ceq 'cotw-charge' -and $name -ceq 'second') { New-KmcRangerSample $units $played.events } else { Hire $plan.actors.$name } }; $hires }  else { [ordered]@{ rider = [ordered]@{ levels = @(1..$first | ForEach-Object { @{ nextLevel = $_ } }); petLevels = @(); sheet = Sheet $first } } })
             publication = [ordered]@{ withdrawnExact = $true; autoLevelRestored = $true }; events = $played.events; forced = $played.forced; errors = $played.errors; steps = $played.steps
             finish = [ordered]@{ unusedDice = $played.unused; selection = $true; peace = $true; mounted = 0; marks = 0; drained = @(0, 0, 0, 0); aiReasserted = 0; controls = $controls; mode = $(if ($orders) { $played.mode } else { [ordered]@{ turnBased = $false; autoEndRestored = $true; modeRestored = $true } }); f = 999999 }; diceReleased = $played.released } }
     $request = [ordered]@{ runId = $RunId; scenario = 'cavalier-plan'; commit = 'a' * 40; dllSha256 = 'b' * 64; cavalierCold = $source; cavalierPlan = $selection }
+    if ($selection.name -ceq 'cotw-charge') { Set-KmcCotwSample $fixture.plan }
     $game = [ordered]@{ scenario = 'cavalier-plan'; nativeCastRequestCount = $controls.requests; dispatchAcceptedCount = $controls.accepted; dispatchRejectedCount = 0; registeredRelationshipShellCount = $controls.shells
         relationshipProcessBindingCount = $controls.bindings; cavalierIsolatedCold = [ordered]@{ owner = [ordered]@{ id = $units.owner.id }; combatFixture = $fixture } }
     # A plan with the save step: the Manual's receipt and the peace around it are SYNTHETIC; the two records are the world's.
@@ -127,6 +128,37 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             manual = [ordered]@{ fileName = $script:KmcOwnLeaf; internalName = 'KMC_CAV_OWN'; gameId = $source.manual.gameId; gameName = 'Synthetic'; area = $source.manual.area; sha256 = 'd' * 64; length = 1000 }; callbacks = 1; loads = 1; writes = 1 }
     }
     return (ConvertTo-Json -InputObject ([ordered]@{ synthetic = $true; reports = @($played.reports); request = $request; game = $game }) -Depth 30 -Compress)
+}
+# The comparison's ordinary Ranger as the strike fixture records him, and what the installed companion filter
+# and augmented Charge would show. No line here comes from Call of the Wild itself.
+function New-KmcRangerSample($Units, $Events) {
+    $weapon = @($Events | Where-Object { $_.k -ceq 'attack' -and $_.by -ceq 'second' })[0].weapon
+    return [ordered]@{
+        ranger = [ordered]@{ rider=$Units.second.id; horse=$Units.secondMount.id; master=$Units.second.id; class='cda0615668a6df14eb36ba19ee881af6'
+            level=4; ordinary=$true; private=$true; autoRestored=$true; otherRewardsUnchanged=$true; handsRestored=$true; weapon=(Get-KmcPlanGuid $weapon)
+            levels=@(1..4 | ForEach-Object { [ordered]@{ nextLevel=$_; class='RangerClass'; mode=$(if ($_ -eq 1) { 'CharGen' } else { 'LevelUp' }) } }) }
+        sheet = [ordered]@{ level=4; cavalier=0; race='Human'; archetypes=@(); orders=@(); stats=[ordered]@{ BaseAttackBonus=4 }; features=@(); abilities=@(); resources=@() }
+        companions = (New-KmcCotwPets $Units)
+    }
+}
+function New-KmcCotwPets($Units) {
+    $row = [ordered]@{ choice='472091361cf118049a2b4339c4ea836a'; amount=1; fighter=$false }
+    foreach ($key in 'rider','second') {
+        $sword = $key -ceq 'rider'; $horse = $Units.($key + 'Mount').id; $level = if ($sword) { 3 } else { 2 }
+        $row[$key] = [ordered]@{ id=$Units.$key.id; rank=$(if ($sword) { 3 } else { 1 }); ownedPets=1; addPetFacts=1; listings=1; admitted=$true; spawned=$horse
+            source=$(if ($sword) { 'b9cfcda10883b8e6a33f85f7ba829127' } else { '7db7c50677e39f09feef56f3831fc723' })
+            pet=[ordered]@{ id=$horse; master=$Units.$key.id; blueprint='4016c7db400ab721ff125aef9e65e202'; characterLevel=$level; classLevel=$level; canLevelUp=$false } }
+    }
+    return $row
+}
+function Set-KmcCotwSample($Plan) {
+    $Plan.finish['companions'] = New-KmcCotwPets $Plan.units
+    foreach ($roll in @($Plan.events | Where-Object { $_.k -ceq 'roll' -and $_.charge })) {
+        $buff = @($Plan.events | Where-Object { $_.k -ceq 'buff+' -and $_.unit -ceq $roll.by -and $_.n -lt $roll.n -and $_.buff -clike 'ChargeBuff:*' })[-1]
+        $roll | Add-Member -NotePropertyName chargePath -NotePropertyValue ([pscustomobject]@{ surface='native-cotw-1.14.4c-2.1'; root='f36da144a379d534cad8e21667079066'
+            instance=$buff.instance; active=$true; owner=$Plan.units.($roll.by).id; armor=$(if ($roll.by -ceq 'rider') { 0 } else { -2 })
+            children=@('6683a35444eb42ddbd21f87c3441a50a','b0439659723f4a8da680965c78a8fbf5','61aff33f69d84391b49782fb976cf870'); stockSources=@(2) })
+    }
 }
 # The loaded run after an own-save sample, from the same world played on (CavalierOwnWorld.cs): SYNTHETIC in everything but the records of the
 # units and the native ends of their effects.

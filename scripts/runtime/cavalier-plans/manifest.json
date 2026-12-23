@@ -34,6 +34,7 @@
     { "name": "glory-pair", "sha256": "b9165a12b0a7324a837c99ed28e3bf8bc67430c5a83ae33b6754e5cf82b2787c", "runs": ["cav08-plan-glory-pair-01", "cav08-plan-glory-pair-02", "cav08-plan-glory-pair-03"] },
     { "name": "lion-edge", "sha256": "d1caf9ea4e684a26ac5c4cbbf1eb41a0b24d474cac874c11b9770cc5deae4f84", "runs": ["cav08-plan-lion-edge-01", "cav08-plan-lion-edge-02", "cav08-plan-lion-edge-03", "cav08-plan-lion-edge-04"] },
     { "name": "cockatrice-immune", "sha256": "e24c670e54756aaa7837704873269750232f04d8ce37dc796985f91827544994", "runs": ["cav08-plan-cockatrice-immune-01", "cav08-plan-cockatrice-immune-02", "cav08-plan-cockatrice-immune-03", "cav08-plan-cockatrice-immune-04"] },
+    { "name": "cotw-charge", "sha256": "8bfd5559c7c001256a31b492623ba31684f60e2d60f2c228cb76f00a95e1a3d4", "runs": ["cav08-plan-cotw-charge-01", "cav08-plan-cotw-charge-02", "cav08-plan-cotw-charge-03", "cav08-plan-cotw-charge-04"] },
     { "name": "flame-barrier", "sha256": "07839bc7e507ad46b7ceb60b6f68d4ffd2f99217762cdada5c7c90541abd6ce5", "runs": ["cav08-plan-flame-barrier-01", "cav08-plan-flame-barrier-02", "cav08-plan-flame-barrier-03", "cav08-plan-flame-barrier-04"] }
   ]
 }
