@@ -2,7 +2,7 @@
 
 **Corrected in code after 0.2.26 and proven offline, not run in the game.** Unreleased, for review. When the rider made an attack
 of opportunity while the charge strike was still ending, the mount skipped its attack because the reaction counted as the
-player's newer order. Now only a player's order does that. [Details and checks](docs/CHARGE-INTERACTIONS-SURPRISE.md).
+player's newer order. A rider's reaction no longer does that. [Details and checks](docs/CHARGE-INTERACTIONS-SURPRISE.md).
 
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 

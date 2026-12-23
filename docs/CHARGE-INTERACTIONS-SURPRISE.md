@@ -169,8 +169,12 @@ With a gamepad, a Direct interaction chosen from the object's label is not logge
 ## Known limits
 
 - Release 0.2.26 only, corrected in the code after it: an attack of opportunity by the rider, made while the charge strike was
-  still ending, counted as a newer order, so the mount's attack was skipped with `reason=a newer order`. Now only an order the
-  player gave does that. The mount attacks, and the reaction stays with the game: it is neither cancelled nor repeated.
+  still ending, counted as a newer order, so the mount's attack was skipped with `reason=a newer order`. Now the mount
+  attacks, and the reaction stays with the game: it is neither cancelled nor repeated.
+- A second reaction of the mount's own, still waiting when the charge is released, does skip the attack: the attack's order
+  would clear that reaction. This is rare.
+- An order the player queues during the charge strike can be dropped by the game itself when a reaction then starts. The mount
+  attacks in that case. Give the order again.
 - With a reach weapon the pair stops at the rider's reach. If the mount is then out of its own reach, its attack is skipped
   with that reason and a message on screen. It does not walk closer.
 - With both paired turns and the older unified turn switched off, the mount has its own turn and gets no attack here.

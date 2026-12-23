@@ -32,6 +32,9 @@ $lifecyclePath=Join-Path $integration 'PairedActivationLifecycle.cs';$lifecycle=
 $adapterPath=Join-Path $integration 'MountedMovementStateAdapter.cs';$adapter=[IO.File]::ReadAllText($adapterPath)
 $controllerPath=Join-Path $integration 'MountedCombatController.cs';$controller=[IO.File]::ReadAllText($controllerPath)
 $followThrough=[IO.File]::ReadAllText((Join-Path $integration 'MountedCombatController.ChargeFollowThrough.cs'))
+# The harness stands in for HasRiderPlayerOperation, so its two production links around the extracted queue count are pinned here.
+if(-not$followThrough.Contains('HasRiderPlayerOperation(relationship.Rider, relationship.Mount, true)')){throw 'The hand-over no longer looks past a rider reaction that waits.'}
+if(-not[IO.File]::ReadAllText((Join-Path $integration 'MountedCombatController.cs')).Contains('CountForeignQueued(rider, riderReactionMayWait) + CountForeignQueued(mount, false)')){throw 'The queue count behind HasRiderPlayerOperation changed.'}
 $terminalBranchesPath=Join-Path $integration 'NativeCommandTerminalBranches.cs';$terminalBranches=[IO.File]::ReadAllText($terminalBranchesPath)
 $directInputPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/NativeOrdinaryAttackInput.cs';$directInput=[IO.File]::ReadAllText($directInputPath)
 $encounterPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/CrowdedEncounterObserver.cs'
