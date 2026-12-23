@@ -287,7 +287,7 @@ namespace KingmakerMountedCombat.Integration
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
-                    Type.EmptyTypes, null, null, nameof(PatchMethods.InteractionIconTranspiler));
+                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.InteractionIconTranspiler));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
@@ -2552,21 +2552,28 @@ namespace KingmakerMountedCombat.Integration
             private static InteractionComponent trapClickInteraction;
             private static int trapClickFrame = -1;
 
+            // Log only: a Direct interaction runs without a command, from the scenery click or from the object's icon.
+            private static void ObserveDirectClick(InteractionComponent interaction, List<UnitEntityData> users)
+            {
+                try
+                {
+                    if (interaction == null || interaction.Type != InteractionType.Direct || users == null || PointerController.SimulatingClick ||
+                        !interaction.CanInteract()) return;
+                    // The unit native selects is not known here; the line is about the click, not its user.
+                    foreach (var user in users)
+                    {
+                        if (PatchBridge.CombatFor(user)?.ObserveDirectInteraction(user, interaction) == true) break;
+                    }
+                }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Direct interaction was not observed", error); }
+            }
+
+            internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent) =>
+                ObserveDirectClick(___m_InteractionComponent, Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits);
+
             internal static void TrapClickScopePrefix(InteractionComponent interaction, List<UnitEntityData> users, bool muteEvents)
             {
-                if (!muteEvents && interaction != null && interaction.Type == InteractionType.Direct && users != null && !PointerController.SimulatingClick)
-                {
-                    try
-                    {
-                        // The unit native selects is not known here; the line is about the click, not its user.
-                        if (interaction.CanInteract())
-                            foreach (var user in users)
-                            {
-                                if (PatchBridge.CombatFor(user)?.ObserveDirectInteraction(user, interaction) == true) break;
-                            }
-                    }
-                    catch (Exception error) { PatchBridge.Logger?.Exception("Direct interaction was not observed", error); }
-                }
+                if (!muteEvents) ObserveDirectClick(interaction, users);
                 trapClickInteraction = interaction != null && MountedTrapGroupStopPolicy.OpensTrapClickScope(
                     interaction is DisableTrapInteractionComponent, interaction.HasVisibleTrap(), PointerController.SimulatingClick) ? interaction : null;
                 trapClickFrame = UnityEngine.Time.frameCount;

@@ -806,6 +806,8 @@ namespace Kingmaker.UnitLogic.Commands
     using Kingmaker.UnitLogic.Commands.Base;
 
     // Native BlueprintAiAction (the brain's action that proposed this command).
+    public sealed class AttackRollFacade { public bool IsHit = true; }
+    public sealed class AttackRuleFacade { public AttackRollFacade AttackRoll = new AttackRollFacade(); }
     public sealed class AiActionFacade { public string AssetGuid = "ai-attack"; }
 
     public sealed class AttackHandInfo { public float WeaponRange; public Kingmaker.EntitySystem.Entities.ItemWeaponFacade Weapon; public Kingmaker.EntitySystem.Entities.WeaponSlotFacade Hand; }
@@ -833,7 +835,7 @@ namespace Kingmaker.UnitLogic.Commands
         public bool IsSingleAttack;
         public bool IsFullAttack;
         public bool IsCharge;
-        public object LastAttackRule;
+        public AttackRuleFacade LastAttackRule;
         public List<AttackHandInfo> AllAttacks = new List<AttackHandInfo>();
         // Native m_AttackIndex: the next attack of the plan; PlannedAttack is AllAttacks[m_AttackIndex] (installed UnitAttack).
         private int m_AttackIndex;
@@ -867,7 +869,7 @@ namespace Kingmaker.UnitLogic.Commands
         {
             if (!Target.Descriptor.State.IsDead)
             {
-                NativeAttackRules++; LastAttackRule = new object(); StruckTargets.Add(Target);
+                NativeAttackRules++; LastAttackRule = new AttackRuleFacade(); StruckTargets.Add(Target);
                 int count; acts.TryGetValue(Executor, out count); acts[Executor] = count + 1;
                 if (Executor.HasStandard) StandardSpends++;
                 Executor.HasStandard = false;   // the native cooldown write at the first act
@@ -2027,7 +2029,7 @@ namespace KingmakerMountedCombat.Integration
         private void ObserveHorseStrike() { }
         private void AttachHorseBite(MountedPairAttackOutcome outcome) { }
         // Harness-only: mark the child attack as delivered (an attack rule raised), the native release evidence.
-        internal void MarkDeliveredForHarness() { if (childAttack != null) childAttack.LastAttackRule = new object(); }
+        internal void MarkDeliveredForHarness() { if (childAttack != null) childAttack.LastAttackRule = new Kingmaker.UnitLogic.Commands.AttackRuleFacade(); }
         /* APPROACH_FAILURE */
         /* RECORD_END_CAUSE */
         /* END_AFTER_FAULT */
@@ -2175,7 +2177,7 @@ namespace Harness
         public void ObserveDispatch(long generation) { Dispatches++; }
     }
     internal sealed class HarnessOwnership { public void Retire() { } }
-    internal sealed class HarnessChargeOwner { public MountedPairAttackCommand Command; public HarnessOwnership Ownership = new HarnessOwnership(); }
+    internal sealed class HarnessChargeOwner { public UnitEntityData Rider, Mount, Target; public long Generation; public bool AdmittedTurnBased, AdmissionCompensation; public MountedPairAttackCommand Command; public HarnessOwnership Ownership = new HarnessOwnership(); }
     internal sealed class HarnessScheduler
     {
         public int ExternalInterrupts, Registrations, TerminalObservations;
@@ -2342,19 +2344,22 @@ namespace Harness
         private bool groundOrderRiderToMount;
         internal int DisplaceRiderObjectOrdersCount { get; private set; }
         private void DisplaceRiderObjectOrders(string newerOrder) { DisplaceRiderObjectOrdersCount++; }
-        /* CONTROLLER_ORDER_IDENTITY */
-        /* CONTROLLER_CHARGE_BEGIN */
-        // The charge record is a log only; the drain and its hand-over call run in the opening-charge harness.
-        private void ObserveChargeStrike(MountedPairAttackCommand command, bool orderOwned, MountedAttackEndCause cause) { }
-        private void AbandonDrainedCharge(string reason) { }
-        internal string ChargeHandOver(UnitEntityData target)
+        /* CONTROLLER_CHARGE_FOLLOW_THROUGH */
+        private bool HasActiveDoorInteraction => false;
+        internal bool RiderPlayerOperation;
+        internal readonly List<string> Log = new List<string>();
+        // The charge as admission, its own terminal and the drain leave it; the hand-over itself comes with the next Update.
+        internal void EndCharge(MountedPairAttackCommand charge, UnitEntityData target, string trigger, MountedAttackEndCause cause)
         {
-            var turnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
-            var reason = BeginChargeFollowThrough(relationship.Rider, relationship.Mount, target,
-                turnBased ? Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn : null, turnBased, 41);
-            if (reason != null && IsChargeFollowThroughOrder) ClearStockAttackIntent("charge follow-through: " + reason, false);
-            return reason;
+            var owner = new HarnessChargeOwner { Command = charge, Rider = relationship.Rider, Mount = relationship.Mount, Target = target,
+                Generation = relationship.MountedPairGeneration, AdmittedTurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat() };
+            BeginChargeRecord(charge, owner.Rider, owner.Mount, target);
+            ObserveChargeStrike(charge, false, cause);
+            FinishDrainedCharge(owner, trigger);
         }
+        internal bool HandOverPending => drainedCharge != null;
+        // The charge steps of the production Update, in its order.
+        internal void UpdateWithCharge() { HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
         internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
         internal string LastGroundMoveResult { get; private set; }
@@ -2421,9 +2426,9 @@ namespace Harness
         private readonly MountedAutomaticAttackGate automaticGate = new MountedAutomaticAttackGate();
         // The player-facing warning (production: EventBus IWarningNotificationUIHandler.HandleWarning(LastFeedback)), captured here.
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
-        private void TryLog(Func<string> line) { }
+        private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }
         /* CONTROLLER_MOVEMENT_FORBIDDEN */
-        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount) => false;
+        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount) => RiderPlayerOperation;
         private bool IsTargetInRiderReach(UnitEntityData target) => false;
         internal void CancelForNewOrder() => RetireOrderForCancel("new stock hostile attack", true);
         internal void HardCancel(string reason) => RetireOrderForCancel(reason, false);
@@ -6424,42 +6429,93 @@ namespace Harness
             }
         }
 
-        // The mount's attack after a delivered Mounted Charge, through the production hand-over, drive, dispatch plan, submission, wrapper and
-        // terminal settlement. The rider's strike is spent; the horse has a two-attack routine and must make exactly one attack.
+        // The mount's attack after a delivered Mounted Charge: the production record, drain hand-over, drive, dispatch plan, submission,
+        // wrapper, terminal settlement and summary. The rider's strike is spent; the horse has a two-attack routine and makes exactly one attack.
         private static void ChargeFollowThrough()
         {
             foreach (var turnBased in new[] { true, false })
-            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "horse spent" })
+            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "horse spent",
+                "horse never ready", "newer player order", "party AI released the charge", "charge replaced by a brain command", "charge cancelled", "Stop before the hand-over",
+                "save released the charge", "strike not delivered", "rider's turn ended", "separate turns" })
             {
+                if (turnBased ? kase == "horse never ready" : kase == "rider's turn ended" || kase == "separate turns") continue;
                 var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(3.5f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
-                world.Rider.WeaponRange = 3.0f;
+                world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
                 world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
                 var b = kase == "target fell, B in reach" ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
                 var controller = Controller7(world, turnBased);
                 if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting;
                 var wrappers = RecordHorseWrappers(world);
+                var charge = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                if (kase != "strike not delivered") { Deliver(world, charge, world.Rider); charge.FinishSuccess(); }
                 world.Rider.HasStandard = false;
-                if (kase == "horse spent") world.Horse.HasStandard = false;
+                var riderActs = UnitAttack.Acts(world.Rider);
+                if (kase == "horse spent" || kase == "horse never ready") world.Horse.HasStandard = false;
                 if (kase.StartsWith("target fell")) Fall(world.Target);
                 var start = world.Horse.Position;
-                var reason = controller.ChargeHandOver(world.Target);
-                var logged = reason == null ? controller.LoggedOrder : "<none>";
-                DriveHorse(world, controller, 8);
-                var waited = wrappers.Count == 0 && controller.HasStockAttackIntent;
-                if (kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; DriveHorse(world, controller, 8); }
-                // Whatever recovers afterwards, the finished order starts nothing more.
+                controller.EndCharge(charge, world.Target,
+                    kase == "party AI released the charge" ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : kase == "newer player order" ? MountedChargeFollowThroughPolicy.OverNewRequest :
+                        kase == "save released the charge" ? "deferred save" : MountedChargeFollowThroughPolicy.OrdinaryUpdate,
+                    kase == "charge cancelled" ? MountedAttackEndCause.Cancelled : kase == "charge replaced by a brain command" ? MountedAttackEndCause.Replaced : MountedAttackEndCause.Unrecorded);
+                var nothingInsideTheDrain = !controller.HasStockAttackIntent && wrappers.Count == 0;
+                if (kase == "party AI released the charge" && !turnBased)
+                {
+                    // The brain command that released the charge goes on to its own proposal in the same Run.
+                    controller.Propose(new UnitAttack(world.Target) { AiAction = new Kingmaker.UnitLogic.Commands.AiActionFacade() }, false);
+                    nothingInsideTheDrain &= !controller.HasStockAttackIntent && controller.HandOverPending;
+                }
+                if (kase == "Stop before the hand-over") controller.FullCancel("Stop", false);
+                if (kase == "rider's turn ended") Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Ended;
+                if (kase == "separate turns") controller.SettingsForHarness.EnablePairedActivation = false;
+                Action<int> drive = ticks =>
+                {
+                    for (var tick = 0; tick < ticks; tick++)
+                    {
+                        controller.UpdateWithCharge();
+                        var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
+                        if (horse != null && horse.IsStarted && !horse.IsActed) horse.ActEventDue = true;
+                        NativeTick(world, world.Horse);
+                    }
+                    controller.UpdateWithCharge();
+                };
+                drive(8);
+                var waited = wrappers.Count == 0 && controller.HasStockAttackIntent && controller.Log.Count(line => line.StartsWith("Mounted charge summary")) == 0;
+                if (kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(8); }
+                if (kase == "horse never ready") { Kingmaker.Game.Instance.TimeController.GameTime += TimeSpan.FromSeconds(6.6); drive(2); }
                 var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
-                var ended = !controller.HasStockAttackIntent;
+                var ended = !controller.HasStockAttackIntent && !controller.HandOverPending;
+                // Whatever recovers afterwards, the finished order starts nothing more.
                 world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
-                for (var tick = 0; tick < 4; tick++) { controller.Drive(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
-                var strikes = kase == "target stands" || kase == "target fell, B in reach" || kase == "horse spent" && !turnBased;
-                var expected = b ?? world.Target;
-                var label = "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": reason " + (reason ?? "<none>") + ", horse wrappers " + wrappers.Count +
-                    ", strikes " + struck.Count + ", order ended " + ended + ", rider acts " + UnitAttack.Acts(world.Rider) + ", warnings " + controller.Warnings.Count + ", logged" + logged;
-                Check((reason == null) == strikes && ended && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == expected) &&
-                    UnitAttack.Acts(world.Rider) == 0 && controller.Warnings.Count == 0 && world.Horse.Position.Equals(start) &&
-                    (kase != "horse spent" || turnBased || waited) &&
-                    (!strikes || logged.Contains("orderId=41;") && logged.Contains(b != null ? "origin=carried-past-fallen-target;" : "origin=charge-follow-through;")), label);
+                for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                var strikes = kase == "target stands" || b != null || kase == "horse spent" && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
+                var reasons = new Dictionary<string, string>
+                {
+                    { "target fell, nobody in reach", "the target fell and the mount reaches no other enemy" }, { "target out of the horse's reach", "the target is out of the mount's reach" },
+                    { "horse spent", "mount: " }, { "horse never ready", "the mount had no action within a round of the charge" }, { "newer player order", "a newer order" },
+                    { "charge cancelled", "the charge was cancelled" }, { "Stop before the hand-over", "ended by Stop" }, { "save released the charge", "ended by deferred save" },
+                    { "strike not delivered", "the rider's strike was not delivered" }, { "rider's turn ended", "the rider's turn ended" }, { "separate turns", "the mount takes its own separate turn" }
+                };
+                var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
+                var summary = summaries.Count == 1 ? summaries[0] : "<" + summaries.Count + " summaries>";
+                var summaryRight = strikes ? summary.Contains("riderStrike=hit; mountStrike=issued(hit); reason=<none>;") : summary.Contains("mountStrike=skipped; reason=" + reasons[kase]);
+                Check(nothingInsideTheDrain && ended && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == (b ?? world.Target)) &&
+                    UnitAttack.Acts(world.Rider) == riderActs && controller.Warnings.Count == 0 && world.Horse.Position.Equals(start) && summaryRight &&
+                    (kase != "horse never ready" && (kase != "horse spent" || turnBased) || waited),
+                    "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": horse wrappers " + wrappers.Count + ", strikes " + struck.Count + ", order ended " + ended +
+                    ", rider acts after the charge " + (UnitAttack.Acts(world.Rider) - riderActs) + ", warnings " + controller.Warnings.Count + "; " + summary);
+            }
+
+            // The rider's own newer spell (not an attack order, so nothing else records it) drops the mount's attack.
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                var controller = Controller7(world, false);
+                var charge = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                Deliver(world, charge, world.Rider); charge.FinishSuccess(); world.Rider.HasStandard = false;
+                controller.EndCharge(charge, world.Target, MountedChargeFollowThroughPolicy.OrdinaryUpdate, MountedAttackEndCause.Unrecorded);
+                controller.RiderPlayerOperation = true;
+                DriveHorse(world, controller, 1); controller.UpdateWithCharge();
+                Check(UnitAttack.Acts(world.Horse) == 0 && !controller.HasStockAttackIntent && controller.Log.Any(line => line.Contains("mountStrike=skipped; reason=a newer order;")),
+                    "charge follow-through RT the rider casts instead: " + string.Join(" | ", controller.Log));
             }
         }
 
@@ -21173,7 +21229,9 @@ namespace Harness
             try { RangedPairFollowThroughLifecycle(); } catch (Exception exception) { Check(false, "ranged pair follow-through lifecycle threw " + exception); }
             try { MountedRangedProvocation(); } catch (Exception exception) { Check(false, "mounted ranged provocation threw " + exception); }
             try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
+            var chargeClock = Kingmaker.Game.Instance.TimeController.GameTime; var chargeTurn = Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn;
             try { ChargeFollowThrough(); } catch (Exception exception) { Check(false, "charge follow-through threw " + exception); }
+            Kingmaker.Game.Instance.TimeController.GameTime = chargeClock; Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = chargeTurn;
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }
             try { Alpha8PartnerCursor(); } catch (Exception exception) { Check(false, "PR #75 partner cursor threw " + exception); }
             try { Alpha8ArrivalFacing(); } catch (Exception exception) { Check(false, "alpha.8 arrival facing threw " + exception); }

@@ -57,12 +57,13 @@ cancelled with a message. None is left waiting on the rider's own approach.
 | Chest, loot container | Carried | As before |
 | Skill check, any outcome | Carried | The outcome no longer matters |
 | Kingdom table | Carried | As before |
-| Button, device, lever, dialog, bark, aggro button, buffing area, hidden object, rest object | Carried | New |
-| Derived chest, loot, check and door types | Carried | New |
+| Button, device, lever, dialog, bark, aggro button that must be approached | Carried | New |
+| Derived chest, loot, check and door types that must be approached | Carried | New |
 | Trap | Carried | As before |
 | Standard door | Own mounted door route | As before. A refused door click now shows its reason |
-| Direct interaction | Native | Acts at once from any distance, without a command |
-| Corpse loot, talking to a unit | Carried | As before |
+| Direct interaction (rest object, some checks and buttons) | Native | Acts at once from any distance, without a command |
+| Proximity object (buffing area, hidden object) | Native | Acts when somebody comes near. It is never ordered |
+| Corpse loot, talking to a unit | Carried | As before. A gamepad conversation order is now carried too |
 | Ranged and touch abilities | Carried | As before |
 | Area transition | Mount's own native group member | As before |
 | Camp and rest group commands | Pair suspended and restored | As before |
@@ -71,8 +72,8 @@ cancelled with a message. None is left waiting on the rider's own approach.
 | Another pair operation owns the mount | Deferred, then decided again | The order is not lost |
 | Any other interaction out of range | Declined | Cancelled with a message |
 
-A carried order that cannot arrive also tells the player: when the path is exhausted, and in turn-based combat when the
-mount's movement ends short.
+A carried order that cannot arrive also tells the player: when the path is exhausted, when a door approach fails, and in
+turn-based combat when the mount's movement ends short. While an order is deferred nothing is shown.
 
 ## 3. Mounted Charge was unavailable in the surprise round
 
@@ -110,11 +111,16 @@ Paired activation prepared: … ;native-preparations=2;riderRestricted=True(surp
 Mounted player action unavailable: action=MountedCharge; caster=…; shown=…; evaluator=…; inCombat=…; turnBased=…; surprise=…; riderTurn=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; mountMoved=…; mountIdle=….
 Mounted charge target rejected: casterId=…; targetId=…; turnBased=…; surprise=…; ownShell=…; riderStandardCooldown=…; distance=…; minimum=…; maximum=…; straight=…; landingBlocked=…; allowed=…; check=…; reason=…; shown=…; frame=N.
 Mounted interaction decision: part=…; type=…; command=…; origin=player|party-ai|unmarked; decision=carried|deferred|native|declined; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; radius=…; frame=N.
+Mounted interaction decision: part=StandardDoor; … ; command=MountedDoorInteractionCommand; … ; outcome=door; …
+Mounted interaction decision: … ; type=Direct; command=none; … ; decision=native; reason=acts at once from any distance; outcome=native; …
 Mounted interaction terminal: command=…; decision=…; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; elapsedSeconds=…; frame=N.
 ```
 
-The charge and the mount's attack after it share one `orderId`. The unavailable line is written once per change of reason. The
-terminal line is written for interactions that were not carried. Carried ones keep "Mounted carried approach terminal".
+The charge and the mount's attack after it share one `orderId`. The unavailable line is written once per change of reason,
+and only when the mod refuses. When the game itself blocks the button, for example while a command is running, the game shows its
+own message. The terminal line is written for ordered interactions that were not carried. Carried ones keep "Mounted carried
+approach terminal". A refused door click and a Direct interaction end on the spot, so their decision line is their only line.
+With a gamepad, a Direct interaction chosen from the object's label is not logged.
 
 ## Known limits
 
@@ -128,9 +134,11 @@ terminal line is written for interactions that were not carried. Carried ones ke
 Offline, on the merged code with 0.2.25. "Real code" means the production methods run against simulated game objects.
 
 - `tests/MountedChargeFollowThroughTests.cs` (new): hand-over reasons, travel record, order origins, wait limit.
-- `scripts/Test-MountedAlpha2AttackPathHarness.ps1`: ten new cases run the real hand-over, dispatch and completion, in turn-based
-  and real time. Target stands, target falls with and without another enemy in reach, target out of the mount's reach, mount
-  spent. Exactly one strike or none, and nothing more once both actors recover.
+- `scripts/Test-MountedAlpha2AttackPathHarness.ps1`: 28 new cases run the real hand-over, dispatch, completion and summary line, in
+  turn-based and real time: a standing or fallen target, reach, a spent mount, the wait limit, Stop, a save, a newer order, a
+  party AI command, the end of the turn. Exactly one strike or none, and nothing more once both actors recover.
+- `scripts/Test-MountedInteractionOrders.ps1` (new): the real interaction decisions, log lines and messages, a destroyed object
+  and every kind of order that must be left alone.
 - `scripts/Test-OpeningChargeCallbacks.ps1`: the real cleanup hands the charge over exactly once.
 - `scripts/Test-SkillCheckApproachContracts.ps1`: the installed scenes' own skill checks, now carried whatever they do.
 - Charge policy, charge safety, order and carried-approach unit tests follow the new rules.
@@ -157,7 +165,8 @@ Use a disposable save. After each step look for the quoted line in the log.
 5. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
    screen and one `Mounted charge target rejected` line with the same reason.
 6. **Interactions.** In the tomb from the report, click each object that did not work, from out of range. Add a lever or button
-   and a chest. *Pass:* the mount walks there, the interaction runs, and the decision line reads `decision=carried`. *Fail:*
-   the pair stands still, or `decision=declined`.
+   and a chest. *Pass:* the mount walks there and the interaction runs. The log has `decision=carried`, then "Mounted
+   carried approach terminal" with `satisfied=True` and `moveStarts` of at least 1. *Fail:* the pair stands still, or
+   `decision=declined`.
 7. **No regressions.** An ordinary mounted attack (rider and mount both attack), an opening Mounted Charge in real time, a
    conversation while mounted, a mounted area change, and a save and load while mounted.

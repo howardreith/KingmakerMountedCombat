@@ -3273,7 +3273,8 @@ namespace KingmakerMountedCombat.Integration
                 PlayerIntentLive = HasStockAttackIntent && !stockIntent.Automatic,
                 AutomaticIntentLive = HasStockAttackIntent && stockIntent.Automatic,
                 AutomaticIntentOnThisTarget = stockIntent.Automatic && ReferenceEquals(stockIntentTarget, target),
-                PairCommandActive = HasActiveCommand || HasFaultedChargeCleanupOwner,
+                // A charge that has just drained still owes its mount's attack; the hand-over comes with the next pair update.
+                PairCommandActive = HasActiveCommand || HasFaultedChargeCleanupOwner || drainedCharge != null,
                 MountOperationLive = HasMountOperationBesidesAttack(mount),
                 NewerPlayerOperation = HasRiderPlayerOperation(rider, mount),
                 RiderCannotAttack = NativeActorCapability.Read(rider).CanNotAttack
@@ -5560,7 +5561,10 @@ namespace KingmakerMountedCombat.Integration
                 LastCarriedApproachOutcome = null;
                 LastFeedback = MountedCarriedApproachPolicy.Feedback(kind, MountDisplayName);
                 LastCarriedApproachObservation = "bound: " + command.GetType().Name;
-                ObserveInteraction(command, interaction, MountedInteractionDecision.Carried, kind.ToString(), facts, readDetail);
+                // The carrier serves an order already in range too, but there the mount has nothing to do.
+                var inRange = !CommandNeedsApproach(command);
+                ObserveInteraction(command, interaction, inRange ? MountedInteractionDecision.Native : MountedInteractionDecision.Carried,
+                    inRange ? "already in range" : kind.ToString(), facts, readDetail);
                 // Codex round 1 note: the diagnostic line is formatted inside the guarded logger.
                 TryLog(() => "Mounted carried approach bound: kind=" + kind + "; command=" + command.GetType().Name +
                     "; riderId=" + relationship.Rider.UniqueId + "; mountId=" + relationship.Mount.UniqueId +
@@ -5825,6 +5829,9 @@ namespace KingmakerMountedCombat.Integration
                 outcome.InteractionCount == 1 && outcome.DoorStateChanged
                 ? "Mounted door interaction completed."
                 : "Mounted door interaction ended: " + outcome.Result + ".";
+            // A newer order or Stop leaves no reason: only a door order that failed by itself tells the player.
+            if (outcome.TerminalReason != null && outcome.Result != UnitCommand.ResultType.Success.ToString())
+                WarnPlayer(MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
             logger.Info("Mounted door interaction terminal: result=" + outcome.Result +
                 "; interactions=" + outcome.InteractionCount +
                 "; moveStarts=" + outcome.DelegatedMoveStartCount +

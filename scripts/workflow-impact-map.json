@@ -682,6 +682,7 @@
         "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
         "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
         "src/KingmakerMountedCombat/Integration/MountedCombatController.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.ChargeFollowThrough.cs",
         "tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs",
         "scripts/Test-MountedAlpha2AttackPathHarness.ps1",
         "scripts/Test-MarkerOwnershipContracts.ps1"

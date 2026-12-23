@@ -84,7 +84,14 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "A targetless click moved the mount.");
             npc.HasTargetUnit = true;
             npc.PlayerOrder = table.PlayerOrder = false;
-            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.None, "Scripted order carried.");
+            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.UnitInteraction, "The gamepad's unmarked conversation order was not carried.");
+            npc.AiOrder = true;
+            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "The brain's own order was carried.");
+            npc.AiOrder = false;
+            TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.ObjectInteraction, "Horse", "NullReferenceException: x").Contains("Exception") &&
+                !MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", "InvalidOperationException: x").Contains("Exception") &&
+                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", "Refused at interaction: closing it").Contains("Refused at interaction: closing it"),
+                "A caught exception was shown to the player, or a readable reason was lost.");
             TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "An unmarked table order is an ordinary check, not a kingdom entry.");
             table.PlayerOrder = true;
             table.ComponentTeleport = true;

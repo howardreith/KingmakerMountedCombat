@@ -94,7 +94,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 record.Terminal = true;
                 record.RiderStrike = strike;
-                record.Cancelled = cause == MountedAttackEndCause.Cancelled || cause == MountedAttackEndCause.Replaced || cause == MountedAttackEndCause.Fault;
+                // A command that replaced the finished strike is judged at the hand-over: only a player's newer order counts.
+                record.Cancelled = cause == MountedAttackEndCause.Cancelled || cause == MountedAttackEndCause.Fault;
             }
             else if (orderOwned && record.Generation == stockIntent.Generation && command.Action == MountedCombatActionKind.MountPrimaryNatural)
             {
@@ -164,7 +165,7 @@ namespace KingmakerMountedCombat.Integration
                 ChargeCancelled = record.Cancelled || owner.AdmissionCompensation,
                 EndedBy = MountedChargeFollowThroughPolicy.EndedBy(trigger),
                 NewerOrder = MountedChargeFollowThroughPolicy.IsNewerOrder(trigger) || HasStockAttackIntent || HasActiveCommand ||
-                    PendingReplacement || HasActiveDoorInteraction || HasActiveGroundMovement,
+                    PendingReplacement || HasActiveDoorInteraction || HasActiveGroundMovement || HasRiderPlayerOperation(relationship.Rider, relationship.Mount),
                 SamePair = relationship.State == RelationshipState.Mounted && rider != null && mount != null && rider == owner.Rider &&
                     mount == owner.Mount && owner.Generation == relationship.MountedPairGeneration,
                 SameCombatMode = turnBased == owner.AdmittedTurnBased,
@@ -219,9 +220,14 @@ namespace KingmakerMountedCombat.Integration
                 // rider's own automatic orders are not held back for it any longer.
                 if (stockIntent.HasDispatched || CombatController.IsInTurnBasedCombat() ||
                     !MountedChargeFollowThroughPolicy.WaitExpired(Game.Instance.TimeController.GameTime.TotalSeconds - chargeRecord.Began)) return;
-                ClearStockAttackIntent("the mount had no action within a round of the charge", true);
+                const string expired = "the mount had no action within a round of the charge";
+                ClearStockAttackIntent(expired, true);
+                FlushChargeRecord(expired);
+                return;
             }
-            FlushChargeRecord(chargeRecord.MountStrike != null && chargeRecord.MountStrike != "not-delivered" ? null : LastStockAttackObservation);
+            // A live order here is a later one, and the last observation is that order's.
+            FlushChargeRecord(chargeRecord.MountStrike != null && chargeRecord.MountStrike != "not-delivered" ? null
+                : HasStockAttackIntent ? "a newer order" : LastStockAttackObservation);
         }
 
         private void FlushChargeRecord(string reason)
@@ -245,9 +251,15 @@ namespace KingmakerMountedCombat.Integration
             return cooldown == null ? "<none>" : (standard ? cooldown.StandardAction : cooldown.MoveAction).ToString("0.###", CultureInfo.InvariantCulture);
         }
 
+        private string lastRejectedChargeClick;
+
         // One line per target the player clicked during charge selection that the charge refused, with the delivery's fields.
+        // Turn-based, native raises the refusal of one click twice in the same frame: its simulated click, then the real one.
         internal void LogRejectedChargeTarget(UnitEntityData caster, UnitEntityData target, string shown)
         {
+            var click = Time.frameCount + "|" + caster?.UniqueId + "|" + target?.UniqueId;
+            if (click == lastRejectedChargeClick) return;
+            lastRejectedChargeClick = click;
             var request = CaptureMountedChargeRequest(caster, target);
             var availability = EvaluateMountedChargeRequest(request, caster);
             TryLog(() => "Mounted charge target rejected: casterId=" + (caster?.UniqueId ?? "<none>") + "; targetId=" + (target?.UniqueId ?? "<none>") +

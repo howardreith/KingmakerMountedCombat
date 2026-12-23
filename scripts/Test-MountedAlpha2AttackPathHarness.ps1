@@ -198,9 +198,8 @@ $members=[ordered]@{
  'CONTROLLER_OWNS_PAIRED'=(Extract $controller 'internal bool OwnsExactPairedNativeCommand(UnitCommand command)')
  'CONTROLLER_OVERRIDE_MOUNT'=(Extract $controller 'public bool TryOverrideMountTurnMovement(')
  'CONTROLLER_RUN_KEEPS_HOLD'=(Extract $controller 'internal bool NativeRunKeepsHold(UnitEntityData owner, UnitCommand command, bool fromQueue, bool doNotClearQueue)')
- # The mount's attack after a charge: the production hand-over and the order identity the accepted commands log.
- 'CONTROLLER_ORDER_IDENTITY'=(ExtractRegion $followThrough '        private long orderSequence;' '        private string BeginChargeRecord(')
- 'CONTROLLER_CHARGE_BEGIN'=(Extract $followThrough 'private string BeginChargeFollowThrough(')
+ # The mount's attack after a charge: the production record, drain hand-over, order identity and summary.
+ 'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -replace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
  'CONTROLLER_COMMIT_PROVISIONAL'=(Extract $controller 'private bool CommitAcceptedProvisional(')
  'PAIR_ELIGIBLE'=(Extract $lifecycle 'internal bool NativeActorEligibleForCommand(UnitEntityData actor, UnitCommand command)')
  'ADAPTER_PHYSICAL_SPEED'=(Extract $adapter 'internal static float PhysicalSpeedOf(UnitEntityData actor)')

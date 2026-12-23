@@ -69,6 +69,8 @@ namespace KingmakerMountedCombat.Domain
         // The command's exact runtime type is native UnitLootUnit (the corpse click).
         public bool ExactUnitLootUnit;
         public bool HasTargetUnit;
+        // UnitCommand.AiAction is set: the brain's own order.
+        public bool AiOrder;
         public bool ExactInteractWithUnit;
         public bool PlayerOrder;
         // Exact native table marker and verified entry actions. Never an ordinary skill check.
@@ -114,7 +116,7 @@ namespace KingmakerMountedCombat.Domain
 
         public static string DeclineReason(MountedCarriedInteractionFacts facts) =>
             facts.Component == MountedInteractionComponentKind.Door ? "a door order given before mounting"
-                : facts.ExactInteractWithUnit || facts.ExactUnitLootUnit ? "not a player order for a present unit"
+                : facts.ExactInteractWithUnit || facts.ExactUnitLootUnit ? "the target unit is gone"
                 : !facts.ExactInteractWithObject ? "an unknown interaction command" : "the object is gone or never approached";
 
         public static string DeclinedFeedback(string mountDisplayName) =>
@@ -132,7 +134,8 @@ namespace KingmakerMountedCombat.Domain
             if (facts.ExactUnitLootUnit)
                 return facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitLoot : MountedCarriedInteractionClass.NotInteraction;
             if (facts.ExactInteractWithUnit)
-                return facts.PlayerOrder && facts.HasTargetUnit ? MountedCarriedInteractionClass.UnitClick : MountedCarriedInteractionClass.NotInteraction;
+                // The gamepad's own conversation order is not marked as the player's, so only the brain's orders are excluded.
+                return facts.HasTargetUnit && !facts.AiOrder ? MountedCarriedInteractionClass.UnitClick : MountedCarriedInteractionClass.NotInteraction;
             if (!facts.ExactInteractWithObject || facts.Component == MountedInteractionComponentKind.None)
                 return MountedCarriedInteractionClass.NotInteraction;
             switch (facts.Component)
@@ -472,14 +475,24 @@ namespace KingmakerMountedCombat.Domain
                         kind == MountedCarriedCommandKind.ObjectInteraction ? "Mounted interaction"
                     : kind == MountedCarriedCommandKind.KingdomInteraction ? "Kingdom table approach"
                     : kind == MountedCarriedCommandKind.SkillCheckInteraction ? "Mounted skill check" : "Mounted ability approach") +
-                " cancelled: " + mountDisplayName + " cannot reach the target (" + (reason ?? "no progress") + ").";
+                " cancelled: " + mountDisplayName + " cannot reach the target (" + PlayerReason(reason, "no progress") + ").";
         }
+
+        // A caught exception is recorded as "SomeException: text" and stays in the log; the player reads plain words.
+        private static string PlayerReason(string reason, string otherwise)
+        {
+            var colon = reason?.IndexOf(": ", StringComparison.Ordinal) ?? -1;
+            return string.IsNullOrEmpty(reason) || colon > 0 && reason.Substring(0, colon).EndsWith("Exception", StringComparison.Ordinal) ? otherwise : reason;
+        }
+
+        public static string DoorFailureFeedback(string mountDisplayName, string reason) =>
+            "Mounted door interaction cancelled: " + PlayerReason(reason, mountDisplayName + " could not bring the rider to the door.");
 
         // Turn-based, the mount's movement ended before the rider was in range and native ends the order. A held touch spell
         // stays held, so only interactions say so.
         public static string ShortEndFeedback(MountedCarriedCommandKind kind, string mountDisplayName) =>
             kind == MountedCarriedCommandKind.Ability || kind == MountedCarriedCommandKind.None ? null
-                : mountDisplayName + " could not bring the rider within reach this turn. Order it again next turn.";
+                : mountDisplayName + " could not bring the rider within reach this turn.";
 
         // The terminal outcome records its kind as text; an unknown text maps to the ability wording, as before.
         public static MountedCarriedCommandKind ParseKind(string kind)

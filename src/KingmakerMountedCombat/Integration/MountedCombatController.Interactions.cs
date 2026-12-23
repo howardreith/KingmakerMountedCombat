@@ -40,7 +40,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!IsInteractionOrder(command) || PointerController.SimulatingClick || relationship.State != RelationshipState.Mounted ||
                 command.Executor == null || command.Executor != relationship.Rider || command.IsStarted || command.IsFinished) return false;
-            var decision = MountedInteractionDecisionPolicy.Uncarried(command.AiAction != null, command.ShouldUnitApproach);
+            var decision = MountedInteractionDecisionPolicy.Uncarried(command.AiAction != null, NeedsApproach(command));
             var reason = decision == MountedInteractionDecision.Native
                 ? command.AiAction != null ? "party AI order" : "already in range"
                 : MountedInteractionDecisionPolicy.DeclineReason(facts);
@@ -49,6 +49,13 @@ namespace KingmakerMountedCombat.Integration
             command.Interrupt();
             WarnPlayer(MountedInteractionDecisionPolicy.DeclinedFeedback(MountDisplayName), MountedCombatRejectionCode.NoPath);
             return true;
+        }
+
+        // An object the game destroyed has no position left to measure: nobody can reach it.
+        private static bool NeedsApproach(UnitCommand command)
+        {
+            try { return command.ShouldUnitApproach; }
+            catch (Exception) { return true; }
         }
 
         private void ObserveInteraction(UnitCommand command, UnitInteractWithObject interaction, MountedInteractionDecision decision, string reason,
@@ -64,7 +71,7 @@ namespace KingmakerMountedCombat.Integration
             }
             known.Decision = decision;
             known.Reason = reason;
-            TryLog(() => "Mounted interaction decision: part=" + (interaction?.Interaction?.GetType().Name ?? "unit") +
+            TryLog(() => "Mounted interaction decision: part=" + (interaction == null ? "unit" : interaction.Interaction?.GetType().Name ?? "<none>") +
                 "; type=" + (interaction?.Interaction?.Type.ToString() ?? "Approach") + "; command=" + command.GetType().Name +
                 "; origin=" + (command.AiAction != null ? "party-ai" : MountedCarriedInteractionFactReader.IsPlayerOrder(command) ? "player" : "unmarked") +
                 "; decision=" + MountedInteractionDecisionPolicy.Text(decision) + "; reason=" + reason +
@@ -74,9 +81,12 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private string DescribeInteractionTarget(UnitCommand command, UnitInteractWithObject interaction) =>
-            "; riderId=" + relationship.Rider?.UniqueId + "; target=" + (command.TargetUnit?.CharacterName ?? interaction?.Interaction?.name ?? "<none>") +
-            "; targetId=" + (command.TargetUnit?.UniqueId ?? interaction?.Interaction?.MapObject?.Data?.UniqueId ?? "<none>") +
-            "; distance=" + RiderDistance(command);
+            "; riderId=" + relationship.Rider?.UniqueId + "; target=" + (command.TargetUnit?.CharacterName ?? ObjectName(interaction?.Interaction)) +
+            "; targetId=" + (command.TargetUnit?.UniqueId ?? ObjectId(interaction?.Interaction)) + "; distance=" + RiderDistance(command);
+
+        // Unity's own test: a destroyed object keeps its reference but no longer answers for its name.
+        private static string ObjectName(InteractionComponent target) => target == null ? "<gone>" : target.name;
+        private static string ObjectId(InteractionComponent target) => target == null ? "<none>" : target.MapObject?.Data?.UniqueId ?? "<none>";
 
         private static string RiderDistance(UnitCommand command)
         {
@@ -105,17 +115,24 @@ namespace KingmakerMountedCombat.Integration
             if (PointerController.SimulatingClick) return;
             TryLog(() => "Mounted interaction decision: part=" + door.GetType().Name + "; type=" + door.Type +
                 "; command=" + nameof(MountedDoorInteractionCommand) + "; origin=player; decision=" + MountedInteractionDecisionPolicy.Text(decision) +
-                "; reason=" + reason + "; outcome=door; riderId=" + relationship.Rider?.UniqueId + "; target=" + door.name +
-                "; targetId=" + (door.MapObject?.Data?.UniqueId ?? "<none>") + "; frame=" + Time.frameCount + ".");
+                "; reason=" + reason + "; outcome=door; riderId=" + relationship.Rider?.UniqueId + "; target=" + ObjectName(door) +
+                "; targetId=" + ObjectId(door) + "; distance=" + ObjectDistance(relationship.Rider, door) + "; radius=" + ObjectRadius(door) +
+                "; frame=" + Time.frameCount + ".");
         }
+
+        private static string ObjectDistance(UnitEntityData unit, InteractionComponent target) => unit == null || target == null ? "<unreadable>"
+            : GeometryUtils.MechanicsDistance(target.transform.position, unit.Position).ToString("F2", CultureInfo.InvariantCulture);
+        private static string ObjectRadius(InteractionComponent target) =>
+            target == null ? "<unreadable>" : target.ProximityRadius.ToString("F2", CultureInfo.InvariantCulture);
 
         // A Direct interaction runs at once from any distance, without a command: nothing approaches and nothing can be left pending.
         internal bool ObserveDirectInteraction(UnitEntityData user, InteractionComponent interaction)
         {
             if (disposed || relationship.State != RelationshipState.Mounted || user == null || user != relationship.Rider) return false;
             TryLog(() => "Mounted interaction decision: part=" + interaction.GetType().Name + "; type=" + interaction.Type +
-                "; command=none; origin=player; decision=native; reason=acts at once from any distance; riderId=" + relationship.Rider?.UniqueId +
-                "; target=" + interaction.name + "; targetId=" + (interaction.MapObject?.Data?.UniqueId ?? "<none>") + "; frame=" + Time.frameCount + ".");
+                "; command=none; origin=player; decision=native; reason=acts at once from any distance; outcome=native; riderId=" +
+                relationship.Rider?.UniqueId + "; target=" + ObjectName(interaction) + "; targetId=" + ObjectId(interaction) +
+                "; distance=" + ObjectDistance(user, interaction) + "; radius=" + ObjectRadius(interaction) + "; frame=" + Time.frameCount + ".");
             return true;
         }
 

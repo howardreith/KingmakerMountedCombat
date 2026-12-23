@@ -616,7 +616,7 @@ public static class KmcSkillCheckProbe
                     new[]{"ObserveCommandInterrupt","CancelCore","TryTickCarriedApproach"}.All(n=>Calls(Body(Method(controller,n)),null,"ForgetContainerOrder").Count==1) &&
                     new[]{"ObserveGroundOrderRun","Update"}.All(n=>Calls(Body(Method(controller,n)),null,"CheckContainerOrder").Count==1);
             });
-        Check("PRODUCT-EXECUTED the live NPC classifier and redirect decision require the native player click and a target",
+        Check("PRODUCT-EXECUTED the live NPC classifier and redirect decision take the marked click and the unmarked gamepad order, and require a target and no AI action",
             ()=>{
                 var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
                 var displace=controller.GetMethod("DisplacedByNewerOrder",BindingFlags.Static|BindingFlags.NonPublic);
@@ -625,7 +625,7 @@ public static class KmcSkillCheckProbe
                 var aiField=unitClick.BaseType.GetField("<AiAction>k__BackingField",All);
                 aiField.SetValue(ai,blank(native.GetType("Kingmaker.Controllers.Brain.Blueprints.BlueprintAiFollow",true)));
                 Console.WriteLine("INFO unit click/redirect: "+result(player)+" scripted="+result(scripted)+" missing="+result(missing));
-                return result(player)=="UnitClick/True" && result(scripted)=="NotInteraction/False" &&
+                return result(player)=="UnitClick/True" && result(scripted)=="UnitClick/True" &&
                     result(missing)=="NotInteraction/False" && result(ai)=="NotInteraction/False";
             });
         Check("PRODUCT-EXECUTED carry only the exact player or interaction-icon table order, rejecting AI, substituted commands or targets, extra triggers, direct use, callbacks and missing marker",
@@ -854,11 +854,12 @@ public static class KmcSkillCheckProbe
                 var r4=run(c4,eligible,eligible);
                 ok&=r4.Count==2 && interrupted.Count==1 && ReferenceEquals(interrupted[0],plant4) && queued(c4).Count==1 && ReferenceEquals(queued(c4)[0],walk) &&
                     ReferenceEquals(((Array)rawField.GetValue(c4)).GetValue(swift),ability); outcomes.Add("redirect retired="+r4.Count+" queue left="+queued(c4).Count);
-                var c5=newContainer(); var vendor=npc(true,true); var queuedVendor=npc(true,true); var scriptedNpc=npc(false,true);
-                putSlot(c5,standard,vendor); enqueue(c5,queuedVendor); enqueue(c5,scriptedNpc);
+                var c5=newContainer(); var vendor=npc(true,true); var queuedVendor=npc(true,true); var gamepadNpc=npc(false,true); var aiNpc=npc(false,true);
+                unitClick.BaseType.GetField("<AiAction>k__BackingField",All).SetValue(aiNpc,blank(native.GetType("Kingmaker.Controllers.Brain.Blueprints.BlueprintAiFollow",true)));
+                putSlot(c5,standard,vendor); enqueue(c5,queuedVendor); enqueue(c5,gamepadNpc); enqueue(c5,aiNpc);
                 var r5=run(c5,eligible,eligible);
-                ok&=r5.Count==2 && interrupted.Count==1 && ReferenceEquals(interrupted[0],vendor) &&
-                    queued(c5).Count==1 && ReferenceEquals(queued(c5)[0],scriptedNpc);
+                ok&=r5.Count==3 && interrupted.Count==1 && ReferenceEquals(interrupted[0],vendor) &&
+                    queued(c5).Count==1 && ReferenceEquals(queued(c5)[0],aiNpc);
                 outcomes.Add("NPC redirect retired="+r5.Count+" queue left="+queued(c5).Count);
                 Console.WriteLine("INFO P2 containers: "+string.Join("; ",outcomes.ToArray())+" (native Interrupt is recorded through the interrupt seam: it needs the engine)");
                 return ok;
