@@ -143,6 +143,10 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 - `scripts/Test-SkillCheckApproachContracts.ps1`: the installed scenes' own skill checks, now carried whatever they do.
 - Charge policy, charge safety, order and carried-approach unit tests follow the new rules.
 
+Fast passed 13 of 13 stages on `f325845c`. The first Candidate run, on `821575ec`, failed in `Test-Harness.ps1`
+with 61 checks because Kingmaker was running on the computer, which those checks refuse. The repeat is recorded in the pull request. Two independent Claude reviewers went through three rounds and ended without open findings. No offline test
+covers the slot check that opens Mounted Charge in the surprise round: it was only read, so checklist step 4 is its first test.
+
 Two older scripts, `chunk7/Test-Chunk7NativeMoveCallback.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1`, do not compile on
 unchanged main either, with the same errors. `Test-CityAreaAdapterBaseline.ps1` fails on unchanged main as well.
 
