@@ -189,7 +189,7 @@ dismount or a save, reads "The charge was cancelled." or a general message of th
 
 **Who acts first.** The game gives the first place to one unit: the first in its own list that has an unfinished attack or
 ability, or that seems to have just opened a fight. It compares only the seconds of that time, not the minutes, so by itself it
-can pick a companion or the mount about one time in ten. KingmakerBugfixes corrects the comparison. The charge then waits for
+can pick a companion or the mount at least one time in ten, more often if several of them have opened fights since the last load. KingmakerBugfixes corrects the comparison. The charge then waits for
 the rider's own surprise turn. If a companion who was already ordered to attack, or the rider of a second pair, opens the battle, the game cancels the pending
 abilities of all other party members, the ordinary Charge included. The Mounted Charge ends then too, unspent and with a message.
 
@@ -323,7 +323,8 @@ Use a disposable save. After each step look for the quoted line in the log.
    *In 0.2.26:* refused with "Charge must wait for the rider's turn in turn-based mode."
    *In a build with section 4:* the battle starts, the rider has the first turn, the mount rides, the rider strikes and the mount
    attacks once. The game then ends the turn by itself, whatever Auto End Turn says, if the log reads `riderActingSurprise=True`.
-   If it reads `False`, the game gave the first place to somebody else: the turn ends by itself only with Auto End Turn on.
+   If it reads `False`, the game gave the first place to somebody else: the turn ends by itself only with Auto End Turn on, and only
+   if the mount has used its attack.
    The log has four `Mounted charge opening` lines (asked for, joined, waiting, opening turn), of which the last reads
    `riderStandard=6; riderMove=3`, and step 1's summary. *Fail:* a line with `opening: lost`, a charge that stands still, or a
    second action for the rider. An action left for the mount is a fault only if the summary reads `mountStrike=issued(…)`.
