@@ -130,12 +130,77 @@ that turn to be the slot unit's, and the patch requires it again.
 **Distance.** Stock Charge has no shorter limit in the surprise round, so the mounted one has none either. The tabletop allows
 only a single move then. This is kept for parity and flagged for the owner.
 
-**Opening a fight from exploration.** In turn-based mode this is still refused, by a different rule: "Mounted Charge must wait
-for the rider's turn in turn-based mode." (`MountedChargePolicy.cs:167`). It is not the same gate, so it is not changed. In
-real time an opening Mounted Charge works since 0.2.24.
+**Opening a fight from exploration.** In turn-based mode 0.2.26 still refuses this, by a different rule. The code after 0.2.26
+allows it: see section 4. In real time an opening Mounted Charge works since 0.2.24.
 
 **KingmakerBugfixes 1.3.3.** Its surprise-round patch corrects how elapsed time is compared at the start of combat. It decides
 who gets a surprise turn. It does not touch what that turn may do.
+
+## 4. Opening a turn-based fight with Mounted Charge
+
+After 0.2.26. **Unreleased, proven offline only, not run in the game.**
+
+**Cause.** The mod refused the order outside combat whenever turn-based mode was on: "Mounted Charge must wait for the rider's
+turn in turn-based mode." (`2e536da3`, 21 December). The game stops and restarts a unit's commands when its first turn is
+prepared, and nothing had been worked out for a paid charge in between.
+
+**How the ordinary Charge does it.** Its ability command keeps running until the charge has struck. That one fact carries it over:
+
+| The game at the start of the battle | Why the running ability matters |
+| --- | --- |
+| Chooses who opened the battle (`HandleCombatStart`) | Looks for an unfinished attack or ability, and only while one unit is selected |
+| Chooses the next turn (`ChooseNextUnit`) | Passes over an opener whose attack or ability has already ended |
+| Prepares the opening turn (`Prepare`) | Keeps the opener's commands, clears the cooldowns once and charges the ability that is still running |
+
+**Change.** A Mounted Charge that opens a turn-based battle now does the same:
+
+1. The ability is paid for and keeps running. Nothing moves yet.
+2. The mod raises the notice the game itself raises when a hostile ability reaches its target. The enemy group learns of the
+   rider and the game starts the battle, rolls initiative and chooses the turns. The game joins the whole party before it
+   announces the battle. Should the rider be missing all the same, the charge waits for them.
+3. The game gives the rider the opening turn in the surprise round. If it gives that place to a companion, the charge waits for
+   the rider's own surprise turn. The mount is prepared with the rider, as on any shared turn.
+4. The ordinary turn-based rules decide the charge again. The mount carries it, the rider strikes, the mount attacks once.
+5. The game ends the opening turn by itself, as it does for the ordinary Charge. The mod keeps it open only while the ride or one of
+   the two strikes is still under way, and adds 12 s to it at most.
+
+The mod gives no turn, action or initiative and clears no cooldown.
+
+All pairs share one ability component. While one pair's opener waits, the game gets the same "keep running" answer for another
+pair's Mounted Charge. That charge then ends one tick later, when its attack has been queued. Once given to a running ability,
+the answer stays until that ability has ended, so the end of the opener cannot leave it hanging.
+
+**When it does not open the battle.** Each case ends the order, shows a message and leaves the pair free. Except in the last
+case, a turn that comes later is a full one, because the game clears the cooldowns when it prepares it.
+
+| Case | Message |
+| --- | --- |
+| Another unit is selected with the rider | Refused before the click: only while the rider alone is selected |
+| Paired turns are switched off | Refused before the click: only when the rider and the mount share one turn |
+| An enemy notices the party before the ability has started | The battle began before the charge did. Order the charge again on the rider's turn. |
+| No battle begins within 3 s | The charge did not start: no battle began. The notice has already been given: stealth and ordinary invisibility are gone and the enemy group remembers the rider |
+| There is no surprise round, or it ends without a turn for the rider | The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn. |
+| A companion acts first and fells the target, or stands in the lane when the rider's turn comes | The rule's own message. The rider's turn stays free |
+| A companion or a second pair opens the battle with its own attack, charge or hostile ability | The charge was interrupted before the rider's turn. Order it again on the rider's turn. |
+| The charge becomes impossible at the very moment of the rider's turn | The rule's own message. The game has already charged the action by then, so that turn is spent |
+
+Each of these cases shows exactly one message. Anything else that ends the charge before it is delivered, such as a stop, a
+dismount or a save, reads "The charge was cancelled." or a general message of the ability.
+
+**Who acts first.** The game gives the first place to one unit: the first in its own list that has an unfinished attack or
+ability, or that seems to have just opened a fight. It compares only the seconds of that time, not the minutes, so by itself it
+can pick a companion or the mount about one time in ten. KingmakerBugfixes corrects the comparison. The charge then waits for
+the rider's own surprise turn. If a companion who was already ordered to attack, or the rider of a second pair, opens the battle, the game cancels the pending
+abilities of all other party members, the ordinary Charge included. The Mounted Charge ends then too, unspent and with a message.
+
+**Differences from the ordinary Charge.**
+
+- The ordinary Charge starts running at once and the battle begins when somebody notices it, or at the strike. The mounted one
+  begins the battle first and then rides. The enemies are surprised in both cases.
+- Four systems hear the notice from everybody (auto-pause when a party member is attacked, the cancelling of other commands,
+  memory with its aggro filter, stealth) and two from the rider alone (the rider's invisibility, effects that react to an
+  offensive action). They hear it a second time at the strike. The ordinary Charge raises it only at the strike.
+- The notice also ends stealth and ordinary invisibility, so a hidden rider loses them before the ride, not at the strike.
 
 ## Log lines
 
@@ -150,6 +215,8 @@ Mounted player action unavailable: action=MountedCharge; caster=…; shown=…; 
 Mounted charge slot decision: caster=…; ability=stock|mounted; native=…; standardUsable=…; usable=…; surprising=…; actingSurprise=…; frame=N.
 Mounted charge slot click: caster=…; mountedAbility=…; available=…; usable=…; targeting=…; turnBased=…; surprising=…; actingSurprise=…; frame=N.
 Charge ownership barrier: … ;trigger=…|charge-over-reaction|charge-over-automatic-request|charge-over-new-request|charge-over-successor;committed=…;shellStarted=…;shellResult=…; …
+Mounted charge opening: turn-based battle asked for|the battle was joined|waiting for the rider's turn|the rider's opening turn; riderId=…; targetId=…; joined=…; riderInCombat=…; mountInCombat=…; selected=…; round=…; turnUnit=…; turnActing=…; riderSurprising=…; riderActingSurprise=…; riderStandard=…; riderMove=…; shellActed=…; shellFinished=…; shellResult=….
+Mounted charge opening: lost; cause=not-live|expired|lost|obstacle|interrupted|battle-first; waited=…; message=…; riderId=…; … (as above).
 Mounted charge target rejected: casterId=…; targetId=…; turnBased=…; surprise=…; ownShell=…; riderStandardCooldown=…; distance=…; minimum=…; maximum=…; straight=…; landingBlocked=…; allowed=…; check=…; reason=…; shown=…; frame=N.
 Mounted interaction decision: part=…; type=…; command=…; origin=player|party-ai|cutscene|unmarked; decision=carried|deferred|native|declined; reason=…; outcome=…; riderId=…; target=…; targetId=…; distance=…; radius=…; frame=N.
 Mounted interaction decision: part=StandardDoor; … ; command=MountedDoorInteractionCommand; … ; outcome=door; …
@@ -200,6 +267,9 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 - `scripts/Test-ChargeInteractionNativeBindings.ps1` (new): the three patches that bind native names go through the product's own
   `PatchExact` and the installed Harmony, which builds each replacement. A wrong parameter name fails there, so such a mistake
   would stop the mod from starting. Also the checks of section 3, the order sites of section 2 and how a command ends.
+- After 0.2.26, for section 4: `scripts/Test-OpeningChargeCallbacks.ps1` runs the real opener through a simulated battle start and
+  opening turn, behind a companion's turn, and through every way to lose it. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
+  section 4's first table and the two notices.
 - `scripts/Test-AssemblyContracts.ps1`: the same three members with return type, parameter types and names, and the icon's field.
 
 | Run | Commit | Result |
@@ -210,12 +280,16 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 | Candidate, after Pro's review | `840b7b67` | 21 of 21 stages in 12.07 min, game closed |
 | Candidate, final code | `00597dc5` | 21 of 21 stages in 9.07 min, game closed |
 | Candidate, rider's reaction (after 0.2.26) | `5e462059` | 21 of 21 stages in 13.25 min, game closed |
+| Candidate, section 4 (after 0.2.26) | `bed69d49` | 21 of 21 stages in 15.37 min, game closed |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
 
 Two independent Claude reviewers went through three rounds on the first version. Pro then reviewed `6edd251e`, and this version
 answers that review. A Claude reviewer checked it in three rounds and has no open findings on `00597dc5`. The slot patch is now built offline and its inputs are pinned, but it has not run on a live surprise turn:
 checklist step 4 is its first test.
+
+Two independent Claude reviewers checked section 4 in three rounds, one against the game's code and one against the mod's. Both
+agree that it is ready for the owner's test in the game.
 
 Two older scripts, `chunk7/Test-Chunk7NativeMoveCallback.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1`, do not compile on
 unchanged main either, with the same errors. `Test-CityAreaAdapterBaseline.ps1` fails on unchanged main as well.
@@ -231,6 +305,9 @@ No native row asserts the new rule yet. Nothing needs to run for this now. Befor
 - `scripts/runtime/Sprint7ChargeEvidence.ps1:159`: `0 < mountMove <= 3.05` stays for a normal turn. A surprise turn needs its own row
   that requires exactly 0.
 - `scripts/Test-Sprint7ChargeReaders.ps1`: add rejected cases for no strike, two strikes, and Move recorded on a surprise turn.
+- The turn-based opener needs a row of its own: one battle start, the rider's opening turn with Standard 6 and Move 3 charged
+  once, one ride, one rider strike, one mount strike, no `opening: lost` line and an end of the turn without input. A second row
+  must let a companion open the battle and show `cause=interrupted` with the rider's actions unspent.
 - `S7-rt-charge` needs the same single strike after the charge ends. The saved-charge case must accept that a save drops the strike.
 
 ## Checklist for the owner
@@ -255,10 +332,20 @@ Use a disposable save. After each step look for the quoted line in the log.
    `restrictedTurn=True` and `mountStrike=issued(…)`. *Fail:* `Mounted player action unavailable: action=MountedCharge` with
    `surprise=True`, a `Mounted charge slot decision` line with `usable=False` before the rider has acted, or a Charge that looks
    usable and does nothing. In the last case the `slot click` and `Charge ownership barrier` lines show where it stopped.
-5. **Opening a turn-based fight.** In turn-based mode, from exploration, try to open the fight with Mounted Charge. *Expected
-   today:* refused with "Charge must wait for the rider's turn in turn-based mode." and one `Mounted player action unavailable:
-   action=MountedCharge` line with `evaluator=NotInCombat; inCombat=False`. If this is what you met before, tell us: it is a
-   different rule from step 4 and is not changed here.
+5. **Opening a turn-based fight.** In turn-based mode, from exploration, select the rider alone and open the fight with Mounted
+   Charge on an enemy that has not noticed you.
+   *In 0.2.26:* refused with "Charge must wait for the rider's turn in turn-based mode."
+   *In a build with section 4:* the battle starts, the rider has the first turn, the mount rides, the rider strikes and the mount
+   attacks once. The game then ends the turn by itself, whatever Auto End Turn says, if the log reads `riderActingSurprise=True`.
+   If it reads `False`, the game gave the first place to somebody else: the turn ends by itself only with Auto End Turn on.
+   The log has four `Mounted charge opening` lines (asked for, joined, waiting, opening turn), of which the last reads
+   `riderStandard=6; riderMove=3`, and step 1's summary. *Fail:* a line with `opening: lost`, a charge that stands still, or a
+   second action for the rider. An action left for the mount is a fault only if the summary reads `mountStrike=issued(…)`.
+   Do the same on foot with the ordinary Charge and compare. Note whether KingmakerBugfixes is loaded: it changes who gets the
+   first turn.
+   Then once more with a companion who has already been ordered to attack another enemy, so that both orders run when the battle
+   begins. *Pass:* either the charge happens as above, or one message says that it was interrupted (`cause=interrupted`) and the
+   rider can charge again on their own turn.
 6. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
    screen and one `Mounted charge target rejected` line with the same reason.
 7. **Interactions.** In the tomb from the report, click each object that did not work, from out of range. Add a lever or button

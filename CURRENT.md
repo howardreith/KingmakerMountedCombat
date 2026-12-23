@@ -4,6 +4,13 @@
 of opportunity while the charge strike was still ending, the mount skipped its attack because the reaction counted as the
 player's newer order. A rider's reaction no longer does that. [Details and checks](docs/CHARGE-INTERACTIONS-SURPRISE.md).
 
+# Opening a turn-based fight with Mounted Charge, 23 December 2026
+
+**Changed in code after 0.2.26 and proven offline, not run in the game.** Unreleased, for review. In turn-based mode Mounted
+Charge can now open a fight from exploration, as the ordinary Charge does: the game starts the battle and gives the rider the
+opening turn, and the charge, the rider's strike and the mount's attack happen in it.
+[Cause, rules, limits and checklist step 5](docs/CHARGE-INTERACTIONS-SURPRISE.md). Only the game can show the real transition.
+
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 
 **Corrected in code and proven offline, not run in the game.** Merged in #123 and released in 0.2.26.

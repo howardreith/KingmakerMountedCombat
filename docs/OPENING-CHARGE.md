@@ -1,7 +1,8 @@
 # Opening Charge on a mounted pair
 
 Later change, 23 December 2026: the surprise-round restriction described below is lifted and the mount attacks once after the
-rider's strike. See [CHARGE-INTERACTIONS-SURPRISE.md](CHARGE-INTERACTIONS-SURPRISE.md).
+rider's strike. See [CHARGE-INTERACTIONS-SURPRISE.md](CHARGE-INTERACTIONS-SURPRISE.md). Its section 4 replaces the refusal of a
+turn-based opener below: the charge now opens the battle. Not released and not run in the game.
 
 ## Completion decision, 22 December 2026 UTC
 

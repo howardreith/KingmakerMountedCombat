@@ -112,7 +112,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
 - **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** after the rider's charge attack the mount makes one
   natural attack with its own Standard action, without the charge bonus, if it can reach. Mounted Charge also works on a
-  turn-based surprise turn. Opening a turn-based fight with it from exploration is still refused.
+  turn-based surprise turn. Opening a turn-based fight with it from exploration is
+  refused in 0.2.26. The [correction](CHARGE-INTERACTIONS-SURPRISE.md) is in the code after it, unreleased and not played.
 - **Rider falls:** a ridden mount that dies, collapses or falls prone throws its rider once (Mobility DC 15; failure
   1d6 and prone) ([0.2.0](RELEASE-NOTES-0.2.0.md)).
 - **Since 0.2.12:** a same-target click after a finished attack is a fresh request with its own answer (A01); terminal

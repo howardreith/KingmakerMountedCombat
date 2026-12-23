@@ -45,6 +45,9 @@ namespace KingmakerMountedCombat.Integration
             internal MountedChargeOpening Opening;
             internal double? WaitStarted;
             internal double LastWaitSample;
+            internal bool TurnBegan;
+            internal bool ShellHeld;
+            internal string Told;
         }
 
         private ChargeOwner chargeOwner;
@@ -221,7 +224,7 @@ namespace KingmakerMountedCombat.Integration
             chargeOwner.PairOwner = relationship.Ownership.FindActive(rider);
             chargeOwner.AdmittedTurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
             if (!rider.IsInCombat && !chargeOwner.AdmittedTurnBased)
-                chargeOwner.Opening = new MountedChargeOpening(Kingmaker.Game.Instance.Player, shell);
+                chargeOwner.Opening = new MountedChargeOpening(Kingmaker.Game.Instance.Player, shell, TurnBasedSettingOn);
         }
 
         // Native AddToQueue runs at once when the slot is free, and that Run interrupts the paired slot: for a live charge it would
@@ -331,7 +334,7 @@ namespace KingmakerMountedCombat.Integration
             // The native Start and Tick guards both run here. The paid child
             // may already be resident when the party enters combat.
             var owner = chargeOwner;
-            if (owner?.Opening != null && command != null && ReferenceEquals(owner.Command, command) && !command.IsStarted)
+            if (owner?.Opening != null && !owner.AdmittedTurnBased && command != null && ReferenceEquals(owner.Command, command) && !command.IsStarted)
             {
                 if (!HasLiveOpeningCharge(owner) || TurnBased.Controllers.CombatController.IsInTurnBasedCombat() || OpeningExpired(owner))
                 {
@@ -508,9 +511,11 @@ namespace KingmakerMountedCombat.Integration
         internal void UpdateChargeCleanup()
         {
             if (ChargeSerializationBusy) return;
+            ForgetOpeningTurn();
             var owner = chargeOwner;
             if (owner == null) { ResumeChargeNativeBoundaries(); return; }
             ObserveChargeProcess(owner.Shell);
+            ExplainInterruptedOpening(owner);
             if (owner.Ownership.CleanupRequested || !settings.EnableMountedCharge || !settings.EnableUnsafeMovementExperiment ||
                 owner.AdmittedTurnBased != TurnBased.Controllers.CombatController.IsInTurnBasedCombat() ||
                 owner.Generation != relationship.MountedPairGeneration || owner.Rider != relationship.Rider || owner.Mount != relationship.Mount ||
