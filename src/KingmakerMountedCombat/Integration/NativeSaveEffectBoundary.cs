@@ -120,7 +120,8 @@ namespace KingmakerMountedCombat.Integration
 
         // X05: the first blow of a battle, struck by or at the party. Party combat begins only once the other side notices,
         // and a blow that is held is never noticed, so waiting for the combat flag would keep the battle from starting.
-        // A spell aimed at a place counts when it harms enemies; aimed at a unit, only when that unit is an enemy.
+        // A spell aimed at a place, or centred on its caster, counts when it harms enemies; aimed at another unit, only when
+        // that unit is an enemy.
         internal static bool OpensBattle(UnitCommand command)
         {
             var executor = command.Executor;
@@ -128,7 +129,7 @@ namespace KingmakerMountedCombat.Integration
             if (executor == null || !executor.IsPlayerFaction && (target == null || !target.IsPlayerFaction)) return false;
             if (command is UnitAttack) return target != null;
             return command is UnitUseAbility cast && cast.Spell != null &&
-                (target != null ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful);
+                (target != null && target != executor ? executor.IsEnemy(target) : cast.Spell.Blueprint.EffectOnEnemy == AbilityEffectOnUnit.Harmful);
         }
 
         // Native reaction debt is charged when Run queues this command, before
