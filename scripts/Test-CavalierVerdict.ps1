@@ -495,7 +495,7 @@ try {
     }
     Refuse 'a producer still running during cold admission' 'missing prior qualified producer' {
         param($b)
-        Edit-Budget { param($j) @($j.entries | Where-Object { $_.selection -clike '*/launch/cav08-plan-own-save-15' })[0].endedUtc = '2026-12-19T12:00:00Z' }
+        Edit-Budget { param($j) @($j.entries | Where-Object { $_.selection -clike '*/launch/cav08-plan-own-save-15' })[0].endedUtc = '2026-12-19T13:30:00Z' }
     }
     Refuse 'an omitted path' '^Q09\.base \(base Paw, real time' { param($b) Set-Unrun $b 'plan/paw-base' }
     Refuse 'an omitted order' '^C12\.base\.Lion \(base Lion' { param($b) foreach ($way in @(@($points | Where-Object { $_.id -ceq 'C12.base.Lion' })[0].shown)) { Set-Unrun $b ([string]@($way)[0]) } }
