@@ -209,6 +209,7 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 | Candidate | `6edd251e` | 19 of 19 stages in 9.47 min, game closed |
 | Candidate, after Pro's review | `840b7b67` | 21 of 21 stages in 12.07 min, game closed |
 | Candidate, final code | `00597dc5` | 21 of 21 stages in 9.07 min, game closed |
+| Candidate, rider's reaction (after 0.2.26) | `5e462059` | 21 of 21 stages in 13.25 min, game closed |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
 
