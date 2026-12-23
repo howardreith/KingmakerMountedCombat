@@ -434,8 +434,8 @@ __SCOPE_TYPE__
         {
             var manager = Game.Instance.SaveManager;
             True(!request.Succeeded && manager.Warnings.Count == 0 && NativeMountedArchiveCommit.CommitCount == 0 && save.Completed == 0, because + ": reported as written");
-            True(save.Failures.Count == 1 && save.Failures[0].StartsWith("Save was not written"), because + ": failures " + string.Join(" | ", save.Failures));
             True(Game.Instance.MainMenu == null, because + ": returned to the main menu: " + Game.Instance.MainMenu);
+            True(save.Failures.Count == 1 && save.Failures[0].StartsWith("Save was not written"), because + ": failures " + string.Join(" | ", save.Failures));
             True(request.Archive == "previous archive" && manager.Saves.Count == 1 && ReferenceEquals(manager.Saves[0], request.Save), because + ": the previous archive or its listing changed");
             True(save.Idle && Admitted() && !LoadingProcess.Instance.LockedNotification, because + ": something stayed held");
         }
@@ -683,7 +683,7 @@ __SCOPE_TYPE__
                 Refused(request, "late stranding");
                 True(attack.IsRunning && Ended.Count == 0, "the header ended a command");
             });
-            Check("a disabled mod ends nothing and saves as native does; enabled again, it ends it once", () =>
+            Check("a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once", () =>
             {
                 var attack = MidSwing(Unit("wyvern")); attack.Executor.Kill(true); save.Enabled = false;
                 var request = save.Request(SaveInfo.SaveType.Quick); Frames(10);
@@ -774,6 +774,28 @@ __SCOPE_TYPE__
                 Frames(10);
                 Refused(request, "header failure"); True(travelled, "the operation queued behind was lost");
                 save.BeforeHeader = null; save.FenceRefused = false; save.Failures.Clear(); save.Snapshot();
+            });
+            Check("a failure after the capture, or while its own error cannot be logged, still restores the previous save", () =>
+            {
+                foreach (var enabled in new[] { true, false })
+                    foreach (var logging in new[] { true, false })
+                    {
+                        Reset(); save.Enabled = enabled; save.logger.Throws = !logging; Action staged = () => throw new InvalidOperationException("staging failed");
+                        save.SaveSnapshotStaged += staged;
+                        var request = save.Request(enabled ? SaveInfo.SaveType.Quick : SaveInfo.SaveType.Auto); Frames(10);
+                        Refused(request, "staging, enabled=" + enabled + ", logging=" + logging);
+                        save.SaveSnapshotStaged -= staged; save.Failures.Clear(); save.Snapshot();
+                    }
+            });
+            Check("a fence lost between admission and the header refuses only that save", () =>
+            {
+                foreach (var type in new[] { SaveInfo.SaveType.Quick, SaveInfo.SaveType.Auto })
+                    for (var frames = 0; frames < (type == SaveInfo.SaveType.Auto ? 3 : 2); frames++)
+                    {
+                        Reset();
+                        var request = save.Request(type); Frames(frames); save.FenceRefused = true; Frames(10);
+                        save.FenceRefused = false; Refused(request, type + " after " + frames + " frame(s)"); save.Failures.Clear(); save.Snapshot();
+                    }
             });
             Check("a failed travel autosave reports once, claims nothing and leaves the area unload queued", () =>
             {

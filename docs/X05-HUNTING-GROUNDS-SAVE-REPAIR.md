@@ -12,8 +12,8 @@ as quoted in the mission. The log itself and the matching save were not availabl
 | Outcome | Verdict |
 |---|---|
 | Saving | Corrected offline. The attack that held every save no longer counts as unfinished once its attacker is finally dead. Not run in the game. |
-| Combat continuity | Corrected offline. Combat that overtakes an exploration save ends its command hold at once and retires the save unwritten, whatever it waited for. Limit: section 5, the opening attack. Not run in the game. |
-| World-map transfer | Not established. The autosave ahead of the area unload waited on the same attack, so the same correction applies to it. No transfer was run. |
+| Combat continuity | Corrected offline. Combat that overtakes an exploration save ends its command hold at once and retires the save unwritten, for good, whatever it waited for. Limit: section 5, the opening attack. Not run in the game. |
+| World-map transfer | Not established. The autosave ahead of the area unload waited on the same attack, so the same correction applies to it. The tests show only that an operation queued behind a refused save stays queued and runs. No area was unloaded and no arrival was observed. |
 | Cold reload | Not established. Commands are not part of a save (engine source). No archive was written or loaded. |
 
 ## 2. Root cause
@@ -36,8 +36,9 @@ waiting when a battle began kept that hold for up to 30 seconds.
 
 **Confidence.** Steps 2 and 3 are confirmed against the installed engine's own types; steps 1 and 4 from scene data and
 engine source. That the wyvern was finally dead in the owner's session is an inference: it is the only state found that
-fits a unit still in the game, a frozen command and an unchanged raw slot, but the log did not record life state. The save
-wait lines now record it. The case is not specific to this scene: any unit killed for good between two hits can strand an attack.
+fits a unit still in the game, a frozen command and an unchanged raw slot, but the log recorded neither life state nor a
+lasting command identity. The save wait lines now record the life state. The case is not specific to this scene: any unit
+killed for good between two hits can strand an attack.
 
 **Cutscene Skip.** It runs whole native controller ticks in native order, so it can move the kill relative to the swing but
 does not create the defect. No change to that mod is proposed. Watching and skipping were not compared in the game.
@@ -49,33 +50,55 @@ does not create the defect. No change to that mod is proposed. Watching and skip
   attack it skips, and nothing visits a finally dead unit's commands again. Living, unconscious and not yet finally dead
   units are unaffected. Launched projectiles, ability processes and mounted attack wrappers keep their protection. No name,
   ID, area, time or visibility is consulted. A live blocker behind a stranded one still holds the save and is the one named.
-- `PinWorldSaveScope`: once the world is accepted at the snapshot barrier, those commands are ended through the native
-  interruption that death skipped. A later resurrection therefore cannot resume hits the save has left out.
-- `DeferNativeSave`: records at request time whether the party is in combat, and in which battle. A save requested outside
-  combat, or in an earlier battle, is retired when combat is running, even if it was still queued while its battle ended.
-  The check precedes both ways into serialization.
+- `RetireStrandedCommands`: once everything else is ready, and while the save still only waits, those commands are ended
+  through the native interruption that death skipped, so a later resurrection cannot resume hits the save has left out.
+  Success is read from the commands themselves. An error while describing, logging or interrupting decides nothing. If one is
+  still resumable, the save is refused before the native routine starts.
+- Ending a command raises native events. The world, the battle and the complete readiness are therefore read again
+  afterwards, once per step. A new projectile, or an attacker revived by a handler, is waited for within the same 30 seconds.
+- `PinWorldSaveScope`: the snapshot barrier ends nothing. It verifies the same readiness, stranded commands included, and
+  refuses the save if anything changed since the wait. Orders stay held until the writer's first step, so no
+  ordinary order can start in the rest of the tick that admits a save.
+- **What a refusal at the barrier does.** Kingmaker 2.1.7b rethrows from the header block of `SaveRoutine`; it does not
+  swallow the error, as an old comment here and the review assumed. The loading queue answers an unknown error by dropping
+  every queued operation, an area unload included, and returning to the main menu. Any failure while Mounted Combat prepares
+  its part of a save now retires only that save, and `NativeRefusedSaveRecovery` puts the previous save back in the game's
+  list and clears the "saving" notice, as the game's own worker does when a write fails. The previous archive is not touched.
+- `DeferNativeSave`: each request remembers how many battles had begun. A battle that begins later overtakes it for good,
+  queued or active, even if that battle is over before the request is looked at again. Party combat events, new requests and
+  the command hold all report to the same count. This is checked until the snapshot is captured. A save requested in the
+  current battle stays valid, and a writer that has started is never cancelled.
 - `NativeDeferredSave.HoldsCommands`: the command hold ends on the same tick as combat starts; the queue retires the save on
   its next step. The player sees "Save was not written: combat began while it waited for …".
-- Save wait lines add the executor's life state. The barrier logs each command it ends.
+- **Mod disabled.** Nothing is ended, held or waited for. A save requested during an unfinished attack, spell or projectile is
+  still refused, as before, but it no longer returns to the main menu: the player sees why and can save again.
+- Save wait lines add the executor's life state. Each retirement logs how many commands ended and how many are still stranded.
 
 Unchanged: the 30-second bound, refusals for menus, dialogs, cutscenes and loading screens, combat saves in their own
 battle, and the save format.
 
 ## 4. Evidence (offline, induced stalls)
 
-| Check | Base `fd80fb12` | Candidate |
-|---|---|---|
-| Deferred wait, queue adapter and command hold (production code, fake world) | 20 of 27 pass | 27 of 27 |
-| Production predicate, scan and barrier retirement over a modelled engine | 2 of 9 pass | 9 of 9 |
-| Real native types: death interruption, controller gates, predicate, retirement, real queue adapter | fails at "a finally dead unit's stranded attack no longer holds the save" | 254 of 254 |
-| Production mutations | not selected | 20 of 20 caught |
-| Readiness equivalence, 1,024 states | not selected | 0 differences |
+| Check | Base `fd80fb12` | Reviewed `af4108c6` | This revision |
+|---|---|---|---|
+| Deferred wait, queue adapter and command hold (production code, fake world) | 23 of 36 pass | 30 of 36 | 36 of 36 |
+| Whole save route: wrapper, wait, retirement, header hook, barrier, release (production code, modelled engine, real files) | 5 of 37 pass | 13 of 37 | 37 of 37 |
+| Real native types: death interruption, controller gates, retirement, queue adapter, header rethrow, save list recovery | fails at the stranded attack | not selected | 261 of 261 |
+| Production mutations | not selected | not selected | 46 of 46 caught |
+| Readiness equivalence, 1,024 states | not selected | not selected | 0 differences |
+| Chunk7 save-boundary adapter | 86 of 86 | 86 of 86 | 86 of 86 |
 
-Repeat the before/after with `scripts\Test-DeferredSaveWait.ps1 -ProductionCommit <commit>`.
+Repeat the before/after with `scripts\Test-DeferredSaveWait.ps1 -ProductionCommit <commit>`. For the three commits in
+`tests/DeferredSaveWait/ExpectedBaselines.json` it passes only if exactly the recorded cases fail. Every run must print one
+verdict for each recorded case name, and a summary and exit code that agree. `source-receipt.json` records the commit and,
+for every input compiled, its Git blob and hash.
 
-Review round 1's two defects reproduce on the first repair commit `a32664d2` (4 of the 36 cases in the first two rows fail
-there). The Chunk7 save-boundary adapter passes 86 of 86 on `6fb75f4a`, as on `v0.2.24`. The Fast tier with
-`Test-SaveDoorLockFocused.ps1` passed 4 of 4 on `a32664d2`. Its result on the final head is in the pull request.
+The reviewer's own patch, run here unchanged on `af4108c6`, gives their result: 45 cases, 9 failed. All nine are now in the two
+suites above and pass; the six snapshot cases run through the whole route instead of the barrier alone. Manual, Quick and Auto
+requests are each built as such. Enabled, disabled and re-enabled saves go through the real wrapper and header hook.
+
+On `fd80fb12` some cases fail only because the original stall comes first, so that column shows the defect, not each title.
+The engine, worker and event timing are modelled. No case dispatches an area load.
 
 ## 5. Not established
 
@@ -87,9 +110,18 @@ there). The Chunk7 save-boundary adapter passes 86 of 86 on `6fb75f4a`, as on `v
   orders from stealth while a save waits is therefore still held, as before, until the save ends, the enemy notices, or 30
   seconds pass.
 - **Dropped travel autosave.** If combat begins while the autosave before an area exit waits, that autosave is dropped at
-  once and the area still unloads. Before, it blocked for up to 30 seconds and was then dropped the same way.
+  once and the unload stays queued behind it. Before, it blocked for up to 30 seconds and was then dropped the same way. The
+  tests show the queue only, with a stand-in for the unload.
 - **Possible extra pause.** Ending a dead caster's stranded spell raises the native end event, so a player with "pause when a
   spell is interrupted" enabled can see one pause at the save.
+- **Reaction in the admitting tick.** An attack of opportunity is never held. If one starts in the rest of the tick that admits a
+  save, that save is refused with a message, and saving again works.
+- **Unloading the mod.** If Mounted Combat is unloaded while a save still waits behind another loading operation, that save would
+  fail inside the native queue. Older for enabled saves, new for a disabled mod. Found by source reading only.
+- **Isolated automation.** A save refused at the header keeps its write lease in the run-scoped save isolation. Fix that before
+  planning a guarded run that refuses a save there and then saves again. Ordinary play takes no lease.
+- **List recovery.** The step that restores the save list runs in the tests on the game's own types, and the private fields are
+  bound to the installed game. The surrounding lock, the ironman descriptor and the notice were only read.
 - **Mounted wrapper after an internal error.** A mounted attack stays protected because its pair's death cleanup ends it. If
   Mounted Combat itself threw just after issuing the attack, and that rider or mount was then killed for good mid-swing, the
   wrapper could still hold saves. Found by source reading, not reproduced, and older than this change. No test here runs
@@ -99,14 +131,30 @@ there). The Chunk7 save-boundary adapter passes 86 of 86 on `6fb75f4a`, as on `v
 
 ### Review
 
-An independent Claude reviewer, not Codex, read the engine source and ran its own probes.
+Independent Claude reviewers, not Codex, read the engine source and ran their own probes.
 
 - **Round 1, `a32664d2`: not ready.** A save queued in one battle could hold or enter the next one, and a finally dead unit's
-  queued reaction or held touch still blocked saves. The tests had fixed the second behaviour in place. All corrected.
-- **Round 2, `6fb75f4a`: ready, no blocking finding.** Two low items, both covered by the mounted wrapper limit above.
+  queued reaction or held touch still blocked saves. All corrected.
+- **Round 2, `6fb75f4a`: ready.** Two low items, both covered by the mounted wrapper limit above.
+- **Pro review R1, `af4108c6`: changes requested.** A failed interruption could still authorize a save; native events could
+  invalidate the last readiness check; an overtaken save could resume after the battle; a disabled mod still ended commands;
+  and the comparison receipt, exit path and request types were weak. All corrected, as described in sections 3 and 4.
+- **Round 3, `2c03c2cd`: not ready.** Two reviewers, one for the product code and one for the tests. Both found that a disabled
+  mod's save could still return to the main menu. They also found a gap of one tick after a save is admitted, other header
+  failures that ended the session, and weak spots in the new tests. All corrected.
+- **Round 4, `929bb7c3`: ready.** Neither reviewer found a blocking defect. The low items are in the limits above. The
+  tests reviewer named three product lines without a test; those cases were added afterwards and pass, with no product change.
 
 ## 6. Next step
 
 Owner: supply a disposable copy of the reported save, approve a guarded run, or play the reproduction on a copy with a
-private build. In the log, look for `Mounted save barrier ended 1 command(s) a finally dead unit could no longer finish`. That line
-confirms the cause in play. If a save still waits, its line now names the blocker's life state.
+private build. Compare the watched and the skipped scene separately. Then make a quicksave and a manual save in a new slot,
+fight and open a door without pressing Esc, travel until the next area is reached, and load a save cold.
+
+No single log line proves recovery. Correlate, for one save request:
+
+1. `Mounted save wait: a finally dead unit's commands ended=N of N; stillStranded=0`, with the actor and target named in it.
+2. The end of that same request as completed, and the new archive on disk.
+3. For travel, the area unload and the arrival after it.
+
+If a save still waits, its line names the blocker and its life state.

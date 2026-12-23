@@ -62,7 +62,7 @@
       "a world unsettled between the wait and the header refuses only that Manual save",
       "a world unsettled between the wait and the header refuses only that Auto save",
       "a stranded attack that appears after the wait is never ended at the header, only refused",
-      "a disabled mod ends nothing and saves as native does; enabled again, it ends it once",
+      "a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once",
       "a mod disabled while a save waits ends nothing and that save still completes",
       "a world replaced, or a battle begun, by a command's end refuses the save before it starts",
       "a disabled mod's save refused during a live effect costs only that save, and the next one is written",
@@ -73,6 +73,8 @@
       "a battle that begins once the snapshot is captured cancels nothing",
       "any failure while Mounted Combat prepares its part refuses only that save, fence=False",
       "any failure while Mounted Combat prepares its part refuses only that save, fence=True",
+      "a failure after the capture, or while its own error cannot be logged, still restores the previous save",
+      "a fence lost between admission and the header refuses only that save",
       "a failed travel autosave reports once, claims nothing and leaves the area unload queued"
     ]
   },
@@ -113,7 +115,7 @@
         "stranded: a world unsettled between the wait and the header refuses only that Manual save",
         "stranded: a world unsettled between the wait and the header refuses only that Auto save",
         "stranded: a stranded attack that appears after the wait is never ended at the header, only refused",
-        "stranded: a disabled mod ends nothing and saves as native does; enabled again, it ends it once",
+        "stranded: a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once",
         "stranded: a mod disabled while a save waits ends nothing and that save still completes",
         "stranded: a world replaced, or a battle begun, by a command's end refuses the save before it starts",
         "stranded: a disabled mod's save refused during a live effect costs only that save, and the next one is written",
@@ -122,7 +124,9 @@
         "stranded: a battle that begins after a save is admitted refuses it up to the snapshot, already over=False",
         "stranded: a battle that begins after a save is admitted refuses it up to the snapshot, already over=True",
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=False",
-        "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True"
+        "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
+        "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
+        "stranded: a fence lost between admission and the header refuses only that save"
       ]
     },
     "a32664d2fd9028d4de4733ae348c8d2178887ccc": {
@@ -150,7 +154,7 @@
         "stranded: a world unsettled between the wait and the header refuses only that Manual save",
         "stranded: a world unsettled between the wait and the header refuses only that Auto save",
         "stranded: a stranded attack that appears after the wait is never ended at the header, only refused",
-        "stranded: a disabled mod ends nothing and saves as native does; enabled again, it ends it once",
+        "stranded: a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once",
         "stranded: a mod disabled while a save waits ends nothing and that save still completes",
         "stranded: a world replaced, or a battle begun, by a command's end refuses the save before it starts",
         "stranded: a disabled mod's save refused during a live effect costs only that save, and the next one is written",
@@ -159,7 +163,9 @@
         "stranded: a battle that begins after a save is admitted refuses it up to the snapshot, already over=False",
         "stranded: a battle that begins after a save is admitted refuses it up to the snapshot, already over=True",
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=False",
-        "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True"
+        "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
+        "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
+        "stranded: a fence lost between admission and the header refuses only that save"
       ]
     },
     "af4108c6d7116d011b439f2575fdfc4426721784": {
@@ -183,7 +189,7 @@
         "stranded: a world unsettled between the wait and the header refuses only that Manual save",
         "stranded: a world unsettled between the wait and the header refuses only that Auto save",
         "stranded: a stranded attack that appears after the wait is never ended at the header, only refused",
-        "stranded: a disabled mod ends nothing and saves as native does; enabled again, it ends it once",
+        "stranded: a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once",
         "stranded: a mod disabled while a save waits ends nothing and that save still completes",
         "stranded: a world replaced, or a battle begun, by a command's end refuses the save before it starts",
         "stranded: a disabled mod's save refused during a live effect costs only that save, and the next one is written",
@@ -192,7 +198,9 @@
         "stranded: a battle that begins after a save is admitted refuses it up to the snapshot, already over=False",
         "stranded: a battle that begins after a save is admitted refuses it up to the snapshot, already over=True",
         "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=False",
-        "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True"
+        "stranded: any failure while Mounted Combat prepares its part refuses only that save, fence=True",
+        "stranded: a failure after the capture, or while its own error cannot be logged, still restores the previous save",
+        "stranded: a fence lost between admission and the header refuses only that save"
       ]
     }
   }

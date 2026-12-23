@@ -307,7 +307,7 @@ $strandedMutations = @(
     @{ id = 'S12-disabled-mod-ends-commands'; file = 'defer'; old = 'if (!Enabled) return false;'; new = ';'
        cases = @('a mod disabled while a save waits ends nothing and that save still completes') }
     @{ id = 'S13-disabled-mod-refuses-stranded'; file = 'defer'; old = 'if (!readiness.Ready || !Enabled) return readiness;'; new = 'if (!readiness.Ready) return readiness;'
-       cases = @('a disabled mod ends nothing and saves as native does; enabled again, it ends it once') }
+       cases = @('a disabled mod leaves a stranded attack alone and saves past it; enabled again, it ends it once') }
     @{ id = 'S23-only-the-first-unit-verified'; file = 'defer'; old = 'var command = NativeSaveEffectBoundary.StrandedCommands(unit).FirstOrDefault();'; new = 'if (!ReferenceEquals(unit, Game.Instance.State.Units.First())) break; var command = NativeSaveEffectBoundary.StrandedCommands(unit).FirstOrDefault();'
        cases = @('a stranded attack that appears after the wait is never ended at the header, only refused') }
     @{ id = 'S24-stranded-not-verified-after-retirement'; file = 'defer'; old = 'EvaluateSnapshotReadiness();'; new = 'EvaluateSaveEffects();'
@@ -316,6 +316,12 @@ $strandedMutations = @(
        cases = @('every finally dead unit and every command of each is ended, or the save is refused') }
     @{ id = 'S26-pairs-not-suspended'; file = 'world'; old = 'owner.SaveSerializationSuspended = true;'; new = ';'
        cases = @('every pair is suspended for the snapshot and released after it') }
+    @{ id = 'S27-late-header-failure-not-recovered'; file = 'service'; old = 'if (scope.HeaderRefused) scope.'; new = 'if (scope.Json == null) scope.'
+       cases = @('a failure after the capture, or while its own error cannot be logged, still restores the previous save') }
+    @{ id = 'S28-header-error-log-not-contained'; file = 'service'; old = 'try { logger.Exception("Mounted Combat could not prepare its part of a save", error); } catch { }'; new = 'logger.Exception("Mounted Combat could not prepare its part of a save", error);'
+       cases = @('a failure after the capture, or while its own error cannot be logged, still restores the previous save') }
+    @{ id = 'S29-lost-fence-reaches-the-main-menu'; file = 'defer'; old = 'throw new CompletedSaveFailureException("Save was not written: charge'; new = 'throw new InvalidOperationException("Save was not written: charge'
+       cases = @('a fence lost between admission and the header refuses only that save') }
     @{ id = 'S14-header-trusts-the-wait'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready || !AcquireWorldSaveFence(scope))'; new = 'if (!AcquireWorldSaveFence(scope))'
        cases = @('a world unsettled between the wait and the header refuses only that Quick save', 'a stranded attack that appears after the wait is never ended at the header, only refused') }
     @{ id = 'S15-header-skips-stranded'; file = 'world'; old = 'if (!EvaluateSnapshotReadiness().Ready ||'; new = 'if (!SaveEffectsReady() ||'
