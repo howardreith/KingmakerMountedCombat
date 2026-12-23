@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-The current release is `v0.2.23` (2026-12-21, [notes](RELEASE-NOTES-0.2.23.md)); its package identity (ZIP and DLL
-SHA-256, MVID, commit) is on its GitHub release. Every release from 0.2.0 to 0.2.23 has assembly version 0.1.0.0, and a
+For [0.2.24](RELEASE-NOTES-0.2.24.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.24 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -106,6 +106,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Attacks:** ordinary clicks, native attacks and Haste, retargeting on a kill, Stop and Hold. A turn-based attack
   order the game ends before it starts is dropped once with a message and is not retried; an actor that cannot act is
   refused up front, and only that actor is judged ([0.2.11](RELEASE-NOTES-0.2.11.md)).
+- **Since [0.2.24](RELEASE-NOTES-0.2.24.md)** the rider's selected melee attack survives a rejected path preview
+  long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
 - **Rider falls:** a ridden mount that dies, collapses or falls prone throws its rider once (Mobility DC 15; failure
@@ -115,6 +117,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 
 ### Real-time combat
 
+- **Since [0.2.24](RELEASE-NOTES-0.2.24.md)** the horse holds its heading when turning would carry a rider
+  inside Proper Flanking 2's minimum reach during an ordinary melee attack. The rider can still aim.
+  An opening Mounted Charge already accepted before combat can start after initiative, including on unpause.
 - A rider's attack order that the rider cannot carry out **waits natively** until the rider can act; the mount does not
   attack in the rider's place for that order. Native interrupts the attacks of a `CanNotAttack` actor. This is intended
   and unchanged ([0.2.11](RELEASE-NOTES-0.2.11.md), [Sprint 6 A04](KNOWN-ISSUES-SPRINT6-HANDOFF.md#a04--automatic-proposal-churn-established-corrected)).
@@ -281,7 +286,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.23 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.24 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |

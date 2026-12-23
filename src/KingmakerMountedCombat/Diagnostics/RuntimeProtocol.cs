@@ -156,7 +156,8 @@ namespace KingmakerMountedCombat.Diagnostics
             run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
-        internal static bool Foundation(string run, CavalierColdSource cold) =>
+        // The four ordinary attack controls keep their own reviewed foundation rule. No other run inherits it.
+        internal static bool Foundation(string run, CavalierColdSource cold) => OrdinaryRun(run) ? AttackFoundation(run, cold) :
             cold?.ProducerRunId == (CleanWriter(run) ? "cav08-minimal-horse-02" : "cav02-foundation-horse-01") &&
             cold.Manual?.Sha256 == FoundationHash(run);
         internal bool OwnSave => Scenario == CavalierPlanScenario && OwnWriter(RunId);
@@ -165,6 +166,17 @@ namespace KingmakerMountedCombat.Diagnostics
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
+        internal static bool OrdinaryRun(string run) => run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
+            run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";
+        internal static bool AttackFoundation(string run, CavalierColdSource source)
+        {
+            if (OrdinaryRun(run))
+                return source?.ProducerRunId == "cav08-minimal-horse-02" &&
+                    source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
+            return source?.ProducerRunId == "cav02-foundation-horse-01" &&
+                source.Manual?.Sha256 == "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
+        }
+
         internal static bool IsDeclaredCavalierCombat(string scenario, string run)
         {
             if (scenario == CavalierChallengeFixtureScenario) return run == "cav02-challenge-fixture-01" || run == "cav02-challenge-fixture-02";

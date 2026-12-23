@@ -122,6 +122,64 @@ namespace KingmakerMountedCombat.Diagnostics
         private static int Identity(object value) => value == null ? 0 : RuntimeHelpers.GetHashCode(value);
         private static object Field(object value, string name) => value?.GetType().GetField(name, Flags)?.GetValue(value);
 
+        // UpdateActionPredictions clears its temporary commands on return. Its
+        // native event supplies the selected command before disposal. Subscribe
+        // for one existing prediction only, never for IgnoreClick or dispatch.
+        private sealed class Preview : Kingmaker.PubSubSystem.ICombatUpdateActionPredictions
+        {
+            internal TurnController Turn;
+            internal string Target, Executor;
+            internal bool Conflict;
+            internal int Events;
+
+            public void ClearPrediction()
+            {
+                if (Events != 0) Conflict = true;
+                Target = Executor = null;
+            }
+
+            public void ActionPrediction(UnitCommand command, Kingmaker.TurnBasedMode.ActionsState state,
+                Kingmaker.TurnBasedMode.PathVisualizer.VisualPathElement element)
+            {
+                Events++;
+                var attack = command as UnitAttack;
+                var target = attack?.Target?.UniqueId;
+                var executor = attack?.Executor?.UniqueId;
+                if (attack == null || attack.GetType() != typeof(UnitAttack) || target == null || executor == null ||
+                    !ReferenceEquals(Game.Instance.TurnBasedCombatController.CurrentTurn, Turn) ||
+                    !ReferenceEquals(state, Turn.ActionsStates) ||
+                    (Target != null && (Target != target || Executor != executor))) Conflict = true;
+                Target = target;
+                Executor = executor;
+            }
+        }
+
+        internal static JObject CapturePreview(TurnController turn, NativeOrdinaryAttackInput input)
+        {
+            var selected = new Preview { Turn = turn };
+            using (Kingmaker.PubSubSystem.EventBus.Subscribe(selected)) input.Predict(turn);
+            var actions = turn.ActionsStates;
+            var point = actions.ApproachPoint;
+            var preview = Kingmaker.TurnBasedMode.PathVisualizer.Instance;
+            var path = (Field(preview, "m_CurrentPath") as Pathfinding.Path)?.vectorPath;
+            float metres = 0f;
+            if (path != null)
+                for (int i = 1; i < path.Count; i++) metres += Vector3.Distance(path[i - 1], path[i]);
+            return new JObject
+            {
+                ["highlighted"] = (Field(turn, "m_HighlightedUnit") as UnitEntityData)?.UniqueId,
+                ["target"] = selected.Target, ["executor"] = selected.Executor,
+                ["events"] = selected.Events, ["conflict"] = selected.Conflict,
+                ["point"] = new JArray(point.x, point.y, point.z),
+                ["move"] = actions.Move?.PredictedMoveDistance,
+                ["step"] = actions.FiveFootStep?.PredictedMoveDistance,
+                ["overused"] = actions.Overused, ["outOfRange"] = actions.IsOutOfRange,
+                ["pathPending"] = Field(preview, "m_RequestedPath") != null,
+                ["points"] = path?.Count, ["metres"] = path == null ? (float?)null : metres,
+                ["frame"] = Time.frameCount
+            };
+        }
+
         private void Record(string boundary, UnitEntityData actor, UnitCommand command = null, string detail = null)
         {
             if (caseId == null || !Owns(actor)) return;

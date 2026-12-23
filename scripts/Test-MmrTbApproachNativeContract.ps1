@@ -55,8 +55,134 @@ $pathCheck = MemberAt 0x06007018
 Check ($pathCheck.Name -ceq 'IsCurrentPathForPoint' -and $pathCheck.DeclaringType.Name -ceq 'PathVisualizer') 'MMR-02: 06007018 is PathVisualizer.IsCurrentPathForPoint'
 $ignoreTokens = IlTokens $ignore
 Check ($ignoreTokens.ContainsKey(0x06007018)) 'MMR-02: native IgnoreClick drops a click whose visualized path does not end within the predicted approach radius'
+# Execute the installed last decision in IgnoreClick. A non-forced, in-budget path with no points
+# uses the supplied unit position. A nonempty path uses the final waypoint.
+$visual = New-Native $pathCheck.DeclaringType
+$vector = $pathCheck.GetParameters()[0].ParameterType
+$point = [Activator]::CreateInstance($vector)
+$rider = [Activator]::CreateInstance($vector)
+$rider.x = 2.07
+$points = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($vector))
+$pathType = $pathCheck.DeclaringType.GetField('m_CurrentPath',$any).FieldType
+$ordinary = New-Native ($pathType.Assembly.GetType('Pathfinding.ABPath',$true))
+SetField $ordinary $pathType 'vectorPath' $points
+SetField $visual $pathCheck.DeclaringType 'm_CurrentPath' $ordinary
+# The rejection calls a Unity-only diagnostic sink. Suppress only that void log in this detached test process.
+$log = $module.ResolveMethod([BitConverter]::ToInt32($pathCheck.GetMethodBody().GetILAsByteArray(),158))
+Check ($log.DeclaringType.Name -ceq 'UberDebug' -and $log.Name -ceq 'Log' -and $log.ReturnType -eq [void]) 'Crowded: refusal diagnostic sink'
+$h12 = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager\0Harmony12.dll'))
+$hi = $h12.GetType('Harmony12.HarmonyInstance',$true)
+$hm = $h12.GetType('Harmony12.HarmonyMethod',$true)
+$isolated = $hi.GetMethod('Create').Invoke($null,@('kmc.detached.path-diagnostic'))
+Add-Type -TypeDefinition 'public static class DetachedPathLog { public static int Calls; public static bool Skip() { Calls++; return false; } }'
+$prefix = [Activator]::CreateInstance($hm, @([DetachedPathLog].GetMethod('Skip')))
+[void]$isolated.Patch($log,$prefix,$null,$null)
+try {
+    function Current-Path([single]$Radius) { $pathCheck.Invoke($visual, @($rider,$point,$Radius)) }
+    Check (-not (Current-Path 1.6096) -and [DetachedPathLog]::Calls -eq 1) 'Crowded B2: native path gate rejects the rider radius on an empty path'
+    Check (Current-Path 2.071) 'Crowded B2: native path gate accepts the supported mounted executor radius at the same pose'
+    $end = [Activator]::CreateInstance($vector)
+    $end.x = 1.5
+    $points.Add($end)
+    Check ((Current-Path 1.6096) -and [DetachedPathLog]::Calls -eq 1) 'Crowded B2: a path ending inside rider reach passes native even from the same origin'
+}
+finally { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
+
 $patches = KmcType 'KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods'
-Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null -ne $patches.GetMethod('PairedIgnoreClickPrefix', $any)) 'MMR-02: the product carries the IgnoreClick prefix and the read-only drop-diagnostic postfix'
+$encounterType = KmcType 'KingmakerMountedCombat.Diagnostics.CrowdedEncounterObserver'
+foreach ($boundary in @(
+    (GameType 'Kingmaker.Controllers.Clicks.IClickEventHandler').GetMethod('OnClick',$any)
+    (GameType 'Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler').GetMethod('OnClick',$any)
+    $patches.GetMethod('DispatchStoredClick',$any)
+    $encounterType.GetMethod('Dispatch',$any)
+    $encounterType.GetMethod('Handler',$any)
+)) {
+    $parameters = $boundary.GetParameters()
+    Check ($parameters[-2].Name -ceq 'simulate' -and $parameters[-1].Name -ceq 'muteEvents' -and
+        $parameters[-2].ParameterType -eq [bool] -and $parameters[-1].ParameterType -eq [bool]) (
+        'Crowded simulation and mute flag binding on ' + $boundary.DeclaringType.FullName + '.' + $boundary.Name)
+}
+Check ($null -ne $patches.GetMethod('PairedIgnoreClickPostfix', $any) -and $null -ne $patches.GetMethod('PairedIgnoreClickPrefix', $any)) 'MMR-02: the product carries the IgnoreClick prefix and decision helper'
+# Exercise the real temporary-command method under the installed Harmony in
+# this process only. Never invoke the click, simulate input or launch the game.
+$transpile = $patches.GetMethod('PairedIgnoreClickTranspiler',$any)
+$dropPrefix = [Activator]::CreateInstance($hm,@($patches.GetMethod('PairedIgnoreClickPrefix',$any)))
+$dropBody = [Activator]::CreateInstance($hm,@($transpile))
+# The unpatched method calls Unity internal calls that cannot be JIT-compiled
+# in desktop CLR. As for TickApproaching below, build and read the replacement
+# while keeping the original entry point untouched in this detached process.
+$lib = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityModManager/0Harmony.dll'))
+$boundary = $hi.GetMethod('Create').Invoke($null,@('kmc.detached.ignore-boundary'))
+Add-Type -TypeDefinition 'public static class KmcIgnoreBoundary { public static System.Reflection.MethodBase Target; public static int Count; public static bool Skip(System.Reflection.MethodBase method) { if (method != Target) return true; Count++; return false; } }'
+[KmcIgnoreBoundary]::Target = $ignore
+$detour = $lib.GetType('HarmonyLib.PatchTools',$true).GetMethod('DetourMethod',$any)
+$skip = [Activator]::CreateInstance($hm,@([KmcIgnoreBoundary].GetMethod('Skip')))
+try {
+    [void]$boundary.Patch($detour,$skip,$null,$null)
+    [void]$isolated.Patch($ignore,$dropPrefix,$null,$dropBody)
+    Check ([KmcIgnoreBoundary]::Count -eq 1) 'Crowded: Harmony12 builds the installed IgnoreClick replacement without connecting a Unity entry point'
+    $processor = $lib.GetType('HarmonyLib.PatchProcessor',$true)
+    $current = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetCurrentInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 3 })[0]
+    $body = @($current.Invoke($null,@($ignore,[int]::MaxValue,$null)))
+    $calls = @($body | Where-Object { $_.operand -is [Reflection.MethodInfo] } | ForEach-Object { $_.operand.Name })
+    Check (@($calls | Where-Object { $_ -ceq 'CaptureClickAttack' }).Count -eq 1 -and
+        @($calls | Where-Object { $_ -ceq 'PairedIgnoreClickPostfix' }).Count -eq 4 -and
+        ($calls -join ',') -cmatch 'SimulateClick,.*CaptureClickAttack,get_ApproachPoint,get_ApproachRadius,Dispose,.*IsCurrentPathForPoint,Log,PairedIgnoreClickPostfix') 'Crowded: read back one selected command before disposal, with the decision after native path validation'
+    $original = @($processor.GetMethods() | Where-Object { $_.Name -ceq 'GetOriginalInstructions' -and $_.IsStatic -and $_.GetParameters().Count -eq 2 })[0]
+    $source = @($original.Invoke($null,@($ignore,$null)))
+    $ci = $transpile.GetParameters()[0].ParameterType.GetGenericArguments()[0]
+    $tick = (GameType 'Kingmaker.Controllers.Clicks.PointerController').GetMethod('Tick',$any)
+    $stored = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($ci))
+    foreach ($instruction in $original.Invoke($null,@($tick,$null))) {
+        $stored.Add([Activator]::CreateInstance($ci,@($instruction.opcode,$instruction.operand)))
+    }
+    $gen = [Reflection.Emit.DynamicMethod]::new('tick',[void],[type[]]@()).GetILGenerator()
+    $physical = @($patches.GetMethod('PointerTickTranspiler',$any).Invoke($null,@($stored,$gen)))
+    Check (@($physical | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Name -ceq 'DispatchStoredClick' }).Count -eq 1) 'Crowded: installed physical Tick checks its actual stored handler and target'
+    foreach ($mutation in 'none','short-circuit','foreign-veto','wrong-branch','duplicate-path') {
+        $list = [Activator]::CreateInstance([Collections.Generic.List[object]].GetGenericTypeDefinition().MakeGenericType($ci))
+        $gen = [Reflection.Emit.DynamicMethod]::new('test',[void],[type[]]@()).GetILGenerator()
+        # Synthetic labels must not alias those read from the installed method.
+        for ($j=0; $j -lt $source.Count; $j++) { [void]$gen.DefineLabel() }
+        $checkPath=$gen.DefineLabel()
+        $veto=$gen.DefineLabel()
+        foreach ($ins in $source) {
+            $copy = [Activator]::CreateInstance($ci,@($ins.opcode,$ins.operand))
+            foreach ($label in $ins.labels) { $copy.labels.Add($label) }
+            if ($mutation -ceq 'short-circuit') {
+                if ($ins.operand -eq $pathCheck) {
+                    # Leave the original receiver and arguments on the fall-through check.
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Ldc_I4_0,$null)))
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Brtrue,$checkPath)))
+                    for ($j=0; $j -le $pathCheck.GetParameters().Count; $j++) {
+                        $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Pop,$null)))
+                    }
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Ldc_I4_1,$null)))
+                    $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Br,$veto)))
+                    $copy.labels.Add($checkPath)
+                }
+                if ([object]::ReferenceEquals($ins,$source[-1])) { $copy.labels.Add($veto) }
+            }
+            if ($ins.operand -eq $pathCheck -and $mutation -ceq 'duplicate-path') { $list.Add($copy) }
+            if ($list.Count -eq $source.Count - 6 -and $mutation -ceq 'wrong-branch') { $copy.operand=$gen.DefineLabel(); $copy.opcode=[Reflection.Emit.OpCodes]::Brfalse }
+            if ($list.Count -eq $source.Count - 3 -and $mutation -ceq 'foreign-veto') {
+                $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::Ldc_I4_0,$null)))
+                $list.Add([Activator]::CreateInstance($ci,@([Reflection.Emit.OpCodes]::And,$null)))
+            }
+            $list.Add($copy)
+        }
+        $result = @($transpile.Invoke($null,@($list,$gen)))
+        $captures = @($result | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Name -ceq 'CaptureClickAttack' }).Count
+        Check ($(if($mutation -ceq 'none') { $captures -eq 1 } else { $captures -eq 0 -and $result.Count -eq $list.Count })) "Crowded: exact path decision required ($mutation)"
+    }
+}
+finally {
+    try { $isolated.UnpatchAll('kmc.detached.path-diagnostic') }
+    finally {
+        $boundary.UnpatchAll('kmc.detached.ignore-boundary')
+        [KmcIgnoreBoundary]::Target = $null
+    }
+}
 # ---- PR-2 (review R7-F4): the installed movement-limit contract -----------------------------------------------------------
 $turnType = GameType 'TurnBased.Controllers.TurnController'
 $select = $turnType.GetMethod('TrySelectMovementLimit', $any)

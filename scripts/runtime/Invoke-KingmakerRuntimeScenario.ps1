@@ -474,6 +474,7 @@ if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','
 # leaves, the Manual pinned by the caller. Checked before admission and again under the lock before its ordinary copy is made.
 . (Join-Path $PSScriptRoot 'CavalierColdSource.ps1')
 . (Join-Path $PSScriptRoot 'CavalierCombatFixture.ps1')
+$ordinaryProfile=Test-KmcOrdinaryProfile $RunId $Scenario ([bool]$BaseGameOnly) ($PSBoundParameters.ContainsKey('RetainedDependencySelectionPath'))
 $cavalierColdSource=$null
 $cavalierPublicSource=$null
 if($isCavalierPublic){
@@ -486,7 +487,7 @@ if($isCavalierPublic){
 # The reviewed native plan of this run (scripts/runtime/CavalierPlan.ps1): read, validated and hashed before admission, and again under the lock.
 $cavalierPlanSelection=if([string]$Scenario -ceq 'cavalier-plan'){Get-KmcCavalierPlanSelection $RunId}else{$null}
 if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')){
-    if(($BaseGameOnly-and-not$isCavalierMinimalOwn)-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
+    if(($BaseGameOnly-and-not$isCavalierMinimalOwn-and-not$ordinaryProfile)-or$isObserver-or$isManualReview-or$SaveAccessAllowed-or-not$PSBoundParameters.ContainsKey('PersistenceSourceRunId')-or-not$PSBoundParameters.ContainsKey('ExpectedPersistenceSourceSha256')){
         throw 'The Cavalier isolated-cold scenario needs the KMC product, no save access, and exactly its producer run and pinned Manual hash.'
     }
     if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=600}
@@ -1028,7 +1029,7 @@ try{
     }
     $combinedStatePath=New-KmcRunTransactionState -Lock $lock -Mode $(if($isSaveBacked){'save-backed-v3-suite'}else{'no-save-v1'}) `
         -LiveModsRoot $liveMods -SaveRoot $saveRoot -StateRoot $runtimeState -ModsBefore $beforeMods -SavesBefore $beforeSaves `
-        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal -or $isCavalierMinimalOwn)) @startupBinding @suiteBinding
+        -StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal -or $isCavalierMinimalOwn -or $ordinaryProfile)) @startupBinding @suiteBinding
     if($isCavalierPublic){
         # Asked again in full, and from here on only what was read under the lock is used.
         $heldPublicSource=Get-KmcPublicAdmission $repoRoot $PackagePath $manifest ([string]$intake.requestedLayout.kingmakerInstallDir) $labRoot (Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')).Record $Scenario $PersistenceSourceRunId $ExpectedPersistenceSourceSha256 $RunId

@@ -33,6 +33,8 @@ $adapterPath=Join-Path $integration 'MountedMovementStateAdapter.cs';$adapter=[I
 $controllerPath=Join-Path $integration 'MountedCombatController.cs';$controller=[IO.File]::ReadAllText($controllerPath)
 $terminalBranchesPath=Join-Path $integration 'NativeCommandTerminalBranches.cs';$terminalBranches=[IO.File]::ReadAllText($terminalBranchesPath)
 $directInputPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/NativeOrdinaryAttackInput.cs';$directInput=[IO.File]::ReadAllText($directInputPath)
+$encounterPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Diagnostics/CrowdedEncounterObserver.cs'
+$encounter=[IO.File]::ReadAllText($encounterPath)
 $persistenceText=[IO.File]::ReadAllText((Join-Path $integration 'MountedMovementPersistence.cs'))
 # PR #70 R11-F1 (round 15): the pair participation's production persistence binding (capture of the active activation and partner turn; the restore
 # that rebinds the activation and sets partnerContext).
@@ -65,7 +67,8 @@ $members=[ordered]@{
  'CONTROLLER_CLICK_PROOF'=(ExtractRegion $controller '        // MMR-02 (review R4-F1; PR #70 R1-F1, R1-F7, R1-F9): the proof of an overridden turn-based click' '        // Review R4-F1: the proof for a carrier of a click-admitted turn-based order')
  'CONTROLLER_FRESH_LIFE'=(Extract $controller 'private static bool FreshExplicitClickTargetLifeAdmits(UnitEntityData target)')
  'CONTROLLER_RIDER_CLICK_ADMITTED'=(ExtractExpression $controller 'internal bool RiderMeleeClickAdmitted(UnitEntityData target) =>')
- 'PAIR_ADMIT_CLICK'=(Extract $controls 'internal void AdmitPairedAttackClick(TurnController context, ref bool result)')
+ 'PAIR_CAPTURE_CLICK'=(Extract $controls 'internal static UnitAttack CaptureClickAttack(UnitCommand command, TurnController context)')
+ 'PAIR_ADMIT_CLICK'=(Extract $controls 'internal void AdmitPairedAttackClick(TurnController context, ref bool result, UnitAttack predicted)')
  'PAIR_GRANT'=(Extract $lifecycle 'internal float PairedMountGrantedMetres(TurnController turn, out bool step, out bool singleMove, out string reason, TurnController movementInput = null)')
  'PAIR_CAN_ADDRESS'=(Extract $lifecycle 'internal bool CanAddressActor(UnitEntityData actor, TurnController turn)')
  'PAIR_IS_PARTNER'=(ExtractExpression $lifecycle 'internal bool IsPartnerContext(TurnController turn) =>')
@@ -183,6 +186,8 @@ $members=[ordered]@{
  'TERMINAL_RUNNING_SITE'=(Extract $terminalBranches 'internal static void InterruptAtRunningSite(UnitCommand command, bool raiseEvent, int canActObservation)')
  'TERMINAL_RECORD'=(Extract $terminalBranches 'private static void Record(UnitCommand command, MountedNativeTerminalBranch branch)')
  'POINTER_TICK_PREFIX'=(Extract $patch 'internal static void PointerTickPrefix()')
+ 'STORED_DISPATCH'=(Extract $patch 'internal static bool DispatchStoredClick(IClickEventHandler handler')
+ 'STORED_OBSERVERS'=(ExtractRegion $encounter '        private static void Dispatch(IClickEventHandler handler' '        private static void Handled(bool __result)')
  'POINTER_TICK_POSTFIX'=(Extract $patch 'internal static void PointerTickPostfix()')
  'BIND_SCOPED_TARGET'=(Extract $patch 'internal static void BindScopedDispatchTarget(UnitEntityData target, object turn)')
  'BEGIN_SCOPED_DISPATCH'=(Extract $patch 'internal static void BeginScopedInputDispatch(UnitEntityData target, object turn)')
@@ -276,7 +281,7 @@ foreach($dependency in @('Newtonsoft.Json.dll','UnityEngine.dll','UnityEngine.Co
 & $compiler @compile; if($LASTEXITCODE-ne0){throw 'Actual attack path members did not compile.'}
 $timer=[Diagnostics.Stopwatch]::StartNew();$lines=@(& $exe);$code=$LASTEXITCODE;$timer.Stop();$lines|Write-Host
 $pass=@($lines|Where-Object{$_-cmatch'^PASS '}).Count;$fail=@($lines|Where-Object{$_-cmatch'^FAIL '}).Count
-$inputs=@($commandPath,$childPath,$patchPath,$probePath,$controlsPath,$lifecyclePath,$adapterPath,$controllerPath,$terminalBranchesPath,$directInputPath,(Join-Path $integration 'MountedMovementPersistence.cs'),$participationPath,$teardownPath,$worldPath,$ownershipPath,$runtimePath,$relationshipPath,$lifecycleSubscriberPath,$TemplatePath)+$(if($WithoutRangedProvocationBridge){@()}else{@($bridgePath)})+$domain+$persistenceFiles|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
+$inputs=@($encounterPath,$commandPath,$childPath,$patchPath,$probePath,$controlsPath,$lifecyclePath,$adapterPath,$controllerPath,$terminalBranchesPath,$directInputPath,(Join-Path $integration 'MountedMovementPersistence.cs'),$participationPath,$teardownPath,$worldPath,$ownershipPath,$runtimePath,$relationshipPath,$lifecycleSubscriberPath,$TemplatePath)+$(if($WithoutRangedProvocationBridge){@()}else{@($bridgePath)})+$domain+$persistenceFiles|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_).Hash.ToLowerInvariant()}}
 @{passes=$pass;failures=$fail;seconds=$timer.Elapsed.TotalSeconds;nativeProof=$false;exitCode=$code;rangedProvocationBridgeBound=(-not$WithoutRangedProvocationBridge);inputs=$inputs;actualSha256=(Get-FileHash -LiteralPath $actual).Hash.ToLowerInvariant()}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $OutputDirectory 'receipt.json')
 # The unbound run is expected to fail its mounted cases, never to crash or to run nothing: the executable must have counted every check itself.
 if($WithoutRangedProvocationBridge){$total=@($lines|Where-Object{$_-cmatch'^TOTAL PASS=\d+ FAIL=\d+$'});$printed=if($total.Count-eq1 -and $total[0]-cmatch'^TOTAL PASS=(\d+) FAIL=(\d+)$'){@([int]$Matches[1],[int]$Matches[2])}else{$null};$sent=@($lines|Where-Object{$_-cmatch'^PRINTED PASS=\d+ FAIL=\d+$'});$sentCounts=if($sent.Count-eq1 -and $sent[0]-cmatch'^PRINTED PASS=(\d+) FAIL=(\d+)$'){@([int]$Matches[1],[int]$Matches[2])}else{$null};if($null-eq$printed -or $null-eq$sentCounts -or $printed[0]-le0 -or $sentCounts[0]-ne$pass -or $sentCounts[1]-ne$fail -or $printed[0]-gt$pass -or $printed[1]-ne$fail -or $code-ne$(if($fail-eq0){0}else{1})){throw 'The attack path harness without the ranged provocation bridge did not complete (the lines it printed, the lines received, its own totals and its exit code must agree).'};Write-Host ('MOUNTED ATTACK PATH HARNESS WITHOUT THE RANGED PROVOCATION BRIDGE: PASS '+$pass+' FAIL '+$fail+' (the installed game without the repair; offline, not native evidence)');if($fail-ne0){exit 1};exit 0}

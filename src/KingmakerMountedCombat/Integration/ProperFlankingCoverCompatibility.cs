@@ -90,6 +90,7 @@ namespace KingmakerMountedCombat.Integration
 
         // Whether a rewrite is registered AND in effect (a registration whose site another transpiler hides is not).
         internal static bool AnyBound => active != null && active.Bound;
+        internal static HarmonyInstance BoundHarmony => AnyBound ? active.harmony : null;
 
         internal void Start()
         {
