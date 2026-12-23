@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.2.25](RELEASE-NOTES-0.2.25.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.25 has assembly version 0.1.0.0, and a
+For [0.2.26](RELEASE-NOTES-0.2.26.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.26 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -110,6 +110,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
+- **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** after the rider's charge attack the mount makes one
+  natural attack with its own Standard action, without the charge bonus, if it can reach. Mounted Charge also works on a
+  turn-based surprise turn. Opening a turn-based fight with it from exploration is still refused.
 - **Rider falls:** a ridden mount that dies, collapses or falls prone throws its rider once (Mobility DC 15; failure
   1d6 and prone) ([0.2.0](RELEASE-NOTES-0.2.0.md)).
 - **Since 0.2.12:** a same-target click after a finished attack is a fresh request with its own answer (A01); terminal
@@ -131,6 +134,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 
 ### Saving and loading
 
+- **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played)** the mount carries the rider to every object, corpse and
+  conversation that needs an approach, whatever it does on completion. An order that nobody can carry is cancelled with a message.
 - **Since 0.2.23** a mounted rider can approach a merchant or the throne-room table with one click.
   Kingdom management and settlement visits keep eligible pairs ready to remount after Exit.
   Saving and reloading in management preserves a moved or deliberately removed Mount / Dismount shortcut.
@@ -290,7 +295,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.25 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.26 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |

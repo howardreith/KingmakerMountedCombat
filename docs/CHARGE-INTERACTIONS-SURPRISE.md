@@ -168,6 +168,8 @@ With a gamepad, a Direct interaction chosen from the object's label is not logge
 
 ## Known limits
 
+- An attack of opportunity by the rider that the game queues while the charge strike is still ending counts as a newer order:
+  the mount's attack is skipped with `reason=a newer order`. Found after the review, not repaired in 0.2.26.
 - With a reach weapon the pair stops at the rider's reach. If the mount is then out of its own reach, its attack is skipped
   with that reason and a message on screen. It does not walk closer.
 - With both paired turns and the older unified turn switched off, the mount has its own turn and gets no attack here.
