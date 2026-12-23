@@ -17,7 +17,6 @@ namespace KingmakerMountedCombat.Domain
         NotInCombat, TargetInvalid, TargetNotVisible, TargetNotHostile, TargetNotAttackable, NoEligibleWeapon,
         MountedRangedUnsupported, AlreadyActiveCommand, WrongTurn, OutsideSupportedRange, NoPath
     }
-    static class MountedChargeSafetyPolicy { public const string SurpriseFeedback = "surprise"; }
 }
 namespace Kingmaker.Controllers.Combat
 {
@@ -207,6 +206,9 @@ class Controller
     MountedPairAttackCommand activeCommand, finishedCommandPendingSweep;
     void TryLog(Func<string> message) { }
     void TryLogException(string message, Exception ex) { }
+    // The hand-over itself is engine-bound; the drain must reach it exactly once, after it released the owner.
+    public readonly List<string> Finished = new List<string>();
+    void FinishDrainedCharge(ChargeOwner owner, string trigger) { Finished.Add((chargeOwner == null) + ":" + trigger); }
     void ResumeChargeNativeBoundaries() { }
     object DescribeChargeOwner(ChargeOwner owner) => null;
     void AbandonRegistration(object command, string reason) { }
@@ -459,6 +461,7 @@ class Controller
         shell.ExecutionProcess.IsEnded = true;
         if (activeCommand != null) activeCommand.IsFinished = true;
         UpdateChargeCleanup();
+        Check(Finished.Count == 1 && Finished[0] == "True:" + MountedChargeFollowThroughPolicy.OrdinaryUpdate, "one hand-over after release: " + string.Join(",", Finished));
         Check(!HasChargeOwnership && (following ? slots.Queue.SingleOrDefault() == follower :
             slots.Queue.Count == 0), "settled " + which);
         if (following)

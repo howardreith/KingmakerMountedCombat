@@ -186,6 +186,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\FeatSelectorSelectionPolicy.cs" />
     <Compile Include="FeatSelectorSelectionPolicyTests.cs" />
     <Compile Include="MountedChargePolicyTests.cs" />
+    <Compile Include="MountedChargeFollowThroughTests.cs" />
     <Compile Include="MountedChargeApplicationTransactionTests.cs" />
     <Compile Include="MountedChargeCompensationTests.cs" />
     <Compile Include="MountedChargeOwnershipTests.cs" />
@@ -222,6 +223,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedAttackExecutionPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeSafetyPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargePolicy.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeFollowThrough.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeRequestPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\AnimatedSaddlePosition.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\PairedAttackClickAdmissionPolicy.cs" />

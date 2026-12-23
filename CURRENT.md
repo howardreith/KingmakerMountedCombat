@@ -1,3 +1,10 @@
+# Mounted Charge, interactions and the surprise round, 23 December 2026
+
+**Corrected in code and proven offline, not run in the game.** Branch `codex/mounted-charge-interactions-surprise`, unreleased.
+[Causes, decisions, log lines and the owner's checklist](docs/CHARGE-INTERACTIONS-SURPRISE.md). The mount attacks once after a
+delivered Mounted Charge, Mounted Charge works in the turn-based surprise round, and no interaction ordered while mounted is left
+waiting on the rider's own approach. No package, release, live run or installation.
+
 # X05 save, door and combat lock, 23 December 2026
 
 **X05 stays open: corrected in code and proven offline, not run in the game.** Merged in #121

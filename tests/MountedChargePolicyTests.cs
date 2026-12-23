@@ -143,11 +143,13 @@ namespace KingmakerMountedCombat.Tests
                     MountedCombatRejectionCode.TargetInvalid, "lost target after payment");
             });
 
-            runner.Run("surprise restrictions also apply at shell targeting and delivery", () =>
+            runner.Run("a surprise-round turn admits Mounted Charge with the stock distance and the ordinary refusals", () =>
             {
-                foreach (var able in new[] { true, false })
-                    Refuses(r => { r.TurnBased = true; r.Surprising = true; r.RiderCanActInCombat = able; },
-                        MountedCombatRejectionCode.WrongActionState, "surprise without a native shell exemption");
+                TestRunner.True(Evaluate(r => { r.TurnBased = true; r.Surprising = true; }).IsAllowed, "Stock Charge is made on this turn.");
+                TestRunner.True(Evaluate(r => { r.TurnBased = true; r.Surprising = true; r.Distance = r.MaximumRange - 0.1f; }).IsAllowed,
+                    "Stock caps a surprise charge at its ordinary distance.");
+                Refuses(r => { r.TurnBased = true; r.Surprising = true; r.RiderStandardCooldown = 6f; }, MountedCombatRejectionCode.WrongActionState, "spent Standard");
+                Refuses(r => { r.TurnBased = true; r.Surprising = true; r.RiderCanActInCombat = false; }, MountedCombatRejectionCode.WrongActionState, "surprised rider");
             });
 
             runner.Run("real-time Charge may cross party entry once for the original player and shell only", () =>

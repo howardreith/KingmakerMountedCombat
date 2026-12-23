@@ -51,10 +51,6 @@ namespace KingmakerMountedCombat.Integration
             switch (Route(ability))
             {
                 case MountedChargeRoute.Mounted:
-                    // The native surprise-round exemption names AbilityCustomCharge, which the mounted shell does not
-                    // carry: the slot must not advertise a Charge its click cannot run.
-                    if (ability.Caster.Unit.IsSurprising())
-                        return new NativeMountedControlAvailability(true, false, MountedChargeSafetyPolicy.SurpriseFeedback);
                     var mounted = nativeControls.Evaluate(NativeMountedControlKind.MountedCharge, ability.Caster.Unit);
                     return new NativeMountedControlAvailability(mounted.IsVisible, mounted.IsEnabled, mounted.IsTransitionReady,
                         MountedChargeSafetyPolicy.PresentPublicReason(mounted.Reason));
@@ -64,6 +60,13 @@ namespace KingmakerMountedCombat.Integration
                     return null;
             }
         }
+
+        // Native lets a full-round ability start in the surprise round only when it carries AbilityCustomCharge or
+        // AbilityCustomOverrun. The mounted shell delivers this same Charge without that component, so it gets the same
+        // answer: the acting unit's Standard decides, and nothing else about the slot changes.
+        internal static bool AdmitsSurpriseCharge(AbilityData ability, UnitEntityData unit, bool standardUsable) =>
+            standardUsable && unit != null && unit.IsSurprising() &&
+            ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountedChargeAbilityGuid;
 
         // Target check for the ordinary Charge: null leaves the native decision in place.
         internal bool? PublicCanTarget(AbilityData ability, UnitEntityData target)

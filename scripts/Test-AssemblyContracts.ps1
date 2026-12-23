@@ -889,7 +889,10 @@ if($Target-eq'Kingmaker'){
         @('Kingmaker.UnitLogic.Commands.UnitCommands',0x060026B8,'AddToQueueInternal','System.Void','Kingmaker.UnitLogic.Commands.Base.UnitCommand,System.Boolean','cmd,first'),
         @('Kingmaker.UnitLogic.Commands.Base.UnitCommand',0x060027A5,'Start','System.Void','',''),
         @('Kingmaker.UnitLogic.Commands.Base.UnitCommand',0x060027A6,'TickApproaching','System.Void','',''),
-        @('Kingmaker.UnitLogic.Commands.Base.UnitCommand',0x060027A7,'Tick','System.Void','','')
+        @('Kingmaker.UnitLogic.Commands.Base.UnitCommand',0x060027A7,'Tick','System.Void','',''),
+        # Harmony binds these parameters by name when it builds the replacement.
+        @('Kingmaker.UI.UnitSettings.MechanicActionBarSlot',0x06002F3C,'CanUseByActionType','System.Boolean','System.Boolean,Kingmaker.UnitLogic.Commands.Base.UnitCommand+CommandType','requiredFullRound,actionType'),
+        @('Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController',0x06003795,'OnClick','System.Void','','')
     )
     foreach($signature in $chargeHookSignatures) {
         $members=@(Find-Token $signature[0] $signature[1]); $matches=$members.Count-eq1
@@ -901,6 +904,16 @@ if($Target-eq'Kingmaker'){
         }
         Assert-Contract $matches ('Charge safety exact signature {0}.{1} {2:X8}' -f $signature[0],$signature[2],$signature[1])
     }
+    $tryInteract=@(Find-Token 'Kingmaker.Controllers.Clicks.Handlers.ClickMapObjectHandler' 0x060093E5)
+    $tryInteractParameters=@(if($tryInteract.Count-eq1){$tryInteract[0].GetParameters()})
+    Assert-Contract ($tryInteract.Count-eq1 -and $tryInteract[0].Name-ceq'TryInteract' -and $tryInteract[0].IsStatic -and
+        $tryInteract[0].ReturnType.FullName-ceq'System.Boolean' -and
+        (($tryInteractParameters|ForEach-Object {$_.ParameterType.ToString()}) -join ',')-ceq'Kingmaker.View.MapObjects.InteractionComponent,System.Collections.Generic.List`1[Kingmaker.EntitySystem.Entities.UnitEntityData],System.Boolean' -and
+        (($tryInteractParameters|ForEach-Object {$_.Name}) -join ',')-ceq'interaction,users,muteEvents') `
+        'ClickMapObjectHandler.TryInteract exact static signature with the names its patch binds'
+    $iconComponent=@($assembly.GetType('Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController',$true).GetFields([Reflection.BindingFlags]'Instance,Public,NonPublic,DeclaredOnly')|Where-Object Name -CEQ 'm_InteractionComponent')
+    Assert-Contract ($iconComponent.Count-eq1 -and $iconComponent[0].FieldType.FullName-ceq'Kingmaker.View.MapObjects.InteractionComponent') `
+        'InteractiveObjectOvertipController.m_InteractionComponent exact instance field its patch binds'
     $createCastCommand=@(Find-Token 'Kingmaker.UnitLogic.Commands.UnitUseAbility' 0x06002725)
     $runCommand=@(Find-Token 'Kingmaker.UnitLogic.Commands.UnitCommands' 0x060026B2)
     $unitCommandConstructor=@(Find-Token 'Kingmaker.UnitLogic.Commands.Base.UnitCommand' 0x06002799)

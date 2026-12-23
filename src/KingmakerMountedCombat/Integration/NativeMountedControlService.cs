@@ -1401,6 +1401,8 @@ namespace KingmakerMountedCombat.Integration
                 reason);
             pendingActivation = null;
             RaiseWarning(reason);
+            if (kind == NativeMountedControlKind.MountedCharge)
+                ResolveControlBoundary(ability?.Caster?.Unit, false)?.CombatOwner?.LogRejectedChargeTarget(ability?.Caster?.Unit, target?.Unit, reason);
             logger.Info("Native mounted target rejected: kind=" + kind +
                 "; casterId=" + (ability?.Caster?.Unit?.UniqueId ?? "<none>") +
                 "; targetId=" + (target?.Unit?.UniqueId ?? "<none>") +

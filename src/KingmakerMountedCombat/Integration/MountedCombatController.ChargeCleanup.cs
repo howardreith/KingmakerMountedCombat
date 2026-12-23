@@ -162,12 +162,12 @@ namespace KingmakerMountedCombat.Integration
                     case MountedChargeRequestDecision.ReturnToQueue:
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainElseReturnToQueue:
-                        if (TryDrainChargeOwnership("charge-over-successor")) break;
+                        if (TryDrainChargeOwnership(command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverSuccessor)) break;
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainThenRefuse:
                         TryDrainChargeOwnership("charge-over-owned-request"); return false;
                     case MountedChargeRequestDecision.DrainThenPass:
-                        if (!TryDrainChargeOwnership("charge-over-new-request")) return false;
+                        if (!TryDrainChargeOwnership(command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverNewRequest)) return false;
                         break;
                 }
             }
@@ -468,7 +468,7 @@ namespace KingmakerMountedCombat.Integration
                 LastChargeCompensationActiveCommandCleared = complete;
             }
             TryLog(() => "Charge ownership barrier: generation=" + owner.Generation + ";trigger=" + trigger +
-                ";committed=" + owner.Committed + ";" + owner.Ownership.LastAttempt?.Describe());
+                ";committed=" + owner.Committed + ";shellStarted=" + owner.Shell?.IsStarted + ";shellResult=" + owner.Shell?.Result + ";" + owner.Ownership.LastAttempt?.Describe());
             if (!complete) return false;
             LastDrainedChargeOwnership = DescribeChargeOwner(owner);
             if (ReferenceEquals(activeCommand, owner.Command)) activeCommand = null;
@@ -476,6 +476,7 @@ namespace KingmakerMountedCombat.Integration
             chargeOwner = null;
             try { ChargeOwnershipDrained?.Invoke(); }
             catch (Exception exception) { TryLogException("Charge drain observer", exception); }
+            FinishDrainedCharge(owner, trigger);
             return true;
         }
 
@@ -513,7 +514,7 @@ namespace KingmakerMountedCombat.Integration
                 // Native Run cleared its queue without ending the waiting attack. It can never start now.
                 owner.Command != null && !owner.Command.IsStarted && Absent(owner.RiderCommands, owner.Command) ||
                 owner.Command == null && owner.Process == null && Time.frameCount > owner.AdmissionFrame && Absent(owner.RiderCommands, owner.Shell))
-                TryDrainChargeOwnership("bounded-update");
+                TryDrainChargeOwnership(MountedChargeFollowThroughPolicy.OrdinaryUpdate);
             ResumeChargeNativeBoundaries();
         }
     }
