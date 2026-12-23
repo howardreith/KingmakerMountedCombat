@@ -160,7 +160,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // was refused, nor a Steal Glory placeholder), the tick's direct forced call (not a
         // refresh or a departure), the actual command native gives to Run, and the weapon rule
         // that command triggers. A replacement in the same Free slot cannot acquire its identity.
-        private static IEnumerable<CodeInstruction> ObserveRequest(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> ObserveRequest(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             MethodInfo Here(string method) => typeof(CavalierPlanTrace).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static);
             var sites = 0;
@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     sites++;
                 }
             }
-            if (sites != 1) throw new MissingMethodException("The native forced opportunity path changed.");
+            if (sites != 1) throw new MissingMethodException("The native forced opportunity path changed: " + sites + " sites in " + original.DeclaringType.Name + "." + original.Name + ".");
         }
 
         // Native's own trigger of the weapon rule, or another mod's static stand-in that takes and returns the same rule (Proper Flanking 2

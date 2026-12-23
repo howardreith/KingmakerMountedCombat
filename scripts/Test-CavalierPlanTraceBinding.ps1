@@ -71,11 +71,13 @@ function Over([object[]]$Rewrites) {
 }
 $own = [KmcTraceBinding]
 $why = Over @(); Check ($why -ceq '') "the trace binds the game's own four methods$(if ($why) { ": $why" })"
-$changed = 'The native forced opportunity path changed.'
-Check ((Over @(, @('Reaction', $own.GetMethod('Changed')))) -ceq $changed) 'a call of another shape in the place of the native trigger is refused'
-Check ((Over @(, @('Reaction', $own.GetMethod('Twice')))) -ceq $changed) 'two calls that could trigger the attack are refused'
+$changed = 'The native forced opportunity path changed: {0} sites in UnitAttackOfOpportunity.OnAction.'
+Check ((Over @(, @('Reaction', $own.GetMethod('Changed')))) -ceq ($changed -f 0)) 'a call of another shape in the place of the native trigger is refused'
+Check ((Over @(, @('Reaction', $own.GetMethod('Twice')))) -ceq ($changed -f 2)) 'two calls that could trigger the attack are refused'
 $tick = $kmc.GetType('KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods', $true).GetMethod('ProvocationTickTranspiler', $any)
 $why = Over @(, @('Tick', $tick)); Check ($why -ceq '') "the trace binds over the product's own engagement tick$(if ($why) { ": $why" })"
+$status = [string]$kmc.GetType('KingmakerMountedCombat.Integration.MountedRangedProvocationSeam', $true).GetProperty('TickSitesStatus', $any).GetValue($null, $null)
+Check ($status -ceq 'bound') "that rewrite really took its two sites ($status)"
 $pf2Dll = Join-Path $mods 'ProperFlanking2\ProperFlanking20.dll'; $cotwDll = Join-Path $mods 'CallOfTheWild\CallOfTheWild.dll'
 if ((Test-Path -LiteralPath $pf2Dll) -and (Test-Path -LiteralPath $cotwDll)) {
     $cotw = [Reflection.Assembly]::LoadFrom($cotwDll); $pf2 = [Reflection.Assembly]::LoadFrom($pf2Dll)
@@ -84,7 +86,7 @@ if ((Test-Path -LiteralPath $pf2Dll) -and (Test-Path -LiteralPath $cotwDll)) {
     $why = Over @(, @('Reaction', $maneuver)); Check ($why -ceq '') "the trace binds over the installed Proper Flanking 2$(if ($why) { ": $why" })"
     $why = Over @(@('Opportunity', $threat), @('Reaction', $maneuver)); Check ($why -ceq '') "the trace binds over the installed Call of the Wild and Proper Flanking 2 together$(if ($why) { ": $why" })"
     $why = Over @(@('Tick', $tick), @('Opportunity', $threat), @('Reaction', $maneuver)); Check ($why -ceq '') "and over all three rewrites, as in the game$(if ($why) { ": $why" })"
-    Check ((Over @(@('Reaction', $maneuver), @('Reaction', $own.GetMethod('Twice')))) -ceq $changed) 'a second trigger beside Proper Flanking 2 is still refused'
+    Check ((Over @(@('Reaction', $maneuver), @('Reaction', $own.GetMethod('Twice')))) -ceq ($changed -f 2)) 'a second trigger beside Proper Flanking 2 is still refused'
 } else { Write-Output 'SKIP the installed rewrites: Call of the Wild or Proper Flanking 2 is not installed here' }
 Write-Output "Cavalier plan trace binding PASS=$($script:pass) FAIL=$($script:fail), offline"
 if ($script:fail -or !$script:pass) { exit 1 }
