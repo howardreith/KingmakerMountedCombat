@@ -251,6 +251,7 @@ namespace KingmakerMountedCombat.Integration
             request.LandingBlocked = false;
             request.TargetAlreadyInReach = false;
             var availability = EvaluateMountedChargeRequest(request, caster);
+            ObserveChargeAvailability(caster, request, availability);
             return new NativeMountedControlAvailability(true, availability.IsAllowed, availability.Reason);
         }
 
@@ -304,12 +305,7 @@ namespace KingmakerMountedCombat.Integration
             var availability = EvaluateMountedChargeRequest(request, caster);
             logger.Info("Mounted charge delivery observed: casterId=" + (caster?.UniqueId ?? "<none>") +
                 "; targetId=" + (target?.UniqueId ?? "<none>") +
-                "; turnBased=" + request.TurnBased + "; ownShell=" + request.DeliveringOwnShell +
-                "; riderStandardCooldown=" + request.RiderStandardCooldown.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
-                "; distance=" + request.Distance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
-                "; minimum=" + request.MinimumRange.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
-                "; maximum=" + request.MaximumRange.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
-                "; straight=" + request.StraightRoute + "; landingBlocked=" + request.LandingBlocked +
+                "; " + DescribeChargeRequest(request) +
                 "; allowed=" + availability.IsAllowed + "; reason=" + availability.Reason);
             if (!availability.IsAllowed)
             {
@@ -395,12 +391,13 @@ namespace KingmakerMountedCombat.Integration
                 OwnChargeManualTarget(rider, target);
                 ArmCavalierStrike(command);
                 LastMountedChargeCommand = command;
+                var order = BeginChargeRecord(command, rider, relationship.Mount, target);
                 MountedChargeAdmittedCount++;
                 LastMountedChargeRefusal = null;
                 LastRejectionCodes = new MountedCombatRejectionCode[0];
                 LastFeedback = "Mounted charge accepted: the " + MountDisplayName + " carries the charge.";
                 logger.Info("Mounted charge accepted: riderId=" + rider.UniqueId +
-                    "; targetId=" + target.UniqueId + "; queuedFirst=true; ignoreCooldown=true.");
+                    "; targetId=" + target.UniqueId + "; queuedFirst=true; ignoreCooldown=true" + order + ".");
                 return MountedCombatClickResult.HandledAccepted;
             }
             catch (Exception exception)

@@ -77,17 +77,31 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, false, false, false) &&
                     !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false) &&
                     !MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, false, false, false, true), "Incorrect redirect.");
-                TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse", "unreachable").Contains("ability"),
+                TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse").Contains("ability"),
                     "An unreachable interaction was reported as an ability.");
             }
             npc.HasTargetUnit = false;
             TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "A targetless click moved the mount.");
             npc.HasTargetUnit = true;
             npc.PlayerOrder = table.PlayerOrder = false;
-            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.None && Kind(table) == MountedCarriedCommandKind.None, "Scripted order carried.");
+            TestRunner.True(Kind(npc) == MountedCarriedCommandKind.UnitInteraction, "The gamepad's unmarked conversation order was not carried.");
+            npc.AiOrder = true;
+            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "The brain's own order was carried.");
+            npc.AiOrder = false;
+            npc.CutsceneOrder = true;
+            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(npc), "Scripted order carried.");
+            npc.CutsceneOrder = false;
+            foreach (var scripted in new[] { new MountedCarriedInteractionFacts { ExactUnitLootUnit = true, HasTargetUnit = true, CutsceneOrder = true },
+                new MountedCarriedInteractionFacts { ExactInteractWithObject = true, ApproachType = true, Component = MountedInteractionComponentKind.ExactChest, CutsceneOrder = true } })
+                TestRunner.True(Kind(scripted) != MountedCarriedCommandKind.None, "A cutscene's corpse or object order was left waiting.");
+            TestRunner.True(!MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "InvalidOperationException: x").Contains("Exception") &&
+                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", true, "InvalidOperationException: Refused before interaction").Contains("standing in the doorway") &&
+                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "Door is not usable while the rider is in combat.").Contains("while the rider is in combat"),
+                "A caught exception was shown to the player, or a readable reason was lost.");
+            TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "An unmarked table order is an ordinary check, not a kingdom entry.");
             table.PlayerOrder = true;
             table.ComponentTeleport = true;
-            TestRunner.Equal(MountedCarriedCommandKind.None, Kind(table), "Table marker bypassed teleport exclusion.");
+            TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "Table marker turned a passage into a kingdom entry.");
         }
 
         private static void CarriesRiderAbilityAndTrap()
@@ -534,7 +548,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedDoorApproachAction.Satisfied, life.Tick(obs(false, MountedDoorApproachMoveState.None, 2f)), "A satisfied lifecycle began another move.");
             TestRunner.Equal(1, life.MoveStarts, "More than one move was started for one in-range arrival.");
             TestRunner.True(!string.IsNullOrEmpty(MountedCarriedApproachPolicy.Feedback(MountedCarriedCommandKind.TrapInteraction, "Horse")) &&
-                MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.Ability, "Horse", "no progress").Contains("cannot reach"),
+                MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.Ability, "Horse").Contains("cannot reach"),
                 "Feedback strings are empty or lost the unreachable reason.");
         }
     }

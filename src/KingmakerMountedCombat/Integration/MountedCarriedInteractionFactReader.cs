@@ -24,14 +24,14 @@ namespace KingmakerMountedCombat.Integration
     internal static class MountedCarriedInteractionFactReader
     {
         // Unlike scenery clicks, the native interaction icon does not set CreatedByPlayer.
-        // Keep its origin only for the lifetime of this command and its original skill check.
-        private static readonly ConditionalWeakTable<UnitInteractWithObject, InteractionSkillCheck> IconOrders =
-            new ConditionalWeakTable<UnitInteractWithObject, InteractionSkillCheck>();
+        // Keep its origin only for the lifetime of this command and its original object.
+        private static readonly ConditionalWeakTable<UnitInteractWithObject, InteractionComponent> IconOrders =
+            new ConditionalWeakTable<UnitInteractWithObject, InteractionComponent>();
 
         internal static void ObserveIconOrder(UnitInteractWithObject command)
         {
-            if (command?.Interaction is InteractionSkillCheck check && check.GetType() == typeof(InteractionSkillCheck))
-                IconOrders.GetValue(command, _ => check);
+            var component = command?.Interaction;
+            if (!ReferenceEquals(component, null)) IconOrders.GetValue(command, _ => component);
         }
 
         internal static bool IsPlayerOrder(UnitCommand command) =>
@@ -96,6 +96,8 @@ namespace KingmakerMountedCombat.Integration
             facts.ExactInteractWithUnit = commandType == typeof(UnitInteractWithUnit);
             if (facts.ExactUnitLootUnit || facts.ExactInteractWithUnit) facts.HasTargetUnit = command.TargetUnit != null;
             facts.PlayerOrder = IsPlayerOrder(command);
+            facts.AiOrder = !ReferenceEquals(command.AiAction, null);
+            facts.CutsceneOrder = command.Cutscene;
             facts.ExactInteractWithObject = commandType == typeof(UnitInteractWithObject);
             var component = ReferenceEquals(interaction, null) ? null : interaction.Interaction;
             if (ReferenceEquals(component, null)) return facts;
@@ -136,8 +138,9 @@ namespace KingmakerMountedCombat.Integration
         private static MountedInteractionComponentKind KindOf(InteractionComponent component)
         {
             if (component is DisableTrapInteractionComponent) return MountedInteractionComponentKind.DisableTrap;
-            if (component is StandardDoor) return MountedInteractionComponentKind.Door;
             var type = component.GetType();
+            // Only the exact door has its own route (TryRouteMountedDoorInteraction); a derived door is carried as an object.
+            if (type == typeof(StandardDoor)) return MountedInteractionComponentKind.Door;
             if (type == typeof(StandardChest)) return MountedInteractionComponentKind.ExactChest;
             if (type == typeof(LootComponent)) return MountedInteractionComponentKind.ExactLoot;
             if (type == typeof(InteractionSkillCheck)) return MountedInteractionComponentKind.ExactSkillCheck;

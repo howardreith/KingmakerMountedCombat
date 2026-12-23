@@ -53,6 +53,8 @@ namespace KingmakerMountedCombat.Domain
         public bool OpeningDelivery;
         public bool OpeningInitiativePending;
         public bool TurnBasedSetting;
+        // Reported only. Stock Charge is made on a restricted turn of the surprise round with the one Standard action the
+        // checks below already require, at its ordinary full distance; the mounted Charge follows it.
         public bool Surprising;
         public bool TurnBased;
         public bool RiderTurn;
@@ -155,11 +157,6 @@ namespace KingmakerMountedCombat.Domain
             if (request.LifecycleBoundary)
             {
                 return Refuse("Mounted Charge is unavailable across a mounted lifecycle boundary.", MountedCombatRejectionCode.LifecycleBoundary);
-            }
-
-            if (request.Surprising)
-            {
-                return Refuse(MountedChargeSafetyPolicy.SurpriseFeedback, MountedCombatRejectionCode.WrongActionState);
             }
 
             // Outside combat the native turn controller is inactive even when the setting is on.

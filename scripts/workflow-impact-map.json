@@ -682,13 +682,15 @@
         "src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs",
         "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
         "src/KingmakerMountedCombat/Integration/MountedCombatController.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.ChargeFollowThrough.cs",
         "tests/Chunk7Diagnostics/AttackPathHarnessTemplate.cs",
         "scripts/Test-MountedAlpha2AttackPathHarness.ps1",
         "scripts/Test-MarkerOwnershipContracts.ps1"
       ],
       "focusedTests": [
         "Test-MountedAlpha2AttackPathHarness.ps1",
-        "Test-MarkerOwnershipContracts.ps1"
+        "Test-MarkerOwnershipContracts.ps1",
+        "Test-ChargeInteractionNativeBindings.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [
@@ -698,6 +700,27 @@
       "safetyChecks": [
         "no move command that play builds asks for a destination marker; a new one is added to the exact list of Test-MarkerOwnershipContracts.ps1"
       ]
+    },
+    {
+      "id": "carried-interactions",
+      "title": "Interactions ordered while mounted: classification, decisions, messages and log lines",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedCarriedApproachPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCarriedInteractionFactReader.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCombatController.Interactions.cs",
+        "tests/Chunk7Diagnostics/InteractionOrders.cs",
+        "scripts/Test-MountedInteractionOrders.ps1",
+        "scripts/Test-ChargeInteractionNativeBindings.ps1",
+        "scripts/Test-SkillCheckApproachContracts.ps1"
+      ],
+      "focusedTests": [
+        "Test-MountedInteractionOrders.ps1",
+        "Test-SkillCheckApproachContracts.ps1",
+        "Test-ChargeInteractionNativeBindings.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": ["mounted doors keep their own route (MountedDoorInteractionCommand.cs)", "carried approach driver (MountedCarriedApproach.cs)"],
+      "safetyChecks": []
     },
     {
       "id": "save-boundary-scenario",

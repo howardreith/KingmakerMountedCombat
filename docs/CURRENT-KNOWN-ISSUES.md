@@ -61,6 +61,12 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **After release 0.2.25 (2026-12-23), unreleased:** three reports against 0.2.24 are
+  [corrected in code](CHARGE-INTERACTIONS-SURPRISE.md) and not run in the game. The mount attacks once after a delivered
+  Mounted Charge, Mounted Charge works in the turn-based surprise round, and scripted skill checks, buttons, devices and other
+  approached objects are carried. This ends the 0.2.22 limit that kept scripted skill checks native. Open for the owner:
+  the mount's strike gets no charge bonus, a mount outside its own reach skips it, and the surprise-round charge keeps the
+  game's full distance.
 - **[Release 0.2.25](RELEASE-NOTES-0.2.25.md)** corrects the most likely cause of the save, door and combat lock (X05) and the
   return to the main menu when a switched-off mod refuses a save (X06). Released by owner order; neither has been run in the
   game, so X05 stays open. Opening attacks that are still held during a wait are listed in the

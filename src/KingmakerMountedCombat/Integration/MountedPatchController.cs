@@ -249,6 +249,10 @@ namespace KingmakerMountedCombat.Integration
                     Type.EmptyTypes, null, nameof(PatchMethods.RelationshipControlAutoUsePostfix));
                 PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "OnClick", 0x06002F5D,
                     Type.EmptyTypes, nameof(PatchMethods.PublicSlotClickPrefix), nameof(PatchMethods.PublicSlotClickPostfix));
+                // The Charge slot's click runs native's own availability on the mounted shell; native's surprise-round
+                // exemption names the stock charge component only.
+                PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlot), "CanUseByActionType", 0x06002F3C,
+                    new[] { typeof(bool), typeof(UnitCommand.CommandType) }, null, nameof(PatchMethods.SurpriseChargeSlotPostfix));
                 // Toolbar persistence (observation only): native CleanupBadSlots replaces every slot whose ability fact is gone
                 // or inactive (empty, or rebound to a live fact of the same blueprint); its bracket tells KMC which public
                 // slots native emptied, so that emptying is never read as the player's removal.
@@ -283,7 +287,7 @@ namespace KingmakerMountedCombat.Integration
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
-                    Type.EmptyTypes, null, null, nameof(PatchMethods.InteractionIconTranspiler));
+                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.InteractionIconTranspiler));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
@@ -1062,6 +1066,40 @@ namespace KingmakerMountedCombat.Integration
                 if (decision.HasValue) __result = decision.Value;
             }
 
+            internal static void SurpriseChargeSlotPostfix(Kingmaker.UI.UnitSettings.MechanicActionBarSlot __instance,
+                bool requiredFullRound, ref bool __result)
+            {
+                if (!requiredFullRound) return;
+                var ability = (__instance as Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility)?.Ability;
+                var delivery = ability?.Blueprint?.AssetGuid == NativeMountedControlService.MountedChargeAbilityGuid;
+                if (!delivery && !IsMountedChargeSlot(ability)) return;
+                var native = __result;
+                // Native's own branch reads this same Standard, CurrentTurn's, after CanUseIfTurnBased required that turn to be
+                // the slot unit's.
+                var turn = Kingmaker.Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+                var standardUsable = turn != null && turn.Unit == __instance.Unit && turn.ActionsStates?.Standard?.CanUseAbility == true;
+                if (!native) __result = MountedChargeSafetyService.AdmitsSurpriseCharge(ability, __instance.Unit, standardUsable);
+                try { PatchBridge.CombatFor(__instance.Unit)?.ObserveChargeSlot(__instance.Unit, delivery, native, standardUsable, __result); }
+                catch (Exception exception) { ReportPresentationFault("charge slot record", exception); }
+            }
+
+            // The stock Charge that stands for the mounted one.
+            private static bool IsMountedChargeSlot(Kingmaker.UnitLogic.Abilities.AbilityData ability) =>
+                ability != null && PatchBridge.ChargeSafety?.Route(ability) == MountedChargeRoute.Mounted;
+
+            // Log only, while the slot still holds the ability its click ran: what native answered for that click.
+            private static void ObserveChargeSlotClick(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility slot, bool delivered)
+            {
+                try
+                {
+                    var ability = slot.Ability;
+                    if (ability?.Blueprint?.AssetGuid != NativeMountedControlService.MountedChargeAbilityGuid && (delivered || !IsMountedChargeSlot(ability))) return;
+                    PatchBridge.CombatFor(slot.Unit)?.ObserveChargeSlotClick(slot.Unit, delivered, ability.IsAvailable, slot.IsPossibleActive,
+                        ReferenceEquals(Kingmaker.Game.Instance?.SelectedAbilityHandler?.Ability, ability));
+                }
+                catch (Exception exception) { ReportPresentationFault("charge slot click record", exception); }
+            }
+
             internal static bool ChargeAvailabilityPrefix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref bool __result)
             {
                 var availability = PatchBridge.ChargeSafety?.PublicAvailability(__instance);
@@ -1096,6 +1134,7 @@ namespace KingmakerMountedCombat.Integration
             internal static void PublicSlotClickPostfix(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility __instance,
                 Kingmaker.UnitLogic.Abilities.AbilityData __state)
             {
+                ObserveChargeSlotClick(__instance, __state != null);
                 if (__state == null) return;
                 var delivery = __instance.Ability;
                 __instance.Ability = __state;
@@ -2538,8 +2577,28 @@ namespace KingmakerMountedCombat.Integration
             private static InteractionComponent trapClickInteraction;
             private static int trapClickFrame = -1;
 
-            internal static void TrapClickScopePrefix(InteractionComponent interaction)
+            // Log only: a Direct interaction runs without a command, from the scenery click or from the object's icon.
+            private static void ObserveDirectClick(InteractionComponent interaction, List<UnitEntityData> users)
             {
+                try
+                {
+                    if (interaction == null || interaction.Type != InteractionType.Direct || users == null || PointerController.SimulatingClick ||
+                        !interaction.CanInteract()) return;
+                    // The unit native selects is not known here; the line is about the click, not its user.
+                    foreach (var user in users)
+                    {
+                        if (PatchBridge.CombatFor(user)?.ObserveDirectInteraction(user, interaction) == true) break;
+                    }
+                }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Direct interaction was not observed", error); }
+            }
+
+            internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent) =>
+                ObserveDirectClick(___m_InteractionComponent, Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits);
+
+            internal static void TrapClickScopePrefix(InteractionComponent interaction, List<UnitEntityData> users, bool muteEvents)
+            {
+                if (!muteEvents) ObserveDirectClick(interaction, users);
                 trapClickInteraction = interaction != null && MountedTrapGroupStopPolicy.OpensTrapClickScope(
                     interaction is DisableTrapInteractionComponent, interaction.HasVisibleTrap(), PointerController.SimulatingClick) ? interaction : null;
                 trapClickFrame = UnityEngine.Time.frameCount;
