@@ -130,8 +130,6 @@ namespace KingmakerMountedCombat.Diagnostics
             switch (run)
             {
                 case "cav08-transfer-cold-01": case "cav08-transfer-cold-02": return "transfer";
-                case "cav08-interrupt-cold-01": case "cav08-interrupt-cold-02": return "interruption";
-                case "cav08-recover-cold-01": case "cav08-recover-cold-02": return "recovery";
                 default: return null;
             }
         }

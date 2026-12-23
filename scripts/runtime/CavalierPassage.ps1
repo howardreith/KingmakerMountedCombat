@@ -1,4 +1,4 @@
-# Three dedicated read-only OWN consumers. The usual full RT verification
+# Two dedicated read-only OWN consumers through one area change. The usual full RT verification
 # (including every spent pool, expiry, grant source and the producer) still runs.
 function Assert-KmcPassageSide($State, $Baseline, $Pair, $Request, $Party, [bool]$Arrived) {
     $source = $Request.cavalierCold
@@ -36,11 +36,9 @@ function Assert-KmcPassageSide($State, $Baseline, $Pair, $Request, $Party, [bool
 function Assert-KmcCavalierPassage($Request, $Cold) {
     $kind = Get-KmcCavalierPassage $Request.runId
     $p = $Cold.party
-    foreach ($key in 'transfer','interruption','recovery') {
-        if (($null -ne $p.PSObject.Properties[$key]) -ne ($kind -ceq $key)) { throw "Missing or foreign mounted observation $key." }
-    }
+    if (($null -ne $p.PSObject.Properties['transfer']) -ne ($kind -ceq 'transfer')) { throw 'Missing or foreign mounted observation transfer.' }
     if (!$kind) { return }
-    $row = $p.$kind
+    $row = $p.transfer
     $source = $Request.cavalierCold
     if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcOwnPair $Request.runId $source.producerRunId) -or
         (Test-KmcOwnTurns $Request.runId) -or (Test-KmcOwnMinimal $Request.runId) -or
@@ -57,65 +55,17 @@ function Assert-KmcCavalierPassage($Request, $Cold) {
     if ($rider.level -ne 15 -or $rider.features -cnotcontains 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1' -or
         $pet.blueprint -cne 'AnimalCompanionUnitHorse:4016c7db400ab721ff125aef9e65e202') { throw 'Wrong mounted Lion or horse.' }
     $baseline = [pscustomobject]@{ units = @($rider,$pet); gameSeconds = $p.final.gameSeconds }
-    $transfer = $kind -ceq 'transfer'
     Assert-KmcPassageSide $row.before $baseline $pair $Request $p $false
-    Assert-KmcPassageSide $row.after $row.before $pair $Request $p $transfer
+    Assert-KmcPassageSide $row.after $row.before $pair $Request $p $true
     if ($row.after.frame - $row.before.frame -lt $row.frames -or $row.before.riderView -ne $row.after.riderView -or
-        $row.before.mountView -ne $row.after.mountView -or ($row.before.agent -ne $row.after.agent) -ne $transfer) {
+        $row.before.mountView -ne $row.after.mountView -or $row.before.agent -eq $row.after.agent) {
         throw 'The mounted timeline, native views or movement ownership differ.'
     }
-    $fields = @('producer','manual','pid','frames','before','after')
-    if ($transfer) {
-        $fields += 'entry','autoSave','dispatches','loadingFrames','stableFrames'
-        if ($row.entry -isnot [string] -or $row.entry -cne '104849f5f7ea36748aeeb036551047a9' -or
+    if ($row.entry -isnot [string] -or $row.entry -cne '104849f5f7ea36748aeeb036551047a9' -or
             $row.autoSave -isnot [string] -or $row.autoSave -cne 'None' -or
             !(Test-KmcPlanInteger $row.dispatches) -or $row.dispatches -ne 1 -or
             !(Test-KmcPlanInteger $row.loadingFrames) -or $row.loadingFrames -lt 1 -or
             !(Test-KmcPlanInteger $row.stableFrames) -or $row.stableFrames -ne 30 -or
             $row.frames -lt $row.loadingFrames + $row.stableFrames) { throw 'Missing native no-save hub transition.' }
-    } else {
-        $fields += 'unwound','cancelled','completed'
-        $stop = $kind -ceq 'interruption'
-        if ($row.unwound -isnot [bool] -or !$row.unwound -or $row.cancelled -isnot [bool] -or $row.cancelled -ne $stop -or
-            $row.completed -isnot [bool] -or $row.completed -eq $stop -or $row.frames -ne $(if ($stop) { 1 } else { 30 })) {
-            throw 'No controlled cancellation or completed recovery observation.'
-        }
-        if (!$stop) {
-            $fields += 'interruptedRun'
-            if ($row.interruptedRun -isnot [string] -or $row.interruptedRun -cne $Request.runId.Replace('-recover-', '-interrupt-')) {
-                throw 'Wrong interruption predecessor.'
-            }
-        }
-    }
-    Assert-KmcOwnLines $fields @(Get-KmcPlanNames $row) 'Unexpected passage fields'
-}
-
-# Call only after the two independent final verdicts, verified rollback and
-# chronology checks. No assertion here can establish those external facts.
-function Assert-KmcCavalierRecoveryPair($FirstRequest, $FirstCold, $NextRequest, $NextCold) {
-    if ((Get-KmcCavalierPassage $FirstRequest.runId) -cne 'interruption' -or (Get-KmcCavalierPassage $NextRequest.runId) -cne 'recovery') {
-        throw 'Expected an interruption and its cold recovery.'
-    }
-    Assert-KmcCavalierPassage $FirstRequest $FirstCold
-    Assert-KmcCavalierPassage $NextRequest $NextCold
-    $stop = $FirstCold.party.interruption
-    $next = $NextCold.party.recovery
-    foreach ($key in 'commit','dllMvid','dllSha256','branch') {
-        if ($FirstRequest.$key -isnot [string] -or !$FirstRequest.$key -or $NextRequest.$key -isnot [string] -or
-            $FirstRequest.$key -cne $NextRequest.$key) { throw "Recovery changed $key." }
-    }
-    if ($stop.pid -eq $next.pid -or $FirstRequest.runId -cne $next.interruptedRun -or
-        $FirstRequest.transactionToken -isnot [string] -or !$FirstRequest.transactionToken -or
-        $NextRequest.transactionToken -isnot [string] -or !$NextRequest.transactionToken -or
-        $FirstRequest.transactionToken -eq $NextRequest.transactionToken -or
-        $FirstCold.isolation.root -isnot [string] -or !$FirstCold.isolation.root -or
-        $NextCold.isolation.root -isnot [string] -or !$NextCold.isolation.root -or
-        $FirstCold.isolation.root -eq $NextCold.isolation.root -or
-        $stop.manual -cne $next.manual -or $stop.producer -cne $next.producer -or
-        $stop.after.game -cne $next.before.game -or $stop.after.main -cne $next.before.main) {
-        throw 'Recovery must use a fresh process, transaction and copy of the exact interrupted source.'
-    }
-    [void](Assert-KmcOwnPair $next.before 'the recovered pair' $stop.after.pairs[0] -Seated)
-    Assert-KmcOwnLines $stop.after.roster $next.before.roster 'Changed recovered roster'
-    Assert-KmcOwnLasting $stop.after $next.before (Get-KmcOwnUntil $FirstCold.party) 'the recovered pair' -Whole
+    Assert-KmcOwnLines @('producer','manual','pid','frames','before','after','entry','autoSave','dispatches','loadingFrames','stableFrames') @(Get-KmcPlanNames $row) 'Unexpected passage fields'
 }

@@ -253,13 +253,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (PublicStepped()) FinishCavalierIsolatedCold();
                         return;
                     case 6:
-                        try { if (partyCold.MoveNext()) return; }
-                        catch (OperationCanceledException stop) when (PassageCancelled(stop))
-                        {
-                            // The entire disposable task has unwound. Finish through
-                            // the normal guarded terminal path, without resuming it.
-                            RecordPassageExit(game, service.Graph);
-                        }
+                        if (partyCold.MoveNext()) return;
                         FinishCavalierIsolatedCold();
                         return;
                     case 4:

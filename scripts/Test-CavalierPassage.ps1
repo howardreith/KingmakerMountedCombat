@@ -20,8 +20,8 @@ $privateDir = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath
 try {
     $phase = Join-Path $privateDir 'cavalier-publication-live.lock'
     $authorization = Join-Path $privateDir 'cavalier-publication-authorization.json'
-    $id = 'cav08-interrupt-cold-01'
-    foreach ($wrong in 'cav08-interrupt-cold-03','cav08-own-cold-29','cav08-plan-own-save-15','CAV08-RECOVER-COLD-02') {
+    $id = 'cav08-transfer-cold-01'
+    foreach ($wrong in 'cav08-transfer-cold-03','cav08-interrupt-cold-01','cav08-recover-cold-01','cav08-own-cold-29','cav08-plan-own-save-15','CAV08-TRANSFER-COLD-02') {
         PassageCase "reject $wrong" { New-KmcActiveColdPhase $privateDir 'cavalier-own-cold' $wrong } 'Not an admitted'
     }
     PassageCase 'wrong scenario' { New-KmcActiveColdPhase $privateDir 'cavalier-plan' $id } 'Not an admitted'
@@ -57,14 +57,9 @@ function New-PassageSample([string]$Name,[int]$Ordinal=1) {
     $others = @('main','owner','pet','paw','dog','foe' | ForEach-Object { @{id=$_} })
     $party.final = @{pairs=@($pair);units=@($rider,$horse)+$others;frame=100;gameSeconds=90}
     $row = [ordered]@{producer=$source.producerRunId;manual=$source.manual.sha256;pid=300;frames=35}
-    if ($kind -ceq 'transfer') {
-        $row.entry='104849f5f7ea36748aeeb036551047a9'; $row.autoSave='None'; $row.dispatches=1; $row.loadingFrames=5; $row.stableFrames=30
-    } else {
-        $row.unwound=$true; $row.cancelled=$kind -ceq 'interruption'; $row.completed=!$row.cancelled; $row.frames=1
-        if ($row.completed) { $row.interruptedRun="cav08-interrupt-cold-0$Ordinal"; $row.pid=400; $row.frames=30 }
-    }
+    $row.entry='104849f5f7ea36748aeeb036551047a9'; $row.autoSave='None'; $row.dispatches=1; $row.loadingFrames=5; $row.stableFrames=30
     foreach ($side in 'before','after') {
-        $arrived = $side -ceq 'after' -and $kind -ceq 'transfer'
+        $arrived = $side -ceq 'after'
         $row[$side] = @{ frame=101+[int]($side -ceq 'after')*$row.frames; gameSeconds=91; game='campaign'; main='main'
             area=$(if ($arrived) {'fd1b6fa9f788ca24e86bd922a10da080'} else {$source.manual.area})
             units=@($rider,$horse);pairs=@($pair);roster=@('main','owner','pet','paw','dog','lion','horse')
@@ -80,20 +75,11 @@ function Read-Passage([scriptblock]$Edit) {
     & $Edit
     Assert-KmcCavalierPassage $sample.request $sample.cold
 }
-function Read-Recovery([scriptblock]$Edit,[int]$Ordinal=1) {
-    $first = New-PassageSample 'interrupt' $Ordinal
-    $next = New-PassageSample 'recover' $Ordinal
-    $stop = $first.cold.party.interruption
-    $recovery = $next.cold.party.recovery
-    & $Edit
-    Assert-KmcCavalierRecoveryPair $first.request $first.cold $next.request $next.cold
-}
 foreach ($i in 1,2) {
     PassageCase "one native transfer on producer $i" {
         $sample = New-PassageSample 'transfer' $i
         Assert-KmcCavalierPassage $sample.request $sample.cold
     }
-    PassageCase "ordered recovery on producer $i" { Read-Recovery {} $i }
 }
 PassageCase 'wrong producer' { Read-Passage { $row.producer='cav08-plan-own-save-14' } } 'observation source'
 PassageCase 'historical ID cannot carry this proof' { Read-Passage { $sample.request.runId='cav08-own-cold-29' } } 'foreign mounted observation'
@@ -116,20 +102,4 @@ PassageCase 'changed grant' { Read-Passage { $row.after.units[0].origins[0][2]='
 foreach ($key in 'suspensions','resumes','loads','writes','snapshots','failedPairs') {
     PassageCase "altered counter $key" { Read-Passage { $row.after.$key++ } } 'native counters'
 }
-PassageCase 'no cancel' { Read-Recovery { $stop.cancelled=$false } } 'controlled cancellation'
-PassageCase 'no unwind' { Read-Recovery { $stop.unwound=$false } } 'controlled cancellation'
-PassageCase 'incomplete recovery' { Read-Recovery { $recovery.completed=$false } } 'controlled cancellation'
-PassageCase 'wrong predecessor' { Read-Recovery { $recovery.interruptedRun='other' } } 'interruption predecessor'
-PassageCase 'same process' { Read-Recovery { $recovery.pid=$stop.pid } } 'fresh process'
-PassageCase 'same transaction' { Read-Recovery { $next.request.transactionToken=$first.request.transactionToken } } 'fresh process'
-PassageCase 'absent transaction' { Read-Recovery { $next.request.transactionToken='' } } 'fresh process'
-PassageCase 'same copy' { Read-Recovery { $next.cold.isolation.root=$first.cold.isolation.root } } 'fresh process'
-PassageCase 'changed product' { Read-Recovery { $next.request.dllMvid='other' } } 'Recovery changed'
-PassageCase 'switched manual' { Read-Recovery { $next.request.cavalierCold.manual.sha256=$recovery.manual='c'*64 } } 'fresh process'
-PassageCase 'same pair under a new owner' { Read-Recovery {
-    foreach ($state in $next.cold.party.final,$recovery.before,$recovery.after) { $state.pairs[0].id='2'*32 }
-} } 'another pair'
-PassageCase 'same pair with changed uses' { Read-Recovery {
-    foreach ($state in $next.cold.party.final,$recovery.before,$recovery.after) { $state.units[0].pools[0][1]++ }
-} } 'changes lion'
 Write-Output "TOTAL PASS=$script:passed FAIL=0"

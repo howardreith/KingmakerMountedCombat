@@ -1270,7 +1270,7 @@ function Assert-KmcCavalierOwnCold($Request, $Cold, $Producer, $Witness = $null)
               Assert-KmcOwnWeaponFocus $Producer.plan @($q.atSave,$q.committed,$p.first,$p.settled,$p.later,$p.final)
           }
           $kind = Get-KmcCavalierPassage $Request.runId
-          if ($kind -and ($null -eq $Witness -or $p.$kind.pid -ne $Witness.readerProcess)) { throw 'The passage process differs from its loader.' }
+          if ($kind -and ($null -eq $Witness -or $p.transfer.pid -ne $Witness.readerProcess)) { throw 'The passage process differs from its loader.' }
           if ($null -ne $Witness) { $expected = Get-KmcOwnExpectedLoad $q.atSave $p $Request $Witness }
           Assert-KmcOwnSame $expected $p.first $until 'the save and load' -Whole }
         { $saved = Get-KmcOwnNumber $p.savedGameSeconds 'serialized clock'

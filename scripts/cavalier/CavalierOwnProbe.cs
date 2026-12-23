@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
-using System.Threading;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Newtonsoft.Json;
@@ -32,45 +31,6 @@ public static class CavalierOwnProbe
     static string Refused(Action action) { try { action(); return null; } catch (TargetInvocationException error) { return error.InnerException.Message; } catch (InvalidOperationException error) { return error.Message; } }
 
     const string Foundation = "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba", First = "cav08-plan-own-save-01";
-
-    // Exercise the shipped watch, including a missing pair and the expected
-    // cancellation while it is suspended between two native frames.
-    static void Passage(Type host)
-    {
-        using (var source = new CancellationTokenSource())
-        {
-            var controller = Blank(host);
-            var input = Blank(K("Diagnostics.RuntimeRequest"));
-            Set(controller, "request", input);
-            Set(input, "Scenario", "cavalier-own-cold");
-            Set(input, "RunId", "cav08-interrupt-cold-01");
-            Set(controller, "passageStop", source.Token);
-            var error = new OperationCanceledException(source.Token);
-            Check(!(bool)Call(controller, "PassageCancelled", error), "an unsolicited interruption remains a failure");
-            source.Cancel();
-            Check((bool)Call(controller, "PassageCancelled", error) &&
-                !(bool)Call(controller, "PassageCancelled", new OperationCanceledException(new CancellationToken(true))),
-                "only the disposable session's exact cancellation may finish it early");
-            Set(input, "RunId", "cav08-recover-cold-01");
-            Check(!(bool)Call(controller, "PassageCancelled", error), "an interrupted recovery cannot pass");
-        }
-        foreach (var test in new[] { "complete", "stop", "lost" })
-        using (var cancel = new CancellationTokenSource())
-        {
-            int observations = 0;
-            var evidence = new JObject();
-            var watch = (IEnumerator)Call(host, "WatchPassage", evidence, cancel.Token,
-                (Func<bool>)(() => ++observations == 1 || test != "lost"));
-            bool stopped = false, lost = false;
-            try { while (watch.MoveNext()) { if (test == "stop") cancel.Cancel(); } }
-            catch (OperationCanceledException e) { stopped = cancel.IsCancellationRequested && e.CancellationToken == cancel.Token; }
-            catch (InvalidOperationException) { lost = true; }
-            finally { ((IDisposable)watch).Dispose(); }
-            Check((bool)evidence["unwound"] && stopped == (test == "stop") && lost == (test == "lost") &&
-                (bool)evidence["completed"] == (test == "complete") && observations == (test == "complete" ? 30 : test == "lost" ? 2 : 1),
-                "mounted observation " + test + " has its own outcome and unwinds");
-        }
-    }
 
     // ---- requests and plans
     static void Requests()
@@ -142,11 +102,9 @@ public static class CavalierOwnProbe
                 ((string)Call(request, "FoundationHash", producer) == Foundation) == (route == 2 || route == 3 || route == 5),
                 run + " loads only " + producer + " with the declared mode and foundation");
         }
-        Passage(host);
-        foreach (var kind in new[] { "transfer", "interrupt", "recover" })
-            foreach (var suffix in new[] { "01", "02" })
+        foreach (var suffix in new[] { "01", "02" })
             {
-                var id = "cav08-" + kind + "-cold-" + suffix;
+                var id = "cav08-transfer-cold-" + suffix;
                 var writer = "cav08-plan-own-save-" + (suffix == "01" ? "15" : "17");
                 var other = "cav08-plan-own-save-" + (suffix == "01" ? "17" : "15");
                 Check(errors(cold("cavalier-own-cold", id, writer, "KMC_CAV_OWN", own, foe)) == "" &&

@@ -39,7 +39,7 @@ foreach ($id in @(Get-KmcOwnColdAttempts)) {
     }
     $expected = if ($id -clike 'cav08-lion-cold-*') { 0 } elseif ($suffix -in 33,34) { 17 } elseif ($suffix -in 31,32) { 16 } elseif ($suffix -in 29,30) { 15 } elseif ($suffix -in 27,28) { 14 } elseif ($suffix -in 25,26) { 13 } elseif ($suffix -in 23,24) { 12 } elseif ($suffix -in 21,22) { 11 } elseif ($suffix -in 19,20) { 10 } elseif ($suffix -gt 8) { 5 } elseif ($suffix -gt 6) { 4 } elseif ($suffix -gt 4) { 3 } elseif ($suffix % 2) { 1 } else { 2 }
     if ($paid) { $expected = -1 }
-    if ($id -cmatch '^cav08-(transfer|interrupt|recover)-cold-0[12]\z') { $expected = if ($suffix -eq 1) { 15 } else { 17 } }
+    if ($id -cmatch '^cav08-transfer-cold-0[12]\z') { $expected = if ($suffix -eq 1) { 15 } else { 17 } }
     Confirm-Condition ((Test-KmcBoundProducerRun $id) -and ((Test-KmcOwnTurns $id) -eq ($expected -gt 0 -and $suffix -in 3,4,6,8,10,20,22,24,26,28,30,32,34))) "$id package and mode"
     foreach ($i in 1..17) {
         Confirm-Condition ((Test-KmcOwnPair $id ('cav08-plan-own-save-{0:00}' -f $i)) -eq ($i -eq $expected)) "$id pairing with writer $i"
