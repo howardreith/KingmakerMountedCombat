@@ -310,6 +310,7 @@ namespace KingmakerMountedCombat.Integration
 
     class MountedPersistenceService
     {
+        internal void ObservePartyCombat(bool fighting) { }
         internal bool CombatRestorationPending;
         internal void AdvancePendingRangedTravel(int frame, float delta) { }
         internal void ClearPendingRangedTravel() { }

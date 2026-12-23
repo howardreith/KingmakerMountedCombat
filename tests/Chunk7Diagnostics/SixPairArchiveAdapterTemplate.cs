@@ -166,6 +166,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class RetainedPendingRider { internal UnitEntityData Rider, Mount; internal MountedPairServices Pair; internal Guid OwnerId; internal long Generation; }
     internal sealed class MountedPersistenceService
     {
+        internal void ObservePartyCombat(bool fighting) { }
         internal MountedWorldService mountedWorld = new MountedWorldService();
         internal MountedArchiveData RestorableArchive; private SavedCombatData SelectedCombat => RestorableArchive?.Combat;
         private bool enabled = true;
