@@ -176,13 +176,15 @@ case, a turn that comes later is a full one, because the game clears the cooldow
 | No battle begins within 3 s | The charge did not start: no battle began. |
 | There is no surprise round, or it ends without a turn for the rider | The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn. |
 | A companion acts first and fells the target, or stands in the lane when the rider's turn comes | The rule's own message. The rider's turn stays free |
-| A companion opens the battle with its own attack or hostile ability | The charge was interrupted before the rider's turn. Order it again on the rider's turn. |
+| A companion or a second pair opens the battle with its own attack, charge or hostile ability | The charge was interrupted before the rider's turn. Order it again on the rider's turn. |
 | The charge becomes impossible at the very moment of the rider's turn | The rule's own message. The game has already charged the action by then, so that turn is spent |
+
+A save during the wait also ends the charge, without a message.
 
 **Who acts first.** The game gives the first place to one unit: the first in its own list that has an unfinished attack or
 ability, or that seems to have just opened a fight. It compares only the seconds of that time, not the minutes, so by itself it
 can pick a companion or the mount about one time in ten. KingmakerBugfixes corrects the comparison. The charge then waits for
-the rider's own surprise turn. If a companion who was already ordered to attack opens the battle, the game cancels the pending
+the rider's own surprise turn. If a companion who was already ordered to attack, or the rider of a second pair, opens the battle, the game cancels the pending
 abilities of all other party members, the ordinary Charge included. The Mounted Charge ends then too, unspent and with a message.
 
 **Differences from the ordinary Charge.**
@@ -261,12 +263,16 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 | Candidate | `6edd251e` | 19 of 19 stages in 9.47 min, game closed |
 | Candidate, after Pro's review | `840b7b67` | 21 of 21 stages in 12.07 min, game closed |
 | Candidate, final code | `00597dc5` | 21 of 21 stages in 9.07 min, game closed |
+| Candidate, section 4 (after 0.2.26) | `bed69d49` | 21 of 21 stages in 15.37 min, game closed |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
 
 Two independent Claude reviewers went through three rounds on the first version. Pro then reviewed `6edd251e`, and this version
 answers that review. A Claude reviewer checked it in three rounds and has no open findings on `00597dc5`. The slot patch is now built offline and its inputs are pinned, but it has not run on a live surprise turn:
 checklist step 4 is its first test.
+
+Two independent Claude reviewers checked section 4 in three rounds, one against the game's code and one against the mod's. Both
+agree that it is ready for the owner's test in the game.
 
 Two older scripts, `chunk7/Test-Chunk7NativeMoveCallback.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1`, do not compile on
 unchanged main either, with the same errors. `Test-CityAreaAdapterBaseline.ps1` fails on unchanged main as well.
@@ -309,6 +315,7 @@ Use a disposable save. After each step look for the quoted line in the log.
    attacks once and the turn ends. The log has both `Mounted charge opening` lines, an activation line with
    `riderActingSurprise=True` and step 1's summary. *Fail:* an `opening lost` line, a charge that stands still, a turn that does
    not end, or a second action for the rider or the mount in that turn. Do the same on foot with the ordinary Charge and compare.
+   Then try it once with a companion already ordered to attack, and once with a companion who walks across the lane.
 6. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
    screen and one `Mounted charge target rejected` line with the same reason.
 7. **Interactions.** In the tomb from the report, click each object that did not work, from out of range. Add a lever or button
