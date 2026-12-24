@@ -1,8 +1,8 @@
 # Riding the stock Bear and Boar, 24 December 2026
 
 **Draft #130, in review. Seen in the game on DATA through the test fixture only (nine of fifteen plan runs passed, 24 December): the
-size refusal, mounting, a walk, growth and its loss, nineteen rider bodies seated without clipping, each animal's own attack on foot and
-the rider's attack from the saddle. Turn-based combat and saves are not yet seen there; nobody has played it. Candidate 10/10 on
+size refusal, mounting, a walk, growth and its loss, nineteen rider bodies seated, each animal's own attack on foot, the
+rider's attack from the saddle and the carried Bear's own. Known defect being tuned: the drawn inner calf and boot sink into the flank. Turn-based combat and saves are not yet seen there; nobody has played it. Candidate 10/10 on
 `7e9a0629`.** A character whose own companion is the stock
 Bear or Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The seat is
 bareback and solved every frame from the animal's measured back and the rider's own legs, so one profile fits every legal size.

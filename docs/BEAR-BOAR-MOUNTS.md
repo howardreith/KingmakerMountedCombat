@@ -10,7 +10,7 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 |---|---|---|
 | Implementation | Offline tests pass | Offline tests pass |
 | In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount, the Bear's own full attack on foot and the rider's attack from the saddle (real time; that last run's reader verdict is FAIL on a record-count rule, see below). **Pending**: the carried animal's own attack, turn-based combat, saves | **Passed** for the same, the fight plan included |
-| Visual fit | **Passed** at rest, in a walk and through the rider's sword swing for 19 rider rigs (renders inspected). **Pending**: run, charge, the animal's attack animations, armour | The same, with one thing to judge: the rider sits behind the mane crest, over the hindquarters |
+| Visual fit | **Known defect, being tuned.** The outer legs read well, but the drawn inner calf and boot sink into the flank (up to 12 cm on a dwarf at rest). The earlier "passed" rested on bone centre-lines and is withdrawn | The same defect (up to 8 cm at rest); the rider also sits behind the mane crest, over the hindquarters (owner decision: stays) |
 
 All in-game evidence is from DATA, on the base game with Mounted Combat alone, through the plan fixture; nobody has
 played it. A build, a policy test or a still image does not certify a seat in motion. Anything not listed under
@@ -238,6 +238,25 @@ The corrected remount check, run offline over the evidence of `boar-01`, passes 
 stays FAIL. `bear-fight-03` also stays FAIL: I did not change the shared reader's rule, because that needs its own suite
 and the budget was nearly spent. Fifteen native launches in all: nine passed.
 
+### Runs after the owner's review (24 December, afternoon)
+
+Build `4f173adc`, DLL `8bf5d0a0`; DATA, base game. Mods, saves and preferences were read back equal after every run. These
+runs were made to find defects: the build has changed since, and none of them counts as acceptance.
+
+| Run | Verdict | What it showed |
+|---|---|---|
+| `cav08-plan-bearboar-bear-02` | not launched | A remote desktop session connected between the dry run and the launch, the screen changed, the launcher refused. Nothing was staged |
+| `cav08-plan-bearboar-bear-arms-01` | **FAIL (fit)**, game PASS | Armoured dwarf. **The carried Bear made its own attack in the same kept order as the rider** (first time seen). Scabbard and mail skirt hang through the Bear |
+| `cav08-plan-bearboar-bear-ranged-01` | **FAIL (fit)**, game PASS | A longbow shot and a spell from the saddle; same fit defect |
+| `cav08-plan-bearboar-boar-03` | **FAIL (fit)**, game PASS | With a Horse control ride first (mounted, rode, dismounted). The lane was a hillside, 7 m up in 11: the back pitched up to 57 degrees and the dwarf stayed seated |
+| `cav08-plan-bearboar-bear-savetimed-01` | **FAIL (fit)**, game PASS | **The game wrote the save of the mounted pair** inside the run's own root. The cold load was not started. My readback stopped on a changed screen (remote desktop left); Mods, saves and preferences were equal |
+
+What the drawn-mesh measurement found: with every joint and limb middle outside the skin, 97 vertices of a plain dwarf's
+lower legs lay more than 5 cm inside the Bear. The clearance is a share of the leg's length; a dwarf's leg is short and
+thick. Correction in progress: the drawn thickness of each body's legs, a tuning pass over several settings, and the same
+measurement on the accepted Horse seat as a yardstick. Gear that hangs from the hips (scabbard, skirt flaps) is told apart
+from the leg by the bone that moves it.
+
 ### Behaviour seen
 
 - **Refusal.** Medium dwarf, Medium Bear or Boar: the Mount control is shown, disabled, with *"This Bear is Medium now.
@@ -283,7 +302,9 @@ Rider legs measured live (thigh, shin, hip width, metres): dwarves 0.24–0.25, 
 0.21–0.24; Halflings 0.15–0.17, 0.17–0.18, 0.12–0.13; Gnomes 0.21–0.23, 0.24, 0.11–0.15. All are in
 [BEAR-BOAR-SEATS.json](BEAR-BOAR-SEATS.json).
 
-### Renders inspected
+### Renders inspected (first fifteen runs)
+
+*Superseded on fit: these renders show the outer side of the legs. The inner side is what sinks; see the runs above.*
 
 I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5-bareback-*.png`; sharp from
 `boar-02` on, blurred by depth of field in the first three runs).
