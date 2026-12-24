@@ -1,6 +1,13 @@
 param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
 # A Medium dwarf on the stock Bear or Boar (cavalier-plans/bearboar-bear.json, bearboar-boar.json).
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+Case 'a Horse rides in this build' {
+    # The hire's own Horse, before the hire becomes a Fighter with the stock companion: the legacy pair mounts, rides and dismounts.
+    $on = Get-KmcPlanRow $Run 'control-on'; $ride = Get-KmcPlanRow $Run 'control-ride'; $off = Get-KmcPlanRow $Run 'control-off'
+    $horse = @((Get-KmcPlanRow $Run 'fighter').result.mount)[0]
+    if ($null -eq $on.result.pair -or [string]$on.result.pair.rider -cne $Run.units.rider.id -or [string]::IsNullOrEmpty([string]$horse) -or [string]$on.result.pair.mount -cne [string]$horse) { throw 'The control ride was not the hire on its own Horse.' }
+    if ([int]$ride.result.orders -lt 1 -or [double]$ride.result.gap -gt 0.6 -or $off.result.dismounted -ne $true) { throw "The Horse pair did not ride and dismount (orders $($ride.result.orders), gap $($ride.result.gap))." }
+}
 Case 'refused while the sizes are equal' {
     $row = Get-BarebackSeat $Run 'equal'; $size = Test-BarebackRule $row 'equal' $Species $PetUnit 'Medium'
     if ($size.legal) { throw "The $Species is already larger than the dwarf ($($row.companion.size)): this fixture cannot show the refusal." }
@@ -26,6 +33,14 @@ Case 'the seat through a walk' {
     $row = Get-BarebackSeat $Run 'walked'; Assert-BarebackSeated $row 'walked' $Profile
     Assert-BarebackWatch $Run 'walked' 10 5
     if (@(Get-BarebackShots $Run 'walked' 8 | Where-Object { [string]$_.name -clike 'bareback-walk-live*' }).Count -lt 1) { throw 'No render of the pair in motion.' }
+}
+Case 'the seat through a long ride and a turn back' {
+    $row = Get-BarebackSeat $Run 'ran'; Assert-BarebackSeated $row 'ran' $Profile
+    Assert-BarebackWatch $Run 'ran' 12 8
+    if (@(Get-BarebackShots $Run 'ran' 8 | Where-Object { [string]$_.name -clike 'bareback-run-live*' }).Count -lt 1) { throw 'No render of the pair on its long ride.' }
+    $row = Get-BarebackSeat $Run 'turned'; Assert-BarebackSeated $row 'turned' $Profile
+    Assert-BarebackWatch $Run 'turned' 6 4
+    if (@(Get-BarebackShots $Run 'turned' 4 | Where-Object { [string]$_.name -clike 'bareback-turn-live*' }).Count -lt 1) { throw 'No render of the pair turning back.' }
 }
 Case 'on foot when a timed growth runs out' {
     $expire = Get-KmcPlanRow $Run 'expire'

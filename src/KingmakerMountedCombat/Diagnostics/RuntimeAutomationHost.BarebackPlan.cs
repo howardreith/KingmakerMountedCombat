@@ -266,6 +266,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     outline.Add(new JArray(depth, Math.Round(back.HalfWidthAt(depth), 3), Math.Round(own.HalfWidthAt(own.Top - depth), 3)));
                 seat["outlineDepthDeclaredLive"] = outline;
             }
+            // The drawn rider against the drawn mount: the bones above only say where the skeleton is.
+            seat["riderMesh"] = PlanRiderMesh(rider, mount);
             return seat;
         }
 
@@ -335,13 +337,19 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees;
             internal string WorstHips, WorstLeg, Fault;
+            // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
+            internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
+            internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
             internal string Step; internal double StepStarted; internal int StepShots;
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1),
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
-                ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg };
+                ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
+                ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
+                ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
+                ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
 
         // Called from every waiting frame of the plan. It never orders anything and never fails the plan: a fault is recorded.
@@ -377,6 +385,18 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (seat["backTiltDegrees"] != null) watch.MaximumTiltDegrees = Math.Max(watch.MaximumTiltDegrees, (float)seat["backTiltDegrees"]);
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, Math.Abs((float)seat["declaredTopMinusSurface"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
+                    var drawn = seat["riderMesh"] as JObject;
+                    if (drawn == null || drawn["fault"] != null) { if (watch.MeshFault == null) watch.MeshFault = (string)drawn?["fault"] ?? "no rider mesh"; }
+                    else
+                    {
+                        watch.MeshFrames++;
+                        foreach (var name in new[] { "thigh", "shin", "boot", "upper", "carried" })
+                        {
+                            var deepest = (float)drawn[name]["deepest"]; float before;
+                            if (!watch.MeshDeepest.TryGetValue(name, out before) || deepest > before) { watch.MeshDeepest[name] = deepest; watch.MeshWorst[name] = where; }
+                            int over; watch.MeshOver5.TryGetValue(name, out over); watch.MeshOver5[name] = Math.Max(over, (int)drawn[name]["over5cm"]);
+                        }
+                    }
                 }
                 // Renders of the pair in motion or acting: at most three per step, about half a second apart.
                 var since = elapsedSeconds - watch.StepStarted;
