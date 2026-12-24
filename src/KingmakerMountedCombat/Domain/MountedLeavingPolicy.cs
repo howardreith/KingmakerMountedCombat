@@ -8,10 +8,12 @@ namespace KingmakerMountedCombat.Domain
     // (UnitCombatState.ShouldAttackOnDisengage 060093A2, HasMotionThisTick). A seated rider never has native motion, and
     // its place on the saddle swings when the mount turns on the spot, so native gave the rider a free attack on a foe
     // that stood still, and gave a foe a free attack on a rider that had only been turned.
-    // A seated rider moves when, and only when, its mount moves. The policy only refuses; it never grants an attack.
+    // A seated rider moves when, and only when, its mount moves, and what does not provoke for the mount (a five-foot step, a push that
+    // does not provoke) does not for the rider either. The policy only refuses; it never grants an attack.
     public static class MountedLeavingPolicy
     {
-        // attackerCarried / targetCarried: the mount of a seated attacker / target moved (false for anyone not seated).
+        // attackerCarried: the mount of a seated attacker moved. targetCarried: the mount of a seated target moved in a way that
+        // provokes. Both are false for anyone not seated.
         // targetMoved: a target that is not seated moved.
         public static bool Refuses(bool attackerSeated, bool attackerCarried, bool targetSeated, bool targetCarried, bool targetMoved)
         {
@@ -30,7 +32,7 @@ namespace KingmakerMountedCombat.Domain
         private struct Place
         {
             internal float X, Y, Z;
-            internal bool Moved;
+            internal bool Moved, Provoked, Pushed;
         }
 
         private Dictionary<TUnit, Place> last = new Dictionary<TUnit, Place>();
@@ -41,11 +43,13 @@ namespace KingmakerMountedCombat.Domain
         // One check's places: Begin, Note for every unit, End. A unit not noted is forgotten.
         public void Begin() => next.Clear();
 
-        public void Note(TUnit unit, float x, float y, float z)
+        // stepping: it is taking its five-foot step. pushed: a push that does not provoke is moving it.
+        public void Note(TUnit unit, float x, float y, float z, bool stepping = false, bool pushed = false)
         {
             if (unit == null) return;
             Place before;
-            next[unit] = new Place { X = x, Y = y, Z = z, Moved = last.TryGetValue(unit, out before) && Differs(before, x, y, z) };
+            var moved = last.TryGetValue(unit, out before) && Differs(before, x, y, z);
+            next[unit] = new Place { X = x, Y = y, Z = z, Moved = moved, Pushed = pushed, Provoked = moved && !stepping && !pushed && !before.Pushed };
         }
 
         public void End()
@@ -77,6 +81,15 @@ namespace KingmakerMountedCombat.Domain
             Place before;
             if (mount == null || !last.TryGetValue(mount, out before)) return null;
             return before.Moved || Differs(before, x, y, z);
+        }
+
+        // The same, counting only motion that provokes. Native drops a push in the tick that ends it, so a push seen at the last
+        // check still covers the motion since.
+        public bool? CarriedProvoking(TUnit mount, float x, float y, float z, bool stepping, bool pushed)
+        {
+            Place before;
+            if (mount == null || !last.TryGetValue(mount, out before)) return null;
+            return before.Provoked || !stepping && !pushed && !before.Pushed && Differs(before, x, y, z);
         }
 
         private static bool Differs(Place before, float x, float y, float z) =>

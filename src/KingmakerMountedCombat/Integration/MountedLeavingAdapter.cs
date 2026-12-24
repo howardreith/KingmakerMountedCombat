@@ -14,11 +14,27 @@ namespace KingmakerMountedCombat.Integration
         private static readonly MountedMotionRecord<UnitEntityData> places = new MountedMotionRecord<UnitEntityData>();
         private static readonly List<UnitEntityData> riders = new List<UnitEntityData>();
 
+        private static bool ticking;
+
         internal static long RefusedCount { get; private set; }
+
+        internal static void Forget()
+        {
+            places.Forget();
+            riders.Clear();
+        }
+
+        // Before each native engagement tick. A tick that threw never completed, and what was kept before it is too old to answer.
+        internal static void TickStarting()
+        {
+            if (ticking) Forget();
+            ticking = true;
+        }
 
         // After each native engagement tick, while a mounted rider is in combat: where every unit in combat stands.
         internal static void TickCompleted()
         {
+            ticking = false;
             riders.Clear();
             MountedPatchController.CollectMountedRiders(riders);
             var needed = false;
@@ -35,7 +51,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (!unit.IsInCombat) continue;
                 var at = unit.Position;
-                places.Note(unit, at.x, at.y, at.z);
+                var mount = MountedPatchController.RiderOf(unit) != null;
+                places.Note(unit, at.x, at.y, at.z, mount && MountedPatchController.StepsWithoutProvoking(unit),
+                    mount && MountedPatchController.PushedWithoutProvoking(unit));
             }
             places.End();
         }
@@ -47,12 +65,12 @@ namespace KingmakerMountedCombat.Integration
             var targetMount = MountedPatchController.MountOf(target);
             if (attackerMount == null && targetMount == null) return false;
             var attackerCarried = attackerMount != null && Carried(attackerMount);
-            var targetCarried = targetMount != null && Carried(targetMount);
+            var targetCarried = targetMount != null && CarriedProvoking(targetMount);
             var targetMoved = targetMount == null && Moved(target);
             if (!MountedLeavingPolicy.Refuses(attackerMount != null, attackerCarried, targetMount != null, targetCarried, targetMoved)) return false;
             RefusedCount++;
             logger?.Info("No attack of opportunity for leaving reach: attacker=" + attacker.UniqueId + (attackerMount == null ? "" : " (seated, mount moved=" + attackerCarried + ")") +
-                "; target=" + target.UniqueId + (targetMount == null ? " (moved=" + targetMoved + ")" : " (seated, mount moved=" + targetCarried + ")") + ".");
+                "; target=" + target.UniqueId + (targetMount == null ? " (moved=" + targetMoved + ")" : " (seated, mount left=" + targetCarried + ")") + ".");
             return true;
         }
 
@@ -66,6 +84,13 @@ namespace KingmakerMountedCombat.Integration
         {
             var at = mount.Position;
             return places.Carried(mount, at.x, at.y, at.z) ?? mount.HasMotionThisTick;
+        }
+
+        private static bool CarriedProvoking(UnitEntityData mount)
+        {
+            var at = mount.Position;
+            bool stepping = MountedPatchController.StepsWithoutProvoking(mount), pushed = MountedPatchController.PushedWithoutProvoking(mount);
+            return places.CarriedProvoking(mount, at.x, at.y, at.z, stepping, pushed) ?? mount.HasMotionThisTick && !stepping && !pushed;
         }
     }
 }

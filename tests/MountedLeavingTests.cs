@@ -18,10 +18,11 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("leaving reach (modelled ticks): a foe that walks away from a standing pair, or while its mount turns, still provokes the rider", FoeWalksAway);
             runner.Run("leaving reach (modelled ticks): a pushed foe counts as moved though it has no native motion", PushedFoe);
             runner.Run("leaving reach (modelled ticks): the seat's last step after the mount stopped is still the ride; one check later it is not", SeatArrivesLater);
+            runner.Run("leaving reach (modelled ticks): a five-foot step and a push that does not provoke expose the rider no more than the mount, up to the seat's last step; the next ordinary step does", StepsAndPushes);
             runner.Run("leaving reach: a unit not seen at the last check is unknown, and Forget and a missed check make it so", UnknownUnits);
         }
 
-        private sealed class Unit { internal float At; internal Unit Mount; internal float Seat; }
+        private sealed class Unit { internal float At; internal Unit Mount; internal float Seat; internal bool Stepping, Pushed; }
 
         private sealed class World
         {
@@ -30,10 +31,10 @@ namespace KingmakerMountedCombat.Tests
             internal World(params Unit[] all) { units = new List<Unit>(all); Check(); Check(); }
 
             internal void Sit() { foreach (var unit in units) if (unit.Mount != null) unit.At = unit.Mount.At + unit.Seat; }
-            internal void Check() { places.Begin(); foreach (var unit in units) places.Note(unit, unit.At, 0f, 0f); places.End(); }
+            internal void Check() { places.Begin(); foreach (var unit in units) places.Note(unit, unit.At, 0f, 0f, unit.Stepping, unit.Pushed); places.End(); }
             internal bool Refuses(Unit attacker, Unit target) => MountedLeavingPolicy.Refuses(
                 attacker.Mount != null, attacker.Mount != null && places.Carried(attacker.Mount, attacker.Mount.At, 0f, 0f) == true,
-                target.Mount != null, target.Mount != null && places.Carried(target.Mount, target.Mount.At, 0f, 0f) == true,
+                target.Mount != null, target.Mount != null && places.CarriedProvoking(target.Mount, target.Mount.At, 0f, 0f, target.Mount.Stepping, target.Mount.Pushed) == true,
                 target.Mount == null && places.Moved(target, target.At, 0f, 0f) == true);
         }
 
@@ -104,6 +105,25 @@ namespace KingmakerMountedCombat.Tests
             Native(world, foe, rider, "foe's attack on the rider"); Refused(world, rider, foe, "rider's attack on the foe");
             world.Check();
             Refused(world, foe, rider, "foe's attack on the rider"); Refused(world, rider, foe, "rider's attack on the foe");
+        }
+
+        private static void StepsAndPushes()
+        {
+            foreach (var push in new[] { false, true })
+            {
+                Unit mount, rider, foe; World world; Pair(out mount, out rider, out foe, out world);
+                var label = push ? "in a push, the foe's attack on the rider" : "in a step, the foe's attack on the rider";
+                mount.Stepping = !push; mount.Pushed = push; mount.At = -0.1f;
+                Refused(world, foe, rider, label);
+                world.Check(); world.Sit();
+                // The command or the push is over; the seat arrives now. A push's last motion is also in this tick.
+                mount.Stepping = mount.Pushed = false; if (push) mount.At = -0.2f;
+                Refused(world, foe, rider, label + " as the seat arrives");
+                world.Check(); world.Sit();
+                Refused(world, foe, rider, label + " at rest");
+                mount.At -= 0.1f;
+                Native(world, foe, rider, label + " in ordinary motion after it");
+            }
         }
 
         private static void UnknownUnits()

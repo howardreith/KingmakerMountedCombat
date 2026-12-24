@@ -658,6 +658,24 @@ namespace KingmakerMountedCombat.Integration
             if (PairedLifecycleEnabled && command?.Executor != null) ObservePairedCosts(command.Executor);
         }
 
+        // Whether this exact mount is taking its pair's five-foot step now. A read: it counts and writes nothing.
+        internal bool StepsWithoutProvoking(UnitEntityData mount)
+        {
+            var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+            var movementContext = PairedLifecycleEnabled ? partnerContext : turn;
+            return MountedFiveFootStepPolicy.ShouldSuppressDisengageOpportunity(
+                PairedLifecycleEnabled ? CanAddressActor(mount, turn) : Enabled,
+                relationship.State == RelationshipState.Mounted,
+                CombatController.IsInTurnBasedCombat(),
+                turn?.Unit == relationship.Rider,
+                mount != null && mount == relationship.Mount,
+                combat != null && combat.HasExactMountMovement,
+                turn != null && (PairedLifecycleEnabled ? MovementInputContext(turn) : turn).EnabledFiveFootStep,
+                turn != null && movementContext != null && movementContext.TimeMoved > movementContext.TimeMovedByFiveFootStep + 0.001f,
+                movementContext?.MetersMovedByFiveFootStep ?? float.PositiveInfinity,
+                TurnController.MetersOfFiveFootStep);
+        }
+
         internal bool ShouldSuppressStepOpportunity(UnitEntityData target)
         {
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
@@ -675,17 +693,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 StepOpportunityCandidateCount++;
             }
-            var suppress = MountedFiveFootStepPolicy.ShouldSuppressDisengageOpportunity(
-                    enabled,
-                    relationship.State == RelationshipState.Mounted,
-                    CombatController.IsInTurnBasedCombat(),
-                    turn?.Unit == relationship.Rider,
-                    target != null && target == relationship.Mount,
-                    combat != null && combat.HasExactMountMovement,
-                    turn != null && (PairedLifecycleEnabled ? MovementInputContext(turn) : turn).EnabledFiveFootStep,
-                    ordinaryMovementAlreadyUsed,
-                    movementContext?.MetersMovedByFiveFootStep ?? float.PositiveInfinity,
-                    TurnController.MetersOfFiveFootStep);
+            var suppress = StepsWithoutProvoking(target);
             LastStepOpportunityObservation = "candidate=" + exactMountedMovementCandidate +
                 ";suppressed=" + suppress +
                 ";fiveFoot=" + (turn != null && turn.EnabledFiveFootStep) +

@@ -1517,6 +1517,11 @@ namespace KingmakerMountedCombat.Integration
             if (LeavingFault) throw new InvalidOperationException("simulated pair lookup failure");
             return rider != null && ReferenceEquals(rider, LeavingRider) ? LeavingMount : null;
         }
+        internal static UnitEntityData RiderOf(UnitEntityData mount) => mount != null && ReferenceEquals(mount, LeavingMount) ? LeavingRider : null;
+        // The pair's five-foot step and a push nobody may answer, as the case sets them (production: the pair's turn coordinator, the unit's part).
+        internal static bool LeavingStep, LeavingPush;
+        internal static bool StepsWithoutProvoking(UnitEntityData mount) => LeavingStep;
+        internal static bool PushedWithoutProvoking(UnitEntityData unit) => LeavingPush;
         internal static void CollectMountedRiders(List<UnitEntityData> into) { if (LeavingRider != null) into.Add(LeavingRider); }
     }
 }
@@ -7597,6 +7602,12 @@ namespace Harness
                 new[] { "the mount turns on the spot", "on", "" },
                 new[] { "the pair rides away, installed game", "off", "rider>foe,foe>rider" },
                 new[] { "the pair rides away", "on", "foe>rider" },
+                new[] { "the pair rides away and the seat arrives a tick later", "on", "foe>rider" },
+                new[] { "the pair takes its five-foot step", "on", "" },
+                new[] { "the pair is pushed and nobody may answer", "on", "" },
+                new[] { "just mounted, the pair rides away", "on", "foe>rider" },
+                new[] { "just mounted, the foe walks away", "on", "rider>foe" },
+                new[] { "the foe walks away after a tick that threw", "on", "rider>foe" },
                 new[] { "the foe walks away", "on", "rider>foe" },
                 new[] { "the foe walks away while the mount turns", "on", "rider>foe" },
                 // The rider did not move, so the pushed foe gets none; the installed game gives it one.
@@ -7624,7 +7635,23 @@ namespace Harness
                     var held = rider.CombatState.IsEngage(foe) && foe.CombatState.IsEngage(rider);
                     Kingmaker.Controllers.Combat.UnitCombatState.Requests.Clear();
                     if (kase.Contains("turns") || kase.StartsWith("on foot")) rider.Position = new Vector3(0f, 0f, 0f);
-                    if (kase.StartsWith("the pair rides away")) { horse.Position = new Vector3(-0.4f, 0f, 0f); horse.HasMotionThisTick = true; rider.Position = new Vector3(0f, 0f, 0f); }
+                    if (kase.StartsWith("just mounted")) { MountedLeavingAdapter.Forget(); kase = kase.Substring(14); }
+                    MountedPatchController.LeavingStep = kase.EndsWith("step"); MountedPatchController.LeavingPush = kase.EndsWith("answer");
+                    if (kase.EndsWith("step") || kase.EndsWith("answer") || kase.EndsWith("later"))
+                    {
+                        // The horse goes first; the engagement is still whole at that check.
+                        horse.Position = new Vector3(-0.4f, 0f, 0f); t.Engagement.Tick();
+                        held &= rider.CombatState.IsEngage(foe) && foe.CombatState.IsEngage(rider);
+                        MountedPatchController.LeavingStep = MountedPatchController.LeavingPush = false; rider.Position = new Vector3(0f, 0f, 0f);
+                    }
+                    if (kase.EndsWith("threw"))
+                    {
+                        // The horse moved, a native tick threw before the places were kept again, and the horse has stood since.
+                        horse.Position = new Vector3(-0.05f, 0f, 0f); t.Engagement.Units.Clear(); t.Engagement.Units.AddRange(new[] { rider, horse, foe });
+                        t.Engagement.AfterRefresh = () => { throw new InvalidOperationException("simulated native engagement tick failure"); };
+                        try { t.Engagement.Tick(); held = false; } catch (InvalidOperationException) { }
+                    }
+                    if (kase.StartsWith("the pair rides away") && !kase.EndsWith("later")) { horse.Position = new Vector3(-0.4f, 0f, 0f); horse.HasMotionThisTick = true; rider.Position = new Vector3(0f, 0f, 0f); }
                     if (kase.StartsWith("the foe walks away")) { foe.Position = new Vector3(foe.Position.x + 0.4f, 0f, 0f); foe.HasMotionThisTick = true; }
                     if (kase == "the foe is pushed away") foe.Position = new Vector3(foe.Position.x + 0.4f, 0f, 0f);
                     if (fails) { rider.Position = new Vector3(0f, 0f, 0f); MountedPatchController.LeavingFault = true; }
@@ -7635,10 +7662,11 @@ namespace Harness
                         else if (ReferenceEquals(asked.Key, foe) && ReferenceEquals(asked.Value, rider)) log.Add("foe>rider");
                     log.Sort(); log.Reverse();
                     Check(held && !rider.CombatState.IsEngage(foe) && !foe.CombatState.IsEngage(rider) && string.Join(",", log.ToArray()) == row[2],
-                        "leaving reach, " + kase + ": the engagement ended as in the installed game and the attacks asked for were [" + string.Join(",", log.ToArray()) + "]");
+                        "leaving reach, " + row[0] + ": the engagement ended as in the installed game and the attacks asked for were [" + string.Join(",", log.ToArray()) + "]");
                 }
                 finally
                 {
+                    MountedPatchController.LeavingStep = MountedPatchController.LeavingPush = false; MountedLeavingAdapter.Forget();
                     MountedPatchController.LeavingFault = false; MountedPatchController.LeavingRider = MountedPatchController.LeavingMount = null;
                     Kingmaker.Controllers.Combat.UnitCombatState.LeavingAttacks = false; Kingmaker.Controllers.Combat.UnitCombatState.ShouldAttackOnDisengagePostfix = null;
                     Kingmaker.Game.Instance.State.Units = new List<UnitEntityData>();

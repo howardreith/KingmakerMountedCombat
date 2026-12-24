@@ -611,6 +611,7 @@ namespace KingmakerMountedCombat.Integration
             // is not reported done while their patches remain, and a later Dispose tries again.
             StopOptionalIntegrations(true);
             harmony.UnpatchAll(HarmonyId);
+            MountedLeavingAdapter.Forget();
             PatchBridge.Service = null;
             PatchBridge.PlayerAction = null;
             PatchBridge.Combat = null;
@@ -841,6 +842,16 @@ namespace KingmakerMountedCombat.Integration
 
         // The riders of the pairs that are mounted now, added to the caller's list.
         internal static void CollectMountedRiders(List<UnitEntityData> into) => PatchBridge.CollectMountedRiders(into);
+
+        // Whether this mount is taking its pair's five-foot step, as the mounted guard on AttackOfOpportunity decides it for the mount.
+        internal static bool StepsWithoutProvoking(UnitEntityData mount) => PatchBridge.UnifiedTurn?.StepsWithoutProvoking(mount) == true;
+
+        // Whether a push is moving this unit that native lets nobody answer (UnitCombatState.AttackOfOpportunity 060093A1).
+        internal static bool PushedWithoutProvoking(UnitEntityData unit)
+        {
+            var push = unit.Get<Kingmaker.UnitLogic.Parts.UnitPartForceMove>();
+            return push != null && !push.ProvokeAttackOfOpportunity;
+        }
 
         // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
         // ChargeAdmissionPrefix); asked before native is, and without side effects.
@@ -3093,6 +3104,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 PatchBridge.RangedProvocation?.NativeTickStarting(__instance);
                 CavalierOpportunity.TickStarting();
+                MountedLeavingAdapter.TickStarting();
             }
 
             internal static void EngagementTickPostfix(UnitCombatEngagementController __instance)
@@ -3101,7 +3113,11 @@ namespace KingmakerMountedCombat.Integration
                 try { CavalierOpportunity.TickCompleted(); }
                 catch (Exception error) { CavalierChallengeService.Report("An order's attack of opportunity failed: " + error); }
                 try { MountedLeavingAdapter.TickCompleted(); }
-                catch (Exception error) { ReportLeavingFault("Mounted leaving: where the units stand was not kept", error); }
+                catch (Exception error)
+                {
+                    MountedLeavingAdapter.Forget();
+                    ReportLeavingFault("Mounted leaving: where the units stand was not kept", error);
+                }
             }
 
             // A fault leaves native's answer.
