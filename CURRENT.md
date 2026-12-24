@@ -11,7 +11,7 @@ No merge, release or installation.
 
 # Native tests on any supported loader, 24 December 2026
 
-**In review.** By owner direction the guarded launcher measures the installed Unity Mod Manager and admits any version from the
+**Merged as #128 (`f1644127`).** By owner direction the guarded launcher measures the installed Unity Mod Manager and admits any version from the
 declared minimum (0.31.1) up, instead of only 0.33.0. The game must still report exactly the measured files, and the evidence names
 them. [Rule and limits](docs/CHUNK7-NATIVE-LOADER-IDENTITY.md). Test scripts only; the mod is unchanged.
 
