@@ -109,30 +109,76 @@ $plainBaseline.observations.loadedAssemblies=@($plainBaseline.observations.loade
 Check 'baseline profile verifies its loader stack without cache or shared-state rows' {Assert-KmcBaseGameNativeInventory $request $plainBaseline $plainBaselineDeps -LoaderProfileId 'umm-0.31.1'}
 $plainNoHarmony=Copy-TestValue $plain;$plainNoHarmony.observations.loadedAssemblies=@($plainNoHarmony.observations.loadedAssemblies|Where-Object name -CNE '0Harmony')
 Reject 'selected profile with no observed Harmony 2' {Assert-KmcBaseGameNativeInventory $request $plainNoHarmony $plainDeps -LoaderProfileId 'umm-0.33.0'}
-# Launcher-side resolution against the measured environment, and the launcher wiring of the resolved profile.
-$fingerprint=Get-Content -LiteralPath (Join-Path $RepositoryRoot 'planning/ENVIRONMENT-FINGERPRINT.json') -Raw|ConvertFrom-Json
-Check 'launcher resolves the default owner profile for the measured environment' {$r=Resolve-KmcRuntimeLoaderProfileForEnvironment '' $fingerprint;if($r.Id-cne'umm-0.33.0'){throw 'Default profile was not the owner installation.'}}
-Check 'launcher resolves the explicit owner profile' {$r=Resolve-KmcRuntimeLoaderProfileForEnvironment 'umm-0.33.0' $fingerprint;if($r.Harmony2Sha256-cne$harmonyHash){throw 'Owner Harmony 2 identity differs.'}}
-Reject 'launcher refuses the baseline profile in the measured owner environment' {Resolve-KmcRuntimeLoaderProfileForEnvironment 'umm-0.31.1' $fingerprint}
-Check 'launcher parameter contract keeps Scenario as the first positional parameter and offers no profile selection' {
+# The launcher measures the installed loader. Small stand-in assemblies are enough: identity is what is measured.
+$loaderFixtures=Join-Path $OutputDirectory 'installed-loaders'
+function New-InstalledLoader([string]$Name,[string]$Umm,[string]$Harmony2,[string]$UmmName='UnityModManager') {
+ $game=Join-Path $loaderFixtures $Name;$folder=Join-Path $game 'Kingmaker_Data\Managed\UnityModManager';[void][IO.Directory]::CreateDirectory($folder)
+ foreach($part in @(@($UmmName,$Umm,'UnityModManager.dll'),@('0Harmony',$Harmony2,'0Harmony.dll'))){
+  $built=Join-Path $game ($part[0]+'.dll')
+  Add-Type -OutputAssembly $built -TypeDefinition ('[assembly: System.Reflection.AssemblyVersion("'+$part[1]+'")] public class Loader'+[Guid]::NewGuid().ToString('N')+' {}')
+  Move-Item -LiteralPath $built -Destination (Join-Path $folder $part[2])
+ }
+ return $game
+}
+$newer=New-InstalledLoader 'newer' '0.99.7.0' '2.9.0.0'
+$measured=Get-KmcInstalledLoaderProfile $newer $RepositoryRoot
+Check 'a loader version nobody listed is admitted and measured exactly' {
+ $file=Join-Path $newer 'Kingmaker_Data\Managed\UnityModManager\UnityModManager.dll'
+ if($measured.Id-cne'measured-0.99.7.0'-or$measured.UmmVersion-cne'0.99.7.0'-or$measured.UmmFullName-cne'UnityModManager, Version=0.99.7.0, Culture=neutral, PublicKeyToken=null'-or
+  $measured.UmmSha256-cne(Get-KmcSha256 $file)-or$measured.Harmony2FullName-cne'0Harmony, Version=2.9.0.0, Culture=neutral, PublicKeyToken=null'-or
+  $measured.UmmMvid-cnotmatch'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'-or$measured.UmmMvid-ceq$measured.Harmony2Mvid){throw 'The measured identity is not the installed files.'}
+}
+$minimum=[string](Get-Content -LiteralPath (Join-Path $RepositoryRoot 'Info.json') -Raw|ConvertFrom-Json).ManagerVersion
+Check 'the declared minimum itself is admitted' {if((Get-KmcInstalledLoaderProfile (New-InstalledLoader 'minimum' ($minimum+'.0') '2.3.1.1') $RepositoryRoot).UmmVersion-cne($minimum+'.0')){throw 'Another version was measured.'}}
+Reject 'a loader older than the declared minimum' {Get-KmcInstalledLoaderProfile (New-InstalledLoader 'older' '0.28.2.0' '2.3.1.1') $RepositoryRoot}
+Reject 'another assembly in the place of Unity Mod Manager' {Get-KmcInstalledLoaderProfile (New-InstalledLoader 'impostor' '0.99.7.0' '2.9.0.0' 'SomethingElse') $RepositoryRoot}
+Reject 'a loader without its Harmony 2' {$g=New-InstalledLoader 'no-harmony' '0.99.6.0' '2.9.0.0';Remove-Item -LiteralPath (Join-Path $g 'Kingmaker_Data\Managed\UnityModManager\0Harmony.dll');Get-KmcInstalledLoaderProfile $g $RepositoryRoot}
+
+# What the game reports must be the measured files, whatever their version.
+$own=Copy-TestValue $exact;$ownDeps=Copy-TestValue $pinned
+($ownDeps.files|Where-Object relativePath -CEQ $harmonyRelative).sha256=$measured.Harmony2Sha256;($ownDeps.files|Where-Object relativePath -CEQ $ummRelative).sha256=$measured.UmmSha256
+$oh=$own.observations.loadedAssemblies|Where-Object name -CEQ '0Harmony';$oh.fullName=$measured.Harmony2FullName;$oh.mvid=$measured.Harmony2Mvid;$oh.sha256=$measured.Harmony2Sha256
+$ou=$own.observations.loadedAssemblies|Where-Object name -CEQ 'UnityModManager';$ou.fullName=$measured.UmmFullName;$ou.mvid=$measured.UmmMvid;$ou.sha256=$measured.UmmSha256
+Check 'a game that loaded the measured loader is accepted and labelled with it' {
+ $scope=Assert-KmcBaseGameNativeInventory $request $own $ownDeps -PassThru -LoaderProfile $measured
+ if($scope.inMemoryAssemblies[0].loaderProfile-cne'measured-0.99.7.0'-or$scope.inMemoryAssemblies[0].creatorSha256-cne$measured.Harmony2Sha256){throw 'The evidence does not name the measured loader.'}
+}
+Reject 'a game that loaded a reviewed loader other than the measured one' {Assert-KmcBaseGameNativeInventory $request $exact $pinned -LoaderProfile $measured}
+Reject 'the measured loader judged as the reviewed default' {Assert-KmcBaseGameNativeInventory $request $own $ownDeps}
+foreach($part in @('UnityModManager','0Harmony')){foreach($field in @('fullName','mvid','sha256')){
+ Reject ('a game reporting another '+$part+' '+$field+' than measured') {$v=Copy-TestValue $own;$row=$v.observations.loadedAssemblies|Where-Object name -CEQ $part
+  $row.$field=($exact.observations.loadedAssemblies|Where-Object name -CEQ $part).$field;Assert-KmcBaseGameNativeInventory $request $v $ownDeps -LoaderProfile $measured}
+}}
+Reject 'a loader changed on disk after it was measured' {Assert-KmcBaseGameNativeInventory $request $own $pinned -LoaderProfile $measured}
+Reject 'a named and a measured profile together' {Assert-KmcBaseGameNativeInventory $request $own $ownDeps -LoaderProfileId 'umm-0.33.0' -LoaderProfile $measured}
+
+# Later readers judge an earlier run against the loader its own receipt recorded.
+Check 'an earlier run is judged against the loader it recorded' {
+ $record=[pscustomobject]@{id=$measured.Id;ummVersion=$measured.UmmVersion;umm=$measured.UmmFullName;ummMvid=$measured.UmmMvid;ummSha256=$measured.UmmSha256;harmony2=$measured.Harmony2FullName;harmony2Mvid=$measured.Harmony2Mvid;harmony2Sha256=$measured.Harmony2Sha256}
+ $back=Get-KmcAdmittedLoaderProfile (Copy-TestValue ([pscustomobject]@{runtimeLoaderProfile=$record}))
+ if(($back|ConvertTo-Json -Compress)-cne($measured|ConvertTo-Json -Compress)){throw 'The recorded loader did not survive the receipt.'}
+ if((Get-KmcAdmittedLoaderProfile ([pscustomobject]@{runtimeLoaderProfile=[pscustomobject]@{id='umm-0.31.1'}})).UmmSha256-cne$u0311){throw 'An older receipt lost its reviewed profile.'}
+ if((Get-KmcAdmittedLoaderProfile ([pscustomobject]@{runId='x'})).Id-cne'umm-0.33.0'){throw 'A receipt without a loader record changed meaning.'}
+}
+Check 'launcher parameter contract keeps Scenario as the first positional parameter and offers no loader selection' {
  $launcherPath=Join-Path $RepositoryRoot 'scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1'
  $parameters=(Get-Command -Name $launcherPath -CommandType ExternalScript).Parameters
- if($parameters.ContainsKey('RuntimeLoaderProfileId')){throw 'The launcher still offers a runtime loader profile selection.'}
+ if($parameters.ContainsKey('RuntimeLoaderProfileId')-or$parameters.ContainsKey('RuntimeLoaderProfile')){throw 'The launcher still offers a runtime loader profile selection.'}
  $positional=@($parameters.Values|ForEach-Object{$p=$_;$p.ParameterSets.Values|Where-Object{$_.Position-ge0}|ForEach-Object{[pscustomobject]@{Name=$p.Name;Position=$_.Position}}}|Sort-Object Position)
  if($positional.Count-eq0-or$positional[0].Name-cne'Scenario'-or$positional[0].Position-ne0){throw ('First positional parameter is '+$(if($positional.Count){$positional[0].Name+' at '+$positional[0].Position}else{'none'}))}
 }
-Check 'launcher carries the owner profile to the inventory, the result reader and the admission receipt' {
+Check 'launcher carries the measured loader to the inventory, the result reader and the run evidence' {
  $launcher=[IO.File]::ReadAllText((Join-Path $RepositoryRoot 'scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1'))
- foreach($needle in @("`$runtimeLoaderProfile=Resolve-KmcRuntimeLoaderProfileForEnvironment '' `$fingerprint",'-LoaderProfileId $runtimeLoaderProfile.Id','-RuntimeLoaderProfileId $runtimeLoaderProfile.Id','runtimeLoaderProfile=[ordered]@{id=$runtimeLoaderProfile.Id')){
+ foreach($needle in @('$runtimeLoaderProfile=Get-KmcInstalledLoaderProfile ','-LoaderProfile $runtimeLoaderProfile','-RuntimeLoaderProfile $runtimeLoaderProfile','runtimeLoaderProfile=$runtimeLoaderRecord}',"        runtimeLoaderProfile=`$runtimeLoaderRecord")){
   if($launcher.IndexOf($needle)-lt0){throw ('Launcher does not carry the profile: '+$needle)}
  }
- if($launcher.IndexOf('$runtimeLoaderProfile=Resolve-KmcRuntimeLoaderProfileForEnvironment')-gt$launcher.IndexOf('Get-KmcMeasuredPackage -PackagePath $PackagePath')){throw 'The profile is not resolved before package admission.'}
+ if($launcher.IndexOf('$runtimeLoaderProfile=Get-KmcInstalledLoaderProfile')-gt$launcher.IndexOf('Get-KmcMeasuredPackage -PackagePath $PackagePath')){throw 'The profile is not resolved before package admission.'}
 }
-Check 'launcher admits base-game dependencies against the owner profile before staging' {
+Check 'launcher admits base-game dependencies against the measured loader before staging' {
  $launcher=[IO.File]::ReadAllText((Join-Path $RepositoryRoot 'scripts/runtime/Invoke-KingmakerRuntimeScenario.ps1'))
  $admit=$launcher.IndexOf('Get-KmcBaseGameDependencies -GameRoot ([string]$intake.requestedLayout.kingmakerInstallDir) -Fingerprint $fingerprint -RuntimeLoaderProfile $runtimeLoaderProfile')
  $stage=$launcher.IndexOf('Enter-KmcModsTransaction -Lock')
- if($admit-lt0-or$stage-lt0-or$admit-gt$stage-or$launcher.IndexOf('$runtimeLoaderProfile=Resolve-KmcRuntimeLoaderProfileForEnvironment')-gt$admit){throw 'Dependency admission against the resolved owner profile does not precede staging.'}
+ if($admit-lt0-or$stage-lt0-or$admit-gt$stage-or$launcher.IndexOf('$runtimeLoaderProfile=Get-KmcInstalledLoaderProfile')-gt$admit){throw 'Dependency admission against the measured loader does not precede staging.'}
 }
 Check 'exact pinned Harmony memory identity and UMM candidate cache' {
  $scope=Assert-KmcBaseGameNativeInventory $request $exact $pinned -PassThru

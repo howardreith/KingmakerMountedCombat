@@ -5622,6 +5622,22 @@ try {
         if ($refusal -notmatch 'no runtime identity') { throw ('A historical profile without a runtime record was admitted: ' + $refusal) }
     }
 
+    Invoke-HarnessTest 'runtime game result judged against the loader measured before launch' {
+        # A version no reviewed profile lists: accepted when the game reports exactly the measured loader, refused otherwise.
+        $measured = [pscustomobject]@{ Id = 'measured-0.99.7.0'; UmmVersion = '0.99.7.0'; UmmFullName = 'UnityModManager, Version=0.99.7.0, Culture=neutral, PublicKeyToken=null'; UmmMvid = '99999999-9999-4999-8999-999999999999'; UmmSha256 = ('9e' * 32) }
+        $readMeasured = { param([string]$ProfileId) & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $gameStarted.AddSeconds(-1) -RuntimeLoaderProfile $measured -RuntimeLoaderProfileId $ProfileId }
+        $ownVersion = $gameResult.ummVersion; $ownHash = $gameResult.ummSha256
+        try {
+            foreach ($case in @(@('0.99.7.0', ('9e' * 32), '', $true), @($ownVersion, $ownHash, '', $false), @('0.99.7.0', $ownHash, '', $false), @($ownVersion, ('9e' * 32), '', $false), @('0.99.7.0', ('9e' * 32), 'umm-0.33.0', $false))) {
+                $gameResult.ummVersion = $case[0]; $gameResult.ummSha256 = $case[1]; Write-KmcJsonAtomic $gameResultPath $gameResult
+                $accepted = $true
+                try { & $readMeasured $case[2] | Out-Null } catch { $accepted = $false }
+                if ($accepted -ne $case[3]) { throw ('Reported loader ' + $case[0] + ' ' + $case[1] + ' [' + $case[2] + '] accepted: ' + $accepted) }
+            }
+        }
+        finally { $gameResult.ummVersion = $ownVersion; $gameResult.ummSha256 = $ownHash; Write-KmcJsonAtomic $gameResultPath $gameResult }
+    }
+
     Invoke-HarnessTest 'runtime game result rejects another reviewed loader and mixed UMM identities' {
         $selectedVersion = $gameResult.ummVersion
         $selectedHash = $gameResult.ummSha256

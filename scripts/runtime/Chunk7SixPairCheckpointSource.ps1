@@ -121,7 +121,7 @@ function Get-KmcChunk7SixPairCheckpointSource($Fixture){
  Assert-KmcBootstrapInventoryString $admission.runId $run;Assert-KmcBootstrapInventoryString $admission.transactionToken $r.transactionToken
  Assert-KmcBaseGameDependencyReceipt $admission.dependencies -VerifyFiles
  $inventory=Read-KmcChunk7ManifestArtifact $r $set.manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
- Assert-KmcBaseGameNativeInventory $r $inventory $admission.dependencies
+ Assert-KmcBaseGameNativeInventory $r $inventory $admission.dependencies -LoaderProfile (Get-KmcAdmittedLoaderProfile $admission)
  Assert-KmcChunk7SixPairCheckpointPins $pins
  [pscustomobject][ordered]@{path=(Join-Path $set.profile ('Saved Games/'+$r.persistenceLoad.fileName));descriptor=$r.persistenceLoad
   archiveProducerRunId=$a.observations.source.runId;archiveProducerArtifactSha256=$a.observations.source.artifactSha256

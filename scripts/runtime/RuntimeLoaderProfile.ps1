@@ -1,20 +1,61 @@
-# The runtime loader profile a native check is judged against. The default is the measured owner installation
-# (UMM 0.33.0.0 with its Harmony 2.3.6 shared-state creator); another reviewed profile is selected explicitly and its
-# exact UnityModManager and Harmony 2 identities come from planning/UMM-LOADER-PROFILES.json ("runtime"). A profile
-# without a runtime record is not an admitted runtime target. Historical records stay bound to their own profiles.
+# The runtime loader a native check is judged against: UnityModManager.dll and the Harmony 2 (0Harmony.dll) beside it.
+# A current run measures whatever loader is installed (Get-KmcInstalledLoaderProfile). Players use many loader versions, so
+# there is no list of admitted ones: any loader from Info.json ManagerVersion up may run, and the evidence names the exact
+# one. Evidence is never carried from one loader to another.
+# Get-KmcRuntimeLoaderProfile reads the reviewed identities in planning/UMM-LOADER-PROFILES.json for records that name one.
 Set-StrictMode -Version Latest
 $script:KmcDefaultRuntimeLoaderProfileId = 'umm-0.33.0'
 
-# The profile a guarded native run is admitted for: the selected (or default owner) profile must be the measured
-# environment's installed loader (planning/ENVIRONMENT-FINGERPRINT.json umm role), otherwise the run is refused.
-function Resolve-KmcRuntimeLoaderProfileForEnvironment([string]$ProfileId, $Fingerprint) {
-    $selected = if ([string]::IsNullOrWhiteSpace($ProfileId)) { Get-KmcRuntimeLoaderProfile } else { Get-KmcRuntimeLoaderProfile $ProfileId }
-    $installed = @($Fingerprint.kingmaker.files | Where-Object role -eq 'umm')
-    if ($installed.Count -ne 1 -or [string]$installed[0].sha256 -cne $selected.UmmSha256 -or [string]$installed[0].mvid -cne $selected.UmmMvid -or
-        [string]$installed[0].identity -cne $selected.UmmFullName) {
-        throw "Runtime loader profile $($selected.Id) is not the measured environment's installed loader; a native run needs a guarded environment with that loader."
+function Get-KmcMeasuredAssembly([string]$Path,[string]$Name) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The installed loader file is missing: $Path" }
+    # One read supplies the hash and the identity, so both describe the same bytes and the file is never locked.
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+    $assembly = [Reflection.Assembly]::ReflectionOnlyLoad($bytes)
+    if ($assembly.GetName().Name -cne $Name) { throw "The installed loader file $Path is $($assembly.GetName().Name), not $Name." }
+    return [pscustomobject]@{ FullName = $assembly.FullName; Version = $assembly.GetName().Version; Mvid = $assembly.ManifestModule.ModuleVersionId.ToString(); Sha256 = $hash }
+}
+
+# The loader installed in this game folder, measured from its files. The only version rule is the mod's own declared minimum.
+# Id is the reviewed profile when both files are exactly that profile, else 'measured-<version>'; it is a label, never a check.
+function Get-KmcInstalledLoaderProfile([string]$GameRoot,[string]$RepositoryRoot) {
+    $loader = Join-Path $GameRoot 'Kingmaker_Data\Managed\UnityModManager'
+    $umm = Get-KmcMeasuredAssembly (Join-Path $loader 'UnityModManager.dll') 'UnityModManager'
+    $harmony2 = Get-KmcMeasuredAssembly (Join-Path $loader '0Harmony.dll') '0Harmony'
+    $minimum = [string](Get-Content -LiteralPath (Join-Path $RepositoryRoot 'Info.json') -Raw -Encoding UTF8 | ConvertFrom-Json).ManagerVersion
+    if ($umm.Version -lt [version]$minimum) { throw "Installed Unity Mod Manager $($umm.Version) is older than the minimum this mod declares, $minimum." }
+    $document = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'planning\UMM-LOADER-PROFILES.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $reviewed = @($document.profiles | Where-Object { $_.PSObject.Properties['runtime'] -and $null -ne $_.runtime -and
+            [string]$_.runtime.umm.sha256 -ceq $umm.Sha256 -and [string]$_.runtime.harmony2.sha256 -ceq $harmony2.Sha256 })
+    return [pscustomobject]@{
+        Id = $(if ($reviewed.Count -eq 1) { [string]$reviewed[0].id } else { "measured-$($umm.Version)" })
+        UmmVersion = $umm.Version.ToString()
+        UmmFullName = $umm.FullName
+        UmmMvid = $umm.Mvid
+        UmmSha256 = $umm.Sha256
+        Harmony2FullName = $harmony2.FullName
+        Harmony2Mvid = $harmony2.Mvid
+        Harmony2Sha256 = $harmony2.Sha256
     }
-    return $selected
+}
+
+# The loader an earlier run was admitted with: the identities its admission receipt recorded, or, for a receipt written
+# before they were recorded in full, the reviewed profile it was judged against.
+function Get-KmcAdmittedLoaderProfile($Admission) {
+    if (-not $Admission.PSObject.Properties['runtimeLoaderProfile']) { return Get-KmcRuntimeLoaderProfile }
+    $recorded = $Admission.runtimeLoaderProfile
+    if (-not $recorded.PSObject.Properties['ummMvid']) { return Get-KmcRuntimeLoaderProfile ([string]$recorded.id) }
+    return [pscustomobject]@{
+        Id = [string]$recorded.id
+        UmmVersion = [string]$recorded.ummVersion
+        UmmFullName = [string]$recorded.umm
+        UmmMvid = [string]$recorded.ummMvid
+        UmmSha256 = [string]$recorded.ummSha256
+        Harmony2FullName = [string]$recorded.harmony2
+        Harmony2Mvid = [string]$recorded.harmony2Mvid
+        Harmony2Sha256 = [string]$recorded.harmony2Sha256
+    }
 }
 
 function Get-KmcRuntimeLoaderProfile([string]$Id = $script:KmcDefaultRuntimeLoaderProfileId) {

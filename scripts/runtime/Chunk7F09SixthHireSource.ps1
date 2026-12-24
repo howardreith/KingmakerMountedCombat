@@ -83,7 +83,7 @@ function Get-KmcChunk7F09SixthHireSource($Fixture){
  Assert-KmcBootstrapInventoryString $admission.value.transactionToken $set.request.transactionToken
  Assert-KmcBaseGameDependencyReceipt $admission.value.dependencies -VerifyFiles
  $inventory=Read-KmcChunk7ManifestArtifact $set.request $set.manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
- Assert-KmcBaseGameNativeInventory $set.request $inventory $admission.value.dependencies
+ Assert-KmcBaseGameNativeInventory $set.request $inventory $admission.value.dependencies -LoaderProfile (Get-KmcAdmittedLoaderProfile $admission.value)
  Assert-KmcBootstrapInventoryString (Get-KmcSha256 (Join-Path $set.root 'runtime-loader-inventory.json')) '9c692d1dd171eb4860bbca3356b8daae7e49abb27dbb925caeec3da8ca834df7'
  $artifactPath=Join-Path $set.root 'chunk7-assisted-cold-inventory-evidence.json'
  $artifact=Read-KmcChunk7ManifestArtifact $set.request $set.manifest 'chunk7-assisted-cold-inventory-evidence.json' 'chunk7-assisted-cold-inventory-evidence'
