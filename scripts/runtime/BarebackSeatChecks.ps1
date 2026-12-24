@@ -59,14 +59,16 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
 }
 # The drawn rider against the drawn mount: the measurement itself must be sound before its depths mean anything. The skin
 # test must find the spine bone inside the animal and a point above the back outside it, and the baked rider must lie on
-# the rider's own bones. The depths (world metres, by part) are recorded for judgement; the seat of the trousers rests in
-# the coat by design, so only the legs below the knee are held to a bound here.
+# the rider's own bones. A vertex counts with the bone that moves it, so a leg is held to a bound and gear that hangs beside
+# it (a scabbard, the flaps of a mail skirt) is recorded under its own bone for judgement. The seat of the trousers rests
+# in the coat by design, so only the legs below the knee are bounded.
 function Assert-BarebackMesh($Row, [string]$Step) {
     $m = Get-KmcPlanField $Row.seat 'riderMesh'; $fault = Get-KmcPlanField $m 'fault'
     if ($null -eq $m -or $fault -or [int](Get-KmcPlanField $m 'vertices') -lt 2000 -or [int]$m.mountTriangles -lt 1000) { throw "$Step holds no measurement of the drawn rider: $fault" }
     $skin = Get-KmcPlanField $m 'skinCheck'
     if ($null -eq $skin -or [double]$skin.spineBoneDepth -lt 0.05 -or [double]$skin.underBellyDepth -ne 0) { throw "$Step skin test is unsound: spine bone $(Get-KmcPlanField $skin 'spineBoneDepth') deep, under the belly $(Get-KmcPlanField $skin 'underBellyDepth')." }
     foreach ($near in 'nearestToHead','nearestToKnee','nearestToFoot') { $far = Get-KmcPlanField $m.bakeCheck $near; if ($null -eq $far -or [double]$far -gt 0.20) { throw "$Step baked rider is $far m from its own bones ($near)." } }
+    if ([int](Get-KmcPlanField $m 'byNearest') -ne 0) { throw "$Step holds $(Get-KmcPlanField $m 'byNearest') drawn meshes without bone weights: leg and gear cannot be told apart." }
     foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
 }
 # Everything measured between two observations (every sixth frame of the mounted pair against the live coat).

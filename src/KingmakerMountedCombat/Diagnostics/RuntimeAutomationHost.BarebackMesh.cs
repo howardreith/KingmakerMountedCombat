@@ -130,9 +130,11 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The rider's drawn meshes against the mount's drawn skin, in this frame's pose. Depths are world metres.
-        //  - thigh, shin, boot: the vertices nearest to those bones of either leg; upper: everything else of the body
-        //    (the seat of the trousers, the torso, the arms); carried: readable meshes that are not skinned (weapons, packs).
-        //  - A leg class also takes whatever is nearest to it, so a hand resting on a thigh counts with the thigh.
+        //  - thigh, shin, boot: the vertices moved mainly by those bones of either leg (their largest skin weight); upper: every
+        //    other skinned vertex (the torso, the arms, and gear with bones of its own: a scabbard, a skirt's flaps, a cloak);
+        //    carried: readable meshes that are not skinned (weapons, packs).
+        //  - byBone names the deepest vertices by the bone that moves them, so that a scabbard is told from the leg beside it.
+        //  - Where a mesh gives no weights, the nearest bone decides and byNearest counts it.
         private JObject PlanRiderMesh(UnitEntityData rider, UnitEntityData mount)
         {
             var result = new JObject();
@@ -167,13 +169,25 @@ namespace KingmakerMountedCombat.Diagnostics
 
                 var parts = new Dictionary<string, PlanMeshPart> { { "thigh", new PlanMeshPart() }, { "shin", new PlanMeshPart() }, { "boot", new PlanMeshPart() },
                     { "upper", new PlanMeshPart() }, { "carried", new PlanMeshPart() } };
-                int vertices = 0, meshes = 0, unreadable = 0;
+                int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0;
+                var byBone = new Dictionary<string, float>();
+                Func<Transform, string> classOf = moved =>
+                {
+                    if (moved == null) return "upper";
+                    if (hips.Contains(moved)) return "thigh";
+                    if (knees.Contains(moved)) return "shin";
+                    for (var up = moved; up != null && up != avatar; up = up.parent) if (feet.Contains(up)) return "boot";
+                    return "upper";
+                };
                 float nearHead = float.MaxValue, nearKnee = float.MaxValue, nearFoot = float.MaxValue;
-                Action<Vector3[], bool> measure = (points, skinned) =>
+                Action<Vector3[], bool, BoneWeight[], Transform[]> measure = (points, skinned, weights, bones) =>
                 {
                     meshes++; vertices += points.Length;
-                    foreach (var point in points)
+                    var weighted = skinned && weights != null && weights.Length == points.Length && bones != null;
+                    if (skinned && !weighted) byNearest++;
+                    for (var index = 0; index < points.Length; index++)
                     {
+                        var point = points[index];
                         if (skinned)
                         {
                             nearHead = Math.Min(nearHead, (point - headAt).sqrMagnitude);
@@ -183,7 +197,15 @@ namespace KingmakerMountedCombat.Diagnostics
                         foreach (var skin in skins) depth = Math.Max(depth, skin.Depth(point));
                         if (depth <= 0f) continue;
                         var name = "carried";
-                        if (skinned)
+                        if (weighted)
+                        {
+                            var bone0 = weights[index].boneIndex0;
+                            var moved = bone0 >= 0 && bone0 < bones.Length ? bones[bone0] : null;
+                            name = classOf(moved);
+                            float before; var key = moved == null ? "?" : moved.name;
+                            if (!byBone.TryGetValue(key, out before) || depth * scale > before) byBone[key] = depth * scale;
+                        }
+                        else if (skinned)
                         {
                             var best = PlanSegmentDistance(point, pelvisAt, headAt); name = "upper";
                             for (var side = 0; side < 2; side++)
@@ -205,7 +227,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         renderer.BakeMesh(mesh);
                         var toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
-                        measure(mesh.vertices.Select(vertex => root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex))).ToArray(), true);
+                        BoneWeight[] weights = null;
+                        try { if (renderer.sharedMesh.isReadable) weights = renderer.sharedMesh.boneWeights; } catch (Exception) { }
+                        measure(mesh.vertices.Select(vertex => root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex))).ToArray(), true, weights, renderer.bones);
                     }
                     catch (Exception) { unreadable++; }
                     finally { UnityEngine.Object.Destroy(mesh); }
@@ -213,10 +237,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var filter in rider.View.GetComponentsInChildren<MeshFilter>(false).Where(value => value.sharedMesh != null && value.GetComponent<MeshRenderer>()?.enabled == true))
                 {
                     if (!filter.sharedMesh.isReadable) { unreadable++; continue; }
-                    try { measure(filter.sharedMesh.vertices.Select(vertex => root.InverseTransformPoint(filter.transform.TransformPoint(vertex))).ToArray(), false); }
+                    try { measure(filter.sharedMesh.vertices.Select(vertex => root.InverseTransformPoint(filter.transform.TransformPoint(vertex))).ToArray(), false, null, null); }
                     catch (Exception) { unreadable++; }
                 }
-                result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable;
+                result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable; result["byNearest"] = byNearest;
+                result["byBone"] = new JObject(byBone.OrderByDescending(entry => entry.Value).Take(8).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4))));
                 // The bake is believed only when it puts drawn vertices where the rider's own bones are (world metres).
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),
                     ["nearestToFoot"] = PlanMeasure((float)Math.Sqrt(nearFoot) * scale) };
