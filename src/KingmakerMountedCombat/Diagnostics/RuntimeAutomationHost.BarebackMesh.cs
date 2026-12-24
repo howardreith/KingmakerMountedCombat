@@ -180,10 +180,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 var thickness = new Dictionary<string, List<float>> { { "thigh", new List<float>() }, { "shin", new List<float>() }, { "boot", new List<float>() } };
                 Func<Transform, string> classOf = moved =>
                 {
-                    if (moved == null) return "upper";
-                    if (hips.Contains(moved)) return "thigh";
-                    if (knees.Contains(moved)) return "shin";
-                    for (var up = moved; up != null && up != avatar; up = up.parent) if (feet.Contains(up)) return "boot";
+                    // The skin hangs on helper bones under the leg's own (L_leg_ADJ, L_Ankle_ADJ): the nearest leg bone above decides.
+                    // The flaps of a skirt or coat hang under the hips and thighs with bones of their own.
+                    if (moved == null || moved.name.IndexOf("Sceart", StringComparison.OrdinalIgnoreCase) >= 0) return "upper";
+                    for (var up = moved; up != null && up != avatar && up != pelvis; up = up.parent)
+                    {
+                        if (feet.Contains(up)) return "boot";
+                        if (knees.Contains(up)) return "shin";
+                        if (hips.Contains(up)) return "thigh";
+                    }
                     return "upper";
                 };
                 float nearHead = float.MaxValue, nearKnee = float.MaxValue, nearFoot = float.MaxValue;
@@ -301,31 +306,31 @@ namespace KingmakerMountedCombat.Diagnostics
         // nothing of this is reachable from play, and a shipped number still comes only from the reviewed profile.
         private static readonly float[][] PlanTuneSettings =
         {
-            // boot clearance and leg extension, as fractions of the rider's leg
-            new[] { 0.08f, 0.90f }, new[] { 0.12f, 0.90f }, new[] { 0.16f, 0.90f }, new[] { 0.20f, 0.90f }, new[] { 0.16f, 0.97f }, new[] { 0.20f, 0.97f }
+            // boot clearance and leg extension as fractions of the rider's leg, sole drop as a fraction of its hip width
+            new[] { 0.05f, 0.97f, 0.45f }, new[] { 0.02f, 0.97f, 0.45f }, new[] { 0.05f, 0.97f, 0.25f }, new[] { 0.05f, 0.97f, 0.65f }, new[] { 0.08f, 0.97f, 0.45f }, new[] { 0.08f, 0.90f, 0f }
         };
 
         private IEnumerator PlanSeatTune(UnitEntityData rider, UnitEntityData mount, string name, JArray rows)
         {
             var back = SupportedMountedProfiles.Resolve(mount)?.Bareback;
             if (back == null) throw new InvalidOperationException("Only a bareback seat is tuned");
-            var clearance = PlanTuneField("BootClearanceFraction"); var extension = PlanTuneField("LegExtension");
-            var shippedClearance = back.BootClearanceFraction; var shippedExtension = back.LegExtension;
+            var clearance = PlanTuneField("BootClearanceFraction"); var extension = PlanTuneField("LegExtension"); var sole = PlanTuneField("SoleDropFraction");
+            var shippedClearance = back.BootClearanceFraction; var shippedExtension = back.LegExtension; var shippedSole = back.SoleDropFraction;
             try
             {
                 for (var index = 0; index < PlanTuneSettings.Length; index++)
                 {
-                    clearance.SetValue(back, PlanTuneSettings[index][0]); extension.SetValue(back, PlanTuneSettings[index][1]);
+                    clearance.SetValue(back, PlanTuneSettings[index][0]); extension.SetValue(back, PlanTuneSettings[index][1]); sole.SetValue(back, PlanTuneSettings[index][2]);
                     yield return PlanFrames(4);
                     var skin = PlanMountSurface(mount, rider); var seat = PlanSeatGeometry(rider, mount, skin);
-                    rows.Add(new JObject { ["clearance"] = back.BootClearanceFraction, ["extension"] = back.LegExtension, ["hips"] = seat["hips"], ["leftKnee"] = seat["leftKnee"],
+                    rows.Add(new JObject { ["clearance"] = back.BootClearanceFraction, ["extension"] = back.LegExtension, ["sole"] = back.SoleDropFraction, ["hips"] = seat["hips"], ["leftKnee"] = seat["leftKnee"],
                         ["leftFoot"] = seat["leftFoot"], ["rightKnee"] = seat["rightKnee"], ["rightFoot"] = seat["rightFoot"], ["bend"] = seat["leftKneeBendDegrees"], ["mesh"] = seat["riderMesh"] });
                     yield return PlanSeatShotAndWait(name + "-t" + index + "-front", mount, rider, mount, 20f, 0.8f, 3.2f, 30f, 0.0f, true);
                     yield return PlanSeatShotAndWait(name + "-t" + index + "-side", mount, rider, mount, 270f, 0.3f, 3.2f, 30f, 0.0f, true);
                 }
             }
-            finally { clearance.SetValue(back, shippedClearance); extension.SetValue(back, shippedExtension); }
-            rows.Add(new JObject { ["restored"] = back.BootClearanceFraction == shippedClearance && back.LegExtension == shippedExtension });
+            finally { clearance.SetValue(back, shippedClearance); extension.SetValue(back, shippedExtension); sole.SetValue(back, shippedSole); }
+            rows.Add(new JObject { ["restored"] = back.BootClearanceFraction == shippedClearance && back.LegExtension == shippedExtension && back.SoleDropFraction == shippedSole });
             yield return PlanFrames(4);
         }
 

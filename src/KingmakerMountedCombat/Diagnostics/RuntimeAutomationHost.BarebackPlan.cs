@@ -121,7 +121,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var rig = new JObject { ["available"] = true, ["skeleton"] = avatar.Skeleton?.name, ["race"] = unit.Descriptor.Progression.Race?.name,
                 ["gender"] = unit.Descriptor.Doll?.Gender.ToString(), ["preset"] = unit.Descriptor.Doll?.RacePreset?.name, ["mirror"] = avatar.Mirror,
                 ["originalSize"] = unit.Descriptor.OriginalSize.ToString(), ["effectiveSize"] = unit.Descriptor.State.Size.ToString(),
-                ["worldScale"] = PlanVector(view.lossyScale), ["corpulence"] = unit.View.Corpulence };
+                ["worldScale"] = PlanVector(view.lossyScale), ["avatarLocalScale"] = PlanVector(avatar.transform.localScale), ["avatarIsView"] = avatar.transform == view, ["corpulence"] = unit.View.Corpulence };
             if (pelvis == null || left == null || right == null || leftKnee == null || leftFoot == null || rightKnee == null || rightFoot == null) { rig["bones"] = false; return rig; }
             var hips = 0.5f * (left.position + right.position);
             rig["bones"] = true;

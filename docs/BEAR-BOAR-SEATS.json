@@ -9,9 +9,10 @@
  },
  "rider": {
   "seatPadFraction": 0.18,
-  "legExtension": 0.9,
+  "legExtension": 0.97,
   "footForwardFraction": 0.05,
-  "bootClearanceFraction": 0.08,
+  "bootClearanceFraction": 0.05,
+  "soleDropFractionOfHipWidth": 0.45,
   "kneeHintDirection": [
    1.0,
    0.3,
@@ -423,6 +424,12 @@
   },
   "groundSlope": "The game pitches a quadruped's model about its root to the slope it stands on (Boar: 17 degrees nose up to 9 nose down at rest). The seat rides with the bone, so over the unit's root the Boar's visible seat moved between 0.53 and 1.06 behind and 0.99 and 1.36 above; the rule position did not move. The offline clips are level ground.",
   "seeAlso": "docs/BEAR-BOAR-MOUNTS.md lists what has and has not been seen in the game."
+ },
+ "correctionFromTheGame": {
+  "found": "2026-12-24, on the riders' drawn meshes: with every joint outside the coat, a dwarf's boot lay up to 0.12 m inside the Bear and 0.10 m inside the Boar at rest; a human's lay clear. The accepted Horse seat has 0.096 m of the same boot inside.",
+  "cause": "The coat was read at the foot bone's height. A short leg's foot rests high on the back where the coat still slopes outward, so the boot below the bone ran into it.",
+  "change": "The coat is read at the sole (soleDropFractionOfHipWidth below the foot bone), the clearance beside it is smaller, and the leg is straighter (legExtension 0.90 to 0.97), which also lets the thighs hang.",
+  "tried": "Six settings of clearance and extension on nine bodies per animal, each measured and rendered (cav08-plan-bearboar-bear-tune-01, -boar-tune-01)."
  },
  "simulation": {
   "method": "The solver's own arithmetic run offline over each clip (seven to thirteen samples), for legs of 0.324, 0.465, 0.62 and 0.90 m on the model at its own size and one and two size categories larger. A joint or limb middle counts as under the skin when two of three rays through the skinned triangles cross an odd number of them.",

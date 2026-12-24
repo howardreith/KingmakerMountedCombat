@@ -367,11 +367,16 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception) { }
         }
 
+        // The world scale the owned anchor was given at the attachment, which it then keeps whatever the mount's scale becomes.
+        private static PoseVector3 AnchorWorldScale(Transform exactAnchor, Transform exactMountRoot) => new PoseVector3(
+            exactAnchor.localScale.x * exactMountRoot.lossyScale.x, exactAnchor.localScale.y * exactMountRoot.lossyScale.y,
+            exactAnchor.localScale.z * exactMountRoot.lossyScale.z);
+
         internal void CompensateMountScale(Transform exactAnchor)
         {
             if (!animatedSaddleRequired || exactAnchor == null || exactAnchor.parent != saddleMountRoot)
                 throw new InvalidOperationException("Mount scale compensation requires the owned anchor under the exact mount root.");
-            mountScaleAtAttach = ToPose(saddleMountRoot.lossyScale);
+            mountScaleAtAttach = AnchorWorldScale(exactAnchor, saddleMountRoot);
             scaleCompensatedAnchor = exactAnchor;
             fixedLegTargetsFollowMirror = true;
         }
@@ -389,7 +394,7 @@ namespace KingmakerMountedCombat.Integration
             }
             saddleMountRoot = exactMountRoot;
             saddleSource = exactSource;
-            mountScaleAtAttach = ToPose(exactMountRoot.lossyScale);
+            mountScaleAtAttach = AnchorWorldScale(exactRiderAnchor, exactMountRoot);
             scaleCompensatedAnchor = exactRiderAnchor;
             bareback = exactProfile;
             SeatCalibrationKind = "bareback";
@@ -405,6 +410,7 @@ namespace KingmakerMountedCombat.Integration
             return scale;
         }
 
+        private float HipWidth() => Vector3.Distance(leftLeg.Thigh.position, rightLeg.Thigh.position);
         private float ThighLength() => 0.5f * (Vector3.Distance(leftLeg.Thigh.position, leftLeg.LowerLeg.position) +
             Vector3.Distance(rightLeg.Thigh.position, rightLeg.LowerLeg.position));
 
@@ -604,7 +610,7 @@ namespace KingmakerMountedCombat.Integration
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 var legLength = (firstLengthBefore + secondLengthBefore) / mountScale;
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.FootTarget(bareback, barebackTop,
-                    barebackRight, barebackUp, barebackForward, hip, legLength)));
+                    barebackRight, barebackUp, barebackForward, hip, legLength, HipWidth() / mountScale)));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.KneeHint(bareback, barebackTop,
                     barebackRight, barebackUp, barebackForward, hip, legLength)));
             }

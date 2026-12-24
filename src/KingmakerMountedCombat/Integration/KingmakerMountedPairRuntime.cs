@@ -620,7 +620,13 @@ namespace KingmakerMountedCombat.Integration
                 ? ToUnity(supportedProfile.Bareback.MechanicsSeat)
                 : mountView.transform.InverseTransformPoint(desiredWorldPosition) + ToUnity(supportedProfile.MountRootPositionOffset);
             positionAnchor.localRotation = Quaternion.identity;
-            positionAnchor.localScale = Vector3.one;
+            // Where the anchor undoes the mount's scale, it stands at the world's own scale from the first frame. Under an anchor that
+            // carried an already enlarged mount's scale, the rider's own local scale became its inverse, and a Small rider's rig check
+            // read that as another body and ended the pair.
+            var enlarged = mountView.transform.lossyScale;
+            positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null
+                ? ToUnity(MountScaleCompensation.AnchorScale(new PoseVector3(1f, 1f, 1f), new PoseVector3(enlarged.x, enlarged.y, enlarged.z)))
+                : Vector3.one;
             // Lowered by the rider's own standing height before the rider is moved onto it, so its root and entity
             // position are written once. ConfigureBarebackSeat places the same point again from the same lengths.
             if (supportedProfile.Bareback != null)

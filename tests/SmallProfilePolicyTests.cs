@@ -53,6 +53,12 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(same.X == 1f && same.Y == 1f && same.Z == 1f, "A rider already compensated at attach was scaled again.");
                 var grown = MountScaleCompensation.AnchorScale(attach, new PoseVector3(3.03f, 3.03f, 3.03f));
                 TestRunner.True(Math.Abs(grown.Y - 0.5f) < 0.0001f, "Native mount growth reached the rider.");
+                // Mounting an already enlarged animal: the anchor stands at the world's scale, so the rider under it keeps its own local
+                // scale. A rider carrying the mount's inverse scale is another body to its rig check, and the pair ended.
+                var unit = new PoseVector3(1f, 1f, 1f); var enlarged = new PoseVector3(1.5152f, 1.5152f, 1.5152f);
+                TestRunner.True(Math.Abs(MountScaleCompensation.AnchorScale(unit, enlarged).Y * enlarged.Y - 1f) < 0.0001f, "The anchor kept an enlarged mount's scale.");
+                var shrunk = Observation(); shrunk.AvatarLocalScale = new PoseVector3(0.66f, 0.66f, 0.66f);
+                TestRunner.True(Declaration().Refusal(Observation()) == null && Declaration().Refusal(shrunk) != null, "The rig check does not read the rider's local scale.");
                 Throws2(() => MountScaleCompensation.AnchorScale(attach, new PoseVector3(0f, 1f, 1f)));
             });
             runner.Run("size policy requires one whole native category", () =>

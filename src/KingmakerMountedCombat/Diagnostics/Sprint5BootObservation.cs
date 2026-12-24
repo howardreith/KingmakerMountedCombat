@@ -89,6 +89,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var merged = avatar.Renderers.Where(value => value != null && value.sharedMesh != null).ToArray();
             expected = merged.Sum(value => value.sharedMesh.vertexCount);
             var first = merged.FirstOrDefault()?.bones?.FirstOrDefault();
+            // An unmapped source bone takes index 0 of the merged list, with that entry's own bind pose.
+            var firstBind = merged.FirstOrDefault()?.sharedMesh.bindposes?.FirstOrDefault() ?? Matrix4x4.identity;
             var points = new List<Vector3>(); var bones = new List<Transform>(); movers = null;
             foreach (var pair in RenderedParts(avatar))
             {
@@ -102,7 +104,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // As PartRow: the native merge stops mapping at the first bone this skeleton lacks.
                     if (!stopped && (source[index] == null || !live.TryGetValue(source[index].name, out bound[index]))) stopped = true;
                     if (stopped) bound[index] = first;
-                    matrices[index] = bound[index] == null ? Matrix4x4.identity : bound[index].localToWorldMatrix * bindposes[index];
+                    matrices[index] = bound[index] == null ? Matrix4x4.identity : bound[index].localToWorldMatrix * (stopped ? firstBind : bindposes[index]);
                 }
                 for (var vertex = 0; vertex < vertices.Length; vertex++)
                 {

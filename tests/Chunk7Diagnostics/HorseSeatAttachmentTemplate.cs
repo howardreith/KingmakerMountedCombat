@@ -505,6 +505,8 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_MOUNT_SCALE */
         /* ADAPTER_THIGH_LENGTH */
         /* ADAPTER_LEG_LENGTH */
+        /* ADAPTER_HIP_WIDTH */
+        /* ADAPTER_ANCHOR_WORLD_SCALE */
         /* ADAPTER_BAREBACK_ANCHOR */
         /* ADAPTER_BAREBACK_FIRST_ANCHOR */
         /* ADAPTER_BAREBACK_SEAT */

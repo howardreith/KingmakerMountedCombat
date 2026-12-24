@@ -27,6 +27,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("bareback hips rest one thigh thickness above the coat at every mount scale", BarebackHipsRestOnTheCoat);
             runner.Run("bareback feet stay outside the coat on their own side at the bent leg length", BarebackFeetStayOutsideTheCoat);
             runner.Run("bareback knees bend away from the coat for every rider and mount size", BarebackKneesStayOutsideTheCoat);
+            runner.Run("bareback soles stay outside the coat for short and long legs", BarebackSolesStayOutsideTheCoat);
             runner.Run("a bareback foot stays on the coat's top when the hip is beyond the leg's reach of it", BarebackFootStaysOnTheCoatWhenTheLegIsShorterThanItsClearance);
             runner.Run("bareback legs follow the tilt of the back while the hips stay where they are", BarebackLegsFollowTheBackTilt);
             runner.Run("a bareback rider keeps its own height for the rules while the mount grows", BarebackAnchorKeepsRiderHeight);
@@ -427,18 +428,35 @@ namespace KingmakerMountedCombat.Tests
                 foreach (var side in new[] { 1f, -1f })
                 {
                     var hip = new PoseVector3(hips.X + side * 0.11f * length, hips.Y, hips.Z);
-                    var foot = BarebackSeatSolver.FootTarget(back, top, hip, side, length);
+                    var foot = BarebackSeatSolver.FootTarget(back, top, hip, side, length, 0.4f * length);
                     Near(back.LegExtension * length, (foot - hip).Magnitude, 0.002f * length, "The leg is not at its bent length: leg " + leg + " scale " + scale);
                     TestRunner.True(side * (foot.X - top.X) > 0f, "A foot crossed to the other side.");
-                    var coat = back.HalfWidthAt(top.Y - foot.Y);
+                    var coat = back.HalfWidthAt(top.Y - foot.Y + back.SoleDropFraction * 0.4f * length);
                     Near(coat + back.BootClearanceFraction * length, Math.Abs(foot.X - top.X), 0.0001f, "The foot is not on the coat with its boot's clearance.");
                     TestRunner.True(foot.Y <= top.Y + 0.0001f, "A foot rose above the back.");
                     Near(hip.Z + back.FootForwardFraction * length, foot.Z, 0.0001f, "The foot's forward placement changed.");
-                    var mirrored = BarebackSeatSolver.FootTarget(back, top, new PoseVector3(hips.X - side * 0.11f * length, hips.Y, hips.Z), -side, length);
+                    var mirrored = BarebackSeatSolver.FootTarget(back, top, new PoseVector3(hips.X - side * 0.11f * length, hips.Y, hips.Z), -side, length, 0.4f * length);
                     Near(foot.Y, mirrored.Y, 0.0001f, "The two legs differ.");
                     Near(foot.X - top.X, -(mirrored.X - top.X), 0.0001f, "The two legs are not mirror images.");
                 }
             }
+        }
+
+        // The drawn boot reaches below the foot bone. High on the back, where the coat still slopes outward, a foot placed beside the
+        // coat at its own height would have its sole inside: a short-legged rider needs more room there than a long-legged one, whose
+        // foot hangs where the flank is upright.
+        private static void BarebackSolesStayOutsideTheCoat()
+        {
+            var top = new PoseVector3(0f, 1.2f, 0f); const float scale = 1.5152f;
+            // Live rigs, metres: leg and hip width of a male dwarf, a male human, a male Halfling.
+            foreach (var rig in new[] { new[] { 0.502f, 0.275f }, new[] { 0.835f, 0.236f }, new[] { 0.351f, 0.117f } }) foreach (var back in Backs)
+            {
+                var leg = rig[0] / scale; var hips = rig[1] / scale; var sole = back.SoleDropFraction * hips;
+                var centre = BarebackSeatSolver.HipCentre(back, top, 0.5f * leg);
+                var foot = BarebackSeatSolver.FootTarget(back, top, new PoseVector3(centre.X + 0.5f * hips, centre.Y, centre.Z), 1f, leg, hips);
+                TestRunner.True(foot.X - top.X >= back.HalfWidthAt(top.Y - foot.Y + sole) - 0.0001f, "A sole lies inside the coat: leg " + rig[0]);
+            }
+            foreach (var back in Backs) TestRunner.True(back.SoleDropFraction > 0.2f, "A back is read at the ankle's height.");
         }
 
         private static void BarebackFootStaysOnTheCoatWhenTheLegIsShorterThanItsClearance()
@@ -448,9 +466,9 @@ namespace KingmakerMountedCombat.Tests
             {
                 var top = new PoseVector3(0f, 1.2f, 0f);
                 var far = new PoseVector3(0.2f, 3.2f, 0f);
-                var foot = BarebackSeatSolver.FootTarget(back, top, far, 1f, 0.4f);
+                var foot = BarebackSeatSolver.FootTarget(back, top, far, 1f, 0.4f, 0.16f);
                 Near(top.Y, foot.Y, 0.0001f, "An unreachable coat moved the foot below its top.");
-                Near(back.BootClearanceFraction * 0.4f, foot.X - top.X, 0.0001f, "An unreachable coat moved the foot off its side.");
+                Near(back.HalfWidthAt(back.SoleDropFraction * 0.16f) + back.BootClearanceFraction * 0.4f, foot.X - top.X, 0.0001f, "An unreachable coat moved the foot off its side.");
             }
         }
 
@@ -473,8 +491,8 @@ namespace KingmakerMountedCombat.Tests
                         // A level back: the framed solve is the upright one.
                         BarebackSeatSolver.BackFrame(new PoseVector3(0f, 1f, 0f), new PoseVector3(0f, 0.2f, 1f), out right, out up, out forward);
                         Near(1f, right.X, 0.0001f, "A level back has another right."); Near(1f, up.Y, 0.0001f, "A level back has another up."); Near(1f, forward.Z, 0.0001f, "A level back has another forward.");
-                        var level = BarebackSeatSolver.FootTarget(back, top, right, up, forward, hip, leg);
-                        var upright = BarebackSeatSolver.FootTarget(back, top, hip, side, leg);
+                        var level = BarebackSeatSolver.FootTarget(back, top, right, up, forward, hip, leg, 0.4f * leg);
+                        var upright = BarebackSeatSolver.FootTarget(back, top, hip, side, leg, 0.4f * leg);
                         Near(0f, (level - upright).Magnitude, 0.0001f, "A level back moved the foot.");
                         Near(0f, (BarebackSeatSolver.KneeHint(back, top, right, up, forward, hip, leg) - BarebackSeatSolver.KneeHint(back, hip, side, leg)).Magnitude, 0.0001f, "A level back moved the knee.");
                         // A back reared 40 degrees: the foot lies on the tilted outline, on the same side, at the same bent length from the unmoved hip.
@@ -482,11 +500,11 @@ namespace KingmakerMountedCombat.Tests
                         BarebackSeatSolver.BackFrame(new PoseVector3(0f, (float)Math.Cos(angle), -(float)Math.Sin(angle)), new PoseVector3(0f, (float)Math.Sin(angle), (float)Math.Cos(angle)), out right, out up, out forward);
                         Near(0f, PoseVector3.Dot(right, up), 0.0001f, "The tilted frame is skewed."); Near(0f, PoseVector3.Dot(up, forward), 0.0001f, "The tilted frame is skewed.");
                         Near(1f, right.X, 0.0001f, "A pitch turned the back's right.");
-                        var foot = BarebackSeatSolver.FootTarget(back, top, right, up, forward, hip, leg);
+                        var foot = BarebackSeatSolver.FootTarget(back, top, right, up, forward, hip, leg, 0.4f * leg);
                         var offset = foot - top;
                         var across = PoseVector3.Dot(offset, right); var below = -PoseVector3.Dot(offset, up);
                         TestRunner.True(side * across > 0f && below >= -0.0001f, "A reared back put the foot on the wrong side of it or above it.");
-                        Near(back.HalfWidthAt(below) + back.BootClearanceFraction * leg, Math.Abs(across), 0.0002f, "The foot left the tilted coat.");
+                        Near(back.HalfWidthAt(below + back.SoleDropFraction * 0.4f * leg) + back.BootClearanceFraction * leg, Math.Abs(across), 0.0002f, "The foot left the tilted coat.");
                         var distance = (foot - hip).Magnitude;
                         TestRunner.True(distance <= back.LegExtension * leg + 0.002f * leg, "A reared back stretched the leg: " + distance);
                         TestRunner.True((foot - upright).Magnitude > 0.02f * leg, "A reared back left the foot where a level one puts it.");
@@ -507,7 +525,7 @@ namespace KingmakerMountedCombat.Tests
                 var length = leg / scale;
                 var hips = BarebackSeatSolver.HipCentre(back, top, 0.52f * length);
                 var hip = new PoseVector3(hips.X + 0.11f * length, hips.Y, hips.Z);
-                var foot = BarebackSeatSolver.FootTarget(back, top, hip, 1f, length);
+                var foot = BarebackSeatSolver.FootTarget(back, top, hip, 1f, length, 0.4f * length);
                 var solution = TwoBonePoseSolver.Solve(hip, foot, BarebackSeatSolver.KneeHint(back, hip, 1f, length), 0.52f * length, 0.48f * length);
                 TestRunner.True(!solution.TargetClamped, "A bareback leg was stretched past its reach.");
                 var knee = solution.Joint;
@@ -549,21 +567,21 @@ namespace KingmakerMountedCombat.Tests
             var zero = new PoseVector3(0f, 0f, 0f); var knee = new PoseVector3(1f, 0.3f, 0.5f);
             var up = new PoseVector3(0f, 1f, 0f); var ahead = new PoseVector3(0f, 0f, 1f);
             Func<Func<BarebackSeatProfile>, bool> refused = create => { try { create(); return false; } catch (ArgumentException) { return true; } };
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, up, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)) &&
-                refused(() => new BarebackSeatProfile("Spine", zero, zero, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)),
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, up, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)) &&
+                refused(() => new BarebackSeatProfile("Spine", zero, zero, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)),
                 "A back without a perpendicular up and forward was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile(" ", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "A nameless bone was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0.1f, 0.2f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "A cross-section that does not start at the top was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.2f, 0.1f }, new[] { 0f, 0.2f, 0.3f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "An unordered cross-section was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "Unmatched samples were accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, float.NaN }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "A width that is not a number was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 1.2f, 0.1f, 0.08f, knee)), "A leg stretched past its length was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, new PoseVector3(-1f, 0f, 0f))), "A knee bending into the mount was accepted.");
-            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", new PoseVector3(float.PositiveInfinity, 0f, 0f), up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "An unbounded seat point was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile(" ", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "A nameless bone was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0.1f, 0.2f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "A cross-section that does not start at the top was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.2f, 0.1f }, new[] { 0f, 0.2f, 0.3f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "An unordered cross-section was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "Unmatched samples were accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, float.NaN }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "A width that is not a number was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 1.2f, 0.1f, 0.08f, 0.4f, knee)), "A leg stretched past its length was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, new PoseVector3(-1f, 0f, 0f))), "A knee bending into the mount was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", new PoseVector3(float.PositiveInfinity, 0f, 0f), up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "An unbounded seat point was accepted.");
             var back = MountedRiderPoseProfiles.BearBack;
             Func<Action, bool> throws = action => { try { action(); return false; } catch (ArgumentException) { return true; } };
             TestRunner.True(throws(() => BarebackSeatSolver.HipCentre(back, zero, 0f)) && throws(() => BarebackSeatSolver.HipCentre(back, zero, float.NaN)) &&
-                throws(() => BarebackSeatSolver.FootTarget(back, zero, zero, 0f, 0.8f)) && throws(() => BarebackSeatSolver.FootTarget(back, zero, zero, 1f, -0.8f)) &&
+                throws(() => BarebackSeatSolver.FootTarget(back, zero, zero, 0f, 0.8f, 0.2f)) && throws(() => BarebackSeatSolver.FootTarget(back, zero, zero, 1f, -0.8f, 0.2f)) &&
                 throws(() => BarebackSeatSolver.MechanicsAnchor(back, 0.4f, float.PositiveInfinity)) &&
                 throws(() => BarebackSeatSolver.KneeHint(back, new PoseVector3(float.NaN, 0f, 0f), 1f, 0.8f)), "The solver accepted an impossible rider.");
         }
