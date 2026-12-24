@@ -168,6 +168,7 @@
     <Compile Include="MountedStockAttackPolicyTests.cs" />
     <Compile Include="MountedAlpha2LifecycleTests.cs" />
     <Compile Include="Finalize3MovementEconomyTests.cs" />
+    <Compile Include="MountedRiderFullAttackPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedPresentationPolicy.cs"><Link>Shared\Domain\MountedPresentationPolicy.cs</Link></Compile>
     <Compile Include="MountedPresentationPolicyTests.cs" />
     <Compile Include="Finalize4OrdersAiTransitionsTests.cs" />
@@ -387,6 +388,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedStockAttack.cs"><Link>Shared\Domain\MountedStockAttack.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedMovePrepayment.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedMovementState.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedRiderFullAttackPolicy.cs"><Link>Shared\Domain\MountedRiderFullAttackPolicy.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\PairedMovementInputPolicy.cs"><Link>Shared\Domain\PairedMovementInputPolicy.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\ActorAllocationLifetime.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\OptionalPublicPropertyReader.cs"><Link>Shared\Domain\OptionalPublicPropertyReader.cs</Link></Compile>

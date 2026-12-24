@@ -45,6 +45,9 @@ namespace KingmakerMountedCombat.Integration
             internal MountedChargeOpening Opening;
             internal double? WaitStarted;
             internal double LastWaitSample;
+            internal bool TurnBegan;
+            internal bool ShellHeld;
+            internal string Told;
         }
 
         private ChargeOwner chargeOwner;
@@ -112,6 +115,12 @@ namespace KingmakerMountedCombat.Integration
             return ability?.Spell?.Blueprint?.AssetGuid == NativeMountedControlService.MountedChargeAbilityGuid;
         }
 
+        // Nobody ordered it: the brain's own command, or an attack of opportunity the game made. Native queues the latter while
+        // the charge's landed strike still plays, so it is often what releases the charge.
+        private static string ReleaseTrigger(UnitCommand command, string playersOrder) =>
+            command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest :
+                command is UnitAttackOfOpportunity ? MountedChargeFollowThroughPolicy.OverReaction : playersOrder;
+
         // A charge in flight: not retired, its attack not finished, and its shell not interrupted before delivering one.
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
             (owner.Command != null ? !owner.Command.IsFinished : owner.Shell == null || owner.Shell.Result != UnitCommand.ResultType.Interrupt);
@@ -162,12 +171,12 @@ namespace KingmakerMountedCombat.Integration
                     case MountedChargeRequestDecision.ReturnToQueue:
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainElseReturnToQueue:
-                        if (TryDrainChargeOwnership(command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverSuccessor)) break;
+                        if (TryDrainChargeOwnership(ReleaseTrigger(command, MountedChargeFollowThroughPolicy.OverSuccessor))) break;
                         container.Queue.AddFirst(command); return false;
                     case MountedChargeRequestDecision.DrainThenRefuse:
                         TryDrainChargeOwnership("charge-over-owned-request"); return false;
                     case MountedChargeRequestDecision.DrainThenPass:
-                        if (!TryDrainChargeOwnership(command?.AiAction != null ? MountedChargeFollowThroughPolicy.OverAutomaticRequest : MountedChargeFollowThroughPolicy.OverNewRequest)) return false;
+                        if (!TryDrainChargeOwnership(ReleaseTrigger(command, MountedChargeFollowThroughPolicy.OverNewRequest))) return false;
                         break;
                 }
             }
@@ -215,7 +224,7 @@ namespace KingmakerMountedCombat.Integration
             chargeOwner.PairOwner = relationship.Ownership.FindActive(rider);
             chargeOwner.AdmittedTurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat();
             if (!rider.IsInCombat && !chargeOwner.AdmittedTurnBased)
-                chargeOwner.Opening = new MountedChargeOpening(Kingmaker.Game.Instance.Player, shell);
+                chargeOwner.Opening = new MountedChargeOpening(Kingmaker.Game.Instance.Player, shell, TurnBasedSettingOn);
         }
 
         // Native AddToQueue runs at once when the slot is free, and that Run interrupts the paired slot: for a live charge it would
@@ -325,7 +334,7 @@ namespace KingmakerMountedCombat.Integration
             // The native Start and Tick guards both run here. The paid child
             // may already be resident when the party enters combat.
             var owner = chargeOwner;
-            if (owner?.Opening != null && command != null && ReferenceEquals(owner.Command, command) && !command.IsStarted)
+            if (owner?.Opening != null && !owner.AdmittedTurnBased && command != null && ReferenceEquals(owner.Command, command) && !command.IsStarted)
             {
                 if (!HasLiveOpeningCharge(owner) || TurnBased.Controllers.CombatController.IsInTurnBasedCombat() || OpeningExpired(owner))
                 {
@@ -502,9 +511,11 @@ namespace KingmakerMountedCombat.Integration
         internal void UpdateChargeCleanup()
         {
             if (ChargeSerializationBusy) return;
+            ForgetOpeningTurn();
             var owner = chargeOwner;
             if (owner == null) { ResumeChargeNativeBoundaries(); return; }
             ObserveChargeProcess(owner.Shell);
+            ExplainInterruptedOpening(owner);
             if (owner.Ownership.CleanupRequested || !settings.EnableMountedCharge || !settings.EnableUnsafeMovementExperiment ||
                 owner.AdmittedTurnBased != TurnBased.Controllers.CombatController.IsInTurnBasedCombat() ||
                 owner.Generation != relationship.MountedPairGeneration || owner.Rider != relationship.Rider || owner.Mount != relationship.Mount ||

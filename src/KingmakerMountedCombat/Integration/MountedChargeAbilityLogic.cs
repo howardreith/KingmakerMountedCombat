@@ -11,12 +11,16 @@ namespace KingmakerMountedCombat.Integration
     // native full-round Standard shell and its cost; the mount owns the forced path; the engine owns every
     // rule. This component only asks the control service and reports exact reasons; it writes nothing.
     //
-    // IsEngageUnit stays false, deliberately. The stock AbilityCustomCharge needs an engage-unit process
+    // IsEngageUnit stays false, deliberately, for every charge but one (below). The stock AbilityCustomCharge needs an engage-unit process
     // because one caster both moves and attacks, so the command must outlive the approach. Here the mover and
     // the attacker are two separate native commands: the shell commits the charge and queues the already
     // qualified pair attack transaction first on the rider with IgnoreCooldown, and that transaction owns the
     // mount-delegated approach, its bounded termination and its restoration. Holding a second long-lived
     // process would add a lifetime that could strand with nothing to end it.
+    //
+    // The exception is a charge that opens a turn-based battle. Its shell must still be running when native looks for the unit
+    // that opened the battle, chooses its turn and counts what it has spent. It ends as soon as the attack has been queued, or
+    // with its bounded wait.
     internal sealed class MountedChargeAbilityLogic : AbilityCustomLogic,
         IAbilityAvailabilityProvider,
         IAbilityTargetChecker,
@@ -24,6 +28,8 @@ namespace KingmakerMountedCombat.Integration
         IAbilityVisibilityProvider
     {
         private string lastReason = "Mounted Charge is unavailable.";
+
+        public override bool IsEngageUnit => NativeMountedAbilityBridge.Service?.HoldsOpeningShell == true;
 
         public bool IsAvailableFor(AbilityData ability)
         {

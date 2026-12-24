@@ -742,6 +742,38 @@
       "safetyChecks": [
         "a drained archive is accepted only under its own full path in the owned root"
       ]
+    },
+    {
+      "id": "rider-full-attack",
+      "title": "The mounted melee rider's full attack against the horse's travel (turn-based)",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedRiderFullAttackPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/PairedRiderFullAttack.cs",
+        "src/KingmakerMountedCombat/Integration/PairedActivationControls.cs",
+        "src/KingmakerMountedCombat/Integration/PairedActivationControlTranspilers.cs",
+        "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.cs",
+        "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.MountMetres.cs",
+        "tests/MountedRiderFullAttackPolicyTests.cs",
+        "tests/Chunk7Diagnostics/RiderFullAttackCursor.cs",
+        "scripts/Test-MountedRiderFullAttack.ps1"
+      ],
+      "focusedTests": [
+        "Test-MountedRiderFullAttack.ps1",
+        "Test-MmrAttackOrdersNativeContract.ps1",
+        "Test-PairedActivationContracts.ps1",
+        "Test-MountedRangedMovementBehavior.ps1",
+        "Test-MountedRangedMovementContracts.ps1",
+        "Test-MountedAlpha2AttackPathHarness.ps1",
+        "Test-Finalize3EconomyReaders.ps1"
+      ],
+      "nativeRoutes": [],
+      "neighbors": [
+        "the ranged rider's movement penalty reads the same allocation (MountedMovementStateAdapter.RangedMovement.cs)",
+        "the mount's own attack-mode default (PairedMovementInputPolicy.cs)"
+      ],
+      "safetyChecks": [
+        "the game plans every attack and pays every cost: these rules only answer its movement question and correct the path its cursor reads"
+      ]
     }
   ]
 }
