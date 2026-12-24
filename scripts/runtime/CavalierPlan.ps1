@@ -1,6 +1,8 @@
 # Cavalier native plans (scenario cavalier-plan; docs/missions/cavalier/NATIVE-PLAN-ENGINE.md): the reviewed manifest, the plan's closed
 # vocabulary, admission, and the generic reader every plan's own assertions run on. The engine judges nothing; this file does.
 . (Join-Path $PSScriptRoot 'OrdinaryAttackFoundation.ps1')
+# Bear and Boar: the one step save of a plan named bearboar-<animal>-save..., and the cold run that loads what it wrote.
+. (Join-Path $PSScriptRoot 'BearBoarCold.ps1')
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
 $script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-0[1-4]$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
@@ -13,7 +15,7 @@ $script:KmcPlanShapes = [ordered]@{
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('choices')
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat')
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@()
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
@@ -122,7 +124,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $saved = $false
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -133,6 +135,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         $shape = $script:KmcPlanShapes[$do]
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
         if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
+        if ($saved) { Fail "$where follows the save, which is a plan's last step." }
         foreach ($key in 'actor','unit','of','caster','also','beside') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
@@ -172,6 +175,13 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'stop' { if ($held -cne $step.actor) { Fail "$where stops no held order." }; $held = $null }
             'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." } }
+            # Bear and Boar: the one guarded write of a plan named bearboar-<animal>-save..., in real time, with the rider's companion
+            # kept (the pair may be mounted) and with no hostile ever made, so that nothing with a runtime faction is saved.
+            'save' {
+                if ([string]$Plan.name -cnotmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where belongs only to a plan named bearboar-<animal>-save...." }
+                if ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
+                $saved = $true
+            }
             'inject' {
                 $kinds = @('stat','fact','remove','condition','damage','kill','body' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
                 if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
@@ -217,6 +227,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         }
     }
     if ($held) { Fail "it never stops the held order of $held." }
+    if (([string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) -and -not $saved) { Fail 'a plan named bearboar-<animal>-save... ends in the step save.' }
 }
 
 # ---- the generic reader
@@ -605,6 +616,9 @@ function Get-KmcPlanControlOwners($Request, $Holder) {
         $last = @($plan.steps | Where-Object { $_.do -ceq 'retrain' -and $_.actor -ceq $name }) | Select-Object -Last 1
         if ($null -eq $last -or $last.class -ceq 'Cavalier') { $ids += [string]$units.$name.id }
     }
+    # The one exception, for a plan that ends in save: its rider keeps the companion, and with a supported pair its mounted controls.
+    $kept = Get-KmcBearBoarKeptRider $plan $Holder
+    if ($kept -and $ids -cnotcontains $kept) { $ids += $kept }
     if ($Holder.owner.id -cne $Holder.combatFixture.rider -or @($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) {
         throw 'The plan''s control owners are not distinct native identities.' }
     $ids
@@ -808,6 +822,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         }
         foreach ($want in @($plan.steps | Where-Object { $_.do -ceq 'remove' })) { if ((Get-KmcPlanRow $run $want.id).result.removed -ne $true) { throw "$($want.unit) was not removed exactly." } }
     }
+    # Bear and Boar: a writer run and its one save step, the last, belong together; the step's two states and its Manual are exact.
+    # The finish below still holds for such a plan: the engine dismounts the saved pair by the ordinary order before it ends.
+    Step 'save' { Assert-KmcBearBoarSaveStep $Request $f $run }
     Step 'restored' {
         if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
         if ([string]$Request.runId -cnotlike 'cav04-*' -and (@($run.finish.drained) -join ',') -cne '0,0,0,0') { throw 'The plan ended with an order, a queue or a reaction still open.' }

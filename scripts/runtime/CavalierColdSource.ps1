@@ -105,6 +105,11 @@ function Get-KmcCavalierProducerLedger([string]$LabRoot, [string]$ProducerRunId)
 }
 
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId,[switch]$PartyCheckpoint) {
+    # Bear and Boar cold run: the Manual of its one plan run that ended in save (scripts/runtime/BearBoarCold.ps1).
+    if (Get-KmcBearBoarProducer $ConsumerRunId) {
+        if ($SpentCheckpoint -or $ChargeCheckpoint -or $PartyCheckpoint) { throw 'A Bear and Boar cold run reads only its own save run.' }
+        return Get-KmcBearBoarColdSource $LabRoot $BudgetRecord $ProducerRunId $ExpectedSha256 $ConsumerRunId
+    }
     $ordinary = Test-KmcOrdinaryRun $ConsumerRunId
     if ($ordinary -or $ProducerRunId -ceq 'cav08-minimal-horse-02') {
         if (!$ordinary -or $SpentCheckpoint -or $ChargeCheckpoint -or $PartyCheckpoint -or
