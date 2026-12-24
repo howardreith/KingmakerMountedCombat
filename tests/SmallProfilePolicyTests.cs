@@ -155,9 +155,53 @@ namespace KingmakerMountedCombat.Tests
                 var unpromised = MountedSizePolicy.Refusal("Riding Dog", 4, 4, false);
                 TestRunner.True(unpromised.Contains("This Riding Dog is Medium now") && unpromised.EndsWith(MountedSizePolicy.TooSmallRefusal) && !unpromised.Contains("once it is") &&
                     MountedSizePolicy.Refusal("Riding Dog", 3, 4, false) == null, "A refusal promised a seat that does not exist: " + unpromised);
-                // A body's drawn scale is not a size: the same rig at another avatar scale is refused as a rig, never resized into a verdict.
-                var drawn = Observation(); drawn.MountSizeOrdinal = 3; drawn.AvatarLocalScale = new PoseVector3(3f, 3f, 3f);
-                TestRunner.True(Declaration().Refusal(drawn) != null, "A larger drawing of the mount's rider changed the size verdict.");
+            });
+            runner.Run("from one legal pair, only a change of effective size reverses the size verdict", () =>
+            {
+                TestRunner.True(Declaration().Refusal(Observation()) == null, "The baseline pair (a Small rider, a Large mount) is not legal.");
+                // Only the drawn scale changes. Whatever is then said is about the rig; the size verdict stays.
+                foreach (var scale in new[] { 0.5f, 0.66f, 1.5152f, 3f })
+                {
+                    var drawn = Observation(); drawn.AvatarLocalScale = new PoseVector3(scale, scale, scale);
+                    var said = Declaration().Refusal(drawn);
+                    TestRunner.True(said == null || !said.Contains(MountedSizePolicy.TooSmallRefusal), "A drawn scale of " + scale + " changed the size verdict: " + said);
+                }
+                // Only the effective size changes: the verdict reverses, and no drawn scale buys it back.
+                foreach (var scale in new[] { 1f, 0.5f, 3f })
+                {
+                    var equal = Observation(); equal.MountSizeOrdinal = 3; equal.AvatarLocalScale = new PoseVector3(scale, scale, scale);
+                    TestRunner.True(Declaration().Refusal(equal) == MountedSizePolicy.TooSmallRefusal, "An equal pair drawn at " + scale + " was not refused for its size.");
+                }
+            });
+            runner.Run("no mod list, level, rank or effect name can reach the size verdict", () =>
+            {
+                // The verdict's whole input is the two effective size categories, and the policy keeps no state an installation could set.
+                var verdict = typeof(MountedSizePolicy).GetMethod("Refusal", new[] { typeof(int), typeof(int) });
+                TestRunner.True(verdict != null && verdict.IsStatic && verdict.GetParameters().Length == 2, "The size verdict takes more than two size categories.");
+                var worded = typeof(MountedSizePolicy).GetMethods().Where(method => method.Name == "Refusal" && method.GetParameters().Length != 2).ToArray();
+                TestRunner.True(worded.Length == 1 && worded[0].GetParameters().Select(parameter => parameter.ParameterType)
+                    .SequenceEqual(new[] { typeof(string), typeof(int), typeof(int), typeof(bool) }), "The worded refusal gained an input.");
+                foreach (var policy in new[] { typeof(MountedSizePolicy), typeof(MountedSizeExpiryPolicy) })
+                    TestRunner.True(policy.GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                        .All(field => field.IsInitOnly || field.IsLiteral), policy.Name + " holds state that could differ between installations.");
+                // The wording follows the verdict for every name and promise: it can add words, never another answer.
+                foreach (var name in new[] { null, "Bear", "Boar", "Boar (another mod's)" })
+                    foreach (var promise in new[] { true, false })
+                        for (var rider = 0; rider <= 8; rider++)
+                            for (var mount = 0; mount <= 8; mount++)
+                                TestRunner.True((MountedSizePolicy.Refusal(name, rider, mount, promise) == null) == (MountedSizePolicy.Refusal(rider, mount) == null),
+                                    "The wording changed the verdict: " + name + " " + rider + " " + mount);
+            });
+            runner.Run("growth is promised only to a rider at its own size whose seat exists on that mount", () =>
+            {
+                // Medium rider (4): any supported mount but the Riding Dog. Small rider (3): only where its own rig is declared.
+                TestRunner.True(MountedSizePolicy.GrowthWouldSeat(4, 4, true, false) && !MountedSizePolicy.GrowthWouldSeat(4, 4, false, true), "A Medium rider's promise does not follow the Medium seat.");
+                TestRunner.True(MountedSizePolicy.GrowthWouldSeat(3, 3, false, true) && !MountedSizePolicy.GrowthWouldSeat(3, 3, true, false), "A Small rider's promise does not follow its own declared rig.");
+                // A rider away from its own size, and a rider of any other native size, is never promised.
+                foreach (var seats in new[] { new[] { true, true }, new[] { true, false }, new[] { false, true } })
+                    TestRunner.True(!MountedSizePolicy.GrowthWouldSeat(3, 4, seats[0], seats[1]) && !MountedSizePolicy.GrowthWouldSeat(4, 5, seats[0], seats[1]) &&
+                        !MountedSizePolicy.GrowthWouldSeat(4, 3, seats[0], seats[1]) && !MountedSizePolicy.GrowthWouldSeat(5, 5, seats[0], seats[1]) &&
+                        !MountedSizePolicy.GrowthWouldSeat(2, 2, seats[0], seats[1]), "A resized or other-sized rider was promised growth.");
             });
             runner.Run("a restored pair refused by its sizes alone is ordinary play, and every other change stays strict", () =>
             {

@@ -218,7 +218,7 @@ restoration was read back and verified (Mods and save digests equal, no lock, no
 
 The corrected remount check, run offline over the evidence of `boar-01`, passes all six cases; its recorded verdict
 stays FAIL. `bear-fight-03` also stays FAIL: I did not change the shared reader's rule, because that needs its own suite
-and the budget was nearly spent. Fifteen native launches in all: ten passed.
+and the budget was nearly spent. Fifteen native launches in all: nine passed.
 
 ### Behaviour seen
 

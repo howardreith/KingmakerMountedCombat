@@ -351,7 +351,7 @@ namespace KingmakerMountedCombat.Domain
         public static readonly PoseVector3 HorseAnimatedSeatCorrection =
             new PoseVector3(HorseSeatCenteringRightMetres, -HorseSeatLoweringMetres, -0.18f);
 
-        // Bear and Boar: docs/BEAR-BOAR-SEATS.md and docs/BEAR-BOAR-SEATS.json. Measured on the installed 2.1.7b companion
+        // Bear and Boar: docs/BEAR-BOAR-MOUNTS.md and docs/BEAR-BOAR-SEATS.json. Measured on the installed 2.1.7b companion
         // models (BearMedium, Boar) through their own idle, walk, run and attack clips. Both models are stored at their
         // Medium size; the game multiplies the whole view by 1/0.66 per size category, which these mount-local values follow.
         // Bear: seat on Spine1_M, just behind the shoulders, where the back is flat from hips to shoulders (top 1.17).

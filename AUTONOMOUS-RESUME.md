@@ -1,6 +1,6 @@
 # Riding the stock Bear and Boar, 24 December 2026
 
-**Draft #130, in review. Seen in the game on DATA through the test fixture only (ten of fifteen plan runs passed, 24 December): the
+**Draft #130, in review. Seen in the game on DATA through the test fixture only (nine of fifteen plan runs passed, 24 December): the
 size refusal, mounting, a walk, growth and its loss, nineteen rider bodies seated without clipping, each animal's own attack on foot and
 the rider's attack from the saddle. Turn-based combat and saves are not yet seen there; nobody has played it. Candidate 10/10 on
 `7e9a0629`.** A character whose own companion is the stock

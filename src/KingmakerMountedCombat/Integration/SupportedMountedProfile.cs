@@ -171,16 +171,13 @@ namespace KingmakerMountedCombat.Integration
                 rider.Descriptor.Body?.IsPolymorphed != false || mount.Descriptor.Body?.IsPolymorphed != false)
             { refusal = "A polymorphed rider or mount has no supported seat."; return null; }
             // The effective size categories of the two live units decide, whatever gave the companion its size.
-            // Growth is promised only where a seat would follow it: a rider at its own native size on a mount that has a seat
-            // for that size. The Riding Dog has Small seats only, and the Mammoth has none for a Small rider.
-            var riderNative = rider.Descriptor.OriginalSize == rider.Descriptor.State.Size;
-            var seatForSize = rider.Descriptor.OriginalSize == Size.Medium ? !ReferenceEquals(mountProfile, ridingDogClassification) :
-                rider.Descriptor.OriginalSize == Size.Small && small.Any(profile => profile.BlueprintGuid == mountProfile.BlueprintGuid);
-            refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size,
-                riderNative && seatForSize);
-            // A Small body whose own rig has no declared seat here would still be refused after the growth: it is told the rule only.
-            if (refusal != null && riderNative && seatForSize && rider.Descriptor.OriginalSize == Size.Small && !SmallRigDeclared(rider, mountProfile))
-                refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size, false);
+            // Growth is promised only where a seat would follow it (MountedSizePolicy.GrowthWouldSeat). The rider's rig is
+            // read only for a refusal, never on the ordinary path.
+            if (MountedSizePolicy.Refusal((int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size) != null)
+                refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size,
+                    MountedSizePolicy.GrowthWouldSeat((int)rider.Descriptor.OriginalSize, (int)rider.Descriptor.State.Size,
+                        !ReferenceEquals(mountProfile, ridingDogClassification),
+                        rider.Descriptor.OriginalSize == Size.Small && SmallRigDeclared(rider, mountProfile)));
             if (refusal != null) return null;
             if (rider.Descriptor.OriginalSize == Size.Medium && rider.Descriptor.State.Size == Size.Medium)
             {

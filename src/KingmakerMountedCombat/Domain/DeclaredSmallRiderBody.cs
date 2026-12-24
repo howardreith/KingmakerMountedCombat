@@ -224,6 +224,13 @@ namespace KingmakerMountedCombat.Domain
                 SizeName(riderEffectiveSizeOrdinal + 1) + " or larger." : said;
         }
 
+        // Whether a size refusal may tell the player what the companion has to become: only a rider at its own native
+        // size, on a mount that has a seat for that size. A Medium rider has none on a Riding Dog; a Small rider has one
+        // only where its own rig is declared for this mount (never on a Mammoth, never for an undeclared body).
+        public static bool GrowthWouldSeat(int riderOriginalSizeOrdinal, int riderEffectiveSizeOrdinal, bool mediumSeatOnThisMount, bool thisSmallRigDeclaredOnThisMount) =>
+            riderOriginalSizeOrdinal == riderEffectiveSizeOrdinal &&
+            (riderOriginalSizeOrdinal == 4 ? mediumSeatOnThisMount : riderOriginalSizeOrdinal == 3 && thisSmallRigDeclaredOnThisMount);
+
         private static readonly string[] SizeNames = { "Fine", "Diminutive", "Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan", "Colossal" };
         public static string SizeName(int sizeOrdinal) =>
             sizeOrdinal >= 0 && sizeOrdinal < SizeNames.Length ? SizeNames[sizeOrdinal] : sizeOrdinal < 0 ? "smaller than Fine" : "larger than Colossal";
