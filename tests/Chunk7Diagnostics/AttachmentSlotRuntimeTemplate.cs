@@ -443,7 +443,6 @@ namespace KingmakerMountedCombat.Integration
 
 namespace KingmakerMountedCombat.Domain
 {
-    public struct PoseVector3 { public float X, Y, Z; }
     // Stub: the slot harness mounts no bareback profile (Test-MountedAlpha2SeatAttachment.ps1 does).
     public sealed class BarebackSeatProfile { public PoseVector3 MechanicsSeat; }
     public sealed class SmallRiderBodyMatch { }
