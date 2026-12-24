@@ -81,7 +81,7 @@ function Get-KmcChunk7SixthHorseColdSource($Selection,$Fixture,$Candidate){
  Assert-KmcBootstrapInventoryString $admission.runId $run;Assert-KmcBootstrapInventoryString $admission.transactionToken $r.transactionToken
  Assert-KmcBaseGameDependencyReceipt $admission.dependencies -VerifyFiles
  $inventory=Read-KmcChunk7ManifestArtifact $r $set.manifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
- Assert-KmcBaseGameNativeInventory $r $inventory $admission.dependencies
+ Assert-KmcBaseGameNativeInventory $r $inventory $admission.dependencies -LoaderProfile (Get-KmcAdmittedLoaderProfile $admission)
  $pinMap=@{}
  foreach($pin in $ancestry.receiptPins){$pinMap[$pin.path]=$pin}
  foreach($pin in $originalPins){$file=Get-Item -LiteralPath $pin.path

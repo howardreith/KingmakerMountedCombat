@@ -1548,12 +1548,15 @@ function Assert-KmcExactObservedLoaderDependency($Assemblies,$Dependencies,[stri
         throw ('The exact installed loader contract was not pinned in both dependency and native observations: '+$Name)
     }
 }
-function Assert-KmcBaseGameNativeInventory($Request,$Artifact,$Dependencies,[AllowEmptyCollection()][object[]]$RetainedDependencies=@(),[switch]$PassThru,[string]$LoaderProfileId=$script:KmcDefaultRuntimeLoaderProfileId) {
-    # The selected runtime loader profile (default: the measured owner installation) supplies the exact UnityModManager
+function Assert-KmcBaseGameNativeInventory($Request,$Artifact,$Dependencies,[AllowEmptyCollection()][object[]]$RetainedDependencies=@(),[switch]$PassThru,[string]$LoaderProfileId=$script:KmcDefaultRuntimeLoaderProfileId,$LoaderProfile) {
+    # The loader this run measured (-LoaderProfile), or a reviewed profile by name, supplies the exact UnityModManager
     # and Harmony 2 shared-state creator identities.
-    $loaderProfile=Get-KmcRuntimeLoaderProfile $LoaderProfileId
-    if($PSBoundParameters.ContainsKey('LoaderProfileId')){
-        # A current run names its profile: its UnityModManager and Harmony 2 are verified in both the dependency receipt and
+    $named=$PSBoundParameters.ContainsKey('LoaderProfileId')
+    if($named-and$null-ne$LoaderProfile){throw 'Name a reviewed loader profile or pass the measured one, not both.'}
+    $current=$named-or$null-ne$LoaderProfile
+    if($null-eq$LoaderProfile){$LoaderProfile=Get-KmcRuntimeLoaderProfile $LoaderProfileId}
+    if($current){
+        # A current run says which loader it used: its UnityModManager and Harmony 2 are verified in both the dependency receipt and
         # the native observations, independently of the optional native-cache and shared-state observations.
         Assert-KmcExactObservedLoaderDependency @($Artifact.observations.loadedAssemblies) $Dependencies 'Kingmaker_Data/Managed/UnityModManager/UnityModManager.dll' 'UnityModManager' $loaderProfile.UmmFullName $loaderProfile.UmmMvid $loaderProfile.UmmSha256
         Assert-KmcExactObservedLoaderDependency @($Artifact.observations.loadedAssemblies) $Dependencies 'Kingmaker_Data/Managed/UnityModManager/0Harmony.dll' '0Harmony' $loaderProfile.Harmony2FullName $loaderProfile.Harmony2Mvid $loaderProfile.Harmony2Sha256

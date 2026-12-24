@@ -418,11 +418,14 @@ $labRoot=Get-KmcLabRoot
 $intake=Get-Content -Raw -LiteralPath (Join-Path $labRoot 'environment-intake.json')|ConvertFrom-Json
 $fingerprintPath=Join-Path $repoRoot 'planning\ENVIRONMENT-FINGERPRINT.json'
 $fingerprint=Read-KmcJson $fingerprintPath
-# The runtime loader profile is the measured owner installation (no other profile is selectable here: native runs on
-# another loader need their own reviewed disposable environment). It must be the installed loader and is carried to the
-# native inventory, the result reader and the admission receipt.
+# The runtime loader is whatever this game has installed, measured now. Any version from the mod's declared minimum up may
+# run. The game must then report exactly these files; they are carried to the native inventory, the result reader and the
+# run's evidence, so a result always names the loader it was made with.
 . (Join-Path $repoRoot 'scripts\runtime\RuntimeLoaderProfile.ps1')
-$runtimeLoaderProfile=Resolve-KmcRuntimeLoaderProfileForEnvironment '' $fingerprint
+$runtimeLoaderProfile=Get-KmcInstalledLoaderProfile ([string]$intake.requestedLayout.kingmakerInstallDir) $repoRoot
+$runtimeLoaderRecord=[ordered]@{id=$runtimeLoaderProfile.Id;ummVersion=$runtimeLoaderProfile.UmmVersion;umm=$runtimeLoaderProfile.UmmFullName;ummMvid=$runtimeLoaderProfile.UmmMvid;ummSha256=$runtimeLoaderProfile.UmmSha256;
+    harmony2=$runtimeLoaderProfile.Harmony2FullName;harmony2Mvid=$runtimeLoaderProfile.Harmony2Mvid;harmony2Sha256=$runtimeLoaderProfile.Harmony2Sha256}
+Write-Host ('Installed loader: Unity Mod Manager '+$runtimeLoaderProfile.UmmVersion+' ('+$runtimeLoaderProfile.Id+')')
 $runtimeState=Join-Path $labRoot 'runtime-state'
 $runtimeBackups=Join-Path $labRoot 'runtime-backups'
 $runtimeStaging=Join-Path $labRoot 'runtime-staging'
@@ -1309,7 +1312,7 @@ try{
             transactionToken=[string]$lock.Token;stagingMode=$(if($isNormalPlayer){'base-game-only-kmc-observer'}else{'base-game-only-kmc'});dependencies=$baseGameDependencies;
             transactionStatePath=$modsTransactionStatePath;stagedStateSha256=(Get-KmcSha256 $modsTransactionStatePath);
             nativeInventoryObserved=$false;nativeCompatibilityQualified=$false;
-            runtimeLoaderProfile=[ordered]@{id=$runtimeLoaderProfile.Id;umm=$runtimeLoaderProfile.UmmFullName;ummSha256=$runtimeLoaderProfile.UmmSha256;harmony2=$runtimeLoaderProfile.Harmony2FullName;harmony2Sha256=$runtimeLoaderProfile.Harmony2Sha256}}
+            runtimeLoaderProfile=$runtimeLoaderRecord}
         if($retainedDependencies.Count-ne0){$admissionReceipt['retainedDependencies']=@($retainedDependencies|ForEach-Object{[ordered]@{id=$_.id;version=$_.version;sourceRunId=$_.sourceRunId;dllName=$_.dllName;dllSha256=$_.dllSha256;digest=$_.digest;fileCount=$_.fileCount}})}
         Write-KmcJsonAtomic (Join-Path $evidenceRoot 'base-game-isolation-admission.json') $admissionReceipt
     }
@@ -1348,7 +1351,8 @@ try{
     $orchestration=[ordered]@{
         schemaVersion=2;runId=$actualRunId;scenario=$Scenario;status='IN PROGRESS';stage='transactions-staged';
         startedAtUtc=$startedAt.ToString('o');steamSafety=$steamSafety;combinedTransactionState=$combinedStatePath;
-        protectedSaveDigestBefore=$beforeSaves.digest;liveModsDigestBefore=$beforeMods.digest;saveBacked=$isSaveBacked
+        protectedSaveDigestBefore=$beforeSaves.digest;liveModsDigestBefore=$beforeMods.digest;saveBacked=$isSaveBacked;
+        runtimeLoaderProfile=$runtimeLoaderRecord
     }
     Write-KmcJsonAtomic $orchestrationPath $orchestration
     Assert-KmcNoGameProcesses
@@ -1506,7 +1510,7 @@ try{
         }else{
             $candidateHash=Get-KmcSha256 $gameResultPath
             $gameResultHash=$candidateHash
-            & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -RuntimeLoaderProfileId $runtimeLoaderProfile.Id -ExpectedProcessId $process.Id -NotBeforeUtc $startedAt -VerifyLiveWorkingIdentity -PackagePath $PackagePath -ExpectedLiveWorkingPath $lockedWorkingPath
+            & (Join-Path $repoRoot 'scripts\runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -RuntimeLoaderProfile $runtimeLoaderProfile -ExpectedProcessId $process.Id -NotBeforeUtc $startedAt -VerifyLiveWorkingIdentity -PackagePath $PackagePath -ExpectedLiveWorkingPath $lockedWorkingPath
         }
         $validatedGameResult=Read-KmcJson $gameResultPath
         $gamePassed=[string]$validatedGameResult.status -ceq 'PASS'
@@ -1522,7 +1526,7 @@ try{
             $inventoryManifest=Read-KmcJson $inventoryManifestPath
             $inventory=Read-KmcChunk7ManifestArtifact $request $inventoryManifest 'runtime-loader-inventory.json' 'runtime-loader-inventory'
             if($inventory.observations.processId-ne$process.Id){throw 'Loader inventory came from a different native process.'}
-            Assert-KmcBaseGameNativeInventory $request $inventory $baseGameDependencies -RetainedDependencies $retainedDependencies -LoaderProfileId $runtimeLoaderProfile.Id
+            Assert-KmcBaseGameNativeInventory $request $inventory $baseGameDependencies -RetainedDependencies $retainedDependencies -LoaderProfile $runtimeLoaderProfile
             $baseGameNativeInventoryObserved=$true
             $baseGameNativeInventorySha256=Get-KmcSha256 (Join-Path $evidenceRoot 'runtime-loader-inventory.json')
         }

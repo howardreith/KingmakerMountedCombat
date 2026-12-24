@@ -39,7 +39,11 @@ Check 'dependency receipt records exact loader set without moving it' {Need (@($
 Check 'dependency identity is stable across receipt serialization' {Assert-KmcBaseGameDependencyReceipt ($receipt|ConvertTo-Json -Depth 8|ConvertFrom-Json) -VerifyFiles}
 $beforeDependencies=Get-KmcDirectoryManifest (Split-Path $f.loader)
 $bad=New-Fixture 'wrong-fingerprint';$bad.fingerprint.kingmaker.files[1].sha256='0'*64
-Reject 'changed pinned UMM rejected' {Get-KmcBaseGameDependencies $bad.game $bad.fingerprint $bad.profile|Out-Null}
+Check 'another loader than the recorded environment is admitted when it is the measured one' {Need (@((Get-KmcBaseGameDependencies $bad.game $bad.fingerprint $bad.profile).files).Count-eq6) 'dependency count'}
+[IO.File]::WriteAllText((Join-Path $bad.loader 'UnityModManager.dll'),'fixture-another-umm')
+Reject 'UMM changed after it was measured rejected' {Get-KmcBaseGameDependencies $bad.game $bad.fingerprint $bad.profile|Out-Null}
+$badGame=New-Fixture 'wrong-game';$badGame.fingerprint.kingmaker.files[0].sha256='0'*64
+Reject 'changed pinned gameplay assembly rejected' {Get-KmcBaseGameDependencies $badGame.game $badGame.fingerprint $badGame.profile|Out-Null}
 $bad2=New-Fixture 'missing-harmony';[IO.File]::Delete((Join-Path $bad2.loader '0Harmony12.dll'))
 Reject 'missing required Harmony rejected' {Get-KmcBaseGameDependencies $bad2.game $bad2.fingerprint $bad2.profile|Out-Null}
 $bad3=New-Fixture 'unknown-loader';[IO.File]::WriteAllText((Join-Path $bad3.loader 'ForeignPlugin.dll'),'foreign')
