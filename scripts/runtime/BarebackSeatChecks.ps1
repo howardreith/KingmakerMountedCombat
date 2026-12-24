@@ -74,6 +74,9 @@ function Assert-BarebackMesh($Row, [string]$Step) {
     $body = Get-KmcPlanField $m 'bodyCheck'
     if ($null -eq $body -or $body.skinned -ne $true -or $null -eq $body.farthestFromBaked -or [double]$body.farthestFromBaked -gt 0.02) { throw "$Step drawn body is not the merged one: $($body.points) of $($body.merged) points, $($body.farthestFromBaked) m apart." }
     if ([int](Get-KmcPlanField $m 'byNearest') -ne 0) { throw "$Step holds $(Get-KmcPlanField $m 'byNearest') drawn meshes without bone weights: leg and gear cannot be told apart." }
+    # Both legs are drawn where they are posed. The game's female doll once left the right one hanging inside the animal.
+    $legs = @(Get-KmcPlanField $m 'pointsBelowKnee')
+    if ($legs.Count -ne 2 -or [int]$legs[0] -lt 60 -or [int]$legs[1] -lt 60 -or [Math]::Abs([int]$legs[0] - [int]$legs[1]) -gt 0.25 * [Math]::Max([int]$legs[0], [int]$legs[1])) { throw "$Step draws $($legs -join ' and ') points below the left and the right knee: a leg is not where it is posed." }
     foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
 }
 # Everything measured between two observations (every sixth frame of the mounted pair against the live coat).

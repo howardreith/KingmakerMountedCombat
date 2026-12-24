@@ -177,6 +177,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0;
                 var byBone = new Dictionary<string, float>();
                 // How thick this body's own legs are drawn: every vertex of a leg class by its distance from that bone's line (world metres).
+                // Drawn points below each knee, left and right: a leg the game left on another bone counts none on its side.
+                var below = new int[2];
                 var thickness = new Dictionary<string, List<float>> { { "thigh", new List<float>() }, { "shin", new List<float>() }, { "boot", new List<float>() } };
                 Func<Transform, string> classOf = moved =>
                 {
@@ -209,6 +211,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (weighted)
                         {
                             var part0 = classOf(movers[index]);
+                            if (part0 == "shin" || part0 == "boot")
+                                for (var side = 0; side < 2; side++) if (movers[index].IsChildOf(knees[side])) below[side]++;
                             if (part0 != "upper")
                                 thickness[part0].Add(scale * Math.Min(
                                     part0 == "thigh" ? PlanSegmentDistance(point, hipAt[0], kneeAt[0]) : part0 == "shin" ? PlanSegmentDistance(point, kneeAt[0], footAt[0]) : PlanSegmentDistance(point, footAt[0], toeAt[0]),
@@ -291,6 +295,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),
                     ["nearestToFoot"] = PlanMeasure((float)Math.Sqrt(nearFoot) * scale) };
                 foreach (var part in parts) result[part.Key] = part.Value.Report();
+                result["pointsBelowKnee"] = new JArray(below[0], below[1]);
                 result["legThickness"] = new JObject(thickness.Select(entry =>
                 {
                     var sorted = entry.Value.OrderBy(value => value).ToArray();

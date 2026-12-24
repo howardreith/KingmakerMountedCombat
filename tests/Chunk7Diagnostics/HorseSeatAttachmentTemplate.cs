@@ -1473,7 +1473,7 @@ internal static class Program
                 var text = KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.FormatSeatCalibration(runtime.PoseAdapter);
                 ok &= text.StartsWith("bareback;observedSeatFromSource=<not-measured>;backTopMountLocal=", StringComparison.Ordinal) &&
                     !runtime.PoseAdapter.SeatCalibrationSettles && runtime.PoseAdapter.IsHealthy && runtime.PoseAdapter.HarnessLegWrites >= 6 &&
-                    KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 && SeatLines(rider.Unit.UniqueId).Count == 0;
+                    KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 1 && SeatLines(rider.Unit.UniqueId).Count == 0;
                 runtime.RestorePresentation(PairOf(rider, bear));
                 Engine.EndOfFrame();
                 // Dismounting returns the pelvis to the animation pose it had when it was mounted.
@@ -1509,6 +1509,30 @@ internal static class Program
             Engine.EndOfFrame();
             return repaired && before && after && KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 &&
                 Adapters(rider.Unit.View.gameObject) == 0;
+        });
+
+        Check("bareback Bear: mounting an already enlarged animal starts the rider's anchor at the world's own scale and keeps it there", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack; const float grown = 1f / 0.66f;
+            var bear = NewMount("bear-already", back.AnchorBoneName, mountRoot);
+            bear.Root.localScale = new Vector3(grown, grown, grown);
+            var rider = NewStraddlingRider("rider-bear-already", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+            var runtime = NewRuntime();
+            runtime.Seed(rider.Unit, bear.Unit, Bear(true));
+            runtime.AttachPresentation(PairOf(rider, bear));
+            var anchor = rider.Unit.View.transform.parent;
+            var inverse = new Vector3(1f / grown, 1f / grown, 1f / grown);
+            var atOnce = Near(anchor.localScale, inverse);
+            Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+            var kept = Near(anchor.localScale, inverse);
+            // The growth ends while mounted: the anchor follows back to one.
+            bear.Root.localScale = Vector3.one;
+            Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+            var returned = Near(anchor.localScale, Vector3.one);
+            Console.WriteLine("  atOnce=" + atOnce + " kept=" + kept + " returned=" + returned);
+            runtime.RestorePresentation(PairOf(rider, bear));
+            Engine.EndOfFrame();
+            return atOnce && kept && returned;
         });
 
         Console.WriteLine("TOTAL PASS=" + pass + " FAIL=" + fail);

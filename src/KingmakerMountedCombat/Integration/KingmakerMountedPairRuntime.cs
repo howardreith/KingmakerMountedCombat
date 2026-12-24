@@ -648,9 +648,9 @@ namespace KingmakerMountedCombat.Integration
             if (supportedProfile.Bareback != null)
             {
                 poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
-                // The native merge repair belongs to the Small rigs, on every mount they ride.
-                if (supportedProfile.SmallRiderBody != null)
-                    smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
+                // Every bareback rider's legs are posed wide, so every one needs the native merge repair: the female doll of any race
+                // leaves its right leg on the first merged bone, hanging inside the animal. It finds nothing to do on a whole rig.
+                smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
             }
             else if (supportedProfile.UsesAnimatedSaddle)
             {

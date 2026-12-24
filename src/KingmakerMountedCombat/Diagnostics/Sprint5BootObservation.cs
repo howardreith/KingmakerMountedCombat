@@ -90,7 +90,8 @@ namespace KingmakerMountedCombat.Diagnostics
             expected = merged.Sum(value => value.sharedMesh.vertexCount);
             var first = merged.FirstOrDefault()?.bones?.FirstOrDefault();
             // An unmapped source bone takes index 0 of the merged list, with that entry's own bind pose.
-            var firstBind = merged.FirstOrDefault()?.sharedMesh.bindposes?.FirstOrDefault() ?? Matrix4x4.identity;
+            var binds = merged.FirstOrDefault()?.sharedMesh.bindposes;
+            var firstBind = binds != null && binds.Length != 0 ? binds[0] : Matrix4x4.identity;
             var points = new List<Vector3>(); var bones = new List<Transform>(); movers = null;
             foreach (var pair in RenderedParts(avatar))
             {

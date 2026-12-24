@@ -525,7 +525,8 @@ namespace KingmakerMountedCombat.Tests
                 var length = leg / scale;
                 var hips = BarebackSeatSolver.HipCentre(back, top, 0.52f * length);
                 var hip = new PoseVector3(hips.X + 0.11f * length, hips.Y, hips.Z);
-                var foot = BarebackSeatSolver.FootTarget(back, top, hip, 1f, length, 0.4f * length);
+                // The narrowest live rigs' hips, about 0.28 of the leg: a wider one would move the foot outward and flatter the test.
+                var foot = BarebackSeatSolver.FootTarget(back, top, hip, 1f, length, 0.28f * length);
                 var solution = TwoBonePoseSolver.Solve(hip, foot, BarebackSeatSolver.KneeHint(back, hip, 1f, length), 0.52f * length, 0.48f * length);
                 TestRunner.True(!solution.TargetClamped, "A bareback leg was stretched past its reach.");
                 var knee = solution.Joint;
