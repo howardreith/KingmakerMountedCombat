@@ -9280,6 +9280,25 @@ namespace Harness
                 Check(!c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep || c.Pair.PartnerContextForHarness.MetersMovedByFiveFootStep > 0f,
                     "attack step remembered=" + remembered + ": afterwards the horse has no step limit of its own to keep");
             }
+            // The hovered variant leaves its step limit on the rider's own context while the order runs. Without a remembered step it is no choice
+            // for the horse, neither during the order nor afterwards.
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.5f, 0f, 0f), (from, to) => from.x < 1.1f, true);
+                var c = Connect(world, false);
+                var riderLimit = typeof(TurnController).GetField("m_MovementLimit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                c.Context.SetNativeClick(world.Target, null, false);
+                riderLimit.SetValue(c.Context, TurnController.MovementLimit.FiveFootStep);
+                var hovered = c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep;
+                var click = ClickTick(c, world.Target);
+                c.Context.SetNativeClick(null, null, false);
+                riderLimit.SetValue(c.Context, TurnController.MovementLimit.FiveFootStep);
+                var during = c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep;
+                riderLimit.SetValue(c.Context, TurnController.MovementLimit.TwoActions);
+                Spend atRelease, atStrike; MountedPairNativeAdmissionState admission;
+                RunToStrike(c, click.Order, out atRelease, out atStrike, out admission);
+                Check(!hovered && click.Admitted && !during && atRelease != null && atRelease.MountStepped == 0f && atRelease.MountMove > 0f &&
+                    admission == MountedPairNativeAdmissionState.Admitted, "the rider's leftover step limit is no choice for the horse: hovered " + hovered + ", during the order " + during);
+            }
             // A changed grant: the click proves a 7 mm window (1.5205-1.5275 m, no 1 cm grid point) through the step's grant point (1.524 m);
             // before the carrier the player chooses ordinary movement (no step taken yet), so the grant is no longer that point; the proof
             // delivers the established destination to the order's revalidation, which proves the window again.

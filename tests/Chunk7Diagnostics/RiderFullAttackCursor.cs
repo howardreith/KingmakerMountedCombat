@@ -36,7 +36,14 @@ namespace Kingmaker.EntitySystem.Entities
         public bool HasFullRoundAction() => CombatState.Cooldown.StandardAction <= 0f && !UsedOneMoveAction();
     }
 }
-namespace Kingmaker.TurnBasedMode { using UnityEngine; public class ActionsState { public Vector3 ApproachPoint; public float ApproachRadius; public bool MoveTaken, Overused; } }
+namespace Kingmaker.TurnBasedMode { using UnityEngine; public class ActionsState { public Vector3 ApproachPoint; public float ApproachRadius; public bool MoveTaken, Overused; }
+    // Native's question about its current path: it ends within the radius of the point (IsCurrentPathForPoint, not out of range).
+    public class PathVisualizer
+    {
+        public static PathVisualizer Instance = new PathVisualizer(); public float? End;
+        public bool IsCurrentPathForPoint(Vector3 unit, Vector3 target, float radius) => End.HasValue && Math.Abs(target.x - End.Value) <= radius + 0.0001f;
+    }
+}
 namespace Kingmaker { public class Game { public static Game Instance = new Game(); public TurnBased.Controllers.CombatController TurnBasedCombatController = new TurnBased.Controllers.CombatController(); } }
 namespace TurnBased.Controllers
 {
@@ -52,6 +59,7 @@ namespace TurnBased.Controllers
         public bool StepLimit { get { return m_MovementLimit == MovementLimit.FiveFootStep; } set { m_MovementLimit = value ? MovementLimit.FiveFootStep : MovementLimit.TwoActions; } }
         // Native's rules over the fields KMC copies from the mount's allocation (CopyGrantedMovementToContext).
         public float TimeMoved, TimeMovedByFiveFootStep, MetersMovedByFiveFootStep; public bool Slow;
+        public bool ImmuneAttackOfOpportunityOnDisengage;
         public bool HasFiveFootStep() => !(TimeMoved > 0f && TimeMovedByFiveFootStep == 0f || Slow) && MetersMovedByFiveFootStep < MetersOfFiveFootStep;
         public float GetRemainingFiveFootStepRange() => MetersOfFiveFootStep - MetersMovedByFiveFootStep;
         public bool EnabledFullAttack => m_AttackMode == AttackMode.FullAttack;
@@ -82,6 +90,7 @@ namespace KingmakerMountedCombat.Integration
         internal sealed class Allocation { internal MountedMovementState Movement = new MountedMovementState(); internal readonly MoveTravelRecord MoveTravel = new MoveTravelRecord(); }
         internal readonly Dictionary<UnitEntityData, Allocation> allocations = new Dictionary<UnitEntityData, Allocation>();
         internal bool Current = true; internal float Speed = 8f;
+        internal static void MarkStepImmune(TurnController context) { context.ImmuneAttackOfOpportunityOnDisengage = true; }
         private float PhysicalSpeedOf(UnitEntityData mount) => Speed;
         internal bool TryReadCurrentMountTravel(UnitEntityData mount, string grant, bool paired, out float seconds, out string identity)
         {
@@ -141,6 +150,24 @@ namespace KingmakerMountedCombat.Integration
         {
             var movement = movementState.allocations[horse].Movement;
             partnerContext.TimeMoved = movement.TimeMoved; partnerContext.TimeMovedByFiveFootStep = movement.TimeStepped; partnerContext.MetersMovedByFiveFootStep = movement.MetresStepped;
+            partnerContext.ImmuneAttackOfOpportunityOnDisengage = movement.StepImmune;
+        }
+        // Native's frame: the turn's tick clears the mark, then the mount moves, then enemies that lost reach ask. The seat is where the mount was
+        // a tick ago. Returns how often a moved body could be attacked for leaving.
+        private int Exposed(bool step)
+        {
+            var exposed = 0; var seat = horse.Position.x;
+            for (var frame = 0; frame < 12; frame++)
+            {
+                movementState.allocations[horse].Movement.StepImmune = false; partnerContext.ImmuneAttackOfOpportunityOnDisengage = false;
+                turn.ImmuneAttackOfOpportunityOnDisengage = false;
+                MarkSeatAfterStep(turn);
+                var before = horse.Position.x; var moved = seat != before; seat = before;
+                if (frame < 8) { movementState.Tick(horse, 0.2f, 0.025f, step, false); SyncHorse(); MarkCarriedStep(turn); }
+                if ((moved || horse.Position.x != before) && !turn.ImmuneAttackOfOpportunityOnDisengage) exposed++;
+                if (frame > 9 && turn.ImmuneAttackOfOpportunityOnDisengage) exposed += 100;
+            }
+            return exposed;
         }
         private float Ordinary => movementState.allocations[horse].Movement.TimeMoved - movementState.allocations[horse].Movement.TimeStepped;
         private void NewTurn()
@@ -183,6 +210,7 @@ namespace KingmakerMountedCombat.Integration
                 var path = Math.Max(0f, distance - RiderRadius);
                 if (paths == PathKind.Short) path = Math.Min(path, 0.1f);
                 if (paths == PathKind.Spent) path = 0f;
+                PathVisualizer.Instance.End = paths == PathKind.NoPath ? (float?)null : horse.Position.x + path;
                 // The horse's step limit ends the drawn path; what lies beyond is out of range.
                 drawnAsStep = HorseSteps;
                 var left = partnerContext.GetRemainingFiveFootStepRange();
@@ -319,6 +347,12 @@ namespace KingmakerMountedCombat.Integration
             Pair(p => p.Move(1.5f, step: true)).Steps(RiderRadius + 0.6f, true, "with a little of the step left");
             Pair(p => p.partnerContext.Slow = true).Steps(PairRadius + 1f, false, "a horse too slow for a step");
             Pair(p => p.rider.Weapon.Blueprint.IsRanged = true).Steps(PairRadius + 1f, false, "an archer");
+            // The way to the enemy is blocked: native keeps an older, short path. The horse needs its whole movement to find a way round.
+            foreach (var distance in new[] { PairRadius + 0.4f, PairRadius + 1f, PairRadius + 2f })
+            {
+                Pair(p => p.paths = PathKind.Short).Steps(distance, false, "an older path that leads elsewhere, " + distance);
+                var blocked = Pair(p => p.paths = PathKind.Short); blocked.Hover(distance); Check(blocked.Strike(distance), "and the rider's attack stays full after a short ride");
+            }
             var steps = Pair(); steps.Hover(PairRadius + 1f); steps.Hover(12f); Check(steps.settled && !steps.HorseSteps, "the next enemy, far away, is ridden to");
             steps.Hover(PairRadius + 1f); Check(steps.settled && steps.HorseSteps, "and the near one is stepped to again");
             steps.Unhover(); Check(!steps.HorseSteps, "over the ground the horse has its own limit");
@@ -352,8 +386,14 @@ namespace KingmakerMountedCombat.Integration
                 }
             var ridden = Pair(p => { p.Move(5f); p.paths = PathKind.NoPath; }); ridden.Hover(2.7f); ridden.Click();
             Check(!ridden.turn.EnabledFullAttack, "after a ride an accepted click without a path keeps the single attack in the cursor too");
+            var bow = Pair(p => { p.rider.Weapon.Blueprint.IsRanged = true; p.paths = PathKind.NoPath; }); bow.Hover(2.7f); bow.Click();
+            Check(!bow.turn.EnabledFullAttack, "KMC sets no attack mode for an archer");
             var noPath = Pair(p => { p.hooks = false; p.paths = PathKind.NoPath; }); noPath.Hover(2f); noPath.Click();
             Check(!noPath.PlansFull(), "without the change a turn without a path plans one attack even in the rider's own reach");
+
+            Check(Pair().Exposed(true) == 0, "no enemy may attack the rider or the horse for a step, the tick after it included, and the mark ends with it");
+            Check(Pair().Exposed(false) == 9, "an ordinary ride provokes as before");
+            var turned = Pair(); turned.Move(1f, step: true); turned.MarkCarriedStep(turned.turn); Check(turned.turn.ImmuneAttackOfOpportunityOnDisengage, "the step marks the turn"); var stranger = new TurnController(); turned.MarkSeatAfterStep(stranger); Check(!stranger.ImmuneAttackOfOpportunityOnDisengage, "another unit's turn takes no mark");
 
             var manual = Pair(); manual.Hover(2.7f); manual.RightClick(); manual.Hover(2.7f);
             Check(manual.turn.m_SmartCursorChangedManually && !manual.turn.EnabledFullAttack, "a chosen single attack is shown in reach");

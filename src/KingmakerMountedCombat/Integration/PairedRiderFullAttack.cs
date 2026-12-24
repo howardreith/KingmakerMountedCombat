@@ -83,17 +83,40 @@ namespace KingmakerMountedCombat.Integration
             var steps = IsRiderAttackInput(context) && MountedRiderFullAttackPolicy.StepsUpToAttack(
                 (int)NativeSmartCursorIndex.GetValue(context) >= 0 &&
                     (TurnController.MovementLimit)NativeMovementLimit.GetValue(context) == TurnController.MovementLimit.FiveFootStep,
-                partnerContext.HasFiveFootStep(), riderNativePath, partnerContext.GetRemainingFiveFootStepRange());
+                partnerContext.HasFiveFootStep(), NativePathReaches(context), riderNativePath, partnerContext.GetRemainingFiveFootStepRange());
             var target = steps ? NativeHighlightedUnit.GetValue(context) as UnitEntityData : null;
             if (ReferenceEquals(target, riderStepTarget) && ReferenceEquals(context, riderStepTurn)) return;
             riderStepTarget = target; riderStepTurn = context;
             NativeNeedNewPredictions.SetValue(context, true);
         }
 
+        // Native's own question before it accepts the click.
+        private static bool NativePathReaches(TurnController context) => PathVisualizer.Instance != null &&
+            PathVisualizer.Instance.IsCurrentPathForPoint(context.Unit.Position, context.ActionsStates.ApproachPoint, context.ActionsStates.ApproachRadius);
+
         // While that enemy is hovered, and until the rider's attack on it ends.
         private bool IsRiderAttackStep(TurnController context) => riderStepTarget != null && ReferenceEquals(context, riderStepTurn) &&
             partnerContext.HasFiveFootStep() && (ReferenceEquals(NativeHighlightedUnit.GetValue(context), riderStepTarget) ||
                 ReferenceEquals(PredictedStandard(context)?.TargetUnit, riderStepTarget));
+
+        // A five-foot step provokes nobody for leaving, and native says so on the turn of the unit that steps, in every tick of the step. The
+        // rider holds the turn and does not move by itself, so an enemy that loses reach of the saddle would still get its attack. The rider's
+        // turn therefore carries the mount's mark, and once more in the next tick, because the seat follows the mount one tick later.
+        private bool seatFollowsStep;
+        internal void MarkCarriedStep(TurnController turn)
+        {
+            if (partnerContext == null || turn == null || !ReferenceEquals(turn, activation?.Boundary) || !partnerContext.ImmuneAttackOfOpportunityOnDisengage) return;
+            MountedMovementStateAdapter.MarkStepImmune(turn);
+            seatFollowsStep = true;
+        }
+
+        // After native's turn tick, which clears the mark.
+        internal void MarkSeatAfterStep(TurnController turn)
+        {
+            if (!seatFollowsStep || turn == null || !ReferenceEquals(turn, activation?.Boundary)) return;
+            seatFollowsStep = false;
+            MountedMovementStateAdapter.MarkStepImmune(turn);
+        }
 
         // KMC accepted a click that native dropped. Without any path native's hover fails before it chooses an attack, and the turn's first
         // mode, a single attack, would stand; the attack then follows the same rule as every other one.

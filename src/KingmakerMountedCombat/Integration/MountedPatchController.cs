@@ -469,7 +469,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(CombatController).GetNestedType("<>c", BindingFlags.NonPublic), "<HandleCombatStart>b__79_2",
                     0x0600A2BE, null, null, null, nameof(PatchMethods.PairedReadinessTranspiler));
                 PatchExact(typeof(TurnController), "Prepare", 0x06000C3C, Type.EmptyTypes, nameof(PatchMethods.TurnPreparePrefix), nameof(PatchMethods.TurnPreparePostfix), nameof(PatchMethods.PairedPreparationTranspiler));
-                PatchExact(typeof(TurnController), "Tick", 0x06000C34, Type.EmptyTypes, nameof(PatchMethods.PairedTickPrefix), null, nameof(PatchMethods.PairedActivityTranspiler));
+                PatchExact(typeof(TurnController), "Tick", 0x06000C34, Type.EmptyTypes, nameof(PatchMethods.PairedTickPrefix), nameof(PatchMethods.PairedTickPostfix), nameof(PatchMethods.PairedActivityTranspiler));
                 PatchExact(typeof(TurnController), "UpdateActionPredictions", 0x06000C6E, Type.EmptyTypes, nameof(PatchMethods.PairedInputPredictionPrefix));
                 PatchExact(typeof(TurnController), "IgnoreClick", 0x06000C2F, Type.EmptyTypes, nameof(PatchMethods.PairedIgnoreClickPrefix),
                     null, nameof(PatchMethods.PairedIgnoreClickTranspiler));
@@ -2108,6 +2108,7 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
             internal static void PairedTickPrefix(TurnController __instance) => PatchBridge.UnifiedTurn?.TickPairedNativeState(__instance);
+            internal static void PairedTickPostfix(TurnController __instance) => PatchBridge.UnifiedTurn?.MarkSeatAfterStep(__instance);
             internal static bool PairedInputPredictionPrefix(TurnController __instance) =>
                 PatchBridge.UnifiedTurn?.PrepareNativeInputPrediction(__instance) ?? true;
             internal static bool PairedIgnoreClickPrefix(TurnController __instance, ref bool __result) =>

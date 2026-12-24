@@ -180,6 +180,8 @@ namespace KingmakerMountedCombat.Integration
             TurnMovementProperties[4].SetValue(context, false, null);
         }
 
+        internal static void MarkStepImmune(TurnController context) => TurnMovementProperties[4].SetValue(context, true, null);
+
         private Allocation Get(UnitEntityData mount)
         {
             MaintainLifetimes();

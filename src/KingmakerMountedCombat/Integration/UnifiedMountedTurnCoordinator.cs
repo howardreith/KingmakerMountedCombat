@@ -642,6 +642,7 @@ namespace KingmakerMountedCombat.Integration
             if (PairedLifecycleEnabled)
             {
                 movementState.CopyGrantedMovementToContext(partnerContext);
+                MarkCarriedStep(turn);
                 ObservePairedCosts(relationship.Mount);
             }
         }

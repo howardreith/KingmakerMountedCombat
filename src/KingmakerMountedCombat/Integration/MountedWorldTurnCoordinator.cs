@@ -334,6 +334,7 @@ namespace KingmakerMountedCombat.Integration
             Find(cooldown)?.NativeFinalStandardValue(cooldown, current, native) ?? native;
         internal void SynchronizePartnerPhase(TurnController turn) => Find(turn)?.SynchronizePartnerPhase(turn);
         internal void TickPairedNativeState(TurnController turn) => Find(turn)?.TickPairedNativeState(turn);
+        internal void MarkSeatAfterStep(TurnController turn) => Find(turn)?.MarkSeatAfterStep(turn);
         internal void ExtendPairedWaiting(TurnController turn, ref bool result)
         { Find(turn)?.ExtendPairedWaiting(turn, ref result); }
         internal void ExtendTurnIfMountActionable(TurnController turn, ref bool result)

@@ -64,11 +64,12 @@ namespace KingmakerMountedCombat.Tests
 
         private static void StepUp()
         {
-            TestRunner.True(MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, 0f, Step) && MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, 2.2f, Step), "A short approach was no step.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, Step, Step), "A path cut off at the end of the step was one.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, 1f, 0.9f), "More than what is left of the step was one.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(false, true, 1f, Step) && !MountedRiderFullAttackPolicy.StepsUpToAttack(true, false, 1f, Step), "A step nobody offers, or the mount does not have.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, float.NaN, Step) && !MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, float.PositiveInfinity, Step), "An unknown path was a step.");
+            TestRunner.True(MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, true, 0f, Step) && MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, true, 2.2f, Step), "A short approach was no step.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, true, Step, Step), "A path cut off at the end of the step was one.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, false, 0.1f, Step), "A path that leads elsewhere was one.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, true, 1f, 0.9f), "More than what is left of the step was one.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(false, true, true, 1f, Step) && !MountedRiderFullAttackPolicy.StepsUpToAttack(true, false, true, 1f, Step), "A step nobody offers, or the mount does not have.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, true, float.NaN, Step) && !MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, true, float.PositiveInfinity, Step), "An unknown path was a step.");
         }
 
         private static void Default()

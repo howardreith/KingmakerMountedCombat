@@ -150,6 +150,13 @@ Check (($modeStores -join ',') -ceq 'SetAttackMode,UpdateActionPredictions' -and
 $stepLeft = $turnType.GetMethod('GetRemainingFiveFootStepRange', $any); $hasStep = $turnType.GetMethod('HasFiveFootStep', $any)
 Check ($stepLeft.ReturnType -eq [single] -and @(Fields $stepLeft 0x28 $turnType.GetProperty('MetersMovedByFiveFootStep').GetGetMethod().MetadataToken).Count -eq 1 -and
     @(Fields $hasStep 0x28 $turnType.GetMethod('ShouldRestrictFiveFootStep', $any).MetadataToken).Count -eq 1) 'rider full attack: the step left is the step less what was stepped, and none after ordinary movement'
+# The step's mark on the turn (ImmuneAttackOfOpportunityOnDisengage): cleared first in every turn tick, set while a step moves, asked for the current unit.
+$immuneSet = $turnType.GetProperty('ImmuneAttackOfOpportunityOnDisengage').GetSetMethod($true).MetadataToken; $turnTick = $turnType.GetMethod('Tick', $any)
+$tickIl = $turnTick.GetMethodBody().GetILAsByteArray(); $leaving = $combatState.GetMethod('ShouldAttackOnDisengage', $any)
+Check ($tickIl[0] -eq 0x02 -and $tickIl[1] -eq 0x16 -and [BitConverter]::ToInt32($tickIl, 3) -eq $immuneSet -and
+    @(Fields ($turnType.GetMethod('TickMovement', $any)) 0x28 $immuneSet).Count -eq 1 -and
+    @($turnMethods | Where-Object { @(Fields $_ 0x28 $immuneSet).Count -gt 0 }).Count -eq 2 -and
+    @(Fields $leaving 0x6F $turnType.GetProperty('ImmuneAttackOfOpportunityOnDisengage').GetGetMethod().MetadataToken).Count -eq 1) 'rider full attack: a step marks its own turn against attacks for leaving, tick by tick'
 $restrictionReaders = 0
 foreach ($method in $attackType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly')) { if ($null -ne $method.GetMethodBody()) { $restrictionReaders += @(Fields $method 0x6F 0x06009391).Count } }
 Check ($restrictionReaders -eq 1) 'rider full attack: the attack planner asks the movement restriction once'
