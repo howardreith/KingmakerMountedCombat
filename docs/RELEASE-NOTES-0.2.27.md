@@ -4,9 +4,9 @@
 
 - **Full attack by default in turn-based combat.** A melee rider now makes all attacks beside an enemy, or when the mount only has to take a five-foot step to reach one. Before, the cursor often fell back to a single attack.
 - **The tabletop rule for movement.** If the mount has moved more than a five-foot step this turn, the rider makes one melee attack. This includes a separate move before the attack, which used to allow a full attack. The game's five-foot step is 7.5 feet long. Archers keep their full attack.
-- **The short approach is a five-foot step.** It provokes no attack of opportunity and the mount keeps its own full attack. After a step the mount cannot ride on that turn. To ride instead, right-click to the single attack with a move.
+- **The short approach is a five-foot step.** No enemy may attack the mount or the rider for leaving its reach during the step, and the mount keeps its own full attack. After a step the mount cannot ride on that turn. To ride instead, right-click to the single attack with a move.
 - **Riding on.** If the mount did not step, it can still move after the rider's full attack.
-- **Your right-click choice stays** when the pointer leaves the enemy and returns.
+- **Your right-click choice of a full or a single attack stays** when the pointer leaves the enemy and returns. For a single attack from a distance the mount then rides instead of stepping.
 
 ## Mounted Charge
 
