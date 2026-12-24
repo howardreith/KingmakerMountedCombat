@@ -548,6 +548,8 @@ foreach ($suffix in '03','04') {
         $current = "cav08-$name-$suffix"
         Check ((Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-05' $current) -and
             (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-06' $current) -and
+            (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-07' $current) -and
+            !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-08' $current) -and
             !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-04' $current) -and
             !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-05' "cav08-$name-02")) ("same batch on $current")
     }
@@ -558,7 +560,7 @@ foreach ($suffix in '03','04') {
         (Test-KmcPublicProducer 'cavalier-mammoth-cold' "cav08-mammoth-save-$suffix" "cav08-mammoth-cold-$suffix") -and
         !(Test-KmcPublicProducer 'cavalier-mammoth-cold' 'cav08-mammoth-save-02' "cav08-mammoth-cold-$suffix")) ("matched PRE and Mammoth $suffix")
 }
-foreach ($forbidden in 'cav08-public-create-03','cav08-public-create-07','cav08-public-pre-05','cav08-removal-05','cav08-mammoth-cold-05') {
+foreach ($forbidden in 'cav08-public-create-03','cav08-public-create-08','cav08-public-pre-05','cav08-removal-05','cav08-mammoth-cold-05') {
     Check ((Get-KmcPublicPlannedScenario $forbidden) -ceq '') ("undeclared $forbidden")
 }
 # End window checks

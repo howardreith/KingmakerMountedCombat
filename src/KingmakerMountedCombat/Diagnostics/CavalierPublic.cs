@@ -27,7 +27,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (scenario == Create)
                 return run == "cav08-public-create-01" || run == "cav08-public-create-02" ||
-                    run == "cav08-public-create-04" || run == "cav08-public-create-05" || run == "cav08-public-create-06";
+                    run == "cav08-public-create-04" || run == "cav08-public-create-05" || run == "cav08-public-create-06" ||
+                    run == "cav08-public-create-07";
             var name = scenario == Comparison ? "mammoth-save" : scenario == CompareCold ? "mammoth-cold" :
                 scenario == Base ? "public-base" : scenario == Cold ? "public-cold" :
                 scenario == Removal ? "removal" : scenario == Older ? "public-pre" : null;
@@ -44,7 +45,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var current = run == "cav08-public-cold-03" || run == "cav08-public-cold-04" ||
                     run == "cav08-removal-03" || run == "cav08-removal-04";
-                if (current != (source?.ProducerRunId == "cav08-public-create-05" || source?.ProducerRunId == "cav08-public-create-06"))
+                if (current != (source?.ProducerRunId == "cav08-public-create-05" || source?.ProducerRunId == "cav08-public-create-06" ||
+                        source?.ProducerRunId == "cav08-public-create-07"))
                     return new List<string> { "The public run and its producer belong to different batches." };
             }
             Guid minted;
