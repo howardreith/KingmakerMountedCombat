@@ -761,7 +761,8 @@
         "Test-MmrAttackOrdersNativeContract.ps1",
         "Test-PairedActivationContracts.ps1",
         "Test-MountedRangedMovementBehavior.ps1",
-        "Test-MountedRangedMovementContracts.ps1"
+        "Test-MountedRangedMovementContracts.ps1",
+        "Test-MountedAlpha2AttackPathHarness.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

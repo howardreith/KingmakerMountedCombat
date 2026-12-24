@@ -1778,6 +1778,7 @@ namespace KingmakerMountedCombat.Integration
         internal float AllocationMetresStepped(UnitEntityData mount) => Get(mount).Movement.MetresStepped;
         // Round 11 (R9-F3): the physical step ledger after the last tick's steered displacement settled (what any later read sees).
         internal float AllocationMetresStepTravelled(UnitEntityData mount) { var allocation = Get(mount); allocation.SettleStepTravel(mount.Position); return allocation.Movement.MetresStepTravelled; }
+        internal float OrdinaryMetresForHarness(UnitEntityData mount) => Get(mount).MoveTravel.MetresAt(mount.Position);
         internal float AllocationTimeStepped(UnitEntityData mount) => Get(mount).Movement.TimeStepped;
         // Round 12 (R11-F1): the allocation's movement record as the production capture reads it (settled first), and its replacement by a restored record.
         internal MountedMovementState AllocationMovementForHarness(UnitEntityData mount) { var allocation = Get(mount); allocation.SettleStepTravel(mount.Position); return allocation.Movement; }
@@ -19165,6 +19166,22 @@ namespace Harness
                 agent.NextWaypoint.x.ToString("R") + "/" + agent.NextWaypoint.y.ToString("R");
         }
 
+        // docs/MOUNTED-RIDER-FULL-ATTACK.md: the ACTUAL TickDelegated records the mount's ordinary travel, and leaves a step to its own ledger.
+        private static void MountTravelRecorded()
+        {
+            foreach (var mountFirst in new[] { false, true })
+                foreach (var step in new[] { false, true })
+                {
+                    var c = FirstTickPair(0.1f, 0.15f / 9f, mountFirst, false, step);
+                    var horse = c.World.Horse; var moved = 0f; float debit; string line;
+                    var before = c.Pair.movementState.OrdinaryMetresForHarness(horse);
+                    for (var i = 0; i < 3; i++) moved += MoverGroundTick(c, 0.2f, out debit, out line);
+                    var recorded = c.Pair.movementState.OrdinaryMetresForHarness(horse) - before;
+                    Check(moved > 0.3f && Math.Abs(recorded - (step ? 0f : moved)) < 0.001f, "the mount's ordinary travel is recorded as it moved (mountFirst=" + mountFirst +
+                        ", step=" + step + "): moved " + moved.ToString("R") + ", recorded " + recorded.ToString("R"));
+                }
+        }
+
         private static void R37StepFloor()
         {
             var c = FirstTickPair(0.1f, 0.150002f / 9f, false, false, true);
@@ -21340,6 +21357,7 @@ namespace Harness
             try { R42DisplacedFlankRequery(); } catch (Exception exception) { Check(false, "PR-2 R42DisplacedFlankRequery threw " + exception); }
             try { R43ShortLegAndIndependentQueries(); } catch (Exception exception) { Check(false, "PR-2 R43ShortLegAndIndependentQueries threw " + exception); }
             try { R44FreshQueryQualification(); } catch (Exception exception) { Check(false, "PR-2 R44FreshQueryQualification threw " + exception); }
+            try { MountTravelRecorded(); } catch (Exception exception) { Check(false, "MountTravelRecorded threw " + exception); }
             try { R37StepFloor(); } catch (Exception exception) { Check(false, "PR-2 R37StepFloor threw " + exception); }
             try { R33TurningPlane(); } catch (Exception exception) { Check(false, "PR-2 R33TurningPlane threw " + exception); }
             try { R33TerrainSelection(); } catch (Exception exception) { Check(false, "PR-2 R33TerrainSelection threw " + exception); }

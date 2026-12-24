@@ -81,7 +81,8 @@ $members=[ordered]@{
  'PAIR_SUPPRESS'=(Extract $lifecycle 'internal bool SuppressPairedCandidate(CombatController.TBUnitInfo candidate)')
  'ADAPTER_BEGIN_GRANTED'=(Extract $adapter 'internal void BeginGrantedPreparation(TurnController turn, string identity)')
  'ADAPTER_REMAINING_GRANTED'=(Extract $adapter 'internal float RemainingGrantedMetres(UnitEntityData actor, bool step, bool singleMove)')
- 'ADAPTER_ALLOCATION'=(ExtractRegion $adapter '        private sealed class Allocation' '        private readonly ActorAllocationLifetime')
+ 'ADAPTER_ALLOCATION'=((ExtractRegion $adapter '        private sealed class Allocation' '        private readonly ActorAllocationLifetime') +
+  (ExtractRegion ([IO.File]::ReadAllText((Join-Path $integration 'MountedMovementStateAdapter.MountMetres.cs'))) '        internal sealed class MoveTravelRecord' '        // Ordinary movement and the step in'))
  'ADAPTER_GET'=(Extract $adapter 'private Allocation Get(UnitEntityData mount)')
  'ADAPTER_TICK'=(Extract $adapter 'internal string TickDelegated(TurnController inputTurn, UnitEntityData mount, ref float deltaTime)')
  'ADAPTER_STEP_ENDPOINT'=(ExtractRegion $adapter '        // PR #70 round 16 (R13-F5, R15-F1, R15-F2): the step-executable duration' '        // The agent''s own speed (MaxSpeed), contained')
