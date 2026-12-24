@@ -961,6 +961,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             var before = new JArray(F3Actor(f3BRider), F3Actor(f3BMount));
                             input.Predict(turn); input.Predict(turn);
+                            // What the player gets without a right-click.
+                            record["defaultFullAttack"] = turn.EnabledFullAttack;
                             var cycles = 0;
                             while (!turn.EnabledFullAttack && cycles++ < 8) { input.Click(button: 1); input.Predict(turn); }
                             record["hoverChangedState"] = !JToken.DeepEquals(before, new JArray(F3Actor(f3BRider), F3Actor(f3BMount)));

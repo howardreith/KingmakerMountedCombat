@@ -1,3 +1,10 @@
+# Mounted rider's full attack, 23 December 2026
+
+**Corrected in code and proven offline, not run in the game.** Draft PR, not merged or released.
+[Rule, cause, log lines and checklist](docs/MOUNTED-RIDER-FULL-ATTACK.md). Owner decision: in turn-based combat a mounted melee
+rider makes a full attack unless the horse has moved farther than a five-foot step that turn. Beside the enemy or a step away the
+cursor used to fall back to one attack.
+
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 
 **Corrected in code and proven offline, not run in the game.** Merged in #123 and released in 0.2.26.

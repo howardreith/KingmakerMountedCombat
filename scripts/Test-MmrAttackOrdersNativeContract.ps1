@@ -93,4 +93,35 @@ $applyDefault = $controls.GetMethod('ApplyPartnerAttackModeDefault', $any)
 $callsApply = $false
 for ($i = 0; $i -le $contextIl.Length - 5; $i++) { if (($contextIl[$i] -eq 0x28 -or $contextIl[$i] -eq 0x6F) -and [BitConverter]::ToInt32($contextIl, $i + 1) -eq $applyDefault.MetadataToken) { $callsApply = $true } }
 Check ($callsApply) 'alpha.8: the paired partner action context applies native''s default attack mode before native reads it'
+# The mounted rider's full attack (docs/MOUNTED-RIDER-FULL-ATTACK.md): the installed facts behind MountedRiderFullAttackPolicy.
+function Fields([Reflection.MethodBase]$Method, [byte]$Opcode, [int]$Token) { $il = $Method.GetMethodBody().GetILAsByteArray(); @(for ($i = 0; $i -le $il.Length - 5; $i++) { if ($il[$i] -eq $Opcode -and [BitConverter]::ToInt32($il, $i + 1) -eq $Token) { $i } }) }
+$path = GameType 'Kingmaker.TurnBasedMode.PathVisualizer'
+$smart = $turnType.GetMethod('UpdateSmartCursorVariants', $any); $predict = $turnType.GetMethod('UpdateActionPredictions', $any)
+$setVariant = $turnType.GetMethod('SetSmartCursorVariant', $any); $change = $turnType.GetMethod('TryChangeSmartAction', $any)
+$modeToken = $turnType.GetField('m_AttackMode', $any).MetadataToken; $manualToken = $turnType.GetField('m_SmartCursorChangedManually', $any).MetadataToken
+$stepMetres = [single]$turnType.GetProperty('MetersOfFiveFootStep').GetValue($null, $null)
+Check ([Math]::Abs($stepMetres - 2.286) -lt 0.0001) 'rider full attack: native''s five-foot step is 7.5 feet (2.286 m)'
+$variantType = $turnType.GetNestedType('SmartCursorVariant', $any); $context = New-Native $turnType
+$list = [Activator]::CreateInstance([Collections.Generic.List``1].MakeGenericType($variantType)); SetField $context $turnType 'm_SmartCursorVariants' $list
+[void]$turnType.GetMethod('PrepareSmartCursorVariants', $any).Invoke($context, @())
+$order = @($list | ForEach-Object { $v = $_; (@('Movement', 'Attack', 'Spellstike') | ForEach-Object { [string]$variantType.GetField($_, $any).GetValue($v) }) -join '/' }) -join ' '
+Check ($order -ceq ('FiveFootStep/FullAttack/MustHave FiveFootStep/SingleAttack/MustHave FiveFootStep/DeliverTouch/NoMatter FiveFootStep/FullAttack/MustNotHave FiveFootStep/SingleAttack/MustNotHave ' +
+    'TwoActions/SingleAttack/MustHave TwoActions/DeliverTouch/NoMatter TwoActions/SingleAttack/MustNotHave')) ('rider full attack: native offers a full attack only with a five-foot step, before the single ones: ' + $order)
+$smartParameters = @($smart.GetParameters())
+Check ($smart.MetadataToken -eq 0x06000C2E -and $smartParameters.Count -eq 2 -and $smartParameters[0].ParameterType -eq [Nullable[single]] -and $smartParameters[0].Name -ceq 'pathLength' -and
+    @(Fields $smart 0x28 $turnType.GetProperty('MetersOfFiveFootStep').GetGetMethod().MetadataToken).Count -eq 1) 'rider full attack: the update compares its path length with the five-foot step'
+$turnMethods = @($turnType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly') | Where-Object { $null -ne $_.GetMethodBody() })
+$callers = @($turnMethods | Where-Object { @(Fields $_ 0x28 $smart.MetadataToken).Count -gt 0 })
+Check ($callers.Count -eq 1 -and $callers[0].MetadataToken -eq $predict.MetadataToken) 'rider full attack: only the hover prediction runs that update'
+$manualStores = @($turnMethods | Where-Object { @(Fields $_ 0x7D $manualToken).Count -gt 0 })
+Check ($manualStores.Count -eq 1 -and $manualStores[0].MetadataToken -eq $change.MetadataToken) 'rider full attack: only the player''s cycle marks the cursor as changed'
+$predictIl = $predict.GetMethodBody().GetILAsByteArray(); $demotions = @(Fields $predict 0x7D $modeToken | Where-Object { $predictIl[$_ - 1] -eq 0x59 -and $predictIl[$_ - 2] -eq 0x17 })
+Check ($demotions.Count -eq 1 -and @(Fields $predict 0x28 $setVariant.MetadataToken).Count -eq 0) 'rider full attack: an unaffordable prediction lowers the mode by one and leaves the variant index'
+$canSet = $turnType.GetMethod('CanSetSmartCursorVariant', $any); $indexToken = $turnType.GetField('m_CurrentSmartCursorIndex', $any).MetadataToken
+Check (@(Fields $canSet 0x7B $indexToken).Count -eq 1 -and @(Fields $setVariant 0x28 $canSet.MetadataToken).Count -eq 1) 'rider full attack: an unchanged variant index is never applied again'
+$statesFromPath = $path.GetMethod('UpdateActionStatesFromPath', $any)
+Check ($statesFromPath.MetadataToken -eq 0x06007021 -and @(0x040049E2, 0x040049E3, 0x040049E4 | Where-Object { @(Fields $statesFromPath 0x7B $_).Count -eq 1 }).Count -eq 3) 'rider full attack: the path writes its step, Move and Standard cost into the given actions once each'
+$restrictionReaders = 0
+foreach ($method in $attackType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly')) { if ($null -ne $method.GetMethodBody()) { $restrictionReaders += @(Fields $method 0x6F 0x06009391).Count } }
+Check ($restrictionReaders -eq 1) 'rider full attack: the attack planner asks the movement restriction once'
 Write-Host ('Mounted alpha 2 native contract (orders) PASS=' + $script:passed + ' FAIL=0')

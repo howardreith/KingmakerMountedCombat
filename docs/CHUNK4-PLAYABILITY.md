@@ -60,7 +60,7 @@ Local result/artifact/restoration identities are indexed in `analysis-cache/chun
 
 **Fixture and harness corrections.** Native readiness, durable targets without replenishment, AI isolation, actual effects and strict bounds remain required. FI53's target stopped short while its rider completed 4/4; preview.54 qualifies the target's native path/full footprint and retains failure diagnostics. GI rejects a clipped endpoint and succeeds at an interior endpoint. FB52's matched mounted/unmounted edge movements remain investigative FAILs; they do not justify a mounted-only navigation repair. No arrival/cadence threshold, collision radius, cooldown or attack mode was relaxed. The measured harness optimization moves unused historical archive scans out of live preflight (707.6 to 14.7 seconds); actual WhatIf53 still checks all five complete trees. Preview.54 leaves that workflow unchanged.
 
-Native Full/Single/Primary, current-weapon reach, conditions, targeting, cancellation, projectiles and costs remain authoritative. Transport adds no rider Move tax or tabletop melee restriction. No TB scheduler redesign, new dependency, content expansion or permanent installation was introduced.
+Native Full/Single/Primary, current-weapon reach, conditions, targeting, cancellation, projectiles and costs remain authoritative. Transport adds no rider Move tax or tabletop melee restriction (since 2026-12-23 a melee rider has one: [rule](MOUNTED-RIDER-FULL-ATTACK.md)). No TB scheduler redesign, new dependency, content expansion or permanent installation was introduced.
 
 ## Evidence categories and private package
 

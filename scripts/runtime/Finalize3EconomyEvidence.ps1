@@ -129,6 +129,8 @@ function Assert-KmcFinalize3EconomyEvidence {
   # Reader r3: B1 is a genuine native full attack (r03's single attack, read by r2, does not satisfy it).
   $b1=Step $b 'b1'
   Need ((P $b1 'clicked') -eq $true -and (P $b1 'enabledFullAttack') -eq $true -and (P $b1 'hoverChangedState') -eq $false) 'B1 ordinary Full input: hover changed nothing, native Full variant, left click admitted'
+  # Recorded since the rider full-attack repair (docs/MOUNTED-RIDER-FULL-ATTACK.md): beside an enemy Full is the default. Older evidence has no such field.
+  if ($null -ne $b1.PSObject.Properties['defaultFullAttack']) { Need ((P $b1 'defaultFullAttack') -eq $true) 'B1 Full is the default beside the enemy, without a right-click' }
   Need ((Text (P $b1 'selectedRole')) -ceq 'bRider') 'B1 the rider is the selection at the attack input'
   Need ((Int (P $b1 'estimatedFullAttacks') 'B1 native full-attack estimate') -ge 2 -and (P $b1 'riderHasFullRound') -eq $true) 'B1 the rider natively had a full round of at least two attacks'
   $atk=P $b1 'attack'; $atk0=P (P $b1 'attackStarted') 'facts'

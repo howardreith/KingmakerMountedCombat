@@ -1,0 +1,263 @@
+// The production hooks (Integration/PairedRiderFullAttack.cs, whole file) inside a small model of native's hover loop. The model holds
+// only the native facts pinned by scripts/Test-MmrAttackOrdersNativeContract.ps1; it is no game run.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Kingmaker;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.TurnBasedMode;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
+using TurnBased.Controllers;
+
+namespace UnityEngine { public struct Vector3 { public float x, y, z; public Vector3(float x) { this.x = x; y = z = 0; } } }
+namespace Kingmaker.Utility { using UnityEngine; public static class GeometryUtils { public static float MechanicsDistance(Vector3 a, Vector3 b) => Math.Abs(a.x - b.x); } }
+namespace Kingmaker.UnitLogic.Commands.Base { public class UnitCommand { public enum CommandType { Standard, Move } public UnitEntityData Executor; } }
+namespace Kingmaker.UnitLogic.Commands { public class UnitAttack : UnitCommand { public bool IsFullAttack; public static int EstimateFullAttacks(UnitEntityData unit) => unit.Estimate; } }
+namespace Kingmaker.EntitySystem.Entities
+{
+    using UnityEngine;
+    public class WeaponBlueprint { public bool IsRanged; }
+    public class Weapon { public WeaponBlueprint Blueprint = new WeaponBlueprint(); }
+    public class View { public float Corpulence; }
+    public class Cooldowns { public float StandardAction, MoveAction; }
+    public class CombatState { public Cooldowns Cooldown = new Cooldowns(); }
+    public class Commands { public UnitCommand Standard; public UnitCommand GetCommand(UnitCommand.CommandType type) => type == UnitCommand.CommandType.Standard ? Standard : null; }
+    public class UnitEntityData
+    {
+        public string UniqueId; public Vector3 Position; public View View = new View(); public Weapon Weapon = new Weapon(); public int Estimate = 3;
+        public CombatState CombatState = new CombatState(); public Commands Commands = new Commands(); public bool Restricted;
+        public Weapon GetFirstWeapon() => Weapon;
+        public bool IsMoveActionRestricted() => Restricted;
+        public bool UsedOneMoveAction() => CombatState.Cooldown.MoveAction > 0f || Restricted;
+        public bool HasFullRoundAction() => CombatState.Cooldown.StandardAction <= 0f && !UsedOneMoveAction();
+    }
+}
+namespace Kingmaker.TurnBasedMode { using UnityEngine; public class ActionsState { public Vector3 ApproachPoint; public float ApproachRadius; public bool MoveTaken, Overused; } }
+namespace Kingmaker { public class Game { public static Game Instance = new Game(); public TurnBased.Controllers.CombatController TurnBasedCombatController = new TurnBased.Controllers.CombatController(); } }
+namespace TurnBased.Controllers
+{
+    public class CombatController { public TurnController CurrentTurn; }
+    public class TurnController
+    {
+        public const float MetersOfFiveFootStep = 2.286f;
+        public enum AttackMode { SingleAttack, FullAttack }
+        public UnitEntityData Unit; public ActionsState ActionsStates = new ActionsState();
+        public AttackMode m_AttackMode; public bool m_SmartCursorChangedManually; public int m_CurrentSmartCursorIndex = -1;
+        public UnitEntityData m_HighlightedUnit; public bool StepLimit;
+        public bool EnabledFullAttack => m_AttackMode == AttackMode.FullAttack;
+        public bool SetAttackMode(AttackMode mode, bool force) { m_AttackMode = mode; return true; }
+    }
+}
+namespace KingmakerMountedCombat.Integration
+{
+    using UnityEngine;
+    using KingmakerMountedCombat.Domain;
+    internal sealed class Logger { public List<string> Lines = new List<string>(); public void Info(string line) => Lines.Add(line); }
+    internal sealed class Activation { public UnitEntityData Principal, Partner; public TurnController Boundary; }
+    internal sealed class Relationship { public UnitEntityData Rider, Mount; }
+    // Production tick bookkeeping (MountedMovementStateAdapter.Allocation).
+    internal sealed class Allocation { /*TRAVEL*/ }
+    internal sealed class Movement { public float Metres; public bool Current = true;
+        public bool TryReadCurrentMountMetres(UnitEntityData mount, string grant, bool paired, out float metres) { metres = Metres; return Current && grant != null; } }
+
+    internal sealed partial class MountedPairTurnParticipant
+    {
+        private static readonly FieldInfo NativeHighlightedUnit = ResolveField(typeof(TurnController), "m_HighlightedUnit", 0);
+        private static readonly FieldInfo NativeSmartCursorManual = ResolveField(typeof(TurnController), "m_SmartCursorChangedManually", 0);
+        private static readonly FieldInfo NativeAttackMode = ResolveField(typeof(TurnController), "m_AttackMode", 0);
+        private static readonly MethodInfo NativeSetAttackMode = typeof(TurnController).GetMethod("SetAttackMode");
+        private static FieldInfo ResolveField(Type type, string name, int token) => type.GetField(name);
+        private bool PairedLifecycleEnabled = true;
+        private Activation activation; private Relationship relationship; private TurnController partnerContext;
+        private Movement movementState = new Movement(); private Logger logger = new Logger();
+        private bool horseSelected, hooks = true, mounted = true;
+        private TurnController SelectedNativeInputContext(TurnController turn) => horseSelected ? partnerContext : turn;
+        private string CurrentPairedGrant(UnitEntityData rider, UnitEntityData mount) => mounted ? "pair:1" : null;
+
+        private const float RiderRadius = 2.5096f, PairRadius = 2.9096f, Step = TurnController.MetersOfFiveFootStep;
+        private UnitEntityData rider, horse, enemy; private TurnController turn;
+
+        private void Prepare()
+        {
+            rider = new UnitEntityData { UniqueId = "rider" }; rider.View.Corpulence = 0.5f;
+            horse = new UnitEntityData { UniqueId = "horse" }; horse.View.Corpulence = 0.9f;
+            enemy = new UnitEntityData { UniqueId = "enemy" };
+            NewTurn();
+            activation = new Activation { Principal = rider, Partner = horse, Boundary = turn };
+            relationship = new Relationship { Rider = rider, Mount = horse };
+            partnerContext = new TurnController { Unit = horse };
+        }
+        private void NewTurn()
+        {
+            turn = new TurnController { Unit = rider }; Game.Instance.TurnBasedCombatController.CurrentTurn = turn; movementState.Metres = 0f;
+            if (activation != null) activation.Boundary = turn;
+        }
+
+        // UnitAttack.InitAttacks through UnitCombatState.IsFullAttackRestrictedBecauseOfMoveAction, with the production postfix.
+        private bool PlansFull() => !(rider.UsedOneMoveAction() || !turn.EnabledFullAttack || hooks && RestrictsRiderFullAttack(rider));
+
+        private void Unhover() { turn.m_HighlightedUnit = null; turn.m_CurrentSmartCursorIndex = -1; }
+
+        // Variants without touch or spellstrike, by native's index: 3 step + full, 4 step + single, 7 two actions + single.
+        private readonly Dictionary<int, bool> enabled = new Dictionary<int, bool>();
+        private void Select(int index)
+        {
+            if (turn.m_CurrentSmartCursorIndex == index) return;
+            turn.m_CurrentSmartCursorIndex = index;
+            turn.m_AttackMode = index == 3 ? TurnController.AttackMode.FullAttack : TurnController.AttackMode.SingleAttack;
+            turn.StepLimit = index != 7;
+        }
+        private void Variants(float? path)
+        {
+            if (hooks) AdjustRiderCursorPath(turn, ref path);
+            var full = rider.HasFullRoundAction() && rider.Estimate > 1;
+            var still = Math.Abs(path.Value) < 0.01f;
+            var step = path.Value <= Step;
+            enabled[3] = full && step; enabled[4] = step; enabled[7] = !still;
+            if (!turn.m_SmartCursorChangedManually) Select(new[] { 3, 4, 7 }.First(i => enabled[i]));
+            if (hooks) ResolveRiderManualMode(turn, path);
+        }
+
+        // One hover of the enemy at this distance from the horse. The horse's own limit is not the hovered enemy's step.
+        private void Hover(float distance)
+        {
+            enemy.Position = new Vector3(distance); turn.m_HighlightedUnit = enemy;
+            for (var pass = 0; pass < 5; pass++)
+            {
+                var states = turn.ActionsStates; states.MoveTaken = states.Overused = false;
+                var full = PlansFull();
+                var path = Math.Max(0f, distance - RiderRadius);
+                if (full && path > 0f && !turn.StepLimit) { turn.m_AttackMode = TurnController.AttackMode.SingleAttack; full = PlansFull(); }
+                rider.Commands.Standard = new UnitAttack { Executor = rider, IsFullAttack = full };
+                states.ApproachPoint = enemy.Position; states.ApproachRadius = RiderRadius;
+                var mode = turn.m_AttackMode;
+                Variants(path);
+                if (mode != turn.m_AttackMode) continue;
+                states.MoveTaken = (hooks ? RiderPathUse(states, path) : path) > 0f;
+                states.Overused = full && (states.MoveTaken || rider.UsedOneMoveAction());
+                if (!turn.m_SmartCursorChangedManually && states.Overused && turn.m_AttackMode > 0) { turn.m_AttackMode--; continue; }
+                break;
+            }
+            rider.Commands.Standard = null;
+        }
+        private void RightClick()
+        {
+            var order = new[] { 3, 4, 7 };
+            for (var i = 1; i <= 8; i++)
+            {
+                var next = (turn.m_CurrentSmartCursorIndex + i) % 8;
+                if (!order.Contains(next) || !enabled[next]) continue;
+                if (next == turn.m_CurrentSmartCursorIndex) return;
+                turn.m_SmartCursorChangedManually = true; Select(next); return;
+            }
+        }
+        // The left click: the horse carries the rider into the pair's reach, then native plans the attack.
+        private bool Strike(float distance)
+        {
+            var shown = turn.EnabledFullAttack && !turn.ActionsStates.Overused;
+            Move(Math.Max(0f, distance - PairRadius));
+            var full = PlansFull();
+            Check(shown == full, "the cursor showed full=" + shown + " and the attack was full=" + full);
+            return full;
+        }
+        private void Move(float metres) => movementState.Metres += metres;
+
+        private static int passed, failed;
+        private static void Check(bool value, string label)
+        { if (value) { passed++; Console.WriteLine("PASS " + label); } else { failed++; Console.WriteLine("FAIL " + label); } }
+        private static MountedPairTurnParticipant Pair(Action<MountedPairTurnParticipant> setup = null)
+        { var pair = new MountedPairTurnParticipant(); pair.Prepare(); setup?.Invoke(pair); return pair; }
+
+        private static void Case(string label, float distance, bool expected, Action<MountedPairTurnParticipant> setup = null)
+        {
+            var pair = Pair(setup);
+            pair.Hover(distance);
+            Check(pair.Strike(distance) == expected, label + ": full=" + expected);
+            // Hovering is pure and repeatable: the same answer again on a fresh hover.
+            var again = Pair(setup); again.Hover(distance); again.Unhover(); again.Hover(20f); again.Unhover(); again.Hover(distance);
+            Check(again.turn.EnabledFullAttack == expected, label + ": the same after hovering elsewhere");
+        }
+
+        private static int Main()
+        {
+            // The report: before the change an enemy in the pair's reach, but not the rider's, got a single attack, and Full was two or
+            // three right-clicks away.
+            foreach (var distance in new[] { 2.7f, 4f })
+            {
+                var old = Pair(p => p.hooks = false); old.Hover(distance);
+                Check(!old.turn.EnabledFullAttack && old.turn.m_CurrentSmartCursorIndex == 3, "without the change the model shows the reported single attack at " + distance);
+            }
+            var inReach = Pair(p => p.hooks = false); inReach.Hover(2f);
+            Check(inReach.turn.EnabledFullAttack, "without the change an enemy in the rider's own reach was already a full attack");
+
+            Case("A in the rider's own reach", 2f, true);
+            Case("B in the pair's reach only", 2.7f, true);
+            Case("C one step away", PairRadius + 1.25f, true);
+            Case("C a whole step away", PairRadius + Step - 0.001f, true);
+            Case("D just beyond a step", PairRadius + Step + 0.2f, false);
+            Case("D far away", 12f, false);
+            Case("one attack by right", 2f, false, p => p.rider.Estimate = 1);
+            Case("the rider's Move is spent", 2f, false, p => p.rider.CombatState.Cooldown.MoveAction = 3f);
+            Case("surprise round", 2f, false, p => p.rider.Restricted = true);
+            Case("the horse moved 6 m first", 2f, false, p => p.Move(6f));
+            Case("the horse took a five-foot step first", 2f, true, p => p.Move(Step));
+            Case("the horse moved 1 m, 1 m remains", PairRadius + 1f, true, p => p.Move(1f));
+            Case("the horse moved 1.5 m, 1.5 m remain", PairRadius + 1.5f, false, p => p.Move(1.5f));
+
+            var manual = Pair(); manual.Hover(2.7f); manual.RightClick(); manual.Hover(2.7f);
+            Check(manual.turn.m_SmartCursorChangedManually && !manual.Strike(2.7f), "a chosen single attack stays single in reach");
+            manual = Pair(); manual.Hover(PairRadius + 1f); while (!manual.turn.EnabledFullAttack || !manual.turn.m_SmartCursorChangedManually) manual.RightClick();
+            manual.Unhover(); manual.Hover(12f);
+            Check(!manual.turn.EnabledFullAttack && manual.logger.Lines.Count == 1, "a chosen full attack is shown as single on a far enemy, logged once");
+            manual.Unhover(); manual.Hover(2.7f);
+            Check(manual.turn.EnabledFullAttack && manual.Strike(2.7f), "and is full again on a near one");
+            manual = Pair(); manual.Hover(PairRadius + 1f); while (!manual.turn.EnabledFullAttack || !manual.turn.m_SmartCursorChangedManually) manual.RightClick();
+            manual.Unhover(); manual.Hover(12f); Check(!manual.Strike(12f), "a chosen full attack on a far enemy is one attack");
+            manual.NewTurn(); manual.Hover(2f);
+            Check(!manual.turn.m_SmartCursorChangedManually && manual.Strike(2f), "the next turn starts afresh");
+
+            // The rule itself, whatever the cursor says (an automatic order, a restored turn).
+            var rule = Pair(); rule.turn.m_AttackMode = TurnController.AttackMode.FullAttack; rule.Move(6f);
+            Check(!rule.PlansFull() && !rule.RestrictsRiderFullAttack(rule.horse), "a full attack chosen before the horse rode 6 m is planned as one; the horse is not restricted");
+            rule.rider.Weapon.Blueprint.IsRanged = true;
+            Check(rule.PlansFull(), "an archer keeps the full attack after the same ride");
+            rule.rider.Weapon.Blueprint.IsRanged = false; rule.mounted = false;
+            Check(rule.PlansFull(), "without a current mounted turn nothing is restricted");
+            rule.mounted = true; rule.movementState.Current = false;
+            Check(rule.PlansFull(), "another turn's travel does not count");
+            rule = Pair(p => p.Move(6f)); rule.rider.Weapon = null; rule.turn.m_AttackMode = TurnController.AttackMode.FullAttack;
+            Check(!rule.PlansFull(), "an unarmed rider follows the melee rule");
+
+            // Only the hovering melee rider's own preview changes.
+            var others = Pair(p => p.rider.Weapon.Blueprint.IsRanged = true); others.Hover(2.7f);
+            Check(!others.turn.EnabledFullAttack, "a ranged rider's preview is untouched");
+            float? path = 5f; others = Pair(p => p.horseSelected = true); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitAttack();
+            others.AdjustRiderCursorPath(others.turn, ref path);
+            Check(path == 5f && others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f, "with the horse selected native reads its own path");
+            others = Pair(); others.turn.m_HighlightedUnit = others.enemy; others.rider.Commands.Standard = new UnitCommand();
+            others.AdjustRiderCursorPath(others.turn, ref path);
+            Check(path == 5f && others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f, "an ability preview is untouched");
+            others.rider.Commands.Standard = new UnitAttack(); others.turn.m_HighlightedUnit = null;
+            Check(others.RiderPathUse(others.turn.ActionsStates, 5f) == 5f && others.RiderPathUse(new ActionsState(), 5f) == 5f, "a ground preview and another unit's are untouched");
+
+            // The tick bookkeeping: a tick is charged whole, the travel is what was moved, and a jump is not travel.
+            var ticks = new Allocation();
+            Action<float, float, float, float> tick = (from, seconds, bound, to) =>
+            { ticks.SettleMoveTravel(new Vector3(from)); ticks.MoveTickPending = true; ticks.MoveTickStart = new Vector3(from); ticks.MoveTickSeconds = seconds; ticks.MoveTickBound = bound; };
+            tick(0f, 0.25f, 2f, 0f); tick(2f, 0.25f, 2f, 0f);
+            Check(ticks.MovedMetres == 2f && ticks.MovedSeconds == 0.25f && ticks.PendingMoveMetres(new Vector3(2.2f)) > 0.19f && ticks.PendingMoveMetres(new Vector3(2.2f)) < 0.21f, "a tick that arrives early counts its movement, not its time");
+            ticks.SettleMoveTravel(new Vector3(50f));
+            Check(ticks.MovedMetres == 4f && !ticks.MoveTickPending && ticks.MovedSeconds == 0.5f, "a jump counts no more than the tick allowed");
+
+            var plan = Pair(p => p.Move(6f)); plan.turn.m_AttackMode = TurnController.AttackMode.FullAttack;
+            var line = plan.DescribeRiderAttackPlan(new UnitAttack { Executor = plan.rider });
+            Console.WriteLine("LINE " + line);
+            Check(line.Contains("mode=FullAttack") && line.Contains("horseTravel=6.00; travelLimit=2.29; restrictedByHorseTravel=True") && line.Contains("estimate=3") &&
+                plan.DescribeRiderAttackPlan(new UnitAttack { Executor = plan.horse }) == null, "the plan line names the rule");
+            Console.WriteLine("Rider full-attack cursor PASS=" + passed + " FAIL=" + failed + "; a model of native's hover loop, no game method executed");
+            return failed == 0 ? 0 : 1;
+        }
+    }
+}

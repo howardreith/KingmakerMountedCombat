@@ -2225,6 +2225,8 @@ namespace Harness
         internal sealed class HarnessUnifiedTurn
         {
             public UnitEntityData Unaddressable;
+            // Production: PairedRiderFullAttack.cs, tested in RiderFullAttackCursor.cs.
+            public string DescribeRiderAttackPlan(UnitAttack attack) => "horseTravel=0.00";
             public bool CanAddressActor(UnitEntityData actor, TurnBased.Controllers.TurnController turn) =>
                 Participant != null ? Participant.CanAddressActor(actor, turn) : actor != Unaddressable && (turn == null || turn.Unit == null || true);
 
@@ -3053,8 +3055,12 @@ namespace Harness
             Check(carrier.TravelledMetres > 0f && !carrier.CompletedWithoutMoving && UnitAttack.NativeAttackStarts == 0 && world.Rider.EyePosition.z >= 0.6f,
                 "PR-1 R1-F7: the carrier travelled " + carrier.TravelledMetres.ToString("R") + " m; the rider's eye now sees (" + world.Rider.EyePosition + "); nothing struck while cooling");
             world.Ready[world.Rider] = true;
+            var describedAfterStarts = -1;
+            order.DescribeNativePlan = attack => { describedAfterStarts = ReferenceEquals(attack, order) ? UnitAttack.NativeAttackStarts : -2; return "horseTravel=1.00"; };
             for (var tick = 0; tick < 6 && UnitAttack.NativeAttackStarts == 0; tick++) { NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
             Check(UnitAttack.NativeAttackStarts == 1, "PR-1 R1-F7: one strike starts once the rider's sight and readiness allow it");
+            Check(describedAfterStarts == 1 && world.Logger.Lines.Count(line => line.StartsWith("Mounted rider attack planned: action=RiderMelee; ") &&
+                line.EndsWith("; horseTravel=1.00.")) == 1, "the rider's plan is logged once, after the approach and native's own planning");
             var control = NewWorld(new Vector3(1.3f, 0f, 0.7f), new Vector3(2.5f, 0f, 0.7f), wall, false);
             control.Rider.Position = control.Horse.Position + new Vector3(0f, 0f, -0.3f);
             var strike = new MountedPairSingleAttack(control.Target, control.Rider, control.Horse, true);

@@ -101,7 +101,7 @@ $members=[ordered]@{
  'TARGET_LIFE'=(Extract $command 'private bool TargetLifeAdmits(UnitEntityData unit)')
  'OWN_MOVES_AND_PRE_START'=(ExtractRegion $command 'internal UnitMoveTo DelegatedMove => delegatedMove;' '        // A Hold that arrived while this command waited in the native queue')
  'CAN_MOVE_AFTER_START'=(ExtractExpression $command 'public override bool CanMoveAfterStart =>')
- 'ON_START'=(Extract $command 'protected override void OnStart()')
+ 'ON_START'=((Extract $command 'protected override void OnStart()') + (Extract $command 'private void LogNativePlan()'))
  'ON_TICK'=(Extract $command 'protected override void OnTick()')
  'TARGET_INVALIDATION'=(Extract $command 'private bool TryEndExpectedTargetInvalidation()')
  'ON_ENDED'=(Extract $command 'protected override void OnEnded(bool raiseEvent = true)')

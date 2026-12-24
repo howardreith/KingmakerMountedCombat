@@ -184,6 +184,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         var before = CaptureOrdinaryLiveState(); input.Predict(context); input.Predict(context);
                         if (!JToken.DeepEquals(before, CaptureOrdinaryLiveState())) throw new InvalidOperationException("Paired play hover spent or changed live state.");
+                        chunk4PairedPlayAction["defaultFullAttack"] = context.EnabledFullAttack;
+                        // docs/MOUNTED-RIDER-FULL-ATTACK.md: the pair stands beside the enemy with fresh grants, so the rider needs no right-click.
+                        if (actor == rider && !context.EnabledFullAttack) throw new InvalidOperationException("The mounted rider's default beside the enemy was a single attack.");
                         var cycles = 0;
                         while (!context.EnabledFullAttack && cycles++ < 8) { input.Click(button: 1); input.Predict(context); }
                         chunk4PairedPlayAction["cursorCycles"] = cycles;
