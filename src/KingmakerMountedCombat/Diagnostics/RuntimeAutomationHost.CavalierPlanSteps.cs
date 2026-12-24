@@ -626,6 +626,7 @@ namespace KingmakerMountedCombat.Diagnostics
             else grants[12] = row;
         }
 
+        // Without the pointer this is for a mounted pair in turn-based combat: a unit on foot would follow the preview (PlanOwnPath).
         private IEnumerator PlanWalk(UnitEntityData actor, Vector3 goal, JObject result, int most = 3, bool pointed = false)
         {
             result["goal"] = StrikeXYZ(goal);
@@ -1060,6 +1061,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     command = new UnitUseAbility(data, new TargetWrapper(target));
                     if (stockCharge) planTrace.ArmStockCharge(actor, target, command);
                     actor.Commands.Run(command);
+                    if (!stockCharge) PlanOwnPath(command, result);
                 }
                 else
                 {
@@ -1290,6 +1292,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var command = commands[i];
                     planTrace.ArmAttack(actors[i], target, () => command);
                     actors[i].Commands.Run(command);
+                    PlanOwnPath(command, result);
                 }
                 yield return PlanWait(() => commands.All(one => one.IsFinished) && actors.All(one => one.Commands.Empty), 30, "the attack");
                 result["result"] = commands[0].Result.ToString();
@@ -1299,6 +1302,37 @@ namespace KingmakerMountedCombat.Diagnostics
                 ? PlanAttacks(actor, target, since, false, ordinaryOnly: true)
                 : PlanAttacks(actor, target, since, null);
             PlanVerdict((int)result["attacks"] != 0, refuse, result, "The attack");
+        }
+
+        // An order given without the pointer follows, in turn-based combat, the preview the game holds for the unit whose turn it is, and that
+        // preview can lead to wherever the real mouse cursor lies. The order therefore gets the route of the game's own search to its own target,
+        // as the preview of a player who points at that target has it. What the preview held is recorded; no complete route in reach is a failure.
+        private static void PlanOwnPath(UnitCommand command, JObject result)
+        {
+            var actor = command.Executor;
+            if (actor?.View == null || !actor.IsInCombat || !CombatController.IsInTurnBasedCombat() || command.IsFinished || !command.ShouldUnitApproach) return;
+            var goal = command.ApproachPoint;
+            var preview = PathVisualizer.Instance?.CurrentPathForUnit(actor.View)?.vectorPath;
+            var row = new JObject
+            {
+                ["from"] = StrikeXYZ(actor.Position), ["to"] = StrikeXYZ(goal), ["radius"] = command.ApproachRadius,
+                ["previewPoints"] = preview?.Count,
+                ["previewShort"] = preview == null || preview.Count == 0 ? (float?)null : GeometryUtils.MechanicsDistance(preview[preview.Count - 1], goal)
+            };
+            result["approach"] = row;
+            var path = actor.View.AgentASP.FindPath(goal, ignored => { }, command.ApproachRadius, command.NeedLoS, command.GetTargetLOSObjectId());
+            if (path != null) AstarPath.WaitForPath(path);
+            var points = path == null || path.error || path.vectorPath == null ? new List<Vector3>() : new List<Vector3>(path.vectorPath);
+            row["state"] = path?.CompleteState.ToString();
+            row["points"] = points.Count;
+            row["metres"] = points.Skip(1).Select((point, index) => BannerDistance(points[index], point)).Sum();
+            if (points.Count != 0) row["short"] = GeometryUtils.MechanicsDistance(points[points.Count - 1], goal);
+            if (points.Count == 0 || path.CompleteState != PathCompleteState.Complete || (float)row["short"] > command.ApproachRadius)
+            {
+                command.Interrupt();
+                throw new InvalidOperationException("The game finds no way on foot to the target: " + row.ToString(Newtonsoft.Json.Formatting.None));
+            }
+            command.ForcedPath = new Pathfinding.ForcedPath(points);
         }
 
         // The player's Stop for a mounted pair's maintained order.
