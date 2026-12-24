@@ -1,0 +1,43 @@
+param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
+# The stock Bear or Boar brought down under its rider (cavalier-plans/bearboar-*-falls.json): the existing rider fall, once for
+# each fall of the mount, and none while a ferocious mount fights on below zero hit points.
+. (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+function Get-BarebackFallState($Run, [string]$Step, [string]$Unit) {
+    $state = @((Get-KmcPlanRow $Run $Step).after | Where-Object { $_.unit -ceq $Unit })
+    if ($state.Count -ne 1) { throw "$Step did not record $Unit." }
+    return $state[0]
+}
+function Assert-BarebackOneFall($Run, [string]$Step, [string]$Seen, [string]$Life) {
+    if ((Get-KmcPlanRow $Run $Step).result.unseated -ne $true) { throw "$Step did not end the mounted pair." }
+    $mount = Get-BarebackFallState $Run $Step 'riderMount'
+    if ([string]$mount.life -cne $Life) { throw "$Step left the companion $($mount.life), not $Life." }
+    # One landing check of the rider for this fall and no second one afterwards; it landed safely, so nothing was dealt to it.
+    $checks = @($Run.events | Where-Object { [string]$_.step -cin @($Step, $Seen) -and [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' })
+    if ($checks.Count -ne 1) { throw "$Step raised $($checks.Count) landing checks of the rider, not one." }
+    if (@($Run.events | Where-Object { [string]$_.step -cin @($Step, $Seen) -and [string]$_.k -ceq 'deal' -and [string]$_.to -ceq 'rider' }).Count) { throw "$Step hurt a rider who landed safely." }
+    $row = Get-BarebackSeat $Run $Seen
+    if ($row.mounted -ne $false -or [string]$row.riderSize -cne 'Medium') { throw "$Seen still shows a mounted rider." }
+    $before = @((Get-KmcPlanRow $Run $Step).before | Where-Object { $_.unit -ceq 'rider' })[0]; $rider = Get-BarebackFallState $Run $Step 'rider'
+    if ($rider.hp -ne $before.hp -or $rider.prone -ne $false -or [string]$rider.life -cne 'Conscious') { throw "$Step cost the rider hit points, its footing or its consciousness." }
+}
+$brought = {
+    Assert-BarebackOneFall $Run 'collapse' 'collapsed' 'Unconscious'
+}
+if ($Species -ceq 'Boar') {
+    Case 'the ridden companion fights on below zero hit points' {
+        $row = Get-BarebackSeat $Run 'below-zero'; $mount = Get-BarebackFallState $Run 'wounded' 'riderMount'
+        if ([int]$mount.hp -ge 0 -or [string]$mount.life -cne 'Conscious') { throw "The wounded Boar has $($mount.hp) hit points and is $($mount.life)." }
+        # Negative hit points alone throw nobody: seated, healthy, no landing check.
+        Assert-BarebackSeated $row 'below-zero' $Profile
+        if (@($Run.events | Where-Object { [string]$_.step -cin @('wounded','fighting-on','below-zero') -and [string]$_.k -cin @('skill','prone') }).Count) { throw 'The rider of a conscious Boar was thrown or checked.' }
+    }
+    Case 'its collapse throws the rider once' $brought
+}
+else { Case 'the collapse of the ridden companion throws the rider once' $brought }
+Case 'the recovered companion is ridden again' {
+    $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile
+}
+Case 'its death throws the rider once' {
+    Assert-BarebackOneFall $Run 'death' 'dead' 'Dead'
+    if ($Run.finish.mounted -ne 0) { throw 'The plan did not end with the rider on foot.' }
+}

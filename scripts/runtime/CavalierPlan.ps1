@@ -189,11 +189,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($kinds[0] -ceq 'body' -and ([string]$step.body -cnotmatch '^(human|dwarf|halfling|gnome):(Male|Female)(:[0-2])?(:left)?$' -or $riders -cnotcontains [string]$step.unit)) { Fail "$where changes no rider's body to a known one." }
                 if ($kinds[0] -ceq 'stat' -and @('set','add' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -ne 1) { Fail "$where sets or adds one value." }
                 if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
-                # A change declared to end a mounted pair by its own invariants (a size lost while seated): the pair must be ridden,
+                # A change declared to end a mounted pair by its own invariants (a size lost while seated, or the ridden companion
+                # brought down: its own collapse or death, never the rider's): the pair must be ridden,
                 # is on foot afterwards, and was never dismounted by an order.
                 if (Get-KmcPlanField $step 'unseats') {
                     $of = ([string]$step.unit) -creplace 'Mount$', ''
-                    if ($kinds[0] -cnotin @('fact','remove') -or -not $ridden[$of] -or $held) { Fail "$where unseats no ridden pair at rest." }
+                    if (($kinds[0] -cnotin @('fact','remove') -and -not ($kinds[0] -cin @('damage','kill') -and [string]$step.unit -clike '*Mount')) -or -not $ridden[$of] -or $held) { Fail "$where unseats no ridden pair at rest." }
                     $ridden[$of] = $false
                 }
                 # A companion feature given to a rider who has no companion (after a Fighter retraining): the game's own AddPet makes
