@@ -1,5 +1,10 @@
 # Crowded mounted attacks
 
+> **Before the turn-based plans are run again (24 December 2026).** Release 0.2.27 lets the horse take a five-foot step up to a hovered enemy
+> instead of riding. By reading, the foe of `hit-beyond` in `ordinary-tb` and `crowded-tb` now lies within that step, and `CrowdedTrajectory.ps1`
+> refuses a step's debit. Place it at about lane 5, in all matching plans, or teach the reader the step. The longspear retreat of `hit-near` in
+> `crowded-tb` and `reach-tb` may become a step as well. Not run; the results below are from earlier code.
+
 ## Two-slope gameplay result, 22 December 2026 UTC
 
 **#118 is ready with documented limitations for the reproduced real-time PF2 interruption.** Keep the draft open for the owner's decision. [The gameplay change](https://github.com/howardreith/KingmakerMountedCombat/commit/31491d7c5df4761311ccf270ae1ccc9df74afc35) let the rider finish the original ordinary attack from the exact failing pose. A second ordinary attack turned safely. The game recorded PASS. The **launcher verdict remains FAIL** because the second saddle pose missed the specified height tolerance and the settings guard required recovery.

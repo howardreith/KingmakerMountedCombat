@@ -1089,6 +1089,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 UnitCommand previousSlot = null;
                 bool slotLive = false;
                 Vector3? stopped = null;
+                // The attack and step mode of the turn at the click. No enemy is hovered here, so it is the turn's first mode, one attack and no
+                // step, unless the real pointer rests on one: then native has chosen for that enemy.
+                var own = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+                if (!crowd && own != null) result["mode"] = new JArray(own.EnabledFullAttack, own.EnabledFiveFootStep);
                 try
                 {
                     using (var input = new NativeOrdinaryAttackInput(target))
