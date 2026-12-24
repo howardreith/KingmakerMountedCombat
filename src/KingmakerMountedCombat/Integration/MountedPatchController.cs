@@ -2400,6 +2400,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 try { PatchBridge.UnifiedTurn?.ResolveRiderManualMode(__instance, pathLength); }
                 catch (Exception exception) { ReportPresentationFault("rider attack mode", exception); }
+                try { PatchBridge.UnifiedTurn?.ResolveRiderStep(__instance); }
+                catch (Exception exception) { ReportPresentationFault("mount attack step", exception); }
             }
             internal static void PairedPathStatesPostfix(Kingmaker.TurnBasedMode.PathVisualizer __instance, Kingmaker.TurnBasedMode.ActionsState actionsState) =>
                 PatchBridge.UnifiedTurn?.FillPairedMountStates(__instance, actionsState);

@@ -50,6 +50,16 @@ namespace KingmakerMountedCombat.Domain
             return total > stepMetres ? total : pairTravelMetres;
         }
 
+        // The mount takes a five-foot step to the enemy, as a character on foot does, when native's cursor offers the attack with a step and
+        // the whole path it drew fits in what is left of the mount's own step. A path cut off at the end of the step does not count.
+        internal static bool StepsUpToAttack(bool cursorOffersStep, bool mountHasStep, float nativePathMetres, float remainingStepMetres) =>
+            cursorOffersStep && mountHasStep && nativePathMetres < remainingStepMetres - 0.01f;
+
+        // Native's default attack for a hovered enemy (its first allowed variant), for a click whose hover ended before native chose one.
+        internal static bool DefaultIsFull(bool changedManually, bool variantChosen, bool fullRoundOrSpellCombat, int estimatedAttacks,
+            float cursorPathMetres, float stepMetres) =>
+            !changedManually && !variantChosen && fullRoundOrSpellCombat && estimatedAttacks > 1 && cursorPathMetres <= stepMetres;
+
         // Whether the player's right-click chose a full attack. Native forgets the variant's index when the pointer leaves an enemy (-1) and
         // lowers a full attack that needs an approach on the next hover; the choice stands until the next right-click.
         internal static bool ChoseFull(bool changedManually, int index, bool indexIsFull, bool chosen) =>

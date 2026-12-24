@@ -130,6 +130,26 @@ Check ($variantType.GetField('Enabled', $any).MetadataToken -eq 0x0400708A -and 
     $setVariant.MetadataToken -eq 0x06000C30) 'rider full attack: the variant''s own fields and setter'
 $statesFromPath = $path.GetMethod('UpdateActionStatesFromPath', $any)
 Check ($statesFromPath.MetadataToken -eq 0x06007021 -and @(0x040049E2, 0x040049E3, 0x040049E4 | Where-Object { @(Fields $statesFromPath 0x7B $_).Count -eq 1 }).Count -eq 3) 'rider full attack: the path writes its step, Move and Standard cost into the given actions once each'
+# The hovered enemy's path (docs/MOUNTED-RIDER-FULL-ATTACK.md): what the variants get, and what happens without a completed path.
+$length = $path.GetMethod('GetCurrentPathLength', $any); $lengthAt = @(Fields $predict 0x6F $length.MetadataToken)
+Check ($length.ReturnType -eq [single] -and $lengthAt.Count -eq 2 -and $lengthAt[0] -lt $updateAt -and $updateAt -lt $lengthAt[1] -and $predictIl[$lengthAt[0] + 5] -eq 0x73) 'rider full attack: the prediction always gives the variants a path length, never none'
+$pathToken = $path.GetField('m_CurrentPath', $any).MetadataToken; $pathType = $path.GetField('m_CurrentPath', $any).FieldType; $updatePath = $path.GetMethod('UpdatePath', $any)
+$pathStores = @($path.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly') | Where-Object { $null -ne $_.GetMethodBody() -and @(Fields $_ 0x7D $pathToken).Count -gt 0 } | ForEach-Object Name | Sort-Object)
+# The path type lives in another assembly, so its members are resolved by name instead of compared by token.
+function External([Reflection.MethodBase]$Method, [byte]$Opcode, [Reflection.MemberInfo]$Member) { $il = $Method.GetMethodBody().GetILAsByteArray(); @(for ($i = 0; $i -le $il.Length - 5; $i++) { if ($il[$i] -eq $Opcode -and $il[$i + 4] -eq 0x0A) { $found = $null; try { $found = MemberAt ([BitConverter]::ToInt32($il, $i + 1)) } catch { }; if ($null -ne $found -and $found.Name -ceq $Member.Name -and $found.DeclaringType -eq $Member.DeclaringType) { $i } } }) }
+$completeAt = @(External $updatePath 0x6F $pathType.GetProperty('CompleteState').GetGetMethod())
+Check (($pathStores -join ',') -ceq 'Clear,UpdateChargePath,UpdatePath' -and $completeAt.Count -eq 1 -and $completeAt[0] -lt @(Fields $updatePath 0x7D $pathToken)[0]) 'rider full attack: only a completed path becomes the current one'
+$simulator = (GameType 'Kingmaker.View.MovementSimulator').GetConstructors()[0]; $simulatorIl = $simulator.GetMethodBody().GetILAsByteArray()
+$waypoints = @(External $simulator 0x7B $pathType.GetField('vectorPath'))
+Check ($waypoints.Count -gt 0 -and $simulatorIl[$waypoints[0] - 1] -eq 0x04 -and @(0..($waypoints[0] - 1) | Where-Object { $simulatorIl[$_] -in 0x2C, 0x2D, 0x39, 0x3A }).Count -eq 0) 'rider full attack: the path simulation reads the path without asking whether there is one'
+$current = $path.GetMethod('IsCurrentPathForPoint', $any).GetMethodBody().GetILAsByteArray()
+Check ($current[0] -eq 0x02 -and $current[1] -eq 0x7B -and [BitConverter]::ToInt32($current, 2) -eq $pathToken -and $current[6] -eq 0x2D -and $current[8] -eq 0x16 -and $current[9] -eq 0x2A) 'rider full attack: a click without a current path is dropped'
+$modeStores = @($turnMethods | Where-Object { @(Fields $_ 0x7D $modeToken).Count -gt 0 } | ForEach-Object Name | Sort-Object)
+$constructorStores = @($turnType.GetConstructors($any) | Where-Object { -not $_.IsStatic -and @(Fields $_ 0x7D $modeToken).Count -gt 0 }).Count
+Check (($modeStores -join ',') -ceq 'SetAttackMode,UpdateActionPredictions' -and $constructorStores -eq 0) 'rider full attack: a turn starts with a single attack, and only a prediction or a choice changes that'
+$stepLeft = $turnType.GetMethod('GetRemainingFiveFootStepRange', $any); $hasStep = $turnType.GetMethod('HasFiveFootStep', $any)
+Check ($stepLeft.ReturnType -eq [single] -and @(Fields $stepLeft 0x28 $turnType.GetProperty('MetersMovedByFiveFootStep').GetGetMethod().MetadataToken).Count -eq 1 -and
+    @(Fields $hasStep 0x28 $turnType.GetMethod('ShouldRestrictFiveFootStep', $any).MetadataToken).Count -eq 1) 'rider full attack: the step left is the step less what was stepped, and none after ordinary movement'
 $restrictionReaders = 0
 foreach ($method in $attackType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly')) { if ($null -ne $method.GetMethodBody()) { $restrictionReaders += @(Fields $method 0x6F 0x06009391).Count } }
 Check ($restrictionReaders -eq 1) 'rider full attack: the attack planner asks the movement restriction once'

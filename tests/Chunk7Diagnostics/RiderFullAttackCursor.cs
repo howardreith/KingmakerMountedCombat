@@ -14,7 +14,7 @@ using TurnBased.Controllers;
 
 namespace UnityEngine { public struct Vector3 { public float x, y, z; public Vector3(float x) { this.x = x; y = z = 0; } } }
 namespace Kingmaker.Utility { using UnityEngine; public static class GeometryUtils { public static float MechanicsDistance(Vector3 a, Vector3 b) => Math.Abs(a.x - b.x); } }
-namespace Kingmaker.UnitLogic.Commands.Base { public class UnitCommand { public enum CommandType { Standard, Move } public UnitEntityData Executor; } }
+namespace Kingmaker.UnitLogic.Commands.Base { public class UnitCommand { public enum CommandType { Standard, Move } public UnitEntityData Executor, TargetUnit; public UnityEngine.Vector3 ApproachPoint; public float ApproachRadius; } }
 namespace Kingmaker.UnitLogic.Commands { public class UnitAttack : UnitCommand { public bool IsFullAttack; public static int EstimateFullAttacks(UnitEntityData unit) => unit.Estimate; } }
 namespace Kingmaker.EntitySystem.Entities
 {
@@ -47,7 +47,13 @@ namespace TurnBased.Controllers
         public enum AttackMode { SingleAttack, FullAttack }
         public UnitEntityData Unit; public ActionsState ActionsStates = new ActionsState();
         public AttackMode m_AttackMode; public bool m_SmartCursorChangedManually; public int m_CurrentSmartCursorIndex = -1;
-        public UnitEntityData m_HighlightedUnit; public bool StepLimit;
+        public enum MovementLimit { TwoActions, FiveFootStep, OneAction }
+        public UnitEntityData m_HighlightedUnit; public MovementLimit m_MovementLimit; public bool m_NeedNewPredictions;
+        public bool StepLimit { get { return m_MovementLimit == MovementLimit.FiveFootStep; } set { m_MovementLimit = value ? MovementLimit.FiveFootStep : MovementLimit.TwoActions; } }
+        // Native's rules over the fields KMC copies from the mount's allocation (CopyGrantedMovementToContext).
+        public float TimeMoved, TimeMovedByFiveFootStep, MetersMovedByFiveFootStep; public bool Slow;
+        public bool HasFiveFootStep() => !(TimeMoved > 0f && TimeMovedByFiveFootStep == 0f || Slow) && MetersMovedByFiveFootStep < MetersOfFiveFootStep;
+        public float GetRemainingFiveFootStepRange() => MetersOfFiveFootStep - MetersMovedByFiveFootStep;
         public bool EnabledFullAttack => m_AttackMode == AttackMode.FullAttack;
         public class SmartCursorVariant { public bool Enabled; public bool Step; public AttackMode Attack; }
         // By native's index: 0, 1, 5 need a spellstrike charge, 3, 4, 7 need none, and touch (2, 6) is never allowed here.
@@ -99,6 +105,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo NativeHighlightedUnit = ResolveField(typeof(TurnController), "m_HighlightedUnit", 0);
         private static readonly FieldInfo NativeSmartCursorManual = ResolveField(typeof(TurnController), "m_SmartCursorChangedManually", 0);
         private static readonly FieldInfo NativeAttackMode = ResolveField(typeof(TurnController), "m_AttackMode", 0);
+        private static readonly FieldInfo NativeMovementLimit = ResolveField(typeof(TurnController), "m_MovementLimit", 0);
+        private static readonly FieldInfo NativeNeedNewPredictions = ResolveField(typeof(TurnController), "m_NeedNewPredictions", 0);
         private static readonly MethodInfo NativeSetAttackMode = typeof(TurnController).GetMethod("SetAttackMode");
         private static FieldInfo ResolveField(Type type, string name, int token) => type.GetField(name);
         private static MethodInfo ResolveMethod(Type type, string name, int token, Type[] parameters) => type.GetMethod(name, parameters);
@@ -124,11 +132,22 @@ namespace KingmakerMountedCombat.Integration
             relationship = new Relationship { Rider = rider, Mount = horse };
             partnerContext = new TurnController { Unit = horse };
         }
+        // What native's path visualizer has for the hovered enemy. NoPath: no completed path yet, so its simulation fails and the prediction ends
+        // before the variants. Short: a completed path that ends outside the rider's reach. Spent: the horse has no movement, so no path is drawn.
+        private enum PathKind { Whole, NoPath, Short, Spent }
+        private PathKind paths;
+        private bool outOfRange;
+        private void SyncHorse()
+        {
+            var movement = movementState.allocations[horse].Movement;
+            partnerContext.TimeMoved = movement.TimeMoved; partnerContext.TimeMovedByFiveFootStep = movement.TimeStepped; partnerContext.MetersMovedByFiveFootStep = movement.MetresStepped;
+        }
+        private float Ordinary => movementState.allocations[horse].Movement.TimeMoved - movementState.allocations[horse].Movement.TimeStepped;
         private void NewTurn()
         {
             turn = new TurnController { Unit = rider }; Game.Instance.TurnBasedCombatController.CurrentTurn = turn;
             movementState.allocations[horse] = new MountedMovementStateAdapter.Allocation();
-            if (activation != null) activation.Boundary = turn;
+            if (activation != null) { activation.Boundary = turn; SyncHorse(); }
         }
 
         // UnitAttack.InitAttacks through UnitCombatState.IsFullAttackRestrictedBecauseOfMoveAction, with the production postfix.
@@ -147,31 +166,50 @@ namespace KingmakerMountedCombat.Integration
             all[3].Enabled = !strike && full && step; all[4].Enabled = !strike && step; all[7].Enabled = !strike && !still;
             all[0].Enabled = strike && full && step; all[1].Enabled = strike && step; all[5].Enabled = strike && !still;
             if (!turn.m_SmartCursorChangedManually) turn.SetSmartCursorVariant(all.FindIndex(v => v.Enabled));
-            if (hooks) ResolveRiderManualMode(turn, path);
+            if (hooks) { ResolveRiderManualMode(turn, path); ResolveRiderStep(turn); }
         }
 
         // One hover of the enemy at this distance from the horse. The horse's own limit is not the hovered enemy's step.
         private void Hover(float distance)
         {
             enemy.Position = new Vector3(horse.Position.x + distance); turn.m_HighlightedUnit = enemy;
-            for (var pass = 0; pass < 5; pass++)
+            turn.m_NeedNewPredictions = true;
+            for (var pass = 0; turn.m_NeedNewPredictions; pass++)
             {
+                turn.m_NeedNewPredictions = false;
+                if (pass > 4) { settled = false; break; }
                 var states = turn.ActionsStates; states.MoveTaken = states.Overused = false;
                 var full = PlansFull();
                 var path = Math.Max(0f, distance - RiderRadius);
+                if (paths == PathKind.Short) path = Math.Min(path, 0.1f);
+                if (paths == PathKind.Spent) path = 0f;
+                // The horse's step limit ends the drawn path; what lies beyond is out of range.
+                drawnAsStep = HorseSteps;
+                var left = partnerContext.GetRemainingFiveFootStepRange();
+                outOfRange = paths == PathKind.Spent && distance > RiderRadius || HorseSteps && path > left;
+                if (HorseSteps) path = Math.Min(path, left);
                 // Native drops a full attack that needs an approach without the step limit, before it looks at the variants.
                 if (full && distance - saddle > RiderRadius && !turn.StepLimit) { turn.m_AttackMode = TurnController.AttackMode.SingleAttack; full = PlansFull(); }
-                rider.Commands.Standard = new UnitAttack { Executor = rider, IsFullAttack = full };
+                rider.Commands.Standard = new UnitAttack { Executor = rider, IsFullAttack = full, TargetUnit = enemy, ApproachPoint = enemy.Position, ApproachRadius = RiderRadius };
+                if (paths == PathKind.NoPath) break;
                 states.ApproachPoint = enemy.Position; states.ApproachRadius = RiderRadius;
                 var mode = turn.m_AttackMode;
                 Variants(path);
-                if (mode != turn.m_AttackMode) continue;
+                if (mode != turn.m_AttackMode) { turn.m_NeedNewPredictions = true; continue; }
+                if (outOfRange) break;
                 states.MoveTaken = (hooks ? RiderPathUse(states, path) : path) > 0f;
                 states.Overused = full && (states.MoveTaken || rider.UsedOneMoveAction());
-                if (!turn.m_SmartCursorChangedManually && states.Overused && turn.m_AttackMode > 0) { turn.m_AttackMode--; continue; }
-                break;
+                if (!turn.m_SmartCursorChangedManually && states.Overused && turn.m_AttackMode > 0) { turn.m_AttackMode--; turn.m_NeedNewPredictions = true; }
             }
             rider.Commands.Standard = null;
+        }
+        private bool settled = true, drawnAsStep;
+        private bool HorseSteps => hooks && IsRiderAttackStep(turn);
+        // The left click. Native drops it when its path is missing or ends outside the rider's reach; KMC then accepts it for a pair in reach.
+        private void Click()
+        {
+            if (paths != PathKind.NoPath && paths != PathKind.Short) return;
+            if (hooks) ApplyAdmittedRiderMode(turn, new UnitAttack { Executor = rider, TargetUnit = enemy, ApproachPoint = enemy.Position, ApproachRadius = RiderRadius });
         }
         private void RightClick()
         {
@@ -194,13 +232,28 @@ namespace KingmakerMountedCombat.Integration
         private bool Strike(float distance)
         {
             var shown = turn.EnabledFullAttack && !turn.ActionsStates.Overused;
-            Move(Math.Max(0f, distance - PairRadius));
+            Click();
+            // The order runs with the pointer already elsewhere: the horse's limit must not change under it.
+            var stepped = HorseSteps;
+            rider.Commands.Standard = new UnitAttack { Executor = rider, TargetUnit = enemy }; turn.m_HighlightedUnit = null;
+            Check(HorseSteps == stepped, "the horse keeps its step=" + stepped + " after the click");
+            Move(Math.Max(0f, distance - PairRadius), step: stepped);
+            Check(Math.Max(0f, enemy.Position.x - horse.Position.x - PairRadius) < 0.001f, "the horse arrives");
             var full = PlansFull();
-            Check(shown == full, "the cursor showed full=" + shown + " and the attack was full=" + full);
+            rider.Commands.Standard = null;
+            Check(shown == full || paths == PathKind.NoPath, "the cursor showed full=" + shown + " and the attack was full=" + full);
             return full;
         }
         private void Move(float metres, bool step = false, bool forced = false)
-        { for (; metres > 0.0001f; metres -= 0.2f) movementState.Tick(horse, metres, 0.025f, step, forced); }
+        { for (; metres > 0.0001f; metres -= 0.2f) movementState.Tick(horse, metres, 0.025f, step, forced); SyncHorse(); }
+        // Native ends a hover's prediction within five passes; one that needs more never settles.
+        private void Steps(float distance, bool expected, string label)
+        {
+            Hover(distance); Check(settled && HorseSteps == expected && (!expected || !outOfRange), label + ": the horse steps=" + expected);
+            Check(drawnAsStep == HorseSteps, label + ": the path on the ground was drawn for what the horse does");
+            var before = Ordinary; Strike(distance);
+            Check(Ordinary - before > 0f == (!expected && distance > PairRadius), label + ": the horse's Move is " + (expected ? "kept" : "used only by a ride"));
+        }
         private float Travelled() { float metres, last; return TryReadMountTravel(out metres, out last) ? metres : -1f; }
 
         private static int passed, failed;
@@ -215,7 +268,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var pair = Pair(setup);
             pair.Hover(distance);
-            Check(pair.Strike(distance) == expected, label + ": full=" + expected);
+            Check(pair.settled && pair.Strike(distance) == expected, label + ": full=" + expected);
             // Hovering is pure and repeatable: the same answer again on a fresh hover.
             var again = Pair(setup); again.Hover(distance); again.Unhover(); again.Hover(20f); again.Hover(distance); again.Unhover(); again.Hover(distance);
             Check(again.turn.EnabledFullAttack == expected, label + ": the same after hovering elsewhere");
@@ -256,6 +309,52 @@ namespace KingmakerMountedCombat.Integration
             Case("the horse moved 1 m, 1 m remains", PairRadius + 1f, true, p => p.Move(1f));
             Case("the horse moved 1.5 m, 1.5 m remain", PairRadius + 1.5f, false, p => p.Move(1.5f));
 
+            // The horse takes a five-foot step up to the enemy when native's own path fits in what is left of its step, and rides otherwise.
+            Pair().Steps(2.7f, true, "B"); Pair().Steps(PairRadius + 1f, true, "C one metre away"); Pair().Steps(RiderRadius + Step - 0.05f, true, "C at the end of the step");
+            Pair().Steps(RiderRadius + Step + 0.05f, false, "C with a path just longer than the step"); Pair().Steps(PairRadius + Step - 0.01f, false, "C at the end of the pair's reach");
+            Pair().Steps(12f, false, "D");
+            Pair(p => p.rider.Estimate = 1).Steps(PairRadius + 1f, true, "one attack by right");
+            Pair(p => p.Move(0.5f)).Steps(PairRadius + 1f, false, "after an ordinary ride");
+            Pair(p => p.Move(0.5f, step: true)).Steps(PairRadius + 1f, true, "after half a metre of the step");
+            Pair(p => p.Move(1.5f, step: true)).Steps(RiderRadius + 0.6f, true, "with a little of the step left");
+            Pair(p => p.partnerContext.Slow = true).Steps(PairRadius + 1f, false, "a horse too slow for a step");
+            Pair(p => p.rider.Weapon.Blueprint.IsRanged = true).Steps(PairRadius + 1f, false, "an archer");
+            var steps = Pair(); steps.Hover(PairRadius + 1f); steps.Hover(12f); Check(steps.settled && !steps.HorseSteps, "the next enemy, far away, is ridden to");
+            steps.Hover(PairRadius + 1f); Check(steps.settled && steps.HorseSteps, "and the near one is stepped to again");
+            steps.Unhover(); Check(!steps.HorseSteps, "over the ground the horse has its own limit");
+            steps.Hover(PairRadius + 1f); steps.RightClick(); steps.Hover(PairRadius + 1f); Check(steps.HorseSteps && !steps.turn.EnabledFullAttack, "a chosen single attack with a step still steps");
+            steps.RightClick(); steps.Hover(PairRadius + 1f); Check(!steps.HorseSteps && steps.turn.m_CurrentSmartCursorIndex == 7, "a chosen single attack with a move rides");
+            steps = Pair(); steps.Hover(PairRadius + 1f); steps.NewTurn(); Check(!steps.HorseSteps, "a step does not last into the next turn");
+            steps.rider.Commands.Standard = new UnitAttack { Executor = steps.rider, TargetUnit = steps.enemy }; Check(!steps.HorseSteps, "not even for an order on the same enemy");
+            steps = Pair(); steps.Hover(PairRadius + 1f); steps.rider.Commands.Standard = new UnitAttack { TargetUnit = steps.horse }; steps.turn.m_HighlightedUnit = null;
+            Check(!steps.HorseSteps, "nor does it serve an order on another target");
+
+            // The paths native can have for the hovered enemy, on a fresh turn, after less than a step of ordinary movement, and after a whole step.
+            foreach (var kind in new[] { PathKind.NoPath, PathKind.Short, PathKind.Spent })
+                foreach (var before in new[] { "fresh", "after a ride of 1 m", "after a whole step" })
+                {
+                    Action<MountedPairTurnParticipant> setup = p =>
+                    { if (before == "after a ride of 1 m") p.Move(1f); else if (before != "fresh") p.Move(Step, step: true); p.paths = kind; };
+                    var label = "path " + kind + ", " + before;
+                    foreach (var distance in new[] { 2f, 2.7f })
+                    {
+                        var pair = Pair(setup); pair.Hover(distance);
+                        Check((pair.turn.m_CurrentSmartCursorIndex < 0) == (kind == PathKind.NoPath), label + ": native chose a variant unless it had no path");
+                        Check(pair.settled && pair.Strike(distance), label + ": the attack at " + distance + " is full");
+                    }
+                    var far = Pair(p => { setup(p); p.Move(kind == PathKind.Spent || before != "after a ride of 1 m" ? 0f : 5f); });
+                    far.Hover(2.7f); Check(far.Strike(2.7f) == (far.Ordinary * 8f < 2.6f), label + ": and one attack once the horse has ridden farther than a step");
+                    if (kind == PathKind.Spent) continue;
+                    var chosen = Pair(setup); chosen.turn.m_SmartCursorChangedManually = true; chosen.Hover(2.7f);
+                    Check(!chosen.Strike(2.7f), label + ": a single attack chosen by the player stands");
+                    var one = Pair(p => { setup(p); p.rider.Estimate = 1; }); one.Hover(2.7f); Check(!one.Strike(2.7f), label + ": one attack by right stays one");
+                    var spent = Pair(p => { setup(p); p.rider.CombatState.Cooldown.MoveAction = 3f; }); spent.Hover(2.7f); Check(!spent.Strike(2.7f), label + ": a rider whose Move is spent makes one");
+                }
+            var ridden = Pair(p => { p.Move(5f); p.paths = PathKind.NoPath; }); ridden.Hover(2.7f); ridden.Click();
+            Check(!ridden.turn.EnabledFullAttack, "after a ride an accepted click without a path keeps the single attack in the cursor too");
+            var noPath = Pair(p => { p.hooks = false; p.paths = PathKind.NoPath; }); noPath.Hover(2f); noPath.Click();
+            Check(!noPath.PlansFull(), "without the change a turn without a path plans one attack even in the rider's own reach");
+
             var manual = Pair(); manual.Hover(2.7f); manual.RightClick(); manual.Hover(2.7f);
             Check(manual.turn.m_SmartCursorChangedManually && !manual.turn.EnabledFullAttack, "a chosen single attack is shown in reach");
             manual.Unhover(); manual.Hover(2f);
@@ -287,6 +386,11 @@ namespace KingmakerMountedCombat.Integration
             Check(manual.Strike(2.7f), "the horse's own hover does not lose the choice");
             manual.NewTurn(); manual.Hover(2f); manual.RightClick(); manual.Hover(2f); manual.Unhover(); manual.Hover(2f);
             Check(!manual.Strike(2f), "a choice does not last into the next turn");
+
+            manual = Pair().ChooseFull(2f); manual.NewTurn(); manual.rider.Weapon.Blueprint.IsRanged = true; manual.Hover(2f); manual.RightClick(); manual.Hover(2f);
+            Check(manual.turn.m_SmartCursorChangedManually && !manual.turn.EnabledFullAttack, "in the next turn a single shot is chosen with a bow");
+            manual.Unhover(); manual.rider.Weapon.Blueprint.IsRanged = false; manual.Hover(2f);
+            Check(!manual.Strike(2f), "and last turn's full attack does not replace it when the rider draws a sword");
 
             // The rule itself, whatever the cursor says (an automatic order, a restored turn).
             var rule = Pair(); rule.turn.m_AttackMode = TurnController.AttackMode.FullAttack; rule.Move(6f);

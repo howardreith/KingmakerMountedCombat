@@ -288,6 +288,7 @@ namespace KingmakerMountedCombat.Integration
         { if (!disposed) Find(context)?.AdjustRiderCursorPath(context, ref pathLength); }
         internal void ResolveRiderManualMode(TurnController context, float? pathLength)
         { if (!disposed) Find(context)?.ResolveRiderManualMode(context, pathLength); }
+        internal void ResolveRiderStep(TurnController context) { if (!disposed) Find(context)?.ResolveRiderStep(context); }
         internal float RiderPathUse(Kingmaker.TurnBasedMode.ActionsState states, float metres)
         {
             foreach (var participant in SnapshotParticipants) metres = participant.RiderPathUse(states, metres);

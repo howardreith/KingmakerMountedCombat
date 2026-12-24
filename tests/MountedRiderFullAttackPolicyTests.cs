@@ -13,6 +13,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("Rider full attack: the pair's travel to strike is measured from the mount's size", PairTravel);
             runner.Run("Rider full attack: the cursor counts travel made and travel needed", Cursor);
             runner.Run("Rider full attack: the player's right-click choice stands", Manual);
+            runner.Run("Rider full attack: the mount steps up when native's whole path fits in its step", StepUp);
+            runner.Run("Rider full attack: a click without a native choice gets the default attack", Default);
         }
 
         private static void Travel()
@@ -58,6 +60,24 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(MountedRiderFullAttackPolicy.ChoseFull(true, -1, false, true), "The choice was lost with the pointer.");
             TestRunner.True(!MountedRiderFullAttackPolicy.ChoseFull(true, 4, false, true), "A later choice of a single attack was replaced.");
             TestRunner.True(!MountedRiderFullAttackPolicy.ChoseFull(true, -1, false, false), "A full attack nobody chose.");
+        }
+
+        private static void StepUp()
+        {
+            TestRunner.True(MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, 0f, Step) && MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, 2.2f, Step), "A short approach was no step.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, Step, Step), "A path cut off at the end of the step was one.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, 1f, 0.9f), "More than what is left of the step was one.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(false, true, 1f, Step) && !MountedRiderFullAttackPolicy.StepsUpToAttack(true, false, 1f, Step), "A step nobody offers, or the mount does not have.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, float.NaN, Step) && !MountedRiderFullAttackPolicy.StepsUpToAttack(true, true, float.PositiveInfinity, Step), "An unknown path was a step.");
+        }
+
+        private static void Default()
+        {
+            TestRunner.True(MountedRiderFullAttackPolicy.DefaultIsFull(false, false, true, 2, Step, Step), "A click without a native choice lost the full attack.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.DefaultIsFull(true, false, true, 2, 0f, Step), "It replaced the player's choice.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.DefaultIsFull(false, true, true, 2, 0f, Step), "It replaced native's choice.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.DefaultIsFull(false, false, false, 2, 0f, Step) && !MountedRiderFullAttackPolicy.DefaultIsFull(false, false, true, 1, 0f, Step), "Without a full round, or with one attack by right.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.DefaultIsFull(false, false, true, 2, Step + 0.1f, Step) && !MountedRiderFullAttackPolicy.DefaultIsFull(false, false, true, 2, float.NaN, Step), "Beyond a step, or an unknown distance.");
         }
 
         private static void Near(float actual, float expected, string label) =>

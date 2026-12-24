@@ -1656,6 +1656,14 @@ namespace KingmakerMountedCombat.Integration
         /* PAIR_PRESERVE_SELECTION */
         /* PAIR_SELECTED_INPUT */
         /* PAIR_MOVEMENT_CONTEXT */
+        // The rider's attack step (PairedRiderFullAttack.cs): the ACTUAL test of a remembered step; what native's hover remembered is given here.
+        private UnitEntityData riderStepTarget;
+        private object riderStepTurn;
+        internal void RememberAttackStepForHarness(TurnController turn, UnitEntityData target) { riderStepTurn = turn; riderStepTarget = target; }
+        internal int AdmittedModeCount;
+        private void ApplyAdmittedRiderMode(TurnController context, UnitAttack predicted) => AdmittedModeCount++;
+        /* PAIR_PREDICTED_STANDARD */
+        /* PAIR_ATTACK_STEP */
         /* PAIR_BEGIN_PREPARATION */
         /* PAIR_BIND_FIRST_TICK_GATE */
         /* PAIR_SUPPRESS */
@@ -9206,6 +9214,28 @@ namespace Harness
                 var refused = ClickTick(cs, spent.Target);
                 Check(!refused.Admitted && refused.Order == null && Field(LastLine(cs), "mountGrant") == "mount-movement-spent",
                     "R1-F10/R2-F1 exhausted step control: refused (" + refused.Decision + "; mountGrant=" + Field(LastLine(cs), "mountGrant") + ")");
+            }
+            // docs/MOUNTED-RIDER-FULL-ATTACK.md: the same approach when only the hovered attack asked for the step. The pointer leaves the enemy as soon
+            // as the order exists; the horse keeps the step to the end, its Move is not spent, and the ground choice is not changed by it.
+            foreach (var remembered in new[] { true, false })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.5f, 0f, 0f), (from, to) => from.x < 1.1f, true);
+                var c = Connect(world, false);
+                if (remembered) c.Pair.RememberAttackStepForHarness(c.Context, world.Target);
+                var before = Observe(c);
+                var click = ClickTick(c, world.Target);
+                var line = LastLine(c);
+                c.Context.SetNativeClick(null, null, false);
+                var limited = c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep;
+                Spend atRelease, atStrike; MountedPairNativeAdmissionState admission;
+                RunToStrike(c, click.Order, out atRelease, out atStrike, out admission);
+                Check(click.Admitted && Field(line, "mountStepMode") == remembered.ToString() && limited == remembered && c.Pair.AdmittedModeCount == 1 && atRelease != null &&
+                    (remembered ? atRelease.MountStepped >= 1.05f && atRelease.MountMove == before.MountMove : atRelease.MountStepped == 0f && atRelease.MountMove > before.MountMove) &&
+                    admission == MountedPairNativeAdmissionState.Admitted && UnitAttack.NativeAttackStarts == 1,
+                    "attack step remembered=" + remembered + ": step mode at the click " + Field(line, "mountStepMode") + ", after the pointer left " + limited + "; " + Spent(before, atRelease, atStrike));
+                c.Pair.RememberAttackStepForHarness(c.Context, null);
+                Check(!c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep || c.Pair.PartnerContextForHarness.MetersMovedByFiveFootStep > 0f,
+                    "attack step remembered=" + remembered + ": afterwards the horse has no step limit of its own to keep");
             }
             // A changed grant: the click proves a 7 mm window (1.5205-1.5275 m, no 1 cm grid point) through the step's grant point (1.524 m);
             // before the carrier the player chooses ordinary movement (no step taken yet), so the grant is no longer that point; the proof

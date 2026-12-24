@@ -216,6 +216,8 @@ $r=Copy-F3 $tb; (B1 $r).attack.plannedAttacks=1; (B1 $r).attack.deliveredAttacks
 $r=Copy-F3 $tb; (B1 $r).attack.deliveredAttacks=1; Reject $r 'one delivered strike refuses' $tbRequest 'B1 at least two planned strikes'
 $r=Copy-F3 $tb; (B1 $r).hoverChangedState=$true; Reject $r 'a hover that changed live state refuses' $tbRequest 'B1 ordinary Full input'
 $r=Copy-F3 $tb; (B1 $r) | Add-Member -NotePropertyName defaultFullAttack -NotePropertyValue $false; Reject $r 'a rider whose default beside the enemy is a single attack refuses' $tbRequest 'B1 Full is the default'
+$r=Copy-F3 $tb; $r.observations.finalize3Economy.contract='finalize3-movement-economy-v3'; Reject $r 'a new run without the recorded default refuses' $tbRequest 'B1 Full is the default'
+(B1 $r) | Add-Member -NotePropertyName defaultFullAttack -NotePropertyValue $true; Check (Accept $r $tbRequest) 'a new run with a full default is accepted'
 $r=Copy-F3 $tb; (B1 $r).enabledFullAttack=$false; Reject $r 'an attack without the native Full variant refuses' $tbRequest 'B1 ordinary Full input'
 $r=Copy-F3 $tb; (B1 $r).after.bRider.move=0.0; Reject $r 'a rider whose Move was not spent by the full round refuses' $tbRequest 'B1 rider full round spent'
 $r=Copy-F3 $tb; (B1 $r).riderHasNormalMovement=$true; Reject $r 'a rider that still has normal movement refuses' $tbRequest 'B1 the rider itself has no normal movement'

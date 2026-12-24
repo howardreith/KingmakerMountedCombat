@@ -749,6 +749,7 @@
       "paths": [
         "src/KingmakerMountedCombat/Domain/MountedRiderFullAttackPolicy.cs",
         "src/KingmakerMountedCombat/Integration/PairedRiderFullAttack.cs",
+        "src/KingmakerMountedCombat/Integration/PairedActivationControls.cs",
         "src/KingmakerMountedCombat/Integration/PairedActivationControlTranspilers.cs",
         "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.cs",
         "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.MountMetres.cs",
@@ -762,7 +763,8 @@
         "Test-PairedActivationContracts.ps1",
         "Test-MountedRangedMovementBehavior.ps1",
         "Test-MountedRangedMovementContracts.ps1",
-        "Test-MountedAlpha2AttackPathHarness.ps1"
+        "Test-MountedAlpha2AttackPathHarness.ps1",
+        "Test-Finalize3EconomyReaders.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [
