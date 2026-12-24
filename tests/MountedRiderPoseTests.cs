@@ -27,6 +27,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("bareback hips rest one thigh thickness above the coat at every mount scale", BarebackHipsRestOnTheCoat);
             runner.Run("bareback feet stay outside the coat on their own side at the bent leg length", BarebackFeetStayOutsideTheCoat);
             runner.Run("bareback knees bend away from the coat for every rider and mount size", BarebackKneesStayOutsideTheCoat);
+            runner.Run("a bareback foot stays on the coat's top when the hip is beyond the leg's reach of it", BarebackFootStaysOnTheCoatWhenTheLegIsShorterThanItsClearance);
             runner.Run("a bareback rider keeps its own height for the rules while the mount grows", BarebackAnchorKeepsRiderHeight);
             runner.Run("the bareback rule position stays inside the mounted reach allowance", BarebackRulePositionWithinReachAllowance);
             runner.Run("a bareback profile refuses unbounded or malformed measurements", BarebackProfileRefusesMalformedValues);
@@ -436,6 +437,19 @@ namespace KingmakerMountedCombat.Tests
                     Near(foot.Y, mirrored.Y, 0.0001f, "The two legs differ.");
                     Near(foot.X - top.X, -(mirrored.X - top.X), 0.0001f, "The two legs are not mirror images.");
                 }
+            }
+        }
+
+        private static void BarebackFootStaysOnTheCoatWhenTheLegIsShorterThanItsClearance()
+        {
+            // A hip already farther from the top of the coat than the bent leg: the foot is the top's own point on its side, never beyond it.
+            foreach (var back in Backs)
+            {
+                var top = new PoseVector3(0f, 1.2f, 0f);
+                var far = new PoseVector3(0.2f, 3.2f, 0f);
+                var foot = BarebackSeatSolver.FootTarget(back, top, far, 1f, 0.4f);
+                Near(top.Y, foot.Y, 0.0001f, "An unreachable coat moved the foot below its top.");
+                Near(back.BootClearanceFraction * 0.4f, foot.X - top.X, 0.0001f, "An unreachable coat moved the foot off its side.");
             }
         }
 

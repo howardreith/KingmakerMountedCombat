@@ -165,7 +165,12 @@ namespace KingmakerMountedCombat.Integration
                 rider.Descriptor.Body?.IsPolymorphed != false || mount.Descriptor.Body?.IsPolymorphed != false)
             { refusal = "A polymorphed rider or mount has no supported seat."; return null; }
             // The effective size categories of the two live units decide, whatever gave the companion its size.
-            refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size);
+            // Growth is promised only where a seat would follow it: a rider at its own native size, and never a Medium rider
+            // on the Riding Dog, which has Small seats only.
+            var riderNative = rider.Descriptor.OriginalSize == rider.Descriptor.State.Size &&
+                (rider.Descriptor.OriginalSize == Size.Medium || rider.Descriptor.OriginalSize == Size.Small);
+            refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size,
+                riderNative && !(rider.Descriptor.OriginalSize == Size.Medium && ReferenceEquals(mountProfile, ridingDogClassification)));
             if (refusal != null) return null;
             if (rider.Descriptor.OriginalSize == Size.Medium && rider.Descriptor.State.Size == Size.Medium)
             {

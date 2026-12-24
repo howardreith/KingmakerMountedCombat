@@ -151,6 +151,10 @@ namespace KingmakerMountedCombat.Tests
                     equal.Contains("Large or larger"), "The refusal does not name the sizes: " + equal);
                 TestRunner.True(MountedSizePolicy.Refusal("Bear", 3, 3).Contains("Small rider once it is Medium or larger") &&
                     MountedSizePolicy.Refusal(null, 4, 3).StartsWith("This companion is Small now"), "The refusal names the wrong sizes.");
+                // No growth is promised where it would still be refused (a Medium rider on a Riding Dog, a resized rider).
+                var unpromised = MountedSizePolicy.Refusal("Riding Dog", 4, 4, false);
+                TestRunner.True(unpromised.Contains("This Riding Dog is Medium now") && unpromised.EndsWith(MountedSizePolicy.TooSmallRefusal) && !unpromised.Contains("once it is") &&
+                    MountedSizePolicy.Refusal("Riding Dog", 3, 4, false) == null, "A refusal promised a seat that does not exist: " + unpromised);
                 // A body's drawn scale is not a size: the same rig at another avatar scale is refused as a rig, never resized into a verdict.
                 var drawn = Observation(); drawn.MountSizeOrdinal = 3; drawn.AvatarLocalScale = new PoseVector3(3f, 3f, 3f);
                 TestRunner.True(Declaration().Refusal(drawn) != null, "A larger drawing of the mount's rider changed the size verdict.");

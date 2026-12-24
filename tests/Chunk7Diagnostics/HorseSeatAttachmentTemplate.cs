@@ -503,6 +503,7 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_THIGH_LENGTH */
         /* ADAPTER_LEG_LENGTH */
         /* ADAPTER_BAREBACK_ANCHOR */
+        /* ADAPTER_BAREBACK_FIRST_ANCHOR */
         /* ADAPTER_BAREBACK_SEAT */
         /* ADAPTER_DECONFIGURE */
         /* ADAPTER_UPDATE */
@@ -1452,6 +1453,8 @@ internal static class Program
                 runtime.Seed(rider.Unit, bear.Unit, Bear());
                 runtime.AttachPresentation(PairOf(rider, bear));
                 anchors.Add(rider.Unit.View.transform.parent.localPosition);
+                // The rider's root was moved onto the anchor once, after the anchor was lowered to its final place.
+                ok &= Near(rider.Unit.View.transform.position, rider.Unit.View.transform.parent.position);
                 // The bone returns to rest; the animator writes whatever pelvis height it likes.
                 bear.Chest.localPosition = ChestLocal;
                 var pelvis = Frames(runtime, rider.Pelvis, new[] { attempt[3], 0.80f });

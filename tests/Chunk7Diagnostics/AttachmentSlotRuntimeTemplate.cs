@@ -351,6 +351,7 @@ namespace KingmakerMountedCombat.Integration
             bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
         internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor) { }
+        internal static bool TryPlaceBarebackAnchor(UnitEntityView view, MountedRiderPoseProfile pose, BarebackSeatProfile profile, Transform root, Transform anchor) => false;
         public void Deconfigure() { Deconfigures++; configured = false; restored = true; }
     }
 

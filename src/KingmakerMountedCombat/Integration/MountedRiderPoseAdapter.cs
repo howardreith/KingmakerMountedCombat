@@ -32,7 +32,7 @@ namespace KingmakerMountedCombat.Integration
         // Bear and Boar: the seat and both legs are solved every frame from the mount's back (Domain/BarebackSeatSolver).
         private BarebackSeatProfile bareback;
         private PoseVector3 barebackTop;
-        private float barebackAnchorScale;
+        private float barebackAnchorScale, barebackAnchorLeg;
 
         public bool IsConfigured => configured;
 
@@ -411,11 +411,31 @@ namespace KingmakerMountedCombat.Integration
         private float LegLength() => ThighLength() + 0.5f * (Vector3.Distance(leftLeg.LowerLeg.position, leftLeg.Foot.position) +
             Vector3.Distance(rightLeg.LowerLeg.position, rightLeg.Foot.position));
 
-        // The rider's root for the rules. It moves only when the mount's own scale does, so the rider keeps its own size there too.
+        // The rider's root for the rules. It moves only when the mount's own scale or the rider's own measured legs do (a
+        // skeleton that the game finishes building after a load), so the rider keeps its own size there too.
         private void PlaceBarebackAnchor(float mountScale)
         {
-            scaleCompensatedAnchor.localPosition = ToUnity(BarebackSeatSolver.MechanicsAnchor(bareback, ThighLength() / mountScale, LegLength() / mountScale));
+            var leg = LegLength();
+            scaleCompensatedAnchor.localPosition = ToUnity(BarebackSeatSolver.MechanicsAnchor(bareback, ThighLength() / mountScale, leg / mountScale));
             barebackAnchorScale = mountScale;
+            barebackAnchorLeg = leg;
+        }
+
+        // The same place, before any adapter exists: the pair runtime puts its anchor here first, so the rider's root and
+        // entity position are written once, at their final place.
+        internal static bool TryPlaceBarebackAnchor(UnitEntityView exactRiderView, MountedRiderPoseProfile exactPose, BarebackSeatProfile exactProfile,
+            Transform exactMountRoot, Transform exactAnchor)
+        {
+            Transform exactPelvis; LegBinding left, right; string error;
+            if (exactProfile == null || exactMountRoot == null || exactAnchor == null ||
+                !TryResolveSupportedRig(exactRiderView, exactPose, out exactPelvis, out left, out right, out error)) return false;
+            var mountScale = exactMountRoot.lossyScale.y;
+            if (float.IsNaN(mountScale) || float.IsInfinity(mountScale) || mountScale <= 0.0001f) return false;
+            var thigh = 0.5f * (Vector3.Distance(left.Thigh.position, left.LowerLeg.position) + Vector3.Distance(right.Thigh.position, right.LowerLeg.position));
+            var leg = thigh + 0.5f * (Vector3.Distance(left.LowerLeg.position, left.Foot.position) + Vector3.Distance(right.LowerLeg.position, right.Foot.position));
+            if (!(thigh > 0.0001f) || !(leg > thigh)) return false;
+            exactAnchor.localPosition = ToUnity(BarebackSeatSolver.MechanicsAnchor(exactProfile, thigh / mountScale, leg / mountScale));
+            return true;
         }
 
         internal static bool TryValidateSupportedSurface(
@@ -545,7 +565,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!IsHealthy) { throw new InvalidOperationException("Owned bareback seat frame changed."); }
             var mountScale = MountScale();
-            if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f) PlaceBarebackAnchor(mountScale);
+            if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
             barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(saddleSource.TransformPoint(ToUnity(bareback.SeatTopInAnchorBone))));
             var hipCentre = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.HipCentre(bareback, barebackTop, ThighLength() / mountScale)));
             pelvis.position += hipCentre - 0.5f * (leftLeg.Thigh.position + rightLeg.Thigh.position);

@@ -212,13 +212,16 @@ namespace KingmakerMountedCombat.Domain
 
         // The same verdict, worded for the player about a companion that is known and owned: what it is now and what
         // it has to become. It names sizes only; it never blames ownership, the rider's body or a missing profile.
-        public static string Refusal(string mountName, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal)
+        // seatExistsWhenLarger: only then is the player told what the companion has to become. A rider that has no seat on
+        // this mount at any size (a Medium rider on a Riding Dog, a rider away from its own native size) is told the sizes
+        // and the rule, never a growth that would still be refused.
+        public static string Refusal(string mountName, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal, bool seatExistsWhenLarger = true)
         {
             if (Refusal(riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal) == null) return null;
             var mount = string.IsNullOrWhiteSpace(mountName) ? "This companion" : "This " + mountName;
-            var needed = SizeName(riderEffectiveSizeOrdinal + 1);
-            return mount + " is " + SizeName(mountEffectiveSizeOrdinal) + " now. " + TooSmallRefusal + " It can carry this " +
-                SizeName(riderEffectiveSizeOrdinal) + " rider once it is " + needed + " or larger.";
+            var said = mount + " is " + SizeName(mountEffectiveSizeOrdinal) + " now. " + TooSmallRefusal;
+            return seatExistsWhenLarger ? said + " It can carry this " + SizeName(riderEffectiveSizeOrdinal) + " rider once it is " +
+                SizeName(riderEffectiveSizeOrdinal + 1) + " or larger." : said;
         }
 
         private static readonly string[] SizeNames = { "Fine", "Diminutive", "Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan", "Colossal" };

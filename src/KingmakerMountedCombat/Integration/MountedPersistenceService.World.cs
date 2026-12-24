@@ -8,6 +8,8 @@ using Kingmaker.EntitySystem.Persistence;
 using KingmakerMountedCombat.Diagnostics;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
+using Kingmaker.View;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -510,8 +512,11 @@ namespace KingmakerMountedCombat.Integration
         // saved turn belongs to the pair, and so does every profile that changed for another reason.
         private void RetireArchiveSizeExpiredPairs(MountedArchiveData data)
         {
-            if (data.Combat != null || archiveOwnersReady || data.Pairs.Length == 0 || !ResolveArchiveGraph()) return;
+            // Once the Small rig wait has pinned this archive's pairs, the set is no longer changed: a size lost during that
+            // wait keeps the strict all-pair outcome it always had.
+            if (data.Combat != null || archiveOwnersReady || archivePresentationReadiness != null || data.Pairs.Length == 0 || !ResolveArchiveGraph()) return;
             var kept = new List<SavedMountedPair>(); var expired = new List<string>();
+            var unseated = new List<UnitEntityData[]>();
             foreach (var pair in data.Pairs)
             {
                 if (!restoredActors.TryGetValue(pair.Rider.Id, out var rider) || !restoredActors.TryGetValue(pair.Mount.Id, out var mount) ||
@@ -520,12 +525,33 @@ namespace KingmakerMountedCombat.Integration
                     SupportedMountedProfiles.OrdinarySizeExpiry(rider, mount, pair.ProfileId);
                 if (expiry == null) { kept.Add(pair); continue; }
                 expired.Add(rider.CharacterName + " and " + mount.CharacterName + " (" + expiry + ")");
+                unseated.Add(new[] { rider, mount });
                 logger.Info("Saved mounted pair not restored, size alone: rider=" + pair.Rider.Id + ";mount=" + pair.Mount.Id +
                     ";profile=" + pair.ProfileId + ";reason=" + expiry);
             }
             if (expired.Count == 0) return;
             data.Pairs = kept.ToArray();
-            archiveSizeExpired = string.Join(", ", expired.ToArray());
+            foreach (var pair in unseated) PlaceUnseatedRider(pair[0], pair[1]);
+            archiveSizeExpired = (archiveSizeExpired == null ? "" : archiveSizeExpired + ", ") + string.Join(", ", expired.ToArray());
+        }
+
+        // A mounted rider's saved position is its seat, above its companion's own place. Left on foot by a load, it is put
+        // on the ground beside the companion exactly as an ordinary dismount places it (KingmakerMountedPairRuntime.
+        // RestoreMovementAuthority). Position only: no command, action or condition is touched.
+        private void PlaceUnseatedRider(UnitEntityData rider, UnitEntityData mount)
+        {
+            try
+            {
+                if (rider?.View == null || mount?.View == null) return;
+                var radius = Math.Max(rider.Corpulence, mount.Corpulence) + 0.25f;
+                if (global::AstarPath.active != null)
+                {
+                    FreePlaceSelector.PlaceSpawnPlaces(2, radius, mount.Position);
+                    rider.Translocate(FreePlaceSelector.GetRelaxedPosition(1, true), mount.Orientation);
+                }
+                else rider.Translocate(mount.Position + Quaternion.Euler(0f, mount.Orientation, 0f) * Vector3.right * radius, mount.Orientation);
+            }
+            catch (Exception error) { logger.Exception("A rider left on foot by a load could not be placed beside its companion", error); }
         }
     }
 }

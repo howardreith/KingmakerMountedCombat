@@ -39,6 +39,7 @@ $members=[ordered]@{
  'ADAPTER_THIGH_LENGTH'=(ExtractExpression $adapter 'private float ThighLength() =>')
  'ADAPTER_LEG_LENGTH'=(ExtractExpression $adapter 'private float LegLength() =>')
  'ADAPTER_BAREBACK_ANCHOR'=(Extract $adapter 'private void PlaceBarebackAnchor(float mountScale)')
+ 'ADAPTER_BAREBACK_FIRST_ANCHOR'=(Extract $adapter 'internal static bool TryPlaceBarebackAnchor(')
  'ADAPTER_BAREBACK_SEAT'=(Extract $adapter 'private void ApplyBarebackSeat()')
  'ADAPTER_DECONFIGURE'=(Extract $adapter 'public void Deconfigure()')
  'ADAPTER_UPDATE'=(Extract $adapter 'private void Update()')

@@ -621,6 +621,10 @@ namespace KingmakerMountedCombat.Integration
                 : mountView.transform.InverseTransformPoint(desiredWorldPosition) + ToUnity(supportedProfile.MountRootPositionOffset);
             positionAnchor.localRotation = Quaternion.identity;
             positionAnchor.localScale = Vector3.one;
+            // Lowered by the rider's own standing height before the rider is moved onto it, so its root and entity
+            // position are written once. ConfigureBarebackSeat places the same point again from the same lengths.
+            if (supportedProfile.Bareback != null)
+                MountedRiderPoseAdapter.TryPlaceBarebackAnchor(riderView, supportedProfile.RiderPoseProfile, supportedProfile.Bareback, mountView.transform, positionAnchor);
 
             ObserveAttachmentBoundary("acquire-before");
             try { riderAttachmentLease.Acquire(riderView.transform, positionAnchor); }
