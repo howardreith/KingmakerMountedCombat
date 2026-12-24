@@ -109,8 +109,10 @@ namespace KingmakerMountedCombat.Diagnostics
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
         internal static bool AttackFoundation(string run, CavalierColdSource source)
         {
+            // The Bear and Boar plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
             if (run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
-                run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02")
+                run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02" ||
+                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-bearboar-(bear|boar)(-(small|rigs|fight))?-0[1-4]$"))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
             return source?.ProducerRunId == "cav02-foundation-horse-01" &&

@@ -1,6 +1,9 @@
-# Four reviewed disposable attempts. No other plan or profile inherits this selection.
+# Four reviewed disposable attempts, and the Bear and Boar plans' base-game attempts (cav08-plan-bearboar-*: the stock
+# companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead).
+# No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
-    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02')
+    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
+        $Id -cmatch '^cav08-plan-bearboar-(bear|boar)(-(small|rigs|fight))?-0[1-4]$'
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
     if (!(Test-KmcOrdinaryRun $Id)) { return $false }

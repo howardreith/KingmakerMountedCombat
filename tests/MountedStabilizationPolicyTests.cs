@@ -267,6 +267,11 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(
                 MountedCleanupFeedbackPolicy.Describe(CleanupTrigger.ViewReplaced).IndexOf("body", StringComparison.OrdinalIgnoreCase) >= 0,
                 "Body/view replacement feedback did not explain the automatic dismount.");
+            // A pair that stops being legal (growth that ended) is told the rule, for any mount: no species is named.
+            var invalid = MountedCleanupFeedbackPolicy.Describe(CleanupTrigger.CompanionInvalidated);
+            TestRunner.True(invalid.Contains("one size category larger") && !invalid.Contains("Mammoth") &&
+                !MountedCleanupFeedbackPolicy.Describe(CleanupTrigger.ViewDetached).Contains("Mammoth"),
+                "A dismount by invalidation still names one mount or hides the size rule: " + invalid);
         }
     }
 }
