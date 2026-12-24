@@ -55,7 +55,10 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }
     foreach ($part in 'hipsInside','thighInside','kneeInside','shinInside','footInside') { if ($null -eq $s.$part -or [double]$s.$part -gt 0.03) { throw "$Step $part is $($s.$part) under the skin." } }
     foreach ($part in 'leftKneeBendDegrees','rightKneeBendDegrees') { if ([double]$s.$part -lt 60 -or [double]$s.$part -gt 172) { throw "$Step $part is $($s.$part)." } }
-    if ([Math]::Abs([double]$s.leftFoot.y - [double]$s.rightFoot.y) -gt 0.08) { throw "$Step feet hang unevenly." }
+    # The legs follow the back. On a level one the feet hang within 0.08 of each other; on a tilted one (a Bear in its own claw
+    # swing) the line between them may slope as the back does, and no more than 0.03 beyond that.
+    $uneven = [Math]::Abs([double]$s.leftFoot.y - [double]$s.rightFoot.y); $span = [Math]::Abs([double]$s.leftFoot.x - [double]$s.rightFoot.x)
+    if ($uneven -gt [Math]::Max(0.08, 0.03 + $span * [Math]::Tan([Math]::Min(45, [double]$s.backTiltDegrees) * [Math]::PI / 180))) { throw "$Step feet hang unevenly: $uneven over $span on a back tilted $($s.backTiltDegrees) degrees." }
     # The depth bounds alone would pass a rider whose legs stick straight out: the feet hang below the hips, by a share of the leg.
     $drop = ([double]$s.hips.y - 0.5 * ([double]$s.leftFoot.y + [double]$s.rightFoot.y)) * [double]$s.mountWorldScale.y; $leg = [double]$Row.rig.thigh + [double]$Row.rig.shin
     if ($leg -le 0 -or $drop -lt 0.06 * $leg) { throw "$Step feet hang $drop m below the hips on a leg of $leg m: the legs are not astride." }
