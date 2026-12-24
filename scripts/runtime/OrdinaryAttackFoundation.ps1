@@ -3,7 +3,7 @@
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-bearboar-(bear|boar)(-(small|rigs|bodies|fight))?-0[1-4]$'
+        $Id -cmatch '^cav08-plan-bearboar-(bear|boar)(-[a-z]+)?-0[1-4]$'
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
     if (!(Test-KmcOrdinaryRun $Id)) { return $false }

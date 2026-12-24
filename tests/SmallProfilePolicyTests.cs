@@ -164,7 +164,7 @@ namespace KingmakerMountedCombat.Tests
                 {
                     var drawn = Observation(); drawn.AvatarLocalScale = new PoseVector3(scale, scale, scale);
                     var said = Declaration().Refusal(drawn);
-                    TestRunner.True(said == null || !said.Contains(MountedSizePolicy.TooSmallRefusal), "A drawn scale of " + scale + " changed the size verdict: " + said);
+                    TestRunner.True(said == "The rider's native body scale differs from the measured rig.", "A drawn scale of " + scale + " changed the size verdict or was not told as a rig difference: " + said);
                 }
                 // Only the effective size changes: the verdict reverses, and no drawn scale buys it back.
                 foreach (var scale in new[] { 1f, 0.5f, 3f })
