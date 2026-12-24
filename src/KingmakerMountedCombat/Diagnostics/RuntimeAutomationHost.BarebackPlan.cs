@@ -236,6 +236,8 @@ namespace KingmakerMountedCombat.Diagnostics
             row["mounted"] = mounted;
             if (!mounted) return row;
             var pair = relationship.World.ForActor(rider);
+            var owner = relationship.World.Registry.FindActive(rider);
+            row["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation };
             row["presentation"] = pair.Relationship.CapturePresentationObservation(false);
             row["poseHealthy"] = pair.Relationship.Runtime.PoseHealthy;
             row["poseFailure"] = pair.Relationship.Runtime.PoseFailure;
@@ -358,6 +360,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var row = PlanSeatRow(rider, label.EndsWith("-rig", StringComparison.Ordinal));
                 rows.Add(row);
+                // A label ending in "-quick" keeps four renders: both sides whole, both sides close.
+                var quick = label.EndsWith("-quick", StringComparison.Ordinal);
                 var mount = rider.Descriptor.Pet;
                 if (mount?.View == null) continue;
                 var mounted = (bool?)row["mounted"] == true;
@@ -367,15 +371,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The whole pair from both sides, a front and a rear quarter, then the rider's legs close, then what a player sees.
                 yield return PlanSeatShotAndWait(name + "-side", mount, rider, mount, 90f, 1.4f * tall, distance, 26f, 1.0f * tall, false);
                 yield return PlanSeatShotAndWait(name + "-other", mount, rider, mount, 270f, 1.4f * tall, distance, 26f, 1.0f * tall, false);
-                yield return PlanSeatShotAndWait(name + "-front", mount, rider, mount, 35f, 1.7f * tall, distance, 26f, 1.0f * tall, false);
-                yield return PlanSeatShotAndWait(name + "-rear", mount, rider, mount, 150f, 2.0f * tall, distance, 26f, 1.0f * tall, false);
+                if (!quick)
+                {
+                    yield return PlanSeatShotAndWait(name + "-front", mount, rider, mount, 35f, 1.7f * tall, distance, 26f, 1.0f * tall, false);
+                    yield return PlanSeatShotAndWait(name + "-rear", mount, rider, mount, 150f, 2.0f * tall, distance, 26f, 1.0f * tall, false);
+                }
                 if (mounted)
                 {
                     yield return PlanSeatShotAndWait(name + "-close-side", mount, rider, mount, 90f, 0.3f, 3.2f, 30f, 0.0f, true);
                     yield return PlanSeatShotAndWait(name + "-close-other", mount, rider, mount, 270f, 0.3f, 3.2f, 30f, 0.0f, true);
-                    yield return PlanSeatShotAndWait(name + "-close-front", mount, rider, mount, 20f, 0.8f, 3.2f, 30f, 0.0f, true);
+                    if (!quick) yield return PlanSeatShotAndWait(name + "-close-front", mount, rider, mount, 20f, 0.8f, 3.2f, 30f, 0.0f, true);
                 }
-                yield return PlanSeatShotAndWait(name + "-play", mount, rider, mount, 0f, 0f, 0f, 26f, 0f, false, true);
+                if (!quick) yield return PlanSeatShotAndWait(name + "-play", mount, rider, mount, 0f, 0f, 0f, 26f, 0f, false, true);
             }
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
             result["sinceLast"] = planSeatWatch?.Report();

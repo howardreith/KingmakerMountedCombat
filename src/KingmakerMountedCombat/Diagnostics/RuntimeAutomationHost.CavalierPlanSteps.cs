@@ -431,7 +431,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (unseats && !PlanMounted(unit)) throw new InvalidOperationException("Only a mounted pair is unseated");
             yield return PlanInjectCore(step, unit, result);
             if (!unseats) yield break;
-            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 15, "the pair unseated by the injected change");
+            // Up to a minute: the change may leave the pair legal until a timed effect of its own runs out.
+            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the injected change");
             result["unseated"] = true;
         }
 

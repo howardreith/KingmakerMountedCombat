@@ -1,13 +1,14 @@
 {
   "schema": 1,
   "name": "bearboar-bear",
-  "purpose": "A Medium dwarf and the stock Bear companion: refused while the sizes are equal, mounted through the ordinary control once the Bear is larger, the seat measured and rendered at rest and after a walk, on foot again when the size is lost, and mounted again when it returns. The Bear is the game's own pet, made by its own companion feature on a disposable Fighter; its growth is the game's own upgrade feature, given and taken by the plan.",
+  "purpose": "A Medium dwarf and the stock Bear companion: refused while the sizes are equal, mounted through the ordinary control once the Bear is larger, the seat measured and rendered at rest, through a walk and while the Bear grows a further size, on foot again when a timed growth runs out, and mounted again when the size returns. The Bear is the game's own pet, made by its own companion feature on a disposable Fighter; its lasting growth is the game's own upgrade feature and its timed growth the Animal Growth effect, both given by the plan.",
   "cases": [
     "refused while the sizes are equal",
     "the ordinary control mounts the larger companion",
     "the seat at rest",
     "the seat through a walk",
-    "on foot when the size is lost",
+    "the seat while the companion grows larger still",
+    "on foot when a timed growth runs out",
     "mounted again when the size returns"
   ],
   "actors": {
@@ -21,7 +22,7 @@
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
-    {"id": "dwarf", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
     {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
     {"id": "equal", "do": "observe", "units": ["rider"], "seat": "bear-equal"},
     {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
@@ -34,8 +35,10 @@
     {"id": "walk", "do": "move", "actor": "rider", "lane": 9},
     {"id": "walked", "do": "observe", "units": ["rider"], "seat": "bear-walked"},
     {"id": "back", "do": "move", "actor": "rider", "lane": 1},
-    {"id": "shrink", "do": "inject", "unit": "riderMount", "remove": "abda5a76b8a5901478495ffdc5450c9e", "unseats": true},
-    {"id": "shrunk", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "more", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 45},
+    {"id": "larger-still", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "huge", "do": "observe", "units": ["rider"], "seat": "bear-huge"},
+    {"id": "expire", "do": "inject", "unit": "riderMount", "remove": "abda5a76b8a5901478495ffdc5450c9e", "unseats": true},
     {"id": "lost", "do": "observe", "units": ["rider"], "seat": "bear-lost"},
     {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
     {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
