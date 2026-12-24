@@ -8,12 +8,12 @@ $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
 $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most'); rest = @('actor'),@()
-    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
+    inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats')
     spawn = @('target','as','actor'),@('lane','of','min','max'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('choices')
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability')
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat')
 }
 $script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
@@ -137,7 +137,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','least','most','lane','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -cin @('place','spawn')) {
@@ -173,10 +173,22 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'stop' { if ($held -cne $step.actor) { Fail "$where stops no held order." }; $held = $null }
             'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." } }
             'inject' {
-                $kinds = @('stat','fact','remove','condition','damage','kill' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
+                $kinds = @('stat','fact','remove','condition','damage','kill','body' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
                 if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
+                # A disposable hire's body (Bear and Boar seats): race, sex, an optional preset index, an optional left hand.
+                if ($kinds[0] -ceq 'body' -and ([string]$step.body -cnotmatch '^(human|dwarf|halfling|gnome):(Male|Female)(:[0-2])?(:left)?$' -or $riders -cnotcontains [string]$step.unit)) { Fail "$where changes no rider's body to a known one." }
                 if ($kinds[0] -ceq 'stat' -and @('set','add' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -ne 1) { Fail "$where sets or adds one value." }
                 if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
+                # A change declared to end a mounted pair by its own invariants (a size lost while seated): the pair must be ridden,
+                # is on foot afterwards, and was never dismounted by an order.
+                if (Get-KmcPlanField $step 'unseats') {
+                    $of = ([string]$step.unit) -creplace 'Mount$', ''
+                    if ($kinds[0] -cnotin @('fact','remove') -or -not $ridden[$of] -or $held) { Fail "$where unseats no ridden pair at rest." }
+                    $ridden[$of] = $false
+                }
+                # A companion feature given to a rider who has no companion (after a Fighter retraining): the game's own AddPet makes
+                # the pet and the engine names it. A fact that brings none leaves the name unknown to the engine, which then refuses it.
+                if ($kinds[0] -ceq 'fact' -and $riders -ccontains [string]$step.unit -and $known -cnotcontains ([string]$step.unit + 'Mount')) { $known.Add([string]$step.unit + 'Mount') }
             }
             'wait' {
                 $needs = switch -CaseSensitive ([string]$step.for) { 'ready' { 'unit' } 'turn' { 'unit' } 'seconds' { 'count' } 'round' { 'count' } 'idle' { 'unit','count' } 'pause' { 'count' } 'fact' { 'unit','fact' } 'condition' { 'unit','condition' } 'combat' { @() } 'event' { 'event' } default { Fail "$where waits for nothing known." } }
@@ -194,7 +206,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.class -ceq 'Cavalier') { Build $step $where (Get-KmcPlanField $Plan.actors.([string]$step.actor) 'race'); if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
                 else { [void]$known.Remove([string]$step.actor + 'Mount') }
             }
-            'observe' { if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." }; if (($null -eq (Get-KmcPlanField $step 'actor')) -ne ($null -eq (Get-KmcPlanField $step 'ability'))) { Fail "$where asks an ability without its actor." } }
+            'observe' { if ($null -ne (Get-KmcPlanField $step 'seat') -and [string]$step.seat -cnotmatch '^[a-z0-9]+(-[a-z0-9]+){0,5}$') { Fail "$where names its seat renders wrongly." }; if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." }; if (($null -eq (Get-KmcPlanField $step 'actor')) -ne ($null -eq (Get-KmcPlanField $step 'ability'))) { Fail "$where asks an ability without its actor." } }
         }
         foreach ($dice in @(Get-KmcPlanField $step 'dice')) {
             if ($null -eq $dice) { continue }
@@ -604,9 +616,11 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
     $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
     $run = $Game.cavalierIsolatedCold.combatFixture.plan; $last = $run.finish.controls
     $mounts = @($plan.steps | Where-Object { $_.do -ceq 'mount' }).Count
+    # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each.
+    $unseats = @($plan.steps | Where-Object { $_.do -ceq 'inject' -and (Get-KmcPlanField $_ 'unseats') }).Count
     $charges = @($plan.steps | Where-Object { $_.do -ceq 'charge' -and -not (Get-KmcPlanField $_ 'refuse') } | Where-Object { Test-KmcPlanRidden $plan $_.id }).Count
-    foreach ($pair in @(@('shells',(2 * $mounts),'registeredRelationshipShellCount'), @('bindings',(2 * $mounts),'relationshipProcessBindingCount'), @('requests',(2 * $mounts + $charges),'nativeCastRequestCount'),
-            @('accepted',(2 * $mounts + $charges),'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
+    foreach ($pair in @(@('shells',(2 * $mounts - $unseats),'registeredRelationshipShellCount'), @('bindings',(2 * $mounts - $unseats),'relationshipProcessBindingCount'), @('requests',(2 * $mounts - $unseats + $charges),'nativeCastRequestCount'),
+            @('accepted',(2 * $mounts - $unseats + $charges),'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
         Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"
         Assert-KmcPlanEqual $Game.($pair[2]) $last.($pair[0]) "final $($pair[2])"
     }

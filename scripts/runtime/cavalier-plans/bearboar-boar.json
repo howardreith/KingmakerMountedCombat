@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar",
+  "purpose": "A Medium dwarf and the stock Boar companion: refused while the sizes are equal, mounted through the ordinary control once the Boar is larger, the seat measured and rendered at rest and after a walk, on foot again when the size is lost, and mounted again when it returns. The Boar is the game's own pet, made by its own companion feature on a disposable Fighter; its growth is the game's own upgrade feature, given and taken by the plan.",
+  "cases": [
+    "refused while the sizes are equal",
+    "the ordinary control mounts the larger companion",
+    "the seat at rest",
+    "the seat through a walk",
+    "on foot when the size is lost",
+    "mounted again when the size returns"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "dwarf", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "equal", "do": "observe", "units": ["rider"], "seat": "boar-equal"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "larger", "do": "observe", "units": ["rider"], "seat": "boar-larger"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "boar-rest-rig"},
+    {"id": "walk", "do": "move", "actor": "rider", "lane": 9},
+    {"id": "walked", "do": "observe", "units": ["rider"], "seat": "boar-walked"},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "shrink", "do": "inject", "unit": "riderMount", "remove": "59f2a25bc27f1a2408721dc24f0589c5", "unseats": true},
+    {"id": "shrunk", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lost", "do": "observe", "units": ["rider"], "seat": "boar-lost"},
+    {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "boar-again"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}
