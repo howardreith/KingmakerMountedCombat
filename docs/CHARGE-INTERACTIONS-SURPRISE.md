@@ -255,8 +255,9 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 - `scripts/Test-MountedAlpha2AttackPathHarness.ps1`: 28 new cases run the real hand-over, dispatch, completion and summary line, in
   turn-based and real time: a standing or fallen target, reach, a spent mount, the wait limit, Stop, a save, a newer order, a
   party AI command, the end of the turn. Exactly one strike or none, and nothing more once both actors recover. After 0.2.26,
-  four more: the rider's reaction, or a player's order, still queued when the charge is released. The mount attacks only over
-  the reaction, which stays queued.
+  twelve more, six kinds each in turn-based and real time: the rider's reaction queued or running, a player's order queued, running or
+  told apart only by its slot, and the mount's own reaction queued. The mount attacks only over the rider's reaction, which stays with
+  the game.
 - `scripts/Test-OpeningChargeCallbacks.ps1` (after 0.2.26): the real request handling names a player's command, a brain command
   and a reaction, each run at once and promoted from the queue.
 - `scripts/Test-MountedInteractionOrders.ps1` (new): the real interaction decisions, log lines and messages, a destroyed object
@@ -268,7 +269,9 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
   `PatchExact` and the installed Harmony, which builds each replacement. A wrong parameter name fails there, so such a mistake
   would stop the mod from starting. Also the checks of section 3, the order sites of section 2 and how a command ends.
 - After 0.2.26, for section 4: `scripts/Test-OpeningChargeCallbacks.ps1` runs the real opener through a simulated battle start and
-  opening turn, behind a companion's turn, and through every way to lose it. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
+  opening turn, behind a companion's turn, and through every way to lose it. Since 24 December the request's own rules for an opener (the
+  rider alone selected, one shared turn, a ready pair), the battle-start boundary and the hook that keeps the opening turn open run
+  there as production code too. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
   section 4's first table and the two notices.
 - `scripts/Test-AssemblyContracts.ps1`: the same three members with return type, parameter types and names, and the icon's field.
 
@@ -291,8 +294,18 @@ Two independent Claude reviewers went through three rounds on the first version.
 answers that review. A Claude reviewer checked it in three rounds and has no open findings on `00597dc5`. The slot patch is now built offline and its inputs are pinned, but it has not run on a live surprise turn:
 checklist step 4 is its first test.
 
-Two independent Claude reviewers checked section 4 in three rounds, one against the game's code and one against the mod's. Both
-agree that it is ready for the owner's test in the game.
+Two independent Claude reviewers checked section 4, one against the game's code and one against the mod's. What each read last:
+
+| Change | Reviewer | Last commit read | Result |
+| --- | --- | --- | --- |
+| Section 4 (#126) | Claude, mod side, four rounds | `07f00b76` | Ready for a test, small notes only |
+| Section 4 (#126) | Claude, game side | `92f57cb6`, the merged tree | Ready for a test |
+| Rider's reaction (#125) | Claude, one reviewer | `f8d2e91d` | No blocking fault |
+| Rider's reaction (#125) | Claude, game side | `92f57cb6`, the merged tree | Ready for a test; its checklist correction is in `94cb0d3c` |
+| Both | Pro, first review | `ba014f01` and `0ed0f446` | #125 approved, changes asked on #126; all ten points answered |
+| Both, merged | Pro, second review | `a95e8d92` | Nothing blocks a test; four notes, answered on 24 December |
+
+Between `92f57cb6` and `a95e8d92` no product code changed.
 
 Two older scripts, `chunk7/Test-Chunk7NativeMoveCallback.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1`, do not compile on
 unchanged main either, with the same errors. `Test-CityAreaAdapterBaseline.ps1` fails on unchanged main as well.
@@ -351,6 +364,9 @@ Use a disposable save. After each step look for the quoted line in the log.
    Then once more with a companion who has already been ordered to attack another enemy, so that both orders run when the battle
    begins. *Pass:* either the charge happens as above, or one message says that it was interrupted (`cause=interrupted`) and the
    rider can charge again on their own turn.
+   Two refusals: select the rider together with another unit and try the charge from exploration. *Pass:* a message that it can open a
+   turn-based battle only while the rider alone is selected, and nothing is spent. If convenient, do the same with paired turns
+   switched off: only when the rider and the mount share one turn.
 6. **Rejected target.** Choose Mounted Charge and click an enemy that is too close or behind a wall. *Pass:* a message on
    screen and one `Mounted charge target rejected` line with the same reason.
 7. **Interactions.** In the tomb from the report, click each object that did not work, from out of range. Add a lever or button

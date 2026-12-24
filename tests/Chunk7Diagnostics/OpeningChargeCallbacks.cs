@@ -8,6 +8,7 @@ using KingmakerMountedCombat.Domain;
 using Kingmaker.Controllers.Combat;
 using TurnBased.Controllers;
 using Kingmaker;
+using Kingmaker.UI.SettingsUI;
 
 namespace KingmakerMountedCombat.Domain
 {
@@ -71,7 +72,7 @@ namespace Kingmaker
     class Game
     {
         public static Game Instance;
-        public object Player = new object();
+        public PlayerFacts Player = new PlayerFacts();
         public bool Turn, TurnSetting;
         public readonly CombatController TurnBasedCombatController = new CombatController();
         public readonly List<Tuple<string,UnitEntityData,UnitEntityData>> Notices = new List<Tuple<string,UnitEntityData,UnitEntityData>>();
@@ -82,6 +83,8 @@ namespace Kingmaker
     }
 }
 class Time { public static int frameCount; }
+class PlayerFacts { public bool IsInCombat; }
+class SelectionManager { public static SelectionManager Instance = new SelectionManager(); public readonly List<object> SelectedUnits = new List<object> { new object() }; }
 class UnitEntityData
 {
     public UnitCommands Commands = new UnitCommands();
@@ -212,6 +215,7 @@ class GameMountedRelationshipService
     public UnitEntityData Rider = new UnitEntityData(), Mount = new UnitEntityData();
     public long MountedPairGeneration = 1;
     public GameMountedRelationshipService Ownership => this;
+    public World World;
     readonly MountedPairOwner<UnitEntityData,GameMountedRelationshipService> registration = new MountedPairOwner<UnitEntityData,GameMountedRelationshipService>();
     public bool IsExactActivePairUnit(UnitEntityData unit) => unit == Rider;
     public bool Owns(object owner) => owner == registration;
@@ -229,6 +233,7 @@ class World
     readonly Controller[] pairs;
     public World(params Controller[] all) { pairs = all; }
     Controller[] PairSnapshot => pairs;
+    public Exception[] Visit(Action<Controller> action) { foreach (var pair in pairs) action(pair); return new Exception[0]; }
     /*HELD*/
 }
 class NativeMountedAbilityBridge { public static NativeMountedControlService Service; }
@@ -301,23 +306,61 @@ class Controller
     readonly UnitEntityData enemy = new UnitEntityData();
     MountedChargeRequest CaptureMountedChargeRequest(UnitEntityData rider, UnitEntityData target, AbilityExecutionContext context = null, bool startingChild = false)
     {
+        var mount = relationship.Mount;
         var delivering = startingChild || context != null && OwnsChargeDelivery(context);
+        /*OPENING_FACTS*/
         return new MountedChargeRequest
         {
-            TurnBasedSetting = !Rider.IsInCombat && TurnBasedSettingOn, PairSharesTurn = true, MountCanMove = true, MountAddressable = true,
+            /*OPENING_REQUEST*/
+            MountCanMove = true, MountAddressable = true,
             RiderTurn = Game.Instance.TurnBasedCombatController.CurrentTurn?.Unit == Rider,
             TurnActingOrPreparing = Game.Instance.TurnBasedCombatController.CurrentTurn?.IsActing == true,
             FeatureEnabled = true, RelationshipMounted = true, ExactPair = rider == Rider && target == enemy,
-            RiderDirectlyControllable = true, InCombat = Rider.IsInCombat, TurnBased = Game.Instance.Turn,
+            RiderDirectlyControllable = true, TurnBased = Game.Instance.Turn,
             RiderCanActInCombat = Rider.CombatState.CanActInCombat,
-            OpeningReady = Rider.IsConscious && Horse.IsConscious && (!delivering ||
-                HasLiveOpeningCharge(chargeOwner) && chargeOwner.Opening.Matches(Game.Instance.Player,chargeOwner.Shell)),
-            OpeningDelivery = delivering && chargeOwner?.AdmittedTurnBased != true, DeliveringOwnShell = delivering, RiderStandardCooldown = delivering ? 6 : 0,
-            OpeningInitiativePending = delivering && chargeOwner?.AdmittedTurnBased != true && OpeningPending(Rider,Horse),
+            DeliveringOwnShell = delivering, RiderStandardCooldown = delivering ? 6 : 0,
             TargetValid = target.IsConscious, TargetVisible = target.IsVisibleForPlayer, TargetHostile = true,
             TargetAttackable = true, WeaponPresent = true, MountCommandsIdle = true,
             Distance = distance, MinimumRange = 4, MaximumRange = 30, StraightRoute = routeClear
         };
+    }
+    // The pair's bodies are the game's; everything about the opener above is the production request's own text.
+    static bool OpeningPairReady(UnitEntityData rider, UnitEntityData mount, bool delivering) => rider.IsConscious && mount.IsConscious;
+    bool EnablePairedActivation = true;
+    bool DrainBoundaryOwners(string reason) => TryDrainChargeOwnership(reason);
+    // The game has told the party of its battle: the production boundary decides what becomes of the charge.
+    bool BattleBegins()
+    {
+        Game.Instance.Player.IsInCombat = true;
+        return SettleCombatStart(Game.Instance.TurnBasedCombatController,"native-PartyCombat");
+    }
+    bool PairedLifecycleEnabled => true;
+    Controller combat => this;
+    int SharedTurnRetentionCount;
+    bool partnerActs;
+    bool PartnerHasAction(TurnController turn) => partnerActs;
+    void ExtendTurn(TurnController turn, ref bool result)
+    {
+        /*EXTEND*/
+    }
+    bool Extended(TurnController turn) { var result = false; ExtendTurn(turn,ref result); return result; }
+    // Which orders outside combat the production request lets open a turn-based battle.
+    void AdmissionCase()
+    {
+        Func<string> refusal = () => { var answer = EvaluateMountedChargeRequest(CaptureMountedChargeRequest(Rider,enemy),Rider); return answer.IsAllowed ? null : answer.Reason; };
+        var selected = SelectionManager.Instance.SelectedUnits;
+        Game.Instance.TurnSetting = true;
+        Check(refusal() == null, "a pair outside combat may open a turn-based battle");
+        selected.Add(new object());
+        Check(refusal()?.Contains("only while the rider alone is selected") == true, "not with a second unit selected: " + refusal());
+        Game.Instance.TurnSetting = false;
+        Check(refusal() == null, "in real time the selection does not matter");
+        Game.Instance.TurnSetting = true; selected.RemoveAt(1); EnablePairedActivation = false;
+        Check(refusal()?.Contains("only when the rider and the mount share one turn") == true, "not with separate turns: " + refusal());
+        Rider.IsInCombat = true;
+        Check(!CaptureMountedChargeRequest(Rider,enemy).TurnBasedSetting && !CaptureMountedChargeRequest(Rider,enemy).OpeningReady, "in combat it is no opener");
+        Rider.IsInCombat = false; EnablePairedActivation = true; Horse.IsConscious = false;
+        Check(refusal()?.Contains("ready pair") == true, "nor with a horse that is down: " + refusal());
     }
     static MountedChargeAvailability EvaluateMountedChargeRequest(MountedChargeRequest request, UnitEntityData rider) =>
         MountedChargePolicy.Evaluate(request);
@@ -499,7 +542,7 @@ class Controller
                 Check(slots.Queue.SingleOrDefault() == follower && follower.Executor == Rider && !follower.IsStarted,
                     "explicit follower waits " + which);
             }
-            if (which == "player") Game.Instance.Player = new object();
+            if (which == "player") Game.Instance.Player = new PlayerFacts();
             if (which == "stop") TryDrainChargeOwnership("stop");
             if (which == "target") enemy.IsConscious = false;
             if (which == "mode") Game.Instance.Turn = true;
@@ -597,13 +640,16 @@ class Controller
         var shell = Shell();
         Check(AdmitChargeCommand(slots,shell) && chargeOwner.Opening.TurnBased == game.TurnSetting && !chargeOwner.AdmittedTurnBased,
             "TB opener admitted " + which);
+        // What is selected after the order was given is native's to judge.
+        SelectionManager.Instance.SelectedUnits.Add(new object());
+        Check(!CaptureMountedChargeRequest(Rider,enemy).SeveralUnitsSelected, "a unit selected after the order does not count " + which);
         slots.Standard = shell;
         game.TurnSetting = true;
         if (which == "battle first" || which == "real-time order")
         {
             // An enemy noticed the party before the ability acted, or the mode was switched on after a real-time order.
             Rider.IsInCombat = Horse.IsInCombat = game.Turn = true;
-            Check(KeepOrDrainOpeningCharge(true,"native-PartyCombat") && !HasChargeOwnership && shell.IsFinished && !shell.IsActed &&
+            Check(BattleBegins() && !HasChargeOwnership && shell.IsFinished && !shell.IsActed &&
                 game.Notices.Count == 0 && Logs.Count(l => l.Contains("cause=battle-first")) == (which == "battle first" ? 1 : 0) && Warnings.Count(w => w == MountedChargeOpening.BattleBeganFirst) == (which == "battle first" ? 1 : 0),
                 "TB opener gives up unspent: " + which);
             return;
@@ -640,7 +686,7 @@ class Controller
         if (which == "mode off") game.TurnSetting = false;
         var partial = which == "party" || which == "rider" || which == "mount";
         Rider.IsInCombat = !partial || which == "rider"; Horse.IsInCombat = !partial || which == "mount"; game.Turn = game.TurnSetting;
-        var kept = KeepOrDrainOpeningCharge(game.TurnSetting,"native-PartyCombat");
+        var kept = BattleBegins();
         if (which == "target fell" || which == "ability ended" || which == "mode off")
         {
             // Native ticks the ability once more before it is over.
@@ -759,7 +805,10 @@ class Controller
         activeCommand.IsFinished = true;
         // The strike's terminal retires the charge before the next update drains it.
         finished.Ownership.Retire();
-        Check(HoldsOpeningTurn(turn), "opening turn held while the finished charge settles");
+        turn.IsActing = false; Check(!Extended(turn), "a turn that is not acting is not extended"); turn.IsActing = true;
+        var native = true; ExtendTurn(turn,ref native);
+        Check(native && SharedTurnRetentionCount == 0 && Extended(turn) && SharedTurnRetentionCount == 1, "opening turn held while the finished charge settles");
+        partnerActs = true; Check(Extended(new TurnController { Unit = Rider, IsActing = true }), "any turn is held for a mount that can act"); partnerActs = false;
         UpdateChargeCleanup();
         Check(!HasChargeOwnership && Finished.Single() == "True:" + MountedChargeFollowThroughPolicy.OrdinaryUpdate && Warnings.Count == 0, "TB opener hands over to the mount");
         drainedCharge = finished;
@@ -794,7 +843,8 @@ class Controller
         waiting.NativeAct(world.HoldsOpeningShell); close(true);
         Check(!waiting.IsFinished, "the opener's ability outlives its action");
         Rider.IsInCombat = Horse.IsInCombat = other.Rider.IsInCombat = other.Horse.IsInCombat = game.Turn = true;
-        if (!KeepOrDrainOpeningCharge(true,"native-PartyCombat")) throw new Exception("Missing joined opener");
+        relationship.World = world;
+        if (!BattleBegins()) throw new Exception("Missing joined opener");
         other.Rider.CombatState.CanActInCombat = other.Horse.CombatState.CanActInCombat = true;
         game.TurnBasedCombatController.CurrentTurn = new TurnController { Unit = other.Rider, IsActing = true };
         other.OrdinaryChargeBeside(world,() => { if (openerEnds) { TryDrainChargeOwnership("stop"); waiting.ExecutionProcess.IsEnded = true; UpdateChargeCleanup(); } });
@@ -829,6 +879,8 @@ class Controller
     }
     static int Main()
     {
+        Game.Instance = new Game();
+        new Controller().AdmissionCase();
         foreach (var queued in new[] { false,true })
         foreach (var which in new[] { "player","brain","reaction" })
         {
@@ -839,8 +891,9 @@ class Controller
             "party","rider","mount","never joins",
             "never acts","stop","blocked" })
         {
-            Game.Instance = new Game();
+            Game.Instance = new Game(); SelectionManager.Instance = new SelectionManager();
             new Controller().TurnBasedCase(which);
+            SelectionManager.Instance = new SelectionManager();
         }
         foreach (var ends in new[] { false,true })
         {
