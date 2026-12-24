@@ -96,7 +96,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
         public const string CavalierPlanScenario = "cavalier-plan";
         internal static bool IsPlanRun(string run) => OwnWriter(run) ||
-            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" ||
+            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" || run == "cav08-plan-marks-l12-11" || run == "cav08-plan-charge-tb-05" ||
             run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
             run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";

@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse follow" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse follow" }, { "move", "actor lane step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
         };
@@ -88,7 +88,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result);
-                case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, result);
+                case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, (bool?)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
                 case "wait": return PlanAwait(game, step, unit, result);
@@ -543,10 +543,35 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
         // order's movement is one entry of walks.
-        private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result) =>
-            PlanWalk(actor, PlanOnSurface(PlanLanePoint(lane)), result);
+        private IEnumerator PlanMove(UnitEntityData actor, float lane, bool? step, JObject result) =>
+            step == null ? PlanWalk(actor, PlanOnSurface(PlanLanePoint(lane)), result) : PlanLeave(actor, PlanOnSurface(PlanLanePoint(lane)), step.Value, result);
 
-        private IEnumerator PlanWalk(UnitEntityData actor, Vector3 goal, JObject result)
+        // The mounted pair leaves a hostile that threatens both of them, on its own turn: by the native five-foot step, chosen as the player's
+        // held key chooses it, or by an ordinary ride. Who threatened whom before and after is native's own engagement.
+        private IEnumerator PlanLeave(UnitEntityData actor, Vector3 goal, bool step, JObject result)
+        {
+            var mount = PlanMountOf(actor);
+            if (mount == null) throw new InvalidOperationException("Only a mounted pair leaves by step or ride");
+            yield return PlanReady(actor, false);
+            var foe = fixtureTargets.Target;
+            JArray Engaged() => new JArray(foe.CombatState.IsEngage(actor), foe.CombatState.IsEngage(mount), BannerDistance(foe.Position, actor.Position), BannerDistance(foe.Position, mount.Position));
+            yield return PlanWait(() => foe.CombatState.IsEngage(actor) && foe.CombatState.IsEngage(mount), 10, "the hostile that threatens both");
+            result["engagedBefore"] = Engaged();
+            var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+            var context = relationship.World.ForActor(actor).Combat.PairedPartnerContext;
+            if (step)
+            {
+                turn.ModifyMovementLimit(true);
+                yield return PlanWait(() => context.EnabledFiveFootStep, 10, "the five-foot step");
+            }
+            result["stepping"] = context.EnabledFiveFootStep;
+            yield return PlanWalk(actor, goal, result, step ? 1 : 3);
+            result["engagedAfter"] = Engaged();
+            result["stepped"] = new JArray(context.MetersMovedByFiveFootStep, context.TimeMovedByFiveFootStep, context.TimeMoved);
+            if (step) turn.ModifyMovementLimit(false);
+        }
+
+        private IEnumerator PlanWalk(UnitEntityData actor, Vector3 goal, JObject result, int most = 3)
         {
             result["goal"] = StrikeXYZ(goal);
             var mover = PlanMountOf(actor) ?? actor;
@@ -555,7 +580,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var shifts = new JArray();
             result["shifts"] = shifts;
             // An order that ends short of the point (a body in the way) is given again, three times at most.
-            for (var order = 1; order == 1 || order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
+            for (var order = 1; order == 1 || order <= most && BannerDistance(mover.Position, goal) >= 1f; order++)
             {
                 yield return PlanReady(actor, false);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);

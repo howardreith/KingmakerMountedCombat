@@ -257,6 +257,10 @@ Shown: For the King full again after a fight, a Challenge, a Tactician use and a
 
 `CavalierOwnWorld.cs` plays both runs offline on the product's own records and the native ends of the effects. It has no file and no second process, so it tests the readers and nothing about a save. `Test-CavalierOwn.ps1` is the focused gate; it also runs the compiled guard of the step (`CavalierOwnProbe.cs`) and the launcher's own two admission blocks. What happens to a run that ends during its save is in `Test-CavalierPlan.ps1` (`CavalierPlanProbe.cs`), on the product's own update, step and finish.
 
+## Leaving reach
+
+`step-tb` (Sprint 08, no point of the verdict contract) shows leaving reach with a seated rider in turn-based combat. A foe with Combat Reflexes stands still beside the pair. The pair takes its five-foot step away, and in its next turn an ordinary ride away. `move` takes `step` for this, only for a mounted pair with one hostile alive on a turn: `true` chooses the native five-foot step as the player's held key does and gives one order; `false` is the ordinary ride. Either waits until native has the hostile engaged with rider and mount, and records that engagement before and after (`engagedBefore`, `engagedAfter`, with the distances to rider and mount), the step mode (`stepping`) and the partner's own counters (`stepped`: metres by step, seconds by step, seconds in all). The rider's own request against the ride is recorded, not required: the first turn of the mount can already take the seat out of reach, and that does not provoke.
+
 ## Adding a plan
 
 Write the JSON and its assertion script, run `Test-CavalierPlan.ps1 -UpdateManifest` to set the hash, add the run IDs, then have plan, manifest and assertions reviewed and packaged. Expected totals come from the trace's own dice and bonuses, never from constants that repeat the plan.

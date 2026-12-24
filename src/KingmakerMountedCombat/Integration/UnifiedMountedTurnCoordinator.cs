@@ -658,9 +658,14 @@ namespace KingmakerMountedCombat.Integration
             if (PairedLifecycleEnabled && command?.Executor != null) ObservePairedCosts(command.Executor);
         }
 
-        // Whether this exact mount is taking its pair's five-foot step now. A read: it counts and writes nothing.
+        // Whether this exact mount is taking its pair's five-foot step now. Asked for every tick, so a mount that is not moving is answered
+        // before the turn's input is read. A move that native interrupts in its last moving tick is no longer a move at the check; the partner's
+        // own step immunity, set by that tick and cleared by the next one of the turn, still says what the motion was.
         internal bool StepsWithoutProvoking(UnitEntityData mount)
         {
+            var moving = combat != null && combat.HasExactMountMovement ||
+                PairedLifecycleEnabled && partnerContext != null && partnerContext.ImmuneAttackOfOpportunityOnDisengage;
+            if (!moving || mount == null || mount != relationship.Mount) return false;
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             var movementContext = PairedLifecycleEnabled ? partnerContext : turn;
             return MountedFiveFootStepPolicy.ShouldSuppressDisengageOpportunity(
@@ -668,8 +673,8 @@ namespace KingmakerMountedCombat.Integration
                 relationship.State == RelationshipState.Mounted,
                 CombatController.IsInTurnBasedCombat(),
                 turn?.Unit == relationship.Rider,
-                mount != null && mount == relationship.Mount,
-                combat != null && combat.HasExactMountMovement,
+                true,
+                moving,
                 turn != null && (PairedLifecycleEnabled ? MovementInputContext(turn) : turn).EnabledFiveFootStep,
                 turn != null && movementContext != null && movementContext.TimeMoved > movementContext.TimeMovedByFiveFootStep + 0.001f,
                 movementContext?.MetersMovedByFiveFootStep ?? float.PositiveInfinity,

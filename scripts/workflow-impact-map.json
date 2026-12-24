@@ -918,7 +918,7 @@
         "Test-AssemblyContracts.ps1"
       ],
       "nativeRoutes": [
-        "plan shroud-l15 (the mount turns beside a standing foe), charge-tb case Q04 (the pair rides away from a guard), flame-l5 (the mount turns among standing foes)"
+        "plan step-tb (the mounted five-foot step and an ordinary ride away from a standing foe), plan shroud-l15 (the mount turns beside a standing foe), charge-tb case Q04 (the pair rides away from a guard), flame-l5 (the mount turns among standing foes)"
       ],
       "neighbors": [
         "native UnitCombatState.Disengage and AttackOfOpportunity, and the mounted guard on the latter (MountedPatchController)",

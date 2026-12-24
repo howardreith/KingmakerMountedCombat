@@ -2,7 +2,7 @@
 # vocabulary, admission, and the generic reader every plan's own assertions run on. The engine judges nothing; this file does.
 . (Join-Path $PSScriptRoot 'OrdinaryAttackFoundation.ps1')
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
-$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|10))$'
+$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|1[01])|(?<=^cav08-plan-charge-tb-)05)$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
@@ -11,7 +11,7 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse','follow'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow'); move = @('actor'),@('lane','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability'); save = @(),@()
@@ -155,7 +155,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','least','most','lane','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -cin @('place','spawn')) {
@@ -182,7 +182,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($owes -and ($follow -isnot [string] -or $script:KmcPlanFollows -cnotcontains $follow)) { Fail "$where names an unknown end of the mount's part." }
                 if ($owes -and $follow -cne 'attack' -and @((Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.unit -ceq [string]$step.actor + 'Mount' }).Count) { Fail "$where declares a die for an attack of the mount that may not come." }
             }
-            'move' { if (-not $arena) { Fail "$where needs an arena." } }
+            'move' {
+                if (-not $arena) { Fail "$where needs an arena." }
+                if ($null -ne (Get-KmcPlanField $step 'step') -and (-not $turns -or -not $ridden[[string]$step.actor] -or $live.Count -ne 1)) { Fail "$where leaves no hostile on a mounted pair's turn." }
+            }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }

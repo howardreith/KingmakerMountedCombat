@@ -51,13 +51,14 @@ foreach ($row in $manifest.plans) {
     $expectedIds = switch -CaseSensitive ($row.name) {
         'mark-save' { '01','02','03','04' }
         'partner-cover' { '01','02','03','04' }
-        'marks-l12' { '01','02','03','04','05','06','07','08','09','10' }
+        'marks-l12' { '01','02','03','04','05','06','07','08','09','10','11' }
+        'charge-tb' { '01','02','03','04','05' }
         'lion-share' { '01','02','03','04','05','06','07' }
         'lion-keep' { '01','03','04','05','06','07','08','09','10','11' }
         'own-save' { '01','02','03','04','05','10','11','12','13','14','15','16','17' }
         { $_ -cin 'lion-edge','cockatrice-immune','flame-barrier' } { '01','02','03','04' }
         { $_ -cin 'supreme-l20','gendarme-l20','flame-kills','paw-base','paw-reaction','glory-pair' } { '01','02','03' }
-        { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair','bond-after','flame-l5','flame-turns','charge-tb' } { '01','02','03','04' }
+        { $_ -cin 'cockatrice-l8','shroud-l15','paw-l15','orders-gendarme','flame-pair','bond-after','flame-l5','flame-turns' } { '01','02','03','04' }
         'capstone-defense' { '01','02','03','04' }
         'crowded-tb' { '03','04' }
         'crowded-rt' { '01','02','03','04' }
