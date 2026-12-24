@@ -27,4 +27,4 @@ This is the bounded reference pass for F3 (ECON-01, ECON-02, HUD-01, HUD-02, HUD
 - **Mode change (TB→RT→TB):** it forfeits the activation natively, and renewal needs native readiness plus at least six native seconds. The D4 restriction ends with the activation it belongs to; it is not reset inside that activation.
 - **Dismount:** it splits the activation for the rest of the round. Re-adoption is refused until the next native round, so a remount cannot reopen pair locomotion in the same activation.
 - **Save/load:** `TimeForced` is part of the saved allocation (`SavedMovementAllocation`) and the saved partner context. No save schema change was made.
-- **Not selected:** exact vanilla Wrath charge participants, Pounce, lance damage, both actors' charge bonuses, strict tabletop action sharing, and the TabletopTweaks full-attack rule.
+- **Not selected:** exact vanilla Wrath charge participants, Pounce, lance damage, both actors' charge bonuses, and strict tabletop action sharing. The TabletopTweaks full-attack rule was also left out for F3; the owner selected its equivalent for a melee rider on 2026-12-23 ([rule](MOUNTED-RIDER-FULL-ATTACK.md)).

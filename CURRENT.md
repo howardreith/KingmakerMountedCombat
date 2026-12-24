@@ -3,7 +3,9 @@
 **Corrected in code and proven offline, not run in the game.** Draft PR, not merged or released.
 [Rule, cause, log lines and checklist](docs/MOUNTED-RIDER-FULL-ATTACK.md). Owner decision: in turn-based combat a mounted melee
 rider makes a full attack unless the horse has moved farther than a five-foot step that turn. Beside the enemy or a step away the
-cursor used to fall back to one attack.
+cursor used to fall back to one attack. Since 24 December the horse's short approach is a five-foot step, so the horse keeps its own full
+attack, and the horse may ride on after the rider's full attack if it did not step. Candidate failed on `35256619` (a test harness did not
+compile), was repaired, and passed 15/15 on `2efdebf0`.
 
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 
