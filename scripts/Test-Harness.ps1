@@ -5228,9 +5228,21 @@ try {
         Assert-Test (-not $productionSource.Contains('new UnitAttackOfOpportunity') -and
             -not $productionSource.Contains('IsAttackOfOpportunity = true') -and
             -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Engage"') -and
-            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Disengage"') -and
-            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "ShouldAttackOnDisengage"')) `
+            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Disengage"')) `
             'production synthesizes mounted opportunities or patches broad engagement ownership despite the default-off stretch disposition'
+    }
+
+    # Owner decision 2026-12-24 lifted the earlier pin on ShouldAttackOnDisengage for this one use: a seated rider neither gets nor
+    # gives an attack of opportunity because its own mount turned, and gets none because its own mount moved.
+    Invoke-HarnessTest 'the leaving answer is only ever turned from yes to no, only for a seated rider, and a fault leaves it native' {
+        $patchSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs')).Replace("`r`n","`n")
+        $adapterSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedLeavingAdapter.cs'))
+        $policySource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedLeavingPolicy.cs'))
+        Assert-Test (([regex]::Matches($patchSource,'"ShouldAttackOnDisengage"')).Count -eq 1 -and
+            $patchSource.Contains("PatchExact(typeof(UnitCombatState), `"ShouldAttackOnDisengage`", 0x060093A2, new[] { typeof(UnitEntityData), typeof(bool) },`n                    null, nameof(PatchMethods.LeavingAnswerPostfix));")) 'the leaving answer is not one postfix on the exact native method'
+        Assert-Test ($patchSource.Contains("if (!__result || simulate) return;`n                try { if (MountedLeavingAdapter.Refuses(__instance?.Unit, target, PatchBridge.Logger)) __result = false; }`n                catch (Exception error) { ReportLeavingFault(")) 'the leaving answer can be granted, changes the game''s own preview, or a fault is not contained'
+        Assert-Test ($adapterSource.Contains('if (attackerMount == null && targetMount == null) return false;') -and
+            $policySource.Contains('if (!attackerSeated && !targetSeated) return false;')) 'the leaving answer reaches units that are not a seated rider'
     }
 
     Invoke-HarnessTest 'mounted charge remains scoped and on by default with retained cleanup ownership' {

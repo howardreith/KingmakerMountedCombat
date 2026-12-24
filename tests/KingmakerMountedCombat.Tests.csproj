@@ -149,6 +149,8 @@
     <Compile Include="MountedBoundedFaultReportTests.cs" />
     <Compile Include="MountedContinuousDriveTests.cs" />
     <Compile Include="CandlemereCrossingTests.cs" />
+    <Compile Include="MountedLeavingTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedLeavingPolicy.cs"><Link>Shared\Domain\MountedLeavingPolicy.cs</Link></Compile>
     <Compile Include="ScenePlacementAttributionTests.cs" />
     <Compile Include="CombatHoldNoticeTests.cs" />
     <Compile Include="RatnookDoorRepairTests.cs" />

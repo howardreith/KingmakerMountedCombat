@@ -270,6 +270,8 @@ if(-not$WithoutRangedProvocationBridge){
  $bridgeText=[IO.File]::ReadAllText($bridgePath)
  $members['RANGED_PROVOCATION_PAIR']=(Extract $bridgeText 'internal struct MountedProvocationPair')
  $members['RANGED_PROVOCATION_BRIDGE']=(Extract $bridgeText 'internal sealed class MountedRangedProvocationBridge')
+ # Leaving reach (owner decision 2026-12-24): the whole production adapter; its two postfixes are in the hooks' region.
+ $members['LEAVING_ADAPTER']=(Extract ([IO.File]::ReadAllText((Join-Path $integration 'MountedLeavingAdapter.cs'))) 'internal static class MountedLeavingAdapter')
  $members['RANGED_PROVOCATION_HOOKS']=(ExtractRegion $patch '            // Mounted ranged provocation: the helpers the three bound call sites call' '            // (end of the mounted ranged provocation helpers)')
 }
 $text=[IO.File]::ReadAllText($TemplatePath);foreach($entry in $members.GetEnumerator()){$marker='/* '+$entry.Key+' */';if(-not$text.Contains($marker)){throw ('Template lacks '+$marker)};$text=$text.Replace($marker,$entry.Value)}

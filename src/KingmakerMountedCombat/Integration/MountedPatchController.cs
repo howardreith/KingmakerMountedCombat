@@ -427,6 +427,10 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.EngagementClearedPostfix));
                 PatchExact(typeof(UnitCombatState), "AttackOfOpportunity", MountedRangedProvocationSeam.OpportunityAttackToken,
                     new[] { typeof(UnitEntityData), typeof(bool) }, null, nameof(PatchMethods.OpportunityRequestPostfix));
+                // Leaving reach when a seated rider is one of the two (owner decision 2026-12-24): native's answer is only ever turned
+                // from yes to no (MountedLeavingPolicy); Engage, Disengage and every other condition stay native's.
+                PatchExact(typeof(UnitCombatState), "ShouldAttackOnDisengage", 0x060093A2, new[] { typeof(UnitEntityData), typeof(bool) },
+                    null, nameof(PatchMethods.LeavingAnswerPostfix));
                 if (!MountedRangedProvocationSeam.Bound)
                     logger.Warning("Mounted ranged provocation is not bound; mounted ranged attacks keep the game's unpatched provocation: roll handler " +
                         MountedRangedProvocationSeam.RollSiteStatus + "; engagement tick " + MountedRangedProvocationSeam.TickSitesStatus + ".");
@@ -834,6 +838,9 @@ namespace KingmakerMountedCombat.Integration
             var pair = PatchBridge.Owner(mount);
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Mount, mount) ? pair.Rider : null;
         }
+
+        // The riders of the pairs that are mounted now, added to the caller's list.
+        internal static void CollectMountedRiders(List<UnitEntityData> into) => PatchBridge.CollectMountedRiders(into);
 
         // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
         // ChargeAdmissionPrefix); asked before native is, and without side effects.
@@ -3093,7 +3100,21 @@ namespace KingmakerMountedCombat.Integration
                 PatchBridge.RangedProvocation?.NativeTickCompleted(__instance);
                 try { CavalierOpportunity.TickCompleted(); }
                 catch (Exception error) { CavalierChallengeService.Report("An order's attack of opportunity failed: " + error); }
+                try { MountedLeavingAdapter.TickCompleted(); }
+                catch (Exception error) { ReportLeavingFault("Mounted leaving: where the units stand was not kept", error); }
             }
+
+            // A fault leaves native's answer.
+            internal static void LeavingAnswerPostfix(UnitCombatState __instance, UnitEntityData target, bool simulate, ref bool __result)
+            {
+                if (!__result || simulate) return;
+                try { if (MountedLeavingAdapter.Refuses(__instance?.Unit, target, PatchBridge.Logger)) __result = false; }
+                catch (Exception error) { ReportLeavingFault("Mounted leaving: the attack of opportunity was left native", error); }
+            }
+
+            private static readonly MountedBoundedFaultReport leavingFault = new MountedBoundedFaultReport();
+            private static void ReportLeavingFault(string message, Exception error) =>
+                leavingFault.Report((text, fault) => PatchBridge.Logger?.Exception(text, fault), message, error);
 
             internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {

@@ -61,6 +61,11 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **Not released (owner decision 2026-12-24): attacks of opportunity when a pair turns or rides off.** Up to 0.2.26 a seated rider got a free
+  attack of opportunity on a foe that stood still, when the rider's own mount turned or moved off, and it cost the rider's reaction. A foe got one
+  on a rider whose mount had only turned on the spot. Now only leaving by one's own movement provokes, and a rider moves when the mount
+  moves. A rider whose mount is moving gets no such attack either, as the game rules for anyone who is moving. Every other attack of
+  opportunity is unchanged. Offline tests pass; the game runs are pending.
 - **[Release 0.2.26](RELEASE-NOTES-0.2.26.md)** corrects three reports against 0.2.24
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game. The mount attacks once after a delivered
   Mounted Charge, Mounted Charge works in the turn-based surprise round, and scripted skill checks, buttons, devices and other

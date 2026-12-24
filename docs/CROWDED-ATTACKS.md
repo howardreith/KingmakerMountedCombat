@@ -133,6 +133,11 @@ The installed adapter reported a 2.1144 m minimum and 3.4288 m weapon radius for
 
 **Block #118.** In two real-time encounters the accepted ordinary order ended in the frame of a free rider reaction. The source of that reaction is unresolved. It would be unsafe to suppress reactions or replay payment. The latest stationary case never created a retreat goal. Reverting only the straight search would leave that case untouched. The target-facing correction still needs a successful live retreat. Keep the entire melee change out of the Charge release. Both reach modes and the earlier exhausted selections stay closed.
 
+**Likely source, 2026-12-24.** The free reaction in `reach-rt-02` fits a fault found since in the leaving rule: the horse turned, the seat left
+the foe's reach (or came nearer than PF2's minimum), and the game gave the seated rider an attack of opportunity because a carried rider has no
+motion of its own. `MountedLeavingPolicy` now refuses it. Neither the recorded frames nor this branch has been run again with it, so the block
+stands until they are.
+
 ### Focused qualification
 
 Latest source for #118 is `0265c1077285819ad174149592cd52ccade91128`. The corrected mismatched-horse example expects a paid rider strike and still rejects incomplete evidence. `Test-CrowdedEncounter.ps1` passed 99/99. A detached run exposed an unarmed Unity frame lookup. It now runs inside an active sample only. The harness counts and pins the existing tenth identity. Earlier failures are retained.

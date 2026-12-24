@@ -905,6 +905,31 @@
       ]
     },
     {
+      "id": "leaving-reach",
+      "title": "Attacks of opportunity for leaving reach when a seated rider is one of the two",
+      "paths": [
+        "src/KingmakerMountedCombat/Domain/MountedLeavingPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/MountedLeavingAdapter.cs",
+        "tests/MountedLeavingTests.cs"
+      ],
+      "focusedTests": [
+        "Test-MountedAlpha2AttackPathHarness.ps1",
+        "Test-Harness.ps1",
+        "Test-AssemblyContracts.ps1"
+      ],
+      "nativeRoutes": [
+        "plan shroud-l15 (the mount turns beside a standing foe), charge-tb case Q04 (the pair rides away from a guard), flame-l5 (the mount turns among standing foes)"
+      ],
+      "neighbors": [
+        "native UnitCombatState.Disengage and AttackOfOpportunity, and the mounted guard on the latter (MountedPatchController)",
+        "Call of the Wild's prefix on ShouldAttackOnDisengage"
+      ],
+      "safetyChecks": [
+        "the answer is only ever turned from yes to no, and only when a seated rider is one of the two",
+        "a fault leaves the game's own answer"
+      ]
+    },
+    {
       "id": "carried-interactions",
       "title": "Interactions ordered while mounted: classification, decisions, messages and log lines",
       "paths": [

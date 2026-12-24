@@ -665,6 +665,8 @@
     <Compile Include="Domain\MountedContinuousDrivePolicy.cs" />
     <Compile Include="Domain\MountedCleanupCompletionPolicy.cs" />
     <Compile Include="Domain\MountedScriptZonePolicy.cs" />
+    <Compile Include="Domain\MountedLeavingPolicy.cs" />
+    <Compile Include="Integration\MountedLeavingAdapter.cs" />
     <Compile Include="Domain\MountedScenePlacementHold.cs" />
     <Compile Include="Domain\MountedScenePlacementAttributionCore.cs" />
     <Compile Include="Integration\MountedScriptZoneAdapter.cs" />

@@ -47,6 +47,9 @@ These differ from the printed rules on purpose:
   grown larger than its rider (Medium riders). Any other companion still advances, but you cannot ride it.
 - A companion that cavalier levels cannot advance bars the class at 1st level. The level-up screen says so.
 
+- Your mount turning or moving off no longer gives its rider a free attack of opportunity on a foe that stood still, and turning on the spot no
+  longer gives a foe one on the rider. This holds for every mounted character, not only cavaliers.
+
 ## Existing saves
 
 - Saves without a cavalier are not changed. You can add cavalier levels to existing characters.

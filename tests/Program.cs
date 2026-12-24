@@ -695,6 +695,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             MountedContinuousDriveTests.Register(runner);
             CutsceneContinuityTests.Register(runner);
             CandlemereCrossingTests.Register(runner);
+            MountedLeavingTests.Register(runner);
             ScenePlacementAttributionTests.Register(runner);
             CombatHoldNoticeTests.Register(runner);
             BaldHilltopMountAdmissionTests.Register(runner);
