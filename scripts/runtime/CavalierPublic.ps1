@@ -9,7 +9,8 @@ function Get-KmcPublicScenarios([ValidateSet('All','Create','Cold','Game')][stri
 function Test-KmcPublicScenario([string]$Scenario, [string]$Kind = 'All') { return $Scenario -cin @(Get-KmcPublicScenarios $Kind) }
 
 function Get-KmcPublicPlannedScenario([string]$RunId) {
-    if ($RunId -cin 'cav08-public-create-01','cav08-public-create-02','cav08-public-create-04','cav08-public-create-05','cav08-public-create-06','cav08-public-create-07') { return 'cavalier-public-create' }
+    if ($RunId -cin 'cav08-public-create-01','cav08-public-create-02','cav08-public-create-04','cav08-public-create-05','cav08-public-create-06','cav08-public-create-07','cav08-public-create-08') { return 'cavalier-public-create' }
+    if ($RunId -ceq 'cav08-public-cold-05') { return 'cavalier-public-cold' }
     foreach ($name in 'public-base','public-cold','removal','public-pre','removal-absent','mammoth-save','mammoth-cold') {
         if ($RunId -cin "cav08-$name-01","cav08-$name-02","cav08-$name-03","cav08-$name-04") { return 'cavalier-' + $name }
     }
@@ -22,8 +23,8 @@ function Test-KmcPublicProducer([string]$Scenario, [string]$Producer, [string]$C
         if ((Get-KmcPublicPlannedScenario $Consumer) -cne $Scenario) { return $false }
         if ($Scenario -ceq 'cavalier-mammoth-cold' -and $Producer -cne $Consumer.Replace('mammoth-cold','mammoth-save')) { return $false }
         if ($Scenario -cin 'cavalier-public-cold','cavalier-removal') {
-            $current = $Consumer -cin 'cav08-public-cold-03','cav08-public-cold-04','cav08-removal-03','cav08-removal-04'
-            if ($current -ne ($Producer -cin 'cav08-public-create-05','cav08-public-create-06','cav08-public-create-07')) { return $false }
+            $current = $Consumer -cin 'cav08-public-cold-03','cav08-public-cold-04','cav08-public-cold-05','cav08-removal-03','cav08-removal-04'
+            if ($current -ne ($Producer -cin 'cav08-public-create-05','cav08-public-create-06','cav08-public-create-07','cav08-public-create-08')) { return $false }
         }
         if ($Scenario -ceq 'cavalier-removal-absent' -and
             ($Consumer -cin 'cav08-removal-absent-03','cav08-removal-absent-04') -ne ($Producer -cin 'cav08-removal-03','cav08-removal-04')) { return $false }
@@ -530,7 +531,7 @@ function Assert-KmcPublicSkills($Public) {
 function Assert-KmcPublicCreated($Request, $Holder) {
     $public = Read-KmcPublic $Holder 'public'
     Assert-KmcPublicOffer $public
-    if ($Request.runId -cin 'cav08-public-create-04','cav08-public-create-05','cav08-public-create-06','cav08-public-create-07','cav08-public-base-03','cav08-public-base-04') { Assert-KmcPublicSkills $public }
+    if ($Request.runId -cin 'cav08-public-create-04','cav08-public-create-05','cav08-public-create-06','cav08-public-create-07','cav08-public-create-08','cav08-public-base-03','cav08-public-base-04') { Assert-KmcPublicSkills $public }
     $base = [string]$Request.scenario -ceq 'cavalier-public-base'; $mods = @(Read-KmcPublicRows $public 'mods')
     if ($base) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $public 'mods') @('KingmakerMountedCombat')) ('another mod was active: ' + ($mods -join ', ')) }
     else { foreach ($mod in @('CallOfTheWild','KingmakerGunslinger','KingmakerMountedCombat','ProperFlanking2')) { Assert-KmcPublic ($mods -ccontains $mod) ($mod + ' was not active') } }

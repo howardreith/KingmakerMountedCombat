@@ -78,12 +78,17 @@ public static class CavalierOwnProbe
                 Check(errors(observe(scenario, id + suffix, "cav08-public-create-05", null)) == "" &&
                     errors(observe(scenario, id + suffix, "cav08-public-create-06", null)) == "" &&
                     errors(observe(scenario, id + suffix, "cav08-public-create-07", null)) == "" &&
-                    errors(observe(scenario, id + suffix, "cav08-public-create-08", null)) != "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-08", null)) == "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-09", null)) != "" &&
                     errors(observe(scenario, id + suffix, "cav08-public-create-04", null)) != "" &&
                     errors(observe(scenario, id + "01", "cav08-public-create-05", null)) != "",
                     "creation and load belong to the same batch " + id + suffix);
             }
         }
+        Check(errors(observe("cavalier-public-cold", "cav08-public-cold-05", "cav08-public-create-08", null)) == "" &&
+            errors(observe("cavalier-public-cold", "cav08-public-cold-05", "cav08-public-create-01", null)) != "" &&
+            errors(observe("cavalier-public-cold", "cav08-public-cold-06", "cav08-public-create-08", null)) != "" &&
+            errors(observe("cavalier-removal", "cav08-public-cold-05", "cav08-public-create-08", null)) != "", "the spare load run reads only the current creations");
         var more = new[] { "cav08-own-cold-19", "cav08-own-cold-20", "cav08-own-cold-21", "cav08-own-cold-22", "cav08-lion-cold-04", "cav08-lion-cold-05",
             "cav08-own-cold-23", "cav08-own-cold-24", "cav08-own-cold-25", "cav08-own-cold-26", "cav08-lion-cold-06", "cav08-lion-cold-07",
             "cav08-own-cold-27", "cav08-own-cold-28", "cav08-own-cold-29", "cav08-own-cold-30", "cav08-lion-cold-08", "cav08-lion-cold-09",
