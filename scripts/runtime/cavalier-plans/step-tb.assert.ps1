@@ -17,7 +17,8 @@ function Left([string]$Step) {
 Case 'S1 the mounted five-foot step is one step and provokes for neither the mount nor its rider' {
     $result = Left 'step'; Assert-KmcPlanEqual $result.stepping $true 'the step mode'; Assert-KmcPlanEqual ([int]$result.orders) 1 'orders of the step'
     $metres = [double]$result.stepped[0]
-    if ($metres -lt 1 -or $metres -gt 1.53) { throw "The step covered $metres m." }
+    # 1.3 m were ordered; the game ends a path on its own grid and up to 0.5 m from the point.
+    if ($metres -lt 0.9 -or $metres -gt 1.75) { throw "The step covered $metres m." }
     if ([Math]::Abs([double]$result.stepped[1] - [double]$result.stepped[2]) -gt 0.001 -or [double]$result.stepped[1] -le 0) { throw 'The pair also moved otherwise than by its step.' }
     Assert-KmcPlanEqual @(Asked @('step','end-step') @('t-foe')).Count 0 'opportunity attacks against the step'
 }

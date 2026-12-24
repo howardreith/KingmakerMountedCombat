@@ -16,6 +16,7 @@ using Kingmaker.Items;
 using Kingmaker.Items.Slots;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.TurnBasedMode;
 using Kingmaker.UI.Selection;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
@@ -571,14 +572,61 @@ namespace KingmakerMountedCombat.Diagnostics
             var context = relationship.World.UnifiedTurn.PairedMovementContext(turn);
             if (context.Unit != mount) throw new InvalidOperationException("The pair's movement is not the mount's own");
             result["stepping"] = context.EnabledFiveFootStep;
-            yield return PlanWalk(actor, goal, result, step ? 1 : 3);
+            yield return PlanWalk(actor, goal, result, step ? 1 : 3, true);
             result["engagedAfter"] = Engaged();
             result["foeAfter"] = planTrace.State(foe);
             result["stepped"] = new JArray(context.MetersMovedByFiveFootStep, context.TimeMovedByFiveFootStep, context.TimeMoved);
             if (step) turn.ModifyMovementLimit(false);
         }
 
-        private IEnumerator PlanWalk(UnitEntityData actor, Vector3 goal, JObject result, int most = 3)
+        // The player's whole input in turn-based combat: the pointer on the goal, the game's own preview to it, and the click. The preview is the
+        // selected rider's; the horse still finds its own path, as it does for a player.
+        private void PlanPointedOrder(UnitEntityData mover, Vector3 goal, JArray previews)
+        {
+            var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+            var unit = relationship.World.UnifiedTurn.SelectedNativeInputContext(turn)?.Unit ?? turn.Unit;
+            var held = PathVisualizer.Instance.CurrentPathForUnit(unit.View);
+            var row = new JObject { ["before"] = held?.vectorPath?.Count };
+            previews.Add(row);
+            using (var input = new NativeOrdinaryAttackInput(goal))
+            {
+                input.Predict();
+                var path = PathVisualizer.Instance.CurrentPathForUnit(unit.View);
+                var points = path?.vectorPath == null ? new List<Vector3>() : new List<Vector3>(path.vectorPath);
+                row["fresh"] = path != null && !ReferenceEquals(path, held);
+                row["points"] = points.Count;
+                if (points.Count != 0) row["off"] = BannerDistance(points[points.Count - 1], goal);
+                if (!(bool)row["fresh"] || points.Count < 2 || (float)row["off"] > .5f)
+                    throw new InvalidOperationException("The game draws no path to the point: " + row.ToString(Newtonsoft.Json.Formatting.None));
+                row["clicked"] = input.Click();
+                row["ignored"] = input.Ignored;
+                var move = mover.Commands.GetCommand(UnitCommand.CommandType.Move) as UnitMoveTo;
+                if (!(bool)row["clicked"] || move == null) throw new InvalidOperationException("The click on the ground gave no order: " + row.ToString(Newtonsoft.Json.Formatting.None));
+            }
+        }
+
+        // What the product granted the pair's mount in each update of an order, and why: a refused tick ends the order without a word elsewhere.
+        // An unchanged grant beside a moving agent means that no tick reached the mount's ledger. Unchanged beside a resting one, the tick was
+        // refused before the ledger, there was no path, or something else ended the order: the order in the slot, the agent's wish and the first
+        // points of its path are recorded for that (how the order ended is the trace's own command event).
+        private void PlanGrant(UnitEntityData mover, JArray grants)
+        {
+            var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
+            var view = mover.View;
+            var agent = view == null ? null : view.AgentASP;
+            var combat = relationship.World.ForActor(mover)?.Combat;
+            var points = agent?.Path?.vectorPath;
+            var state = turn?.Status + "|" + agent?.IsReallyMoving + "|" + agent?.WantsToMove + "|" + mover.Commands.GetCommand(UnitCommand.CommandType.Move)?.Result + "|" +
+                (points?.Count ?? -1) + ":" + (points == null ? "" : string.Join(" ", points.Take(2).Select(p => p.x.ToString("R") + "," + p.z.ToString("R")))) + "|" +
+                combat?.ObservedMovementInput?.EnabledFiveFootStep + "|" + combat?.LastPairedMovementObservation;
+            // The first dozen changes and the last one.
+            if (grants.Count != 0 && (string)grants[grants.Count - 1][1] == state) return;
+            var row = new JArray(Time.frameCount, state);
+            if (grants.Count < 13) grants.Add(row);
+            else grants[12] = row;
+        }
+
+        private IEnumerator PlanWalk(UnitEntityData actor, Vector3 goal, JObject result, int most = 3, bool pointed = false)
         {
             result["goal"] = StrikeXYZ(goal);
             var mover = PlanMountOf(actor) ?? actor;
@@ -586,17 +634,26 @@ namespace KingmakerMountedCombat.Diagnostics
             result["walks"] = walks;
             var shifts = new JArray();
             result["shifts"] = shifts;
+            var previews = new JArray();
+            var grants = new JArray();
+            if (pointed)
+            {
+                result["previews"] = previews;
+                result["grants"] = grants;
+                PlanGrant(mover, grants);
+            }
             // An order that ends short of the point (a body in the way) is given again, three times at most.
             for (var order = 1; order == 1 || order <= most && BannerDistance(mover.Position, goal) >= 1f; order++)
             {
                 yield return PlanReady(actor, false);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
-                ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
+                if (pointed) PlanPointedOrder(mover, goal, previews);
+                else ClickGroundHandler.MoveSelectedUnitsToPoint(goal, false);
                 result["orders"] = order;
                 var given = elapsedSeconds;
                 var pace = new PlanPace(mover, true);
                 walks.Add(pace.Parts);
-                yield return PlanWait(() => { pace.Sample(); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
+                yield return PlanWait(() => { pace.Sample(); if (pointed) PlanGrant(mover, grants); return elapsedSeconds - given > 1 && actor.Commands.Empty && mover.Commands.Empty; }, 20, "the ground order");
                 // The walk is measured. Native ends the path and the order in one tick, and the product's ordinary pass, which sees the first move end,
                 // comes after this one in the same update: what is recorded or ordered next waits for the next update.
                 var updates = 0;
