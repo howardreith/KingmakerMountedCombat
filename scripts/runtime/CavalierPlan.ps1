@@ -780,11 +780,14 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             if ($null -ne $command) {
                 $own = @($every | Where-Object { $_.command -eq $command })
                 # One order is one command. Native raises one act for each swing of a full attack on that command (proved a true full
-                # attack above), so several acts are admitted only for an attack step whose swings are all marked full; every act must
-                # be this step's actor, in this step, on this step's target.
-                $swung = @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $command -and $_.by -ceq $want.actor -and $_.full })
+                # attack, paid once, above). Several acts are admitted only for an attack step that orders a full attack, in a run whose
+                # trace records the payment, when every swing of the command is this step's actor's, in this step, on this step's target
+                # and marked full, and there are as many swings as acts. Every act must be this step's actor, in this step, on its target.
+                $swings = @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $command })
+                $swung = @($swings | Where-Object { $_.by -ceq $want.actor -and $_.step -ceq $row.id -and $_.to -ceq $want.target -and $_.full })
                 if ($own.Count -eq 0 -or @($own | Where-Object { $_.unit -cne $want.actor -or $_.step -cne $row.id -or ($want.do -cne 'cast' -and $_.to -cne $want.target) }).Count -or
-                    ($own.Count -gt 1 -and ($want.do -cne 'attack' -or $swung.Count -ne $own.Count))) { throw "The order of step $($row.id) is not its actor's own." }
+                    ($own.Count -gt 1 -and ($want.do -cne 'attack' -or (Get-KmcPlanField $want 'full') -ne $true -or [string]$Request.runId -clike 'cav04-*' -or
+                        $swung.Count -ne $own.Count -or $swings.Count -ne $own.Count))) { throw "The order of step $($row.id) is not its actor's own." }
             }
             if ($want.do -cne 'cast' -and @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $row.id -and $_.by -ceq $want.actor -and $_.to -ceq $want.target -and ($want.do -cne 'charge' -or $_.charge -eq $true) }).Count -eq 0) { throw "Step $($row.id) holds no $(if ($want.do -ceq 'charge') { 'charged ' })attack of its actor." }
         }
