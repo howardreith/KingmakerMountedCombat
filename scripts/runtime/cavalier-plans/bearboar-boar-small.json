@@ -39,7 +39,7 @@
     {"id": "medium", "do": "observe", "units": ["rider"], "seat": "boar-small-returned"},
     {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 14, "unseats": true},
     {"id": "enlarged", "do": "observe", "units": ["rider"], "seat": "boar-small-enlarged-quick"},
-    {"id": "restored", "do": "wait", "for": "seconds", "count": 14},
+    {"id": "restored", "do": "wait", "for": "seconds", "count": 20},
     {"id": "again", "do": "mount", "actor": "rider"},
     {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "boar-small-again-quick"},
     {"id": "off", "do": "dismount", "actor": "rider"},

@@ -31,7 +31,7 @@ namespace KingmakerMountedCombat.Integration
         private bool fixedLegTargetsFollowMirror;
         // Bear and Boar: the seat and both legs are solved every frame from the mount's back (Domain/BarebackSeatSolver).
         private BarebackSeatProfile bareback;
-        private PoseVector3 barebackTop;
+        private PoseVector3 barebackTop, barebackRight, barebackUp, barebackForward;
         private float barebackAnchorScale, barebackAnchorLeg;
 
         public bool IsConfigured => configured;
@@ -567,6 +567,11 @@ namespace KingmakerMountedCombat.Integration
             var mountScale = MountScale();
             if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
             barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(saddleSource.TransformPoint(ToUnity(bareback.SeatTopInAnchorBone))));
+            // The tilt of the back under the seat, for the legs alone (ApplyLeg). The hips below stay upright over the seat's top.
+            BarebackSeatSolver.BackFrame(
+                ToPose(saddleMountRoot.InverseTransformDirection(saddleSource.TransformDirection(ToUnity(bareback.UpInAnchorBone)))),
+                ToPose(saddleMountRoot.InverseTransformDirection(saddleSource.TransformDirection(ToUnity(bareback.ForwardInAnchorBone)))),
+                out barebackRight, out barebackUp, out barebackForward);
             var hipCentre = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.HipCentre(bareback, barebackTop, ThighLength() / mountScale)));
             pelvis.position += hipCentre - 0.5f * (leftLeg.Thigh.position + rightLeg.Thigh.position);
             LastAnimatedSeatPosition = pelvis.position;
@@ -593,13 +598,15 @@ namespace KingmakerMountedCombat.Integration
             var bendHint = root + riderView.transform.TransformVector(kneeHint);
             if (bareback != null)
             {
-                // The leg is on whichever side its hip joint really is, so a mirrored avatar needs no special case.
+                // The leg is on whichever side of the back its hip joint really is, so a mirrored avatar needs no special
+                // case, and it lies on the back as the back is tilted now.
                 var mountScale = MountScale();
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 var legLength = (firstLengthBefore + secondLengthBefore) / mountScale;
-                var hipSide = hip.X >= barebackTop.X ? 1f : -1f;
-                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.FootTarget(bareback, barebackTop, hip, hipSide, legLength)));
-                bendHint = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.KneeHint(bareback, hip, hipSide, legLength)));
+                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.FootTarget(bareback, barebackTop,
+                    barebackRight, barebackUp, barebackForward, hip, legLength)));
+                bendHint = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.KneeHint(bareback, barebackTop,
+                    barebackRight, barebackUp, barebackForward, hip, legLength)));
             }
             var solution = TwoBonePoseSolver.Solve(
                 ToPose(root),

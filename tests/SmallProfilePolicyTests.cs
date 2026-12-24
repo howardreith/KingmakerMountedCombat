@@ -164,8 +164,9 @@ namespace KingmakerMountedCombat.Tests
                 // The exact saved pair (known profile, same mount species, exact ownership, no polymorph), Medium rider.
                 var ended = MountedSizeExpiryPolicy.Describe(true, true, true, false, "Boar", 4, 4, 4);
                 TestRunner.True(ended == MountedSizePolicy.Refusal("Boar", 4, 4) && ended.Contains("This Boar is Medium now"), "Ended growth is not described by size: " + ended);
-                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5) == MountedSizePolicy.Refusal("Bear", 5, 5),
-                    "An enlarged rider on an equal mount is not a size expiry.");
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5) == MountedSizePolicy.Refusal("Bear", 5, 5, false) &&
+                    !MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5).Contains("once it is"),
+                    "An enlarged rider on an equal mount is not a size expiry, or is promised a growth that would still be refused.");
                 // A Small rider enlarged to Medium on a Large mount: the sizes still differ, but the rider is not its native size.
                 TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 3, 4, 5) == MountedSizeExpiryPolicy.RiderResizedRefusal &&
                     MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 3, 5) == MountedSizeExpiryPolicy.RiderResizedRefusal,

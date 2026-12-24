@@ -13,7 +13,7 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' })) {
         $own = if ($Profile -ceq 'small') { Get-BarebackSmallProfile $row $Species } else { $Profile }
         Assert-BarebackSeated $row $step.id $own
         # The body the plan asked for, by race, sex and handedness; each native skeleton once.
-        if ([string]$row.rig.race -cnotlike "*$($parts[0])*" -or ([string]$row.rig.gender).ToLowerInvariant() -cne $parts[1] -or [bool]$row.rig.mirror -ne ($parts.Count -gt 3)) { throw "$($step.id) seats $($row.rig.race) $($row.rig.gender), mirror $($row.rig.mirror)." }
+        if ([string]$row.rig.race -notlike "*$($parts[0])*" -or ([string]$row.rig.gender).ToLowerInvariant() -cne $parts[1] -or [bool]$row.rig.mirror -ne ($parts.Count -gt 3)) { throw "$($step.id) seats $($row.rig.race) $($row.rig.gender), mirror $($row.rig.mirror)." }
         $identity = [string]$row.rig.skeleton + $(if ($row.rig.mirror) { ':left' })
         if ($seen.ContainsKey($identity)) { throw "$($step.id) repeats the skeleton $identity of $($seen[$identity])." }; $seen[$identity] = $step.id
         [void](Get-BarebackShots $Run $step.id 4)

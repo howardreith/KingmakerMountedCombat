@@ -242,7 +242,9 @@ namespace KingmakerMountedCombat.Domain
             bool riderOrMountPolymorphed, string mountName, int riderOriginalSizeOrdinal, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal)
         {
             if (!savedProfileKnown || !savedProfileNamesThisMountSpecies || !exactReciprocalOwnership || riderOrMountPolymorphed) return null;
-            return MountedSizePolicy.Refusal(mountName, riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal) ??
+            // A rider away from its own size is told the sizes and the rule, never a growth that would still be refused.
+            return MountedSizePolicy.Refusal(mountName, riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal,
+                    riderEffectiveSizeOrdinal == riderOriginalSizeOrdinal) ??
                 (riderEffectiveSizeOrdinal != riderOriginalSizeOrdinal ? RiderResizedRefusal : null);
         }
     }

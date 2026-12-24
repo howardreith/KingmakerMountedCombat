@@ -160,7 +160,7 @@ namespace KingmakerMountedCombat.Domain
                 SmallPose(id, reach), SeatRecordSha256, SmallHorseRootOffset, HorseSeat(seatHeight), new PoseVector3(0f, 0f, 0f));
         // A bareback rig declaration carries no numbers of its own: the seat comes from the mount's measured back
         // (MountedRiderPoseProfiles.BearBack, BoarBack) and this rig's own live legs.
-        private const string BarebackSeatRecordSha256 = "ed562ac404cbb8d1e1466aeebe650717abbdea66010672c6364d6a682c924ed0";
+        private const string BarebackSeatRecordSha256 = "6d73c5d73e4a7e6636fddcd0080b0e8e14d0542b06e859b194015f8720b063f7";
         public static BarebackSeatProfile BarebackSeat(string mountBlueprintGuid) =>
             mountBlueprintGuid == BearBlueprintGuid ? MountedRiderPoseProfiles.BearBack :
             mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : null;

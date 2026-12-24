@@ -37,6 +37,7 @@ Case 'on foot when the rider is enlarged' {
     $reason = [string]$row.mountControl.reason
     if ($reason -clike '*once it is*' -or $reason -clike '*own an exact*' -or ($reason -cnotlike '*size category*' -and $reason -cnotlike '*own native Small or Medium size*')) { throw "The enlarged rider is refused with: $reason" }
     Assert-BarebackNoRuleEvents $Run @('enlarge','enlarged') 'Enlarging the rider'
+    Assert-BarebackUnseatCost $Run 'enlarge'
 }
 Case 'mounted again at its own size' {
     $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Small'); Assert-BarebackSeated $row 'reseat' (Get-BarebackSmallProfile $row $Species)

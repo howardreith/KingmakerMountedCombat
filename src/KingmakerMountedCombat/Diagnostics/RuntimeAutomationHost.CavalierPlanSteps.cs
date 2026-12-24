@@ -462,10 +462,12 @@ namespace KingmakerMountedCombat.Diagnostics
             else if (step["body"] != null) return PlanBody(unit, (string)step["body"], result);
             else if (step["remove"] != null)
             {
-                var companion = d.Pet;
-                d.RemoveFact(PlanBlueprint<BlueprintUnitFact>(step["remove"]));
-                // The companion feature itself was taken back: the game releases the pet from its owner, and the plan lets it go.
-                if (companion != null && d.Pet == null && PlanName(unit) != null) return PlanRelinquish(PlanName(unit), companion, result);
+                var taken = PlanBlueprint<BlueprintUnitFact>(step["remove"]);
+                // The companion feature itself is taken back: the plan lets its named pet go first, then the game releases it
+                // from its owner (RuntimeAutomationHost.BarebackPlan.cs).
+                if (d.Pet != null && PlanName(unit) != null && taken.GetComponent<Kingmaker.UnitLogic.FactLogic.AddPet>() != null)
+                    return PlanRelinquish(PlanName(unit), unit, taken, result);
+                d.RemoveFact(taken);
             }
             else if (step["condition"] != null)
             {

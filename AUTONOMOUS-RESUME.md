@@ -1,3 +1,11 @@
+# Riding the stock Bear and Boar, 24 December 2026
+
+**Draft #130, in review: implemented and proven offline; in-game status in the handoff.** A character whose own companion is the stock
+Bear or Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The seat is
+bareback and solved every frame from the animal's measured back and the rider's own legs, so one profile fits every legal size.
+[Rules, seat method, saves, measurements, native plans and what has been seen in the game](docs/BEAR-BOAR-MOUNTS.md).
+No merge, release or installation.
+
 # X05 save, door and combat lock, 23 December 2026
 
 **X05 stays open: corrected in code and proven offline, not run in the game.** Merged in #121

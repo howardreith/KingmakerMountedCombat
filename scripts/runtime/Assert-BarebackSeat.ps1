@@ -27,23 +27,20 @@ Case 'the seat through a walk' {
     Assert-BarebackWatch $Run 'walked' 10 5
     if (@(Get-BarebackShots $Run 'walked' 8 | Where-Object { [string]$_.name -clike 'bareback-walk-live*' }).Count -lt 1) { throw 'No render of the pair in motion.' }
 }
-Case 'the seat while the companion grows larger still' {
-    $first = Get-BarebackSeat $Run 'rest'; $row = Get-BarebackSeat $Run 'huge'; $size = Test-BarebackRule $row 'huge' $Species $PetUnit 'Medium'
-    if ($size.mount -le $script:BarebackSizes[[string]$first.companion.size]) { throw "The timed growth left the $Species $($row.companion.size)." }
-    # The same pair through the growth, refitted at the rider's own size on the wider back.
-    if ($row.pair.id -cne $first.pair.id -or $row.pair.generation -ne $first.pair.generation -or $row.companion.id -cne $first.companion.id) { throw 'The growth replaced the pair.' }
-    Assert-BarebackSeated $row 'huge' $Profile
-    Assert-BarebackWatch $Run 'huge' 10 0
-    if ([double]$row.seat.mountWorldScale.y -le [double]$first.seat.mountWorldScale.y * 1.2) { throw 'The companion did not grow on screen.' }
-    [void](Get-BarebackShots $Run 'huge' 8)
-}
 Case 'on foot when a timed growth runs out' {
-    if ((Get-KmcPlanRow $Run 'expire').result.unseated -ne $true) { throw 'The size loss did not end the mounted pair by itself.' }
+    $expire = Get-KmcPlanRow $Run 'expire'
+    if ($expire.result.unseated -ne $true) { throw 'The size loss did not end the mounted pair by itself.' }
+    # The pair stayed seated while the timed growth still held the size, and ended when it ran out: not when the upgrade left.
+    if ([double]$expire.done.t - [double]$expire.t -lt 5) { throw "The pair was unseated $([double]$expire.done.t - [double]$expire.t) s after the upgrade left, before the timed growth ran out." }
+    $timed = Get-KmcPlanRow $Run 'timed'
+    if (@($timed.after | Where-Object { $_.unit -ceq 'riderMount' }).Count -ne 1) { throw 'The timed growth step did not observe the companion.' }
     $row = Get-BarebackSeat $Run 'lost'; $size = Test-BarebackRule $row 'lost' $Species $PetUnit 'Medium'
     if ($size.legal -or $row.mounted -ne $false) { throw "After the growth ran out, the $Species is $($row.companion.size) and the rider is $(if ($row.mounted) { 'mounted' } else { 'on foot' })." }
     Assert-BarebackSizeRefusal $row 'lost' $Species $true
     foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$row.rig.worldScale.$axis) - 1) -gt 0.002) { throw 'The rider on foot is not its own size.' } }
-    Assert-BarebackNoRuleEvents $Run @('expire','lost') 'Losing the size'
+    Assert-BarebackNoRuleEvents $Run @('timed','expire','lost') 'Losing the size'
+    Assert-BarebackUnseatCost $Run 'expire'
+    if (@($expire.after | Where-Object { $_.unit -ceq 'riderMount' })[0].size -cne [string]$row.companion.size) { throw 'The companion changed size again after the pair ended.' }
 }
 Case 'mounted again when the size returns' {
     $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile

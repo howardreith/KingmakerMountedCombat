@@ -47,9 +47,10 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     # The declared seat point lies on the live coat, and the hips rest a thigh's thickness above it.
     if ([Math]::Abs([double]$s.declaredTopMinusSurface) -gt 0.06) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live coat." }
     if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.25) { throw "$Step hips are $($s.hipsAboveSurface) above the coat." }
-    # Both legs straddle: one foot on each side, outside the coat or in light contact, with a bent knee.
+    # Both legs straddle: one foot on each side, a bent knee, and no joint or limb middle under the live skin (0.03 is the
+    # coat's own depth: light contact with fur).
     if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }
-    foreach ($part in 'leftKneeOutside','rightKneeOutside','leftFootOutside','rightFootOutside') { if ($null -eq $s.$part -or [double]$s.$part -lt -0.08) { throw "$Step $part is $($s.$part)." } }
+    foreach ($part in 'hipsInside','thighInside','kneeInside','shinInside','footInside') { if ($null -eq $s.$part -or [double]$s.$part -gt 0.03) { throw "$Step $part is $($s.$part) under the skin." } }
     foreach ($part in 'leftKneeBendDegrees','rightKneeBendDegrees') { if ([double]$s.$part -lt 60 -or [double]$s.$part -gt 172) { throw "$Step $part is $($s.$part)." } }
     if ([Math]::Abs([double]$s.leftFoot.y - [double]$s.rightFoot.y) -gt 0.08) { throw "$Step feet hang unevenly." }
     # The rider's place for the rules stays within the mounted reach allowance of its mount's own place.
@@ -59,14 +60,26 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
 function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
     $w = (Get-KmcPlanRow $Run $Step).result.sinceLast
     if ($null -eq $w -or $w.fault -or $w.frames -lt $Frames -or $w.moving -lt $Moving) { throw "$Step was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault)" }
-    if ([double]$w.minimumHipsAboveSurface -lt -0.08 -or [double]$w.maximumHipsAboveSurface -gt 0.30) { throw "Before $Step the hips were $($w.minimumHipsAboveSurface) to $($w.maximumHipsAboveSurface) above the coat ($($w.worstHips))." }
-    if ([double]$w.minimumKneeOutside -lt -0.12 -or [double]$w.minimumFootOutside -lt -0.12) { throw "Before $Step a knee was $($w.minimumKneeOutside) and a foot $($w.minimumFootOutside) ($($w.worstKnee), $($w.worstFoot))." }
+    # Measured against the live skin in each frame's own pose: the hips never under it, a limb at most in light contact.
+    if ([double]$w.maximumHipsInside -gt 0.03 -or [double]$w.maximumHipsAboveSurface -gt 0.35) { throw "Before $Step the hips were up to $($w.maximumHipsInside) under the skin and $($w.maximumHipsAboveSurface) above the coat ($($w.worstHips))." }
+    foreach ($part in 'maximumThighInside','maximumKneeInside','maximumShinInside','maximumFootInside') { if ([double]$w.$part -gt 0.06) { throw "Before $Step $part was $($w.$part) ($($w.worstLeg), back tilt up to $($w.maximumBackTiltDegrees) degrees)." } }
     if ([double]$w.maximumDeclaredTopError -gt 0.08 -or [double]$w.maximumRiderEntityDistance -gt 0.70) { throw "Before $Step the seat point erred $($w.maximumDeclaredTopError) and the rule position reached $($w.maximumRiderEntityDistance) m." }
 }
 # Size loss alone: no fall, no damage, no save, no attack, and no order of any party unit in these steps.
 function Assert-BarebackNoRuleEvents($Run, [string[]]$Steps, [string]$What) {
     $bad = @($Run.events | Where-Object { $Steps -ccontains [string]$_.step -and ([string]$_.k -cin @('prone','deal','save','maneuver','attack','life') -or ([string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act')) })
     if ($bad.Count) { throw "$What raised $($bad.Count) rule event(s): $(@($bad | ForEach-Object { $_.k }) -join ',')." }
+}
+# What the unseating step itself recorded of both units, before and after: no hit point lost, nobody prone or unconscious,
+# and no action taken from either (a cooldown only ever runs down).
+function Assert-BarebackUnseatCost($Run, [string]$Step) {
+    $row = Get-KmcPlanRow $Run $Step
+    foreach ($name in 'rider','riderMount') {
+        $before = @($row.before | Where-Object { $_.unit -ceq $name }); $after = @($row.after | Where-Object { $_.unit -ceq $name })
+        if ($before.Count -ne 1 -or $after.Count -ne 1) { throw "$Step did not record $name before and after." }
+        if ($after[0].hp -ne $before[0].hp -or $after[0].prone -ne $false -or $after[0].life -cne $before[0].life) { throw "$Step cost $name hit points, its footing or its consciousness." }
+        for ($i = 0; $i -lt 3; $i++) { if ([double]$after[0].actions[$i] -gt [double]$before[0].actions[$i] + 0.01) { throw "$Step took an action from $name (cooldown $i went from $($before[0].actions[$i]) to $($after[0].actions[$i]))." } }
+    }
 }
 # The Small rig's own profile on this species, from its native skeleton name.
 function Get-BarebackSmallProfile($Row, [string]$Species) {

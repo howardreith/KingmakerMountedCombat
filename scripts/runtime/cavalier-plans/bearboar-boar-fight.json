@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-fight",
+  "purpose": "The stock Boar's own natural attacks on foot, then the same Boar carrying a Medium dwarf into an ordinary mounted attack in real time: the rider's swing and the Boar's own attack in one order, with the seat measured against the live coat and rendered while the pair closes and strikes.",
+  "cases": [
+    "the companion attacks on foot with its own natural weapons",
+    "the mounted pair approaches and the rider attacks",
+    "the seat through the approach and the attack"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "spawn-own", "do": "spawn", "target": "foe", "as": "t-own", "actor": "rider", "lane": 5},
+    {"id": "hit-own", "do": "attack", "actor": "riderMount", "target": "t-own", "full": true},
+    {"id": "clear-own", "do": "remove", "unit": "t-own"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 6},
+    {"id": "hit-pair", "do": "attack", "actor": "rider", "target": "t-pair"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "boar-fought"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

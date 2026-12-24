@@ -1,6 +1,6 @@
 {
  "contract": "bear-boar-bareback-seat-record-v1",
- "status": "Measured offline on the installed models and clips. Not yet observed in the running game: the rendered fit is pending.",
+ "status": "Measured and simulated offline on the installed models and clips. Not yet observed in the running game: the rendered fit is pending.",
  "source": {
   "game": "Pathfinder: Kingmaker 2.1.7b, installed data, read only",
   "method": "Each companion's own prefab bundle was read; its skeleton was posed from its own animation clips (streamed and constant curves, thirteen to twenty-five samples per clip) and its skinned mesh was evaluated in each pose. No asset is stored in this repository.",
@@ -10,7 +10,7 @@
  "rider": {
   "seatPadFraction": 0.18,
   "legExtension": 0.9,
-  "footForwardFraction": 0.12,
+  "footForwardFraction": 0.05,
   "bootClearanceFraction": 0.08,
   "kneeHintDirection": [
    1.0,
@@ -18,7 +18,7 @@
    0.55
   ],
   "standingHipHeightPerLegLength": 1.08,
-  "meaning": "Fractions of the rider's own thigh or whole leg (thigh plus shin), measured on the live rig every frame. No rider rig has numbers of its own."
+  "meaning": "Fractions of the rider's own thigh or whole leg (thigh plus shin), measured on the live rig every frame. No rider rig has numbers of its own. The legs are solved in the back's own tilted frame; the hips and torso stay upright."
  },
  "mounts": {
   "Bear": {
@@ -73,20 +73,23 @@
      0.16,
      0.2,
      0.3,
+     0.4,
      0.5,
      0.7
     ],
     "halfWidth": [
      0,
-     0.085,
-     0.145,
-     0.25,
-     0.3,
-     0.34,
-     0.38,
+     0.12,
+     0.2,
+     0.28,
+     0.33,
+     0.37,
      0.41,
-     0.47
-    ]
+     0.46,
+     0.5,
+     0.54
+    ],
+    "meaning": "The widest the coat is at or above each depth, over the stretch of back the legs lie on (0.2 to either side of the seat), through the idle, walk, run and combat walk. At the seat's own slice at rest it is 0.10/0.26, 0.20/0.35, 0.30/0.39, 0.50/0.41."
    },
    "backTopAlongSpine": {
     "z-0.40": 1.144,
@@ -211,7 +214,26 @@
      ]
     }
    },
-   "rejectedSeatMethod": "A seat a fixed height above the bone, without the bone's rotation, sank 0.03 to 0.06 into the coat through the walk and up to 0.17 in a claw swing."
+   "rejectedSeatMethod": "A seat a fixed height above the bone, without the bone's rotation, sank 0.03 to 0.06 into the coat through the walk and up to 0.17 in a claw swing.",
+   "upInAnchorBone": [
+    0.0647,
+    -0.9978,
+    0.0117
+   ],
+   "forwardInAnchorBone": [
+    -0.9956,
+    -0.0637,
+    0.0688
+   ],
+   "backTiltByClipDegrees": {
+    "idle": 1.8,
+    "walking_2": 16.4,
+    "running_2": 19.6,
+    "biteAttack": 14.4,
+    "clawAttack_left": 43.0,
+    "clawAttack_right": 37.8,
+    "movingNearEnemy_2": 12.9
+   }
   },
   "Boar": {
    "petUnit": "3eb6ad60c8b9fe34fafa32e1f429ff5b",
@@ -261,21 +283,28 @@
     "depthBelowTop": [
      0,
      0.03,
+     0.06,
      0.1,
      0.16,
+     0.2,
      0.3,
      0.4,
-     0.6
+     0.5,
+     0.7
     ],
     "halfWidth": [
      0,
-     0.09,
-     0.19,
-     0.26,
-     0.31,
-     0.345,
-     0.365
-    ]
+     0.11,
+     0.11,
+     0.23,
+     0.3,
+     0.34,
+     0.41,
+     0.44,
+     0.47,
+     0.48
+    ],
+    "meaning": "As for the Bear. At the seat's own slice at rest it is 0.10/0.11, 0.20/0.26, 0.30/0.28, 0.50/0.35."
    },
    "backTopAlongSpine": {
     "z-0.96": 1.168,
@@ -356,7 +385,17 @@
      ]
     }
    },
-   "rejectedAnchor": "LowerTorso kept the seat point 0.01 to 0.06 under the skin in every moving clip."
+   "rejectedAnchor": "LowerTorso kept the seat point 0.01 to 0.06 under the skin in every moving clip.",
+   "upInAnchorBone": [
+    0.0423,
+    -0.0479,
+    -0.998
+   ],
+   "forwardInAnchorBone": [
+    0.0391,
+    0.9982,
+    -0.0463
+   ]
   }
  },
  "pending": [
@@ -364,5 +403,11 @@
   "Rider rig measurements in the running game (hip span, thigh and shin lengths of dwarves and other Medium bodies)",
   "The same seat after remount, cold load and view rebuild",
   "Growth and shrinking while seated"
- ]
+ ],
+ "simulation": {
+  "method": "The solver's own arithmetic run offline over each clip (seven to thirteen samples), for legs of 0.324, 0.465, 0.62 and 0.90 m on the model at its own size and one and two size categories larger. A joint or limb middle counts as under the skin when two of three rays through the skinned triangles cross an odd number of them.",
+  "legsFollowingTheBackTilt": "No hip, thigh, knee, shin or foot centre under the skin in any clip, for either animal, any leg and any size.",
+  "legsUprightOnly": "Bear: shins and feet 5 to 17 cm under the skin in both claw swings (the back rears up to 43 degrees); clean in the idle, walk, run and bite.",
+  "firstOutline": "With the outline of the seat's own slice at rest and the foot 0.12 leg lengths forward, shins and feet were 3 to 13 cm under the Bear's shoulders at rest and in the walk for the shorter legs."
+ }
 }

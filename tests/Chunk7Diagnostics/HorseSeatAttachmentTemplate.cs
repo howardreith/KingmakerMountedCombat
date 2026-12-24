@@ -154,6 +154,9 @@ namespace UnityEngine
         public Quaternion localRotation { get; set; }
         public Vector3 TransformPoint(Vector3 point) => position + point;
         public Vector3 InverseTransformPoint(Vector3 point) => point - position;
+        // Unrotated in this double: a direction is the same in every frame.
+        public Vector3 TransformDirection(Vector3 direction) => direction;
+        public Vector3 InverseTransformDirection(Vector3 direction) => direction;
         public bool IsChildOf(Transform parent)
         {
             for (var node = this; node != null; node = node.parentNode) if (ReferenceEquals(node, parent)) return true;
