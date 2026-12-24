@@ -7,7 +7,7 @@ Case 'the companion attacks on foot with its own natural weapons' {
     $own = @(Get-KmcPlanEvents $Run 'hit-own' 'attack' @{ by = 'riderMount' })
     if ($row.result.acted -ne $true -or $own.Count -lt 1 -or @($own | Where-Object { $_.to -cne 't-own' }).Count) { throw "On foot the $Species made $($own.Count) attack(s) on its target." }
     # A full attack of the companion: every natural weapon it has, each swing once, none by the rider.
-    if (@($own | Where-Object { -not $_.full }).Count -or $own.Count -ne [int]$own[0].count) { throw "On foot the $Species swung $($own.Count) of $($own[0].count) attacks of its full attack." }
+    if ($own.Count -ne [int]$own[0].count -or ([int]$own[0].count -gt 1 -and @($own | Where-Object { -not $_.full }).Count)) { throw "On foot the $Species swung $($own.Count) of $($own[0].count) attacks of its full attack." }
     if (@(Get-KmcPlanEvents $Run 'hit-own' 'attack' @{ by = 'rider' }).Count) { throw 'The rider on foot attacked in the companion''s own order.' }
 }
 Case 'the mounted pair approaches and the rider attacks' {

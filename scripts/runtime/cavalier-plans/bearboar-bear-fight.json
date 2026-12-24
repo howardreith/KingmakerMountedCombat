@@ -30,6 +30,7 @@
     {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "lane", "do": "arena", "actor": "rider"},
     {"id": "spawn-own", "do": "spawn", "target": "foe", "as": "t-own", "actor": "rider", "lane": 5},
+    {"id": "near-own", "do": "place", "unit": "riderMount", "of": "t-own", "min": 1.6, "max": 2.2},
     {"id": "hit-own", "do": "attack", "actor": "riderMount", "target": "t-own", "full": true},
     {"id": "clear-own", "do": "remove", "unit": "t-own"},
     {"id": "mount", "do": "mount", "actor": "rider"},

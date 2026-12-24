@@ -9,10 +9,11 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 | | Bear | Boar |
 |---|---|---|
 | Implementation | Offline tests pass | Offline tests pass |
-| In-game behaviour | See [In the game](#in-the-game) | See [In the game](#in-the-game) |
-| Visual fit | See [In the game](#in-the-game) | See [In the game](#in-the-game) |
+| In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount (real time, out of combat). **Pending**: attacks, turn-based combat, saves | The same |
+| Visual fit | **Passed** at rest and in a walk for 19 rider rigs (renders inspected). **Pending**: run, charge, attacks, armour | The same, with one thing to judge: the rider sits behind the mane crest, over the hindquarters |
 
-A build, a policy test or one still image does not certify a seat in motion. Anything not listed under
+All in-game evidence is from DATA, on the base game with Mounted Combat alone, through the plan fixture; nobody has
+played it. A build, a policy test or a still image does not certify a seat in motion. Anything not listed under
 [In the game](#in-the-game) has not been observed there.
 
 ## What the player gets
@@ -84,9 +85,16 @@ Halfling to a human, so the bareback seat is solved every frame (`Domain/Barebac
 
 Nothing is sampled at attachment, so first mount, remount and reload give the same seat by construction.
 
-The Boar's model stands behind its own root (the root is under the neck). Its visible seat is 0.74 behind the root, but
-the rider's position for the rules is kept 0.30 behind it: mounted reach admits a rider at most 0.75 m beyond the pair's
-own radius (`MountedCombatSpatialPolicy`), and a test holds that bound two size categories up.
+The Boar's model stands behind its own root (the root is under the neck). Its visible seat is 0.74 behind the root on
+level ground, but the rider's position for the rules is kept 0.30 behind it: mounted reach admits a rider at most 0.75 m
+beyond the pair's own radius (`MountedCombatSpatialPolicy`), and a test holds that bound two size categories up.
+
+**Slopes (seen in the game).** The game pitches a quadruped's model about its root to the ground it stands on: the Boar
+stood 17° nose up and 9° nose down in the runs. The seat rides with the bone, so the rider stays on the same place of
+the back, but over the unit's root that place moved between 0.53 and 1.06 behind and 0.99 and 1.36 above (model units;
+times 1.5 on a Large Boar). The rules position does not move. On a Large Boar on a steep climb the rider is therefore
+drawn about 1.1 m behind the point the rules use, against 0.67 m on level ground. The Bear's seat is over its root and
+moves a few centimetres.
 
 ### Saves
 
@@ -170,20 +178,111 @@ live surface and moving frames are rendered.
 | `bearboar-*-fight` | The animal's own full attack on foot, then the mounted pair's ordinary attack in real time |
 
 `cav08-…` run ids use the base game with Mounted Combat alone (the companions' own sizes); `cav07-…` ids use the full
-mod profile, for the Call of the Wild comparison.
+mod profile, for the Call of the Wild comparison (not run).
+
+The fixture's hostile-target spawner admitted only Horse, Riding Dog and Mammoth pairs; it now also admits the two new
+pet units, which the fight plans need. Seat renders switch the camera's depth of field off for the frame of the render
+(it blurred every close picture of the first three runs) and put it back; the ordinary-camera picture keeps it.
 
 ## In the game
 
-Nothing yet. This section lists each run with its verdict, machine and restoration.
+Machine: **DATA** for every run (the laptop's allowed list does not hold these plans). Base game plus Mounted Combat,
+Unity Mod Manager 0.33.0, isolated disposable save root `cav08-minimal-horse-02`. After every run the guarded
+restoration was read back and verified (Mods and save digests equal, no lock, no game process).
+
+| Run | Commit, DLL | Verdict | What it ran |
+|---|---|---|---|
+| `cav08-plan-bearboar-bear-01` | `0d586f04`, `8e4363e6` | **PASS** | Dwarf and Bear: refused at equal size, mounted at Large, rest, walk, timed growth running out, remount |
+| `cav08-plan-bearboar-boar-01` | `0d586f04`, `8e4363e6` | **FAIL (reader)** | The same on the Boar. Every step ran and the game result passed; my remount check compared the hips over the unit's root on two different slopes (0.31 apart). Evidence kept |
+| `cav08-plan-bearboar-bear-small-01` | `0d586f04`, `8e4363e6` | **PASS** | Halfling on a Medium Bear: walk, Bear grows and shrinks under the seated rider, rider enlarged, remount, a Gnome and a left-handed Halfling |
+| `cav08-plan-bearboar-boar-02` | `02c6e9fc`, `b62e709e` | **PASS** | The Boar dwarf plan again, the remount check measured from the back |
+| `cav08-plan-bearboar-boar-small-01` | `02c6e9fc`, `b62e709e` | **PASS** | The Small plan on the Boar |
+| `cav08-plan-bearboar-bear-rigs-01` | `02c6e9fc`, `b62e709e` | **PASS** | Ten more Small rigs on the Medium Bear |
+| `cav08-plan-bearboar-boar-rigs-01` | `02c6e9fc`, `b62e709e` | **PASS** | Ten more Small rigs on the Medium Boar |
+| `cav08-plan-bearboar-bear-bodies-01` | `02c6e9fc`, `b62e709e` | **PASS** | Seven Medium bodies on the Large Bear |
+| `cav08-plan-bearboar-boar-bodies-01` | `02c6e9fc`, `b62e709e` | **PASS** | Seven Medium bodies on the Large Boar |
+| `cav08-plan-bearboar-bear-fight-01` | `02c6e9fc`, `b62e709e` | **FAIL (fixture)** | Stopped at the first spawn: the fixture's target spawner refused a Bear pair. No attack was made |
+| `cav08-plan-bearboar-boar-fight-01` | `02c6e9fc`, `b62e709e` | **FAIL (fixture)** | The same refusal for the Boar |
+
+The corrected remount check, run offline over the evidence of `boar-01`, passes all six cases; its recorded verdict
+stays FAIL.
+
+### Behaviour seen
+
+- **Refusal.** Medium dwarf, Medium Bear or Boar: the Mount control is shown, disabled, with *"This Bear is Medium now.
+  The mount must be at least one size category larger than its rider. It can carry this Medium rider once it is Large or
+  larger."* No ownership or rig line beside it.
+- **Growth enables.** With the game's own upgrade feature the animal became Large and the same control read *"Ready to
+  mount."*; the ordinary mount order made the pair (`medium-humanoid-bear-v1`, `-boar-v1`).
+- **Losing the size while riding.** The plan gave a 20-second Animal Growth last (the game keeps only the latest size
+  change) and removed the upgrade. When the growth ended the pair ended once: the rider on foot, no attack, damage,
+  prone or condition event, no cooldown spent, nothing remounted. The refusal came back; after new growth the control
+  mounted again with a new pair.
+- **A Small rider** rode the Medium animal, stayed seated at its own size while the animal grew to Large and returned
+  (rider scale 1.000 throughout; the rules position was re-placed for the new scale), and was unseated once when an
+  Enlarge Person made the rider Medium, with *"The mount must be at least one size category larger than its rider."*
+  and no promise of growth.
+- **Rigs.** One profile each, no ambiguity: the twelve Small rigs on each animal (one of them left-handed), male and
+  female dwarves, two more dwarf builds, a left-handed dwarf, a male and a female human.
+
+### Seat measurements
+
+At every observation, and on every sixth frame of a mounted pair in between, the rider's hip, knee and foot joints and
+the middle of each thigh and shin were tested against the animal's live skinned triangles in that frame.
+
+| | Bear | Boar |
+|---|---|---|
+| Seat observations / sampled frames (moving) | 27 / 265 (49) | 30 / 413 (68) |
+| Deepest joint or limb middle under the skin | 0 | 0 |
+| Pose faults, foot clamps | 0, 0 | 0, 0 |
+| Longest pose update | 0.11 ms | 0.06 ms |
+| Largest back tilt | 15° | 24° |
+| Declared seat point against the live coat | 0 to +0.014 | −0.022 to +0.049 |
+| Mount sizes seated on | Medium and Large | Medium and Large |
+
+The last row uses the highest live vertex within 0.08 along the spine, which reads a point on a sloping back as sunk;
+the triangle test above is the one that counts. The Boar's spread comes from the slope pitch flexing its spine.
+
+Rider legs measured live (thigh, shin, hip width, metres): dwarves 0.24–0.25, 0.24–0.27, 0.25–0.30; humans 0.40, 0.43–0.44,
+0.21–0.24; Halflings 0.15–0.17, 0.17–0.18, 0.12–0.13; Gnomes 0.21–0.23, 0.24, 0.11–0.15. All are in
+[BEAR-BOAR-SEATS.json](BEAR-BOAR-SEATS.json).
+
+### Renders inspected
+
+I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5-bareback-*.png`; sharp from
+`boar-02` on, blurred by depth of field in the first three runs).
+
+- **Bear.** Dwarf, human, Halfling and Gnome sit upright on the middle of the back, behind the shoulder tuft, thighs
+  on the coat, knees bent, a boot on each flank. Nothing passes through the coat at rest or in the walking frames.
+- **Boar.** The rider sits in the dip behind the mane crest, which is over the hindquarters: further back than on a
+  horse. It is the one flat place; further forward the crest's spikes would pass through the rider. Legs and boots lie
+  on the flank, clear of the coat. On an uphill slope the hips sit lower in the fur than on the Bear.
+- **Not judged from renders:** a run, a charge, an attack, armour, cloaks.
 
 ## Open
 
-- The rendered fit of every rig on both animals, at rest and in motion.
-- Mounted and unmounted attacks of both animals in both combat modes, Ferocity, prone and death while ridden.
-- Mixed parties, doors, travel, a combat save and reload with a Bear or Boar pair.
+- Mounted and unmounted attacks of both animals: the fight plans' second attempt (see above), then turn-based combat,
+  Ferocity, prone and death while ridden.
+- The seat in a run, a charge and the animals' attack animations (simulated offline only), and with armour and cloaks.
+- A save and reload with a Bear or Boar pair, in exploration and in combat; mixed parties, doors, travel. The restore
+  code and its size-expiry rule have unit tests only.
 - Natural growth by a played level-up, and an existing campaign's companion.
-- Whether a Medium female rider needs the Small rigs' merge repair on these wide seats.
-- Call of the Wild's sizes for these companions, observed in the game.
+- Call of the Wild's sizes for these companions (the `cav07` runs were not made).
+- Whether the Boar rider should sit further forward at the cost of the crest passing through the rider: a design choice.
+- Three points of the third review that only the game settles: whether a rider's attack clip changes the measured leg
+  length (the rules position would then move by a millimetre-scale amount), whether anything of a rider outside the
+  pelvis bones is left at the rules position on the Boar, and a seat with the hips yawed far from the spine.
+
+## Process
+
+- Three independent reviews (Claude reviewer agents; Codex was out of quota): before the first native run, after the
+  plan engine changes, and of the tuned seat. Every finding with a failure scenario was fixed; the last one (growth
+  promised to a Small body with no declared rig) after the runs above.
+- Workflow budget `bear-boar-20261224`, 90 minutes. Two native batches: the first held five plans; the second (Boar rigs,
+  both fights, both body sweeps) was declared when the first was full.
+- Not metered: before I adopted the budget wrapper early in the mission I ran several local builds, the unit test
+  runner and three harness scripts directly.
+- The lane was shared with the Cavalier session by agreed slots; nothing of theirs was touched.
 
 ## Owner playtest
 

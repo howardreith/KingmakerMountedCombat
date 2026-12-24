@@ -153,6 +153,12 @@ namespace KingmakerMountedCombat.Integration
             return mount == null || ResolveExplained(rider, mount, out refusal) != null ? null : refusal;
         }
 
+        private static bool SmallRigDeclared(UnitEntityData rider, SupportedMountedProfile mountProfile)
+        {
+            var skeleton = rider.View?.CharacterAvatar?.Skeleton?.name;
+            return skeleton != null && small.Any(profile => profile.BlueprintGuid == mountProfile.BlueprintGuid && profile.SmallRiderBody.SkeletonName == skeleton);
+        }
+
         private static SupportedMountedProfile ResolveExplained(UnitEntityData rider, UnitEntityData mount, out string refusal)
         {
             var mountProfile = Resolve(mount);
@@ -172,6 +178,9 @@ namespace KingmakerMountedCombat.Integration
                 rider.Descriptor.OriginalSize == Size.Small && small.Any(profile => profile.BlueprintGuid == mountProfile.BlueprintGuid);
             refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size,
                 riderNative && seatForSize);
+            // A Small body whose own rig has no declared seat here would still be refused after the growth: it is told the rule only.
+            if (refusal != null && riderNative && seatForSize && rider.Descriptor.OriginalSize == Size.Small && !SmallRigDeclared(rider, mountProfile))
+                refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size, false);
             if (refusal != null) return null;
             if (rider.Descriptor.OriginalSize == Size.Medium && rider.Descriptor.State.Size == Size.Medium)
             {

@@ -1,6 +1,6 @@
 {
  "contract": "bear-boar-bareback-seat-record-v1",
- "status": "Measured and simulated offline on the installed models and clips. Not yet observed in the running game: the rendered fit is pending.",
+ "status": "Measured and simulated offline on the installed models and clips, then observed in the running game on 2026-12-24 (observedInGame). The runs, their verdicts and what is still unobserved are listed in docs/BEAR-BOAR-MOUNTS.md.",
  "source": {
   "game": "Pathfinder: Kingmaker 2.1.7b, installed data, read only",
   "method": "Each companion's own prefab bundle was read; its skeleton was posed from its own animation clips (streamed and constant curves, thirteen to twenty-five samples per clip) and its skinned mesh was evaluated in each pose. No asset is stored in this repository.",
@@ -398,11 +398,38 @@
    ]
   }
  },
+ "observedInGame": {
+  "where": "DATA, Kingmaker 2.1.7b with Unity Mod Manager 0.33.0, the base game with Mounted Combat alone, plan fixture runs of 2026-12-24",
+  "method": "At each seat observation and on every sixth frame of a mounted pair in between, the rider's hip, knee and foot joints and the middle of each thigh and shin were tested against the mount's live skinned triangles in that frame's pose (ray parity). The declared seat point was compared with the highest live vertex within 0.08 along the spine, which overstates a sunk point on a sloping back.",
+  "riderRigsThighShinHipWidth": {
+   "MaleDwarf": [0.251, 0.251, 0.275],
+   "MaleDwarf_fat": [0.243, 0.244, 0.300],
+   "MaleDwarf_thin": [0.242, 0.242, 0.259],
+   "FemaleDwarf": [0.249, 0.271, 0.252],
+   "MaleHuman": [0.404, 0.431, 0.236],
+   "FemaleHuman": [0.400, 0.443, 0.213],
+   "MaleHalfling": [0.170, 0.181, 0.117],
+   "MaleHalfling_fat": [0.169, 0.181, 0.127],
+   "MaleHalfling_thin": [0.170, 0.181, 0.117],
+   "FemaleHalfling": [0.154, 0.170, 0.124],
+   "FemaleHalfling_fat": [0.154, 0.171, 0.131],
+   "FemaleHalfling_thin": [0.154, 0.171, 0.116],
+   "MaleGnome": [0.224, 0.240, 0.112],
+   "MaleGnome_fat": [0.225, 0.241, 0.126],
+   "MaleGnome_thin": [0.224, 0.240, 0.112],
+   "FemaleGnome": [0.214, 0.237, 0.135],
+   "FemaleGnome_fat": [0.215, 0.237, 0.146],
+   "FemaleGnome_thin": [0.214, 0.237, 0.121]
+  },
+  "Bear": {"seatObservations": 27, "sampledFrames": 265, "movingFrames": 49, "mountScales": [1.0, 1.515], "deepestJointOrLimbUnderSkin": 0.0, "seatPointMinusLiveSkin": [0.0, 0.014], "largestBackTiltDegrees": 15.2, "seatTopMountLocalY": [1.101, 1.171], "seatTopMountLocalZ": [0.050, 0.109]},
+  "Boar": {"seatObservations": 30, "sampledFrames": 413, "movingFrames": 68, "mountScales": [1.0, 1.515], "deepestJointOrLimbUnderSkin": 0.0, "seatPointMinusLiveSkin": [-0.022, 0.049], "largestBackTiltDegrees": 23.6, "seatTopMountLocalY": [0.994, 1.364], "seatTopMountLocalZ": [-1.061, -0.530]},
+  "groundSlope": "The game pitches a quadruped's model about its root to the slope it stands on (Boar: 17 degrees nose up to 9 nose down at rest). The seat rides with the bone, so over the unit's root the Boar's visible seat moved between 0.53 and 1.06 behind and 0.99 and 1.36 above; the rule position did not move. The offline clips are level ground.",
+  "notMeasuredHere": "A run, a charge, the animals' attacks, turn-based combat, a save and reload, a view rebuild."
+ },
  "pending": [
-  "Rendered fit of every rider rig on both animals, at rest and in motion",
-  "Rider rig measurements in the running game (hip span, thigh and shin lengths of dwarves and other Medium bodies)",
-  "The same seat after remount, cold load and view rebuild",
-  "Growth and shrinking while seated"
+  "The seat through a run, a charge and each animal's own attacks, in both combat modes",
+  "The same seat after a save and reload and after a view rebuild",
+  "Armoured riders, cloaks and carried shields against the coat"
  ],
  "simulation": {
   "method": "The solver's own arithmetic run offline over each clip (seven to thirteen samples), for legs of 0.324, 0.465, 0.62 and 0.90 m on the model at its own size and one and two size categories larger. A joint or limb middle counts as under the skin when two of three rays through the skinned triangles cross an odd number of them.",

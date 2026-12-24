@@ -253,7 +253,9 @@ namespace KingmakerMountedCombat.Diagnostics
             if (rider == null || !rider.IsInState || mount == null || !mount.IsInState ||
                 (!string.Equals(mountGuid, KingmakerMountedPairRuntime.MammothBlueprintGuid, StringComparison.Ordinal) &&
                  !string.Equals(mountGuid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal) &&
-                 !string.Equals(mountGuid, HorseCompanionBlueprintService.RidingDogUnitGuid, StringComparison.Ordinal)) ||
+                 !string.Equals(mountGuid, HorseCompanionBlueprintService.RidingDogUnitGuid, StringComparison.Ordinal) &&
+                 !string.Equals(mountGuid, SupportedMountedProfiles.BearBlueprintGuid, StringComparison.Ordinal) &&
+                 !string.Equals(mountGuid, SupportedMountedProfiles.BoarBlueprintGuid, StringComparison.Ordinal)) ||
                 string.IsNullOrWhiteSpace(runId))
             {
                 throw new InvalidOperationException("Diagnostic target requires an exact live KMC rider/animal pair and run ID.");
