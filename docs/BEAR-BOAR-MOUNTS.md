@@ -185,6 +185,24 @@ live surface and moving frames are rendered.
 | `bearboar-*-bodies` | Medium bodies: dwarves of both sexes and builds, a left-handed dwarf, humans |
 | `bearboar-*-fight` | The animal's own full attack on foot, then the mounted pair's ordinary attack in real time |
 
+Added after the review of `1e98ebf8` (and `bearboar-bear`/`-boar` extended: they now begin with one ordinary ride of
+the hire's own Horse in the same build, and add an eleven-metre ride and a turn straight back):
+
+| Plan | What it runs |
+|---|---|
+| `bearboar-*-arms` | An armoured dwarf: the animal's full attack on foot, then a kept mounted order in which the rider strikes and the carried animal makes its own attack |
+| `bearboar-*-ranged` | A longbow shot and a spell from the saddle |
+| `bearboar-*-charge` | A mounted charge from nine metres |
+| `bearboar-*-turns` | Turn-based: the animal's full attack on its own turn, the rider's attack on its turn, a kept order on the next turn |
+| `bearboar-*-sizes` | The size rule and its wording at every size the installation gives the animal, for a dwarf and a Halfling; nobody mounts. The same plan reads the base game and the Call of the Wild profile |
+
+**The drawn rider against the drawn mount.** A joint or the middle of a bone can lie outside a coat while the boot around
+it is inside, so since the review every seat observation and every sampled frame also places each vertex of the rider's
+baked meshes in the animal's frame and asks how deep it lies under each of the animal's baked skins. Depths are reported
+in world metres for the thigh, the shin, the boot, the rest of the body and carried meshes. The measurement checks
+itself in every row: the spine bone must read inside the animal, a point under the belly outside, and the baked rider
+must lie on the rider's own bones.
+
 `cav08-…` run ids use the base game with Mounted Combat alone (the companions' own sizes); `cav07-…` ids use the full
 mod profile, for the Call of the Wild comparison (not run).
 
@@ -299,6 +317,33 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
   far from the spine. Its third point, a rider's attack clip changing the measured leg length, did not show: thigh and
   shin read the same after the sword attack and the rules position stayed where it was.
 
+## Reviews and what they changed
+
+Independent reviews were made by Claude reviewer agents (Codex was out of quota) and one by the owner's reviewer.
+
+1. **Of `a9d50cbf`, before any native run.** Fixed: the rules position was placed after the rider had been moved onto
+   it, and was not re-placed when the measured legs changed; growth was promised where no seat follows; a rider left
+   on foot by a load stood where the saddle had been; a size-expired pair was retired after the Small-rig wait had
+   pinned it; the single-pair restore did not restore toolbar slots. Left open: the seat harness has no chained scale.
+2. **Of the plan engine changes (`8fcd52be..0ea597d0`).** Fixed: live renders were not reported with their observation;
+   a race comparison could never fail; the dwarf plan assumed size effects add up (the game keeps the latest only); a
+   wait was shorter than the effect it waited for; the pet left the plan before its AI lease; a resized rider was
+   promised growth; a Small rider on a Mammoth was promised growth. Kept on purpose: an exact comparison of the
+   refusal text.
+3. **Of the tuned seat (`0ea597d0..02c6e9fc`).** No blocking defect. Fixed: growth promised to a Small body whose own
+   rig has no declared seat. Three points only the game settles (see Open).
+4. **The owner's review of `1e98ebf8`: draft kept, sent back for evidence.** Answered so far: the growth promise is
+   a tested pure rule (`MountedSizePolicy.GrowthWouldSeat`); the scale and environment tests are controlled; the record
+   corrections; the reader change as its own commits (`c46c561f`, `e5d995bb`); the drawn-mesh measurement; a Horse
+   control ride; plans for motion, the carried animal's attack, bow and spell, charge, turn-based fights and the
+   Call of the Wild sizes. Owner decisions of 24 December: 180 more budget minutes; the Boar seat stays behind the
+   crest; a combat save whose pair fails the size rule stays strict.
+5. **Of the review-round changes (`c46c561f`, `fd3b99da` and the work in `92d6404b`), before they ran.** Fixed: a
+   missing namespace import (compile error); two reader mistakes that would have failed every new run under strict
+   mode; a self-check that could not fail; the control ride left the walk too short; a ride that began behind the
+   measured lane. The reader rule was tightened as the reviewer proposed (`e5d995bb`): several act records are admitted
+   only when the step itself orders a full attack and every swing is the step's actor's, in the step, on its target.
+
 ## Process
 
 - Three independent reviews (Claude reviewer agents; Codex was out of quota): before the first native run, after the
@@ -308,7 +353,9 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
   second (Boar rigs, both fights, both body sweeps) was declared when the first was full; the third held the fight
   plans' third attempts, a changed experiment after two differently diagnosed failures each.
 - Not metered: before I adopted the budget wrapper early in the mission I ran several local builds, the unit test
-  runner and three harness scripts directly.
+  runner and three harness scripts directly; and on 24 December at 16:02Z one compile and the unit test runner
+  (about four minutes), in a window the lane's other session offered while my ledger could not be written.
+- The owner raised the allowance to 270 minutes on 24 December (recorded in the ledger).
 - The lane was shared with the Cavalier session by agreed slots; nothing of theirs was touched.
 
 ## Owner playtest
