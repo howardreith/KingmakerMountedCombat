@@ -11,6 +11,9 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("player action reports exact selection requirement", ReportsSelectionRequirement);
             runner.Run("player action accepts a complete eligible pair", AcceptsEligiblePair);
             runner.Run("player action reports every material pair rejection", ReportsMaterialPairRejections);
+            runner.Run("a recognized companion that is too small is refused for its size alone", RecognizedCompanionRefusedForSizeAlone);
+            runner.Run("an unrecognized companion still gets the ownership refusal", UnrecognizedCompanionKeepsOwnershipRefusal);
+            runner.Run("a recognized companion's size refusal never hides an unrelated refusal", SizeRefusalKeepsUnrelatedRefusals);
             runner.Run("player action admits an eligible combat Mount", AdmitsEligibleCombatMount);
             runner.Run("player action refuses combat Mount when paired adoption is ambiguous", RefusesCombatMountWithoutAdoption);
             runner.Run("player action refuses a second transition while one is in flight", RefusesSecondTransitionInFlight);
@@ -385,6 +388,59 @@ namespace KingmakerMountedCombat.Tests
                 "Exact transition result.",
                 feedback.ObserveAvailability(availability),
                 "A stable availability projection erased the operation result.");
+        }
+
+        // What the controller reports for a Medium dwarf whose own stock Bear is still Medium: no pair profile, so the
+        // rig surface and exact-pair flags are false as well.
+        private static MountedPlayerActionContext TooSmallCompanion()
+        {
+            var context = EligibleContext();
+            context.MountDisplayName = "Bear";
+            context.RecognizedOwnedMount = true;
+            context.MountProfileRefusal = MountedSizePolicy.Refusal("Bear", 4, 4);
+            context.ExactActiveOwnedSupportedMount = false;
+            context.RiderBodyProfileSupported = false;
+            context.MountIsStrictlyLarger = false;
+            return context;
+        }
+
+        private static void RecognizedCompanionRefusedForSizeAlone()
+        {
+            var availability = MountedPlayerActionEvaluator.Evaluate(TooSmallCompanion());
+            TestRunner.True(availability.IsVisible && !availability.IsEnabled && availability.Action == MountedPlayerActionKind.Mount,
+                "A companion that is too small lost its control or was admitted.");
+            TestRunner.True(availability.UnavailableReasons.Count == 1 && availability.UnavailableReasons[0] == MountedSizePolicy.Refusal("Bear", 4, 4),
+                "The size refusal was joined by a misleading reason: " + availability.Feedback);
+            TestRunner.True(availability.Feedback.Contains("Bear is Medium now") && availability.Feedback.Contains("Large or larger") &&
+                !availability.Feedback.Contains("own an exact") && !availability.Feedback.Contains("body rig") && !availability.Feedback.Contains("Polymorphed"),
+                "The refusal does not say what the companion is and what it must become: " + availability.Feedback);
+            // Growth alone reverses it, in place: nothing about the earlier refusal sticks.
+            var grown = TooSmallCompanion();
+            grown.MountProfileRefusal = MountedSizePolicy.Refusal("Bear", 4, 5);
+            grown.ExactActiveOwnedSupportedMount = true; grown.RiderBodyProfileSupported = true; grown.MountIsStrictlyLarger = true;
+            TestRunner.True(grown.MountProfileRefusal == null && MountedPlayerActionEvaluator.Evaluate(grown).IsEnabled, "A grown companion stayed refused.");
+        }
+
+        private static void UnrecognizedCompanionKeepsOwnershipRefusal()
+        {
+            var context = TooSmallCompanion();
+            context.RecognizedOwnedMount = false;
+            context.MountProfileRefusal = "Wolf is not a supported mount.";
+            var reasons = MountedPlayerActionEvaluator.Evaluate(context).UnavailableReasons;
+            TestRunner.True(reasons.Contains("Wolf is not a supported mount.") && reasons.Any(reason => reason.Contains("own an exact active supported mount")),
+                "An unsupported companion lost its identity refusal.");
+        }
+
+        private static void SizeRefusalKeepsUnrelatedRefusals()
+        {
+            var context = TooSmallCompanion();
+            context.MountIsAliveAndConscious = false;
+            context.LoadingTransitionOrCutscene = true;
+            context.ConflictingMountedRelationship = true;
+            var reasons = MountedPlayerActionEvaluator.Evaluate(context).UnavailableReasons;
+            TestRunner.True(reasons.Count == 4 && reasons.Any(reason => reason.Contains("alive and conscious")) &&
+                reasons.Any(reason => reason.Contains("loading")) && reasons.Any(reason => reason.Contains("conflicting")),
+                "A size refusal hid another refusal: " + string.Join(" | ", reasons));
         }
 
         private static MountedPlayerActionContext EligibleContext()

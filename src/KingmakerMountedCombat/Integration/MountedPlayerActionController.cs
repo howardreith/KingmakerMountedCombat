@@ -710,7 +710,11 @@ namespace KingmakerMountedCombat.Integration
             context.SmallRiderBodyMatch = SupportedMountedProfiles.MatchSmall(rider, mount, profile);
             context.RiderBodyProfileSupported = IsSupportedRiderBodySurface(rider, profile);
             context.ExactActiveOwnedSupportedMount = exactOwnership;
-            context.MountDisplayName = profile?.DisplayName;
+            // The species alone names the companion, so a pair that cannot ride now is still described by its own name.
+            var mountSpecies = SupportedMountedProfiles.Resolve(mount);
+            context.MountDisplayName = (profile ?? mountSpecies)?.DisplayName;
+            context.RecognizedOwnedMount = mountSpecies != null && mount != null && rider.Descriptor.Pet == mount &&
+                mount.Descriptor?.Master.Value == rider && mount.Descriptor.IsPet;
             context.MountProfileRefusal = SupportedMountedProfiles.DescribeRefusal(rider, mount);
             context.MountIsStrictlyLarger = riderState != null && mountState != null &&
                 (int)mountState.Size > (int)riderState.Size;

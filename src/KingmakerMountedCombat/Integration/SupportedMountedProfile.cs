@@ -14,12 +14,24 @@ namespace KingmakerMountedCombat.Integration
             : this(id, blueprintGuid, displayName, sourceAnchorName, sourceAnchorOffset, mountRootPositionOffset,
                 riderEulerOffset, riderPoseProfile, usesDiagnosticMammothOffsets,
                 usesDiagnosticMammothOffsets ? new PoseVector3(0f, 0f, 0f) : MountedRiderPoseProfiles.HorseAnimatedSeatCorrection,
-                !usesDiagnosticMammothOffsets, null) { }
+                !usesDiagnosticMammothOffsets, null, null) { }
+
+        // A bareback mount (the stock Bear and Boar): no saddle sample and no fixed offsets. The mount's measured back
+        // and the rider's own live legs give the seat, for a Medium body and for each declared Small rig alike.
+        private SupportedMountedProfile(string id, string blueprintGuid, string displayName, MountedRiderPoseProfile riderPoseProfile,
+            BarebackSeatProfile bareback, DeclaredSmallRiderBody smallRiderBody)
+            : this(id, blueprintGuid, displayName, (bareback ?? throw new ArgumentNullException(nameof(bareback))).AnchorBoneName,
+                new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), riderPoseProfile, false,
+                new PoseVector3(0f, 0f, 0f), false, smallRiderBody, bareback) { }
+        internal static SupportedMountedProfile MediumBareback(string id, string blueprintGuid, string displayName,
+            MountedRiderPoseProfile riderPoseProfile) =>
+            new SupportedMountedProfile(id, blueprintGuid, displayName, riderPoseProfile,
+                MountedRiderProfileCatalog.BarebackSeat(blueprintGuid), null);
 
         private SupportedMountedProfile(string id, string blueprintGuid, string displayName, string sourceAnchorName,
             PoseVector3 sourceAnchorOffset, PoseVector3 mountRootPositionOffset, PoseVector3 riderEulerOffset,
             MountedRiderPoseProfile riderPoseProfile, bool usesDiagnosticMammothOffsets,
-            PoseVector3 animatedSeatCorrection, bool usesAnimatedSaddle, DeclaredSmallRiderBody smallRiderBody)
+            PoseVector3 animatedSeatCorrection, bool usesAnimatedSaddle, DeclaredSmallRiderBody smallRiderBody, BarebackSeatProfile bareback)
         {
             Id = id ?? throw new ArgumentNullException(nameof(id));
             BlueprintGuid = blueprintGuid ?? throw new ArgumentNullException(nameof(blueprintGuid));
@@ -30,7 +42,7 @@ namespace KingmakerMountedCombat.Integration
             RiderPoseProfile = riderPoseProfile ?? throw new ArgumentNullException(nameof(riderPoseProfile));
             UsesDiagnosticMammothOffsets = usesDiagnosticMammothOffsets;
             AnimatedSeatCorrection = animatedSeatCorrection; UsesAnimatedSaddle = usesAnimatedSaddle;
-            SmallRiderBody = smallRiderBody;
+            SmallRiderBody = smallRiderBody; Bareback = bareback;
         }
         public string Id { get; }
         public string BlueprintGuid { get; }
@@ -44,6 +56,8 @@ namespace KingmakerMountedCombat.Integration
         public PoseVector3 AnimatedSeatCorrection { get; }
         public bool UsesAnimatedSaddle { get; }
         public DeclaredSmallRiderBody SmallRiderBody { get; }
+        // Set for the stock Bear and Boar. Such a profile has no animated saddle and no Small fixed seat.
+        public BarebackSeatProfile Bareback { get; }
         // MMR-01 (review R1-F12): the Horse seat settles on the rider's own still pose instead of the attachment frame's
         // sample (Domain/AnimatedSaddleCalibration.cs). Other animated-saddle profiles keep the attachment sample.
         public bool SettlesSeatFromIdlePose =>
@@ -55,9 +69,13 @@ namespace KingmakerMountedCombat.Integration
             // The anchor identity is native mount geometry. Every rider pose,
             // mechanics-root translation and animated seat correction is an
             // explicit independent Small calibration, supplied by declaration.
+            var bareback = MountedRiderProfileCatalog.BarebackSeat(declared.Body.MountBlueprintGuid);
+            if (bareback != null)
+                return new SupportedMountedProfile(declared.Body.ProfileId, declared.Body.MountBlueprintGuid, declared.MountDisplayName,
+                    declared.Pose, bareback, declared.Body);
             return new SupportedMountedProfile(declared.Body.ProfileId, declared.Body.MountBlueprintGuid,
                 declared.MountDisplayName, declared.MountAnchorName, new PoseVector3(0f, 0f, 0f), declared.MountRootOffset,
-                declared.RiderEulerOffset, declared.Pose, false, declared.AnimatedSeatCorrection, true, declared.Body);
+                declared.RiderEulerOffset, declared.Pose, false, declared.AnimatedSeatCorrection, true, declared.Body, null);
         }
     }
 
@@ -66,6 +84,11 @@ namespace KingmakerMountedCombat.Integration
         internal const string MammothBlueprintGuid = "e7aa96d15a45238438ae4cfb476f6bb9";
         internal const string HorseBlueprintGuid = "4016c7db400ab721ff125aef9e65e202";
         internal const string RidingDogBlueprintGuid = MountedRiderProfileCatalog.RidingDogBlueprintGuid;
+        // The stock companions' own pet units (AnimalCompanionUnitBear, AnimalCompanionUnitBoar), read from the installed
+        // 2.1.7b data. The exact unit decides: a wild animal, a summon or a lookalike has another blueprint.
+        internal const string BearBlueprintGuid = MountedRiderProfileCatalog.BearBlueprintGuid;
+        internal const string BoarBlueprintGuid = MountedRiderProfileCatalog.BoarBlueprintGuid;
+        internal const string SupportedMountNames = "Horse, Riding Dog, Mammoth, Bear and Boar";
         internal static readonly SupportedMountedProfile Mammoth = new SupportedMountedProfile(
             "medium-humanoid-mammoth-v1", MammothBlueprintGuid, "Mammoth", "Spine", new PoseVector3(0f, 0f, 0f),
             MountedRiderPoseProfiles.MediumHumanoidOnMammothMountRootPositionOffset, new PoseVector3(0f, 0f, 0f),
@@ -74,6 +97,10 @@ namespace KingmakerMountedCombat.Integration
             "medium-humanoid-horse-v1", HorseBlueprintGuid, "Horse", "Chest", new PoseVector3(0f, 0f, 0f),
             MountedRiderPoseProfiles.MediumHumanoidOnHorseMountRootPositionOffset, new PoseVector3(0f, 0f, 0f),
             MountedRiderPoseProfiles.MediumHumanoidOnHorse, false);
+        internal static readonly SupportedMountedProfile Bear = SupportedMountedProfile.MediumBareback(
+            MountedRiderProfileCatalog.MediumBearId, BearBlueprintGuid, "Bear", MountedRiderPoseProfiles.MediumHumanoidOnBear);
+        internal static readonly SupportedMountedProfile Boar = SupportedMountedProfile.MediumBareback(
+            MountedRiderProfileCatalog.MediumBoarId, BoarBlueprintGuid, "Boar", MountedRiderPoseProfiles.MediumHumanoidOnBoar);
         // Mount classification only (names, native controls, lifecycle). A Riding Dog is Medium, so it
         // carries only Small rigs, and each of those has its own declared profile below.
         private static readonly SupportedMountedProfile ridingDogClassification = new SupportedMountedProfile(
@@ -95,6 +122,8 @@ namespace KingmakerMountedCombat.Integration
         {
             if (profileId == Mammoth.Id) return Mammoth;
             if (profileId == Horse.Id) return Horse;
+            if (profileId == Bear.Id) return Bear;
+            if (profileId == Boar.Id) return Boar;
             var qualified = small.SingleOrDefault(profile => profile.Id == profileId);
             var privateDeclaration = privateCalibrationGate.ResolveProfileId(profileId);
             return qualified ?? (privateDeclaration == null ? null :
@@ -109,6 +138,8 @@ namespace KingmakerMountedCombat.Integration
             if (blueprintGuid == MammothBlueprintGuid) return Mammoth;
             if (blueprintGuid == HorseBlueprintGuid) return Horse;
             if (blueprintGuid == RidingDogBlueprintGuid) return ridingDogClassification;
+            if (blueprintGuid == BearBlueprintGuid) return Bear;
+            if (blueprintGuid == BoarBlueprintGuid) return Boar;
             return null;
         }
 
@@ -129,11 +160,12 @@ namespace KingmakerMountedCombat.Integration
             if (rider?.Descriptor?.State == null || mount?.Descriptor?.State == null)
             { refusal = "The rider or companion is unavailable."; return null; }
             if (mountProfile == null)
-            { refusal = (mount.CharacterName ?? "This companion") + " is not a supported mount. Supported mounts: Horse, Riding Dog and Mammoth."; return null; }
+            { refusal = (mount.CharacterName ?? "This companion") + " is not a supported mount. Supported mounts: " + SupportedMountNames + "."; return null; }
             if (rider.GetActivePolymorph() != null || mount.GetActivePolymorph() != null ||
                 rider.Descriptor.Body?.IsPolymorphed != false || mount.Descriptor.Body?.IsPolymorphed != false)
             { refusal = "A polymorphed rider or mount has no supported seat."; return null; }
-            refusal = MountedSizePolicy.Refusal((int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size);
+            // The effective size categories of the two live units decide, whatever gave the companion its size.
+            refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size);
             if (refusal != null) return null;
             if (rider.Descriptor.OriginalSize == Size.Medium && rider.Descriptor.State.Size == Size.Medium)
             {
@@ -164,6 +196,22 @@ namespace KingmakerMountedCombat.Integration
             if (result == null)
                 refusal = MountedRiderProfileCatalog.NoMeasuredSeatRefusal(mountProfile.DisplayName, observed?.SkeletonName);
             return result;
+        }
+
+        // Restoration only (save, area entry, travel, an event): the pair is exactly the saved one and only its current
+        // effective sizes refuse it. Null for everything else, including units whose native state is not available yet,
+        // which is a wait for the caller and never an expiry.
+        internal static string OrdinarySizeExpiry(UnitEntityData rider, UnitEntityData mount, string savedProfileId)
+        {
+            var riderState = rider?.Descriptor?.State; var mountState = mount?.Descriptor?.State;
+            if (riderState == null || mountState == null) return null;
+            var saved = ResolveProfileId(savedProfileId);
+            return MountedSizeExpiryPolicy.Describe(saved != null,
+                saved != null && string.Equals(saved.BlueprintGuid, mount.Blueprint?.AssetGuid, StringComparison.Ordinal),
+                ReferenceEquals(rider.Descriptor.Pet, mount) && ReferenceEquals(mount.Descriptor.Master.Value, rider) && mount.Descriptor.IsPet,
+                rider.GetActivePolymorph() != null || mount.GetActivePolymorph() != null ||
+                    rider.Descriptor.Body?.IsPolymorphed != false || mount.Descriptor.Body?.IsPolymorphed != false,
+                saved?.DisplayName, (int)rider.Descriptor.OriginalSize, (int)riderState.Size, (int)mountState.Size);
         }
 
         internal static SmallRiderBodyMatch MatchSmall(UnitEntityData rider, UnitEntityData mount, SupportedMountedProfile profile)

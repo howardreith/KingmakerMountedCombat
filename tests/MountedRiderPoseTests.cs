@@ -22,6 +22,14 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("supported Mammoth rider pose profile validates", SupportedProfileValidates);
             runner.Run("independent Horse rider pose profile validates", HorseProfileValidates);
             runner.Run("pose profile rejects duplicate bone ownership", ProfileRejectsDuplicateBones);
+            runner.Run("Bear and Boar bareback pose profiles validate with their own identities", BarebackPoseProfilesValidate);
+            runner.Run("a bareback back never narrows below its widest sample", BarebackBackNeverNarrows);
+            runner.Run("bareback hips rest one thigh thickness above the coat at every mount scale", BarebackHipsRestOnTheCoat);
+            runner.Run("bareback feet stay outside the coat on their own side at the bent leg length", BarebackFeetStayOutsideTheCoat);
+            runner.Run("bareback knees bend away from the coat for every rider and mount size", BarebackKneesStayOutsideTheCoat);
+            runner.Run("a bareback rider keeps its own height for the rules while the mount grows", BarebackAnchorKeepsRiderHeight);
+            runner.Run("the bareback rule position stays inside the mounted reach allowance", BarebackRulePositionWithinReachAllowance);
+            runner.Run("a bareback profile refuses unbounded or malformed measurements", BarebackProfileRefusesMalformedValues);
             runner.Run("pose cost evidence retains the latest cumulative average", PoseCostEvidenceRetainsLatestCumulativeAverage);
             runner.Run("stationary presentation phase coverage accepts LateUpdate only", StationaryPresentationPhaseCoverageAcceptsLateUpdateOnly);
             runner.Run("moving presentation phase coverage requires Update and LateUpdate", MovingPresentationPhaseCoverageRequiresBothPhases);
@@ -356,6 +364,144 @@ namespace KingmakerMountedCombat.Tests
                 (node, value) => node.Position = value,
                 (node, value) => node.Rotation = value,
                 (node, value) => node.Scale = value);
+        }
+
+        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack };
+        // Thigh plus shin in metres: Halfling, Gnome, a short Medium rig and a tall one. The model's own scale, then one and two size steps.
+        private static readonly float[] RiderLegs = { 0.324f, 0.465f, 0.62f, 0.90f };
+        private static readonly float[] MountScales = { 1f, 1f / 0.66f, 1f / (0.66f * 0.66f) };
+
+        private static void BarebackPoseProfilesValidate()
+        {
+            TestRunner.True(MountedRiderPoseProfiles.MediumHumanoidOnBear.Validate() == null && MountedRiderPoseProfiles.MediumHumanoidOnBoar.Validate() == null,
+                "A bareback pose profile is invalid.");
+            TestRunner.Equal("medium-humanoid-bear-v1", MountedRiderPoseProfiles.MediumHumanoidOnBear.Id, "The Bear pose identity moved.");
+            TestRunner.Equal("medium-humanoid-boar-v1", MountedRiderPoseProfiles.MediumHumanoidOnBoar.Id, "The Boar pose identity moved.");
+            TestRunner.True(!ReferenceEquals(MountedRiderPoseProfiles.MediumHumanoidOnBear, MountedRiderPoseProfiles.MediumHumanoidOnHorse) &&
+                !ReferenceEquals(MountedRiderPoseProfiles.MediumHumanoidOnBoar, MountedRiderPoseProfiles.MediumHumanoidOnMammoth),
+                "A bareback mount borrowed another mount's pose.");
+            TestRunner.Equal("Spine1_M", MountedRiderPoseProfiles.BearBack.AnchorBoneName, "The Bear's seat bone moved.");
+            TestRunner.Equal("MiddleTorso", MountedRiderPoseProfiles.BoarBack.AnchorBoneName, "The Boar's seat bone moved.");
+        }
+
+        private static void BarebackBackNeverNarrows()
+        {
+            foreach (var back in Backs)
+            {
+                Near(0f, back.HalfWidthAt(0f), 0.0001f, "The top of a back is not its centre line.");
+                Near(0f, back.HalfWidthAt(-1f), 0.0001f, "A point above the back has a width.");
+                var previous = 0f;
+                for (var depth = 0f; depth <= back.DeepestSample + 1f; depth += 0.01f)
+                {
+                    var width = back.HalfWidthAt(depth);
+                    TestRunner.True(width >= previous - 0.00001f && width <= 0.6f, "The back narrowed or left its measured width at depth " + depth);
+                    previous = width;
+                }
+                Near(back.HalfWidthAt(back.DeepestSample), back.HalfWidthAt(back.DeepestSample + 5f), 0.0001f, "The flank changed below its last sample.");
+            }
+        }
+
+        private static void BarebackHipsRestOnTheCoat()
+        {
+            var top = new PoseVector3(-0.02f, 1.17f, 0.11f);
+            foreach (var back in Backs) foreach (var leg in RiderLegs) foreach (var scale in MountScales)
+            {
+                var thigh = 0.52f * leg;
+                var hips = BarebackSeatSolver.HipCentre(back, top, thigh / scale);
+                Near(top.X, hips.X, 0.0001f, "The hips left the centre line.");
+                Near(top.Z, hips.Z, 0.0001f, "The hips slid along the back.");
+                // In metres the clearance is the rider's own, whatever the mount's scale.
+                Near(back.SeatPadFraction * thigh, (hips.Y - top.Y) * scale, 0.0001f, "The seat's clearance changed with the mount's size.");
+            }
+        }
+
+        private static void BarebackFeetStayOutsideTheCoat()
+        {
+            var top = new PoseVector3(0.01f, 1.2f, -0.2f);
+            foreach (var back in Backs) foreach (var leg in RiderLegs) foreach (var scale in MountScales)
+            {
+                var length = leg / scale;
+                var hips = BarebackSeatSolver.HipCentre(back, top, 0.52f * length);
+                foreach (var side in new[] { 1f, -1f })
+                {
+                    var hip = new PoseVector3(hips.X + side * 0.11f * length, hips.Y, hips.Z);
+                    var foot = BarebackSeatSolver.FootTarget(back, top, hip, side, length);
+                    Near(back.LegExtension * length, (foot - hip).Magnitude, 0.002f * length, "The leg is not at its bent length: leg " + leg + " scale " + scale);
+                    TestRunner.True(side * (foot.X - top.X) > 0f, "A foot crossed to the other side.");
+                    var coat = back.HalfWidthAt(top.Y - foot.Y);
+                    Near(coat + back.BootClearanceFraction * length, Math.Abs(foot.X - top.X), 0.0001f, "The foot is not on the coat with its boot's clearance.");
+                    TestRunner.True(foot.Y <= top.Y + 0.0001f, "A foot rose above the back.");
+                    Near(hip.Z + back.FootForwardFraction * length, foot.Z, 0.0001f, "The foot's forward placement changed.");
+                    var mirrored = BarebackSeatSolver.FootTarget(back, top, new PoseVector3(hips.X - side * 0.11f * length, hips.Y, hips.Z), -side, length);
+                    Near(foot.Y, mirrored.Y, 0.0001f, "The two legs differ.");
+                    Near(foot.X - top.X, -(mirrored.X - top.X), 0.0001f, "The two legs are not mirror images.");
+                }
+            }
+        }
+
+        private static void BarebackKneesStayOutsideTheCoat()
+        {
+            var top = new PoseVector3(0f, 1.2f, 0f);
+            foreach (var back in Backs) foreach (var leg in RiderLegs) foreach (var scale in MountScales)
+            {
+                var length = leg / scale;
+                var hips = BarebackSeatSolver.HipCentre(back, top, 0.52f * length);
+                var hip = new PoseVector3(hips.X + 0.11f * length, hips.Y, hips.Z);
+                var foot = BarebackSeatSolver.FootTarget(back, top, hip, 1f, length);
+                var solution = TwoBonePoseSolver.Solve(hip, foot, BarebackSeatSolver.KneeHint(back, hip, 1f, length), 0.52f * length, 0.48f * length);
+                TestRunner.True(!solution.TargetClamped, "A bareback leg was stretched past its reach.");
+                var knee = solution.Joint;
+                TestRunner.True(knee.X > hip.X && knee.Z > hip.Z, "The knee does not bend outward and forward: leg " + leg + " scale " + scale);
+                var coat = back.HalfWidthAt(top.Y - knee.Y);
+                TestRunner.True(knee.Y > top.Y || knee.X - top.X > coat, "The knee is inside the mount: leg " + leg + " scale " + scale +
+                    " knee " + knee.X + "," + knee.Y + " coat " + coat);
+            }
+        }
+
+        private static void BarebackAnchorKeepsRiderHeight()
+        {
+            foreach (var back in Backs) foreach (var leg in RiderLegs)
+            {
+                var thigh = 0.52f * leg;
+                foreach (var scale in MountScales)
+                {
+                    var anchor = BarebackSeatSolver.MechanicsAnchor(back, thigh / scale, leg / scale);
+                    Near(back.MechanicsSeat.X, anchor.X, 0.0001f, "The rule position left the declared seat.");
+                    Near(back.MechanicsSeat.Z, anchor.Z, 0.0001f, "The rule position left the declared seat.");
+                    // Metres below the declared seat: the rider's own standing hip height less its seat clearance, at every scale.
+                    Near(BarebackSeatSolver.StandingHipHeightPerLegLength * leg - back.SeatPadFraction * thigh,
+                        (back.MechanicsSeat.Y - anchor.Y) * scale, 0.0002f, "The rider's own height changed with the mount's size.");
+                }
+            }
+        }
+
+        private static void BarebackRulePositionWithinReachAllowance()
+        {
+            // MountedCombatSpatialPolicy admits a rider at most 0.75 m beyond the pair's own radius. Two size steps above the model.
+            foreach (var back in Backs)
+                TestRunner.True(Math.Sqrt(back.MechanicsSeat.X * back.MechanicsSeat.X + back.MechanicsSeat.Z * back.MechanicsSeat.Z) / (0.66 * 0.66) <=
+                    MountedCombatSpatialPolicy.MaximumNativeExecutorRadiusAdjustment - MountedCombatSpatialPolicy.RangeTolerance,
+                    "A bareback rider's rule position is too far from its mount's own position: " + back.AnchorBoneName);
+        }
+
+        private static void BarebackProfileRefusesMalformedValues()
+        {
+            var zero = new PoseVector3(0f, 0f, 0f); var knee = new PoseVector3(1f, 0.3f, 0.5f);
+            Func<Func<BarebackSeatProfile>, bool> refused = create => { try { create(); return false; } catch (ArgumentException) { return true; } };
+            TestRunner.True(refused(() => new BarebackSeatProfile(" ", zero, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "A nameless bone was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, zero, new[] { 0.1f, 0.2f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "A cross-section that does not start at the top was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, zero, new[] { 0f, 0.2f, 0.1f }, new[] { 0f, 0.2f, 0.3f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "An unordered cross-section was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, zero, new[] { 0f, 0.1f }, new[] { 0f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "Unmatched samples were accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, zero, new[] { 0f, 0.1f }, new[] { 0f, float.NaN }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "A width that is not a number was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 1.2f, 0.1f, 0.08f, knee)), "A leg stretched past its length was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, new PoseVector3(-1f, 0f, 0f))), "A knee bending into the mount was accepted.");
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", new PoseVector3(float.PositiveInfinity, 0f, 0f), zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, knee)), "An unbounded seat point was accepted.");
+            var back = MountedRiderPoseProfiles.BearBack;
+            Func<Action, bool> throws = action => { try { action(); return false; } catch (ArgumentException) { return true; } };
+            TestRunner.True(throws(() => BarebackSeatSolver.HipCentre(back, zero, 0f)) && throws(() => BarebackSeatSolver.HipCentre(back, zero, float.NaN)) &&
+                throws(() => BarebackSeatSolver.FootTarget(back, zero, zero, 0f, 0.8f)) && throws(() => BarebackSeatSolver.FootTarget(back, zero, zero, 1f, -0.8f)) &&
+                throws(() => BarebackSeatSolver.MechanicsAnchor(back, 0.4f, float.PositiveInfinity)) &&
+                throws(() => BarebackSeatSolver.KneeHint(back, new PoseVector3(float.NaN, 0f, 0f), 1f, 0.8f)), "The solver accepted an impossible rider.");
         }
 
         private static void Near(float expected, float actual, float tolerance, string message)

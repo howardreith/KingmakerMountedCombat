@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Domain
         public const int NativeSmallOrdinal = 3;
         public const int NativeHorseOrdinal = 5;
         public const string HorseBlueprintGuid = "4016c7db400ab721ff125aef9e65e202";
-        private const string ProfileIdPattern = "^small-[a-z0-9]+(?:-[a-z0-9]+)*-(?:horse|ridingdog)-v[1-9][0-9]*$";
+        private const string ProfileIdPattern = "^small-[a-z0-9]+(?:-[a-z0-9]+)*-(?:horse|ridingdog|bear|boar)-v[1-9][0-9]*$";
         private readonly string[] dollEquipment, currentEquipment, visualEquipment;
 
         // The ordinary rig-family declaration.
@@ -209,6 +209,39 @@ namespace KingmakerMountedCombat.Domain
         public const string TooSmallRefusal = "The mount must be at least one size category larger than its rider.";
         public static string Refusal(int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal) =>
             mountEffectiveSizeOrdinal > riderEffectiveSizeOrdinal ? null : TooSmallRefusal;
+
+        // The same verdict, worded for the player about a companion that is known and owned: what it is now and what
+        // it has to become. It names sizes only; it never blames ownership, the rider's body or a missing profile.
+        public static string Refusal(string mountName, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal)
+        {
+            if (Refusal(riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal) == null) return null;
+            var mount = string.IsNullOrWhiteSpace(mountName) ? "This companion" : "This " + mountName;
+            var needed = SizeName(riderEffectiveSizeOrdinal + 1);
+            return mount + " is " + SizeName(mountEffectiveSizeOrdinal) + " now. " + TooSmallRefusal + " It can carry this " +
+                SizeName(riderEffectiveSizeOrdinal) + " rider once it is " + needed + " or larger.";
+        }
+
+        private static readonly string[] SizeNames = { "Fine", "Diminutive", "Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan", "Colossal" };
+        public static string SizeName(int sizeOrdinal) =>
+            sizeOrdinal >= 0 && sizeOrdinal < SizeNames.Length ? SizeNames[sizeOrdinal] : sizeOrdinal < 0 ? "smaller than Fine" : "larger than Colossal";
+    }
+
+    // A saved, carried or retained pair is revalidated when its world is ready again. A pair whose two units, ownership
+    // and mount species are exactly the saved ones, but whose current effective sizes no longer allow riding (growth
+    // ended, a rider was enlarged or reduced), met ordinary play, not a damaged save: that rider stays on foot and
+    // nothing else is refused. Anything else that changed the profile keeps its strict rejection.
+    public static class MountedSizeExpiryPolicy
+    {
+        public const string RiderResizedRefusal = "A rider must currently be its own native Small or Medium size to have a supported seat.";
+
+        // Null when this is not an ordinary size expiry; otherwise the size reason, worded for the player.
+        public static string Describe(bool savedProfileKnown, bool savedProfileNamesThisMountSpecies, bool exactReciprocalOwnership,
+            bool riderOrMountPolymorphed, string mountName, int riderOriginalSizeOrdinal, int riderEffectiveSizeOrdinal, int mountEffectiveSizeOrdinal)
+        {
+            if (!savedProfileKnown || !savedProfileNamesThisMountSpecies || !exactReciprocalOwnership || riderOrMountPolymorphed) return null;
+            return MountedSizePolicy.Refusal(mountName, riderEffectiveSizeOrdinal, mountEffectiveSizeOrdinal) ??
+                (riderEffectiveSizeOrdinal != riderOriginalSizeOrdinal ? RiderResizedRefusal : null);
+        }
     }
 
     // Declaration is impossible without explicit independent pose/calibration

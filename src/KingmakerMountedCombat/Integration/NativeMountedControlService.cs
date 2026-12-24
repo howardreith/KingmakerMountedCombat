@@ -112,13 +112,13 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line. While mounted, your mount carries the charge and you make the charge attack; this takes a full-round action." },
                 { "KMC.Native.MountState.Name", "Mount / Dismount" },
                 { "KMC.Native.MountState.Description", "Mount your eligible companion, or dismount if you are already riding. Outside combat this is free. In combat it costs a Move action." },
-                { "KMC.Native.Mount.Description", "Select your active Horse or Mammoth. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },
+                { "KMC.Native.Mount.Description", "Select your own active companion: a Horse, Riding Dog, Mammoth, Bear or Boar that is at least one size category larger than you. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },
                 { "KMC.Native.Dismount.Name", "Dismount" },
                 { "KMC.Native.Dismount.Description", "Get off your companion. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order." },
                 { "KMC.Native.RiderPrimary.Name", "Rider Primary" },
                 { "KMC.Native.RiderPrimary.Description", "Make one mounted attack with your equipped melee or ranged weapon. Uses the rider's Standard action. In turn-based mode, use this on the rider's own turn. Private preview: mounted turn-based movement costs are not yet qualified." },
                 { "KMC.Native.MountPrimary.Name", "Mount Primary" },
-                { "KMC.Native.MountPrimary.Description", "Make one natural attack with your Horse or Mammoth, using its Standard action. In turn-based mode, select the companion on its own turn. You may then use its remaining legal actions. Private preview: mounted turn-based movement costs are not yet qualified." }
+                { "KMC.Native.MountPrimary.Description", "Make one natural attack with your mount, using its Standard action. In turn-based mode, select the companion on its own turn. You may then use its remaining legal actions. Private preview: mounted turn-based movement costs are not yet qualified." }
             };
 
         private List<BlueprintScriptableObject> blueprintList;

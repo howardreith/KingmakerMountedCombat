@@ -614,8 +614,11 @@ namespace KingmakerMountedCombat.Integration
             positionAnchorObject.hideFlags = HideFlags.HideAndDontSave;
             positionAnchor = positionAnchorObject.transform;
             positionAnchor.SetParent(mountView.transform, false);
-            positionAnchor.localPosition = mountView.transform.InverseTransformPoint(desiredWorldPosition) +
-                ToUnity(supportedProfile.MountRootPositionOffset);
+            // A bareback seat (Bear, Boar) takes nothing from the animated bone here: its anchor starts at the declared
+            // seat on the mount root's own frame, and ConfigureBarebackSeat lowers it by the rider's own standing height.
+            positionAnchor.localPosition = supportedProfile.Bareback != null
+                ? ToUnity(supportedProfile.Bareback.MechanicsSeat)
+                : mountView.transform.InverseTransformPoint(desiredWorldPosition) + ToUnity(supportedProfile.MountRootPositionOffset);
             positionAnchor.localRotation = Quaternion.identity;
             positionAnchor.localScale = Vector3.one;
 
@@ -632,7 +635,14 @@ namespace KingmakerMountedCombat.Integration
             poseComponentOwned = true;
             poseBaselineRestoreVerified = false;
             poseAdapter.Configure(riderView, supportedProfile.RiderPoseProfile);
-            if (supportedProfile.UsesAnimatedSaddle)
+            if (supportedProfile.Bareback != null)
+            {
+                poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
+                // The native merge repair belongs to the Small rigs, on every mount they ride.
+                if (supportedProfile.SmallRiderBody != null)
+                    smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
+            }
+            else if (supportedProfile.UsesAnimatedSaddle)
             {
                 // MMR-01 (review R1-F12): the attachment and settled seat samples are logged on every successful attachment.
                 var calibrationRider = rider?.UniqueId;
@@ -653,7 +663,7 @@ namespace KingmakerMountedCombat.Integration
             presentationConfigured = true;
             logger.Info("Rider presentation attached through an owned " + supportedProfile.DisplayName +
                 "-root mechanics lease and exact " + supportedProfile.RiderPoseProfile.Id + " procedural pose profile; animatedSeat=" +
-                supportedProfile.UsesAnimatedSaddle + ".");
+                supportedProfile.UsesAnimatedSaddle + "; barebackSeat=" + (supportedProfile.Bareback != null) + ".");
         }
 
         internal bool ReassertMountAiLeaseAfterNativeTurnBasedExit()

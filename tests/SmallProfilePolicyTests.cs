@@ -83,13 +83,97 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("every known preset rig has exactly one profile on each supported mount", () =>
             {
                 var races = new[] { "Halfling", "Gnome" }; var sexes = new[] { "Male", "Female" }; var builds = new[] { "", "_fat", "_thin" };
-                var mounts = new[] { DeclaredSmallRiderBody.HorseBlueprintGuid, MountedRiderProfileCatalog.RidingDogBlueprintGuid };
-                TestRunner.True(MountedRiderProfileCatalog.Small.Count == 24, "The Small matrix is not twelve rigs on two mounts.");
+                var mounts = new[] { DeclaredSmallRiderBody.HorseBlueprintGuid, MountedRiderProfileCatalog.RidingDogBlueprintGuid,
+                    MountedRiderProfileCatalog.BearBlueprintGuid, MountedRiderProfileCatalog.BoarBlueprintGuid };
+                TestRunner.True(MountedRiderProfileCatalog.Small.Count == 48, "The Small matrix is not twelve rigs on four mounts.");
                 foreach (var race in races) foreach (var sex in sexes) foreach (var build in builds) foreach (var mount in mounts)
                 {
                     var skeleton = sex + race + build;
                     TestRunner.True(MountedRiderProfileCatalog.Small.Count(profile => profile.Body.SkeletonName == skeleton && profile.Body.MountBlueprintGuid == mount && profile.Body.Gender == sex) == 1, "A preset rig lost its profile: " + skeleton);
                 }
+            });
+            runner.Run("the original twenty-four Small declarations keep their order and IDs", () =>
+            {
+                var original = new[] { "small-default-halfling-horse-v1", "small-halfling-female-horse-v1", "small-gnome-male-horse-v1", "small-gnome-female-horse-v1",
+                    "small-halfling-male-ridingdog-v1", "small-halfling-female-ridingdog-v1", "small-gnome-male-ridingdog-v1", "small-gnome-female-ridingdog-v1",
+                    "small-halfling-male-fat-horse-v1", "small-halfling-male-thin-horse-v1", "small-halfling-female-fat-horse-v1", "small-halfling-female-thin-horse-v1",
+                    "small-gnome-male-fat-horse-v1", "small-gnome-male-thin-horse-v1", "small-gnome-female-fat-horse-v1", "small-gnome-female-thin-horse-v1",
+                    "small-halfling-male-fat-ridingdog-v1", "small-halfling-male-thin-ridingdog-v1", "small-halfling-female-fat-ridingdog-v1", "small-halfling-female-thin-ridingdog-v1",
+                    "small-gnome-male-fat-ridingdog-v1", "small-gnome-male-thin-ridingdog-v1", "small-gnome-female-fat-ridingdog-v1", "small-gnome-female-thin-ridingdog-v1" };
+                TestRunner.True(MountedRiderProfileCatalog.Small.Take(24).Select(profile => profile.Body.ProfileId).SequenceEqual(original), "An original Small declaration moved.");
+                foreach (var profile in MountedRiderProfileCatalog.Small.Take(24))
+                    TestRunner.True(MountedRiderProfileCatalog.BarebackSeat(profile.Body.MountBlueprintGuid) == null &&
+                        (profile.MountAnchorName == "Chest" || profile.MountAnchorName == "UpperTorso"), "A Horse or Riding Dog seat became a bareback seat: " + profile.Body.ProfileId);
+            });
+            runner.Run("each Small rig has one Bear and one Boar profile on that animal's measured back", () =>
+            {
+                foreach (var species in new[] { new[] { MountedRiderProfileCatalog.BearBlueprintGuid, "Bear", "bear", "Spine1_M" },
+                    new[] { MountedRiderProfileCatalog.BoarBlueprintGuid, "Boar", "boar", "MiddleTorso" } })
+                {
+                    var own = MountedRiderProfileCatalog.Small.Where(profile => profile.Body.MountBlueprintGuid == species[0]).ToArray();
+                    TestRunner.True(own.Length == 12 && own.Select(profile => profile.Body.SkeletonName).Distinct().Count() == 12 &&
+                        own.All(profile => profile.MountDisplayName == species[1] && profile.MountAnchorName == species[3] &&
+                            profile.Body.ProfileId.EndsWith("-" + species[2] + "-v1") && profile.Pose.Id == profile.Body.ProfileId && profile.Pose.Validate() == null &&
+                            !profile.Body.HasExactFixturePins), "The " + species[1] + " rig matrix is incomplete.");
+                    TestRunner.True(ReferenceEquals(MountedRiderProfileCatalog.BarebackSeat(species[0]),
+                        species[1] == "Bear" ? MountedRiderPoseProfiles.BearBack : MountedRiderPoseProfiles.BoarBack), "A species lost its own back.");
+                    foreach (var profile in own)
+                        foreach (var mountSize in new[] { 4, 5, 6 })
+                        {
+                            // One stable identity for every legal mount size: growth never changes the saved profile.
+                            var rig = Observation(); rig.RaceGuid = profile.Body.RaceGuid; rig.Gender = profile.Body.Gender; rig.SkeletonName = profile.Body.SkeletonName;
+                            rig.MountBlueprintGuid = species[0]; rig.MountSizeOrdinal = mountSize;
+                            TestRunner.True(MountedRiderProfileCatalog.Small.Count(other => other.Body.Refusal(rig) == null) == 1 && profile.Body.Refusal(rig) == null,
+                                "A rig has no single profile at mount size " + mountSize + ": " + profile.Body.ProfileId);
+                        }
+                }
+                TestRunner.True(MountedRiderProfileCatalog.BarebackSeat(DeclaredSmallRiderBody.HorseBlueprintGuid) == null &&
+                    MountedRiderProfileCatalog.BarebackSeat("e7aa96d15a45238438ae4cfb476f6bb9") == null && MountedRiderProfileCatalog.BarebackSeat(null) == null,
+                    "A saddled or unknown mount was given a bareback seat.");
+            });
+            runner.Run("the stock Bear and Boar are named by their exact pet units", () =>
+            {
+                TestRunner.Equal("a207eff7953731b44acf1a3fa4354c2d", MountedRiderProfileCatalog.BearBlueprintGuid, "The Bear's pet unit moved.");
+                TestRunner.Equal("3eb6ad60c8b9fe34fafa32e1f429ff5b", MountedRiderProfileCatalog.BoarBlueprintGuid, "The Boar's pet unit moved.");
+                // The companion selection features that create those pets are other objects and never name a mount.
+                foreach (var feature in new[] { "f6f1cdcc404f10c4493dc1e51208fd6f", "afb817d80b843cc4fa7b12289e6ebe3d" })
+                    TestRunner.True(MountedRiderProfileCatalog.BarebackSeat(feature) == null, "A selection feature was taken for a pet unit.");
+            });
+            runner.Run("only the effective size categories reverse the size verdict", () =>
+            {
+                // The whole table: a Medium rider (4) and a Small rider (3) against every mount size.
+                foreach (var rider in new[] { 3, 4 })
+                    for (var mount = 0; mount <= 8; mount++)
+                        TestRunner.True((MountedSizePolicy.Refusal(rider, mount) == null) == (mount > rider) &&
+                            (MountedSizePolicy.Refusal("Boar", rider, mount) == null) == (mount > rider), "Size verdict differs: rider " + rider + " mount " + mount);
+                var equal = MountedSizePolicy.Refusal("Boar", 4, 4);
+                TestRunner.True(equal.Contains("This Boar is Medium now") && equal.Contains(MountedSizePolicy.TooSmallRefusal) && equal.Contains("Medium rider") &&
+                    equal.Contains("Large or larger"), "The refusal does not name the sizes: " + equal);
+                TestRunner.True(MountedSizePolicy.Refusal("Bear", 3, 3).Contains("Small rider once it is Medium or larger") &&
+                    MountedSizePolicy.Refusal(null, 4, 3).StartsWith("This companion is Small now"), "The refusal names the wrong sizes.");
+                // A body's drawn scale is not a size: the same rig at another avatar scale is refused as a rig, never resized into a verdict.
+                var drawn = Observation(); drawn.MountSizeOrdinal = 3; drawn.AvatarLocalScale = new PoseVector3(3f, 3f, 3f);
+                TestRunner.True(Declaration().Refusal(drawn) != null, "A larger drawing of the mount's rider changed the size verdict.");
+            });
+            runner.Run("a restored pair refused by its sizes alone is ordinary play, and every other change stays strict", () =>
+            {
+                // The exact saved pair (known profile, same mount species, exact ownership, no polymorph), Medium rider.
+                var ended = MountedSizeExpiryPolicy.Describe(true, true, true, false, "Boar", 4, 4, 4);
+                TestRunner.True(ended == MountedSizePolicy.Refusal("Boar", 4, 4) && ended.Contains("This Boar is Medium now"), "Ended growth is not described by size: " + ended);
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 5, 5) == MountedSizePolicy.Refusal("Bear", 5, 5),
+                    "An enlarged rider on an equal mount is not a size expiry.");
+                // A Small rider enlarged to Medium on a Large mount: the sizes still differ, but the rider is not its native size.
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 3, 4, 5) == MountedSizeExpiryPolicy.RiderResizedRefusal &&
+                    MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 3, 5) == MountedSizeExpiryPolicy.RiderResizedRefusal,
+                    "A resized rider is not an ordinary expiry.");
+                // Nothing expired: the caller keeps whatever else it found.
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(true, true, true, false, "Bear", 4, 4, 5) == null &&
+                    MountedSizeExpiryPolicy.Describe(true, true, true, false, "Boar", 3, 3, 4) == null, "A legal pair was called expired.");
+                // Identity stays strict: an unknown profile, another species, changed ownership or a polymorph is never excused by size.
+                TestRunner.True(MountedSizeExpiryPolicy.Describe(false, true, true, false, "Boar", 4, 4, 4) == null &&
+                    MountedSizeExpiryPolicy.Describe(true, false, true, false, "Boar", 4, 4, 4) == null &&
+                    MountedSizeExpiryPolicy.Describe(true, true, false, false, "Boar", 4, 4, 4) == null &&
+                    MountedSizeExpiryPolicy.Describe(true, true, true, true, "Boar", 4, 4, 4) == null, "A changed identity was excused as a size expiry.");
             });
             runner.Run("an unknown rig or a build suffix is never matched by a nearby declaration", () =>
             {
@@ -190,6 +274,10 @@ namespace KingmakerMountedCombat.Tests
             {
                 TestRunner.True(MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-horse-v1") &&
                     MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-mammoth-v1") &&
+                    MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-bear-v1") &&
+                    MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-boar-v1") &&
+                    !MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-wolf-v1") &&
+                    !MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-bear-v2") &&
                     !MountedRiderProfileCatalog.IsSupportedArchiveProfile("small-humanoid-horse-v1") &&
                     !MountedRiderProfileCatalog.IsSupportedArchiveProfile("MEDIUM-HUMANOID-HORSE-V1") &&
                     !MountedRiderProfileCatalog.IsSupportedArchiveProfile(null), "Versioned profile policy widened.");

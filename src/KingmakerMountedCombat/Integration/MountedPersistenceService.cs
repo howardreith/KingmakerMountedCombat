@@ -980,7 +980,10 @@ namespace KingmakerMountedCombat.Integration
             var result = relationship.RestoreSavedPair(riders[0], mounts[0], data.ProfileId);
             if (!result.Succeeded)
             {
-                Report("Saved relationship was not eligible: " + string.Join("; ", result.Errors));
+                // Size alone (growth ended, a resized rider) is named as such; the rider is on foot either way.
+                var sizeExpiry = SupportedMountedProfiles.OrdinarySizeExpiry(riders[0], mounts[0], data.ProfileId);
+                Report(sizeExpiry != null ? "On foot after loading: " + sizeExpiry + " Mount again when the size allows."
+                    : "Saved relationship was not eligible: " + string.Join("; ", result.Errors));
                 return;
             }
             controls.RestorePersistentSlots(data.Slots, true);

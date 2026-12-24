@@ -33,6 +33,8 @@ namespace UnityEngine
         public static Vector3 one => new Vector3(1f, 1f, 1f);
         public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
         public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x, a.y - b.y, a.z - b.z);
+        public static Vector3 operator *(float scale, Vector3 a) => new Vector3(a.x * scale, a.y * scale, a.z * scale);
+        public static Vector3 operator *(Vector3 a, float scale) => new Vector3(a.x * scale, a.y * scale, a.z * scale);
         public static float Distance(Vector3 a, Vector3 b) { var d = a - b; return (float)Math.Sqrt(d.x * d.x + d.y * d.y + d.z * d.z); }
         public override string ToString() => "(" + x + "," + y + "," + z + ")";
     }
@@ -455,6 +457,7 @@ namespace KingmakerMountedCombat.Integration
         public PoseVector3 SourceAnchorOffset, RiderEulerOffset, MountRootPositionOffset, AnimatedSeatCorrection;
         public MountedRiderPoseProfile RiderPoseProfile;
         public DeclaredSmallRiderBody SmallRiderBody;
+        public BarebackSeatProfile Bareback;
         /* SETTLED_SEAT */
     }
 
@@ -495,6 +498,12 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_REST */
         /* ADAPTER_NOTIFY */
         /* ADAPTER_SCALE */
+        /* ADAPTER_BAREBACK_CONFIGURE */
+        /* ADAPTER_MOUNT_SCALE */
+        /* ADAPTER_THIGH_LENGTH */
+        /* ADAPTER_LEG_LENGTH */
+        /* ADAPTER_BAREBACK_ANCHOR */
+        /* ADAPTER_BAREBACK_SEAT */
         /* ADAPTER_DECONFIGURE */
         /* ADAPTER_UPDATE */
         /* ADAPTER_LATE_UPDATE */
@@ -647,6 +656,25 @@ internal static class Program
         SourceAnchorName = "Spine", MountRootPositionOffset = MountedRiderPoseProfiles.MediumHumanoidOnMammothMountRootPositionOffset,
         UsesDiagnosticMammothOffsets = true, UsesAnimatedSaddle = false, RiderPoseProfile = MountedRiderPoseProfiles.MediumHumanoidOnMammoth
     };
+
+    // Production profile values of the stock Bear (SupportedMountedProfiles.Bear and a declared Small rig on it).
+    private static KingmakerMountedCombat.Integration.SupportedMountedProfile Bear(bool small = false) => new KingmakerMountedCombat.Integration.SupportedMountedProfile
+    {
+        Id = small ? "small-halfling-male-bear-v1" : "medium-humanoid-bear-v1", BlueprintGuid = MountedRiderPoseProfiles.BearBlueprintGuid, DisplayName = "Bear",
+        SourceAnchorName = MountedRiderPoseProfiles.BearBack.AnchorBoneName, UsesAnimatedSaddle = false, Bareback = MountedRiderPoseProfiles.BearBack,
+        RiderPoseProfile = small ? MountedRiderPoseProfiles.BarebackPose("small-halfling-male-bear-v1") : MountedRiderPoseProfiles.MediumHumanoidOnBear,
+        SmallRiderBody = small ? new KingmakerMountedCombat.Integration.DeclaredSmallRiderBody() : null
+    };
+
+    // A rider whose hip joints are on opposite sides of its pelvis, as a real rig's are (the bareback seat centres their midpoint).
+    private const float BarebackThigh = 0.45f, BarebackShin = 0.40f, BarebackHipDrop = 0.10f;
+    private static Rider NewStraddlingRider(string id, MountedRiderPoseProfile profile, Vector3 root, float pelvisHeight)
+    {
+        var rider = NewRider(id, profile, root, pelvisHeight);
+        rider.Pelvis.GetChild(0).localPosition = new Vector3(-0.1f, -BarebackHipDrop, 0f);
+        rider.Pelvis.GetChild(1).localPosition = new Vector3(0.1f, -BarebackHipDrop, 0f);
+        return rider;
+    }
 
     private static readonly PoseVector3 SmallCorrection = new PoseVector3(0f, -0.05f, 0.02f);
 
@@ -1405,6 +1433,74 @@ internal static class Program
             Engine.EndOfFrame();
             return mammothFollows && smallFixed && KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 &&
                 Adapters(smallRider.Unit.View.gameObject) == 0;
+        });
+
+        Check("bareback Bear: the seat rides on the spine bone with the rider's own clearance, and nothing is taken from the mounting frame", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack;
+            var expectedAnchor = U(BarebackSeatSolver.MechanicsAnchor(back, BarebackThigh, BarebackThigh + BarebackShin));
+            var clearance = new Vector3(0f, back.SeatPadFraction * BarebackThigh, 0f);
+            var seats = new List<Vector3>(); var anchors = new List<Vector3>(); var ok = true;
+            // Three mounts of the same pair: the bone at rest, the bone mid-swing, and the rider in a high cast pose.
+            foreach (var attempt in new[] { new[] { 0f, 0f, 0f, 0.95f }, new[] { 0.3f, 0.4f, -0.2f, 0.95f }, new[] { 0f, 0f, 0f, 1.30f } })
+            {
+                var bear = NewMount("bear-" + seats.Count, back.AnchorBoneName, mountRoot);
+                var displaced = ChestLocal + new Vector3(attempt[0], attempt[1], attempt[2]);
+                bear.Chest.localPosition = displaced;
+                var rider = NewStraddlingRider("rider-bear-" + seats.Count, MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), attempt[3]);
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, bear.Unit, Bear());
+                runtime.AttachPresentation(PairOf(rider, bear));
+                anchors.Add(rider.Unit.View.transform.parent.localPosition);
+                // The bone returns to rest; the animator writes whatever pelvis height it likes.
+                bear.Chest.localPosition = ChestLocal;
+                var pelvis = Frames(runtime, rider.Pelvis, new[] { attempt[3], 0.80f });
+                seats.Add(pelvis);
+                var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);
+                ok &= Near(hips, bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone) + clearance);
+                // A stride moves the bone: the seat follows it exactly, in the same frame.
+                bear.Chest.localPosition = ChestLocal + new Vector3(0.05f, -0.11f, 0.02f);
+                var stride = Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+                ok &= Near(stride, pelvis + new Vector3(0.05f, -0.11f, 0.02f));
+                var text = KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.FormatSeatCalibration(runtime.PoseAdapter);
+                ok &= text.StartsWith("bareback;observedSeatFromSource=<not-measured>;backTopMountLocal=", StringComparison.Ordinal) &&
+                    !runtime.PoseAdapter.SeatCalibrationSettles && runtime.PoseAdapter.IsHealthy && runtime.PoseAdapter.HarnessLegWrites >= 6 &&
+                    KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 && SeatLines(rider.Unit.UniqueId).Count == 0;
+                runtime.RestorePresentation(PairOf(rider, bear));
+                Engine.EndOfFrame();
+                // Dismounting returns the pelvis to the animation pose it had when it was mounted.
+                ok &= Adapters(rider.Unit.View.gameObject) == 0 && Near(rider.Pelvis.localPosition, new Vector3(0f, attempt[3], 0f));
+            }
+            Console.WriteLine("  anchors=" + string.Join(" ", anchors) + " expected=" + expectedAnchor + " seats=" + string.Join(" ", seats));
+            return ok && anchors.All(anchor => Near(anchor, expectedAnchor)) && seats.All(seat => Near(seat, seats[0]));
+        });
+
+        Check("bareback Bear: a grown mount keeps the rider's own size, clearance and height, and a Small rig gets its merge repair", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack;
+            var bear = NewMount("bear-grow", back.AnchorBoneName, mountRoot);
+            var rider = NewStraddlingRider("rider-bear-grow", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+            var runtime = NewRuntime();
+            runtime.Seed(rider.Unit, bear.Unit, Bear(true));
+            runtime.AttachPresentation(PairOf(rider, bear));
+            var anchor = rider.Unit.View.transform.parent;
+            Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+            var repaired = KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 1;
+            var before = Near(anchor.localScale, Vector3.one) &&
+                Near(anchor.localPosition, U(BarebackSeatSolver.MechanicsAnchor(back, BarebackThigh, BarebackThigh + BarebackShin)));
+            // Native growth by one size category: the view's scale becomes 1/0.66.
+            const float grown = 1f / 0.66f;
+            bear.Root.localScale = new Vector3(grown, grown, grown);
+            var pelvis = Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+            var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);
+            var after = Near(anchor.localScale, new Vector3(1f / grown, 1f / grown, 1f / grown)) &&
+                Near(anchor.localPosition, U(BarebackSeatSolver.MechanicsAnchor(back, BarebackThigh / grown, (BarebackThigh + BarebackShin) / grown))) &&
+                Near(hips, bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone) + new Vector3(0f, back.SeatPadFraction * BarebackThigh / grown, 0f));
+            Console.WriteLine("  repaired=" + repaired + " before=" + before + " after=" + after + " anchor=" + anchor.localPosition + " scale=" + anchor.localScale);
+            runtime.RestorePresentation(PairOf(rider, bear));
+            Engine.EndOfFrame();
+            return repaired && before && after && KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 &&
+                Adapters(rider.Unit.View.gameObject) == 0;
         });
 
         Console.WriteLine("TOTAL PASS=" + pass + " FAIL=" + fail);
