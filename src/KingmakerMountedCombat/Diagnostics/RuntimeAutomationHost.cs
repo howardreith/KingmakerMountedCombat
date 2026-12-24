@@ -688,7 +688,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     if (IsCavalierIsolatedColdScenario(request.Scenario))
                     {
-                        coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
+                        // An ending that already waits for a plan's one save is only continued (RuntimeAutomationHost.BearBoarSave.cs).
+                        if (!runEnding) coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
                         FinishCavalierIsolatedCold();
                         return;
                     }
@@ -2427,7 +2428,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
                 FinishCavalierIsolatedCold();
-                if (completed) return;
+                // No result and no quit while a plan's one save is still outstanding: the finish goes on with the next update.
+                if (completed || OnlyFinish) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {

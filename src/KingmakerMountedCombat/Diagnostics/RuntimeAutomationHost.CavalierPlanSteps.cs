@@ -48,7 +48,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -101,6 +101,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     // Bear and Boar: the seat of each named rider, measured and rendered (RuntimeAutomationHost.BarebackPlan.cs).
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
                     return PlanFrames(0);
+                // Bear and Boar: the plan's last step writes the one guarded Manual (RuntimeAutomationHost.BearBoarSave.cs).
+                case "save": return PlanSave(game, graph, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }

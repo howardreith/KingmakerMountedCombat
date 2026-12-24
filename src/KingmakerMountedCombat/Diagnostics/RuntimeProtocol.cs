@@ -102,6 +102,16 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool PartyTurns(string run) => run == "cav03-party-cold-03" || run == "cav03-party-cold-04";
         internal static string PartyProducer(string run) => run == "cav03-party-cold-01" || run == "cav03-party-cold-03" ? "cav03-party-save-01" :
             run == "cav03-party-cold-02" || run == "cav03-party-cold-04" ? "cav03-party-save-02" : null;
+        // Bear and Boar: a plan named bearboar-<animal>-save... ends in the one step save and writes one guarded Manual; each run of
+        // bearboar-cold loads the Manual of exactly its one plan run (the same number, with an optional letter b to d for a further load).
+        internal const string BearBoarColdScenario = "bearboar-cold";
+        internal static bool BearBoarWriter(string run) => run != null && Regex.IsMatch(run, "^cav0[78]-plan-bearboar-(bear|boar)-save[a-z]*-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static string BearBoarProducer(string run)
+        {
+            var match = run == null ? null : Regex.Match(run, "^(cav0[78])-bearboar-cold-((bear|boar)-save[a-z]*-0[1-4])[b-d]?$", RegexOptions.CultureInvariant);
+            return match != null && match.Success ? match.Groups[1].Value + "-plan-bearboar-" + match.Groups[2].Value : null;
+        }
+        internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -112,7 +122,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The Bear and Boar plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
             if (run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
                 run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02" ||
-                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-bearboar-(bear|boar)(-(small|rigs|bodies|fight))?-0[1-4]$"))
+                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-bearboar-(bear|boar)(-[a-z]+)?-0[1-4]$"))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
             return source?.ProducerRunId == "cav02-foundation-horse-01" &&
@@ -153,7 +163,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
         }
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || IsCavalierCombatScenario(scenario);
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || scenario == BearBoarColdScenario || IsCavalierCombatScenario(scenario);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -322,6 +332,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public CavalierColdSource CavalierCold { get; set; }
         public CavalierPlanSelection CavalierPlan { get; set; }
         public bool ShouldSerializeCavalierPlan() => CavalierPlan != null;
+        // Only for bearboar-cold: whom the save run recorded, the wait after the load and the outcome its reader expects.
+        public BearBoarColdSelection BearBoarCold { get; set; }
+        public bool ShouldSerializeBearBoarCold() => BearBoarCold != null;
         // Closed owner-seed stock Mammoth source for positive P07 removal. Its
         // producer is qualified independently; this flag cannot relabel Working.
         public bool? OwnerStockRemoval { get; set; }
@@ -751,7 +764,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var partyReload = Scenario == PartyCold;
             if (partyReload && (PartyProducer(RunId) == null || CavalierCold?.ProducerRunId != PartyProducer(RunId)))
                 errors.Add("Party cold source");
-            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload));
+            // Bear and Boar cold run: its own leaf, its one producer and its selection (RuntimeAutomationHost.BearBoarCold.cs).
+            var bearBoarReload = Scenario == BearBoarColdScenario;
+            if (bearBoarReload != (BearBoarCold != null)) errors.Add("Only the Bear and Boar cold run carries its selection.");
+            if (bearBoarReload) errors.AddRange(BearBoarColdSelection.Errors(this));
+            else if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
@@ -1587,6 +1604,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string ChargeLeaf = "Manual_2_KMC_CAV_CHARGE.zks";
         internal const string PartyName = "KMC_CAV_PARTY";
         internal const string PartyLeaf = "Manual_2_KMC_CAV_PARTY.zks";
+        internal const string BearBoarName = "KMC_BEARBOAR";
+        internal const string BearBoarLeaf = "Manual_2_KMC_BEARBOAR.zks";
         public string ChargeTargetId { get; set; }
         public const string SpentLeaf = "Manual_2_KMC_CAV_SPENT.zks";
         public const string SpentName = "KMC_CAV_SPENT";
