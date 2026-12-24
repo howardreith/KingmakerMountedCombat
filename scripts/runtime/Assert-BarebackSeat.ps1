@@ -46,7 +46,7 @@ Case 'mounted again when the size returns' {
     $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile
     $first = Get-BarebackSeat $Run 'rest'
     # The same seat as the first mount: nothing is taken from the frame of mounting.
-    foreach ($axis in 'x','y','z') { if ([Math]::Abs([double]$row.seat.hips.$axis - [double]$first.seat.hips.$axis) -gt 0.04) { throw "The second seat differs from the first by $([double]$row.seat.hips.$axis - [double]$first.seat.hips.$axis) on $axis." } }
+    Assert-BarebackSameSeat $first $row
     if ($row.pair.id -ceq $first.pair.id -and $row.pair.generation -eq $first.pair.generation) { throw 'The second mount reused the ended pair.' }
     if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true) { throw 'The ordinary dismount did not end the plan on foot.' }
     if ((Get-KmcPlanRow $Run 'release').result.released -cne $row.companion.id -or $Run.finish.mounted -ne 0) { throw 'The disposable companion was not released at the end.' }

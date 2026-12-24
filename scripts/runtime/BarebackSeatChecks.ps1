@@ -86,3 +86,14 @@ function Get-BarebackSmallProfile($Row, [string]$Species) {
     if ([string]$Row.rig.skeleton -cnotmatch '^(Male|Female)(Halfling|Gnome)(?:_(fat|thin))?$') { throw "Unknown Small skeleton $($Row.rig.skeleton)." }
     return 'small-' + $Matches[2].ToLowerInvariant() + '-' + $Matches[1].ToLowerInvariant() + $(if ($Matches[3]) { '-' + $Matches[3] }) + '-' + $Species.ToLowerInvariant() + '-v1'
 }
+
+function Assert-BarebackSameSeat {
+    # The game pitches the animal's model to the ground it stands on, so the same seat is a different place over the
+    # unit's root on a different slope. What must repeat is the rule position and where the hips sit over the back.
+    param($First, $Second)
+    foreach ($axis in 'x','y','z') {
+        if ([Math]::Abs([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis) -gt 0.005) { throw "The second rule position differs from the first by $([Math]::Round([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis, 4)) on $axis." }
+        $one = [double]$First.seat.hips.$axis - [double]$First.seat.declaredSeatTop.$axis; $two = [double]$Second.seat.hips.$axis - [double]$Second.seat.declaredSeatTop.$axis
+        if ([Math]::Abs($two - $one) -gt 0.01) { throw "The second seat sits $([Math]::Round($two - $one, 4)) away from the first on $axis, measured from the back." }
+    }
+}

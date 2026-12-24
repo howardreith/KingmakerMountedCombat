@@ -35,6 +35,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Set when a plan's injected companion is a bareback mount: only then is a mounted pair measured between observations.
         private bool planSeatArmed;
         private bool planSeatCaptureActive;
+        private int planSeatSharpRenders;
         // How many renders earlier observations have already reported: the next one also reports the moving frames before it.
         private int planSeatShotsReported;
         private PlanSeatWatch planSeatWatch;
@@ -398,8 +399,32 @@ namespace KingmakerMountedCombat.Diagnostics
             var runner = UnityModManager.UI.Instance;
             if (runner == null) throw new InvalidOperationException("No end-of-frame runner for a seat render");
             planSeatCaptureActive = true;
+            // The camera the fixture moves close is the game's own, and its depth of field blurs a seat at arm's length. The picture a player sees keeps it.
+            var restore = ordinaryCamera ? null : PlanSharpCamera();
             runner.StartCoroutine(Sprint5Fixture.Capture(request.EvidenceRoot, planSeatShots, "bareback-" + name, focus, rider, mount, yaw, height, distance, fieldOfView,
-                () => planSeatCaptureActive = false, look, frameRider ? 0.03f : 0.004f, frameRider, true, ordinaryCamera));
+                () => { restore?.Invoke(); planSeatCaptureActive = false; }, look, frameRider ? 0.03f : 0.004f, frameRider, true, ordinaryCamera));
+        }
+
+        // Diagnostic renders only. Returns what puts the setting back, or null when there was nothing to switch off. Read by name so that the mod
+        // gains no reference to the game's post-processing assembly.
+        private Action PlanSharpCamera()
+        {
+            try
+            {
+                var camera = Game.GetCamera();
+                var behaviour = camera == null ? null : camera.GetComponent("PostProcessingBehaviour");
+                var profile = behaviour?.GetType().GetField("profile")?.GetValue(behaviour);
+                var model = profile?.GetType().GetField("depthOfField")?.GetValue(profile);
+                var enabled = model?.GetType().GetProperty("enabled");
+                if (enabled == null || !(bool)enabled.GetValue(model, null)) return null;
+                enabled.SetValue(model, false, null);
+                planSeatSharpRenders++;
+                return () => enabled.SetValue(model, true, null);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         private IEnumerator PlanSeatShotAndWait(string name, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount, float yaw, float height, float distance, float fieldOfView,
@@ -445,6 +470,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
             result["sinceLast"] = planSeatWatch?.Report();
+            result["sharpRenders"] = planSeatSharpRenders;
             planSeatWatch = null;
             var first = planSeatShotsReported;
             planSeatShotsReported = planSeatShots.Count;

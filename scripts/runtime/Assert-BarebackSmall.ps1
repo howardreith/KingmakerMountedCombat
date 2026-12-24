@@ -42,7 +42,7 @@ Case 'on foot when the rider is enlarged' {
 Case 'mounted again at its own size' {
     $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Small'); Assert-BarebackSeated $row 'reseat' (Get-BarebackSmallProfile $row $Species)
     $first = Get-BarebackSeat $Run 'rest'
-    foreach ($axis in 'x','y','z') { if ([Math]::Abs([double]$row.seat.hips.$axis - [double]$first.seat.hips.$axis) -gt 0.04) { throw "The second seat differs from the first by $([double]$row.seat.hips.$axis - [double]$first.seat.hips.$axis) on $axis." } }
+    Assert-BarebackSameSeat $first $row
     if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true) { throw 'The ordinary dismount failed.' }
 }
 Case 'two more Small rigs on the same companion' {
