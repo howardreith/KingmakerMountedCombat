@@ -429,7 +429,11 @@ namespace KingmakerMountedCombat.Tests
                 {
                     var hip = new PoseVector3(hips.X + side * 0.11f * length, hips.Y, hips.Z);
                     var foot = BarebackSeatSolver.FootTarget(back, top, hip, side, length, 0.4f * length);
-                    Near(back.LegExtension * length, (foot - hip).Magnitude, 0.002f * length, "The leg is not at its bent length: leg " + leg + " scale " + scale);
+                    // The shortest leg on a Huge back can already be past its bent length at the very top of the coat: it is straighter there,
+                    // but still within its own reach, so nothing is stretched or clamped. Everywhere else it is exactly at the bent length.
+                    var reach = (foot - hip).Magnitude;
+                    if (foot.Y > top.Y - 0.00001f) TestRunner.True(scale > 2f && reach >= back.LegExtension * length - 0.0001f && reach < 0.99f * length, "A leg at the top of the coat is out of reach: leg " + leg + " scale " + scale);
+                    else Near(back.LegExtension * length, reach, 0.002f * length, "The leg is not at its bent length: leg " + leg + " scale " + scale);
                     TestRunner.True(side * (foot.X - top.X) > 0f, "A foot crossed to the other side.");
                     var coat = back.HalfWidthAt(top.Y - foot.Y + back.SoleDropFraction * 0.4f * length);
                     Near(coat + back.BootClearanceFraction * length, Math.Abs(foot.X - top.X), 0.0001f, "The foot is not on the coat with its boot's clearance.");

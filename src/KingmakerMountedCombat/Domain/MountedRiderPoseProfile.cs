@@ -363,12 +363,14 @@ namespace KingmakerMountedCombat.Domain
         public const string BearBlueprintGuid = "a207eff7953731b44acf1a3fa4354c2d";
         public const string BoarBlueprintGuid = "3eb6ad60c8b9fe34fafa32e1f429ff5b";
         // The outline is the widest the coat is, over the stretch of back the legs lie on, through the idle, walk and run.
+        // Its flank swells to one side as the spine sways, most in the alert stance and while casting: the leg is bent and set wider
+        // than on the Boar, so that calf and boot stay clear in every one of its clips and not only on the frame of a render.
         public static readonly BarebackSeatProfile BearBack = new BarebackSeatProfile("Spine1_M",
             new PoseVector3(-0.0825f, -0.4897f, 0.0135f), new PoseVector3(0.0647f, -0.9978f, 0.0117f), new PoseVector3(-0.9956f, -0.0637f, 0.0688f),
             new PoseVector3(0f, 1.17f, 0.10f),
             new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
             new[] { 0f, 0.12f, 0.20f, 0.28f, 0.33f, 0.37f, 0.41f, 0.46f, 0.50f, 0.54f },
-            0.18f, 0.97f, 0.05f, 0.05f, 0.45f, new PoseVector3(1f, 0.30f, 0.55f));
+            0.18f, 0.93f, 0.05f, 0.08f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
         // Boar: seat on MiddleTorso in the dip behind the shoulder crest (top 1.25; the crest rises to 1.39 ahead of it).
         // The model stands behind its own root (its root is under the neck), so the seat is 0.74 behind the root while the
         // rider's rule position stays 0.30 behind it: mounted reach admits a rider at most 0.75 m beyond the pair's radius.

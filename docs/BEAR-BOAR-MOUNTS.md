@@ -278,6 +278,26 @@ thick. Correction in progress: the drawn thickness of each body's legs, a tuning
 measurement on the accepted Horse seat as a yardstick. Gear that hangs from the hips (scabbard, skirt flaps) is told apart
 from the leg by the bone that moves it.
 
+Third set, build `9a8a631a`, DLL `43834f09`, package `c57cf352`; DATA, base game, every restoration read back equal.
+(The first queue, on `fc12e9cc`, stopped at the Fast gate: a test harness lacked the new anchor scale rule. Nothing was
+launched; the harness now compiles the actual rule.)
+
+| Run | Verdict | What it showed |
+|---|---|---|
+| `cav08-plan-bearboar-bear-grown-01` | **PASS** | Defect 1 is gone: a Halfling mounted the already Large Bear, stayed for six seconds and rode off; the same seat as when the Bear grew under him |
+| `cav08-plan-bearboar-bear-tune-02`, `-boar-tune-02` | **PASS** | Nine bodies on each animal. Defect 3 is gone: both legs of every woman are drawn on their own sides (each body looked at from the left, the right and the front). Boar: no calf or boot in the coat |
+| `cav08-plan-bearboar-bear-save-02` | **FAIL (fit)**, game PASS | The dwarf's boot lay 8.3 cm in the Bear against a bound of 8. The same setting had read 5.6 cm a run earlier |
+| `cav08-bearboar-cold-bear-save-02` | not launched | A cold load needs a passed save run |
+
+**Why the Bear's fit changed from run to run.** Its spine sways, so its flank swells to one side, and one rendered frame
+says little. `tools/legsim.py` in the lab folder runs the leg solver over every sampled frame of the animals' own clips
+against their skinned meshes. It gives the calf depths the game measured to within a few millimetres (11.3 against
+11.6 cm for a human woman, 9.3 against 9.4 for a dwarf). The old Bear setting would have failed in the combat stance
+as well (about 13 cm). The Bear's leg is now bent a little more (0.93) and set wider (clearance 0.08, sole 0.65): in that
+calculation every body stays within the 8 cm bound in the idle, alert, walk, run and attack clips. The Boar was clear in
+all of its clips and is unchanged. Exception: a Small rider's boot during the Bear's own spell-casting clip, which a
+companion Bear does not normally play. **The new Bear setting has not been seen in the game yet.** The bound was not changed.
+
 ### Behaviour seen
 
 - **Refusal.** Medium dwarf, Medium Bear or Boar: the Mount control is shown, disabled, with *"This Bear is Medium now.
@@ -344,16 +364,17 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 
 ## Open
 
-- The carried animal's own attack, turn-based combat, Ferocity, prone and death while ridden.
-- The shared plan reader's rule of one "act" record per order does not fit an on-foot full attack with several natural
-  weapons (`bear-fight-03`). Proposed: accept several when every one is the step's actor on the step's target; it
-  needs the plan suite.
+- The Bear's new leg setting in the game, then every plan again on one frozen build. Until that is done no run in this
+  document is acceptance of the current build.
+- Turn-based combat, Ferocity, prone and death while ridden. The carried Bear's own attack was seen once, on an older build.
+- The shared plan reader now accepts one true full attack with several act records; its plan suite has not run on it yet.
+- Dismount beside the Boar can place the rider overlapping it; queued orders while one is running (run C of the review).
+- Scabbards, mail skirts and skirt flaps hang through the animal, as they do on the accepted Horse seat.
 - The seat in a run, a charge and the animals' attack animations (simulated offline only), and with armour and cloaks.
 - A save and reload with a Bear or Boar pair, in exploration and in combat; mixed parties, doors, travel. The restore
   code and its size-expiry rule have unit tests only.
 - Natural growth by a played level-up, and an existing campaign's companion.
 - Call of the Wild's sizes for these companions (the `cav07` runs were not made).
-- Whether the Boar rider should sit further forward at the cost of the crest passing through the rider: a design choice.
 - Two points of the third review that only the game settles: whether anything of a rider outside the pelvis bones is
   left at the rules position on the Boar (nothing was seen left behind in the renders), and a seat with the hips yawed
   far from the spine. Its third point, a rider's attack clip changing the measured leg length, did not show: thigh and
