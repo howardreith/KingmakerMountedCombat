@@ -19,13 +19,24 @@ $charge=IntegrationSource 'MountedCombatController.Charge'
 $deliver=IntegrationSource 'MountedChargeAbilityLogic'
 $owner=(Segment $cleanup 'private sealed class ChargeOwner' 'internal JObject LastDrainedChargeOwnership')+
     (Segment $cleanup 'private static bool IsMountedChargeShell' "`n    }")+
-    (Segment $entry 'private bool KeepOpeningCharge' 'private bool replayingChargeBoundary')+
+    (Segment $entry 'private bool SettleCombatStart' 'private bool replayingChargeBoundary')+
     (Segment $charge 'private void ReleaseReplaceablePairCommands' 'private static bool OpeningPairReady')
 $iterator=Segment $deliver 'public override IEnumerator<AbilityDeliveryTarget> Deliver' 'public override void Cleanup'
 $test=[IO.File]::ReadAllText((Join-Path $root 'tests/Chunk7Diagnostics/OpeningChargeCallbacks.cs'))
 $test=$test.Replace('/*OWNER*/',$owner).Replace('/*DELIVERY*/',$iterator)
+# What the player reads about a refused delivery is production code too: the refusal itself and the service that shows it.
+$refusal=Segment $charge 'LastMountedChargeRefusalShown = false;' 'if (HasStockAttackIntent)'
+$refuse=Segment $charge 'private MountedCombatClickResult RefuseMountedCharge' "`n    }"
+$reject=Segment (IntegrationSource 'NativeMountedControlService') 'private void RejectDispatch(' 'internal IEnumerator<object> WrapSaveRoutine'
+$held=Segment (IntegrationSource 'MountedWorldService') 'internal bool HoldsOpeningShell' 'internal bool DrainChargeOwnership'
+$test=$test.Replace('/*REFUSAL*/',$refusal).Replace('/*REFUSE*/',$refuse).Replace('/*REJECT*/',$reject.Replace('MountedCombatController ','Controller ')).Replace('/*HELD*/',$held)
 $handoff=Segment $charge 'queuedContainer.AddToQueueFirst(command);' 'queuedOnRider = true;'
 $test=$test.Replace('/*HANDOFF*/',$handoff)
+# The request's own answers about an opener, and the hook that keeps its turn open.
+$facts=Segment $charge 'var openingDelivery = delivering' 'var request = new MountedChargeRequest'
+$asked=(Segment $charge 'InCombat = rider != null && rider.IsInCombat,' 'Surprising = turnBased')
+$extend=(Segment (IntegrationSource 'UnifiedMountedTurnCoordinator') 'if (!result && turn != null && turn.IsActing && (PartnerHasAction(turn)' 'return;')
+$test=$test.Replace('/*OPENING_FACTS*/',$facts).Replace('/*OPENING_REQUEST*/',$asked).Replace('/*EXTEND*/',$extend)
 $prefix=Segment (IntegrationSource 'MountedPatchController') 'internal static bool AttackOfOpportunityPrefix(' '// Mounted ranged provocation: the helpers'
 $stock=Segment (IntegrationSource 'MountedCombatController') 'public bool ShouldSuppressStockOpportunityAttack(' 'public bool TryOverrideMountTurnMovement('
 $policy=Segment ([IO.File]::ReadAllText((Join-Path $domain 'MountedCombatAction.cs'))) 'public static class MountedOpportunityIsolationPolicy' 'public sealed class NativeSingleAttackSlotDecision'
@@ -36,7 +47,7 @@ if(-not$compiler -or -not(Test-Path -LiteralPath $compiler)){throw 'csc.exe not 
 $dir=Join-Path $root ('obj/OpeningCharge/'+[guid]::NewGuid().ToString('N'))
 [void](New-Item -Type Directory -Path $dir)
 [IO.File]::WriteAllText("$dir/probe.cs",$test)
-$files=@('MountedChargePolicy','MountedChargeFollowThrough','MountedChargeRequestPolicy','MountedChargeOwnership','MountedChargeCompensation') |
+$files=@('MountedChargePolicy','MountedChargeSafetyPolicy','MountedChargeFollowThrough','MountedChargeRequestPolicy','MountedChargeOwnership','MountedChargeCompensation') |
     ForEach-Object { Join-Path $domain ($_+'.cs') }
 & $compiler /nologo /langversion:7.3 /warn:0 /target:exe "/out:$dir/probe.exe" "$dir/probe.cs" @files
 if ($LASTEXITCODE) { throw 'Opening callback harness compilation failed' }

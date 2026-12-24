@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private string Finalize3Case => Finalize3Cases[f3CaseIndex];
         private const float Finalize3StepBoundSeconds = 25f, Finalize3CaptureBoundSeconds = 5f;
         private const int Finalize3SettleFrames = 20, Finalize3IdleFrames = 12, Finalize3RefusalFrames = 40, Finalize3AttackFrames = 360, Finalize3MountAttempts = 6;
-        private const string Finalize3Contract = "finalize3-movement-economy-v2";
+        private const string Finalize3Contract = "finalize3-movement-economy-v3";
         private const BindingFlags F3Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
         private static readonly float[] Finalize3LaneRadii = { 12f, 10f, 14f, 9f, 16f, 8f, 18f, 7f, 20f };
 
@@ -961,6 +961,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             var before = new JArray(F3Actor(f3BRider), F3Actor(f3BMount));
                             input.Predict(turn); input.Predict(turn);
+                            // What the player gets without a right-click.
+                            record["defaultFullAttack"] = turn.EnabledFullAttack;
                             var cycles = 0;
                             while (!turn.EnabledFullAttack && cycles++ < 8) { input.Click(button: 1); input.Predict(turn); }
                             record["hoverChangedState"] = !JToken.DeepEquals(before, new JArray(F3Actor(f3BRider), F3Actor(f3BMount)));

@@ -103,13 +103,13 @@ namespace KingmakerMountedCombat.Integration
             Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.Pause ||
             rider.IsInCombat && !rider.CombatState.CanActInCombat || mount.IsInCombat && !mount.CombatState.CanActInCombat;
 
-        private static bool OpeningExpired(ChargeOwner owner)
+        private static bool OpeningExpired(ChargeOwner owner, double limit = 12d)
         {
             if (!owner.WaitStarted.HasValue) return false;
             var now = Game.Instance.TimeController.GameTime.TotalSeconds;
             var reversed = now < owner.LastWaitSample;
             owner.LastWaitSample = now;
-            return reversed || !(now - owner.WaitStarted.Value < 12d);
+            return reversed || !(now - owner.WaitStarted.Value < limit);
         }
 
         internal bool WaitForOpeningCharge(UnitEntityData caster, UnitEntityData target, AbilityExecutionContext context)
@@ -117,13 +117,10 @@ namespace KingmakerMountedCombat.Integration
             var owner = chargeOwner;
             if (owner?.Opening == null || caster != owner.Rider || target != owner.Target || !OwnsChargeDelivery(context))
                 return false;
+            if (owner.Opening.TurnBased) return WaitForOpeningTurn(owner);
             // Simulation time stands still in Pause. A broken transition cannot
             // hold the process forever or turn a timeout into another attempt.
-            if (OpeningExpired(owner))
-            {
-                owner.Ownership.Retire();
-                return false;
-            }
+            if (OpeningExpired(owner)) return LoseOpeningCharge(owner, MountedChargeOpening.NotReadyInTime, "expired");
             var request = CaptureMountedChargeRequest(caster, target, context);
             if (!MountedChargePolicy.Evaluate(request).WaitForInitiative)
             {
@@ -131,6 +128,149 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Game.Instance.TimeController.GameTime.TotalSeconds;
+            return true;
+        }
+
+        // The paid order opens a turn-based battle. It asks native for the battle once, as every hostile ability does when it
+        // reaches its target, then waits for the rider's turn in the surprise round. Nothing moves before that turn, so the mount rides on the
+        // movement native granted it there. The ordinary turn-based rules decide the delivery.
+        private bool WaitForOpeningTurn(ChargeOwner owner)
+        {
+            if (!owner.AdmittedTurnBased)
+            {
+                if (!HasLiveOpeningCharge(owner)) return LoseOpeningCharge(owner, MountedChargeOpening.NoBattle, "not-live");
+                if (OpeningExpired(owner, MountedChargeOpening.BattleWait)) return LoseOpeningCharge(owner, MountedChargeOpening.NoBattle, "expired");
+                if (!owner.Opening.Announced)
+                {
+                    owner.Opening.Announced = true;
+                    AnnounceOpeningCharge(owner);
+                }
+            }
+            else
+            {
+                var current = Game.Instance.TurnBasedCombatController.CurrentTurn;
+                var turn = ReadOpeningTurn(owner);
+                if (!owner.Opening.TurnAwaited)
+                {
+                    owner.Opening.TurnAwaited = true;
+                    LogOpening("waiting for the rider's turn", owner);
+                }
+                if (turn == MountedChargeOpeningTurn.Ready)
+                {
+                    LogOpening("the rider's opening turn", owner);
+                    owner.WaitStarted = null;
+                    BeginOpeningTurn(owner, current);
+                    return false;
+                }
+                // A companion's turn takes as long as the player likes. The surprise round itself bounds that wait.
+                if (current != null) owner.WaitStarted = null;
+                if (OpeningExpired(owner, MountedChargeOpening.TurnWait)) return LoseOpeningCharge(owner, MountedChargeOpening.NoOpeningTurn, "expired");
+                // Native joins the whole group before it starts the battle. Should the rider still be missing, nothing is decided
+                // yet: it is not in native's list, so native calls it neither surprising nor ready.
+                if (current != null || owner.Rider.IsInCombat)
+                {
+                    if (turn == MountedChargeOpeningTurn.Lost) return LoseOpeningCharge(owner, MountedChargeOpening.NoOpeningTurn, "lost");
+                    var obstacle = current != null && current.Unit != owner.Rider
+                        ? MountedChargePolicy.OpeningTargetObstacle(IsLivingTarget(owner.Target), owner.Rider.IsEnemy(owner.Target))
+                        : MountedChargePolicy.OpeningObstacle(CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true));
+                    if (obstacle != null) return LoseOpeningCharge(owner, MountedChargeSafetyPolicy.PresentPublicReason(obstacle), "obstacle");
+                }
+            }
+            if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Game.Instance.TimeController.GameTime.TotalSeconds;
+            return true;
+        }
+
+        // The one message for this loss. The ability is still delivered once more afterwards and is refused; that refusal repeats
+        // the message in the log and not on the screen (TryExecuteMountedCharge, RejectDispatch).
+        private bool LoseOpeningCharge(ChargeOwner owner, string message, string cause)
+        {
+            LogOpening("lost", owner, "cause=" + cause + "; waited=" + (owner.WaitStarted.HasValue
+                ? (owner.LastWaitSample - owner.WaitStarted.Value).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "none") + "; message=" + message);
+            owner.Ownership.Retire();
+            if (owner.Told != null) return false;
+            owner.Told = message;
+            WarnPlayer(message, MountedCombatRejectionCode.NotInCombat);
+            return false;
+        }
+
+        // Native ends the other party members' abilities when somebody else opens the battle with an attack. Whichever comes
+        // first explains it: the next update or the ability's own last tick.
+        private void ExplainInterruptedOpening(ChargeOwner owner)
+        {
+            if (owner?.Opening?.TurnBased == true && owner.AdmittedTurnBased && !owner.TurnBegan && !owner.Ownership.CleanupRequested &&
+                owner.Shell?.Result == UnitCommand.ResultType.Interrupt)
+                LoseOpeningCharge(owner, MountedChargeOpening.Interrupted, "interrupted");
+        }
+
+        private void LogOpening(string what, ChargeOwner owner, string detail = null) =>
+            TryLog(() => "Mounted charge opening: " + what + "; " + (detail == null ? "" : detail + "; ") + DescribeOpening(owner) + ".");
+
+        private static bool IsLivingTarget(UnitEntityData target) => target != null && target.IsInState && target.Descriptor?.State != null &&
+            target.Descriptor.State.IsConscious && !target.Descriptor.State.IsFinallyDead;
+
+        private static bool TurnBasedSettingOn => Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue;
+
+        private static MountedChargeOpeningTurn ReadOpeningTurn(ChargeOwner owner)
+        {
+            var controller = Game.Instance.TurnBasedCombatController;
+            var turn = controller?.CurrentTurn;
+            return MountedChargeOpening.DecideTurn(turn != null && turn.Unit == owner.Rider && turn.IsActing,
+                controller != null && controller.IsSurprising(owner.Rider));
+        }
+
+        // The two notices OffensiveActionsController raises for a hostile ability at its target. The target's group learns of the
+        // rider and native starts the battle, rolls initiative and chooses the turns itself.
+        private void AnnounceOpeningCharge(ChargeOwner owner)
+        {
+            var rider = owner.Rider;
+            var target = owner.Target;
+            LogOpening("turn-based battle asked for", owner);
+            Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IUnitMakeOffensiveActionGlobalHandler>(
+                handler => handler.HandleUnitMakeOffensiveAction(rider, target));
+            Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IUnitMakeOffensiveActionHandler>(rider,
+                handler => handler.HandleUnitMakeOffensiveAction(target));
+        }
+
+        // The ordinary Charge keeps its ability command running until it has delivered. Native finds the opener, its opening turn
+        // and its price by that command, so the paid shell of a turn-based opener does the same.
+        internal bool HoldsOpeningShell => chargeOwner?.Shell?.IsFinished == false && (chargeOwner.Opening?.TurnBased == true || chargeOwner.ShellHeld);
+
+        // All pairs share one ability component, and native asks it without saying for whom. While one pair's opener waits, another
+        // pair's charge gets the same answer and runs until its delivery has ended. Native ends such an ability only as long as the
+        // answer stays the same, so it stays, whatever becomes of the opener.
+        internal void HoldRunningShell()
+        {
+            if (chargeOwner?.Shell?.IsFinished == false && chargeOwner.Shell.ExecutionProcess != null) chargeOwner.ShellHeld = true;
+        }
+
+        private ChargeOwner openingTurnOwner;
+        private TurnController openingTurn;
+        private double openingTurnHeld;
+
+        private void BeginOpeningTurn(ChargeOwner owner, TurnController turn)
+        {
+            owner.TurnBegan = true;
+            openingTurnOwner = owner;
+            openingTurn = turn;
+            openingTurnHeld = 0d;
+        }
+
+        private void ForgetOpeningTurn()
+        {
+            if (openingTurn == null || ReferenceEquals(openingTurn, Game.Instance?.TurnBasedCombatController?.CurrentTurn)) return;
+            openingTurn = null;
+            openingTurnOwner = null;
+        }
+
+        // Native ends the opening turn once its unit has been idle for a moment. The pair is not idle between the ride, the
+        // rider's strike, the settling of the charge and the mount's strike. Asked once in every tick in which native would end
+        // the turn. GameTime stands still during a turn, so the bound adds up the ticks themselves.
+        internal bool HoldsOpeningTurn(TurnController turn)
+        {
+            if (turn == null || !ReferenceEquals(turn, openingTurn) || openingTurnHeld >= MountedChargeOpening.TurnHold ||
+                !ReferenceEquals(chargeOwner, openingTurnOwner) && !ReferenceEquals(drainedCharge, openingTurnOwner) &&
+                !(HasStockAttackIntent && IsChargeFollowThroughOrder)) return false;
+            openingTurnHeld += Game.Instance.TimeController.GameDeltaTime;
             return true;
         }
 
@@ -157,9 +297,9 @@ namespace KingmakerMountedCombat.Integration
             var turnBased = CombatController.IsInTurnBasedCombat();
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             var weapon = rider?.GetFirstWeapon();
-            var targetState = target?.Descriptor?.State;
             var delivering = startingChild || DeliveringOwnChargeShell(context, caster);
-            var openingDelivery = delivering && chargeOwner?.Opening != null;
+            // Once a turn-based opener has its battle it is an ordinary turn-based charge.
+            var openingDelivery = delivering && chargeOwner?.Opening != null && !chargeOwner.AdmittedTurnBased;
             var opening = rider != null && (!rider.IsInCombat || openingDelivery);
             var request = new MountedChargeRequest
             {
@@ -171,7 +311,10 @@ namespace KingmakerMountedCombat.Integration
                 LifecycleBoundary = relationship.State == RelationshipState.Faulted || ChargeAdmissionFenced || ChargeNativeWorldLoading ||
                     chargeOwner?.Ownership.CleanupRequested == true,
                 InCombat = rider != null && rider.IsInCombat,
-                TurnBasedSetting = opening && Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue,
+                TurnBasedSetting = opening && TurnBasedSettingOn,
+                PairSharesTurn = settings.EnablePairedActivation,
+                // The order was given to the rider alone. What is selected afterwards is native's to judge.
+                SeveralUnitsSelected = chargeOwner == null && SelectionManager.Instance?.SelectedUnits.Count > 1,
                 OpeningDelivery = openingDelivery,
                 OpeningInitiativePending = openingDelivery && OpeningPending(rider, mount),
                 OpeningReady = opening && (!delivering || openingDelivery && HasLiveOpeningCharge(chargeOwner) &&
@@ -189,8 +332,7 @@ namespace KingmakerMountedCombat.Integration
                 RiderMoveCooldown = rider == null ? 0f : rider.CombatState.Cooldown.MoveAction,
                 WeaponPresent = weapon != null,
                 WeaponIsRanged = weapon?.Blueprint != null && weapon.Blueprint.IsRanged,
-                TargetValid = target != null && target.IsInState && targetState != null &&
-                    targetState.IsConscious && !targetState.IsFinallyDead,
+                TargetValid = IsLivingTarget(target),
                 TargetVisible = target != null && target.IsVisibleForPlayer,
                 TargetHostile = rider != null && target != null && rider.IsEnemy(target),
                 TargetAttackable = rider != null && target != null && rider.CanAttack(target),
@@ -225,6 +367,21 @@ namespace KingmakerMountedCombat.Integration
             }
 
             return request;
+        }
+
+        // One line that says at every step of an opener what native has made of it.
+        private static string DescribeOpening(ChargeOwner owner)
+        {
+            var rider = owner.Rider;
+            var controller = Game.Instance.TurnBasedCombatController;
+            var turn = controller?.CurrentTurn;
+            return "riderId=" + rider.UniqueId + "; targetId=" + owner.Target?.UniqueId + "; joined=" + owner.AdmittedTurnBased +
+                "; riderInCombat=" + rider.IsInCombat + "; mountInCombat=" + owner.Mount.IsInCombat +
+                "; selected=" + (SelectionManager.Instance?.SelectedUnits.Count ?? 1) + "; round=" + controller?.RoundNumber +
+                "; turnUnit=" + (turn?.Unit?.UniqueId ?? "none") + "; turnActing=" + (turn?.IsActing == true) +
+                "; riderSurprising=" + rider.IsSurprising() + "; riderActingSurprise=" + (controller?.IsActingSurpriseCommands(rider) == true) +
+                "; riderStandard=" + rider.CombatState.Cooldown.StandardAction + "; riderMove=" + rider.CombatState.Cooldown.MoveAction +
+                "; shellActed=" + owner.Shell?.IsActed + "; shellFinished=" + owner.Shell?.IsFinished + "; shellResult=" + owner.Shell?.Result;
         }
 
         // Availability has no target, so the geometry checks are deferred to targeting. Nothing is written.
@@ -278,6 +435,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal string LastMountedChargeRefusal { get; private set; }
 
+        // The player has read why this delivery was refused.
+        internal bool LastMountedChargeRefusalShown { get; private set; }
+
         internal int MountedChargeAdmittedCount { get; private set; }
 
         internal int MountedChargeRefusedCount { get; private set; }
@@ -291,6 +451,7 @@ namespace KingmakerMountedCombat.Integration
         internal MountedCombatClickResult TryExecuteMountedCharge(UnitEntityData caster, UnitEntityData target,
             AbilityExecutionContext context)
         {
+            LastMountedChargeRefusalShown = false;
             if (disposed)
             {
                 return MountedCombatClickResult.NotHandled;
@@ -298,8 +459,14 @@ namespace KingmakerMountedCombat.Integration
 
             if (!OwnsChargeDelivery(context) || !ReferenceEquals(target, chargeOwner.Target) ||
                 !ReferenceEquals(caster, chargeOwner.Rider))
-                return RefuseMountedCharge("Mounted Charge has no live exact native shell ownership.",
-                    MountedCombatRejectionCode.CommandAdmissionFailure);
+            {
+                var ended = chargeOwner != null && ReferenceEquals(chargeOwner.Context, context) ? chargeOwner : null;
+                ExplainInterruptedOpening(ended);
+                LastMountedChargeRefusalShown = ended?.Told != null;
+                TryLog(() => "Mounted charge delivery refused: no live exact native shell ownership; known=" + (ended != null) + ".");
+                if (ended != null && ended.Told == null) ended.Told = MountedChargeOpening.Cancelled;
+                return RefuseMountedCharge(ended?.Told ?? MountedChargeOpening.Cancelled, MountedCombatRejectionCode.CommandAdmissionFailure);
+            }
 
             var request = CaptureMountedChargeRequest(caster, target, context);
             var availability = EvaluateMountedChargeRequest(request, caster);

@@ -61,6 +61,14 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **[Release 0.2.27](RELEASE-NOTES-0.2.27.md)** corrects the rider's missing full attack (next entry), lets Mounted Charge open a
+  turn-based fight, and keeps the mount's attack when the rider makes an attack of opportunity at the end of a charge
+  ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game.
+- **A mounted melee rider often makes one attack instead of several (turn-based), up to and including 0.2.26:** beside the enemy
+  but just outside the rider's own reach, or a step away.
+  [Corrected in 0.2.27](MOUNTED-RIDER-FULL-ATTACK.md), not run in the game. In older releases: with the rider selected, hover the
+  enemy, right-click until the cursor shows the full attack, then left-click without moving the pointer off the enemy. This works beside the enemy and up to a
+  five-foot step away. Not tried by a player yet.
 - **[Release 0.2.26](RELEASE-NOTES-0.2.26.md)** corrects three reports against 0.2.24
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game. The mount attacks once after a delivered
   Mounted Charge, Mounted Charge works in the turn-based surprise round, and scripted skill checks, buttons, devices and other

@@ -728,6 +728,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             HorseTripRepairPolicyTests.Register(runner);
             HorseStrikeHandleBindingTests.Register(runner);
             Finalize3MovementEconomyTests.Register(runner);
+            MountedRiderFullAttackPolicyTests.Register(runner);
             MountedPresentationPolicyTests.Register(runner);
             Finalize4OrdersAiTransitionsTests.Register(runner);
             MountedGroundOrderAdmissionPolicyTests.Register(runner);
